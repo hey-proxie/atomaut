@@ -1,26 +1,3 @@
-// a11ign/a11ign#3494, second slice (#3508): THE TRACE STORE LEARNS WHAT GITHUB SAW of a row and of its pull requests -- filed, claimed, opened, each review at its
-// head, each head move, each CI run, queue entries and exits, merged. Every record has `source: "github"` and a stable `id`, so the ingest is idempotent.
-//
-// REST ONLY (`gh api`, never `gh pr view`, which spends GraphQL; `rules/gh-api-budget.md`). `gh` is a PARAMETER (`(args) => parsed JSON`) so a test hands it fixtures and
-// nothing here ever reaches GitHub by itself. A call that FAILS THROWS, and so does a list that would need more pages than `MAX_PAGES`: an empty answer from a failed
-// call would print a trace that silently lacks the reviews, and a truncated one would look complete.
-//
-// WHAT GITHUB HOLDS FOR IT (measured 2026-10-04 on #3406, #3494 and #3508):
-//   `issues/{n}`, `pulls/{n}`         when it was filed (a row: `issues`) or opened (a pull request: `pulls`), and by whom.  A pull request's `opened` also carries `draft` (#3670): whether it was OPENED as a draft, or `null` when not known. A pull request is an issue too, but its
-//                                     issue record can read ONE SECOND LATER than the pull request's own `created_at`, which is what `gh pr list --json createdAt`
-//                                     and so the outcome clock read (measured 2026-10-04: 1 of 40 merged pull requests, #3575 among them), so a pull request asks `pulls`.
-//   `issues/{n}/timeline`             `reviewed`, `ready_for_review`, `added_to_merge_queue`, `removed_from_merge_queue`, `merged`, `closed`, `committed`,
-//                                     `labeled`/`unlabeled`, and the claim-record COMMENTS (`commented`, with the body). A row's own timeline carries milestones,
-//                                     labels, comments, cross-references and dependency edges and NO board status change: that is a GraphQL project field.
-//   `commits/{sha}/check-runs`        the CI runs of one head. They are not in the timeline, so each head the timeline names is asked for.
-//
-// `seq` is GitHub's own event id, kept for ONE reason: `merged`, `closed` and `removed_from_merge_queue` carry the same second, and the id is the order GitHub wrote
-// them in. It breaks a tie in `eventsForRow` and means nothing across seconds.
-//
-// WHAT IS INFERRED, and not what GitHub says:
-//   head_moved    `at` is the COMMIT's date, not the push's: the timeline carries no push event, only each commit and each force-push.
-//   outcome       a queue exit within `MERGE_REMOVAL_WINDOW_MS` of the pull request's `merged` event is `"merged"`; any other exit is `"unmerged"` (an ejection, or a
-//                 person taking it out). GitHub writes `removed_from_merge_queue` for both.
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
 import type { TraceEvent } from "./store.ts";
@@ -60,7 +37,13 @@ export function countingGh(gh: Gh): Gh & { calls: number; } {
 const PLAIN = ["ready_for_review", "added_to_merge_queue", "closed"];
 
 /**
- * What GitHub saw of these rows and pull requests, as trace events.
+ * What GitHub saw of these rows and pull requests, as trace events. It reads only through `gh`, so a test can hand it fixtures.
+ * REST only: `gh pr view` would spend the GraphQL budget.
+ * @param input the rows and pull requests to read, and how to read them
+ * @param input.rows the row numbers, read as issues
+ * @param input.prs the pull request numbers
+ * @param input.repo the repository, as `owner/name`
+ * @param input.gh the `gh api` reader: given the arguments, it returns the parsed JSON
  */
 export function readGithubEvents({ rows, prs, repo, gh }: { rows: number[]; prs: number[]; repo: string; gh: Gh; }): TraceEvent[] {
   const subjects = [...rows.map((number) => ({ number, isPull: false })), ...prs.map((number) => ({ number, isPull: true }))];
@@ -68,7 +51,12 @@ export function readGithubEvents({ rows, prs, repo, gh }: { rows: number[]; prs:
 }
 
 /**
- * Everything GitHub holds for one row or pull request.
+ * Everything GitHub holds for one row or pull request. A pull request asks `pulls`, because its issue record can read a second after its own creation time.
+ * CI runs are not in the timeline, so each head the timeline names is asked for. The board status is not read: it is a GraphQL project field.
+ * @param input the row or pull request to read
+ * @param input.subject the number, and whether it is a pull request
+ * @param input.repo the repository, as `owner/name`
+ * @param input.gh the `gh api` reader
  */
 function eventsOfSubject({ subject, repo, gh }: { subject: Subject; repo: string; gh: Gh; }) {
   const issue = gh([`repos/${repo}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`]);
@@ -85,6 +73,10 @@ function eventsOfSubject({ subject, repo, gh }: { subject: Subject; repo: string
 
 /**
  * Every item of a paged list. `items` picks the list out of one reply.
+ * A call that fails throws, and so does a list needing more than `MAX_PAGES` pages: an empty answer from a failed call would print a trace that silently lacks the reviews, and a truncated one would look complete.
+ * @param gh the `gh api` reader
+ * @param path the API path, without its paging query
+ * @param items picks the list out of one reply
  */
 function readPages(gh: Gh, path: string, items: (reply: any) => any): any[] {
   const all: any[] = [];
@@ -110,6 +102,11 @@ function timeOf(iso: string | undefined, what: string): number {
 /**
  * The fields every GitHub record shares. `session` is the SOURCE, because no session of ours performed the act as far as the store knows (the claimant, where there is
  * one, is in `claimant`). `key` is what makes the record this one and no other.
+ * @param subject the row or pull request the record is about
+ * @param repo the repository, as `owner/name`
+ * @param kind what GitHub saw
+ * @param key what makes the record this one and no other
+ * @param fields the record's own fields, its time first
  */
 function record(subject: Subject, repo: string, kind: GithubKind, key: string, fields: { at: number; actor?: string | null; } & Record<string, any>): TraceEvent {
   return { id: `gh:${repo}#${subject.number}:${kind}:${key}`, kind, source: "github", session: "github", row: subject.isPull ? null : subject.number,
@@ -117,7 +114,12 @@ function record(subject: Subject, repo: string, kind: GithubKind, key: string, f
 }
 
 /**
- * The records of one issue or pull request's timeline.
+ * The records of one issue or pull request's timeline. `seq` is GitHub's event id: `merged`, `closed` and `removed_from_merge_queue` share a second, and the id is the order GitHub wrote them in.
+ * It breaks ties in `eventsForRow` and means nothing across seconds.
+ * @param input the timeline to read, and the subject it belongs to
+ * @param input.subject the row or pull request
+ * @param input.repo the repository, as `owner/name`
+ * @param input.timeline the timeline events, as GitHub lists them
  */
 export function eventsOfTimeline({ subject, repo, timeline }: { subject: Subject; repo: string; timeline: any[]; }) {
   const merged = timeline.find((raw) => raw.event === "merged");
@@ -130,6 +132,9 @@ export function eventsOfTimeline({ subject, repo, timeline }: { subject: Subject
 
 /**
  * The record one timeline event makes, or `null` when it is not one this store holds (a cross-reference, a milestone, a label that is not a wait).
+ * @param raw the timeline event
+ * @param input the merge time, when the pull request has merged
+ * @param input.mergedAt when the pull request merged, or `null`
  */
 function fromTimeline(raw: any, { mergedAt }: { mergedAt: number | null; }): { kind: GithubKind; key: string; fields: { at: number; } & Record<string, any>; } | null {
   const actor = raw.actor?.login ?? null;
@@ -155,12 +160,19 @@ function fromTimeline(raw: any, { mergedAt }: { mergedAt: number | null; }): { k
   }
 }
 
+/**
+ * A review is at a head: the same review id at another head is another fact, so the head is in the key.
+ * @param raw the timeline event of the review
+ */
 function reviewedRecord(raw: any) {
-  // The head is in the id: a review is AT a head, and the same review id at another head is another fact.
   return { kind: "reviewed" as GithubKind, key: `${raw.id}:${raw.commit_id}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? null,
     state: String(raw.state).toUpperCase(), headSha: raw.commit_id } };
 }
 
+/**
+ * A head moved at its commit's date, because the timeline carries no push event.
+ * @param raw the timeline event of the commit
+ */
 function committedRecord(raw: any) {
   return { kind: "head_moved" as GithubKind, key: raw.sha, fields: { at: timeOf(raw.committer?.date ?? raw.author?.date, `commit ${raw.sha}`), headSha: raw.sha } };
 }
@@ -173,6 +185,13 @@ function mergedRecord(raw: any, actor: string | null) {
   return { kind: "merged" as GithubKind, key: String(raw.id), fields: { at: timeOf(raw.created_at, "a merge"), actor, mergeSha: raw.commit_id } };
 }
 
+/**
+ * A queue exit within MERGE_REMOVAL_WINDOW_MS of the merge is "merged"; any other exit is "unmerged" (an ejection, or a person taking the pull request out).
+ * GitHub writes removed_from_merge_queue for both.
+ * @param raw the timeline event of the exit
+ * @param mergedAt when the pull request merged, or `null`
+ * @param actor the login that took it out, or `null`
+ */
 function removedRecord(raw: any, mergedAt: number | null, actor: string | null) {
   const at = timeOf(raw.created_at, raw.event);
   const outcome = mergedAt !== null && Math.abs(at - mergedAt) <= MERGE_REMOVAL_WINDOW_MS ? "merged" : "unmerged";
@@ -184,7 +203,10 @@ function waitLabelRecord(raw: any, actor: string | null) {
     ? { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor, name: raw.label.name } } : null;
 }
 
-/** A claim-record comment is a claim or a release; any other comment is not this store's. */
+/**
+ * A claim-record comment is a claim or a release; any other comment is not this store's.
+ * @param raw the timeline event of the comment
+ */
 function fromComment(raw: any) {
   const body = String(raw.body ?? "");
   const claim = body.includes(CLAIM_RECORD_MARKER) ? CLAIM_RECORD.exec(body) : null;
@@ -195,6 +217,10 @@ function fromComment(raw: any) {
 
 /**
  * The CI runs one head's check-runs reply holds. A run still going is its own record (id by status), so a later read adds its completion and rewrites nothing.
+ * @param input the check-runs of one head, and the subject they ran for
+ * @param input.subject the row or pull request
+ * @param input.repo the repository, as `owner/name`
+ * @param input.checkRuns the check-runs of one head, as GitHub lists them
  */
 export function eventsOfCheckRuns({ subject, repo, checkRuns }: { subject: Subject; repo: string; checkRuns: any[]; }) {
   return checkRuns.map((run) => {
@@ -205,7 +231,10 @@ export function eventsOfCheckRuns({ subject, repo, checkRuns }: { subject: Subje
   });
 }
 
-/** Every head the timeline names, first seen first: where a CI run could have happened. */
+/**
+ * Every head the timeline names, first seen first: where a CI run could have happened.
+ * @param timeline the timeline events of the pull request
+ */
 function headsOf(timeline: any[]): string[] {
   const named = timeline.map((raw) => ({ committed: raw.sha, head_ref_force_pushed: raw.commit_id, reviewed: raw.commit_id } as Record<string, string | undefined>)[raw.event]);
   return [...new Set(named.filter(Boolean) as string[])];
@@ -215,6 +244,9 @@ function headsOf(timeline: any[]): string[] {
  * Whether a pull request was OPENED as a draft: `true`, `false`, or `null` when this read cannot say (never `false` for "not read").
  * The pull object's `draft` is the state NOW, so a draft marked ready later reads `false` there; the timeline's first draft/ready event says what it was at the
  * opening (`ready_for_review` first: a draft; `convert_to_draft` first: ready), and only a pull request with neither is still in the state it was opened in.
+ * @param input the pull request and its timeline
+ * @param input.pull the pull request as GitHub reads it now
+ * @param input.timeline the timeline events of the pull request
  */
 export function openedAsDraft({ pull, timeline }: { pull: any; timeline: any[]; }): boolean | null {
   const firstSwitch = timeline.find((raw) => raw.event === "ready_for_review" || raw.event === "convert_to_draft")?.event;

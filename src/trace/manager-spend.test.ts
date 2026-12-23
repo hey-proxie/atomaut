@@ -1,12 +1,5 @@
-// a11ign/a11ign#4505, agent-org#903: a day's manager spend read from the trace. Fixtures only: a store file in a temp directory, no `gh`, no model.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture
-//
-// THE FIXTURE is three UTC days, 2026-10-09 to 2026-10-11, and one session that is not a manager. All prices are `claude-fable-5-1`'s (PRICES: $10/M input, $0.25/M cache read,
-// and $0.20/M cache read at the client rate), so every figure below is worked by hand:
-//   ceo, 10-10:              turns 1M input = $10.00; 2M cache read = $0.50 primary, $0.40 client       => $10.50 / $10.40, 2 turns
-//   product-manager, 10-10:  turn 2M input = $20.00 both                                                => $20.00 / $20.00, 1 turn
-//   orchestrator, 10-10:     nothing                                                                    => $0, 0 wakes
-//   total                    $30.50 / $30.40, 3 turns
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +9,7 @@ import { readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import { BASELINE_USD, isManagerSpend, managerSpendReading, parseManagerSpendArgs, renderReading, TARGET_BAND } from "./manager-spend.ts";
 
+/** Every expected figure is worked by hand from `claude-fable-5-1`'s prices ($10/M input, $0.25/M cache read, $0.20/M cache read at the client rate), so none of them is read from the code under test. */
 const made: string[] = [];
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
@@ -39,14 +33,13 @@ const ON_DAY = [
   wake("ceo", at(DAY, 1), { outcome: "wrote", servedBy: "run" }), wake("ceo", at(DAY, 2), { outcome: "no-op", servedBy: "seat" }), wake("ceo", at(DAY, 3), { outcome: null }),
   wake("product-manager", at(DAY, 4), { outcome: "wrote", servedBy: "run" }), wake("product-manager", at(DAY, 5), { outcome: "escalated", servedBy: "seat" }),
 ];
-/** Everything that must NOT be in 2026-10-10: the neighbouring days (one at the day's last millisecond, one at the next day's first), and a worker's turn on the day. */
+/** Everything that must NOT be in 2026-10-10: the neighbouring days (one at the day's last millisecond, one at the next day's first), and a worker's turn on the day. The same events are counted when their session is asked for, so the exclusion comes from the filter, not from the data. */
 const AROUND = [
   turn("ceo", at("2026-10-09", 23), tokens(50 * MILLION_TOKENS)), wake("ceo", at("2026-10-09", 23), { outcome: "wrote", servedBy: "run" }),
   turn("ceo", Date.parse("2026-10-11T00:00:00Z"), tokens(50 * MILLION_TOKENS)), wake("orchestrator", Date.parse("2026-10-11T00:00:00Z"), { outcome: "wrote", servedBy: "run" }),
   turn("ceo", Date.parse("2026-10-10T23:59:59.999Z"), tokens(0, 4 * MILLION_TOKENS)),
   turn("worker-agent-org-903", at(DAY), tokens(50 * MILLION_TOKENS)), wake("worker-agent-org-903", at(DAY), { outcome: "wrote", servedBy: "run" }),
 ];
-// the 4M cache-read turn at 23:59:59.999 is IN the day: $1.00 primary, $0.80 client, so ceo is $11.50 / $11.20
 
 const row = (reading: ReturnType<typeof managerSpendReading>, session: string) => reading.rows.find((r) => r.session === session) as ReturnType<typeof managerSpendReading>["rows"][number];
 
@@ -69,7 +62,7 @@ test("NEGATIVE CONTROL: the same event written twice counts once, through readSt
   const dir = mkdtempSync(join(tmpdir(), "manager-spend-"));
   made.push(dir);
   const store = join(dir, "events.ndjson");
-  const lines = [...ON_DAY, ON_DAY[0], ON_DAY[3]]; // a turn and a wake each on two lines
+  const lines = [...ON_DAY, ON_DAY[0], ON_DAY[3]];
   writeFileSync(store, `${lines.map((event) => JSON.stringify(event)).join("\n")}\n`);
   const reading = managerSpendReading(readStore(store), { day: DAY });
   assert.deepEqual([reading.total.turns, reading.total.usd, reading.total.wakes], [3, 30.5, 5]);
@@ -92,7 +85,7 @@ test("NEGATIVE CONTROL: an event outside the day or of a non-manager session is 
   assert.deepEqual([reading.total.turns, reading.total.usd, reading.total.wakes], [0, 0, 0]);
   assert.deepEqual(reading.rows.map((r) => r.session), ["ceo", "product-manager", "orchestrator"]);
   const asked = managerSpendReading(AROUND, { day: DAY, sessions: ["worker-agent-org-903"] });
-  assert.deepEqual([asked.total.turns, asked.total.wakes], [1, 1]); // the same events ARE counted when the session is asked for: the exclusion is the filter's, not an accident of the data
+  assert.deepEqual([asked.total.turns, asked.total.wakes], [1, 1]);
 });
 
 test("NEGATIVE CONTROL: wakes lacking servedBy are counted in `lacking`, as neither seat nor run", () => {

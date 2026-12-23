@@ -1,4 +1,4 @@
-// a11ign/a11ign#4076 (#4055 move 10): the Codex reviewers are priced from a SOURCED OpenAI rate, or not at all. Fixtures only; nothing here reads the home directory.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches GitHub
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -7,16 +7,29 @@ import { eventsOfCodexSession } from "./codex-turns.ts";
 import { costOf, PRICES } from "./store.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
+/**
+ * Fixtures only; nothing here reads the home directory. The Codex reviewers are priced from a sourced OpenAI rate, or not at all.
+ */
 const ROW_REPO = "a11ign/a11ign";
 const tokens = (input: number, output: number, cacheRead = 0) => ({ input, output, cacheRead, cacheWrite5m: 0, cacheWrite1h: 0 });
-/** `costOf` rounds to 8 places to remove float noise, so an expected figure is rounded the same way. */
+/**
+ * `costOf` rounds to 8 places to remove float noise, so an expected figure is rounded the same way.
+ * @param dollars the dollar amount to round
+ */
 const rounded = (dollars: number) => Math.round(dollars * 1e8) / 1e8;
-const SHORT_PROMPT = 200_000; // under the 272K tier, so the base rates apply
+/** Under the 272K tier, so the base rates apply. */
+const SHORT_PROMPT = 200_000;
 const SESSION_DOLLARS = rounded((3043 * 0.2 + 213 * 1.2 + 9984 * 0.02) / 1e6);
 
-/** The rows that are not Claude's: the ones whose rate must be quoted from somewhere. */
+/**
+ * The rows that are not Claude's: the ones whose rate must be quoted from somewhere.
+ * @param rows the price table rows to filter
+ */
 const nonClaude = (rows: any[]) => rows.filter((row: { prefix: string; }) => !(typeof row.prefix === "string" && row.prefix.startsWith("claude-")));
-/** What a row owes: the URL it was quoted from and the day it was fetched. Returns the problems, empty when it is sourced. */
+/**
+ * What a row owes: the URL it was quoted from and the day it was fetched. Returns the problems, empty when it is sourced.
+ * @param row the price row to check, with its source and fetched fields
+ */
 const unsourced = (row: Record<string, string | undefined>) => {
   const isDated = /^\d{4}-\d{2}-\d{2}$/.test(row.fetched ?? "") && !Number.isNaN(Date.parse(row.fetched ?? ""));
   return [
@@ -27,7 +40,6 @@ const unsourced = (row: Record<string, string | undefined>) => {
 
 test("SOURCED: every non-Claude PRICES row carries a source URL and a fetched date; the same row with its source removed turns the check red", () => {
   const rows = nonClaude(PRICES);
-  // POSITIVE CONTROL for the emptiness below: the population is not empty, and it holds the Codex model the reviewers run.
   assert.ok(rows.some((row: { model: string; }) => row.model === "gpt-5.6-luna"), "the gpt-5.6-luna row is among the rows checked");
   assert.deepEqual(rows.flatMap((row: Record<string, string | undefined>) => unsourced(row).map((problem) => `${row.model ?? row.prefix}: ${problem}`)), []);
   const luna = rows.find((row: { model: string; }) => row.model === "gpt-5.6-luna");
@@ -56,7 +68,6 @@ test("EXACT NAME: only the name the entry carries is priced; a neighbour (gpt-5.
   for (const model of ["gpt-5.6-luna-pro", "gpt-5.6-terra", "gpt-5.6", "gpt-5.6-luna-2", "GPT-5.6-LUNA", "", undefined]) {
     assert.equal(costOf(model, tokens(1000, 1000, 1000)), null, `${model}`);
   }
-  // POSITIVE CONTROL: the same tokens under the entry's own name are priced, so the nulls above are the match and not an empty table.
   assert.notEqual(costOf("gpt-5.6-luna", tokens(1000, 1000, 1000)), null);
 });
 

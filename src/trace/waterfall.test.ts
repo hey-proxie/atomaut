@@ -1,4 +1,4 @@
-// a11ign/a11ign#3511 (slice 4 of #3494): the waterfall, on a fixture row in the store's shapes. Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every event is a fixture; `waterfall` is a pure function and calls nothing
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -16,7 +16,13 @@ const MINUTE = 60 * 1000;
 const NOW = at("13:30:00");
 
 const base = { repo: null, cause: null, causeKey: null, wakeId: null };
-/** A GitHub record, as `github-events.ts` makes it: `session: "github"`, a stable id, the row or the pull request. */
+/**
+ * A GitHub record, as `github-events.ts` makes it: `session: "github"`, a stable id, the row or the pull request.
+ * @param kind the event kind, such as `opened` or `ci_run`
+ * @param time the record's clock time on 2026-10-04, as HH:MM:SS
+ * @param extra fields merged over the record, such as `headSha` or `state`
+ * @param subject the pull request the record is about, or the row when its `pr` is null
+ */
 const ghRecord = (kind: string, time: string, extra = {}, subject = { pr: PR }) => ({ id: `gh:a11ign/a11ign#${subject.pr ?? REPO_ROW}:${kind}:${time}`, kind, source: "github", session: "github", at: at(time),
   row: subject.pr ? null : REPO_ROW, pr: subject.pr ?? null, ...base, actor: "worker-9001", ...extra });
 const rowEvent = (kind: string, time: string, extra = {}) => ghRecord(kind, time, extra, { pr: null });
@@ -25,7 +31,14 @@ const run = (id: number, name: string, started: string, completed: string, headS
   id: `gh:a11ign/a11ign#${PR}:ci_run:${id}:${completed ? "completed" : "in_progress"}`, name, status: completed ? "completed" : "in_progress", state: completed ? conclusion : null,
   startedAt: at(started), completedAt: completed ? at(completed) : null, headSha });
 const tokens = { input: 10, output: 20, cacheRead: 1000, cacheWrite5m: 0, cacheWrite1h: 0 };
-/** A model turn that ran from `start` to `end`, on the row (or, for a standing seat, on the pull request it was woken about). */
+/**
+ * A model turn that ran from `start` to `end`, on the row (or, for a standing seat, on the pull request it was woken about).
+ * @param session the session that ran the turn
+ * @param start the clock time the turn began, as HH:MM:SS on 2026-10-04
+ * @param end the clock time the turn ended, as HH:MM:SS on 2026-10-04
+ * @param costUsd the turn's dollars, or null when its model has no price
+ * @param extra fields merged over the turn, such as `row`, `pr` or `cause`
+ */
 const turn = (session: string, start: string, end: string, costUsd: number|null, extra = {}) => ({ id: `turn:${session}:${end}`, kind: "turn", source: "transcript", at: at(end), session, row: REPO_ROW, pr: null, ...base,
   model: costUsd === null ? "mystery-model" : "claude-sonnet-5-5", tokens, costUsd, wallClockMs: at(end) - at(start), ...extra });
 const wake = (time: string, session: string, causeKey: string, extra = {}) => ({ id: `wake:${session}:${time}`, kind: "wake", source: "wake-ledger", at: at(time), session, row: null, pr: null, ...base, causeKey, deliveryLagMs: null, ...extra });

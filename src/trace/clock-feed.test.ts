@@ -1,4 +1,4 @@
-// a11ign/a11ign#3517 (#3494's done-when 5): the outcome clock's "how long" is the trace store's. Fixtures only: nothing here reaches GitHub, and `gh` is an injected table.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh api` answer below is a fixture
 /**
  * ONE SET OF GITHUB FACTS, TWO READERS. Each pull request and row below is written ONCE (`ITEMS`) and rendered into the two shapes GitHub gives the two readers: the
@@ -24,7 +24,9 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { clockFeedOf, openMsOf } from "./clock-feed.ts";
 import { readGithubEvents } from "./github-events.ts";
 
-// The project this file runs against is the recorded one `org-health.test.ts` explains (#3233): the host file is set FIRST and the tool imported AFTER it.
+/**
+ * The tool reads its project from the host file when it loads, so the host file is set first and the tool is imported after it, as the org-health test does.
+ */
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "clock-feed-project-"));
 after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(PROJECT_SCRATCH, "project");
@@ -51,7 +53,13 @@ const ago = (minutes: number) => NOW - minutes * MINUTE_MS;
 const WORKER = "a11ign-ai-workers";
 const label = (...names: string[]) => names.map((name) => ({ name }));
 
-/** A claim record at `at`: `released` is the release a holder writes on its way out. */
+/**
+ * A claim record at `at`: `released` is the release a holder writes on its way out.
+ * @param session the worker session that wrote the record
+ * @param at when the record was written, in epoch milliseconds
+ * @param options the record's flags
+ * @param options.released true for the release a holder writes on its way out, false for a claim
+ */
 const claim = (session: string, at: number, { released = false }: { released?: boolean } = {}) => ({ at, released, session });
 
 /**
@@ -73,13 +81,15 @@ const open = (item: { kind: string; number: number; createdAt: number; closedAt?
 
 const bodyOf = ({ session, released }) => claimRecordComment({ session, branch: `agent/x-${session}`, worktree: `../wt-${session}`, nothing: null, released });
 
-/** The REST answers the store's reader asks for, one item at a time. */
+/**
+ * The REST answers the store's reader asks for, one item at a time. A pull request's issue record reads a second after its own, so the store must ask `pulls/{n}`, which is what `pr list` reads.
+ * @param items the fixture items, each with its kind, number, creation and close times, and claims
+ */
 function ghFor(items: any[]) {
   return (args: (string|string[])[]) => {
     const [, number, rest] = /^repos\/[^/]+\/[^/]+\/(?:issues|pulls)\/(\d+)(\/timeline)?/.exec(args[0]) ?? [];
     const item = items.find((candidate: { number: any; }) => String(candidate.number) === number);
     assert.ok(item, `a fixture read for an item this test does not hold: ${args[0]}`);
-    // A pull request's ISSUE record reads a second after its own, as #3575's did (measured 2026-10-04): the store must ask `pulls/{n}`, which is what `pr list` reads.
     const lateIssueRecord = item.kind === "pr" && args[0].includes("/issues/") ? 1000 : 0;
     if (!rest) return { created_at: iso(item.createdAt + lateIssueRecord), user: { login: WORKER } };
     const comments = (item.claims ?? []).map((record: string|any[], index: number) => ({ id: item.number * 100 + index, event: "commented", created_at: iso(record.at), body: bodyOf(record),
@@ -106,12 +116,28 @@ function gateFacts() {
   return overdueFacts({ prsRead, openRowsRead, claimedComments, required: ["gate"], now: NOW });
 }
 
-/** The comparison this file exists for: RED with BOTH numbers named when the clock's figure is not the store's. */
+/**
+ * The comparison this file exists for: RED with BOTH numbers named when the clock's figure is not the store's.
+ * @param clockMs the figure the outcome clock states, in milliseconds, or null
+ * @param storeMs the figure the trace store holds, in milliseconds, or null
+ * @param what the label naming the item and the figure in the error
+ */
 function same(clockMs: number|null, storeMs: number|null, what: string) {
   if (clockMs !== storeMs) throw new Error(`${what}: the outcome clock says ${clockMs} and the trace store says ${storeMs}`);
 }
 
-/** The "open ..." figure the clock states for an item in its reading. @returns {string | undefined} */
+/**
+ * The "open ..." figure the clock states for an item in its reading.
+ * @param reading the overdue reading the clock produced
+ * @param reading.signal the signal the reading came from, when it has one
+ * @param reading.status whether the reading tripped, is clear, or is unknown
+ * @param reading.detail the text holding one line per item, each with its open figure
+ * @param reading.firstTrippedAt when the reading first tripped, in epoch milliseconds, or null
+ * @param reading.discriminator the value that tells this reading apart from another, when it has one
+ * @param reading.prompt the text the reader is asked to act on, when it has one
+ * @param number the item number whose figure is wanted
+ * @returns the figure as written, or undefined when the item is not named
+ */
 const statedOpen = (reading: { signal?: string; status?: "tripped"|"clear"|"unknown"; detail: any; firstTrippedAt?: number|null|undefined; discriminator?: string|undefined; prompt?: string|undefined; }, number: number): string | undefined => new RegExp(`#${number} \\((?:PR|row), [^,]+, open ([^,]+),`).exec(reading.detail ?? "")?.[1];
 
 test("the clock's `since` is the store's, for every item on the clock -- a pull request's opening and a row's NEWEST claim -- and an unknown is unknown in both", () => {
@@ -155,7 +181,7 @@ test("a merged pull request and a closed row have the store's wall-clock, which 
 });
 
 test("RED: a clock figure that differs from the store's fails with BOTH numbers named", () => {
-  same(5, 5, "control"); // the comparison is quiet on agreement; the quiet case is the two tests above
+  same(5, 5, "control");
   assert.throws(() => same(110 * MINUTE_MS, 110 * MINUTE_MS + 1000, "#9001 since"), /#9001 since: the outcome clock says 6600000 and the trace store says 6601000/);
 });
 
@@ -174,8 +200,6 @@ test("a record of another repository with the same number dates nothing here, an
   assert.equal(clockFeedOf(elsewhere, { repo: REPO, kind: "pr", number: 9001 }).since, null, "POSITIVE CONTROL: the other repository's records alone date nothing for this one");
   assert.deepEqual(clockFeedOf([], { repo: REPO, kind: "row", number: 1 }), { bornAt: null, since: null, stoppedAt: null });
 });
-
-// --- THE OTHER FIGURES IN #928'S READINGS THAT COUNT A ROW'S OR PULL REQUEST'S OWN TIME, joined the same way (the audit is in the pull request)
 
 test("#928's `median open-to-merge` (`org-retro.ts` `mergedStats`) is the median of the store's wall-clock for the same pull requests", () => {
   const mergedPrs = ITEMS.filter((i) => i.kind === "pr" && !open(i));

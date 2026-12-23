@@ -1,5 +1,4 @@
-// a11ign/a11ign#4505 (manager redesign, Move 0/4 measure), agent-org#903: a day's manager spend, wakes and wakes served by a run, READ FROM THE TRACE.
-// The raw ndjson is NOT summable (superseded copies of an id), so this reads through `readStore` and de-duplicates again by id for a caller that hands it events some other way.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a pure function over the store's events; nothing here calls `gh` or a model.
 import { CLIENT_CACHE_READ_RATE, costBy, readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
@@ -79,7 +78,10 @@ export function parseDay(day: string): { from: number; to: number } {
   return { from, to: from + DAY_MS };
 }
 
-/** The markdown table posted on the record issue. An empty day says so in words: a table of zeros alone could be a table that failed to load. */
+/**
+ * The markdown table posted on the record issue. An empty day says so in words: a table of zeros alone could be a table that failed to load.
+ * @param reading the day's spend reading, as managerSpendReading returns it
+ */
 export function renderReading(reading: ManagerSpendReading): string {
   const { total, band, baseline } = reading;
   const head = ["session", "turns", "unpriced", "usd (PRICES)", `usd (cache reads at $${CLIENT_CACHE_READ_RATE.toFixed(2)}/M)`, "wakes", "wrote", "no-op", "escalated", "outcome unknown", "served by run", "servedBy absent"];
@@ -102,7 +104,11 @@ export function renderReading(reading: ManagerSpendReading): string {
   ].join("\n");
 }
 
-/** A markdown table: the head, a separator with the first column left and the rest right, then the body. */
+/**
+ * A markdown table: the head, a separator with the first column left and the rest right, then the body.
+ * @param head the column titles
+ * @param body the rows, each an array of cells in column order
+ */
 function markdownTable(head: string[], body: (string | number)[][]): string[] {
   const table = [head, ...body].map((cells) => `| ${cells.join(" | ")} |`);
   table.splice(1, 0, `|${head.map((_, column) => (column === 0 ? " --- " : " ---: ")).join("|")}|`);
@@ -111,7 +117,12 @@ function markdownTable(head: string[], body: (string | number)[][]): string[] {
 
 /**
  * The reading for one UTC day: the turns and wakes of `sessions` with `from <= at < to`, each id once. Spend is `costBy`'s (priced from PRICES, never the stored `costUsd`).
+ * The raw ndjson is not summable because it keeps superseded copies of an id, so events are de-duplicated by id here for any caller.
  * Every session asked for has a row, zeros included, so a silent seat is shown as silent.
+ * @param events the store's events, in any order and possibly with superseded copies
+ * @param options the day and the sessions to read
+ * @param options.day the UTC day, as YYYY-MM-DD
+ * @param options.sessions the sessions to include, all managers by default
  */
 export function managerSpendReading(events: TraceEvent[], { day, sessions = MANAGERS }: { day: string; sessions?: string[]; }): ManagerSpendReading {
   const { from, to } = parseDay(day);

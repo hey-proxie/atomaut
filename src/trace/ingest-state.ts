@@ -1,23 +1,13 @@
-// a11ign/a11ign#3526: WHAT THE TRACE INGEST HAS ALREADY READ. One small JSON file beside the store, so `trace` re-reads only the bytes a transcript gained.
-//
-// PER TRANSCRIPT it keeps: `offset` (the byte up to which every record has been turned into events), `size` and `mtimeMs` as they were at that read, a hash of the
-// first bytes (`headHash` over `headBytes`), and `carry`, which is what the reader needs to resume in the MIDDLE of a conversation: the session's name, the wake in
-// force at the offset (a turn takes its row from the wake before it, so without this the first turn after the offset has `row: null`), the time of the last record
-// (a turn's wall-clock runs from the record before it), and the ledger lines already paired (a line is consumed by one wake).
-//
-// THE STATE IS A HINT, NEVER A FACT ABOUT THE STORE. Every record keeps its stable id, so a state that is lost, older than the store, or distrusted costs a re-read and
-// nothing else: it is never an error and never a silent skip. A state is distrusted (read again from zero, and SAID) when the file SHRANK, when its first bytes
-// changed, when the file is not valid JSON, when the state is of another version, or when the store is SMALLER than it was at the last run (a deleted or replaced
-// store would otherwise leave events missing for good). Equal size AND equal mtime is the only condition that skips a file: mtime alone is not enough, because a
-// file that grew within one mtime tick keeps its mtime.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../lib/attempt.ts";
 import type { Rec } from "../ticket-mode/outcomes/jsonl-records.ts";
 
-// A version moves when a fix to what a turn CARRIES must reach turns already stored: the state of another version is a cold start, every transcript is read from byte 0, and
-// `appendToStore` supersedes each stored turn with the differing copy. 3: `toolMs` (a11ign/a11ign#3669), absent from every turn stored before it, so its tool time printed as `unexplained` (#3680). 4: `toolRead` (a11ign/a11ign#3967), the tokens a `Read`, `Grep` or `Glob` result added to the window, absent from every turn stored before it. 5: `effort` (agent-org#469), the effort Claude Code wrote on the transcript record, absent from every turn stored before it, so every row of the Haiku trial would read `unknown`. 6: `repoWrite` and `ghCommands` (agent-org#487), whether a turn wrote to the repository and how many `gh` commands its text named, absent from every turn stored before them, so a wake's outcome could not be `no-op` or `escalated` and read `null`. 7: `toolCall` (HEY-134), the tool and command head of the call `toolMs` timed, absent from every turn stored before it, so no report could say how long a run spent in lint, typecheck and tests.
+/**
+ * Raise this when a fix to what a turn carries must reach turns already stored: another version's state is a cold start, which reads every transcript from byte 0, and
+ * `appendToStore` supersedes each stored turn whose copy differs.
+ */
 export const STATE_VERSION = 7;
 
 /** The first bytes hashed to tell a rewritten file from a grown one. Small, so that checking a grown file costs next to nothing. */
@@ -25,6 +15,10 @@ export const HEAD_BYTES = 256;
 
 /** The last message of a thread: its window, its output, the tools it called and the command head of each `Bash` call, and whether only tool results followed it in the read */
 export type Previous = { window: number; output: number; tools: string[]; commands: string[]; clean: boolean };
+/**
+ * What the reader needs to resume in the MIDDLE of a conversation: the session's name, the wake in force at the offset (a turn takes its row from the wake before it, so without
+ * this the first turn after the offset has `row: null`), the time of the last record (a turn's wall-clock runs from the record before it), and the ledger lines already paired.
+ */
 export type Carry = {
   session: string | null; owner: { at: number; id: string; row: number | null; pr: number | null; repo: string | null; rows?: number[]; prs?: number[]; cause: string | null; causeKey: string | null } | null;
   lastAt: number | null; used: { at: number; key: string }[]; previous?: { main: Previous | null; side: Previous | null };
@@ -32,23 +26,42 @@ export type Carry = {
   sinceCall?: Rec[];
 };
 export type FileState = { offset: number; size: number; mtimeMs: number; headBytes: number; headHash: string; firstReadAt: number; settleAt: number | null; carry: Carry };
-/** `lastRekeyAt`: when a run last re-keyed the stored `gh` calls (A11-514), which supersedes them and so rewrites the whole store; absent means never, so the next run does. */
+/**
+ * Per transcript, the byte offset already read with its size, mtime and head hash at that read. `lastRekeyAt` is when a run last re-keyed the stored `gh` calls, which supersedes them and so rewrites the whole store; absent means never, so the next run does.
+ */
 export type IngestState = { version: number; firstRunAt: number; firstRunSince: number; storeBytes: number; files: Record<string, FileState>; lastRekeyAt?: number };
 
-/** The state file of a store: beside it, named for it, so a scratch `--store` has a scratch state. */
+/**
+ * The state file of a store: beside it, named for it, so a scratch `--store` has a scratch state. It holds what the ingest has read, so `trace` re-reads only the bytes a transcript gained.
+ * @param storePath the store's path
+ */
 export const stateFileFor = (storePath: string) => `${storePath}.ingest-state.json`;
 
 export const fingerprint = (bytes: Buffer | Uint8Array) => createHash("sha1").update(bytes).digest("hex");
 
 const parseStateFile = (statePath: string) => attempt<any>(() => JSON.parse(readFileSync(statePath, "utf8")));
 
-/** The state to resume from, or an empty one and the reason it is empty. `coldStart` is `null` only when a state was read and trusted. */
+/**
+ * The state to resume from, or an empty one and the reason it is empty. `coldStart` is `null` only when a state was read and trusted.
+ * The state is a hint, never a fact about the store: a state that is lost, older than the store, or distrusted costs a re-read and nothing else, so it is never an error and never a silent skip.
+ * @param options the state file, the store and the run's time and window
+ * @param options.statePath the state file's path
+ * @param options.storePath the store's path
+ * @param options.now the time of this run
+ * @param options.since the first day this run reports
+ */
 export function loadState({ statePath, storePath, now, since }: { statePath: string; storePath: string; now: number; since: number; }): { state: IngestState; coldStart: string | null; } {
   const read = trustedState(statePath, storePath);
   return typeof read === "string" ? { state: emptyState({ now, since }), coldStart: read } : { state: read, coldStart: null };
 }
 
-/** The state at `statePath` when it can be trusted against the store at `storePath`, else why it cannot. */
+/**
+ * The state at `statePath` when it can be trusted against the store at `storePath`, else why it cannot. A state is distrusted (read again from zero, and said) when the file shrank,
+ * when its first bytes changed, when the file is not valid JSON, when the state is of another version, or when the store is smaller than it was at the last run (a deleted or replaced
+ * store would otherwise leave events missing for good).
+ * @param statePath the state file's path
+ * @param storePath the store's path
+ */
 function trustedState(statePath: string, storePath: string): IngestState | string {
   if (!existsSync(statePath)) return "no state file: first run against this store";
   const read = parseStateFile(statePath);
@@ -67,6 +80,7 @@ export function emptyState({ now, since }: { now: number; since: number; }): Ing
 /**
  * After a rewrite that made the store smaller: the state's `storeBytes` becomes the file's size, so the store is not read as "deleted or replaced" and the next run does not start cold.
  * Nothing else of the state moves, and a store with no state, or a state that cannot be read (already a cold start), is left as it is.
+ * @param storePath the store whose size the state records
  */
 export function restampStoreBytes(storePath: string) {
   const statePath = stateFileFor(storePath);
@@ -76,7 +90,11 @@ export function restampStoreBytes(storePath: string) {
   saveState(statePath, { ...read.value, storeBytes: statSync(storePath).size });
 }
 
-/** Written to a sibling and renamed, so a run killed mid-write leaves the old state, not half of a new one. */
+/**
+ * Written to a sibling and renamed, so a run killed mid-write leaves the old state, not half of a new one.
+ * @param statePath the state file to write
+ * @param state the state to save
+ */
 export function saveState(statePath: string, state: IngestState) {
   mkdirSync(dirname(statePath), { recursive: true });
   const partial = `${statePath}.${process.pid}.tmp`;
@@ -87,6 +105,14 @@ export function saveState(statePath: string, state: IngestState) {
 /**
  * What to do with one transcript. `headMatches` is a thunk because checking it costs a read, which a skipped file must not pay.
  * `settleAt` is when a message held back as possibly still being written has been quiet long enough: a file whose stat has not changed is read again from then.
+ * Equal size AND equal mtime is the only condition that skips a file: mtime alone is not enough, because a file that grew within one mtime tick keeps its mtime.
+ * @param options the transcript's state, its stat, the time, and a check of its first bytes
+ * @param options.entry the transcript's state, if it has one
+ * @param options.stat the transcript's size and mtime now
+ * @param options.stat.size the transcript's size in bytes now
+ * @param options.stat.mtimeMs the transcript's modification time now, in milliseconds
+ * @param options.now the time of this run
+ * @param options.headMatches whether the transcript's first bytes are unchanged
  */
 export function planRead({ entry, stat, now, headMatches }: { entry: FileState | undefined; stat: { size: number; mtimeMs: number; }; now: number; headMatches: () => boolean; }): { action: "skip" | "resume" | "from-zero"; reason: string | null; } {
   if (!entry) return { action: "from-zero", reason: null };

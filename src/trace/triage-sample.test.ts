@@ -1,9 +1,5 @@
-// a11ign/a11ign#4074: the seeded triage sample. Fixtures only: nothing here reads `~/.cache/atomaut`, a transcript or GitHub.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; `drawTriageSample` is a pure function and calls no `gh`
-//
-// THE FIXTURE is 6 causes over the three managers in a window of one day: three common (`answer-owed` 120 wakes, `org-health` 60, `pr-checks-failing` 30) and three RARE ones (`trunk-red` 1,
-// `chairman-blocked` 2, and wakes with no cause at all, 3): 216 wakes. At size 20 the proportional share of each rare cause is far under one place, so only the one-place-each rule puts them
-// in; at size 151 their share exceeds what they have, so they give ALL of it. The hand-computed quotas are in the comments beside each test.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +9,9 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { allocate, COST, drawTriageSample, type Figures, MANAGERS, NO_CAUSE, parseArgs, renderProvenance, renderSheet, SHOWN } from "./triage-sample.ts";
 
+/**
+ * The marker count alone would pass on an empty sheet, so the facts on the rows are pinned too. The CLI reads the last seven days from now when given no `--from` or `--to`, which holds none of the fixture's events once the clock has moved past them.
+ */
 const FROM = Date.parse("2026-10-07T00:00:00Z");
 const TO = Date.parse("2026-10-08T00:00:00Z");
 const SPAN = TO - FROM;
@@ -31,7 +30,15 @@ function storeWith(prefix: string, events: unknown[]): string {
 }
 
 let serial = 0;
-/** A manager wake at `at` ms from FROM. `cause` null is a wake whose ledger line named none. */
+/**
+ * A manager wake at `at` ms from FROM. `cause` null is a wake whose ledger line named none.
+ * @param options the wake's fields
+ * @param options.session the manager the wake is for
+ * @param options.cause the cause the ledger line names, or `null` for none
+ * @param options.at the wake's time, in milliseconds from FROM
+ * @param options.bytes the size of the wake's ledger line, in bytes
+ * @param options.lag the delivery lag of the wake, in milliseconds
+ */
 const wake = ({ session = "ceo", cause, at, bytes = 1000, lag = 10 }) => {
   serial += 1;
   const id = `wake:${session}:${FROM + at}:${serial}`;
@@ -43,9 +50,17 @@ const turn = ({ of, cost, sidechain = false, session = of.session, ordinal = 0 }
 });
 
 const SESSIONS = ["ceo", "product-manager", "orchestrator"];
-/** `count` wakes of one cause, spread over the day and over the three managers. */
+/**
+ * `count` wakes of one cause, spread over the day and over the three managers.
+ * @param cause the cause the wakes name, or `null` for wakes that name none
+ * @param count how many wakes to make
+ */
 const wakesOf = (cause: string|null, count: number) => Array.from({ length: count }, (_, i) => wake({ cause, session: SESSIONS[i % SESSIONS.length], at: Math.floor((i * SPAN) / (count + 1)) + MINUTE }));
 
+/**
+ * The fixture is 6 causes over the three managers in a window of one day: three common and three rare, 216 wakes. At size 20 a rare cause's share is far under one place, so only the one-place-each rule seats it;
+ * at size 151 its share exceeds what it has, so it gives all of it. Places are shared one each first, then in proportion to each cause's wakes, with the largest remainders taking the last places.
+ */
 const WAKES = [...wakesOf("answer-owed", 120), ...wakesOf("org-health", 60), ...wakesOf("pr-checks-failing", 30), ...wakesOf("trunk-red", 1), ...wakesOf("chairman-blocked", 2), ...wakesOf(null, 3)];
 const TURNS = WAKES.map((one, i) => turn({ of: one, cost: 0.01 * ((i % 7) + 1) }));
 const EVENTS = [...WAKES, ...TURNS];
@@ -69,9 +84,6 @@ test("a different seed draws a different set", () => {
 
 test("every cause with a wake appears, and the places are shared as computed by hand", () => {
   const sample = drawTriageSample({ ...BASE, seed: "4074" });
-  // One place each first (6), leaving 14 over weights 120/60/30/3/2/1 (216). Pass 1: `trunk-red` has 0 spare room and its share is 0.065, so it is capped (it has given all it has) and
-  // takes nothing more. Pass 2 over the other five (weight 215): 7.81, 3.91, 1.95, 0.195 (3 wakes), 0.130 (2 wakes), none capped; floors 7+3+1 = 11, three left to the largest
-  // remainders .95 (pr-checks-failing), .91 (org-health), .81 (answer-owed). So 1+8, 1+4, 1+2 and one place each for the three rare causes: 9, 5, 3, 1, 1, 1 = 20.
   assert.deepEqual([...countBy(sample)].toSorted(), [["answer-owed", 9], ["chairman-blocked", 1], ["org-health", 5], ["pr-checks-failing", 3], ["trunk-red", 1], [NO_CAUSE, 1]].toSorted());
   assert.equal(sample.rows.length, 20);
   assert.equal(sample.population, 216);
@@ -80,8 +92,6 @@ test("every cause with a wake appears, and the places are shared as computed by 
 
 test("a cause with fewer wakes than its share contributes all of them, and never the same wake twice", () => {
   const sample = drawTriageSample({ ...BASE, seed: "4074", size: 151 });
-  // Size 151: 145 spare over 216. Pass 1: the three rare causes' shares (0.67, 1.34, 2.01) are at least their spare room (0, 1, 2), so each gives ALL it has: 1, 2, 3 places and 3 spare used.
-  // Pass 2: 142 over weight 210: 81.14, 40.57, 20.29; floors 141; the last place to the largest remainder (.57, org-health). So 82, 42, 21, 1, 2, 3 = 151.
   assert.deepEqual([...countBy(sample)].toSorted(), [["answer-owed", 82], ["chairman-blocked", 2], ["org-health", 42], ["pr-checks-failing", 21], ["trunk-red", 1], [NO_CAUSE, 3]].toSorted());
   const all = (cause: string) => WAKES.filter((one) => (one.cause ?? NO_CAUSE) === cause).map((one) => one.id).toSorted();
   for (const cause of ["trunk-red", "chairman-blocked", NO_CAUSE]) {
@@ -94,12 +104,10 @@ test("a cause with fewer wakes than its share contributes all of them, and never
 test("allocate: places are conserved, capped at what a cause has, and the same counts give the same places", () => {
   const counts = new Map([["a", 500], ["b", 40], ["c", 1], ["d", 2]]);
   const sum = (quota: any[]|Map<string,number>) => [...quota.values()].reduce((total, n) => total + n, 0);
-  // Size 100: 96 spare over 543. c is capped (0 room). The others over 542: a 88.45, b 7.08, d 0.35; floors 88+7+0 = 95, the last place to a (.45). So a 90, b 8, c 1, d 1.
   const quota = allocate(counts, 100);
   assert.deepEqual([...quota].toSorted(), [["a", 90], ["b", 8], ["c", 1], ["d", 1]]);
   assert.equal(sum(quota), 100, "all 100 places are used");
   assert.deepEqual([...allocate(counts, 100)], [...quota], "the same counts, the same places");
-  // Size 400: d's share (1.46) exceeds its one spare place, so it gives all it has.
   const large = allocate(counts, 400);
   assert.equal(sum(large), 400);
   assert.deepEqual([large.get("c"), large.get("d")], [1, 2]);
@@ -126,7 +134,6 @@ test("the printed row carries no order text and none of the fields a labeller co
   assert.ok(!sheet.includes("wake:"), "the sheet does not print the wake id, which carries the time");
   assert.ok(!/\b(bytes|lag|of \d+)\b/.test(sheet), "no size, lag or stratum size on the sheet");
   assert.ok(renderProvenance(sample, { seed: "4074", from: FROM, to: TO }).includes("answer-owed: 9 of 120"), "positive control: the stratum sizes ARE in the provenance, which the labeller is not given");
-  // The marker above would also pass on an empty sheet: pin that the facts are there.
   assert.equal(sheet.split("\n").filter((line) => /^\s*\d+\. \[   \]/.test(line)).length, 20);
   assert.ok(sheet.includes("cost $"));
 });
@@ -181,7 +188,6 @@ test("the command prints a sheet from a store file, the same twice, and refuses 
   assert.equal(parseArgs(["--seed", "s", "--to", "2026-10-08T00:00:00Z"]).from, TO - 7 * 86_400_000, "the default window is the seven days before `--to`");
 });
 
-// ---- a11ign/a11ign#4183: the scorer, over the FROZEN #4074 fixture and fake predictions. No model, no `gh`, no store, no sampler.
 import { readFileSync } from "node:fs";
 import { BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR } from "./triage-sample.ts";
 
@@ -314,8 +320,11 @@ test("--score reads the frozen labels and the predictions file, and never the st
   assert.equal(readFileSync(new URL("./triage-labels-4074.json", import.meta.url), "utf8").includes('"label":"wake"'), true);
 });
 
-// ---- a11ign/a11ign#4187: the week-2 bar, the `--cause` draw, `--labels`, and their refusals. The frozen sheet has 14 readable answer-owed wakes, too few to reach 20,
-// so the week-2 cases build their own sheets: every row a `wake` of one class unless the test says otherwise.
+/**
+ * A sheet of `wakeRows` rows, each a `wake` of one class. The frozen sheet has 14 readable answer-owed wakes, too few to reach 20, so the week-2 cases build their own sheets.
+ * @param wakeRows how many rows the sheet has
+ * @param cause the class every row is in
+ */
 const sheetOf = (wakeRows: number, cause = "answer-owed") => Array.from({ length: wakeRows }, (_, i) => ({ position: i + 1, session: "ceo", cause, causeKey: `ceo/${cause}/row-${i}`, cost: "0.01", label: "wake", excluded: false }));
 /** The predictions for `rows`, every one right, except that the positions in `wrong` are predicted `digest`. */
 const asAnswered = (rows: { position: number; label: string; }[], wrong: number[] = []) => rows.map((row) => ({ position: row.position, label: wrong.includes(row.position) ? "digest" : row.label }));
@@ -403,7 +412,6 @@ test("the CLI draws only the named classes and says so in its provenance; an unk
   assert.equal(sample.rows.length, 20);
   assert.ok(sample.rows.every((row: { cause: string; }) => ["answer-owed", "org-health"].includes(row.cause)));
   assert.match(run(...draw).stdout, /manager wakes of cause answer-owed, org-health/);
-  // The same window as the draw above: with no `--from`/`--to` the CLI reads the last seven days from now, which holds none of the fixture's events once the clock has moved past them.
   const typo = run("--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--cause", "answer-owd");
   assert.equal(typo.status, 1);
   assert.match(typo.stderr, /no manager wake in the window has cause answer-owd/);

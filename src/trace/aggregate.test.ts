@@ -1,8 +1,5 @@
-// a11ign/a11ign#3513 (slice 6 of #3494): `trace --aggregate`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; `aggregate` is a pure function and calls no `gh`
-//
-// TWO WEEKS, so "never pooled" can fail: A (Mon 2026-09-21) holds rows 101 and 102, B (Mon 2026-09-28) holds 201 and 202, and the figures of the two differ. Row 301 is OPEN and
-// dear, so an average that lets it in moves a figure the test names. The hand-computed numbers are in the comments beside the assertion that uses them.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -16,21 +13,34 @@ import { parseMergePaths, readMergePaths, readMoves } from "./trace.ts";
 import { waterfall } from "./waterfall.ts";
 import { testEach } from "../lib/test-each.ts";
 
+/**
+ * Every source is a fixture: nothing here reads the real store, the home directory or GitHub. The two weeks are there so that "never pooled" can fail: an open row would move a figure if an average let it in.
+ */
 const ROW_REPO = "a11ign/a11ign";
 const at = (iso: string) => Date.parse(iso);
 const WEEK_A = at("2026-09-21T00:00:00Z");
 const WEEK_B = at("2026-09-28T00:00:00Z");
 const NOW = at("2026-10-06T00:00:00Z");
-const HELD_FROM = at("2026-09-21T00:00:00Z"); // the store's first transcripts: the start of week A, so both weeks are complete
+/** The store's first transcripts start at the start of week A, so both weeks are complete. */
+const HELD_FROM = at("2026-09-21T00:00:00Z");
 const assertNear = (actual: unknown, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
 
 const SONNET = "claude-sonnet-5-5";
 let serial = 0;
-const WRITE_1H_FACTOR = 2; // store.ts's own: a 1-hour cache write costs twice the input rate
+/** A 1-hour cache write costs twice the input rate, as store.ts prices it. */
+const WRITE_1H_FACTOR = 2;
 /**
  * A turn event in the store's shape. `tokens` is [input, output, cacheRead, cacheWrite1h]; `cost` null is an unpriced turn.
- * A report prices a turn from `PRICES` and ignores the cost on its line (#3638), so a fixture that wants a turn to cost `cost` dollars gives it a model of its own with a flat rate
+ * A report prices a turn from `PRICES` and ignores the cost on its line, so a fixture that wants a turn to cost `cost` dollars gives it a model of its own with a flat rate
  * per token, and the line carries the SAME figure (the stored cost agrees with `PRICES`, as one stored at the current price does).
+ * @param fields the turn's fields, as the store shapes them
+ * @param fields.when the time the turn ended, as an ISO string
+ * @param fields.session the session that took the turn
+ * @param fields.row the row the turn worked on, or null
+ * @param fields.cost the dollars the turn cost, or null when it is unpriced
+ * @param fields.tokens the token counts, in the order given above
+ * @param fields.model the model the turn ran on
+ * @param fields.rest the other fields of the turn, copied as they are
  */
 const turn = ({ when, session, row = null, cost, tokens = [1, 1, 1, 0], model, ...rest }) => {
   const weight = tokens[0] + tokens[1] + tokens[2] + tokens[3] * WRITE_1H_FACTOR;
@@ -65,17 +75,17 @@ const WEEK_A_TURNS = [
   turn({ when: "2026-09-22T15:00:00Z", session: "product-manager", cost: 0.5, tokens: [10, 10, 300, 0], touchedRows: [101] }),
 ];
 
+/** The Sonnet turn is priced at the real Sonnet rates, its re-read part included, as costOf prices it. */
 const WEEK_B_TURNS = [
   turn({ when: "2026-09-29T09:00:00Z", session: "worker-201", row: 201, cost: 9.6, tokens: [10, 10, 10, 0] }),
   turn({ when: "2026-09-29T09:50:00Z", session: "reviewer-1201", pr: 1201, cost: 0.1 }),
   turn({ when: "2026-09-29T11:00:00Z", session: "reviewer-1201", pr: 1201, cost: 0.3 }),
   turn({ when: "2026-10-01T09:00:00Z", session: "worker-202", row: 202, cost: 19.6, tokens: [10, 10, 10, 0] }),
   turn({ when: "2026-10-01T12:00:00Z", session: "worker-202", row: 202, cost: 0.4 }),
-  turn({ when: "2026-09-30T10:00:00Z", session: "worker-301", row: 301, cost: 100, tokens: [10, 10, 10, 0] }), // OPEN and dear
-  // The standing lead: a wake delivered twice (same key), then a different one, a compaction and the turn that re-reads after it.
+  turn({ when: "2026-09-30T10:00:00Z", session: "worker-301", row: 301, cost: 100, tokens: [10, 10, 10, 0] }),
   turn({ when: "2026-09-29T08:05:00Z", session: "product-manager", cost: 0.2, wakeId: "wake:pm:1" }),
   turn({ when: "2026-09-29T09:05:00Z", session: "product-manager", cost: 0.5, wakeId: "wake:pm:2" }),
-  turn({ when: "2026-09-29T10:05:00Z", session: "product-manager", cost: 0.017, model: SONNET, tokens: [1000, 500, 100000, 0], wakeId: "wake:pm:3" }), // (1000 x 2 + 500 x 10 + 100000 x 0.1) / 1e6, at the real Sonnet rates: its re-read part is priced by `costOf` too
+  turn({ when: "2026-09-29T10:05:00Z", session: "product-manager", cost: 0.017, model: SONNET, tokens: [1000, 500, 100000, 0], wakeId: "wake:pm:3" }),
   turn({ when: "2026-09-30T12:05:00Z", session: "ceo", cost: 0.007, model: SONNET, tokens: [500, 100, 50000, 0] }),
 ];
 
@@ -83,7 +93,6 @@ const EVENTS = [
   ...WEEK_A_TURNS, ...WEEK_B_TURNS,
   github("claimed", "2026-09-22T08:00:00Z", { row: 101, claimant: "worker-101" }), github("claimed", "2026-09-20T09:00:00Z", { row: 102, claimant: "worker-102" }),
   github("claimed", "2026-09-29T08:00:00Z", { row: 201, claimant: "worker-201" }), github("claimed", "2026-09-30T09:00:00Z", { row: 202, claimant: "worker-202" }),
-  // wakes: two of worker-101 and one standing wake naming row 101 (the store's alone); worker-102 has two, and wakes-per-row says three
   wake("wake:w101:1", "2026-09-22T09:59:00Z", "worker-101", "worker-101/ready-row-unclaimed/row-101", { row: 101 }),
   wake("wake:w101:2", "2026-09-22T11:59:00Z", "worker-101", "worker-101/blocker-cleared/row-101", { row: 101 }),
   wake("wake:ceo:1", "2026-09-22T12:00:00Z", "ceo", "ceo/row-call-count-signal/101", { row: 101 }),
@@ -96,7 +105,6 @@ const EVENTS = [
   wake("wake:pm:2", "2026-09-29T09:00:00Z", "product-manager", "product-manager/row-off-board/x"),
   wake("wake:pm:3", "2026-09-29T10:00:00Z", "product-manager", "product-manager/claim-report/y"),
   { id: "compaction:ceo:1", kind: "compaction", source: "transcript", at: at("2026-09-30T12:00:00Z"), session: "ceo", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null },
-  // a re-review (CHANGES_REQUESTED, then APPROVED, with the reviewer's turn between them), a re-queue (ejected, then queued again, a turn between) and a CI re-run
   github("reviewed", "2026-09-29T10:00:00Z", { pr: 1201, state: "CHANGES_REQUESTED", actor: "reviewer-1201" }), github("reviewed", "2026-09-29T12:00:00Z", { pr: 1201, state: "APPROVED", actor: "reviewer-1201" }),
   github("added_to_merge_queue", "2026-10-01T10:00:00Z", { pr: 1202 }), github("removed_from_merge_queue", "2026-10-01T11:00:00Z", { pr: 1202, outcome: "unmerged" }),
   github("added_to_merge_queue", "2026-10-01T13:00:00Z", { pr: 1202 }),
@@ -126,12 +134,9 @@ test("WEEKS: Monday 00:00 UTC, and the two weeks of the fixture are the two the 
 test("PER ROW: p50 and p90 of dollars and tokens, EACH WEEK ITS OWN (positive control: pooled, A's p50 would be 5 and B's 10)", () => {
   const weekAPerRow = weekOf(report(), WEEK_A).perRow;
   const weekBPerRow = weekOf(report(), WEEK_B).perRow;
-  // Row 101 = 1 + 2 + 0.5 (the product-manager turn that WROTE to it); row 102 = 5 priced, its other turn unpriced.
   assert.deepEqual([weekAPerRow.dollars.n, weekAPerRow.dollars.p50, weekAPerRow.dollars.p90], [2, 3.5, 5]);
-  // Row 201 = 9.6 + 0.1 + 0.3; row 202 = 19.6 + 0.4 (the open row 301's 100 is in neither).
-  assertNear(/** @type {number} */ (weekBPerRow.dollars.p50), 10);
-  assertNear(/** @type {number} */ (weekBPerRow.dollars.p90), 20);
-  // Tokens: row 101 = 910 + 860 + 320; row 102 = 430 + 110.
+  assertNear((weekBPerRow.dollars.p50), 10);
+  assertNear((weekBPerRow.dollars.p90), 20);
   assert.deepEqual([weekAPerRow.tokens.p50, weekAPerRow.tokens.p90], [540, 2090]);
   assert.notEqual(weekAPerRow.dollars.p50, weekBPerRow.dollars.p50);
 });
@@ -140,14 +145,12 @@ test("OPEN ROW: in its own list and in NO average (positive control: row 301 is 
   const result = report();
   assert.deepEqual(result.open.map((row) => [row.row, row.status, row.dollars]), [[301, "open", 100]]);
   assert.deepEqual(result.outside, [], "every other row with turns is merged in the reading");
-  // A row GitHub does not call open and the reading did not merge (merged earlier, or closed with no merge) is OUTSIDE, in no average, and not called open.
   const outside = report({ openRows: [] });
   assert.deepEqual([outside.open.length, outside.outside.map((row) => row.row)], [0, [301]]);
   assert.equal(report({ openRows: null }).openKnown, false, "unasked is not 'none are open'");
   for (const week of result.weeks) assert.ok(!week.rows.some((row) => row.row === 301), "an open row is not among the merged rows");
   assert.equal(weekOf(result, WEEK_B).perRow.rows, 2);
-  assert.ok(/** @type {number} */ (weekOf(result, WEEK_B).perRow.dollars.p90) < 21);
-  // ...but its spend is in the week's spend by turn time, because the dollars were spent.
+  assert.ok((weekOf(result, WEEK_B).perRow.dollars.p90) < 21);
   assert.ok(weekOf(result, WEEK_B).spend.dollars > 100);
 });
 
@@ -182,11 +185,10 @@ test("WALL-CLOCK: first claim to merge, per row; a row with no claim record has 
 
 test("OVERHEAD: turns naming no row, with each standing session on its own line; a turn that wrote to a row is on the row", () => {
   const { overhead } = weekOf(report(), WEEK_A).spend;
-  // Overhead = ceo 4 + product-manager 2 = 6 of the week's priced 15.5 (1+2+5+4+2+1+0.5), and 1340 of its 4090 tokens (920 + 420).
   assert.equal(overhead.dollars, 6);
   assert.equal(overhead.tokens, 1340);
-  assertNear(/** @type {number} */ (overhead.share.dollars), 6 / 15.5);
-  assertNear(/** @type {number} */ (overhead.share.tokens), 1340 / 4090);
+  assertNear((overhead.share.dollars), 6 / 15.5);
+  assertNear((overhead.share.tokens), 1340 / 4090);
   assert.deepEqual(overhead.bySession.map((own: { session: any; turns: any; dollars: any; onRows: { turns: any; dollars: any; }; }) => [own.session, own.turns, own.dollars, own.onRows.turns, own.onRows.dollars]), [["ceo", 1, 4, 0, 0], ["product-manager", 1, 2, 1, 0.5]]);
 });
 
@@ -198,34 +200,26 @@ test("UNMEASURED: a session no order named, and a transcript that could not be r
 });
 
 test("CACHE-READ SHARE: cacheRead over the input side, against a hand-computed value", () => {
-  // Week A: cacheRead 700+800+400+100+900+400+100+300 = 3700; input side (input + cacheRead + cacheWrite) 810+810+420+105+910+410+110+310 = 3885.
   const { cacheRead } = weekOf(report(), WEEK_A).spend;
   assert.deepEqual([cacheRead.cacheRead, cacheRead.inputSide], [3700, 3885]);
-  assertNear(/** @type {number} */ (cacheRead.share), 3700 / 3885);
+  assertNear((cacheRead.share), 3700 / 3885);
 });
 
 test("REPEAT CLASSES: each class's count and dollars, each turn priced once, and the two that have no dollars say why", () => {
   const { classes, total } = weekOf(report(), WEEK_B).repeats;
   const byId = Object.fromEntries(classes.map((entry: { id: any; }) => [entry.id, entry]));
-  // wake:pm:2 repeats wake:pm:1's key: 1 re-delivery, priced as the whole turn it started (0.5). It is also a later wake of its session, but its turn is taken.
   assert.deepEqual([byId.redelivered.count, byId.redelivered.dollars], [1, 0.5]);
-  // Three wakes are not their session's first: PM's 2 and 3, and worker-202's second (which started no turn, so it costs nothing measured). Wake 3's first turn re-reads
-  // (1000 x $2 + 100000 x $0.1) / 1e6 = 0.012; wake 2's turn is already the re-delivery's.
   assert.equal(byId.preamble.count, 3);
-  assertNear(/** @type {number} */ (byId.preamble.dollars), 0.012);
+  assertNear((byId.preamble.dollars), 0.012);
   assert.equal(byId.preamble.tokens, 101000);
-  // The reviewer's turn between its first review and the second: 0.3 (the 0.1 before the first review is not).
   assert.deepEqual([byId.rereview.count, byId.rereview.dollars], [1, 0.3]);
-  // The turn on row 202 between the ejection (11:00) and the re-entry (13:00): 0.4.
   assert.deepEqual([byId.requeue.count, byId.requeue.dollars], [1, 0.4]);
-  // The ceo's first turn after its compaction: (500 x $2 + 50000 x $0.1) / 1e6 = 0.006.
   assert.equal(byId.compaction.count, 1);
-  assertNear(/** @type {number} */ (byId.compaction.dollars), 0.006);
+  assertNear((byId.compaction.dollars), 0.006);
   assert.deepEqual([byId["ci-rerun"].count, byId["ci-rerun"].dollars, byId["ci-rerun"].ms], [1, NOT_DERIVABLE, 15 * 60 * 1000]);
   assert.deepEqual([byId.deferred.count, byId.deferred.dollars], [0, NOT_HELD]);
   assertNear(total.dollars, 0.5 + 0.012 + 0.3 + 0.4 + 0.006);
   assert.equal(total.tokens, classes.reduce((sum: any, entry: { tokens: any; }) => sum + entry.tokens, 0), "the headline's tokens are every class's, the not-derivable ones too");
-  // agent-org#478: the ceo's compaction has no usage record for its summary call, so the compaction line, and the headline that sums it, omit that spend: a floor, counted once.
   assert.equal(byId.compaction.unmeasured, 1);
   assert.equal(total.floor, true);
 });
@@ -233,7 +227,6 @@ test("REPEAT CLASSES: each class's count and dollars, each turn priced once, and
 test("REPEAT CLASSES: a class whose turns are all unpriced is not derivable (never 0), and the week before has none of week B's repeats", () => {
   const unpriced = EVENTS.map((event) => (event.id === EVENTS.find((candidate) => candidate.kind === "turn" && candidate.wakeId === "wake:pm:2").id ? { ...event, model: "<synthetic>", costUsd: null } : event));
   const { classes, total } = weekOf(report({ events: unpriced }), WEEK_B).repeats;
-  // The class's only turn is unpriced: its dollars are NOT 0, they are not derivable, and the class says how many turns it could not price.
   assert.deepEqual([classes[0].dollars, classes[0].floor, classes[0].unpriced, classes[0].count], [NOT_DERIVABLE, true, 1, 1]);
   assert.equal(total.floor, true);
   assert.equal(weekOf(report(), WEEK_A).repeats.classes.find((entry: { id: string; }) => entry.id === "redelivered").count, 0);
@@ -253,7 +246,6 @@ test("TOP TEN: the ten dearest rows of a week, ties broken the same way twice an
 
 test("WAKES: the rows the store and wakes-per-row agree on, and a reason for each that they do not (positive control: no reason is empty)", () => {
   const weekAWakes = weekOf(report(), WEEK_A).wakes;
-  // Row 101: 2 worker wakes in the store (the ceo's wake naming it is the store's alone) and 2 in wakes-per-row. Row 102: 2 against 3, claimed before the store's window.
   assert.deepEqual([weekAWakes.rows, weekAWakes.agree], [2, 1]);
   assert.deepEqual(weekAWakes.differ.map((entry: { row: any; store: any; wakesPerRow: any; }) => [entry.row, entry.store, entry.wakesPerRow]), [[102, 2, 3]]);
   assert.match(weekAWakes.differ[0].reason, /^the store starts at its ingest window/);
@@ -293,7 +285,6 @@ test("UNREAD GITHUB: a week holding a merged row whose GitHub events the run did
   assert.equal(weekOf(short, WEEK_B).partial, null);
   assert.equal(compareWeeks(short.weeks).length, 0, "A is partial, so B has nothing complete to be compared with");
   assert.equal(weekOf(report({ unreadRows: [999] }), WEEK_A).partial, null, "a row of no week of the report changes nothing");
-  // Every reason is printed, not the first: a week that is not over AND has unread rows says both, and its GitHub-read classes are marked a floor.
   const both = report({ now: at("2026-10-02T00:00:00Z"), unreadRows: [201] });
   assert.match(weekOf(both, WEEK_B).partial, /^the week is not over; GitHub's events are not yet read for 1 of its merged rows/);
   assert.match(renderAggregate(both), /re-reviews\s+1\s+\$0\.3000, 3 tokens\s+\[FLOOR: GitHub unread for 1 rows of this week\]/);
@@ -314,11 +305,10 @@ test("RENDER: the definitions are printed once at the top, and a class with no d
   assert.match(text, /PARTIAL|complete/);
 });
 
-// BY GATE CAUSE (#3626). A fixture of its own, in week B: a key delivered once in week A and again in B, `pr-checks-failing` re-sent three times at 20-minute gaps, a deferral retry and a one-off.
 const causeEvents = (extra: never[]) => [
   turn({ when: "2026-09-29T08:05:00Z", session: "worker-9", cost: 1, wakeId: "wake:c:2" }), turn({ when: "2026-09-29T08:25:00Z", session: "worker-9", cost: 2, wakeId: "wake:c:3" }),
   turn({ when: "2026-09-29T08:45:00Z", session: "worker-9", cost: 4, wakeId: "wake:c:4" }), turn({ when: "2026-09-29T09:05:00Z", session: "worker-9", cost: null, wakeId: "wake:c:5", model: "<synthetic>" }),
-  wake("wake:c:0", "2026-09-22T08:00:00Z", "worker-9", "worker-9/answer-owed/row-9", { cause: "answer-owed" }), // week A: the earlier delivery
+  wake("wake:c:0", "2026-09-22T08:00:00Z", "worker-9", "worker-9/answer-owed/row-9", { cause: "answer-owed" }),
   wake("wake:c:1", "2026-09-29T08:00:00Z", "worker-9", "worker-9/pr-checks-failing/pr-9/abc", { cause: "pr-checks-failing" }),
   wake("wake:c:2", "2026-09-29T08:20:00Z", "worker-9", "worker-9/pr-checks-failing/pr-9/abc", { cause: "pr-checks-failing" }),
   wake("wake:c:3", "2026-09-29T08:40:00Z", "worker-9", "worker-9/pr-checks-failing/pr-9/abc", { cause: "pr-checks-failing" }),
@@ -330,15 +320,11 @@ const causesOf = (events: any[]) => weekOf(report({ events }), WEEK_B).repeats.c
 
 test("BY GATE CAUSE: repeats, distinct keys, median gap and dollars per cause, the DEAREST first (not the most repeats), and a deferral retry its own row", () => {
   const redelivered = causesOf(causeEvents([]));
-  // 4 repeats of pr-checks-failing: wakes 2 and 3 (gaps 20 and 20 minutes) and wake 4, the `@deferred` retry (a gap of 20 minutes from wake 3), which is NOT the same row as them.
-  // answer-owed: wake 5 repeats the week-A delivery, so its gap is 7 days + 2 hours (the previous delivery counts whenever it was).
-  // The two rankings DISAGREE here (the chairman's order is in dollars): by repeats pr-checks-failing leads (2 against 1), by dollars its `@deferred` retry does ($4 against $3), and the cause with no derivable dollars is last.
   assert.deepEqual(redelivered.causes.map(({ cause, deferred, count, keys }) => [cause, deferred, count, keys]), [["pr-checks-failing", true, 1, 1], ["pr-checks-failing", false, 2, 1], ["answer-owed", false, 1, 1]]);
   assert.deepEqual(redelivered.causes.map((own: { medianGapMs: any; }) => own.medianGapMs), [20 * 60 * 1000, 20 * 60 * 1000, (7 * 24 + 2) * 60 * 60 * 1000]);
-  // Wake 2's turn costs 1 and wake 3's costs 2; wake 4's costs 4 (the retry); wake 5's turn is unpriced, so answer-owed is not derivable (never 0) and a floor.
   assert.deepEqual(redelivered.causes.map((own: { dollars: any; floor: any; }) => [own.dollars, own.floor]), [[4, false], [3, false], [NOT_DERIVABLE, true]]);
   assert.equal(redelivered.count, redelivered.causes.reduce((sum: any, own: { count: any; }) => sum + own.count, 0), "the rows add up to the class");
-  assertNear(/** @type {number} */ (redelivered.dollars), 7);
+  assertNear((redelivered.dollars), 7);
 });
 
 test("BY GATE CAUSE: the report prints the table under the re-delivered line, the dearest cause first; a week with no repeats prints none (positive control: week B does)", () => {
@@ -361,13 +347,13 @@ test("BY GATE CAUSE: a fixture whose repeats are all one cause prints that cause
 });
 
 
-// THE SPLIT (#3661): each cause's repeats are AFTER A CHANGE, UNCHANGED or UNEXPLAINED, read from the store's GitHub record. A repeat is in exactly one.
+/** Each cause's repeats are split after a change, unchanged or unexplained, read from the store's GitHub record: a repeat is in exactly one. */
 const ROW_KEY = "worker-11/ready-row-unclaimed/row-11";
 const SPLIT_ROW = [
   github("filed", "2026-09-29T07:00:00Z", { row: 11 }),
-  github("released", "2026-09-29T08:30:00Z", { row: 11, claimant: "worker-11" }), // between delivery 1 and 2: wake 2 is a row worked a second time
-  github("claimed", "2026-09-29T09:00:00Z", { row: 11, claimant: "worker-11" }), // at delivery 2's own instant: that delivery answered it, so it is not a change for wake 3
-  github("released", "2026-09-29T10:00:01Z", { row: 11, claimant: "worker-11" }), // after wake 3: not a change for it either
+  github("released", "2026-09-29T08:30:00Z", { row: 11, claimant: "worker-11" }),
+  github("claimed", "2026-09-29T09:00:00Z", { row: 11, claimant: "worker-11" }),
+  github("released", "2026-09-29T10:00:01Z", { row: 11, claimant: "worker-11" }),
   wake("wake:s:1", "2026-09-29T08:00:00Z", "worker-11", ROW_KEY, { cause: "ready-row-unclaimed" }),
   wake("wake:s:2", "2026-09-29T09:00:00Z", "worker-11", ROW_KEY, { cause: "ready-row-unclaimed" }),
   wake("wake:s:3", "2026-09-29T10:00:00Z", "worker-11", ROW_KEY, { cause: "ready-row-unclaimed" }),
@@ -375,7 +361,14 @@ const SPLIT_ROW = [
 ];
 const causeOf = (entry: { causes: any[]; }, name: string) => entry.causes.find((own: { cause: any; }) => own.cause === name);
 const figures = (share: { count: any; dollars: any; }) => [share.count, share.dollars];
-/** The positive control: the three parts of a cause add up to its repeats and its dollars, and a breakdown that does not is RED. */
+/**
+ * The three parts of a cause add up to its repeats and its dollars: a breakdown that does not is RED.
+ * @param own the cause, with its split of repeats
+ * @param own.count the repeats of the cause
+ * @param own.cause the name of the cause
+ * @param own.dollars the dollars of the repeats, or not derivable
+ * @param own.split the three parts of the repeats: after a change, unchanged and unexplained
+ */
 function assertAddsUp(own: { split: ArrayLike<unknown>|{ [s: string]: unknown; }; count: any; cause: any; dollars: any; }) {
   const parts = Object.values(own.split);
   const priced = (value: any) => (typeof value === "number" ? value : 0);
@@ -406,8 +399,8 @@ test("SPLIT: a key that carries a head reads after a change when the head moved 
   const bare = "worker-22/pr-review-blocked/pr-22";
   const wakes = (session: string, causeKey: string, cause: string) => [0, 20, 40].map((minute, index) => wake(`wake:h:${session}:${index}`, `2026-09-29T08:${String(minute).padStart(2, "0")}:00Z`, session, causeKey, { cause }));
   const own = causeOf(causesOf([
-    github("opened", "2026-09-29T07:00:00Z", { pr: 21 }), github("head_moved", "2026-09-29T08:10:00Z", { pr: 21, headSha: "ffffffff00112233" }), // before repeat 1: a different head
-    github("head_moved", "2026-09-29T08:30:00Z", { pr: 21, headSha: "abcdef1234567890" }), github("ci_run", "2026-09-29T08:35:00Z", { pr: 21, headSha: "abcdef1234567890" }), // before repeat 2: the same head, and a CI run
+    github("opened", "2026-09-29T07:00:00Z", { pr: 21 }), github("head_moved", "2026-09-29T08:10:00Z", { pr: 21, headSha: "ffffffff00112233" }),
+    github("head_moved", "2026-09-29T08:30:00Z", { pr: 21, headSha: "abcdef1234567890" }), github("ci_run", "2026-09-29T08:35:00Z", { pr: 21, headSha: "abcdef1234567890" }),
     github("opened", "2026-09-29T07:00:00Z", { pr: 22 }), github("head_moved", "2026-09-29T08:10:00Z", { pr: 22, headSha: "ffffffff00112233" }), github("reviewed", "2026-09-29T08:30:00Z", { pr: 22 }),
     ...wakes("worker-21", key, "pr-checks-failing"), ...wakes("worker-22", bare, "pr-review-blocked"),
   ]), "pr-checks-failing");
@@ -422,8 +415,8 @@ test("SPLIT: a key that carries a head reads after a change when the head moved 
 test("SPLIT: a key whose head is followed by /conflicting or /refail-<n> reads that head as the plain key does; a suffixed key with no head reads none", () => {
   const wakes = (session: string, causeKey: string) => [0, 20, 40].map((minute, index) => wake(`wake:c:${session}:${index}`, `2026-09-29T08:${String(minute).padStart(2, "0")}:00Z`, session, causeKey, { cause: "pr-checks-failing" }));
   const movedOn = (pr: number) => [
-    github("opened", "2026-09-29T07:00:00Z", { pr }), github("head_moved", "2026-09-29T08:10:00Z", { pr, headSha: "ffffffff00112233" }), // before repeat 1: a different head
-    github("head_moved", "2026-09-29T08:30:00Z", { pr, headSha: "abcdef1234567890" }), // before repeat 2: the same head
+    github("opened", "2026-09-29T07:00:00Z", { pr }), github("head_moved", "2026-09-29T08:10:00Z", { pr, headSha: "ffffffff00112233" }),
+    github("head_moved", "2026-09-29T08:30:00Z", { pr, headSha: "abcdef1234567890" }),
   ];
   const splitOfKey = (session: string, pr: number, causeKey: string) => causeOf(causesOf([...movedOn(pr), ...wakes(session, causeKey)]), "pr-checks-failing");
   const conflicting = splitOfKey("worker-23", 23, "worker-23/pr-checks-failing/pr-23/abcdef12/conflicting");
@@ -447,7 +440,7 @@ test("SPLIT: a label going on or off the row is a change, and the class's split 
   for (const own of entry.causes) assertAddsUp(own);
   assert.equal(Object.values(entry.split).reduce((sum, share) => sum + share.count, 0), entry.count, "the class's three parts are its repeats");
   assertNear(Object.values(entry.split).reduce((sum, share) => sum + share.dollars, 0), entry.dollars);
-  assertNear(entry.dollars, 10); // 3 + 5 + 2, as it was before the split
+  assertNear(entry.dollars, 10);
 });
 
 test("SPLIT: a breakdown that does not add up is RED (the positive control the check names)", () => {
@@ -466,7 +459,6 @@ test("SPLIT: the table prints a column for each part and a closing row for the c
 });
 
 
-// #3511: the phase share and each dear row's dearest phase, from the rows' waterfalls
 
 const MIN = 60 * 1000;
 /**
@@ -474,6 +466,18 @@ const MIN = 60 * 1000;
  * a pull request opened 09:00, ready 09:10, a reviewer's turn of $1, reviewed 09:30, queued 09:40, merged and closed 10:00 = 120 min. Row 602: filed 11:00, claimed 11:05, built 11:10-11:50
  * ($6), opened 11:50, ready 12:00, an UNPRICED turn at 12:05, reviewed 12:10, queued 12:20, merged and closed 12:30 = 90 min. A review round holds the phase to itself while it is open, so
  * `verify` has nothing exclusive here; the 10 minutes between the review and the queue entry are in no phase.
+ * @param row the row the timeline belongs to
+ * @param pr the pull request the row's review and merge went through
+ * @param day the day of the timeline, as YYYY-MM-DD
+ * @param times the clock times of the milestones, as HH:MM, by name
+ * @param times.filed the time the row was filed
+ * @param times.claimed the time the row was claimed
+ * @param times.opened the time the pull request was opened
+ * @param times.ready the time the pull request was marked ready
+ * @param times.reviewed the time the review was given
+ * @param times.queued the time the pull request entered the merge queue
+ * @param times.closed the time the row and the pull request were merged and closed
+ * @param turns the turns of the row, as the store holds them
  */
 const phased = (row: number, pr: number, day: string, times: { filed: any; claimed: any; opened: any; ready: any; reviewed: any; queued: any; closed: any; }, turns: { id: string; kind: string; source: string; at: number; session: any; row: null; pr: null; repo: null; cause: null; causeKey: null; wakeId: null; model: any; tokens: { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number; }; costUsd: any; wallClockMs: number; sidechain: boolean; }[]) => [
   github("filed", `${day}T${times.filed}:00Z`, { row }), github("claimed", `${day}T${times.claimed}:00Z`, { row, claimant: `worker-${row}` }),
@@ -516,10 +520,10 @@ test("PHASE SHARE POSITIVE CONTROL: a share that does not sum to the whole is RE
   const real = [601, 602].map((row) => waterfall({ events: rowEvents(row), now: NOW }));
   assertNear(phaseShares(real).shares.reduce((sum, one) => sum + one.wallShare, 0), 1);
   const dropped = structuredClone(real);
-  dropped[0].phases.find((phase) => phase.phase === "build").exclusiveMs = 0; // a phase whose wall-clock is lost: the table would show 33% of this row missing
+  dropped[0].phases.find((phase) => phase.phase === "build").exclusiveMs = 0;
   assert.throws(() => phaseShares(dropped), /phase shares of wall-clock add up to 0\.\d+, not the whole/);
   const lostTurns = structuredClone(real);
-  lostTurns[1].phases.find((phase) => phase.phase === "build").spend.dollars = 0; // a phase whose dollars are lost
+  lostTurns[1].phases.find((phase) => phase.phase === "build").spend.dollars = 0;
   assert.throws(() => phaseShares(lostTurns), /phase shares of dollars add up to .*not the whole/);
   assert.deepEqual(phaseShares([]).shares.map((one) => one.wallShare), Array(9).fill(null), "with nothing held there is no share, which is not 0% and not an error");
 });
@@ -544,8 +548,12 @@ test("PHASE SHARE RENDER: the table, the dearest phase beside each dear row, and
   assert.match(text, /#603 .*\n +phases: none \(no phase record of this row in the store\)/);
 });
 
-// STORED BEFORE ITS PRICE (#3638). The store keeps the cost a turn had when it was INGESTED, and an unchanged transcript is not read again, so a price added later reached none of the
-// turns stored before it. A report prices from `PRICES` as it stands and ignores the stored figure.
+/** A report prices a turn from `PRICES` as it stands and ignores the stored figure: an unchanged transcript is not read again, so a price added later reached none of the turns stored before it.
+ * @param when the time the turn was stored at
+ * @param model the model the turn ran on
+ * @param costUsd the dollars stored with the turn, or null
+ * @param extra the other fields of the turn
+ */
 const storedAt = (when: string, model: string, costUsd: number|null, extra = {}) => turn({ when, session: "worker-9", row: 9, cost: costUsd, model, tokens: [1000, 500, 0, 0], ...extra });
 const oneRow = (events: { id: string; kind: string; source: string; at: number; session: any; row: null; pr: null; repo: null; cause: null; causeKey: null; wakeId: null; model: any; tokens: { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number; }; costUsd: any; wallClockMs: number; sidechain: boolean; }[]) => aggregate({
   events, pulls: [pull(1, 9, "2026-09-21T10:00:00Z", "2026-09-23T10:00:00Z")], rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "t" },
@@ -566,7 +574,6 @@ test("CODEX UNPRICED (#4057): the report prints the Codex turns it could not pri
   const week = weekOf(oneRow(events), WEEK_A);
   assert.deepEqual(week.spend.unpricedCodex, { turns: 2, tokens: 2500 }, "1000 + 1500 tokens over the two Codex turns, the Claude turn's 1500 not among them");
   assert.match(renderAggregate(oneRow(events)), /CODEX turns not priced \(no rate sourced; in no dollar figure above\): 2 turns, 2,500 tokens/);
-  // POSITIVE CONTROL: a Codex-free week prints the line with 0, so the line is always there and the count is what moves; and an unpriced NON-Codex turn is not in it.
   const none = oneRow([storedAt("2026-09-22T10:00:00Z", "claude-sonnet-5", null), storedAt("2026-09-22T11:00:00Z", "<synthetic>", null)]);
   assert.deepEqual(weekOf(none, WEEK_A).spend.unpricedCodex, { turns: 0, tokens: 0 });
   assert.match(renderAggregate(none), /CODEX turns not priced \(no rate sourced; in no dollar figure above\): 0 turns, 0 tokens/);
@@ -606,7 +613,6 @@ test("REPRICED: a changed price in PRICES moves a turn that was stored at the ol
 });
 
 
-// #3967: by repository, before and after the move, the first turn and the tokens read through tools
 
 const AGENT_ORG = "a11ign/agent-org";
 const inRepo = (repo: string, number: number, row: number, openedIso: string, mergedIso: string) => ({ repo, number, createdAt: openedIso, mergedAt: mergedIso, body: `Closes ${ROW_REPO}#${row}` });
@@ -615,7 +621,7 @@ test("BY REPOSITORY: a row is in the repository of its LAST merged pull request,
   const pulls = [
     pull(1101, 101, "2026-09-22T08:00:00Z", "2026-09-23T10:00:00Z"), pull(1102, 102, "2026-09-22T09:00:00Z", "2026-09-24T10:00:00Z"),
     inRepo(AGENT_ORG, 31, 201, "2026-09-22T09:00:00Z", "2026-09-25T10:00:00Z"),
-    pull(1103, 103, "2026-09-22T09:00:00Z", "2026-09-22T12:00:00Z"), inRepo(AGENT_ORG, 32, 103, "2026-09-23T09:00:00Z", "2026-09-26T10:00:00Z"), // two repositories: the later merge is the row's
+    pull(1103, 103, "2026-09-22T09:00:00Z", "2026-09-22T12:00:00Z"), inRepo(AGENT_ORG, 32, 103, "2026-09-23T09:00:00Z", "2026-09-26T10:00:00Z"),
   ];
   const events = [
     turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 10, 80, 0] }), turn({ when: "2026-09-22T11:00:00Z", session: "worker-102", row: 102, cost: 3, tokens: [10, 10, 180, 0] }),
@@ -633,11 +639,11 @@ test("BY REPOSITORY: a row is in the repository of its LAST merged pull request,
 
 test("FIRST-TURN SIZE: the first turn of each per-row transcript, never a standing seat's, a subagent's or a later turn", () => {
   const events = [
-    turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 5, 900, 90], transcript: "w1" }), // window 10 + 900 + 90 = 1000; output is not in it
-    turn({ when: "2026-09-22T10:30:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 5, 5000, 0], transcript: "w1" }), // a later turn of the same transcript: not a first turn
-    turn({ when: "2026-09-22T09:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [1, 1, 99999, 0], transcript: "w1", sidechain: true }), // a subagent's, earlier: not the transcript's first
-    turn({ when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: 1, tokens: [30, 5, 2970, 0], transcript: "r1" }), // 3000, placed on row 101 through its pull request
-    turn({ when: "2026-09-22T12:00:00Z", session: "ceo", row: 101, cost: 1, tokens: [10, 5, 7777, 0], transcript: "c1" }), // a standing seat that wrote to the row
+    turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 5, 900, 90], transcript: "w1" }),
+    turn({ when: "2026-09-22T10:30:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 5, 5000, 0], transcript: "w1" }),
+    turn({ when: "2026-09-22T09:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [1, 1, 99999, 0], transcript: "w1", sidechain: true }),
+    turn({ when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: 1, tokens: [30, 5, 2970, 0], transcript: "r1" }),
+    turn({ when: "2026-09-22T12:00:00Z", session: "ceo", row: 101, cost: 1, tokens: [10, 5, 7777, 0], transcript: "c1" }),
   ];
   const [week] = aggregate({ events, pulls: [pull(1101, 101, "2026-09-22T08:00:00Z", "2026-09-23T10:00:00Z")], rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "fixture" } }).weeks;
   const { firstTurn } = week.byRepo[0];
@@ -653,17 +659,17 @@ test("TOOL-READ TOKENS: summed per row and per tool, mixed in the total and in n
     turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Read", 400) }),
     turn({ when: "2026-09-22T10:10:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Grep", 100) }),
     turn({ when: "2026-09-22T10:20:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("mixed", 50) }),
-    turn({ when: "2026-09-22T10:30:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: null }), // no read call before it: derived, and nothing
+    turn({ when: "2026-09-22T10:30:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: null }),
     turn({ when: "2026-09-22T11:00:00Z", session: "worker-102", row: 102, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Read", 200) }),
-    turn({ when: "2026-09-22T11:10:00Z", session: "worker-102", row: 102, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Glob", null) }), // a window that cannot be read that way
-    turn({ when: "2026-09-22T12:00:00Z", session: "worker-103", row: 103, cost: 1, tokens: [10, 0, 990, 0] }), // stored before the reader: no field at all
+    turn({ when: "2026-09-22T11:10:00Z", session: "worker-102", row: 102, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Glob", null) }),
+    turn({ when: "2026-09-22T12:00:00Z", session: "worker-103", row: 103, cost: 1, tokens: [10, 0, 990, 0] }),
   ];
   const pulls = [101, 102, 103].map((row) => pull(1100 + row, row, "2026-09-22T08:00:00Z", "2026-09-23T10:00:00Z"));
   const [{ byRepo: [cut] }] = aggregate({ events, pulls, rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "fixture" } }).weeks;
   const cutToolRead = cut.toolRead;
   assert.deepEqual([cutToolRead.total, cutToolRead.byTool, cutToolRead.mixed], [750, { Read: 600, Grep: 100, Glob: 0 }, 50], "400 + 100 + 50 + 200: the mixed 50 is in the total and in no tool");
   assert.deepEqual([cutToolRead.rows, cutToolRead.notHeldRows, cutToolRead.floorRows, cutToolRead.notDerivableTurns], [2, 1, 1, 1], "row 103 has no figure; row 102 has one turn it could not derive, so its figure is a floor");
-  assertNear(cutToolRead.share, 750 / 6000); // of the tokens of the rows that have the figure: 101 has 4 turns of 1000 and 102 has 2, row 103 is not in the denominator
+  assertNear(cutToolRead.share, 750 / 6000);
 });
 
 test("MOVE: the weeks before, the week that holds it, and the weeks after, each its own population, with a row placed by its pull requests' paths", () => {
@@ -673,10 +679,10 @@ test("MOVE: the weeks before, the week that holds it, and the weeks after, each 
     pull(1104, 104, "2026-09-22T08:00:00Z", "2026-09-26T10:00:00Z"), pull(1201, 201, "2026-09-29T08:00:00Z", "2026-09-30T10:00:00Z"), inRepo(AGENT_ORG, 31, 301, "2026-10-05T08:00:00Z", "2026-10-06T10:00:00Z"),
   ];
   const pullPaths = new Map([
-    [`${ROW_REPO}#1101`, ["packages/agent-org/src/a.mjs", "packages/agent-org/b.mjs"]], // wholly under the old directory: the package's
-    [`${ROW_REPO}#1102`, ["packages/agent-org/src/a.mjs", "docs/x.md"]], // under it and elsewhere: MIXED
-    [`${ROW_REPO}#1103`, ["docs/x.md"]], // not under it
-  ]); // 1104 is not found: its paths were not read
+    [`${ROW_REPO}#1101`, ["packages/agent-org/src/a.mjs", "packages/agent-org/b.mjs"]],
+    [`${ROW_REPO}#1102`, ["packages/agent-org/src/a.mjs", "docs/x.md"]],
+    [`${ROW_REPO}#1103`, ["docs/x.md"]],
+  ]);
   const events = [
     turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 90, 0], transcript: "a" }), turn({ when: "2026-09-22T11:00:00Z", session: "worker-102", row: 102, cost: 1, tokens: [10, 0, 90, 0], transcript: "b" }),
     turn({ when: "2026-09-22T12:00:00Z", session: "worker-103", row: 103, cost: 1, tokens: [10, 0, 90, 0], transcript: "c" }), turn({ when: "2026-09-22T13:00:00Z", session: "worker-104", row: 104, cost: 1, tokens: [10, 0, 90, 0], transcript: "d" }),
@@ -747,11 +753,10 @@ function mergeBesideOtherWork(checkout: string) {
 function assertReadsOnlyThePullRequest(checkout: string) {
   const { paths, note } = readMergePaths({ checkout, rowRepo: ROW_REPO, since: 0 });
   assert.equal(note, null);
-  assert.deepEqual([...paths], [[`${ROW_REPO}#7`, ["packages/agent-org/keep.mjs"]]]); // a population of one, not an empty map: the positive control
+  assert.deepEqual([...paths], [[`${ROW_REPO}#7`, ["packages/agent-org/keep.mjs"]]]);
   assert.equal(readMergePaths({ checkout: join(checkout, "absent"), rowRepo: ROW_REPO, since: 0 }).paths.size, 0);
 }
 
-// THE DERIVATION: one transcript whose window growth is known by hand.
 const order = (timestamp: string, session: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: `\n\n<pasted_content id="1">\nYou are \`${session}\` -- an order.\n</pasted_content>` } });
 const result = (timestamp: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });
 const message = (timestamp: string, id: string, tools: any[], [input, output, cacheRead, cacheWrite]: [number,number,number,number]) => JSON.stringify({
@@ -761,14 +766,14 @@ const message = (timestamp: string, id: string, tools: any[], [input, output, ca
 const stampAtMinute = (minute: number) => `2026-10-04T10:${String(minute).padStart(2, "0")}:00.000Z`;
 const READS = [
   order(stampAtMinute(0), "worker-9001"),
-  message(stampAtMinute(1), "m1", ["Read"], [2, 40, 1000, 500]), // window 1502, output 40
+  message(stampAtMinute(1), "m1", ["Read"], [2, 40, 1000, 500]),
   result(stampAtMinute(2)),
-  message(stampAtMinute(3), "m2", ["Grep", "Glob"], [3, 10, 1500, 400]), // window 1903: grew 1903 - 1502 - 40 = 361 over m1, the Read's
+  message(stampAtMinute(3), "m2", ["Grep", "Glob"], [3, 10, 1500, 400]),
   result(stampAtMinute(4)),
-  message(stampAtMinute(5), "m3", ["Bash"], [1, 7, 1900, 800]), // window 2701: grew 2701 - 1903 - 10 = 788 over m2, a Grep and a Glob: mixed
+  message(stampAtMinute(5), "m3", ["Bash"], [1, 7, 1900, 800]),
   result(stampAtMinute(6)),
-  message(stampAtMinute(7), "m4", ["Read"], [1, 5, 2700, 500]), // window 3201, over m3 which called no read tool: nothing
-  order(stampAtMinute(8), "worker-9001"), // an order between m4 and m5: the window grew by more than a result
+  message(stampAtMinute(7), "m4", ["Read"], [1, 5, 2700, 500]),
+  order(stampAtMinute(8), "worker-9001"),
   message(stampAtMinute(9), "m5", ["Bash"], [1, 5, 3200, 700]),
 ].join("\n");
 const readsOf = (events: TraceEvent[]) => Object.fromEntries(events.filter((event: { kind: string; }) => event.kind === "turn").map((event: { id: string; toolRead: any; }) => [event.id.replace("turn:", ""), event.toolRead]));
@@ -795,11 +800,11 @@ test("TOOL READ derivation: a read that resumes from the carry derives the same 
 test("TOOL-READ TOKENS: a Codex reviewer's turn is unmeasured and in no denominator, so it neither makes the figure a floor nor dilutes its share", () => {
   const events = [
     turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: { tool: "Read", tokens: 100 } }),
-    turn({ when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: null, model: "gpt-x", tokens: [10, 0, 99990, 0], harness: "codex" }), // no `toolRead`: Codex's tools are not Claude's
+    turn({ when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: null, model: "gpt-x", tokens: [10, 0, 99990, 0], harness: "codex" }),
   ];
   const [{ byRepo: [cut] }] = aggregate({ events, pulls: [pull(1101, 101, "2026-09-22T08:00:00Z", "2026-09-23T10:00:00Z")], rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "fixture" } }).weeks;
   assert.deepEqual([cut.toolRead.total, cut.toolRead.floorRows], [100, 0], "the Claude turn's 100 tokens, and no floor for a turn that was never measurable");
-  assertNear(cut.toolRead.share, 100 / 1000); // of the 1000 tokens of the turn that has the figure, not of the 101,000 the row holds
+  assertNear(cut.toolRead.share, 100 / 1000);
 });
 
 test("readMoves: the closing time of each move's row, null (never a guess) when the budget stopped the call, and a failure that is not the budget is thrown", () => {
@@ -819,7 +824,7 @@ test("HEY-8: a project that does not declare both moved packages is asked for no
   assert.deepEqual([moves, asked], [[], []]);
 });
 
-// The Region of each merged row, as `readTrackers` reads it: 101 and 201 product, 102 org, 202 unclassified (its Region named no tracker). Row 301 is open, so it has no Region read.
+/** The Region of each merged row, as `readTrackers` reads it: 101 and 201 product, 102 org, 202 unclassified (its Region named no tracker). Row 301 is open, so it has no Region read. */
 const TRACKERS = new Map<number, TrackerClass>([[101, "product"], [102, "org"], [201, "product"], [202, "unclassified"]]);
 
 test("TRACKER SPLIT: a merged row's turns go to its tracker, the standing seats sit in overhead and in no class, and every turn is in exactly one part", () => {
@@ -852,7 +857,7 @@ testEach("TRACKER SPLIT: week B's open row 301 has no Region read, so its turn i
 
 test("TRACKER SPLIT, positive control against a ratio split: the standing seats are not shared out, so product is its own $3.5 and not $3.5 plus its ratio of the $6", () => {
   const { product } = weekOf(report({ trackerOf: TRACKERS }), WEEK_A).spend.byTracker;
-  const ratioShare = 3.5 + 6 * 3.5 / 8.5; // what a ratio split over the rowed dollars would give product: about $6.07
+  const ratioShare = 3.5 + 6 * 3.5 / 8.5;
   assert.ok(Math.abs(product.dollars - ratioShare) > 1, `product is ${product.dollars}, the ratio split's ${ratioShare}`);
   assertNear(product.dollars, 3.5);
 });

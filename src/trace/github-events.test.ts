@@ -1,8 +1,5 @@
-// a11ign/a11ign#3508 (slice 2 of #3494): the trace store learns what GitHub saw. Fixtures only: nothing here reaches GitHub, and `gh` is an injected table.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh api` answer below is a fixture
-// THE FIXTURES ARE IN THE REAL RECORD SHAPES, trimmed from `gh api repos/a11ign/a11ign/issues/3406/timeline` and `commits/0fde473.../check-runs` (read 2026-10-04) and
-// from #3508's own timeline for the claim-record comment. What is CONSTRUCTED, because #3406 has none of it: the `pr:hold` pair, the force-push, the second head and its
-// run still going, the release comment, the `answer:` pair, and the ejection. They are marked `constructed`.
 import assert from "node:assert/strict";
 import { } from "node:fs";
 import { join } from "node:path";
@@ -11,18 +8,22 @@ import { countingGh, eventsOfCheckRuns, eventsOfTimeline, GITHUB_KINDS, readGith
 import { appendEvents, eventsForRow, readStore, TraceEvent } from "./store.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
+/**
+ * Fixtures only: nothing here reaches GitHub, and `gh` is an injected table.
+ * Real records are trimmed from GitHub output and the claim comments come from #3508's timeline; the pr:hold pair, the force-push, the second head and its run, the release comment, the answer: pair and the ejection are constructed, because #3406 has none of them.
+ */
 const REPO = "a11ign/a11ign";
 const HEAD = "0fde4737ea065e2d794cfab07b39373e715fede4";
-const FORCED = "9999999999999999999999999999999999999999"; // constructed
+const FORCED = "9999999999999999999999999999999999999999";
 const at = (iso: string) => Date.parse(iso);
 
 const PR_TIMELINE = [
   { event: "committed", sha: HEAD, committer: { date: "2026-10-04T11:43:42Z" }, author: { date: "2026-10-04T11:43:42Z" } },
   { id: 32441029391, event: "labeled", created_at: "2026-10-04T11:45:01Z", commit_id: null, label: { name: "session:orchestrator" }, actor: { login: "a11ign-ai-leads" } },
-  { id: 1, event: "labeled", created_at: "2026-10-04T11:50:00Z", label: { name: "pr:hold" }, actor: { login: "a11ign-ai-leads" } }, // constructed
+  { id: 1, event: "labeled", created_at: "2026-10-04T11:50:00Z", label: { name: "pr:hold" }, actor: { login: "a11ign-ai-leads" } },
   { id: 5405907533, event: "reviewed", submitted_at: "2026-10-04T11:54:54Z", commit_id: HEAD, state: "approved", user: { login: "a11ign-bot" } },
-  { id: 2, event: "unlabeled", created_at: "2026-10-04T12:00:00Z", label: { name: "pr:hold" }, actor: { login: "a11ign-ai-leads" } }, // constructed
-  { id: 3, event: "head_ref_force_pushed", created_at: "2026-10-04T13:00:00Z", commit_id: FORCED, actor: { login: "a11ign-ai-workers" } }, // constructed
+  { id: 2, event: "unlabeled", created_at: "2026-10-04T12:00:00Z", label: { name: "pr:hold" }, actor: { login: "a11ign-ai-leads" } },
+  { id: 3, event: "head_ref_force_pushed", created_at: "2026-10-04T13:00:00Z", commit_id: FORCED, actor: { login: "a11ign-ai-workers" } },
   { id: 32446654569, event: "ready_for_review", created_at: "2026-10-04T14:08:33Z", commit_id: null, actor: { login: "a11ign-ai-workers" } },
   { id: 32446663547, event: "added_to_merge_queue", created_at: "2026-10-04T14:08:49Z", commit_id: null, actor: { login: "a11ign-ci" } },
   { id: 32447041943, event: "merged", created_at: "2026-10-04T14:20:02Z", commit_id: "fa4cc01b40206bf9b6d32948711a3546280365af", actor: { login: "a11ign-ci" } },
@@ -39,34 +40,41 @@ const RUNS = {
     run(111453637025, "arm", "completed", "success", "2026-10-04T14:10:46Z", "2026-10-04T14:11:08Z"),
     run(111453637082 + 1, "gate", "completed", "failure", "2026-10-04T11:51:18Z", "2026-10-04T11:51:22Z"),
   ],
-  [FORCED]: [run(5, "gate", "in_progress", null, "2026-10-04T13:01:00Z", null, FORCED)], // constructed
+  [FORCED]: [run(5, "gate", "in_progress", null, "2026-10-04T13:01:00Z", null, FORCED)],
 };
 const ROW_TIMELINE = [
   { id: 20, event: "milestoned", created_at: "2026-10-04T17:54:45Z", actor: { login: "a11ign-ai-leads" } },
   { id: 21, event: "labeled", created_at: "2026-10-04T17:59:56Z", label: { name: "ready" }, actor: { login: "a11ign-ai-leads" } },
-  { id: 22, event: "labeled", created_at: "2026-10-04T18:33:00Z", label: { name: "answer:product-manager" }, actor: { login: "a11ign-ai-workers" } }, // constructed
+  { id: 22, event: "labeled", created_at: "2026-10-04T18:33:00Z", label: { name: "answer:product-manager" }, actor: { login: "a11ign-ai-workers" } },
   { id: 5983103831, event: "commented", created_at: "2026-10-04T18:33:21Z", user: { login: "a11ign-ai-workers" },
     body: "<!-- row-claim: claim record -->\n**Claim record** -- claimed by `worker-3508`.\n\nClaimed-branch: agent/the-trace-store-holds-3508" },
   { id: 23, event: "commented", created_at: "2026-10-04T18:40:00Z", user: { login: "someone" }, body: "a plain comment that quotes `claimed by`" },
-  { id: 24, event: "unlabeled", created_at: "2026-10-04T19:00:00Z", label: { name: "answer:product-manager" }, actor: { login: "a11ign-ai-leads" } }, // constructed
+  { id: 24, event: "unlabeled", created_at: "2026-10-04T19:00:00Z", label: { name: "answer:product-manager" }, actor: { login: "a11ign-ai-leads" } },
   { id: 25, event: "commented", created_at: "2026-10-04T19:30:00Z", user: { login: "a11ign-ai-workers" },
-    body: "<!-- row-claim: claim record -->\n**Claim record** -- released by `worker-3508`.\n\nNo branch or worktree is recorded for this row." }, // constructed
+    body: "<!-- row-claim: claim record -->\n**Claim record** -- released by `worker-3508`.\n\nNo branch or worktree is recorded for this row." },
 ];
 const ISSUES = {
   3508: { created_at: "2026-10-04T17:54:45Z", user: { login: "a11ign-ai-leads" } },
   3406: { created_at: "2026-10-04T11:44:57Z", user: { login: "a11ign-ai-leads" } },
 };
 
-/** A `gh api` answering from the table, as gh does: a path it does not know FAILS. `seen` is every path asked. */
+/**
+ * A `gh api` answering from the table, as gh does: a path it does not know FAILS. `seen` is every path asked.
+ * The pull object's `draft` is the state now, so it does not say how the pull request was opened.
+ * @param options the table to answer from, each field optional
+ * @param options.runs the check-runs, by commit sha
+ * @param options.pull the timeline the pull request answers with
+ * @param options.draft the pull object's draft flag, absent when not read
+ */
 const fakeGh = ({ runs = RUNS, pull = PR_TIMELINE, draft } = {}) => {
   const seen: any[] = [];
   const gh = (args: string[]) => {
     seen.push(args[0]);
     const path = args[0].split("?")[0];
     const issue = /issues\/(\d+)$/.exec(path);
-    if (issue) return issue[1] === "3406" ? { ...ISSUES[3406], created_at: "2026-10-04T11:44:58Z" } : ISSUES[issue[1]]; // a pull request's ISSUE record, a second late as #3575's was
+    if (issue) return issue[1] === "3406" ? { ...ISSUES[3406], created_at: "2026-10-04T11:44:58Z" } : ISSUES[issue[1]];
     const ownRecord = /pulls\/(\d+)$/.exec(path);
-    if (ownRecord) return draft === undefined ? ISSUES[ownRecord[1]] : { ...ISSUES[ownRecord[1]], draft }; // the pull object's `draft` is the state NOW; absent = not read
+    if (ownRecord) return draft === undefined ? ISSUES[ownRecord[1]] : { ...ISSUES[ownRecord[1]], draft };
     const timeline = /issues\/(\d+)\/timeline$/.exec(path);
     if (timeline) return timeline[1] === "3406" ? pull : ROW_TIMELINE;
     const checks = /commits\/(\w+)\/check-runs$/.exec(path);
@@ -80,7 +88,10 @@ const read = (gh = fakeGh()) => readGithubEvents({ rows: [3508], prs: [3406], re
 const pullKinds = (events: any[]) => events.filter((event: { pr: number; }) => event.pr === 3406).sort((a: { at: number; id: string; }, b: { at: number; id: any; }) => a.at - b.at || a.id.localeCompare(b.id)).map((event: { kind: any; }) => event.kind);
 const rowKinds = (events: any[]) => events.filter((event: { row: number; }) => event.row === 3508).sort((a: { at: number; }, b: { at: number; }) => a.at - b.at).map((event: { kind: any; }) => event.kind);
 
-/** What the reader MUST find in the fixture. Every positive control below runs a reader that lacks one source through THIS and expects it to fail. */
+/**
+ * What the reader MUST find in the fixture. Every positive control below runs a reader that lacks one source through THIS and expects it to fail.
+ * @param events the events the reader produced
+ */
 function assertComplete(events: TraceEvent[]) {
   assert.deepEqual(rowKinds(events), ["filed", "labeled", "claimed", "unlabeled", "released"]);
   const kinds = pullKinds(events);
@@ -116,7 +127,7 @@ test("READ: the review is at its head with its state, the queue pair is a merge 
 test("OUTCOME: a queue exit with no merge is `unmerged`, which is how an ejection reads", () => {
   const ejected = [
     { id: 1, event: "added_to_merge_queue", created_at: "2026-10-04T10:00:00Z" },
-    { id: 2, event: "removed_from_merge_queue", created_at: "2026-10-04T10:20:00Z" }, // constructed
+    { id: 2, event: "removed_from_merge_queue", created_at: "2026-10-04T10:20:00Z" },
     { id: 3, event: "added_to_merge_queue", created_at: "2026-10-04T11:00:00Z" },
     { id: 4, event: "merged", created_at: "2026-10-04T11:10:00Z" },
     { id: 5, event: "removed_from_merge_queue", created_at: "2026-10-04T11:10:01Z" },
@@ -135,7 +146,7 @@ test("POSITIVE CONTROL: the same fixture through a reader that drops the check-r
     return /timeline/.test(args[0]) && Array.isArray(reply) ? reply.filter((raw) => raw.event !== "commented") : reply;
   } });
   assert.throws(() => assertComplete(noClaims), "no claim records");
-  assertComplete(read()); // and the control is not red for its own sake
+  assertComplete(read());
 });
 
 test("ID: a `reviewed` event at another head is another record; the same read twice is the same ids", () => {

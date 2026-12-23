@@ -1,20 +1,3 @@
-// a11ign/a11ign#4382: THE HAIKU TIER'S REPORT -- the four measures the chairman named, per tier, and the stop rule written on that row BEFORE the first Haiku worker started.
-//
-// `node src/trace/haiku-tier-report.ts [--store <events.ndjson>]` reads the rows closed since the first Haiku turn and their pull requests from `gh` (`issue list --search "closed:<from>..<to>"`) and the turns, compactions and
-// reviews from the trace store, and prints for `tier:haiku` rows and for the other rows closed in the same window: first-pass merge, review rejections per pull request,
-// compactions, and cost per closed row (turns per row beside them, which is NOT a stop condition), and each row's effort with the arm split by it (agent-org#469). `ceo` reads it once, at 8 closed Haiku rows or 72 hours after the first
-// Haiku worker starts, and applies (a)-(e) below.
-//
-// WHAT IS MEASURED AND WHAT IS DEFINED, because the two wear the same clothes in a report:
-//   first-pass merge   DEFINED: a pull request merged with no `CHANGES_REQUESTED` review on any earlier head. Reviews are the store's `reviewed` events; a comment is not a verdict.
-//   rejections         MEASURED: `CHANGES_REQUESTED` reviews of the row's pull request, per pull request that merged.
-//   compactions        MEASURED: the store's `compaction` events, counted per SESSION (a row may take more than one instance); the largest is the figure.
-//   refused for length INFERRED: a Haiku turn whose prompt is over the ceiling is priced `null` (`costOf`, `maxPrompt`), and a refused request leaves no turn at all, so this counts
-//                      the turns the store DID record above the ceiling and is a floor on the refusals.
-//   cost per row       MEASURED turns, PRICED from `PRICES` now (`repriceEvents`); a row with an unpriced turn is a FLOOR and says so.
-//   effort             MEASURED: the `effort` the transcript names on each turn (`store.ts` `effortOf`), per row: the one value its turns ran at, `mixed` where they differ, `unknown`
-//                      where none names one. A turn that names none is left out of the comparison and an unknown row is NEVER counted as `low`. It splits an arm; it is no stop condition.
-// A rate over fewer than MIN_RATE_ROWS rows is printed "n=<k>, not a rate" and decides nothing.
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import type { TraceEvent } from "./store.ts";
@@ -54,15 +37,19 @@ const EFFORT_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
 type GhRepository = { nameWithOwner?: string; name?: string; owner?: { login?: string } };
 type GhIssue = { number: number; labels?: { name: string }[]; closedAt: string; closedByPullRequestsReferences?: { number: number; repository?: GhRepository }[] };
 
-/** The strict reader (agent-org#530): a repository it cannot read throws with the row number and the keys seen. The report itself reads rows through `closedRowOrUnresolved`. */
+/** The strict reader (agent-org#530): a repository it cannot read throws with the row number and the keys seen. The report itself reads rows through `closedRowOrUnresolved`.
+ * @param issue the closed issue, as gh lists it
+ */
 export function closedRowOf(issue: GhIssue): ClosedRow {
   const row = closedRowOrUnresolved(issue);
   if (row.unresolved) throw new Error(`#${issue.number}: its closing pull request names no repository the report can read (keys: ${Object.keys(issue.closedByPullRequestsReferences?.[0]?.repository ?? {}).join(",") || "none"})`);
   return row;
 }
 
-/** One closed row. A closing pull request whose repository cannot be read is kept as `unresolved` with `pr: null`, so the report counts it and prints it (agent-org#689): `null` alone
- * would read as "no pull request" and fold into "none merged", the silent zero agent-org#530 replaced. */
+/** One closed row. A closing pull request whose repository cannot be read is kept as `unresolved` with `pr: null`, so the report counts it and prints it: `null` alone
+ * would read as "no pull request" and fold into "none merged".
+ * @param issue the closed issue, as gh lists it
+ */
 export function closedRowOrUnresolved(issue: GhIssue): ClosedRow {
   const closer = (issue.closedByPullRequestsReferences ?? [])[0];
   const repo = closer ? repoOf(closer.repository) : null;
@@ -70,7 +57,9 @@ export function closedRowOrUnresolved(issue: GhIssue): ClosedRow {
     pr: closer && repo ? { repo, number: closer.number } : null, unresolved: closer !== undefined && repo === null };
 }
 
-/** `owner/name`, the form the store's `gh:<repo>#<n>:` event ids carry. `null` where the repository names neither `nameWithOwner` nor `owner.login` and `name`. */
+/** `owner/name`, the form the store's `gh:<repo>#<n>:` event ids carry. `null` where the repository names neither `nameWithOwner` nor `owner.login` and `name`.
+ * @param repository the repository as gh lists it, if any
+ */
 function repoOf(repository: GhRepository | undefined): string | null {
   if (repository?.nameWithOwner) return repository.nameWithOwner;
   if (repository?.owner?.login && repository.name) return `${repository.owner.login}/${repository.name}`;
@@ -88,7 +77,9 @@ const ghOutput: GhRunner = (args) => rows().runnerWith({})(args);
 /** The selection of one closed row, as `closedRowOrUnresolved` reads it: the labels, and the closing pull request with the repository's owner and name. */
 const CLOSED_ROW_SELECT = "number closedAt labels(first:50){nodes{name}} closedByPullRequestsReferences(first:10){nodes{number repository{name owner{login}}}}";
 
-/** The second a time falls in, in ms: GitHub's timestamps carry no more, and the window's ends are read to the second (the `closed:` qualifier this read replaced took seconds). */
+/** The second a time falls in, in ms: GitHub's timestamps carry no more, and the window's ends are read to the second.
+ * @param ms the time, in milliseconds
+ */
 const toSecond = (ms: number): number => Math.floor(ms / MS_PER_SECOND) * MS_PER_SECOND;
 
 function main(): void {
@@ -97,20 +88,26 @@ function main(): void {
   const events = readStore(storePath);
   const now = Date.now();
   const from = windowStartOf(events);
-  // No Haiku turn held: the report has no window, so no row is in it and none is read.
   process.stdout.write(`${reportLines({ closed: from === null ? [] : readClosedRows(from, now), events, now }).join("\n")}\n`);
 }
 
-/** The closed rows with their labels and closing pull request, for the rows closed from `from` to `to`. */
+/** The closed rows with their labels and closing pull request, for the rows closed from `from` to `to`.
+ * @param from the window's start, in milliseconds
+ * @param to the window's end, in milliseconds
+ * @param gh runs `gh` and returns its output; a test passes its own
+ */
 export function readClosedRows(from: number, to: number, gh: GhRunner = ghOutput): ClosedRow[] {
   return issuesClosedBetween(from, to, gh).map(closedRowOrUnresolved);
 }
 
 /**
- * Every row closed in `[from, to]`, read as a CONNECTION (agent-org#5076: `--search closed:<from>..<to>` was a GitHub SEARCH, whose allowance the installation spent).
+ * Every row closed in `[from, to]`, read as a CONNECTION (a GitHub search read spent the installation's search allowance).
  * A connection cannot filter by closing time, so the closed rows are read newest-UPDATED first back to `from` and each is kept by its own `closedAt`: a row closed at or after
- * `from` was updated at or after it, so none is missed, and a row opened before the cut and closed inside the window is read (agent-org#707). A window of more than
+ * `from` was updated at or after it, so none is missed, and a row opened before the cut and closed inside the window is read. A window of more than
  * `CLOSED_ROWS_LIMIT` updated rows THROWS, rather than report a count short by the rows it left behind.
+ * @param from the window's start, in milliseconds
+ * @param to the window's end, in milliseconds
+ * @param gh runs `gh` and returns its output
  */
 function issuesClosedBetween(from: number, to: number, gh: GhRunner): GhIssue[] {
   const ask: SinceRead = { kind: "issues", states: ["CLOSED"], orderBy: "UPDATED_AT", repo: REPO, select: CLOSED_ROW_SELECT, since: new Date(toSecond(from)).toISOString(),
@@ -122,13 +119,20 @@ function issuesClosedBetween(from: number, to: number, gh: GhRunner): GhIssue[] 
 }
 
 /** The earliest turn the store holds that a Haiku model took. The report's window opens at the first turn of a `tier:haiku` ROW (`firstHaikuStart`), which is this or later, so reading
- * from here reads every row the window needs and, at worst, a few more that `reportLines` then leaves out. `null` where no Haiku turn is held: the clock is not running. */
+ * from here reads every row the window needs and, at worst, a few more that `reportLines` then leaves out. `null` where no Haiku turn is held: the clock is not running.
+ * @param events the store's events, of every kind
+ */
 export function windowStartOf(events: TraceEvent[]): number | null {
   const starts = events.filter((e) => e.kind === "turn" && e.model?.startsWith(HAIKU_MODEL_ID)).map((e) => e.at);
   return starts.length === 0 ? null : Math.min(...starts);
 }
 
-/** The whole report as lines. `closed` is every closed row in the window, `events` the store (repriced here). */
+/** The whole report as lines.
+ * @param options what the report reads
+ * @param options.closed every closed row in the window
+ * @param options.events the store, repriced here
+ * @param options.now the time the report is taken, in milliseconds
+ */
 export function reportLines({ closed, events, now }: { closed: ClosedRow[]; events: TraceEvent[]; now: number }): string[] {
   const priced = repriceEvents(events);
   const started = firstHaikuStart(closed.filter((row) => row.haiku), priced);
@@ -145,7 +149,10 @@ export function reportLines({ closed, events, now }: { closed: ClosedRow[]; even
     "stop rule (STOP: set enabled to false in src/haiku-tier.json; UNREADABLE decides nothing):", ...verdicts.map(verdictText)];
 }
 
-/** One closed row's figures. `events` must already be repriced. */
+/** One closed row's figures. `events` must already be repriced.
+ * @param row the closed row
+ * @param events the store's events, already repriced
+ */
 export function measuresOf(row: ClosedRow, events: TraceEvent[]): RowMeasures {
   const about = eventsForRow(events, { rows: [row.number], prs: [] });
   const turns = about.filter((event) => event.kind === "turn");
@@ -156,7 +163,10 @@ export function measuresOf(row: ClosedRow, events: TraceEvent[]): RowMeasures {
 
 /**
  * What a pull request's store events say of its merge: whether it merged, and how many `CHANGES_REQUESTED` reviews it took. This is the whole of "first-pass merge" (merged, and no
- * rejection), kept here once so the other readings of it (`route-guard.ts`, agent-org#724) use this definition and not a copy. `null` is a row with no pull request, which has not merged.
+ * rejection), kept here once so the other readings of it (`route-guard.ts`) use this definition and not a copy. `null` is a row with no pull request, which has not merged.
+ * A comment is not a verdict, so only a `CHANGES_REQUESTED` review counts as a rejection.
+ * @param events the store's events, of every kind
+ * @param pr the pull request's repository and number, or `null` for a row with none
  */
 export function pullOutcome(events: TraceEvent[], pr: { repo: string; number: number } | null): { merged: boolean; rejections: number } {
   const pull = pr === null ? [] : pullEvents(events, pr);
@@ -164,25 +174,37 @@ export function pullOutcome(events: TraceEvent[], pr: { repo: string; number: nu
     rejections: pull.filter((event) => event.kind === "reviewed" && event.state === "CHANGES_REQUESTED").length };
 }
 
-/** The reviews and merge of one pull request, from the store's `github` events (their ids carry the repository, so another repository's pull request of the same number is not read). */
+/** The reviews and merge of one pull request, from the store's `github` events (their ids carry the repository, so another repository's pull request of the same number is not read).
+ * @param events the store's events, of every kind
+ * @param pr the pull request's repository and number
+ * @param pr.repo the repository the pull request is in
+ * @param pr.number the pull request's number
+ */
 function pullEvents(events: TraceEvent[], pr: { repo: string; number: number }): TraceEvent[] {
   const prefix = `gh:${pr.repo}#${pr.number}:`;
   return events.filter((event) => event.source === "github" && event.id.startsWith(prefix));
 }
 
-/** The effort a row's turns ran at: their one value, `mixed` when they differ, `unknown` when none names one (a turn that names none is not a vote for any value). */
+/** The effort a row's turns ran at: their one value, `mixed` when they differ, `unknown` when none names one (a turn that names none is not a vote for any value).
+ * @param turns the row's turns
+ */
 export function effortOfTurns(turns: TraceEvent[]): string {
   const named = new Set(turns.map((turn) => turn.effort).filter((effort): effort is string => typeof effort === "string" && effort !== ""));
   if (named.size === 0) return EFFORT_UNKNOWN;
   return named.size === 1 ? [...named][0] : EFFORT_MIXED;
 }
 
+/** A row's spend: the cost of its priced turns, and how many turns have no price. A row with an unpriced turn is a floor, since its cost leaves that turn out.
+ * @param turns the row's turns
+ */
 function spend(turns: TraceEvent[]): { costUsd: number; unpriced: number } {
   const priced = turns.filter((turn) => typeof turn.costUsd === "number");
   return { costUsd: priced.reduce((sum, turn) => sum + (turn.costUsd as number), 0), unpriced: turns.length - priced.length };
 }
 
-/** The most compactions any ONE session of the row took. */
+/** The most compactions any ONE session of the row took.
+ * @param rowEvents the row's events
+ */
 function mostCompactions(rowEvents: TraceEvent[]): number {
   const perSession = new Map<string, number>();
   for (const event of rowEvents.filter((e) => e.kind === "compaction")) perSession.set(event.session, (perSession.get(event.session) ?? 0) + 1);
@@ -207,14 +229,26 @@ export function median(values: number[]): number | null {
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/** The stop rule applied: one verdict per condition, `tripped: null` where the figures cannot decide it yet. */
+/** The stop rule applied: one verdict per condition, `tripped: null` where the figures cannot decide it yet. The `ceo` reads the report once, at 8 closed Haiku rows or 72 hours after the first Haiku worker starts, and applies it then.
+ * @param options what the stop rule reads
+ * @param options.haiku the measures of the Haiku rows
+ * @param options.other the measures of the other rows closed in the window
+ * @param options.closedInWindow how many Haiku rows closed in the window
+ * @param options.started when the first Haiku worker started, or `null`
+ * @param options.now the current time, in milliseconds
+ */
 export function stopRule({ haiku, other, closedInWindow, started, now }: { haiku: RowMeasures[]; other: RowMeasures[]; closedInWindow: number; started: number | null; now: number }): Verdict[] {
   const haikuSummary = summarise(haiku);
   const otherSummary = summarise(other);
   return [firstPassVerdict(haikuSummary, otherSummary), rejectionsVerdict(haikuSummary, otherSummary), thrashVerdict(haikuSummary), savingVerdict(haikuSummary, otherSummary), tooFewVerdict({ closedInWindow, started, now })];
 }
 
-/** (e): fewer than MIN_ROWS_IN_WINDOW Haiku rows closed in the 72 hours; unreadable until the window has run. */
+/** (e): fewer than MIN_ROWS_IN_WINDOW Haiku rows closed in the 72 hours; unreadable until the window has run.
+ * @param options what the verdict reads
+ * @param options.closedInWindow how many Haiku rows closed in the window
+ * @param options.started when the first Haiku worker started, or `null`
+ * @param options.now the current time, in milliseconds
+ */
 function tooFewVerdict({ closedInWindow, started, now }: { closedInWindow: number; started: number | null; now: number }): Verdict {
   if (started === null) return { id: "e", tripped: null, line: "(e) too few to read: no Haiku worker has started, so the clock is not running" };
   const open = now < started + WINDOW_HOURS * MS_PER_HOUR;
@@ -222,7 +256,10 @@ function tooFewVerdict({ closedInWindow, started, now }: { closedInWindow: numbe
   return { id: "e", tripped: open ? null : closedInWindow < MIN_ROWS_IN_WINDOW, line: `(e) too few to read: ${shown}${open ? " -- the window is still open" : ""}` };
 }
 
-/** (d): cost per closed row not at least MIN_SAVING_FRACTION below the others' median. */
+/** (d): cost per closed row not at least MIN_SAVING_FRACTION below the others' median.
+ * @param haiku the Haiku arm's summary
+ * @param other the other rows' summary
+ */
 function savingVerdict(haiku: Summary, other: Summary): Verdict {
   const floor = (s: Summary): string => (s.floors > 0 ? ` (${s.floors} a floor: an unpriced turn)` : "");
   const shown = `Haiku median $${haiku.medianCostUsd?.toFixed(2) ?? "none"} (n=${haiku.nCost})${floor(haiku)}, others $${other.medianCostUsd?.toFixed(2) ?? "none"} (n=${other.nCost})${floor(other)}`;
@@ -231,14 +268,19 @@ function savingVerdict(haiku: Summary, other: Summary): Verdict {
   return { id: "d", tripped: saving < MIN_SAVING_FRACTION, line: `(d) cost per closed row: ${shown}; saving ${(saving * PERCENT).toFixed(0)}% (stop below ${MIN_SAVING_FRACTION * PERCENT}%)` };
 }
 
-/** (c): any Haiku worker compacting more than MAX_COMPACTIONS times, or any recorded turn above the prompt ceiling. */
+/** (c): any Haiku worker compacting more than MAX_COMPACTIONS times, or any recorded turn above the prompt ceiling.
+ * @param haiku the Haiku arm's summary
+ */
 function thrashVerdict(haiku: Summary): Verdict {
   const tripped = haiku.mostCompactions > MAX_COMPACTIONS || haiku.oversize > 0;
   return { id: "c", tripped, line: `(c) thrash or refusal: most compactions by one Haiku worker ${haiku.mostCompactions} (stop above ${MAX_COMPACTIONS}); `
     + `Haiku turns recorded above the prompt ceiling ${haiku.oversize} (stop above 0; a refused turn leaves no record, so this is a floor) (n=${haiku.n})` };
 }
 
-/** (b): rejections per pull request more than REJECTIONS_GAP_PER_PR above the others' mean. */
+/** (b): rejections per pull request more than REJECTIONS_GAP_PER_PR above the others' mean.
+ * @param haiku the Haiku arm's summary
+ * @param other the other rows' summary
+ */
 function rejectionsVerdict(haiku: Summary, other: Summary): Verdict {
   const shown = `Haiku ${haiku.meanRejections?.toFixed(2) ?? "none"} per PR (n=${haiku.nMerged}), others ${other.meanRejections?.toFixed(2) ?? "none"} (n=${other.nMerged})`;
   if (haiku.meanRejections === null || other.meanRejections === null) return { id: "b", tripped: null, line: `(b) review rejections: ${shown} -- not readable` };
@@ -246,7 +288,10 @@ function rejectionsVerdict(haiku: Summary, other: Summary): Verdict {
   return { id: "b", tripped: gap > REJECTIONS_GAP_PER_PR, line: `(b) review rejections: ${shown}; gap ${gap.toFixed(2)} (stop above ${REJECTIONS_GAP_PER_PR})` };
 }
 
-/** (a): the Haiku rate more than FIRST_PASS_GAP_POINTS below the others'. Decides only when BOTH are rates. */
+/** (a): the Haiku rate more than FIRST_PASS_GAP_POINTS below the others'. Decides only when BOTH are rates.
+ * @param haiku the Haiku arm's summary
+ * @param other the other rows' summary
+ */
 function firstPassVerdict(haiku: Summary, other: Summary): Verdict {
   const shown = `Haiku ${rateText(haiku.nMerged, haiku.firstPassRate ?? 0)}, others ${rateText(other.nMerged, other.firstPassRate ?? 0)}`;
   if (haiku.nMerged < MIN_RATE_ROWS || other.nMerged < MIN_RATE_ROWS) return { id: "a", tripped: null, line: `(a) first-pass merge: ${shown} -- not readable` };
@@ -254,20 +299,31 @@ function firstPassVerdict(haiku: Summary, other: Summary): Verdict {
   return { id: "a", tripped: gap > FIRST_PASS_GAP_POINTS, line: `(a) first-pass merge: ${shown}; gap ${gap.toFixed(0)} points (stop above ${FIRST_PASS_GAP_POINTS})` };
 }
 
-/** The earliest time a `tier:haiku` row's Haiku worker took a turn: the clock the 72 hours runs from. */
+/** The earliest time a `tier:haiku` row's Haiku worker took a turn: the clock the 72 hours runs from.
+ * @param haikuRows the closed rows labelled `tier:haiku`
+ * @param events the store's events, of every kind
+ */
 export function firstHaikuStart(haikuRows: ClosedRow[], events: TraceEvent[]): number | null {
   const numbers = new Set(haikuRows.map((row) => row.number));
   const starts = events.filter((e) => e.kind === "turn" && e.row !== null && numbers.has(e.row) && e.model?.startsWith(HAIKU_MODEL_ID)).map((e) => e.at);
   return starts.length === 0 ? null : Math.min(...starts);
 }
 
-/** The closed rows that have no merged pull request for a reason the merge count cannot show: no closing pull request at all, and one whose repository could not be read (agent-org#689). */
+/** The closed rows that have no merged pull request for a reason the merge count cannot show: no closing pull request at all, and one whose repository could not be read.
+ * @param rows the closed rows of one arm
+ */
 export function closersOf(rows: ClosedRow[]): { noPr: number; unresolved: number } {
   return { noPr: rows.filter((row) => row.pr === null && !row.unresolved).length, unresolved: rows.filter((row) => row.unresolved).length };
 }
 
+/**
+ * An unresolved row is NOT a row that did not merge: with any, "none merged" would say what was not measured.
+ * @param summary the arm's summary
+ * @param closers the arm's closed rows with no merged pull request, by reason
+ * @param closers.noPr the closed rows with no closing pull request
+ * @param closers.unresolved the closed rows whose repository could not be read
+ */
 function groupLines(summary: Summary, closers: { noPr: number; unresolved: number }): string[] {
-  // An unresolved row is NOT a row that did not merge: with any, "none merged" would say what was not measured.
   const none = closers.unresolved > 0 ? `none merged (${closers.unresolved} unresolved, so not a reading)` : "none merged";
   return [`  n=${summary.n} closed (${summary.nMerged} with a merged pull request, ${closers.noPr} with no closing pull request, ${closers.unresolved} unresolved)`,
     `  first-pass merge: ${summary.firstPassRate === null ? none : rateText(summary.nMerged, summary.firstPassRate)}`,
@@ -277,7 +333,9 @@ function groupLines(summary: Summary, closers: { noPr: number; unresolved: numbe
     `  turns per row, median (not a stop condition): ${summary.medianTurns ?? "no rows"} (n=${summary.n})`];
 }
 
-/** One line per effort the arm's rows ran at (its own figures, so "at low" and "at high" read apart), and each row's effort beside its number. */
+/** One line per effort the arm's rows ran at (its own figures, so "at low" and "at high" read apart), and each row's effort beside its number.
+ * @param rows the arm's rows
+ */
 function effortLines(rows: RowMeasures[]): string[] {
   if (rows.length === 0) return ["  effort: no rows"];
   const efforts = [...new Set(rows.map((row) => row.effort))].sort(byEffortOrder);
@@ -292,7 +350,10 @@ function effortLines(rows: RowMeasures[]): string[] {
     `  per row: ${[...rows].sort((a, b) => a.number - b.number).map((row) => `#${row.number} ${row.effort}`).join(", ")}`];
 }
 
-/** `low` before `high`, an effort this report has no place for after them (alphabetically), then `mixed` and `unknown` last. */
+/** `low` before `high`, an effort this report has no place for after them (alphabetically), then `mixed` and `unknown` last.
+ * @param left the first effort to compare
+ * @param right the second effort to compare
+ */
 function byEffortOrder(left: string, right: string): number {
   const rank = (effort: string): number => {
     if (effort === EFFORT_UNKNOWN) return EFFORT_ORDER.length + 2;

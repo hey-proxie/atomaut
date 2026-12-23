@@ -1,26 +1,3 @@
-// a11ign/a11ign#3511 (slice 4 of #3494): THE WATERFALL -- `trace -- <row>` prints a row's eight phases: where the wall-clock went, how much of it a session was WORKING and how much
-// it was WAITING (and on what), what each phase cost, and every repeat, in the phase it happened in.
-//
-// A PURE FUNCTION from one row's events (what `eventsForRow` returns) to phases. It opens no file and calls no `gh`; `trace.ts` hands it the events and the time of the reading.
-//
-// THE PHASES, and what bounds each (`product-manager`'s definition on #3511):
-//   spec    row filed -> row claimed             claim   claimed -> the claimant's first turn on it    build  that turn -> the pull request opened
-//   verify  opened -> ready_for_review           review  each push or ready -> the review that follows it
-//   CI      each head, and each WAVE of checks started again at it -> its last check-run done   queue   first added_to_merge_queue -> merged (an ejection is a repeat, not an end)   merge  merged -> closed
-// They OVERLAP (CI runs while a review waits; a draft is approved before it is marked ready), so the phase wall-clocks add to more than the row's. EXCLUSIVE counts each moment once, in
-// the phase that began last and is still running, so the exclusive times, and the dollars of the turns that ended in each phase, add up to the whole -- which `aggregate.ts` relies on.
-//
-// EVERY MOMENT OF A RUN IS ONE OF THREE THINGS, and never two:
-//   WORKING      a model turn was running (the union of the turns' spans: two sessions at once are one stretch of wall-clock). A span is the turn's `wallClockMs` before its end, which the store
-//                INFERS: the model's own time, from the record the harness stamped after the tool finished. MEASURED on worker-3641 (a11ign/a11ign#3641, #3669): five gaps of 365-524 s
-//                between consecutive turns carry spans of 0-4 s, so a long tool call is in NO turn's span. A turn with no `wallClockMs` has a span of nothing: its tokens and dollars count, its time does not.
-//   WAITING      something RECORDED was in progress: a deferral span, a hold label, an order not yet delivered, a queue entry, an ejection, CI running, a review not yet posted, a tool call running (the turn's own `toolMs`, claimed last). Each is named.
-//                One wait is INFERRED and marked so, for the stretch between an approval and the ready mark of a draft (`approvedDraftSource`), with the records it was read from.
-//   unexplained  nothing was recorded. It is printed as such and is NEVER folded into WORKING (the acceptance's positive control).
-// A moment is given to the first of these that claims it, in that order, so the three add up to the wall-clock exactly.
-//
-// WHAT THE STORE DOES NOT SAY, and the waterfall does not guess: whether a pull request was opened as a draft when its `opened` record has `draft: null` or no `draft` (written before
-// the field, or the pull object was not read: a pull request with no `ready_for_review` then reads as a verify phase that says it does not know); and the push time of a head (`head_moved.at` is the COMMIT's date).
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
 
 import type { TraceEvent } from "./store.ts";
@@ -42,10 +19,12 @@ const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const SHORT_SHA = 7;
-const WAVE_NAMES = 4; // check-run names listed before "and n more"
+/** check-run names listed before "and n more" */
+const WAVE_NAMES = 4;
 const COST_DECIMALS = 4;
 const DEFERRED_MARK = "@deferred";
-const WAVE_GAP_MS = 60 * MS_PER_SECOND; // a check-run starting within a minute of the last one finishing is a job that needed it, not a retrigger
+/** A check-run starting within a minute of the last one finishing is a job that needed it, not a retrigger. */
+const WAVE_GAP_MS = 60 * MS_PER_SECOND;
 
 export const DEFINITIONS = [
   "WATERFALL (#3511): the eight phases of a row, from its events. spec: filed -> claimed. claim: claimed -> the claimant's first turn on it. build: that turn -> the pull request opened. verify: opened -> ready_for_review (a pull request opened ready, which has no such event, has a verify of nothing, said so only when `opened.draft` is false; with `draft` null or absent the store does not say whether it began as a draft). review: each push or ready -> the review that follows it (a ready mark on a head already reviewed starts none). CI: each head -> its last check-run completing, once per WAVE of checks (a check-run starting more than a minute after all the earlier ones finished starts a new wave, as the ready mark does; two overlapping runs of one name are two triggers of one wave). A head's time is its commit's date. queue: the first queue entry -> merged (an ejection is a repeat, not an end). merge: merged -> the row closed.",
@@ -57,14 +36,16 @@ export const DEFINITIONS = [
   "REPEATS, flagged in the phase they happened in, with their evidence: a second review at the same head (review), a re-queue at the same head (queue), a wake whose session and ledger key (without `@deferred`) were delivered before, a CI re-run at the same head: a later wave of checks (CI), and a compaction.",
 ];
 
-// Spans
 
 export const lengthOf = (spans: Span[]) => spans.reduce((sum, [from, to]) => sum + (to - from), 0);
 
-/** The span of one turn: its wall-clock before its end, or nothing when the store has none. */
+/**
+ * The span of one turn: its wall-clock before its end, or nothing when the store has none.
+ * A turn's span is its `wallClockMs` before its end, which the store infers. A long tool call is in no turn's span, and a turn with no `wallClockMs` adds tokens and dollars but no time.
+ * @param turn the turn's event
+ */
 const turnSpan = (turn: TraceEvent): Span => [turn.at - Math.max(0, turn.wallClockMs ?? 0), turn.at];
 
-// Reading the events
 
 const byTime = (a: TraceEvent, b: TraceEvent) => a.at - b.at || (a.seq ?? 0) - (b.seq ?? 0) || a.id.localeCompare(b.id);
 const short = (sha: string | undefined) => (sha ?? "?").slice(0, SHORT_SHA);
@@ -77,7 +58,6 @@ type Pull = { number: number; opened?: TraceEvent; ready?: TraceEvent; heads: Tr
 type Context = { events: TraceEvent[]; turns: TraceEvent[]; wakes: TraceEvent[]; now: number; stop: number | null; filed?: TraceEvent; claim?: TraceEvent;
   pulls: Pull[]; rowClosed: TraceEvent[] };
 
-// The phases' bounds
 
 type Built = { runs: Cut[]; why: string | null };
 const without = (why: string): Built => ({ runs: [], why });
@@ -90,6 +70,13 @@ function specRuns(ctx: Context): Built {
 /**
  * A run. `to` null is open: with no end record it is OPEN, unless the pull request or row closed after it began, when it is CUT there. An end before its start (clocks of two sources
  * that disagree) is clamped to the start and says so.
+ * @param ctx the row's events and where its waves end
+ * @param input the run's phase, label and bounds
+ * @param input.phase the phase the run belongs to
+ * @param input.label what the run is called in the waterfall
+ * @param input.from when the run began
+ * @param input.to when the run ended, or `null` while it is open
+ * @param input.note what is worth saying about the run, if anything
  */
 function cut(ctx: Context, { phase, label, from, to, note }: { phase: string; label: string; from: number; to: number | null; note?: string; }): Cut {
   const clamped = to !== null && to < from;
@@ -117,7 +104,10 @@ function claimRuns(ctx: Context): Built {
   return { runs: [cut(ctx, { phase: "claim", label, from: ctx.claim.at, to: start?.began ?? null })], why: null };
 }
 
-/** The claimant's first turn on the row at or after the claim, and when it began: not before the claim (a claim made inside the turn begins the turn's work, not the wait). */
+/**
+ * The claimant's first turn on the row at or after the claim, and when it began: not before the claim (a claim made inside the turn begins the turn's work, not the wait).
+ * @param ctx the row's events and turns
+ */
 function claimantStart(ctx: Context) {
   const claim = ctx.claim;
   if (!claim?.claimant) return null;
@@ -132,7 +122,10 @@ function buildRuns(ctx: Context): Built {
   return { runs: [cut(ctx, { phase: "build", label: `${ctx.claim?.claimant}'s first turn -> pull request opened`, from: start.began, to: opened?.at ?? null })], why: null };
 }
 
-/** Whether the pull request got as far as a queue entry or a merge, which a draft cannot. */
+/**
+ * Whether the pull request got as far as a queue entry or a merge, which a draft cannot.
+ * @param pull the pull request
+ */
 const wasReady = (pull: Pull) => pull.adds.length > 0 || pull.merged !== undefined;
 
 function verifyRuns(ctx: Context): Built {
@@ -151,6 +144,9 @@ function verifyRun(ctx: Context, pull: Pull, { several }: { several: boolean; })
 /**
  * The verify run of a pull request that has no `ready_for_review` event, read from what `opened.draft` says (`null`, or absent from a record written before the field, is
  * "the store does not say"; only `false` is "opened ready").
+ * @param ctx the row's events and where its waves end
+ * @param pull the pull request
+ * @param label the label the run is shown under
  */
 function unmarkedVerify(ctx: Context, pull: Pull, label: string) {
   const opened = (pull.opened as TraceEvent);
@@ -172,6 +168,10 @@ function reviewRuns(ctx: Context): Built {
  * The review rounds of one pull request: a push (the opening, or a head that moved after it) starts one, and the next review of any kind ends it. A ready mark starts one only when
  * the head has not been reviewed since it last moved, so a draft approved and then marked ready is not waiting for a second review. A reviewer reads a settled DRAFT (#3406 was approved
  * as one), so a draft's pushes count.
+ * @param ctx the row's events and where its waves end
+ * @param pull the pull request
+ * @param input the options of this read
+ * @param input.several whether the row has more than one pull request, so labels name them
  */
 function reviewRounds(ctx: Context, pull: Pull, { several }: { several: boolean; }): Cut[] {
   if (!pull.opened) return [];
@@ -199,10 +199,16 @@ function closeReview({ ctx, pending, item, tag, rounds }: { ctx: Context; pendin
   return null;
 }
 
-/** The heads a pull request's CI ran at, first run first. */
+/**
+ * The heads a pull request's CI ran at, first run first.
+ * @param pull the pull request
+ */
 const headsRun = (pull: Pull): string[] => [...new Set(pull.ci.flatMap((run) => (run.headSha ? [run.headSha] : [])))];
 
-/** Each head's waves, first head first. */
+/**
+ * Each head's waves, first head first.
+ * @param pull the pull request
+ */
 const wavesByHead = (pull: Pull): { sha: string; waves: TraceEvent[][]; }[] => headsRun(pull).map((sha) => ({ sha, waves: wavesOf(pull.ci.filter((run) => run.headSha === sha)) }));
 
 /**
@@ -221,7 +227,10 @@ function wavesOf(runs: TraceEvent[]): TraceEvent[][] {
   return waves;
 }
 
-/** When the wave's last check-run completed, or `null` while one is still going. */
+/**
+ * When the wave's last check-run completed, or `null` while one is still going.
+ * @param wave the check-runs of one wave
+ */
 const waveEnd = (wave: TraceEvent[]): number | null => (wave.some((run) => run.completedAt === null || run.completedAt === undefined) ? null : Math.max(...wave.map((run) => (run.completedAt as number))));
 
 function ciRuns(ctx: Context): Built {
@@ -229,6 +238,13 @@ function ciRuns(ctx: Context): Built {
   return runs.length > 0 ? { runs, why: null } : without("not held: no check-run of any head of the pull requests is in the store");
 }
 
+/**
+ * A head's time is its commit's date, because the store holds no push time.
+ * @param ctx the row's events and where its waves end
+ * @param pull the pull request
+ * @param input the options of this read
+ * @param input.several whether the row has more than one pull request, so labels name them
+ */
 function ciRounds(ctx: Context, pull: Pull, { several }: { several: boolean; }): Cut[] {
   return wavesByHead(pull).flatMap(({ sha, waves }) => waves.map((wave, index) => {
     const committed = pull.heads.find((head) => head.headSha === sha)?.at ?? Number.NEGATIVE_INFINITY;
@@ -255,7 +271,13 @@ function mergeRuns(ctx: Context): Built {
   return runs.length > 0 ? { runs, why: null } : without("not reached: no pull request merged");
 }
 
-/** `last`: the last merge of the row, which is the one that closes it */
+/**
+ * `last`: the last merge of the row, which is the one that closes it
+ * @param ctx the row's events and turns
+ * @param pull the pull request
+ * @param input the closing options
+ * @param input.last whether this is the last merge of the row
+ */
 function closeOf(ctx: Context, pull: Pull, { last }: { last: boolean; }) {
   const merged = (pull.merged as TraceEvent);
   const rowClose = last ? ctx.rowClosed.find((event) => event.at >= merged.at) : undefined;
@@ -264,29 +286,31 @@ function closeOf(ctx: Context, pull: Pull, { last }: { last: boolean; }) {
 
 const BUILDERS: Record<string, (ctx: Context) => Built> = { spec: specRuns, claim: claimRuns, build: buildRuns, verify: verifyRuns, review: reviewRuns, CI: ciRuns, queue: queueRuns, merge: mergeRuns };
 
-// What a session waited on: records only, in the order they claim a moment
 
-/** The end of a span: its own, else (still open) the close, else the reading. */
+/**
+ * The end of a span: its own, else (still open) the close, else the reading.
+ * @param ctx the row's events and turns
+ * @param ms the time the span ends, or `null` while it is open
+ */
 const endOf = (ctx: Context, ms: number | null | undefined) => ms ?? ctx.stop ?? ctx.now;
 
-/** The review's own id, which is in the event id (`gh:<repo>#<n>:reviewed:<id>:<sha>`). */
+/**
+ * The review's own id, which is in the event id (`gh:<repo>#<n>:reviewed:<id>:<sha>`).
+ * @param review the review event
+ */
 const reviewIdOf = (review: TraceEvent) => /:reviewed:(\d+):/.exec(review.id)?.[1] ?? review.id;
 
-// Placing a moment in one phase
 
 /** a run with its end settled: an open one ends at the reading */
 type Resolved = Cut & { end: number };
 
-// Dollars and tokens
 
 const emptySpend = (): Spend => ({ turns: 0, priced: 0, unpriced: 0, dollars: 0, tokens: 0 });
 
-// Repeats
 
 /** The phase each kind of repeat belongs to by its nature; one that happens whenever (a wake, a compaction) is in whichever phase was running. */
 const OWN_PHASE = { "second review at the same head": "review", "re-queue at the same head": "queue", "CI re-run at the same head": "CI" };
 
-// The waterfall
 
 type Run = { phase: string; label: string; from: number; to: number | null; end: number; state: "ended" | "open" | "cut"; note?: string; wallClockMs: number;
   workingMs: number; waits: Wait[]; unexplainedMs: number };
@@ -295,11 +319,16 @@ export type Phase = { phase: string; state: "ended" | "open" | "cut" | "not reac
 
 const resolve = (cutRun: Cut, now: number): Resolved => ({ ...cutRun, end: cutRun.to ?? now });
 
-// Printing
 
 const waitLine = (wait: Wait) => `        WAITING ${duration(wait.ms).padStart(9)}  ${wait.label}${wait.inferred ? `  [INFERRED from: ${wait.evidence.join("; ")}]` : ""}`;
 
-/** The waterfall as text. */
+/**
+ * The waterfall as text.
+ * @param wf the waterfall to print
+ * @param input the title and the reading time
+ * @param input.title the title of the row
+ * @param input.now when the reading was taken
+ */
 export function renderWaterfall(wf: ReturnType<typeof waterfall>, { title, now }: { title: string; now: number; }): string[] {
   const lines = [`WATERFALL ${title}  (read ${stamp(now)}Z)`];
   if (wf.start === null) return [...lines, "  no phase has a record in the store: nothing to draw (is the row's GitHub history ingested? widen --since)"];
@@ -330,7 +359,12 @@ function phaseLines(phase: Phase) {
   return lines;
 }
 
-/** `alone`: the phase's only run, whose totals its header line already carries */
+/**
+ * `alone`: the phase's only run, whose totals its header line already carries
+ * @param run the run to print
+ * @param input the printing options
+ * @param input.alone whether it is the phase's only run
+ */
 function runLines(run: Run, { alone }: { alone: boolean; }) {
   const where = run.state === "open" ? `${stamp(run.from)} -> OPEN (still running at the reading)` : `${stamp(run.from)} -> ${stamp(run.end)}${run.state === "cut" ? " (CUT at the close: no ending record)" : ""}`;
   const totals = `        wall-clock ${duration(run.wallClockMs)} = WORKING ${duration(run.workingMs)} + WAITING ${duration(run.wallClockMs - run.workingMs - run.unexplainedMs)} + unexplained ${duration(run.unexplainedMs)}`;
@@ -340,6 +374,8 @@ function runLines(run: Run, { alone }: { alone: boolean; }) {
 /**
  * The waterfall of one row's events, read at `now`.
  * `input`: `events` as `eventsForRow` returns them (`gh_call`s are ignored)
+ * Pure: it opens no file and calls no `gh`; `trace.ts` hands it the events and the time of the reading.
+ * Phases overlap, so each moment is counted once, in the phase that began last, and the exclusive times add up to the whole, which `aggregate.ts` relies on.
  */
 export function waterfall({ events, now }: { events: TraceEvent[]; now: number; }): {
     start: number | null; end: number | null; open: boolean; whole: { wallClockMs: number; workingMs: number; waits: Wait[]; unexplainedMs: number; };
@@ -379,7 +415,8 @@ function contextOf(events: TraceEvent[], now: number): Context {
 /**
  * Everything one pull request's events say, in the order the waterfall needs them. A check-run is in the store once per STATUS it was seen in, so a run seen going and seen done is
  * one run: the copy with a completion wins.
- * `events`: the github events of this pull request, in time order
+ * @param number the pull request's number
+ * @param events the github events of this pull request, in time order
  */
 function pullOf(number: number, events: TraceEvent[]): Pull {
   const of = (kind: string) => events.filter((event) => event.kind === kind);
@@ -405,7 +442,10 @@ function replacesSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
   return held === undefined || (run.completedAt !== null && run.completedAt !== undefined);
 }
 
-/** Sorted, overlapping and touching spans joined, empty ones dropped. */
+/**
+ * Sorted, overlapping and touching spans joined, empty ones dropped.
+ * @param spans the spans to join
+ */
 function normalize(spans: Span[]): Span[] {
   const joined: Span[] = [];
   for (const [from, to] of spans.filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
@@ -416,7 +456,12 @@ function normalize(spans: Span[]): Span[] {
   return joined;
 }
 
-/** Returns in the order they claim a moment: the recorded causes first, and a tool running last, so it names only what nothing else had */
+/**
+ * Returns in the order they claim a moment: the recorded causes first, and a tool running last, so it names only what nothing else had
+ * @param ctx the row's events and turns
+ * @param reviewCuts the review rounds
+ * @param now the time of the reading
+ */
 function waitSources(ctx: Context, reviewCuts: Cut[], now: number): WaitSource[] {
   return [...deferralSources(ctx), ...holdSources(ctx), ...deliverySources(ctx), ...ctx.pulls.flatMap((pull) => queueSources(ctx, pull)),
     ...ctx.pulls.flatMap((pull) => ciSources(ctx, pull)), ...reviewSources(reviewCuts, now), ...ctx.pulls.flatMap((pull) => approvedDraftSource(ctx, pull)), ...toolSources(ctx)];
@@ -426,6 +471,7 @@ function waitSources(ctx: Context, reviewCuts: Cut[], now: number): WaitSource[]
  * A tool call running, one source per session, read from each turn's own `toolMs` (the store's measure of the stretch between the message that made the call and its result). That
  * stretch is in no turn's span: the span starts after the tool finished. It is placed ending where the turn's span begins, which is within the harness's few seconds of where it
  * ran (an attachment is stamped after the result), and a turn with no `toolMs` (an order before it, a store line from before the field) claims nothing: `null` is not 0 here either.
+ * @param ctx the row's events and turns
  */
 function toolSources(ctx: Context): WaitSource[] {
   const bySession: Map<string, TraceEvent[]> = new Map();
@@ -445,6 +491,8 @@ function toolSources(ctx: Context): WaitSource[] {
 /**
  * INFERRED: a draft APPROVED and not yet marked ready. Nothing records who it was waiting on, so it is named from three records and marked inferred: the review event, the ledger's
  * delivery of the order about the pull request (to whoever it went to), and that session's own turns in the gap. With no order recorded it says so rather than naming nobody.
+ * @param ctx the row's events and turns
+ * @param pull the pull request
  */
 function approvedDraftSource(ctx: Context, pull: Pull): WaitSource[] {
   const approval = pull.reviews.find((review) => review.state === "APPROVED");
@@ -460,12 +508,20 @@ function approvedDraftSource(ctx: Context, pull: Pull): WaitSource[] {
     label: `approved draft #${pull.number} not yet marked ready${sessions.length > 0 ? `, waiting on ${sessions.join(", ")}` : ""}` }];
 }
 
-/** A review round's own span is a record: it began and no review had yet been posted. */
+/**
+ * A review round's own span is a record: it began and no review had yet been posted.
+ * @param rounds the review rounds
+ * @param now the time of the reading
+ */
 function reviewSources(rounds: Cut[], now: number): WaitSource[] {
   return rounds.map((round) => ({ source: "review", inferred: false, evidence: [], label: `review not yet posted (${round.label.replace(/ -> review$/, "")})`, spans: normalize([[round.from, round.to ?? now]]) }));
 }
 
-/** One source per head: the stretch any of its check-runs was going. */
+/**
+ * One source per head: the stretch any of its check-runs was going.
+ * @param ctx the row's events and turns
+ * @param pull the pull request
+ */
 function ciSources(ctx: Context, pull: Pull): WaitSource[] {
   return headsRun(pull).map((sha) => {
     const runs = pull.ci.filter((run) => run.headSha === sha);
@@ -474,7 +530,11 @@ function ciSources(ctx: Context, pull: Pull): WaitSource[] {
   });
 }
 
-/** Each queue entry (add to its exit, or to the merge) and each stretch ejected (an unmerged exit to the next entry). */
+/**
+ * Each queue entry (add to its exit, or to the merge) and each stretch ejected (an unmerged exit to the next entry).
+ * @param ctx the row's events and turns
+ * @param pull the pull request
+ */
 function queueSources(ctx: Context, pull: Pull): WaitSource[] {
   const exits = [...pull.removes, ...(pull.merged ? [pull.merged] : [])].sort(byTime);
   const sources: WaitSource[] = [];
@@ -490,7 +550,10 @@ function queueSources(ctx: Context, pull: Pull): WaitSource[] {
   return sources;
 }
 
-/** An order is delivered some time after `wake` typed it: that stretch is recorded (`deliveryLagMs`, delivery minus typing). One wait per addressee: a seat gets dozens, most under a second. */
+/**
+ * An order is delivered some time after `wake` typed it: that stretch is recorded (`deliveryLagMs`, delivery minus typing). One wait per addressee: a seat gets dozens, most under a second.
+ * @param ctx the row's events and turns
+ */
 function deliverySources(ctx: Context): WaitSource[] {
   const late = ctx.wakes.filter((wake) => (wake.deliveryLagMs ?? 0) > 0);
   const lag = (wake: TraceEvent) => (wake.deliveryLagMs as number);
@@ -501,7 +564,10 @@ function deliverySources(ctx: Context): WaitSource[] {
   });
 }
 
-/** Each label put on and taken off: a hold or an order to a session. A label still on runs to the close or the reading. */
+/**
+ * Each label put on and taken off: a hold or an order to a session. A label still on runs to the close or the reading.
+ * @param ctx the row's events and turns
+ */
 function holdSources(ctx: Context): WaitSource[] {
   const on: Map<string, TraceEvent> = new Map();
   const held: WaitSource[] = [];
@@ -515,7 +581,12 @@ function holdSources(ctx: Context): WaitSource[] {
   return held.filter((source) => source.spans.length > 0);
 }
 
-/** `event` put into `on` when it puts a label on, or `close`d against the event that did when it takes one off. */
+/**
+ * `event` put into `on` when it puts a label on, or `close`d against the event that did when it takes one off.
+ * @param event the label event
+ * @param on the labels put on and not yet taken off
+ * @param close what to call when a label is taken off
+ */
 function pairLabelEvent(event: TraceEvent, on: Map<string, TraceEvent>, close: (put: TraceEvent, to: number) => void) {
   const key = `${event.row ?? ""}/${event.pr ?? ""}\t${event.name}`;
   const put = on.get(key);
@@ -533,7 +604,10 @@ function deferralSources(ctx: Context): WaitSource[] {
   }));
 }
 
-/** The run that began last of those running at `at` (`from <= at < end`, or an empty one at `at`), or `null`. */
+/**
+ * The run that began last of those running at `at` (`from <= at < end`, or an empty one at `at`), or `null`.
+ * @param runs the runs to search
+ */
 function primaryAt(runs: Resolved[], at: number) {
   const running = runs.filter((run) => run.from <= at && (at < run.end || (run.from === run.end && at === run.end)));
   return running.sort((a, b) => b.from - a.from || PHASES.indexOf(b.phase) - PHASES.indexOf(a.phase))[0] ?? null;
@@ -542,6 +616,8 @@ function primaryAt(runs: Resolved[], at: number) {
 /**
  * Cut `[start, end]` at every boundary and give each piece to the phase that began last of those running over it, or to `between`.
  * Returns the wall-clock each phase has to itself, and the stretches no phase covers
+ * @param runs the runs to lay out
+ * @param span the first and last moment to cover
  */
 function partition(runs: Resolved[], span: Span): { exclusive: Map<string, number>; holes: Span[]; } {
   const points = [...new Set([span[0], span[1], ...runs.flatMap((run) => [run.from, run.end])].filter((at) => at >= span[0] && at <= span[1]))].sort((a, b) => a - b);
@@ -567,7 +643,10 @@ function compactions(ctx: Context): Omit<Repeat, "phase">[] {
   return ctx.events.filter((event) => event.kind === "compaction").map((event) => ({ kind: "compaction", at: event.at, summary: `${event.session} compacted its window`, evidence: [event.id] }));
 }
 
-/** A wake whose session and ledger key (without `@deferred`) were delivered before. */
+/**
+ * A wake whose session and ledger key (without `@deferred`) were delivered before.
+ * @param ctx the row's events and turns
+ */
 function rewakes(ctx: Context): Omit<Repeat, "phase">[] {
   const last: Map<string, TraceEvent> = new Map();
   const repeats: Omit<Repeat, "phase">[] = [];
@@ -590,6 +669,7 @@ function noteWake(wake: TraceEvent, last: Map<string, TraceEvent>): TraceEvent |
 /**
  * Checks run again at a head they had already been run at: a check of a later WAVE whose name ran in an earlier one. A wave of checks no earlier wave ran (the ready mark and the
  * queue start their own) is not a re-run, and neither is a second trigger of the same wave.
+ * @param pull the pull request
  */
 function ciReruns(pull: Pull): Omit<Repeat, "phase">[] {
   return wavesByHead(pull).flatMap(({ sha, waves }) => waves.slice(1).flatMap((wave, index) => {
@@ -603,7 +683,11 @@ function ciReruns(pull: Pull): Omit<Repeat, "phase">[] {
   }));
 }
 
-/** `only`: the names to list, else all */
+/**
+ * `only`: the names to list, else all
+ * @param wave the check-runs of one wave
+ * @param only the names to list
+ */
 function waveText(wave: TraceEvent[], only?: string[]) {
   const runs = wave.filter((run) => !only || only.includes(String(run.name)));
   const names = [...new Set(runs.map((run) => String(run.name)))];
@@ -620,7 +704,11 @@ function requeues(pull: Pull): Omit<Repeat, "phase">[] {
   });
 }
 
-/** `at`: the head the pull request had at a time: the latest push, review or check-run seen by then */
+/**
+ * `at`: the head the pull request had at a time: the latest push, review or check-run seen by then
+ * @param pull the pull request
+ * @param at the time to read the head at
+ */
 function headAt(pull: Pull, at: number): string | null {
   const seen = [...pull.heads.map((e) => ({ at: e.at, sha: e.headSha })), ...pull.reviews.map((e) => ({ at: e.at, sha: e.headSha })), ...pull.ci.map((e) => ({ at: e.startedAt ?? e.at, sha: e.headSha }))]
     .filter((entry) => entry.sha && entry.at <= at).sort((a, b) => a.at - b.at);
@@ -636,7 +724,14 @@ function secondReviews(pull: Pull): Omit<Repeat, "phase">[] {
   })));
 }
 
-/** Every moment of `span` as WORKING, WAITING (by the first source that claims it) or unexplained. */
+/**
+ * Every moment of `span` as WORKING, WAITING (by the first source that claims it) or unexplained.
+ * Unexplained time is never folded into working.
+ * @param span the stretch to classify
+ * @param input the working stretches and the sources of waits
+ * @param input.working the turns' spans, joined
+ * @param input.sources the waits, in the order they claim a moment
+ */
 function classify(span: Span, { working, sources }: { working: Span[]; sources: WaitSource[]; }): { workingMs: number; waits: Wait[]; unexplainedMs: number; } {
   const whole = normalize([span]);
   const worked = intersect(whole, working);
@@ -728,7 +823,10 @@ function phaseOf(phase: string, built: Built, { runs, exclusive, turns, repeats 
   };
 }
 
-/** Returns the same wait of several runs, once */
+/**
+ * Returns the same wait of several runs, once
+ * @param runs the runs of one phase
+ */
 function mergeWaits(runs: Run[]): Wait[] {
   const merged: Map<string, Wait> = new Map();
   for (const wait of runs.flatMap((run) => run.waits)) addWait(wait, merged);
