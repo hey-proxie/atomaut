@@ -3,6 +3,7 @@
  * @module
  */
 import { readFileSync } from "node:fs";
+import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 export const MONITORING_DIR = fileURLToPath(new URL("../../host/monitoring", import.meta.url));
@@ -23,4 +24,14 @@ export const UNIT_FIELDS = ["USER_UNIT", "UNIT", "_SYSTEMD_USER_UNIT", "_SYSTEMD
 export function unitOf(entry: Record<string, unknown>): string {
   const named = UNIT_FIELDS.map((field) => entry[field]).find((value) => typeof value === "string" && value !== "");
   return typeof named === "string" ? named : "unknown";
+}
+
+/** The lines of a `journalctl -o json` `stream`, one for each entry. Split at newlines alone: `node:readline` also splits at U+2028, which a message may hold unescaped. */
+export async function* linesOf(stream: Readable): AsyncGenerator<string> {
+  let split = [""];
+  for await (const chunk of stream.setEncoding("utf8")) {
+    split = `${split.at(-1)}${String(chunk)}`.split("\n");
+    yield* split.slice(0, -1);
+  }
+  yield* split.slice(-1).filter((last) => last !== "");
 }

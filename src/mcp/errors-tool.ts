@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * `atomaut mcp`'s `errors` (HEY-289): the failed units and repeated errors of the monitoring store, through the board's `GET /api/monitoring/errors`. A run's own way to the same list is `atomaut errors`.
+ * `atomaut mcp`'s `errors` (HEY-289): the failed units and repeated errors of the monitoring store, or of the board's own host where it has no store, through the board's
+ * `GET /api/monitoring/errors`. A run's own way to the same list is `atomaut errors`.
  * @module
  */
 import { type ErrorsRead, errorsText } from "../ticket-mode/failure-alerts/errors.ts";
@@ -15,10 +16,10 @@ const HOUR_MS = 3_600_000;
 /** The errors tool, over `deps`. */
 export function errorTools(deps: ReadDeps): Tool[] {
   return [
-    readTool(deps, { name: "errors", title: "Failures", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, and at most 30 days back"),
+    readTool(deps, { name: "errors", title: "Failures", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, at most 30 days back, or 24 hours on a board with no monitoring store"),
       host: { type: "string", description: "only this host" }, unit: { type: "string", description: "only this unit, such as atomaut-instance.service" }, detail: DETAIL_SCHEMA }),
-    description: "The units that failed or restarted and the errors that repeat, with counts, on every host that ships its journal to the monitoring store: what its dashboard shows. Needs the monitoring stack "
-      + "(docs/guide/monitoring.md), and answers on the store host's board. detail: true answers JSON." }, errors),
+    description: "The units that failed or restarted and the errors that repeat, with counts. On the store host's board: on every host that ships its journal to the monitoring store, what its dashboard shows "
+      + "(docs/guide/monitoring.md). On a board with no store: on its own host only, from its journal, and the first line says so. detail: true answers JSON." }, errors),
   ];
 }
 

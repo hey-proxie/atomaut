@@ -10,4 +10,4 @@ Most failures the board missed were in units and log lines, not in the board's o
 
 ## Consequences
 
-atomaut must work the same with none of this installed: with no `tickets.monitoring` setting the board reads nothing and sends nothing.
+atomaut must work the same with none of this installed: with no `tickets.monitoring` setting the board reads nothing from the stack and sends nothing. It reads its own host's journal only when asked for the errors (`atomaut errors`, HEY-321), and keeps nothing.
