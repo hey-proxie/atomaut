@@ -190,7 +190,7 @@ async function checkThenShutDown(running: Running, uiPort: number, release: Rele
 async function checkUpdates({ layout, pane }: Running, page: Page, release: Release): Promise<void> {
   expectThat("the Runs page shows the run, no card, and the pill says Connected", [await page.locator(".updating-card").count(), await textOf(page, ".pill")], ([cards, pill]) => cards === 0 && pill === "Connected");
   await normalUpdate(layout, page, release);
-  await breakingUpdate(layout, page, pane, release);
+  await breakingUpdate({ layout, page, pane, release });
 }
 
 async function shutDown({ layout, browser, pane }: Running): Promise<void> {
@@ -208,23 +208,40 @@ function expectThat<T>(label: string, got: T, holds: (value: T) => boolean): voi
 
 /**
  * (2) A breaking release, drained while the run is live: the banner and the run's line; then the worker ends and the update applies: Updating, Back, a reload, no banner.
- * @param layout the run's layout
- * @param page the Runs page left open
- * @param pane the worker's process
- * @param release cuts the breaking release
+ * @param input what the update reads
+ * @param input.layout the run's layout
+ * @param input.page the Runs page left open
+ * @param input.pane the worker's process
+ * @param input.release cuts the breaking release
  */
-async function breakingUpdate(layout: Layout, page: Page, pane: ChildProcess, release: (version: string, summary: "Breaking: ") => void): Promise<void> {
+async function breakingUpdate(input: { layout: Layout; page: Page; pane: ChildProcess; release: (version: string, summary: "Breaking: ") => void }): Promise<void> {
+  const { layout, page, pane, release } = input;
   release("0.281.0", "Breaking: ");
+  await drainShownAndHeld(layout, page);
+  await workerEndsDuringDrain(layout, pane);
+  const applying = updateInChild(layout, QUICK_DOWN_MS);
+  await updateAppliedAndBack(layout, page);
+  const drain = readDrain(drainPath({ ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv, join(layout.dir, "home"))).kind;
+  expectThat("the page reloads, with no banner and no card; the drain record is gone", [await page.locator(".drain-banner").count(), await page.locator(".updating-card").count(), drain], ([banner, card, kind]) => banner === 0 && card === 0 && kind === "none");
+  expectThat("the breaking update finished (exit 0), and the instance runs v0.281", [await applying, (await queueOf(layout)).update.version], ([status, version]) => status === 0 && version === "v0.281.0");
+}
+
+async function drainShownAndHeld(layout: Layout, page: Page): Promise<void> {
   expectThat("a breaking release with a run live is built and drained, not applied (exit 0)", await updateInChild(layout, QUICK_DOWN_MS), (status) => status === 0);
   await page.locator(".drain-banner").waitFor({ timeout: WAIT_MS });
   expectThat("the Runs page shows the amber banner, from the backend's words", await textOf(page, ".drain-banner"), (text) => /^Updating to v0\.281 \(breaking\): no new runs start; 1 run finishing; forced at \d\d:\d\d$/.test(text));
   expectThat("and the live run's note says finishing before the update", await textOf(page, "#run-T-1 .run-note"), (note) => note.includes("finishing before the update"));
   expectThat("nothing was swapped: the instance still runs v0.280, and the page shows no card", [(await queueOf(layout)).update.version, await page.locator(".updating-card").count()], ([version, cards]) => version === "v0.280.0" && cards === 0);
+}
+
+async function workerEndsDuringDrain(layout: Layout, pane: ChildProcess): Promise<void> {
   pane.kill("SIGTERM");
   const until = Date.now() + DRAIN_WAIT_MS;
   while (Date.now() < until && (await queueOf(layout)).entries.some((entry) => entry.phase === "running")) await sleep(2 * SECOND_MS);
   expectThat("the worker ends, the board records the run as finished", (await queueOf(layout)).entries.every((entry) => entry.phase !== "running"), Boolean);
-  const applying = updateInChild(layout, QUICK_DOWN_MS);
+}
+
+async function updateAppliedAndBack(layout: Layout, page: Page): Promise<void> {
   await page.locator(".updating-card").waitFor({ timeout: BUILD_MS + QUICK_DOWN_MS });
   expectThat("applied, the page shows Updating with the breaking release's words", [await textOf(page, ".updating-sub"), await textOf(page, ".updating-runs")], ([sub, runs]) => sub.startsWith("Moving this instance from v0.280 to v0.281.") && runs.startsWith("This is a breaking release, so it waited for live runs to finish and started no new ones."));
   await page.getByRole("heading", { name: "Updated to v0.281" }).waitFor({ timeout: SLOW_DOWN_MS });
@@ -232,9 +249,6 @@ async function breakingUpdate(layout: Layout, page: Page, pane: ChildProcess, re
   const reported = await reportedBy(layout, 2);
   expectThat("HEY-22: and the page told the board that update too: Runs, v0.280.0 to v0.281.0, Updating and Back", reported, (held) => held.page === "Runs" && held.from === "v0.280.0" && held.to === "v0.281.0" && held.views.join() === "updating,back" && inOrder(held));
   await reloaded(page);
-  const drain = readDrain(drainPath({ ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv, join(layout.dir, "home"))).kind;
-  expectThat("the page reloads, with no banner and no card; the drain record is gone", [await page.locator(".drain-banner").count(), await page.locator(".updating-card").count(), drain], ([banner, card, kind]) => banner === 0 && card === 0 && kind === "none");
-  expectThat("the breaking update finished (exit 0), and the instance runs v0.281", [await applying, (await queueOf(layout)).update.version], ([status, version]) => status === 0 && version === "v0.281.0");
 }
 
 /**
@@ -265,10 +279,19 @@ function updateInChild(layout: Layout, downMs: number): Promise<number> {
 async function normalUpdate(layout: Layout, page: Page, release: (version: string) => void): Promise<void> {
   release("0.280.0");
   const normal = updateInChild(layout, SLOW_DOWN_MS);
+  await normalUpdateShown(layout, page);
+  const report = await normalUpdateBackAndReported(layout, page);
+  await normalUpdateSettled(layout, normal, report);
+}
+
+async function normalUpdateShown(layout: Layout, page: Page): Promise<void> {
   await page.locator(".updating-card").waitFor({ timeout: BUILD_MS + SLOW_DOWN_MS });
   expectThat("a normal update: the page left open shows Updating Atomaut, from v0.273 to v0.280", [await textOf(page, ".updating-title"), await textOf(page, ".updating-sub")], ([title, sub]) => title === "Updating Atomaut" && sub === "Moving this instance from v0.273 to v0.280. This page reconnects by itself.");
   expectThat("and the pill is amber Updating, the sidebar kept, and the runs sentence is the normal one", [await textOf(page, ".pill"), await page.locator(".sidebar").count(), await textOf(page, ".updating-runs")], ([pill, sidebar, runs]) => pill === "Updating" && sidebar === 1 && runs === "Runs already working keep going. Each stays on the version it started on, and new runs start on v0.280.");
   expectThat("the worker's process is alive while the board is down", paneAlive(layout), Boolean);
+}
+
+async function normalUpdateBackAndReported(layout: Layout, page: Page): Promise<PageReport> {
   await page.getByRole("heading", { name: "Still updating" }).waitFor({ timeout: SLOW_DOWN_MS });
   expectThat("after a minute of failed polls it is Still updating, with the atomaut doctor note", await textOf(page, ".updating-slow"), (note) => note.includes("atomaut doctor"));
   await page.getByRole("heading", { name: "Updated to v0.280" }).waitFor({ timeout: SLOW_DOWN_MS });
@@ -277,6 +300,10 @@ async function normalUpdate(layout: Layout, page: Page, release: (version: strin
   expectThat("HEY-22: the page left open told the board what it showed: Runs, v0.273.0 to v0.280.0, Updating, Slow and Back, in order", report, (held) => held.page === "Runs" && held.from === "v0.273.0" && held.to === "v0.280.0" && held.views.join() === "updating,slow,back" && inOrder(held));
   await reloaded(page);
   expectThat("five seconds later the page reloads onto the new version, and shows the Runs page again", await page.locator(".updating-card").count(), (cards) => cards === 0);
+  return report;
+}
+
+async function normalUpdateSettled(layout: Layout, normal: Promise<number>, report: PageReport): Promise<void> {
   expectThat("the update finished (exit 0)", await normal, (status) => status === 0);
   expectThat("HEY-22: `ticket:page-reports --json`, run from the new version's folder with no board key, names that update as the last, with the page's times", pageReportsOf(layout, "v0.280.0"), (answer) => answer.running === "v0.280.0" && answer.last?.pages.length === 1 && answer.last.pages[0].backAt === report.backAt && answer.last.pages[0].updatingAt === report.updatingAt);
   const after = await queueOf(layout);
@@ -334,23 +361,31 @@ async function openRuns(browser: Browser, layout: Layout, uiPort: number): Promi
  * @param ports.port the board's port
  * @param ports.uiPort the port of the board's page
  */
-function installFirst(layout: Layout, { port, uiPort }: { port: number; uiPort: number }): ChildProcess {
+function installFirst(layout: Layout, ports: { port: number; uiPort: number }): ChildProcess {
+  installFirstVersion(layout);
+  writeHerdr(layout);
+  writeHostFiles(layout, ports);
+  const pane = spawn("sleep", ["3600"], { stdio: "ignore" });
+  writeFileSync(layout.panePid, String(pane.pid));
+  const run = { ticket: { key: "T-1", title: "A worker at work, held by herdr", url: "" }, repos: [], model: "opus", effort: "high", planned: true, queuedAt: Date.now() - 60_000, phase: "running", startedAt: Date.now() - 30_000, workspace: "w1", pane: "w1:p1", toolVersion: "v0.273.0", toolRoot: join(layout.tool, "versions", "v0.273.0") };
+  writeFileSync(layout.queuePath, JSON.stringify({ paused: true, max: 3, entries: [run] }));
+  return pane;
+}
+
+function installFirstVersion(layout: Layout): void {
   const git = mirrorGit(layout.tool);
   seedMirror(layout.tool, layout.remote);
   fetchMirror(git, "release");
   const built = buildVersion({ tool: layout.tool, name: "v0.273.0", ref: "refs/tags/v0.273.0", exec: install, pnpm: (args) => ({ command: "pnpm", args }), ui: OFFLINE });
   if (built.state === "failed") throw new Error(built.reason);
   swapCurrent(layout.tool, "v0.273.0");
-  writeHerdr(layout);
+}
+
+function writeHostFiles(layout: Layout, { port, uiPort }: { port: number; uiPort: number }): void {
   mkdirSync(join(layout.state, "tickets"), { recursive: true });
   writeFileSync(join(layout.dir, "linear-key"), "placeholder\n", { mode: 0o600 });
   writeFileSync(join(layout.state, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
   writeFileSync(layout.hostPath, JSON.stringify(captureHost({ checkout: join(layout.tool, "current"), stateDir: layout.state, binDir: join(layout.dir, "bin"), port, uiPort, keyPath: join(layout.dir, "linear-key") })), { mode: 0o600 });
-  const pane = spawn("sleep", ["3600"], { stdio: "ignore" });
-  writeFileSync(layout.panePid, String(pane.pid));
-  const run = { ticket: { key: "T-1", title: "A worker at work, held by herdr", url: "" }, repos: [], model: "opus", effort: "high", planned: true, queuedAt: Date.now() - 60_000, phase: "running", startedAt: Date.now() - 30_000, workspace: "w1", pane: "w1:p1", toolVersion: "v0.273.0", toolRoot: join(layout.tool, "versions", "v0.273.0") };
-  writeFileSync(layout.queuePath, JSON.stringify({ paused: true, max: 3, entries: [run] }));
-  return pane;
 }
 
 /**
@@ -397,21 +432,31 @@ function makeRemote(layout: Layout): (version: string, summary?: "Breaking: ") =
   const git = gitIn(layout.remote);
   mkdirSync(layout.remote, { recursive: true });
   git(["init", "--quiet", "--initial-branch=main"]);
-  const files = gitIn(CHECKOUT)(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).split("\0").filter((file) => file !== "" && !file.startsWith("ui/captures/") && existsSync(join(CHECKOUT, file)));
-  for (const file of files) cpSync(join(CHECKOUT, file), join(layout.remote, file), { recursive: true });
-  const manifest = join(layout.remote, "package.json");
-  const shipped = JSON.parse(readFileSync(manifest, "utf8")) as Record<string, unknown>;
-  writeFileSync(manifest, `${JSON.stringify(withoutKeys(shipped, "atomaut"), null, 2)}\n`);
-  const commit = (message: string) => { git(["add", "-A"]); git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", message]); };
-  const release = (version: string, summary = "") => {
-    const changelog = join(layout.remote, "CHANGELOG.md");
-    writeFileSync(changelog, readFileSync(changelog, "utf8").replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}release ${version}\n`));
-    writeFileSync(join(layout.remote, "RELEASE"), `${version}\n`);
-    commit(`v${version}`);
-    git(["tag", `v${version}`]);
-  };
+  copyCheckoutFiles(layout.remote);
+  withoutAtomautKey(layout.remote);
+  const release = (version: string, summary = "") => cutRelease({ remote: layout.remote, git, version, summary });
   release("0.273.0");
   return release;
+}
+
+function copyCheckoutFiles(remote: string): void {
+  const files = gitIn(CHECKOUT)(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).split("\0").filter((file) => file !== "" && !file.startsWith("ui/captures/") && existsSync(join(CHECKOUT, file)));
+  for (const file of files) cpSync(join(CHECKOUT, file), join(remote, file), { recursive: true });
+}
+
+function withoutAtomautKey(remote: string): void {
+  const manifest = join(remote, "package.json");
+  const shipped = JSON.parse(readFileSync(manifest, "utf8")) as Record<string, unknown>;
+  writeFileSync(manifest, `${JSON.stringify(withoutKeys(shipped, "atomaut"), null, 2)}\n`);
+}
+
+function cutRelease({ remote, git, version, summary }: { remote: string; git: (args: string[]) => string; version: string; summary: string }): void {
+  const changelog = join(remote, "CHANGELOG.md");
+  writeFileSync(changelog, readFileSync(changelog, "utf8").replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}release ${version}\n`));
+  writeFileSync(join(remote, "RELEASE"), `${version}\n`);
+  git(["add", "-A"]);
+  git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", `v${version}`]);
+  git(["tag", `v${version}`]);
 }
 
 /** A free port on 127.0.0.1, found by binding port 0 and letting it go. */

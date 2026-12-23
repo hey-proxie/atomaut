@@ -4,6 +4,7 @@
  * The CLI test deletes `PR_AUTHOR` first, so the runner's own environment cannot set the author the unset case reads. The outside switches are handed in empty where a test pins the env switch alone, since the host's decisions file may carry `outside.acceptance`.
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import type { SpawnSyncReturns } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -94,22 +95,7 @@ test("(b) acceptanceSourceOfThisPullRequest takes the author as its third argume
 test("(b) the CLI entry: PR_AUTHOR unset or empty is refused and exits 1; dependabot[bot] is read and passes; a person naming it in the body is refused", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-author-cli-"));
   try {
-    delete process.env.PR_AUTHOR;
-    const job = (env: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("./acceptance-commands.ts", import.meta.url).pathname],
-      { cwd: dir, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body, ...env }) });
-    for (const env of [{}, { PR_AUTHOR: "" }, { PR_AUTHOR: "a-person" }] as Record<string, string>[]) {
-      const refused = job(env);
-      assert.match(refused.stdout, /ACCEPTANCE-SOURCE: none \(/, `${JSON.stringify(env)}: ${refused.stdout}${refused.stderr}`);
-      assert.match(refused.stdout, /ACCEPTANCE: MISSING/);
-      assert.notEqual(refused.status, 0, `${JSON.stringify(env)}: a refused source is a red job`);
-    }
-    const read = job({ PR_AUTHOR: BOT });
-    assert.match(read.stdout, /ACCEPTANCE-SOURCE: body \(exempt author dependabot\[bot\]/, read.stdout + read.stderr);
-    assert.doesNotMatch(read.stdout, /ACCEPTANCE: MISSING/);
-    assert.equal(read.status, 0, `CONTROL: the exempt author's body runs and passes: ${read.stdout}${read.stderr}`);
-    const forged = job({ PR_AUTHOR: "a-person" }, `Author: ${BOT}\n${BODY}`);
-    assert.match(forged.stdout, /ACCEPTANCE-SOURCE: none \(/, forged.stdout);
-    assert.notEqual(forged.status, 0);
+    assertCliAuthorRules(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -141,17 +127,7 @@ test("(c) runCiBodyReports reads the source once and the reader is handed the au
 test("(c) acceptanceSourceOfThisPullRequest and the CLI's own input carry the author: from the third argument, from PR_AUTHOR alone", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-author-input-"));
   try {
-    const viaArgument = spyReader();
-    acceptanceSourceOfThisPullRequest(BODY, dir, "dependabot[bot]", { resolveSource: viaArgument.resolveSource });
-    assert.deepEqual(viaArgument.seen.map((input) => input.author), ["dependabot[bot]"]);
-    assert.equal(thisPullRequestInput(BODY, dir, "a-person").author, "a-person");
-
-    const fromEnv = ciInputOf({ PR_BODY: BODY, PR_AUTHOR: "dependabot[bot]" }, dir);
-    assert.equal(fromEnv.author, "dependabot[bot]");
-    assert.equal(fromEnv.body, BODY, "CONTROL: it is the CLI's input, with the body from PR_BODY");
-    assert.equal(ciInputOf({ PR_BODY: BODY }, dir).author, undefined, "unset reaches the reader as undefined");
-    assert.equal(ciInputOf({ PR_BODY: BODY, PR_AUTHOR: "" }, dir).author, undefined, "empty reaches the reader as undefined, not as \"\"");
-    assert.equal(ciInputOf({ PR_BODY: `Author: dependabot[bot]\n${BODY}`, GITHUB_ACTOR: "dependabot[bot]" }, dir).author, undefined, "never the body or the actor");
+    assertInputCarriesAuthor(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -194,21 +170,12 @@ const INELIGIBLE: [string, Record<string, unknown>, RegExp][] = [
 test("(1502 a) eligibility: an agent branch of this repository by a declared identity is eligible; each rule broken alone makes it not, and says which", () => {
   assert.deepEqual(orgSideAcceptanceEligibility(agentPr(), { byDeclaredIdentity, baseRepo: BASE }), { eligible: true }, "POSITIVE CONTROL");
   assert.deepEqual(orgSideAcceptanceEligibility(agentPr({ headRepository: { nameWithOwner: BASE } }), { byDeclaredIdentity, baseRepo: BASE }), { eligible: true }, "CONTROL: the full name of the base");
-  for (const [name, over, why] of INELIGIBLE) {
-    const answer = orgSideAcceptanceEligibility(agentPr(over), { byDeclaredIdentity, baseRepo: BASE });
-    assert.equal(answer.eligible, false, name);
-    assert.match((answer as { reason: string; }).reason, why, name);
-  }
+  for (const [name, over, why] of INELIGIBLE) assertIneligibleBecause(name, over, why);
   assert.equal(orgSideAcceptanceEligibility(null, { byDeclaredIdentity, baseRepo: BASE }).eligible, false, "no pull request read");
 });
 
 test("(1502 b) an ineligible pull request has NOTHING executed: no checkout, no report, no release, and the verdict is not-run", () => {
-  for (const [name, over] of INELIGIBLE) {
-    const { calls, seams } = guardedSeams();
-    const verdict = orgSideAcceptanceVerdict(agentPr(over), seams);
-    assert.equal(verdict.kind, "not-run", name);
-    assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 }, `${name}: nothing touched the pull request's files or ran its text`);
-  }
+  for (const [name, over] of INELIGIBLE) assertIneligibleNotRun(name, over);
   const { calls, seams } = guardedSeams();
   assert.equal(orgSideAcceptanceVerdict(agentPr(), seams).kind, "pass", "CONTROL: the same seams DO run for an eligible pull request, so the zeros above are the gate's");
   assert.deepEqual(calls, { checkout: 1, report: 1, release: 1 });
@@ -226,11 +193,7 @@ test("(1502 c) the verdict is the command's own, at the head named, and every un
   assert.equal(noCheckout.kind, "not-run");
   assert.match(noCheckout.why, /no checkout at 11111111 \(the merge ref's head is 2222/);
   assert.doesNotMatch(noCheckout.why, /second line/);
-  for (const over of [{ headRefOid: undefined }, { headRefOid: "" }, { number: "x" }, { body: undefined }]) {
-    const { calls, seams: guarded } = guardedSeams();
-    assert.equal(orgSideAcceptanceVerdict(agentPr(over), guarded).kind, "not-run", JSON.stringify(over));
-    assert.equal(calls.report, 0, `${JSON.stringify(over)}: nothing ran`);
-  }
+  for (const over of [{ headRefOid: undefined }, { headRefOid: "" }, { number: "x" }, { body: undefined }]) assertNotRunFor(over);
 });
 
 test("(1502 c2) a report that throws still releases the checkout", () => {
@@ -298,21 +261,7 @@ function mergeFixture(): { dir: string; marker: string; head: string; } {
 test("(1502 e) END TO END, a real process: an agent pull request's command RUNS in the checkout, and the same pull request from a fork executes nothing", () => {
   const { dir, marker, head } = mergeFixture();
   try {
-    const checkout = () => dir;
-    const eligible = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, body: "Closes: none -- a fixture\n" }), { byDeclaredIdentity, baseRepo: BASE, checkout });
-    assert.ok(existsSync(marker), `POSITIVE CONTROL: the command ran in the checkout (${eligible.kind}: ${eligible.lines.join(" | ")})`);
-    assert.ok(eligible.lines.some((line) => /^ACCEPTANCE: RAN/.test(line)), eligible.lines.join("\n"));
-    rmSync(marker);
-
-    const fork = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, body: "Closes: none -- a fixture\n", isCrossRepository: true, headRepository: { name: "fork" } }),
-      { byDeclaredIdentity, baseRepo: BASE, checkout });
-    assert.equal(fork.kind, "not-run");
-    assert.equal(existsSync(marker), false, "the fork's identical command was never executed");
-    assert.deepEqual(fork.lines, [], "and no report of it exists");
-
-    const stranger = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, author: { login: "a-stranger" } }), { byDeclaredIdentity, baseRepo: BASE, checkout });
-    assert.equal(stranger.kind, "not-run");
-    assert.equal(existsSync(marker), false, "a same-repository agent branch by no org identity executes nothing either");
+    assertAgentRunsAndForkDoesNot(dir, marker, head);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -371,11 +320,7 @@ test("(1579 a) the flag is `outside.acceptance`, and only a literal true turns i
 });
 
 test("(1579 b) OFF the home does nothing: no checkout, no report, no release, whatever the pull request", () => {
-  for (const switches of [{}, { [OUTSIDE_ACCEPTANCE_FLAG]: false }, undefined]) {
-    const { calls, seams } = guardedSeams();
-    assert.deepEqual(shadowAcceptanceVerdict(agentPr(), { ...seams, switches }), { on: false });
-    assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 });
-  }
+  for (const switches of [{}, { [OUTSIDE_ACCEPTANCE_FLAG]: false }, undefined]) assertOffRunsNothing(switches);
   const { calls, seams } = guardedSeams();
   assert.equal(shadowAcceptanceVerdict(agentPr(), { ...seams, switches: ON }).on, true, "CONTROL: the same seams run when the flag is on");
   assert.deepEqual(calls, { checkout: 1, report: 1, release: 1 });
@@ -383,23 +328,11 @@ test("(1579 b) OFF the home does nothing: no checkout, no report, no release, wh
 
 test("(1579 c) ON is SHADOW: a failing verdict blocks nothing, and is compared with the job's by pass or fail alone", () => {
   const cases: ["pass" | "fail" | null, boolean, string][] = [["pass", true, "agree"], ["fail", false, "agree"], ["pass", false, "disagree"], ["fail", true, "disagree"], [null, true, "not-compared"]];
-  for (const [job, ok, agreement] of cases) {
-    const shadow = shadowAcceptanceVerdict(agentPr(), { ...guardedSeams().seams, ...reportOf({ ok }), switches: ON, job });
-    assert.ok(shadow.on);
-    assert.equal(shadow.blocks, false, "a shadow verdict holds nothing, even a fail");
-    assert.equal(shadow.agreement, agreement, `${job} vs ${ok}`);
-  }
+  for (const [job, ok, agreement] of cases) assertShadowOutcome(job, { ok }, agreement);
 });
 
 test("(1579 d) a fork or an outside author runs NOTHING from its body even with the flag on, and is never compared", () => {
-  for (const [name, over] of INELIGIBLE) {
-    const { calls, seams } = guardedSeams();
-    const shadow = shadowAcceptanceVerdict(agentPr(over), { ...seams, switches: ON, job: "pass" });
-    assert.ok(shadow.on);
-    assert.equal(shadow.verdict.kind, "not-run", name);
-    assert.equal(shadow.agreement, "not-compared", name);
-    assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 }, name);
-  }
+  for (const [name, over] of INELIGIBLE) assertShadowRunsNothing(name, over);
 });
 
 test("(1579 e) the rows' labels reach the report, as the job's class report needs them; none handed is none handed", () => {
@@ -410,3 +343,98 @@ test("(1579 e) the rows' labels reach the report, as the job's class report need
   orgSideAcceptanceVerdict(agentPr(), { ...guardedSeams().seams, report });
   assert.deepEqual(seen, [rowLabels, undefined]);
 });
+
+function assertAgentRunsAndForkDoesNot(dir: string, marker: string, head: string): void {
+const checkout = () => dir;
+const eligible = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, body: "Closes: none -- a fixture\n" }), { byDeclaredIdentity, baseRepo: BASE, checkout });
+assert.ok(existsSync(marker), `POSITIVE CONTROL: the command ran in the checkout (${eligible.kind}: ${eligible.lines.join(" | ")})`);
+assert.ok(eligible.lines.some((line) => /^ACCEPTANCE: RAN/.test(line)), eligible.lines.join("\n"));
+rmSync(marker);
+
+const fork = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, body: "Closes: none -- a fixture\n", isCrossRepository: true, headRepository: { name: "fork" } }),
+  { byDeclaredIdentity, baseRepo: BASE, checkout });
+assert.equal(fork.kind, "not-run");
+assert.equal(existsSync(marker), false, "the fork's identical command was never executed");
+assert.deepEqual(fork.lines, [], "and no report of it exists");
+
+const stranger = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, author: { login: "a-stranger" } }), { byDeclaredIdentity, baseRepo: BASE, checkout });
+assert.equal(stranger.kind, "not-run");
+assert.equal(existsSync(marker), false, "a same-repository agent branch by no org identity executes nothing either");
+}
+
+function assertIneligibleBecause(name: string, over: Record<string, unknown>, why: RegExp): void {
+const answer = orgSideAcceptanceEligibility(agentPr(over), { byDeclaredIdentity, baseRepo: BASE });
+assert.equal(answer.eligible, false, name);
+assert.match((answer as { reason: string; }).reason, why, name);
+}
+
+function assertIneligibleNotRun(name: string, over: Record<string, unknown>): void {
+const { calls, seams } = guardedSeams();
+const verdict = orgSideAcceptanceVerdict(agentPr(over), seams);
+assert.equal(verdict.kind, "not-run", name);
+assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 }, `${name}: nothing touched the pull request's files or ran its text`);
+}
+
+function assertShadowRunsNothing(name: string, over: Record<string, unknown>): void {
+const { calls, seams } = guardedSeams();
+const shadow = shadowAcceptanceVerdict(agentPr(over), { ...seams, switches: ON, job: "pass" });
+assert.ok(shadow.on);
+assert.equal(shadow.verdict.kind, "not-run", name);
+assert.equal(shadow.agreement, "not-compared", name);
+assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 }, name);
+}
+
+function assertNotRunFor(over: Record<string, unknown>): void {
+const { calls, seams: guarded } = guardedSeams();
+assert.equal(orgSideAcceptanceVerdict(agentPr(over), guarded).kind, "not-run", JSON.stringify(over));
+assert.equal(calls.report, 0, `${JSON.stringify(over)}: nothing ran`);
+}
+
+function assertOffRunsNothing(switches: Readonly<Record<string, unknown>> | undefined): void {
+const { calls, seams } = guardedSeams();
+assert.deepEqual(shadowAcceptanceVerdict(agentPr(), { ...seams, switches }), { on: false });
+assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 });
+}
+
+function assertShadowOutcome(job: "pass" | "fail" | null, report: { ok: boolean }, agreement: string): void {
+  const { ok } = report;
+const shadow = shadowAcceptanceVerdict(agentPr(), { ...guardedSeams().seams, ...reportOf({ ok }), switches: ON, job });
+assert.ok(shadow.on);
+assert.equal(shadow.blocks, false, "a shadow verdict holds nothing, even a fail");
+assert.equal(shadow.agreement, agreement, `${job} vs ${ok}`);
+}
+
+function assertInputCarriesAuthor(dir: string): void {
+const viaArgument = spyReader();
+acceptanceSourceOfThisPullRequest(BODY, dir, "dependabot[bot]", { resolveSource: viaArgument.resolveSource });
+assert.deepEqual(viaArgument.seen.map((input) => input.author), ["dependabot[bot]"]);
+assert.equal(thisPullRequestInput(BODY, dir, "a-person").author, "a-person");
+
+const fromEnv = ciInputOf({ PR_BODY: BODY, PR_AUTHOR: "dependabot[bot]" }, dir);
+assert.equal(fromEnv.author, "dependabot[bot]");
+assert.equal(fromEnv.body, BODY, "CONTROL: it is the CLI's input, with the body from PR_BODY");
+assert.equal(ciInputOf({ PR_BODY: BODY }, dir).author, undefined, "unset reaches the reader as undefined");
+assert.equal(ciInputOf({ PR_BODY: BODY, PR_AUTHOR: "" }, dir).author, undefined, "empty reaches the reader as undefined, not as \"\"");
+assert.equal(ciInputOf({ PR_BODY: `Author: dependabot[bot]\n${BODY}`, GITHUB_ACTOR: "dependabot[bot]" }, dir).author, undefined, "never the body or the actor");
+}
+
+function assertCliAuthorRules(dir: string): void {
+delete process.env.PR_AUTHOR;
+const job = (env: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("./acceptance-commands.ts", import.meta.url).pathname],
+  { cwd: dir, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body, ...env }) });
+for (const env of [{}, { PR_AUTHOR: "" }, { PR_AUTHOR: "a-person" }] as Record<string, string>[]) assertRefusedCli(job, env);
+const read = job({ PR_AUTHOR: BOT });
+assert.match(read.stdout, /ACCEPTANCE-SOURCE: body \(exempt author dependabot\[bot\]/, read.stdout + read.stderr);
+assert.doesNotMatch(read.stdout, /ACCEPTANCE: MISSING/);
+assert.equal(read.status, 0, `CONTROL: the exempt author's body runs and passes: ${read.stdout}${read.stderr}`);
+const forged = job({ PR_AUTHOR: "a-person" }, `Author: ${BOT}\n${BODY}`);
+assert.match(forged.stdout, /ACCEPTANCE-SOURCE: none \(/, forged.stdout);
+assert.notEqual(forged.status, 0);
+}
+
+function assertRefusedCli(job: (env: Record<string, string>) => SpawnSyncReturns<string>, env: Record<string, string>): void {
+  const refused = job(env);
+  assert.match(refused.stdout, /ACCEPTANCE-SOURCE: none \(/, `${JSON.stringify(env)}: ${refused.stdout}${refused.stderr}`);
+  assert.match(refused.stdout, /ACCEPTANCE: MISSING/);
+  assert.notEqual(refused.status, 0, `${JSON.stringify(env)}: a refused source is a red job`);
+}

@@ -49,17 +49,23 @@ export function tickAccountLimit(seen: AccountLimit | null, now: number, say: (l
   const held = limits?.[account];
   const { next, events } = nextLimit(held, seen, now, account);
   if (limits === null && next === undefined) return UNREADABLE_PAUSE;
-  if (JSON.stringify(next) !== JSON.stringify(held)) {
-    const written: AccountLimits = { ...(limits ?? {}) };
-    if (next === undefined) delete written[account];
-    else written[account] = next;
-    writeAccountLimits(path, written);
-  }
+  if (JSON.stringify(next) !== JSON.stringify(held)) writeAccountPause({ path, limits, account, next });
+  logAndSayEvents(events, dir, say);
+  return next ?? null;
+}
+
+function writeAccountPause(write: { path: string; limits: AccountLimits | null; account: string; next: AccountLimit | undefined; }): void {
+  const written: AccountLimits = { ...(write.limits ?? {}) };
+  if (write.next === undefined) delete written[write.account];
+  else written[write.account] = write.next;
+  writeAccountLimits(write.path, written);
+}
+
+function logAndSayEvents(events: LimitEvent[], dir: string, say: (line: string) => void): void {
   for (const event of events) {
     appendFileSync(accountLimitLogPath(dir), `${JSON.stringify({ ...event, at: new Date(event.at).toISOString() })}\n`);
     say(event.line);
   }
-  return next ?? null;
 }
 
 /**

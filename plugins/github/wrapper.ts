@@ -117,46 +117,56 @@ export const renderWrapper = (inputs: WrapperInputs): string | null => createWra
  * @param deps the seams the wrapper reads its template and runs its minter through
  */
 export function createWrapper(deps: Pick<PluginDeps, "exec" | "readFile" | "env">): CodeHostWrapper {
-  const file = (inputs: WrapperInputs): WrapperFile => {
-    const template = readTemplate(deps);
-    return { target: join(inputs.place.binDir, "gh"), mode: 0o755, expected: template === null ? null : render(template, valuesOf(inputs)) };
-  };
-  const appRoles = (inputs: WrapperInputs): readonly string[] => appRolesOf(inputs);
-  const divergence: CodeHostWrapper["divergence"] = (inputs, { target, installed }) => {
-    const { expected } = file(inputs);
-    if (expected === null) return "the repository's gh wrapper could not be read, so this host cannot be compared to it";
-    if (installed === null) return `there is no gh wrapper at ${target}`;
-    if (installed === expected) return null;
-    const declared = appRoles(inputs);
-    const named = wrapperRoles(installed) ?? [];
-    if (named.length === 0 && declared.length > 0) {
-      return `${target} names no App role, but host.json declares ${declared.join(", ")}, so no App token is minted for any of them`;
-    }
-    return wrapperIdentity(installed) === wrapperIdentity(expected)
-      ? `${target} is not the wrapper this repository renders from host.json, though its App roles agree`
-      : `${target} names ${named.join(", ") || "no App"}, and host.json declares ${declared.join(", ") || "no App"}`;
-  };
+  const file = (inputs: WrapperInputs): WrapperFile => wrapperFileOf(deps, inputs);
   return {
     file,
-    appRoles,
-    refusal: (write) => refusalOf(write, appRoles(write.inputs)),
-    divergence,
-    identityStale(inputs, installed) {
-      const { expected } = file(inputs);
-      const wanted = expected === null ? null : wrapperIdentity(expected);
-      if (wanted === null) return false;
-      const has = wrapperIdentity(installed);
-      if (has === null && appRoles(inputs).length === 0) return false;
-      if (has !== wanted) return true;
-        return appRoles(inputs).length > 0 && programsOf(installed) !== programsOf(expected!);
-    },
-    mintFailure(inputs, role) {
-      const app = inputs.identity[role];
-      if (app?.mode !== "github-apps") return null;
-      const script = WRAPPER_MINT_SCRIPT.exec(file(inputs).expected ?? "")?.[1];
-      return script === undefined ? "the wrapper names no minter, so no App token can be minted" : probeMint(deps, script, role, app);
-    },
+    appRoles: (inputs) => appRolesOf(inputs),
+    refusal: (write) => refusalOf(write, appRolesOf(write.inputs)),
+    divergence: (inputs, found) => divergenceOf(inputs, found, file(inputs).expected),
+    identityStale: (inputs, installed) => identityStaleOf(inputs, installed, file(inputs).expected),
+    mintFailure: (inputs, role) => mintFailureOf({ deps, file, inputs, role }),
   };
+}
+
+function wrapperFileOf(deps: Pick<PluginDeps, "readFile">, inputs: WrapperInputs): WrapperFile {
+  const template = readTemplate(deps);
+  return { target: join(inputs.place.binDir, "gh"), mode: 0o755, expected: template === null ? null : render(template, valuesOf(inputs)) };
+}
+
+function divergenceOf(inputs: WrapperInputs, found: { target: string; installed: string | null }, expected: string | null): string | null {
+  if (expected === null) return "the repository's gh wrapper could not be read, so this host cannot be compared to it";
+  if (found.installed === null) return `there is no gh wrapper at ${found.target}`;
+  if (found.installed === expected) return null;
+  return divergentRolesOf({ inputs, target: found.target, installed: found.installed, expected });
+}
+
+function divergentRolesOf(input: { inputs: WrapperInputs; target: string; installed: string; expected: string }): string {
+  const { inputs, target, installed, expected } = input;
+  const declared = appRolesOf(inputs);
+  const named = wrapperRoles(installed) ?? [];
+  if (named.length === 0 && declared.length > 0) {
+    return `${target} names no App role, but host.json declares ${declared.join(", ")}, so no App token is minted for any of them`;
+  }
+  return wrapperIdentity(installed) === wrapperIdentity(expected)
+    ? `${target} is not the wrapper this repository renders from host.json, though its App roles agree`
+    : `${target} names ${named.join(", ") || "no App"}, and host.json declares ${declared.join(", ") || "no App"}`;
+}
+
+function identityStaleOf(inputs: WrapperInputs, installed: string, expected: string | null): boolean {
+  const wanted = expected === null ? null : wrapperIdentity(expected);
+  if (wanted === null) return false;
+  const has = wrapperIdentity(installed);
+  if (has === null && appRolesOf(inputs).length === 0) return false;
+  if (has !== wanted) return true;
+  return appRolesOf(inputs).length > 0 && programsOf(installed) !== programsOf(expected!);
+}
+
+function mintFailureOf(input: { deps: Pick<PluginDeps, "exec" | "env">; file: (inputs: WrapperInputs) => WrapperFile; inputs: WrapperInputs; role: string }): string | null {
+  const { deps, file, inputs, role } = input;
+  const app = inputs.identity[role];
+  if (app?.mode !== "github-apps") return null;
+  const script = WRAPPER_MINT_SCRIPT.exec(file(inputs).expected ?? "")?.[1];
+  return script === undefined ? "the wrapper names no minter, so no App token can be minted" : probeMint(deps, script, role, app);
 }
 
 /** The wrapper's template as `deps` read it, or null when it cannot be read. */
@@ -248,22 +258,24 @@ export function appRolesOf(inputs: WrapperInputs): string[] {
  * @param inputs.identity the identity each role acts as
  */
 function valuesOf({ place, accounts, identity }: WrapperInputs): Record<string, string> {
-  const arms = GITHUB_ROLES.flatMap((role) => {
-    const app = identity[role];
-    if (app?.mode !== "github-apps") return [];
-    return [`    ${role}) app_id=${shellQuote(app.appId)}; app_key=${shellQuote(app.keyPath)}; app_inst=${shellQuote(app.installationId ?? "")}; app_slug=${shellQuote(app.slug ?? "")} ;;`];
-  });
   return {
     binDir: place.binDir,
-    workersDir: accounts.workers,
-    leadsDir: accounts.leads,
+    workersDir: accounts.workers, leadsDir: accounts.leads,
     appRoles: appRolesOf({ place, accounts, identity }).join(" "),
-    appDeclared: ["case \"$1\" in", ...arms, "    *) return 1 ;;", "  esac"].join("\n"),
+    appDeclared: ["case \"$1\" in", ...appArmsOf(identity), "    *) return 1 ;;", "  esac"].join("\n"),
     appTokenDir: place.stateEntry("app-tokens"),
     appTokenScript: programOf(place, "app-token.ts"),
     authorFlagScript: programOf(place, "author-flag.ts"),
     canaryStateFile: place.stateEntry(CANARY_STATE_NAME),
   };
+}
+
+function appArmsOf(identity: WrapperInputs["identity"]): string[] {
+  return GITHUB_ROLES.flatMap((role) => {
+    const app = identity[role];
+    if (app?.mode !== "github-apps") return [];
+    return [`    ${role}) app_id=${shellQuote(app.appId)}; app_key=${shellQuote(app.keyPath)}; app_inst=${shellQuote(app.installationId ?? "")}; app_slug=${shellQuote(app.slug ?? "")} ;;`];
+  });
 }
 
 /**
@@ -293,14 +305,15 @@ function refusalOf({ target, text, installed, allowNoApps, under = process.env.A
   const rendered = wrapperRoles(text);
   if (rendered === null) return "the rendered text has no App role table to check";
   if (rendered.length === 0 && declared.length > 0) return `host.json declares github-apps roles (${declared.join(", ")}), but the rendered wrapper names none`;
-  if (rendered.length === 0 && !allowNoApps) {
-    const named = installed === null ? [] : wrapperRoles(installed) ?? [];
-    if (named.length > 0) {
-      return `the rendered wrapper names no App role and the installed one names ${named.join(", ")}: that drops their identity. `
-        + "`host:install --allow-no-apps` writes it, for a host that really dropped its Apps";
-    }
-  }
+  if (rendered.length === 0 && !allowNoApps) return droppedAppsRefusal(installed);
   return null;
+}
+
+function droppedAppsRefusal(installed: string | null): string | null {
+  const named = installed === null ? [] : wrapperRoles(installed) ?? [];
+  if (named.length === 0) return null;
+  return `the rendered wrapper names no App role and the installed one names ${named.join(", ")}: that drops their identity. `
+    + "`host:install --allow-no-apps` writes it, for a host that really dropped its Apps";
 }
 
 /** Whether `target` is `directory` or somewhere under it. */
@@ -343,17 +356,18 @@ export function inputsOfSettings(settings: PluginSettings, place: HostPlace): Wr
  */
 function roleIdentityOf(raw: unknown): RoleIdentity {
   const entry = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
-  const text = (name: string): string | undefined => {
-    const value = entry[name];
-    if (typeof value === "number" && Number.isInteger(value)) return String(value);
-    return typeof value === "string" && value !== "" ? value : undefined;
-  };
-  const appId = text("appId");
-  const keyPath = text("keyPath");
+  const appId = settingText(entry, "appId");
+  const keyPath = settingText(entry, "keyPath");
   if (entry.mode !== "github-apps" || appId === undefined || keyPath === undefined) return { mode: "user-accounts" };
-  const installationId = text("installationId");
-  const slug = text("slug");
+  const installationId = settingText(entry, "installationId");
+  const slug = settingText(entry, "slug");
   return { mode: "github-apps", appId, keyPath, ...(installationId === undefined ? {} : { installationId }), ...(slug === undefined ? {} : { slug }) };
+}
+
+function settingText(entry: Record<string, unknown>, name: string): string | undefined {
+  const value = entry[name];
+  if (typeof value === "number" && Number.isInteger(value)) return String(value);
+  return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 /**

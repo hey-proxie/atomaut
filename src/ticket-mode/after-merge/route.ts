@@ -32,12 +32,14 @@ export function afterMergeRoute(board: CheckRouteBoard, method: string, path: st
   const [, key, place, followUp] = named;
   const id = checkIdOf(key, Number(place));
   const file = afterMergeChecksPath(board.stateDir);
-  if (followUp !== undefined) {
-    const writer = writerOf(body);
-    return answerOf(file, (checks) => decideFollowUp(checks, id, writer));
-  }
+  if (followUp !== undefined) return followUpAnswer(file, id, body);
   const close = closeOf(body);
   return answerOf(file, (checks) => closeCheck(checks, id, close, board.now()));
+}
+
+function followUpAnswer(path: string, id: string, body: Json): [number, unknown] {
+  const writer = writerOf(body);
+  return answerOf(path, (checks) => decideFollowUp(checks, id, writer));
 }
 
 /**

@@ -35,18 +35,21 @@ import { errorLine } from "../error-line.ts";
  * @param ctx the pool's context: its runs, settings and clock
  */
 export async function syncAfterMergeChecks(ctx: PoolContext): Promise<void> {
-  const { settings, now } = ctx;
+  const { settings } = ctx;
   const path = afterMergeChecksPath(settings.stateDir);
-  const swept = await attemptAsync(async () => {
-    seedListedChecks(ctx);
-    await closeWhatTheBoardSaw(ctx, path);
-    changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
-    queueCheckRuns(ctx, installedReader(ctx));
-    fileFollowUps(ctx, followUpsSaid);
-    fileCapabilityRequests(ctx, capabilitiesSaid);
-    await postCloses(ctx, path, unpostedChecks(loadChecks(path)).map(({ id }) => id));
-  });
+  const swept = await attemptAsync(() => sweepChecksFile(ctx, path));
   if (!swept.ok) log(`the After-merge checks in ${path} could not be swept: ${messageOf(swept.error)}`);
+}
+
+async function sweepChecksFile(ctx: PoolContext, path: string): Promise<void> {
+  const { now } = ctx;
+  seedListedChecks(ctx);
+  await closeWhatTheBoardSaw(ctx, path);
+  changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
+  queueCheckRuns(ctx, installedReader(ctx));
+  fileFollowUps(ctx, followUpsSaid);
+  fileCapabilityRequests(ctx, capabilitiesSaid);
+  await postCloses(ctx, path, unpostedChecks(loadChecks(path)).map(({ id }) => id));
 }
 
 /**
@@ -165,41 +168,70 @@ const ciKey = (repository: string, workflow: string, branch: string | undefined)
  * @param file the checks file as it is now
  */
 async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<ObserveFacts> {
-  const { codeHost, settings, store, now } = ctx;
+  const reads = await readFacts(ctx, file);
+  return factsOf(ctx, file, reads);
+}
+
+async function readFacts(ctx: PoolContext, file: ChecksFile) {
+  const { codeHost, settings, now } = ctx;
   const sources = watchedSources(file);
   const doctor = sources.has("doctor") ? await hostDoctor(ctx) : null;
   const ledger = sources.has("ci-total") ? ciLedger(ciDaysPath(settings.stateDir), now()) : null;
   const loop = sources.has("loop-hour") ? loopReadings(settings.stateDir) : null;
   const reviews = new Map(await Promise.all(watchedReviewUrls(file).map(async (url) => [url, await reviewOn(codeHost, url)] as const)));
-  const failures = new Map<string, readonly Sighting[] | null>();
-  for (const { repository, workflow, branch } of watchedCiHistories(file, installedReader(ctx))) failures.set(ciKey(repository, workflow, branch), await ciFailuresSaid(ctx, repository, workflow, branch));
-  const stacks = new Map<string, readonly StackSettle[] | null>();
-  for (const { repository, since } of watchedStackMerges(file, now(), installedReader(ctx))) stacks.set(repository, await stackSettlesSaid({ codeHost, kept: memoryOf(ctx).stacks, now }, repository, since));
+  const failures = await ciFailuresOf(ctx, file);
+  const stacks = await stacksOf(ctx, file);
+  return { doctor, ledger, loop, reviews, failures, stacks };
+}
+
+type FactReads = Awaited<ReturnType<typeof readFacts>>;
+
+function factsOf(ctx: PoolContext, file: ChecksFile, reads: FactReads): ObserveFacts {
+  const { settings, store } = ctx;
   return {
     dependencyTickets: watchesSweep(file) ? dependencyTickets(join(dirname(afterMergeChecksPath(settings.stateDir)), DEPENDENCY_TICKETS_FILE)) : null,
     queue: store.get(),
-    reviewOn: (url) => reviews.get(url) ?? null,
-    ciFailures: (repository, workflow, branch) => failures.get(ciKey(repository, workflow, branch)) ?? null,
-    stackSettles: (repository) => stacks.get(repository) ?? null,
-    doctor: (host) => (isThisHost(host) ? doctor?.lines ?? null : null),
-    doctorReadAt: doctor?.at,
-    ciLedger: () => ledger,
-    loopReadings: () => loop,
+    ...lookupsOf(reads),
+    doctorReadAt: reads.doctor?.at,
     installed: installedReader(ctx),
   };
 }
 
+function lookupsOf({ doctor, ledger, loop, reviews, failures, stacks }: FactReads): Pick<ObserveFacts, "reviewOn" | "ciFailures" | "stackSettles" | "doctor" | "ciLedger" | "loopReadings"> {
+  return {
+    reviewOn: (url) => reviews.get(url) ?? null,
+    ciFailures: (repository, workflow, branch) => failures.get(ciKey(repository, workflow, branch)) ?? null,
+    stackSettles: (repository) => stacks.get(repository) ?? null,
+    doctor: (host) => (isThisHost(host) ? doctor?.lines ?? null : null),
+    ciLedger: () => ledger,
+    loopReadings: () => loop,
+  };
+}
+
+async function ciFailuresOf(ctx: PoolContext, file: ChecksFile): Promise<Map<string, readonly Sighting[] | null>> {
+  const failures = new Map<string, readonly Sighting[] | null>();
+  for (const { repository, workflow, branch } of watchedCiHistories(file, installedReader(ctx))) failures.set(ciKey(repository, workflow, branch), await ciFailuresSaid({ ctx, repository, workflow, branch }));
+  return failures;
+}
+
+async function stacksOf(ctx: PoolContext, file: ChecksFile): Promise<Map<string, readonly StackSettle[] | null>> {
+  const { codeHost, now } = ctx;
+  const stacks = new Map<string, readonly StackSettle[] | null>();
+  for (const { repository, since } of watchedStackMerges(file, now(), installedReader(ctx))) stacks.set(repository, await stackSettlesSaid({ codeHost, kept: memoryOf(ctx).stacks, now }, repository, since));
+  return stacks;
+}
+
+type CiWatch = { ctx: PoolContext; repository: string; workflow: string; branch: string | undefined };
+
 /**
  * {@link ciFailures}, with a read that failed said and read as no sighting the host could give.
  *
- * @param ctx the pool's context
- * @param repository the repository whose runs are read
- * @param workflow the workflow whose runs are read
- * @param branch the branch whose runs are read, if any
+ * @param watch the pool's context, and the repository, workflow and branch whose runs are read
  */
-async function ciFailuresSaid(ctx: PoolContext, repository: string, workflow: string, branch: string | undefined): Promise<readonly Sighting[] | null> {
+async function ciFailuresSaid(watch: CiWatch): Promise<readonly Sighting[] | null> {
+  const { repository } = watch;
   try {
-    return await ciFailures(ctx, repository, workflow, branch);
+    return await ciFailures(watch);
   } catch (err) {
     log(`the code host's runs of ${repository} could not be read for the After-merge checks that watch them: ${messageOf(err)}`);
     return null;
@@ -208,24 +240,32 @@ async function ciFailuresSaid(ctx: PoolContext, repository: string, workflow: st
 
 /** The failed runs of the workflow `workflow` of `repository`'s branch, as sightings, through the code host's two optional reads of a run; null when the host reads neither. A completed run is read once.
  *
- * @param ctx the pool's context
- * @param repository the repository whose runs are read
- * @param workflow the workflow whose runs are read
- * @param branch the branch whose runs are read, if any
+ * @param watch the pool's context, and the repository, workflow and branch whose runs are read
  */
-async function ciFailures(ctx: PoolContext, repository: string, workflow: string, branch: string | undefined): Promise<readonly Sighting[] | null> {
+async function ciFailures(watch: CiWatch): Promise<readonly Sighting[] | null> {
+  const { ctx, repository, branch } = watch;
   const { codeHost } = ctx;
   if (codeHost.readBranchCi === undefined || codeHost.readCiRun === undefined) return null;
   const runs = await branchRuns(ctx, repository, branch ?? "main");
   if (runs === null) return null;
+  return failedSightings(watch, runs);
+}
+
+async function failedSightings(watch: CiWatch, runs: readonly BranchCiRun[]): Promise<Sighting[] | null> {
+  const { ctx, repository, workflow, branch } = watch;
+  const { codeHost } = ctx;
   const known = memoryOf(ctx).runs;
   const sightings: Sighting[] = [];
   for (const run of runs.filter((each) => each.status === "completed").slice(0, CI_RUNS_READ)) {
     const read = await rememberCiRun({ codeHost, repository, run, branch, known });
-    if (read === null) return null;
-    if (read.failure !== null && read.name.toLowerCase().includes(workflow.toLowerCase())) sightings.push(read.failure);
+    if (read !== null) sightings.push(...namedFailures(read, workflow));
+    else return null;
   }
   return sightings;
+}
+
+function namedFailures(read: ReadRun, workflow: string): Sighting[] {
+  return read.failure !== null && read.name.toLowerCase().includes(workflow.toLowerCase()) ? [read.failure] : [];
 }
 
 async function rememberCiRun({ codeHost, repository, run, branch, known }: { codeHost: Pick<CodeHost, "readCiRun">; repository: string; run: BranchCiRun; branch: string | undefined; known: Map<string, ReadRun>; }): Promise<ReadRun | null> {
@@ -342,17 +382,22 @@ function dependencyTickets(path: string): ObserveFacts["dependencyTickets"] {
  */
 async function postCloses(ctx: PoolContext, path: string, ids: readonly string[]): Promise<void> {
   for (const id of ids) {
-    if (ctx.source.comment === undefined) {
-      const check = changeChecks(path, (before) => markUnpostable(before, id)).checks[id];
-      log(`${check.key}: its After-merge check ${id} closed ${check.state} on the board; this tracker cannot post it as a comment`);
-      continue;
-    }
-    const current = loadChecks(path);
-    const claimed = claimPost(current, id);
-    if (claimed === current) continue;
-    saveChecks(path, claimed);
-    await sendClose(ctx, path, claimed.checks[id]);
+    if (ctx.source.comment === undefined) noteUnpostable(path, id);
+    else await claimAndPostClose(ctx, path, id);
   }
+}
+
+function noteUnpostable(path: string, id: string): void {
+  const check = changeChecks(path, (before) => markUnpostable(before, id)).checks[id];
+  log(`${check.key}: its After-merge check ${id} closed ${check.state} on the board; this tracker cannot post it as a comment`);
+}
+
+async function claimAndPostClose(ctx: PoolContext, path: string, id: string): Promise<void> {
+  const current = loadChecks(path);
+  const claimed = claimPost(current, id);
+  if (claimed === current) return;
+  saveChecks(path, claimed);
+  await sendClose(ctx, path, claimed.checks[id]);
 }
 
 /**
