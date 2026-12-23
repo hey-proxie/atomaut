@@ -112,6 +112,7 @@ test("A11-302: a verifier run that records failed closes its check failed, and t
   await board.sweep();
   const followUp = board.writers().find((one) => one.mode === "quick")!;
   assert.ok(followUp !== undefined, "a follow-up request is queued for the ticket writer");
+  assert.equal(followUp.agent, "board", "the board's own request, so it waits its 5 minutes like an agent's (HEY-284)");
   assert.equal(followUp.request, ["Follow-up to A11-310: its after-merge check failed.", "", `The check: ${LINE}`, "What was seen: the doctor still reports 0.4.1 on the second host", "", "Related: A11-310."].join("\n"));
   assert.equal(board.checks()["A11-310#1"].followUp, followUp.id, "the check records the request that follows it up");
   await board.sweep();
