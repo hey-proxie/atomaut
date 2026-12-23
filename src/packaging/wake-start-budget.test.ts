@@ -16,7 +16,7 @@ import { refusalReport, startBudgetDeferrals } from "../wake/merge-queue-wait.ts
 import { START_BUDGET_MS } from "../wake/pull-request-spawn-orders.ts";
 import { describeSpawn, summariseCensus } from "../lib/spawn-census.ts";
 import { startedPanes } from "./started-pane.ts";
-import { INSIDE } from "../review-trust.ts";
+import { INSIDE } from "../review/review-trust.ts";
 
 const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: () => {} });
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));

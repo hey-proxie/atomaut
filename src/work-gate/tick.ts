@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { todayIso } from "../waiting-condition.ts";
-import { subjectRef } from "../review-attribution.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { REPEAT_TICKS, normaliseLine, type RepeatingGroup } from "../repeating-lines.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
 import { ghQueueTick } from "../gh-ledger/queue-tick.ts";

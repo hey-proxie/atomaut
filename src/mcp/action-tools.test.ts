@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory; nothing is run and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -42,7 +43,12 @@ const ROUTES: Routes = {
     : [400, { error: "the decision is over 4000 characters" }]),
 };
 
-/** The tool `name` over a fake board, called with `args`: its answer and the calls it sent. */
+/**
+ * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
+ * @param name the tool's name
+ * @param args the arguments the tool is called with
+ * @param routes the board's routes, the default set unless a test names its own
+ */
 async function act(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
   const board = fakeBoard(routes);
   const tool = actionTools({ board }).find((each) => each.name === name);

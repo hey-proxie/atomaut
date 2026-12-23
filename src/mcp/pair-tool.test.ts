@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board and the page are fakes, in memory or on 127.0.0.1; no instance, exposure or network is reached
-// A11-480: pair_code asks the board for its page's address, then the page for a code, and answers the code, its minutes and the page it is for; no address, no code
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
@@ -19,7 +19,12 @@ const MINTED = { code: "483920", minutes: 10 };
 const addressRoute = (address: PageAddress): Routes[string] => async () =>
   (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pageAddress: async () => address }, "GET", "/api/page-address", {})) ?? [404, { error: "no route" }];
 
-/** `pair_code` over a board that names `address` and a page on a real socket that mints {@link MINTED} for the key, or answers `mint`; the calls each was sent. */
+/**
+ * `pair_code` over a board that names `address` and a page on a real socket that mints {@link MINTED} for the key, or answers `mint`; the calls each was sent.
+ * @param args the arguments given to `pair_code`
+ * @param address the page address the board names
+ * @param mint the page's answer to the pair-code route
+ */
 async function call(args: Record<string, unknown>, address: PageAddress, mint: Routes[string] = MINTED) {
   const board = fakeBoard({ "GET /api/page-address": addressRoute(address) });
   const page = await serveFakeBoard({ "POST /api/pair-code": mint }, KEY);

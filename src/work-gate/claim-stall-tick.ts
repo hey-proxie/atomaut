@@ -17,7 +17,7 @@ import { familyNumber } from "../arm-pr.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { gitRun, readJsonObject, STALL_STATE_FILE, claimFactsFrom, readClaim, readLabelEvents, Unreadable, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { pathExists, statMtime, readStallState, writeStallState, writeJsonObject, nextStallState, claimStalledOrders, readHerdrRestart, nudgeDeliveredAt, nudgeKey, closedClaimOrders, restartNotices, recordStalledNudges, AGENT_SESSIONS_FILE } from "../claims/claim-stall.ts";
-import { subjectMention, subjectRef } from "../review-attribution.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import { idleClaimantReading, verifiedCloseOrder, type VerifiedCloseOrder } from "../claims/idle-claimant.ts";
 import { FAILURE_LEDGER_FILE } from "../failure-ledger.ts";

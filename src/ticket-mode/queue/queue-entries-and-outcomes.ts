@@ -1,7 +1,7 @@
 import type { FedTrouble, Wait, Woke } from "../wait-on/wait-types.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
 import type { CancelledStop } from "../board-view/cancelled-rerun-words.ts";
-import { openPulls, type AfterMergeLine, type CheckHead, type PullHead, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { openPulls, type AfterMergeLine, type CheckHead, type PullHead, type StackBaseRecord, type WaitOn } from "../board-view/view-types-and-filters.ts";
 import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
 import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
@@ -446,7 +446,7 @@ export type Entry = Readonly<{
    */
   sessionWait?: string;
   /** Set on a queued run that does not fit the host now (HEY-143): why it waits, in full and in a few words. Every pass asks again. */
-  fitWait?: Readonly<{ wait: string; brief: string }>;
+  fitWait?: Readonly<{ wait: string; brief: string; on?: WaitOn }>;
   /** Set on a review round or talk session started after the board closed the leftover of an earlier session beside it: what it closed. Dropped when the run ends. */
   sessionNote?: string;
   /** The Claude session the run's worker used, saved when the run ended, so a review run can resume the worker that wrote the code. */

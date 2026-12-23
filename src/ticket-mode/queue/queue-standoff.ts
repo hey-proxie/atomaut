@@ -5,7 +5,7 @@
 // second review at an equal patch, so a re-review that stays not convinced left nothing: no result, no round, and, thirty minutes later, a card for a person (A11-213). Now the door's refusal is RECORDED (`recordRereview`: a `rereview` event with
 // the reasons, and the stand-off on the run), and the stand-off is routed ONCE FOR EACH HEAD: to the planner first when the worker's reply disputes a decision of the plan or the ticket (the only one who can change such a decision), then to the worker.
 // A person sees it only after both routes have ended (`staleBlockNote`, A11-213). The two rounds are review rounds of the run, queued by {@link standoffRound}, and they count toward no cap: a stand-off is routed once for each head, so it cannot repeat.
-import type { Verdict } from "../../review-verdict.ts";
+import type { Verdict } from "../../review/review-verdict.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import type { PlannerDecision, Standoff } from "./standoff-types.ts";

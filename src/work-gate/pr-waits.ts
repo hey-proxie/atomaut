@@ -9,7 +9,7 @@
 import { openBlockersOf } from "../arm-pr.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
-import { subjectRef } from "../review-attribution.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { rowsNamedBy } from "./pr-owners.ts";
 
 /** The file, beside the wake ledger: `{ "<subjectRef>": "<head sha the wait was first seen at>" }`. */

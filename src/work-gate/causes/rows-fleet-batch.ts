@@ -1,5 +1,5 @@
 import { fleetWaitingOn, todayIso, describeWaiting } from "../../waiting-condition.ts";
-import { subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
 import { labelsOf } from "../vocabulary.ts";
 

@@ -4,7 +4,7 @@
 // THE COMMENT OPENS `rereview:` AND NEVER AS A VERDICT. The gate reads a comment as a verdict only when it opens `Review of` or `Re-read of` (`review-verdict.ts`, `CONVENTION_OPENER`), so this one is read as none, and it is posted by the board's
 // own account, which is the account whose replies start a re-review: {@link isRereviewComment} is how a reply reader leaves it out.
 import { pullLabel } from "./board-view/pull-label.ts";
-import type { Verdict } from "../review-verdict.ts";
+import type { Verdict } from "../review/review-verdict.ts";
 import type { PlannerDecision, Standoff } from "./queue/standoff-types.ts";
 
 /** How a comment that records a refused re-review starts. */

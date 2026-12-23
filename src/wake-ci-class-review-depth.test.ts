@@ -14,8 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CiFailure } from "./ci-failure-class.ts";
-import type { DepthState } from "./review-depth.ts";
-import { INSIDE } from "./review-trust.ts";
+import type { DepthState } from "./review/review-depth.ts";
+import { INSIDE } from "./review/review-trust.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
@@ -36,7 +36,7 @@ const { ENRICH_AHEAD } = await import("./wake/release-line-and-seats.ts");
 const { withCiFailureClass, withReviewDepth } = await import("./wake/ci-class-and-spares.ts");
 const { classifyCiFailure, readCiFailure } = await import("./ci-failure-class.ts");
 const { parseHostConfig } = await import("./host-config.ts");
-const { depthEffort, readDepthState } = await import("./review-depth.ts");
+const { depthEffort, readDepthState } = await import("./review/review-depth.ts");
 const { freshState } = await import("./triage-provider.ts");
 const { STUB_STARTED_PANE } = await import("./packaging/started-pane.ts");
 
@@ -122,10 +122,10 @@ test("readDepthState: a row closed in the FULL form is read from the repository 
   const OTHER = "a11ign/agent-org";
   const { world, gh } = depthWorld();
   world.foreignRows.set(`${REPO}#4888`, regionRow(world, 4888, "atomaut:src/wake.ts"));
-  world.foreignRows.set(`${OTHER}#7`, regionRow(world, 7, "src/review-depth.ts"));
+  world.foreignRows.set(`${OTHER}#7`, regionRow(world, 7, "src/review/review-depth.ts"));
   world.tail.readouts.pulls.set(`${OTHER}#9`, { title: "t", body: "Closes a11ign/a11ign#4888\n\nCloses a11ign/agent-org#7\nCloses #7", additions: 1, deletions: 0, files: ["docs/a.md"] });
   const state = readDepthState({ repo: OTHER, number: 9 }, gh)!;
-  assert.deepEqual(state.closesPaths, ["src/wake.ts", "src/review-depth.ts"], "both full forms are read, and a bare #7 is the same row as the full one, once");
+  assert.deepEqual(state.closesPaths, ["src/wake.ts", "src/review/review-depth.ts"], "both full forms are read, and a bare #7 is the same row as the full one, once");
   assert.deepEqual(world.calls.filter((call) => call.startsWith("restRowBodyOf")), [`restRowBodyOf ${REPO}#4888`, `restRowBodyOf ${OTHER}#7`],
     "the row of another repository is read from THAT repository, not from the pull request's own, and the same row only once");
 });

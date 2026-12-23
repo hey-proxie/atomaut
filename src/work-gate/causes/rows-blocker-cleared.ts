@@ -1,6 +1,6 @@
 import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { waitingOn, fleetWaitingOn, todayIso, ANSWER_PREFIX } from "../../waiting-condition.ts";
-import { subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { holdersOf } from "../../pr-hold-state.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";

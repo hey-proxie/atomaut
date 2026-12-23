@@ -107,7 +107,7 @@ console.log(JSON.stringify({ action: handled.action, result, told }));
 
 test("the modules the listener's real queue loads import on a ticket-only host, which they did not (HEY-103's finding)", () => {
   const host = ticketHost(VOICE);
-  const modules = ["prompt-session.ts", "ticket-mode/seat-prompt/handoff-queue.ts", "seat-drain.ts"].map((file) => join(SRC, file));
+  const modules = ["prompt-session.ts", "ticket-mode/seat-prompt/handoff-queue.ts", "seat/seat-drain.ts"].map((file) => join(SRC, file));
   const script = `for (const file of ${JSON.stringify(modules)}) await import(file);`;
   const ran = spawnSync(process.execPath, ["--input-type=module", "-e", script], { env: childEnv(host), encoding: "utf8", timeout: 60_000 });
   assert.equal(ran.status, 0, ran.stderr);

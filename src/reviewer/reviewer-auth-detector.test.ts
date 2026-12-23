@@ -21,16 +21,16 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "./cause-declaration.ts";
-import { CODEX_AUTH_FAILURE_TEXT, CODEX_LOGGED_OUT_SCREEN, REVIEWER_SILENCE_MS, REVIEWER_REFRESH_LEDGER_FILE, authFailureShownIn, readLastRefresh, readReviewerRegistry, reviewerAuthFailures, reviewerAuthOrders, reviewerAuthTick, refreshLedgerLines, herdrPaneReader, sessionsOwingVerdict } from "./work-gate/causes/org-health-reviewer-auth.ts";
-import { REVIEWER_REGISTRY_FILE } from "./work-gate/vocabulary.ts";
-import { profileFor } from "./worker-profile.ts";
-import { testEach } from "./lib/test-each.ts";
-import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../cause-declaration.ts";
+import { CODEX_AUTH_FAILURE_TEXT, CODEX_LOGGED_OUT_SCREEN, REVIEWER_SILENCE_MS, REVIEWER_REFRESH_LEDGER_FILE, authFailureShownIn, readLastRefresh, readReviewerRegistry, reviewerAuthFailures, reviewerAuthOrders, reviewerAuthTick, refreshLedgerLines, herdrPaneReader, sessionsOwingVerdict } from "../work-gate/causes/org-health-reviewer-auth.ts";
+import { REVIEWER_REGISTRY_FILE } from "../work-gate/vocabulary.ts";
+import { profileFor } from "../worker-profile.ts";
+import { testEach } from "../lib/test-each.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
 const MIN = 60_000;
-const GATE_ENTRY = fileURLToPath(new URL("./work-gate.ts", import.meta.url));
+const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const noPane = () => null;
 /** One ledger line, as the tests read it back. */

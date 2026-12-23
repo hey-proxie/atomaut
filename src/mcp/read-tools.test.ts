@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory; nothing is run and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +38,6 @@ const ROUTES: Routes = {
     { key: "A11-600", title: "A board page", status: "Todo", statusType: "unstarted", project: "Agent org", assignee: { name: "someone" } },
     { key: "A11-601", title: "Another board thing", status: "Todo", statusType: "unstarted", project: "Website", assignee: null },
   ],
-  // With closed tickets too (A11-476): the open ones and a finished one.
   "GET /api/search?q=board&closed=1": [
     { key: "A11-390", title: "Merge the gate fix", status: "In Progress", statusType: "started", project: "Agent org", assignee: { name: "agent" } },
     { key: "A11-600", title: "A board page", status: "Todo", statusType: "unstarted", project: "Agent org", assignee: { name: "someone" } },
@@ -249,8 +249,6 @@ test("HEY-248: run_log words a removed run's merged steps by their numbers, not 
   assert.match(text, / removed steps=1,2 planSteps=3$/m);
 });
 
-// ---- The cap: no default answer over about 2 KB, and detail: true the full record ----
-
 const big = hostShapedQueue();
 const manyAsks: SessionAsk[] = Array.from({ length: 300 }, (_, n) => ({ ...A11_256_ASK, key: `A11-${n + 1000}`, ask: `${A11_256_ASK.ask} (copy ${n})` }));
 const crashedMany: ViewEntry[] = Array.from({ length: 200 }, (_, n) => ({ ...A11_231, ticket: { ...A11_231.ticket, key: `A11-${n + 2000}` } }));
@@ -291,11 +289,12 @@ test("the pull request line says a conflict, red checks and running checks", asy
   assert.ok(text.includes("  a11ign/agent-org #2017: open, review changes-requested, checks red: suite, conflicts with main"), text);
 });
 
-// ---- detail: true is always JSON within the cap, and says what it left out (A11-474) ----
-
 type Omitted = Readonly<Record<string, Readonly<{ dropped: number; get: string; keys?: readonly string[] }>>>;
 
-/** A `detail: true` answer parsed, after checking it was not refused and fits the cap. */
+/**
+ * A `detail: true` answer parsed, after checking it was not refused and fits the cap.
+ * @param answer the tool's answer, with its text and whether it is a refusal
+ */
 function parsedDetail(answer: Readonly<{ text: string; isError?: boolean }>): Record<string, unknown> {
   assert.equal(answer.isError, undefined, answer.text);
   assert.ok(Buffer.byteLength(answer.text) <= DETAIL_BYTES, `${Buffer.byteLength(answer.text)} bytes is over ${DETAIL_BYTES}`);

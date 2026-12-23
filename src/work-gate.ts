@@ -51,7 +51,7 @@ import { requiredWhenNeeded, ownerOfPr } from "./work-gate/pr-orders/pr-gate-rea
 import { fileOutsideIdleTriage } from "./work-gate/pr-orders.ts";
 import { prOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { sessionPrOutsideNow } from "./work-gate/outside-session-pr.ts";
-import { declaredIdentities, VERDICT_DELIVERY_FLAG } from "./review-trust.ts";
+import { declaredIdentities, VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
 import { orgHealthTogether, readSweepFact, rulingOrdersNow, waitTickFacts } from "./work-gate/org-health.ts";
 import { approvedUnqueuedNow } from "./approved-unqueued.ts";
 import { recordRouteOutcomesOnHost } from "./work-gate/route-outcome-pass.ts";

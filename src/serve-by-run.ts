@@ -26,7 +26,7 @@ import { applyDecision, leaseItem, releaseItem, type ApplyResult } from "./decis
 import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type BriefQuestion } from "./decision-run/brief.ts";
 import { DecisionClassError, loadClasses, type DecisionAction, type DecisionClass, type DecisionOrder } from "./decision-run/registry.ts";
 import { runDecision, type DecisionRunDeps, type ExecOptions, type ExecResult } from "./decision-run/run.ts";
-import { seatModeOf, seatsPath } from "./seat-mode.ts";
+import { seatModeOf, seatsPath } from "./seat/seat-mode.ts";
 import type { AccountLimit } from "./account-limit.ts";
 import { githubTicketAdapter } from "./ticket-port/github-adapter.ts";
 import type { ItemRef, StateChange, TicketPort } from "./ticket-port/port.ts";
