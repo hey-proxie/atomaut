@@ -5,6 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import type { PullListener } from "../../plugins/contracts/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MAX_LISTENERS, type EventSourceSetting, type ReceiverState } from "./event-source.ts";
@@ -216,4 +217,20 @@ test("HEY-287: on a board, an attach reads a merge the listener missed, and reco
   assert.equal(board.entry().pullStates?.[board.url], "merged");
   stop();
   assert.equal(board.host.listeners.size, 0);
+});
+
+test("HEY-287: on a board with no receiver, each repository's source says polling until a listener attaches, then gh listen", async () => {
+  const board = await hintedBoard();
+  const repository = new URL(board.url).pathname.split("/").slice(1, 3).join("/");
+  const name = repository.split("/")[1]!;
+  const book = sourceBook({ clones: { [name]: `/repos/${name}` }, settings: {}, stateDir: tmpDir("change-hints-book-"), origins: async () => () => `https://github.com/${repository}`, log: () => undefined });
+  const host = `${tmpDir("change-hints-host-")}/host.json`;
+  writeFileSync(host, "{}");
+  const stop = await startChangeHints({ env: { ATOMAUT_HOST: host }, stateDir: tmpDir("change-hints-state-"), log: () => undefined, reads: board.pool.hintedReads(), book });
+  await settled();
+  assert.deepEqual(book.rows(), [{ repository: name, source: "poll", reason: "this machine has no event receiver" }]);
+  board.host.listeners.get(board.url)!.attached();
+  assert.deepEqual(book.rows(), [{ repository: name, source: "gh-listen", reason: "listening to 1 of 1 open pull request" }]);
+  await settled();
+  stop();
 });
