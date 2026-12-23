@@ -351,7 +351,7 @@ export function rollupOf(node: PullNode): Readonly<{ checks: readonly Record<str
 }
 
 /** The names of the checks the base branch requires: those of its rulesets (`REQUIRED_STATUS_CHECKS`) and of its branch protection. */
-function requiredNamesOf(baseRef: any): Set<string> {
+export function requiredNamesOf(baseRef: any): Set<string> {
   const names = new Set<string>();
   for (const rule of baseRef?.rules?.nodes ?? []) {
     if (rule?.type !== "REQUIRED_STATUS_CHECKS") continue;

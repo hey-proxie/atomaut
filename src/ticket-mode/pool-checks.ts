@@ -19,6 +19,9 @@ import { type PoolContext } from "./pool-context.ts";
 import { MAX_LINES } from "./dependency-updates/ticket-request.ts";
 import type { FixOwner, FixReads } from "./main-red/fix-owners.ts";
 import { repositoryOfPull } from "./main-red/fix-request.ts";
+import { answerOverrun, type WatchedPull } from "./overrun/answer-overrun.ts";
+import { carryOverrun, overrunAt, withoutAnotherRerun } from "./overrun/overrun-step.ts";
+import { NO_RERUN_ADVICE } from "./overrun/overrun-words.ts";
 import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
 
 /** The most error lines a round's brief quotes from the logs of all the checks that failed at a head, and the most characters of each: a brief names the failure, it is not the log. */
@@ -123,11 +126,11 @@ const withRedAgain = (answer: CheckHead | null, known: CheckHead | undefined): C
   (answer === null || known?.redAgain === undefined || answer.redAgain !== undefined ? answer : { ...answer, redAgain: known.redAgain });
 
 /**
- * Whether the record of a pull request's checks is kept as it is: there is one, it is not one of checks red elsewhere (made again from each watch's reads, A11-179), and the head has not moved. The record of an update
+ * Whether the record of a pull request's checks is kept as it is: there is one, it is not one of checks red elsewhere (made again from each watch's reads, A11-179) unless a check ran too long at the head (HEY-278), and the head has not moved. The record of an update
  * from main (A11-215) is also kept once the head has moved, while the new head's checks have not all concluded, so the card goes on saying why they run. PURE.
  */
 const isKept = (known: CheckHead | undefined, read: PullFeedback): known is CheckHead =>
-  known !== undefined && known.step !== "not-ours" && (read.head === null || known.head === read.head || (known.step === "updated" && (read.pendingRequired ?? []).length > 0));
+  known !== undefined && (known.step !== "not-ours" || overrunAt(known, read.head) !== undefined) && (read.head === null || known.head === read.head || (known.step === "updated" && (read.pendingRequired ?? []).length > 0));
 
 /**
  * Answer the red checks of a finished run's open pull requests (A11-154): each pull request whose head has checks failing that the board has not answered at that head. The pull
@@ -142,7 +145,7 @@ export async function answerChecks(ctx: PoolContext, entry: Entry, open: readonl
   for (const pull of open) {
     const known = entry.checkHeads?.[pull.url];
     const stays = isKept(known, pull.read) ? { [pull.url]: keptRecord(known, pull.read) } : {};
-    const { lines: found, answer: answered } = await answerPull(ctx, entry, pull, known, foreign);
+    const { lines: found, answer: answered } = await answerPull({ ctx, entry, ...pull }, known, foreign);
     const answer = withRedAgain(answered, known);
     lines.push(...found);
     if (answer?.step === "round") rounds.push(answer);
@@ -152,10 +155,24 @@ export async function answerChecks(ctx: PoolContext, entry: Entry, open: readonl
   return { feedback: lines.length === 0 ? null : lines.join("\n"), heads, withoutRound, uncounted: rounds.length > 0 && rounds.every(({ uncounted }) => uncounted === true) };
 }
 
-/** A record the board keeps for a head it has answered. A name for a person is dropped once nothing fails on that head any more: it was fixed, and the head stays answered. PURE. */
+/**
+ * A record the board keeps for a head it has answered. A name for a person, and a hold, is dropped once nothing fails on that head any more: it was fixed, and the head stays answered. That a check ran too long there is kept (HEY-278), since the head has had its one rerun. PURE.
+ */
 function keptRecord(known: CheckHead, read: PullFeedback): CheckHead {
-  if (known.step !== "named" || read.failing.length > 0) return known;
-  return { head: known.head, step: known.step };
+  const isNote = known.step === "named" || known.step === "not-ours";
+  if (!isNote || read.failing.length > 0) return known;
+  return { head: known.head, step: known.step, ...(known.rerun?.overrun === undefined ? {} : { rerun: known.rerun }) };
+}
+
+/**
+ * What the board does about the checks of the open pull request `watched` at its head, whose record is `known`: first the ones that run too long, which are stopped and rerun once (HEY-278, {@link answerOverrun}), else the red ones ({@link answerReds}), `foreign` saying which of them fail where the run's files are not.
+ */
+async function answerPull(watched: WatchedPull, known: CheckHead | undefined, foreign: ForeignReds): Promise<PullAnswer> {
+  const overrun = await answerOverrun(watched, known);
+  if ("answer" in overrun) return overrun;
+  const { ctx, entry, url, read } = watched;
+  const { lines, answer } = await answerReds(ctx, entry, { url, read }, overrun.known, foreign);
+  return { lines, answer: carryOverrun(answer, known, ctx.now()) };
 }
 
 /**
@@ -165,7 +182,7 @@ function keptRecord(known: CheckHead, read: PullFeedback): CheckHead {
  * named for a person if red again. A check that is red where the run's files are not (`foreign`, A11-179) starts no round and is not rerun, and it is looked at again on every watch, which is why it is the one record that does not end the
  * answer for its head. A pull request held as red on main whose checks main now passes is brought up to date with main instead ({@link updateHeld}), and so is one whose fix ticket, which the board filed, merged ({@link updateOnFix}, A11-428).
  */
-async function answerPull(ctx: PoolContext, entry: Entry, pull: OpenPull, known: CheckHead | undefined, foreign: ForeignReds): Promise<PullAnswer> {
+async function answerReds(ctx: PoolContext, entry: Entry, pull: OpenPull, known: CheckHead | undefined, foreign: ForeignReds): Promise<PullAnswer> {
   const { url, read } = pull;
   let step = checkStep(known, { on: "watch", read, now: ctx.now() });
   if (step.do === "record-pass") {
@@ -187,7 +204,7 @@ async function answerPull(ctx: PoolContext, entry: Entry, pull: OpenPull, known:
   for (const check of answered.filter(({ name }) => !reds.names.has(name))) checks.push(await readCheck(ctx, check));
   const own = checks.filter((check) => check.infrastructure === null);
   const infrastructure = checks.filter((check) => check.infrastructure !== null);
-  const next = checkStep(known, { on: "logs", head: read.head!, reds: { own, infrastructure, outside: outside.length }, now: ctx.now() });
+  const next = withoutAnotherRerun(checkStep(known, { on: "logs", head: read.head!, reds: { own, infrastructure, outside: outside.length }, now: ctx.now() }), known, read.head!);
   if (next.do === "hold") return { lines: [], answer: withWhy(await notOursAnswer(ctx, entry, pull, outside, heldRecord, reds), fixed?.why) };
   return finish(ctx, entry, { url, outside }, await perform(ctx, entry, known, next), known);
 }
@@ -357,7 +374,7 @@ function finish(ctx: PoolContext, entry: Entry, { url, outside }: Readonly<{ url
   const { own, infrastructure, record } = step;
   const others = outside.length > 0 ? [foreignLine(url, outside.map(({ name }) => name))] : [];
   const uncounted = own.every(({ name }) => isUncounted(entry, name, previous));
-  return { lines: [...ownLines(url, own), ...infrastructure.map((check) => infrastructureLine(url, check)), unrelatedAdvice(url), ...others], answer: { ...record, ...(uncounted ? { uncounted: true as const } : {}) } };
+  return { lines: [...ownLines(url, own), ...infrastructure.map((check) => infrastructureLine(url, check)), overrunAt(previous, record.head) === undefined ? unrelatedAdvice(url) : NO_RERUN_ADVICE, ...others], answer: { ...record, ...(uncounted ? { uncounted: true as const } : {}) } };
 }
 
 /**
@@ -398,10 +415,11 @@ function rerun(ctx: PoolContext, checks: readonly ReadCheck[]): Promise<string |
 
 /**
  * THE RERUN AFTER A "NOT MINE" (A11-300). A round for the code's red checks ended with the head where it was, and the worker's reply on the pull request says the failure is not its change's: the red checks that are not red elsewhere
- * are read, and {@link checkStep} reruns them once, rather than leaving the pull request red and unreviewed.
+ * are read, and {@link checkStep} reruns them once, rather than leaving the pull request red and unreviewed. A head on which a check ran too long has had its one rerun, whatever the reply says (HEY-278).
  */
 async function answerUnrelatedReply(ctx: PoolContext, entry: Entry, pull: OpenPull, known: CheckHead | undefined, foreign: ForeignReds): Promise<PullAnswer> {
   const { url, read } = pull;
+  if (overrunAt(known, read.head) !== undefined) return UNANSWERED;
   if (!(await repliesSayUnrelated(ctx, entry, pull))) return UNANSWERED;
   const reds = await foreign(entry, url);
   const checks: ReadCheck[] = [];

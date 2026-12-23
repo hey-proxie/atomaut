@@ -74,6 +74,11 @@ export type FakeChecksAndClaims = {
   runsInProgress: boolean | null;
   /** The questions `runsInProgress` was asked, as the addresses and the head it was given. */
   inProgressAsked: { detailsUrls: string[]; head: string }[];
+  /** The runs `cancelRuns` was asked to cancel (contract 4.17), as the addresses it was given, and why it refuses (null: it takes them). A test says what the cancel then did to the checks. */
+  cancels: string[][];
+  cancelRefusal: string | null;
+  /** The past durations `readUsualDurations` answers (contract 4.17), by the check's address; an address with none is one the host cannot ask about. */
+  usualDurations: Map<string, readonly number[]>;
   claims: Map<string, ReviewClaimEntry[]>;
   now: () => number;
   claimReadRefusal: string | null;
@@ -159,7 +164,7 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
   const retargets: { url: string; base: string }[] = [];
   const wrapperState: FakeWrapperState = { refusal: null, mintFailures: {} };
   const repositoriesWorld: FakeRepositories = { owners: login === null ? null : [{ login, kind: "account" }], byOwner: new Map(), cloneFailures: new Map(), cloned: [] };
-  const checksAndClaims: FakeChecksAndClaims = { logs: new Map(), reruns: [], runReruns: [], rerunRefusal: null, runsInProgress: false, inProgressAsked: [], claims: new Map(), now: Date.now, claimReadRefusal: null, claimWriteRefusal: null, claimWrites: [] };
+  const checksAndClaims: FakeChecksAndClaims = { logs: new Map(), reruns: [], runReruns: [], rerunRefusal: null, runsInProgress: false, inProgressAsked: [], cancels: [], cancelRefusal: null, usualDurations: new Map(), claims: new Map(), now: Date.now, claimReadRefusal: null, claimWriteRefusal: null, claimWrites: [] };
   const branchUpdates: FakeBranchUpdates = { answers: new Map(), asked: [] };
   const closes: FakeCloses = { refusals: new Map(), closed: [] };
   const comments: FakeComments = { refusals: new Map(), posted: [] };
@@ -505,7 +510,7 @@ function branchUpdatesOf(state: FakeBranchUpdates, pulls: Pulls, calls: string[]
 }
 
 /** The reads and writes of checks and review claims over what a test seeded. */
-function checksAndClaimsOf(state: FakeChecksAndClaims, calls: string[]): Pick<CodeHost, "readCheckLog" | "rerunFailedChecks" | "rerunRuns" | "runsInProgress" | "readReviewClaims" | "writeReviewClaim"> {
+function checksAndClaimsOf(state: FakeChecksAndClaims, calls: string[]): Pick<CodeHost, "readCheckLog" | "rerunFailedChecks" | "rerunRuns" | "runsInProgress" | "cancelRuns" | "readUsualDurations" | "readReviewClaims" | "writeReviewClaim"> {
   const keyOf = (repository: string, head: string): string => `${repository}@${head}`;
   /** A rerun of the runs the addresses name: refused with `rerunRefusal` when a test set it, and recorded in `record` otherwise. */
   const rerunning = (name: string, record: string[][]) => async (detailsUrls: readonly string[]): Promise<string | null> => {
@@ -525,6 +530,16 @@ function checksAndClaimsOf(state: FakeChecksAndClaims, calls: string[]): Pick<Co
       calls.push("runsInProgress");
       state.inProgressAsked.push({ detailsUrls: [...detailsUrls], head });
       return state.runsInProgress;
+    },
+    async cancelRuns(detailsUrls) {
+      calls.push("cancelRuns");
+      if (state.cancelRefusal !== null) return state.cancelRefusal;
+      state.cancels.push([...detailsUrls]);
+      return null;
+    },
+    async readUsualDurations(detailsUrl) {
+      calls.push(`readUsualDurations ${detailsUrl}`);
+      return state.usualDurations.get(detailsUrl) ?? null;
     },
     async readReviewClaims(repository, head) {
       calls.push(`readReviewClaims ${repository} ${head}`);

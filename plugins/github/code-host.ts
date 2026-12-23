@@ -10,6 +10,7 @@
 import { fileURLToPath } from "node:url";
 import type { ChangeRef, CodeHost, VerdictDoor } from "../../src/plugins/contracts/code-host.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
+import { cancelRunsAsync } from "./cancel-runs.ts";
 import { createCallCounter, countingDeps } from "./call-counter.ts";
 import { readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
 import { conditionalReads } from "./conditional-reads.ts";
@@ -39,6 +40,7 @@ import { readReviewClaims, writeReviewClaim } from "./review-claims.ts";
 import { requestStackMergeAsync, stackMergeFactsOfAsync } from "./stack-merge.ts";
 import { gitPatchId, PATCH_ID_TIMEOUT_MS, readEqualPatchApproval } from "./equal-patch-approval.ts";
 import { sweepRetargetsAsync } from "./stack-retarget.ts";
+import { readUsualDurations } from "./usual-durations.ts";
 import { updateBranchAsync } from "./update-branch.ts";
 import { closePullAsync, commentOnPullAsync } from "./close-pull.ts";
 import { armedReasonOf, armMergeOf, type ArmMergeSeams } from "./rows/arming.ts";
@@ -119,6 +121,8 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
     rerunFailedChecks: (detailsUrls) => writingAsync(rerunRepositories(detailsUrls), () => rerunFailedChecksAsync(detailsUrls, ghAsync)),
     rerunRuns: (detailsUrls) => writingAsync(rerunRepositories(detailsUrls), () => rerunRunsAsync(detailsUrls, ghAsync)),
     runsInProgress: (detailsUrls, head) => runsInProgressAsync(detailsUrls, head, ghAsync),
+    cancelRuns: (detailsUrls) => writingAsync(rerunRepositories(detailsUrls), () => cancelRunsAsync(detailsUrls, ghAsync)),
+    readUsualDurations: (detailsUrl) => readUsualDurations(detailsUrl, ghAsync),
     updateBranch: (url, expectedHead) => writingAsync(repositoriesOf(url), () => updateBranchAsync(url, expectedHead, ghAsync)),
     closePull: (url, comment) => writingAsync(repositoriesOf(url), () => closePullAsync(url, comment, ghAsync)),
     commentOnPull: (url, comment) => writingAsync(repositoriesOf(url), () => commentOnPullAsync(url, comment, ghAsync)),

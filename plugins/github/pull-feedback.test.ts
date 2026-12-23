@@ -37,7 +37,7 @@ test("the newest review, conversation comment or inline comment by anyone but th
   }));
   const read = await readPullFeedback(URL, "worker-bot", run);
   assert.deepEqual(read, { state: "open", feedbackAt: ms(20), authors: ["carol", "bob", "a11ign-reviewer"], failing: [], failures: [], failedAt: null, conflicting: false, behind: false, mergeable: true, head: null, approvedAtHead: false, base: "main", files: [], filesComplete: true,
-    verdictAtHead: null, pendingRequired: [], body: "", blocked: false, cancelledRequired: [] },
+    verdictAtHead: null, pendingRequired: [], body: "", blocked: false, cancelledRequired: [], running: [] },
     "an approval and the workers' own comments are not feedback");
   assert.deepEqual(run.reads.pulls, [["netboxlabs/nbl-ui-netbox", 806]], "the pull request is read once, from the snapshot of its repository");
 });
@@ -317,4 +317,28 @@ test("A11-344: the head's file is asked only for a private repository without th
   assert.deepEqual((await readInRepository({ isPrivate: false, bot: null }, checks)).snapshots.reads.heads, [], "a public repository has no merge bot flow");
   assert.deepEqual((await readInRepository({ isPrivate: true, bot: null }, [check("gate", "SUCCESS", 10, { isRequired: true })])).snapshots.reads.heads, [], "a required check decides: the head is not asked");
   assert.deepEqual((await readInRepository({ isPrivate: true, bot: null }, checks, { hasNextPage: true })).snapshots.reads.heads, [], "a rollup cut at a page counts the checks seen: the head is not asked");
+});
+
+/** The address of job `job` of run `run`, and a check run in progress there. */
+const jobUrl = (run: number, job: number) => `https://github.com/netboxlabs/nbl-ui-netbox/actions/runs/${run}/job/${job}`;
+const inProgress = (name: string, run: number, job: number) => ({ __typename: "CheckRun", name, status: "IN_PROGRESS", conclusion: null, startedAt: at(1), detailsUrl: jobUrl(run, job) });
+const REQUIRES_GATE = { branchProtectionRule: { requiredStatusChecks: [{ context: "gate" }] } };
+/** The names of what is running on a head with `checks`, whose base requires `gate`. */
+const runningOn = async (checks: unknown[], baseRef: unknown = REQUIRES_GATE) => (await readPullFeedback(URL, "me", answering({ ...pullWith({ checks }), baseRef }).run))?.running;
+
+test("HEY-278: on a first attempt the required gate has no check run yet, so every check in progress is listed, with its start and its job, and a queued one is not", async () => {
+  const queued = { ...inProgress("suite", 5, 3), status: "QUEUED" };
+  assert.deepEqual(await runningOn([inProgress("ui", 5, 2), queued, { __typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: jobUrl(5, 4) }]),
+    [{ name: "ui", startedAt: ms(1), detailsUrl: jobUrl(5, 2) }]);
+});
+
+test("HEY-278: on a rerun the cancelled gate of the attempt before brings in the jobs of its run, and no other workflow's", async () => {
+  const gate = { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "CANCELLED", isRequired: true, detailsUrl: jobUrl(5, 9) };
+  assert.deepEqual((await runningOn([gate, inProgress("ui", 5, 12), inProgress("preview", 6, 1)]))?.map(({ name }) => name), ["ui"]);
+});
+
+test("HEY-278: a required check that has not come to the head makes every check in progress count, though another required one is there", async () => {
+  const baseRef = { branchProtectionRule: { requiredStatusChecks: [{ context: "gate" }, { context: "title" }] } };
+  const title = { __typename: "CheckRun", name: "title", status: "COMPLETED", conclusion: "SUCCESS", isRequired: true, detailsUrl: jobUrl(6, 1) };
+  assert.deepEqual((await runningOn([title, inProgress("ui", 5, 2)], baseRef))?.map(({ name }) => name), ["ui"]);
 });

@@ -1,13 +1,11 @@
-Step 1 of 3 of HEY-278. Every job of every workflow has `timeout-minutes` (`dependabot-auto.yml`, which toolchain generates, and the two jobs that call a toolchain workflow get theirs from toolchain, step 3). On CI, `ui:test` ends itself after 10 minutes, red, and prints what was still running and the failures grouped by message. A page wait ends after 20 seconds, before its test does, and the wait for `astro preview` ends at its own deadline.
+Step 2 of 3 of HEY-278. The board stops a check of a finished run's pull request that has run for more than 10 minutes and more than three times the median of its last successful runs, says so on the run's card, and reruns it once. If it runs too long again at that head, the pull request's worker is asked, and there is no third attempt. The code host contract is 4.17: `PullFeedback.running`, `readUsualDurations` and `cancelRuns`, all optional.
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ci-job-limits.test.ts
-pnpm --dir ui exec rstest run --config rstest.config.ts test/run-limit
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/overrun
+npx rstest run --config scripts/rstest/rstest.config.ts plugins/github/cancel-runs.test.ts plugins/github/usual-durations.test.ts plugins/github/pull-feedback.test.ts
 ```
 
-The second command needs `pnpm --dir ui install` and Chromium.
+Mutation: in `src/ticket-mode/overrun/overrun-step.ts`, make `endedStep` answer "rerun" where it answers "round", and "a check that hangs twice is stopped twice and rerun once, …" fails. In `src/ticket-mode/pool-cancelled-gate.ts`, drop `!isStoppedForOverrun`, and "an approved, armed pull request whose gate the board cancelled gets no rerun of that gate, …" fails.
 
-Mutation: remove `timeout-minutes` from the `ui` job of `.github/workflows/ci.yml`, and "every job of every workflow has a time limit" fails, naming `ci.yml: ui`. Remove the `signal` from the `fetch` in `ui/test/site.ts`, and "ends at its deadline, quoting the server's stderr, …" fails.
-
-Consumer-declaration: none -- no host file key or contract changes; workflows and test tooling only.
+Consumer-declaration: none -- no host file key changes; the contract's additions are optional, and a plugin of 4.16 works as before.
