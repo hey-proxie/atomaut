@@ -131,6 +131,7 @@ import { queueView, type QueueView } from "./queue-view.ts";
 import { startBoardThread } from "./board-thread.ts";
 import { startChangeHints } from "./change-hints/start.ts";
 import { sourceBook, type SourceBook } from "./change-hints/source-book.ts";
+import { declaredRepositories } from "./change-hints/declared.ts";
 import { startExitCode } from "./start-exit.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
 import { historySweep } from "./queue-store/history.ts";
@@ -372,7 +373,7 @@ async function serve(): Promise<void> {
  * @param settings.stateDir the board's state directory
  */
 function sourceBookOf({ clones, eventSources, stateDir }: TicketSettings): SourceBook {
-  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned), log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned), declared: declaredRepositories, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
 /**

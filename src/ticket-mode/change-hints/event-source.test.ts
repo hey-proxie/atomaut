@@ -62,8 +62,8 @@ function booked(settings: Record<string, "auto" | "webhook" | "poll"> = {}, more
   const folder = tmpDir("change-hints-book-");
   const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "cursor") };
   const clock = { now: NOW };
-  const origins: Record<string, string> = { "/repos/atomaut": "git@github.com:Hey-Proxie/atomaut.git", "/repos/plugin": "https://github.com/hey-proxie/plugin", "/repos/alias": "git@github-work:hey-proxie/toolchain.git", "/repos/again": "https://github.com/hey-proxie/plugin.git" };
-  const made = () => sourceBook({ clones: { atomaut: "/repos/atomaut", plugin: "/repos/plugin", ...more }, settings, stateDir: folder, origins: async () => (path) => origins[path], log: () => undefined, now: () => clock.now });
+  const origins: Record<string, string> = { "/repos/atomaut": "git@github.com:Hey-Proxie/atomaut.git", "/repos/plugin": "https://github.com/hey-proxie/plugin", "/repos/alias": "git@github-work:hey-proxie/toolchain.git", "/repos/again": "https://github.com/hey-proxie/plugin.git", "/repos/dot": "git@github-work:hey-proxie/.github.git" };
+  const made = () => sourceBook({ clones: { atomaut: "/repos/atomaut", plugin: "/repos/plugin", ...more }, settings, stateDir: folder, origins: async () => (path) => origins[path], log: () => undefined, now: () => clock.now, declared: () => [{ key: "github", repo: "hey-proxie/.github" }] });
   const book = made();
   const beat = (at: number): void => writeFileSync(`${paths.queuePath}.alive`, `${new Date(at).toISOString()}\n`);
   beat(NOW);
@@ -118,6 +118,13 @@ test("HEY-287: a clone whose origin is not a github.com address is taken for the
   await polled.look();
   await polled.deliver("hey-proxie/toolchain");
   assert.deepEqual(polled.taken, []);
+});
+
+test("HEY-287: a clone under a declared key is the declared repository, whatever its origin says", async () => {
+  const board = booked({ github: "poll" }, { github: "/repos/dot" });
+  await board.look();
+  await board.deliver("hey-proxie/.github");
+  assert.deepEqual(board.taken, []);
 });
 
 test("HEY-287: two names of one repository are both polled when either is set to poll", async () => {

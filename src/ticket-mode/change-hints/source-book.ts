@@ -4,7 +4,7 @@
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { repositoryOfRemoteUrl } from "../../declared-clone.ts";
+import { repositoryOfClone, type DeclaredRepository } from "../../declared-clone.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { OriginReader } from "../reviewer-port.ts";
 import { eventSourceRow, type EventSourceRow, type EventSourceSetting, type ReceiverState } from "./event-source.ts";
@@ -38,6 +38,8 @@ export type SourceBookDeps = Readonly<{
   origins: (clones: Readonly<Record<string, string>>) => Promise<OriginReader>;
   log: (line: string) => void;
   now?: () => number;
+  /** The project's declared code repositories, which say whose checkout a clone under a declared key is. None when absent. */
+  declared?: () => readonly DeclaredRepository[];
 }>;
 
 /** What one book remembers: what the receiver is, the origin reader, and the last delivery of each repository by its lower-cased `owner/name`, once the kept ones are loaded. */
@@ -62,15 +64,13 @@ export function sourceBook(deps: SourceBookDeps): SourceBook {
 /**
  * Every clone's row, or null while the receiver is not known. Deliveries name a repository, so a clone of one that another name of it sets to `poll` is polled too.
  * @param deps the clones, their setting and the clock
- * @param deps.clones the host's clones
- * @param deps.settings their setting
- * @param deps.now the clock
  * @param memory what the book remembers
  */
-function rowsOf({ clones, settings, now = Date.now }: SourceBookDeps, memory: Memory): readonly EventSourceRow[] | null {
+function rowsOf(deps: SourceBookDeps, memory: Memory): readonly EventSourceRow[] | null {
+  const { settings, now = Date.now } = deps;
   const { receiver } = memory.now;
   if (receiver === null) return null;
-  const identified = identitiesOf(clones, memory);
+  const identified = identitiesOf(deps, memory);
   const polled = new Set(identified.filter(({ name }) => settings[name] === "poll").map(({ identity }) => identity));
   return identified.map(({ name, identity }) => {
     const setting = polled.has(identity) ? "poll" : (settings[name] ?? "auto");
@@ -79,22 +79,15 @@ function rowsOf({ clones, settings, now = Date.now }: SourceBookDeps, memory: Me
 }
 
 /**
- * Each clone's name with the repository it is taken for: the lower-cased `owner/name` its origin names, else any owner's repository of its name, as the board takes a clone whose origin says nothing.
- * @param clones the host's clones
+ * Each clone's name with the repository it is taken for, lower-cased: the declared one, else the one its origin names, else any owner's repository of its name, as the board takes a clone that says neither.
+ * @param deps the host's clones and the declared repositories
+ * @param deps.clones the host's clones
+ * @param deps.declared the declared repositories
  * @param memory the origin reader
  */
-function identitiesOf(clones: SourceBookDeps["clones"], memory: Memory): Readonly<{ name: string; identity: string }>[] {
-  return Object.entries(clones).map(([name, path]) => ({ name, identity: (slugOf(memory, path) ?? `${ANY_OWNER}/${name}`).toLowerCase() }));
-}
-
-/**
- * The `owner/name` the origin of the clone at `path` names, or undefined.
- * @param memory the origin reader
- * @param path the clone
- */
-function slugOf(memory: Memory, path: string): string | undefined {
-  const url = memory.now.origin(path);
-  return url === undefined ? undefined : repositoryOfRemoteUrl(url);
+function identitiesOf({ clones, declared = () => [] }: SourceBookDeps, memory: Memory): Readonly<{ name: string; identity: string }>[] {
+  const code = declared();
+  return Object.entries(clones).map(([name, path]) => ({ name, identity: (repositoryOfClone(name, path, { code, remote: memory.now.origin }) ?? `${ANY_OWNER}/${name}`).toLowerCase() }));
 }
 
 /**
@@ -119,14 +112,12 @@ function isRepository(identity: string, repository: string): boolean {
 /**
  * Whether a clone of `repository` is set to `poll`.
  * @param deps the clones and their setting
- * @param deps.clones the host's clones
- * @param deps.settings their setting
  * @param memory the origin reader
  * @param repository the `owner/name` of a delivery
  */
-function isSetToPoll({ clones, settings }: SourceBookDeps, memory: Memory, repository: string): boolean {
+function isSetToPoll(deps: SourceBookDeps, memory: Memory, repository: string): boolean {
   const wanted = repository.toLowerCase();
-  return identitiesOf(clones, memory).some(({ name, identity }) => settings[name] === "poll" && isRepository(identity, wanted));
+  return identitiesOf(deps, memory).some(({ name, identity }) => deps.settings[name] === "poll" && isRepository(identity, wanted));
 }
 
 /**
