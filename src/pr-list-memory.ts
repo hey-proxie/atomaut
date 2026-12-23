@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Scope } from "./event-queue.ts";
+import { attempt } from "./lib/attempt.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
 const VERSION = 1;
@@ -46,36 +47,36 @@ export function writePrList({ path, repo, prs, readAtMs }: { path: string; repo:
 
 type Stored = Record<string, { readAtMs: number; prs: PrEntry[]; }>;
 
+type FileRead = { repos: Stored; error?: undefined; } | { repos?: undefined; error: { reason: "missing" | "unreadable"; detail: string; }; };
+
 /**
  * The file's repositories, or why there are none. An unreadable file is never an empty list: an empty list would tell the next tick there are no open pull requests.
  *
  * @param path the memory file to read
  */
-function readFile(path: string): { repos: Stored; error?: undefined; } | { repos?: undefined; error: { reason: "missing" | "unreadable"; detail: string; }; } {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return { error: { reason: code === "ENOENT" ? "missing" : "unreadable", detail: code === "ENOENT" ? "no memory file" : `cannot read: ${(error as Error).message}` } };
-  }
-  let parsed: any;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    return { error: { reason: "unreadable", detail: `not JSON: ${(error as Error).message}` } };
-  }
-  const repos = parsed?.repos;
-  const isMalformedMemory = parsed?.version !== VERSION || typeof repos !== "object" || repos === null || Array.isArray(repos);
-  if (isMalformedMemory) {
-    return { error: { reason: "unreadable", detail: `not a version ${VERSION} pr-list memory` } };
-  }
-  for (const [name, memory] of Object.entries<any>(repos)) {
-    if (malformedMemory(memory)) {
-      return { error: { reason: "unreadable", detail: `malformed memory for ${name}` } };
-    }
-  }
+function readFile(path: string): FileRead {
+  const text = attempt(() => readFileSync(path, "utf8"));
+  if (!text.ok) return { error: unreadableFileOf(text.error) };
+  return storedOfText(text.value);
+}
+
+function unreadableFileOf(error: unknown): { reason: "missing" | "unreadable"; detail: string; } {
+  const code = (error as NodeJS.ErrnoException).code;
+  return { reason: code === "ENOENT" ? "missing" : "unreadable", detail: code === "ENOENT" ? "no memory file" : `cannot read: ${(error as Error).message}` };
+}
+
+function storedOfText(text: string): FileRead {
+  const parsed = attempt(() => JSON.parse(text));
+  if (!parsed.ok) return { error: { reason: "unreadable", detail: `not JSON: ${(parsed.error as Error).message}` } };
+  const repos = parsed.value?.repos;
+  if (parsed.value?.version !== VERSION || !isRepoMap(repos)) return { error: { reason: "unreadable", detail: `not a version ${VERSION} pr-list memory` } };
+  const malformed = Object.entries(repos).find(([, memory]) => malformedMemory(memory));
+  if (malformed !== undefined) return { error: { reason: "unreadable", detail: `malformed memory for ${malformed[0]}` } };
   return { repos };
+}
+
+function isRepoMap(repos: unknown): boolean {
+  return typeof repos === "object" && repos !== null && !Array.isArray(repos);
 }
 
 /**
@@ -188,11 +189,17 @@ export function narrowedPrList({ repo, memory, scopes, view }: {
 function namedPullRequests(memory: Extract<PrListRead, { ok: true }>, repo: string, scopes: readonly Scope[]): { named: Set<number>; } | { whole: NarrowedPrList; } {
   const named = new Set<number>();
   for (const scope of scopes) {
-    const outcome = scopeOutcome({ scope, memory, repo });
-    if ("whole" in outcome) return outcome;
-    outcome.named.forEach((number) => named.add(number));
+    const whole = addScopeNames({ named, scope, memory, repo });
+    if (whole !== undefined) return whole;
   }
   return { named };
+}
+
+function addScopeNames({ named, scope, memory, repo }: { named: Set<number>; scope: Scope; memory: Extract<PrListRead, { ok: true }>; repo: string; }): { whole: NarrowedPrList; } | undefined {
+  const outcome = scopeOutcome({ scope, memory, repo });
+  if ("whole" in outcome) return outcome;
+  outcome.named.forEach((number) => named.add(number));
+  return undefined;
 }
 
 function scopeOutcome({ scope, memory, repo }: { scope: Scope; memory: Extract<PrListRead, { ok: true }>; repo: string; }): { named: number[]; } | { whole: NarrowedPrList; } {

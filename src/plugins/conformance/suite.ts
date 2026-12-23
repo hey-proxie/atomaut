@@ -44,20 +44,24 @@ export const hasFunctions = (subject: unknown, names: readonly string[]): boolea
 export async function runChecks<Subject>(concern: Concern, subject: Subject, tables: Readonly<{
   shape: Run<Subject>; always: Readonly<Record<string, Run<Subject>>>; conditional?: Readonly<Record<string, Conditional<Subject>>>;
 }>): Promise<ConformanceResult> {
-  const failures: { check: string; message: string }[] = [];
-  const passed: string[] = [];
-  const skipped: Skipped[] = [];
-  if (!(await attempt("shape", () => tables.shape(subject), failures))) throw new ContractError(concern, failures, passed, skipped);
-  passed.push("shape");
+  const tally: Tally = { failures: [], passed: [], skipped: [] };
+  if (!(await attempt("shape", () => tables.shape(subject), tally.failures))) throw new ContractError(concern, tally.failures, tally.passed, tally.skipped);
+  tally.passed.push("shape");
+  await runEveryCheck({ subject, tables, tally });
+  if (tally.failures.length > 0) throw new ContractError(concern, tally.failures, tally.passed, tally.skipped);
+  return { passed: tally.passed, skipped: tally.skipped };
+}
+
+type Tally = { failures: { check: string; message: string }[]; passed: string[]; skipped: Skipped[] };
+
+async function runEveryCheck<Subject>({ subject, tables, tally }: Readonly<{ subject: Subject; tables: Readonly<{ always: Readonly<Record<string, Run<Subject>>>; conditional?: Readonly<Record<string, Conditional<Subject>>> }>; tally: Tally }>): Promise<void> {
   for (const [check, run] of Object.entries(tables.always)) {
-    if (await attempt(check, () => run(subject), failures)) passed.push(check);
+    if (await attempt(check, () => run(subject), tally.failures)) tally.passed.push(check);
   }
   for (const [check, { applies, reason, run }] of Object.entries(tables.conditional ?? {})) {
-    if (!applies(subject)) skipped.push({ check, reason });
-    else if (await attempt(check, () => run(subject), failures)) passed.push(check);
+    if (!applies(subject)) tally.skipped.push({ check, reason });
+    else if (await attempt(check, () => run(subject), tally.failures)) tally.passed.push(check);
   }
-  if (failures.length > 0) throw new ContractError(concern, failures, passed, skipped);
-  return { passed, skipped };
 }
 
 async function attempt(check: string, run: () => unknown, failures: { check: string; message: string }[]): Promise<boolean> {

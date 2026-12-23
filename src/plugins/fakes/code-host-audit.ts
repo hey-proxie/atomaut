@@ -92,7 +92,7 @@ function heartbeat(world: FakeRowsWorld): Heartbeat {
   const audit = world.tail.audit;
   return {
     writeHeartbeatVariable({ repo, variable, value }) {
-      asked(world, "writeHeartbeatVariable", repo);
+      asked({ world, operation: "writeHeartbeatVariable", repo });
       audit.variables.set(`${repo}/${variable}`, value);
     },
   };
@@ -100,12 +100,13 @@ function heartbeat(world: FakeRowsWorld): Heartbeat {
 
 /**
  * Records the call (the operation and what it is about), then refuses it with the error the world holds for the operation, for all repositories or for `repo` alone.
- * @param world the world whose calls are recorded and whose failures are checked
- * @param operation the name of the operation asked
- * @param repo the repository the operation is about
- * @param number the row the operation is about, if any
+ * @param options the call: the world it is recorded in, the operation asked, and what it is about
+ * @param options.world the world whose calls are recorded and whose failures are checked
+ * @param options.operation the name of the operation asked
+ * @param options.repo the repository the operation is about
+ * @param options.number the row the operation is about, if any
  */
-function asked(world: FakeRowsWorld, operation: string, repo: string, number?: number): void {
+function asked({ world, operation, repo, number }: Readonly<{ world: FakeRowsWorld; operation: string; repo: string; number?: number }>): void {
   world.calls.push(`${operation} ${repo}${number === undefined ? "" : `#${number}`}`);
   const refused = world.failures.get(`${operation} ${repo}`) ?? world.failures.get(operation);
   if (refused !== undefined) throw refused;
@@ -116,48 +117,81 @@ function asked(world: FakeRowsWorld, operation: string, repo: string, number?: n
  * @param world the world the reads read from
  */
 function facts(world: FakeRowsWorld): Facts {
-  const audit = world.tail.audit;
   return {
-    newestLabeledAtOf: ({ repo, number, label }) => {
-      asked(world, "newestLabeledAtOf", repo, number);
-      const events = world.gate.events.get(number) ?? [];
-      if (events instanceof Error) throw events;
-      return events.filter((event) => event.event === "labeled" && event.label === label).at(-1)?.at ?? null;
-    },
-    newestCommentAtOf: ({ repo, number }) => {
-      asked(world, "newestCommentAtOf", repo, number);
-      return rowNamed(world, repo, number).comments.at(-1)?.createdAt ?? null;
-    },
-    milestoneDescriptionOf: ({ repo, title }) => {
-      asked(world, "milestoneDescriptionOf", repo);
-      return audit.milestones.get(repo)?.find((milestone) => milestone.title === title)?.description ?? null;
-    },
-    blockedByAddedAtOf: ({ repo, holder, blocker }) => {
-      asked(world, "blockedByAddedAtOf", repo, holder);
-      return audit.blockedByAdded.get(`${repo}#${holder}->${blocker}`) ?? null;
-    },
-    stockTimelineEventsOf: ({ repo, number }) => {
-      asked(world, "stockTimelineEventsOf", repo, number);
-      rowNamed(world, repo, number);
-      const events = world.gate.events.get(number) ?? [];
-      if (events instanceof Error) throw events;
-      return events.map((event) => ({ event: event.event, created_at: event.at, label: { name: event.label } }));
-    },
-    rowLabelsAndStateOf: ({ repo, number }) => {
-      asked(world, "rowLabelsAndStateOf", repo, number);
-      const row = rowNamed(world, repo, number);
-      return { labels: [...row.labels], state: row.state };
-    },
-    mergedClosersOf: ({ repo, number }) => {
-      asked(world, "mergedClosersOf", repo, number);
-      rowNamed(world, repo, number);
-      return closingPullsOf(world, repo, number).filter((pull) => pull.merged && pull.mergedAt !== null).map((pull) => ({ number: pull.number, mergedAt: pull.mergedAt as string }));
-    },
-    closedAtOf: ({ repo, number }) => {
-      asked(world, "closedAtOf", repo, number);
-      const at = Date.parse(String(rowNamed(world, repo, number).closedAt));
-      return Number.isFinite(at) ? at : null;
-    },
+    newestLabeledAtOf: newestLabeledAtOf(world),
+    newestCommentAtOf: newestCommentAtOf(world),
+    milestoneDescriptionOf: milestoneDescriptionOf(world),
+    blockedByAddedAtOf: blockedByAddedAtOf(world),
+    stockTimelineEventsOf: stockTimelineEventsOf(world),
+    rowLabelsAndStateOf: rowLabelsAndStateOf(world),
+    mergedClosersOf: mergedClosersOf(world),
+    closedAtOf: closedAtOf(world),
+  };
+}
+
+function newestLabeledAtOf(world: FakeRowsWorld): Facts["newestLabeledAtOf"] {
+  return ({ repo, number, label }) => {
+    asked({ world, operation: "newestLabeledAtOf", repo, number });
+    const events = world.gate.events.get(number) ?? [];
+    if (events instanceof Error) throw events;
+    return events.filter((event) => event.event === "labeled" && event.label === label).at(-1)?.at ?? null;
+  };
+}
+
+function newestCommentAtOf(world: FakeRowsWorld): Facts["newestCommentAtOf"] {
+  return ({ repo, number }) => {
+    asked({ world, operation: "newestCommentAtOf", repo, number });
+    return rowNamed(world, repo, number).comments.at(-1)?.createdAt ?? null;
+  };
+}
+
+function milestoneDescriptionOf(world: FakeRowsWorld): Facts["milestoneDescriptionOf"] {
+  const audit = world.tail.audit;
+  return ({ repo, title }) => {
+    asked({ world, operation: "milestoneDescriptionOf", repo });
+    return audit.milestones.get(repo)?.find((milestone) => milestone.title === title)?.description ?? null;
+  };
+}
+
+function blockedByAddedAtOf(world: FakeRowsWorld): Facts["blockedByAddedAtOf"] {
+  const audit = world.tail.audit;
+  return ({ repo, holder, blocker }) => {
+    asked({ world, operation: "blockedByAddedAtOf", repo, number: holder });
+    return audit.blockedByAdded.get(`${repo}#${holder}->${blocker}`) ?? null;
+  };
+}
+
+function stockTimelineEventsOf(world: FakeRowsWorld): Facts["stockTimelineEventsOf"] {
+  return ({ repo, number }) => {
+    asked({ world, operation: "stockTimelineEventsOf", repo, number });
+    rowNamed(world, repo, number);
+    const events = world.gate.events.get(number) ?? [];
+    if (events instanceof Error) throw events;
+    return events.map((event) => ({ event: event.event, created_at: event.at, label: { name: event.label } }));
+  };
+}
+
+function rowLabelsAndStateOf(world: FakeRowsWorld): Facts["rowLabelsAndStateOf"] {
+  return ({ repo, number }) => {
+    asked({ world, operation: "rowLabelsAndStateOf", repo, number });
+    const row = rowNamed(world, repo, number);
+    return { labels: [...row.labels], state: row.state };
+  };
+}
+
+function mergedClosersOf(world: FakeRowsWorld): Facts["mergedClosersOf"] {
+  return ({ repo, number }) => {
+    asked({ world, operation: "mergedClosersOf", repo, number });
+    rowNamed(world, repo, number);
+    return closingPullsOf(world, repo, number).filter((pull) => pull.merged && pull.mergedAt !== null).map((pull) => ({ number: pull.number, mergedAt: pull.mergedAt as string }));
+  };
+}
+
+function closedAtOf(world: FakeRowsWorld): Facts["closedAtOf"] {
+  return ({ repo, number }) => {
+    asked({ world, operation: "closedAtOf", repo, number });
+    const at = Date.parse(String(rowNamed(world, repo, number).closedAt));
+    return Number.isFinite(at) ? at : null;
   };
 }
 
@@ -166,38 +200,63 @@ function facts(world: FakeRowsWorld): Facts {
  * @param world the world the listings read from
  */
 function listings(world: FakeRowsWorld): Listings {
-  const audit = world.tail.audit;
   return {
-    reportedOpenIssueNumbersOf: ({ repo }) => {
-      asked(world, "reportedOpenIssueNumbersOf", repo);
-      return { numbers: audit.reportedOpen.get(repo) ?? rowsOf(world, repo).filter((row) => row.state === "OPEN").map((row) => row.number) };
-    },
-    issueListingOf: ({ repo, state, limit, fields, milestone }) => {
-      asked(world, "issueListingOf", repo);
-      const held = rowsOf(world, repo).filter((row) => inState(row, state) && (milestone === undefined || row.milestone?.title === milestone));
-      return { rows: held.slice(0, limit).map((row) => listedIssue(world, row, fields)) };
-    },
-    pullListingOf: ({ repo, state, limit, fields }) => {
-      asked(world, "pullListingOf", repo);
-      return { rows: pullsOf(world, repo).filter((pull) => pullInState(pull, state)).slice(0, limit).map((pull) => listedPull(pull, fields)) };
-    },
-    closingReferencesOf: ({ repo, numbers }) => {
-      asked(world, "closingReferencesOf", repo);
-      return closingReferences(world, repo, numbers);
-    },
-    latestReopenedAtOf: ({ repo, numbers }) => {
-      asked(world, "latestReopenedAtOf", repo);
-      const missing = numbers.find((number) => !rowsOf(world, repo).some((row) => row.number === number));
-      if (missing !== undefined) return { unreadable: `issue #${missing} is missing from the reopen-history response -- refusing to guess. Got: null` };
-      return { reopenedAt: new Map(numbers.map((number) => [number, audit.reopenedAt.get(`${repo}#${number}`) ?? null])) };
-    },
-    closingIssueReferencesOf: ({ repo, numbers }) => {
-      asked(world, "closingIssueReferencesOf", repo);
-      const pulls = pullsOf(world, repo);
-      const missing = numbers.find((number) => !pulls.some((pull) => pull.number === number));
-      if (missing !== undefined) return { unreadable: `PR #${missing} is missing from the closing-issue-references response -- refusing to guess. Got: null` };
-      return { references: new Map(numbers.map((number) => [number, (pulls.find((pull) => pull.number === number)?.closes ?? []).map((closed) => closed.number)])) };
-    },
+    reportedOpenIssueNumbersOf: reportedOpenIssueNumbersOf(world),
+    issueListingOf: issueListingOf(world),
+    pullListingOf: pullListingOf(world),
+    closingReferencesOf: closingReferencesOf(world),
+    latestReopenedAtOf: latestReopenedAtOf(world),
+    closingIssueReferencesOf: closingIssueReferencesOf(world),
+  };
+}
+
+function reportedOpenIssueNumbersOf(world: FakeRowsWorld): Listings["reportedOpenIssueNumbersOf"] {
+  const audit = world.tail.audit;
+  return ({ repo }) => {
+    asked({ world, operation: "reportedOpenIssueNumbersOf", repo });
+    return { numbers: audit.reportedOpen.get(repo) ?? rowsOf(world, repo).filter((row) => row.state === "OPEN").map((row) => row.number) };
+  };
+}
+
+function issueListingOf(world: FakeRowsWorld): Listings["issueListingOf"] {
+  return ({ repo, state, limit, fields, milestone }) => {
+    asked({ world, operation: "issueListingOf", repo });
+    const held = rowsOf(world, repo).filter((row) => inState(row, state) && (milestone === undefined || row.milestone?.title === milestone));
+    return { rows: held.slice(0, limit).map((row) => listedIssue(world, row, fields)) };
+  };
+}
+
+function pullListingOf(world: FakeRowsWorld): Listings["pullListingOf"] {
+  return ({ repo, state, limit, fields }) => {
+    asked({ world, operation: "pullListingOf", repo });
+    return { rows: pullsOf(world, repo).filter((pull) => pullInState(pull, state)).slice(0, limit).map((pull) => listedPull(pull, fields)) };
+  };
+}
+
+function closingReferencesOf(world: FakeRowsWorld): Listings["closingReferencesOf"] {
+  return ({ repo, numbers }) => {
+    asked({ world, operation: "closingReferencesOf", repo });
+    return closingReferences(world, repo, numbers);
+  };
+}
+
+function latestReopenedAtOf(world: FakeRowsWorld): Listings["latestReopenedAtOf"] {
+  const audit = world.tail.audit;
+  return ({ repo, numbers }) => {
+    asked({ world, operation: "latestReopenedAtOf", repo });
+    const missing = numbers.find((number) => !rowsOf(world, repo).some((row) => row.number === number));
+    if (missing !== undefined) return { unreadable: `issue #${missing} is missing from the reopen-history response -- refusing to guess. Got: null` };
+    return { reopenedAt: new Map(numbers.map((number) => [number, audit.reopenedAt.get(`${repo}#${number}`) ?? null])) };
+  };
+}
+
+function closingIssueReferencesOf(world: FakeRowsWorld): Listings["closingIssueReferencesOf"] {
+  return ({ repo, numbers }) => {
+    asked({ world, operation: "closingIssueReferencesOf", repo });
+    const pulls = pullsOf(world, repo);
+    const missing = numbers.find((number) => !pulls.some((pull) => pull.number === number));
+    if (missing !== undefined) return { unreadable: `PR #${missing} is missing from the closing-issue-references response -- refusing to guess. Got: null` };
+    return { references: new Map(numbers.map((number) => [number, (pulls.find((pull) => pull.number === number)?.closes ?? []).map((closed) => closed.number)])) };
   };
 }
 
