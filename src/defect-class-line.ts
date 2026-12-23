@@ -1,19 +1,7 @@
 // @ts-check
-// leaf: the `Class:` line a pull request must carry when it closes a defect row (#4123, child A of #4122)
-//
-// WHY (chairman, 2026-10-08: "you've just figured out the fix; why was the system not able to figure that out?"). #4107 was fixed as an
-// INSTANCE in under an hour, nobody asked what class of failure it was or where else the class can occur, and it was the second instance of its
-// class. A pull request that closes a row `row-file --kind defect` marked therefore says, in one line, which class it was and what stops it
-// everywhere -- or says plainly that no class applies.
-//
-// ONE DEFINITION FOR BOTH READERS, the way `hand-fix-ledger.ts` serves `pr-open` and `org-retro`: CI's acceptance job reaches this through
-// `CI_BODY_REPORTS` and `pr-open` through `checkBody`, which runs that same list, so a body cannot pass one and fail the other.
-//
-// THE LABELS ARE READ THROUGH AN INJECTED READER, and its three states are kept apart:
-//   no reader      the caller cannot ask (CI's acceptance step runs tracker-less on purpose). NOT CHECKED, printed, never a pass in disguise.
-//   a refused read UNKNOWN, and a refusal: "could not ask" is not "no defect label" (ABSENCE IS NOT ZERO).
-//   an answer      a defect label on any named row requires the line; none on all of them does not.
-// This file imports nothing: `acceptance-commands.ts` does the `Closes` parse and hands the rows in, so there is no cycle.
+/**
+ * This file imports nothing, on purpose: `acceptance-commands.ts` parses `Closes` and hands the rows in, so importing back would make a cycle.
+ */
 
 /** The label `row-file --kind defect` adds and this check reads: one spelling for both. */
 export const DEFECT_LABEL = "defect";
@@ -31,19 +19,24 @@ export const CLASS_FORMAT = "Class: <id> — <where else it can occur>; guard: <
 export type ClassDeclaration = { id: string, where: string, guard: string } | { id: "none", reason: string };
 export type RowReference = { repo: string | null, number: number };
 
-/** @param label @param {string} wanted gh folds label case, so a comparison here does too */
+/**
+ * gh folds label case, so this comparison folds it too.
+ * @param label a label name on the row, as gh returned it
+ * @param wanted the label name to find, in any case
+ */
 const sameLabel = (label: string, wanted: string) => label.toLowerCase() === wanted.toLowerCase();
 
 const rowName = (row: RowReference) => `${row.repo ?? ""}#${row.number}`;
 
 /**
- * THE VERDICT. `rows` is what the body's `Closes` names (empty for `Closes: none`, missing or malformed, which `closes` refuses in its own
- * words). A body with exactly one well-formed line passes WITHOUT a label read: the read could only change the answer for a body that lacks it.
- * @param input `rowLabels` throws when the read is refused; absent when the caller cannot ask
- * @param input.body the string or literal
- * @param input.rows `rows` is what the body's `Closes` names (empty for `Closes: none`, missing or malformed, which `closes` refuses in its own words).
- * @param input.rowLabels `rowLabels` throws when the read is refused
- * @returns
+ * THE VERDICT. A body with exactly one well-formed line passes WITHOUT a label read: the read could only change the answer for a body that lacks it.
+ * One definition serves CI's acceptance job and `pr-open`, so a body cannot pass one and fail the other.
+ * A refused read is UNKNOWN and never a pass, because "could not ask" is not "no defect label".
+ * CI's acceptance step has no reader on purpose, so with none the verdict says NOT CHECKED rather than pass.
+ * @param given the pull request's body and the rows it closes
+ * @param given.body the body text, or null
+ * @param given.rows the rows the body's `Closes` names; empty for `Closes: none`, or when that line is missing or malformed, which `closes` refuses in its own words
+ * @param given.rowLabels reads a row's label names and throws when the read is refused; absent when the caller cannot ask
  */
 export function defectClassReport({ body, rows, rowLabels }: {
         body: string | null | undefined; rows: RowReference[];
@@ -70,8 +63,8 @@ export function defectClassReport({ body, rows, rowLabels }: {
 
 /**
  * Which of `rows` carry the defect label, and which could not be read. A row is read once.
- * @param rows @param {(row: RowReference) => string[]} rowLabels
- * @returns
+ * @param rows the rows the body closes
+ * @param rowLabels reads a row's label names and throws when the read is refused
  */
 function readDefects(rows: RowReference[], rowLabels: (row: RowReference) => string[]): { defects: RowReference[]; unreadable: { row: RowReference; why: string; }[]; } {
   const defects: RowReference[] = [];
@@ -91,10 +84,10 @@ function carriesDefect({ row, rowLabels, unreadable }: { row: RowReference; rowL
 
 /**
  * The refusal text for a body that closes a defect row and does not carry exactly one well-formed `Class:` line.
- * @param reading @param {RowReference[]} defects
- * @param reading.declared the list of ClassDeclaration
- * @param reading.malformed the list of string
- * @returns
+ * @param reading the body's `Class:` lines, as `classLinesIn` reads them
+ * @param reading.declared the lines that parsed, each with its id
+ * @param reading.malformed the lines that name the field and miss its shape
+ * @param defects the rows that carry the defect label
  */
 function refusalLine(reading: { declared: ClassDeclaration[]; malformed: string[]; }, defects: RowReference[]): string {
   const named = defects.map(rowName).join(", ");
@@ -112,7 +105,7 @@ function refusalLine(reading: { declared: ClassDeclaration[]; malformed: string[
 /**
  * Every `Class:` line in a body. `malformed` keeps the lines that NAME the field and miss its shape, so a refusal can quote them and a
  * count never silently drops one.
- * @returns
+ * @param body the pull request body; null or undefined reads as empty
  */
 export function classLinesIn(body: string | null | undefined): { declared: ClassDeclaration[]; malformed: string[]; } {
   const declared: ClassDeclaration[] = [];

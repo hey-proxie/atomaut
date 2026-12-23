@@ -1,22 +1,9 @@
 // @ts-check
-// #2616 (child 3a of #69): THE ONE READER OF A PROJECT'S DECLARATION, `.agent-org/project.json` (ADR 0040, decisions 1 and 2).
-//
-// `agent-org` is becoming a project-agnostic tool and a11ign its first configured project. Everything a11ign-specific the
-// machinery knew is moving into that one file, and this module is the only thing that reads it. This row moves the two
-// values every other surface hangs on -- which repository, which board -- and nothing else.
-//
-// IT REFUSES, IT NEVER DEFAULTS. A missing declaration, a missing or mistyped field, an unknown `schema`, two entries with
-// one key, and a key ending in `-<digits>` are each REFUSED, and the refusal NAMES THE FIELD (`.field`, and in the
-// message). A reader that answered a11ign's repository when the file was absent would make "project-agnostic" decorative:
-// the tool would serve the wrong project without an error, which is the failure a defaulting guard has everywhere in
-// this tree. There is deliberately no `DEFAULT_*` constant in this file and none may be added.
-//
-// WHY THE KEY RULES ARE HERE AND NOT LATER. A name is `<role>-<key>-<n>` for a non-empty key and `<role>-<n>` for the empty
-// one (decision 2), so the key must never end in `-<digits>` or `reviewer-agent-org-12` would parse two ways. Refusing it
-// at the one place a key enters is what lets every later reader trust one.
-//
-// The module imports only `node:fs` and `node:path`: `scripts/repo-identity.mjs` imports it, and it in turn is imported by 31
-// files of this package, so anything heavier here is paid by every one of them (`api-pool.ts` says why that matters).
+/**
+ * The one reader of a project's declaration, `.agent-org/project.json` (ADR 0040), and the only module that reads it.
+ * There is deliberately no `DEFAULT_*` constant in this file, and none may be added.
+ * It imports only `node:fs` and `node:path`, because `scripts/repo-identity.mjs` imports it and 31 files of this package import that one, so anything heavier is paid by every one of them.
+ */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -84,7 +71,13 @@ export type ProjectDeclaration = { schema: number, tracker: Tracker[], code: Cod
 /** A refusal that carries the field it is about, so a caller (and a test) can tell WHICH rule fired and not merely that one did. */
 export class ProjectDeclarationRefusal extends Error {
   field: string;
-  /** @param field @param {string} reason @param {string} source @param {{ cause?: unknown }} [options] */
+  /**
+   * @param field the declaration field the refusal is about, as a dotted path such as `code[0].repo`
+   * @param reason why the field is refused, in a few words
+   * @param source what to call the declaration in the refusal
+   * @param options the error that caused the refusal, when there is one
+   * @param options.cause the underlying error, kept as the refusal's cause
+   */
   constructor(field: string, reason: string, source: string, options?: { cause?: unknown; }) {
     super(`${source}: field \`${field}\` REFUSED: ${reason}. Nothing is defaulted to another project's value.`, options);
     this.name = "ProjectDeclarationRefusal";
@@ -255,14 +248,14 @@ function installedProject(cwd: string): string {
  * board or tracker rows: a `tickets` block, no `primary`, and no projects (`projects` absent or empty). The file's shape alone decides, in every run
  * and every command (HEY-101): `update`'s host install step and `messaging:listen` are no ticket run, and are as valid on this host as `ticket:*`.
  * A file that names a `primary`, or names projects without one (a row-mode file that lost its `primary`), still resolves its primary checkout and
- * refuses as before.
+ * refuses as before. An unreadable file answers `false` here, and the primary project's reader refuses it, naming the file.
  * @param hostPath @returns {boolean}
  */
 export function isTicketOnlyHost(hostPath: string): boolean {
   try {
     return hasTicketOnlyShape(JSON.parse(readFileSync(hostPath, "utf8")));
   } catch (error) {
-    void error; // an unreadable host file is `primaryCheckout`'s refusal to name
+    void error;
     return false;
   }
 }
@@ -299,7 +292,12 @@ function primaryEntryFolders(host: unknown, hostPath: string): HomeProject {
   return { checkout, settings };
 }
 
-/** @param holder @param {string} name @param {string} path @param {string} source */
+/**
+ * @param holder the object that holds the field
+ * @param name the field's name in `holder`
+ * @param path the field's path in the declaration, written before its name in a refusal
+ * @param source what to call the declaration in a refusal
+ */
 function requiredString(holder: Record<string, unknown>, name: string, path: string, source: string) {
   const value = requiredField(holder, name, path, source);
   if (typeof value !== "string") {
@@ -309,8 +307,10 @@ function requiredString(holder: Record<string, unknown>, name: string, path: str
 }
 
 /**
- * @param holder @param {string} name @param {string} path @param {string} source
- * @returns
+ * @param holder the object that holds the field
+ * @param name the field's name in `holder`
+ * @param path the field's path in the declaration, written before its name in a refusal
+ * @param source what to call the declaration in a refusal
  */
 function requiredField(holder: Record<string, unknown>, name: string, path: string, source: string): unknown {
   if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", source);
@@ -374,7 +374,7 @@ export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
 
 /**
  * Read the declaration of the project whose settings root is `root`. An absent file is REFUSED naming the path; it is never
- * answered with a project the caller did not declare.
+ * answered with a project the caller did not declare. A default would serve another project's repository with no error.
  * @param root @returns {Readonly<ProjectDeclaration>}
  */
 export function readProjectDeclaration(root: string): Readonly<ProjectDeclaration> {
@@ -392,8 +392,8 @@ export function readProjectDeclaration(root: string): Readonly<ProjectDeclaratio
  * Parse one declaration's text. PURE: no file is read, so a test drives every refusal with a string.
  * The FIRST tracker and the FIRST code repository are the project's own (decision 2: the empty key belongs to the primary
  * project's first of each), so `repo`, `boardOwner` and `boardNumber` are those entries' values.
- * @param text @param {string} [source] what to call it in a refusal
- * @returns
+ * @param text the declaration's JSON text
+ * @param source what to call it in a refusal, the file's path by default
  */
 export function parseProjectDeclaration(text: string, source: string = PROJECT_DECLARATION_PATH): Readonly<ProjectDeclaration> {
   let parsed: unknown;
@@ -451,18 +451,27 @@ function readList<T>(declaration: Record<string, unknown>, listName: string, sou
   });
 }
 
-/** @param field @param {string} key @param {string} source */
+/**
+ * Refuses a key outside `[a-z0-9-]` or one ending in `-<digits>`. A name is `<role>-<key>-<n>`, so a key ending in digits would let one name parse two ways (decision 2),
+ * and refusing it where every key enters lets every later reader trust the key.
+ * @param field the path of the key in the declaration, which a refusal names
+ * @param key the key to check
+ * @param source what to call the declaration in a refusal
+ */
 function checkKey(field: string, key: string, source: string) {
   if (!KEY_PATTERN.test(key)) {
     throw new ProjectDeclarationRefusal(field, `key \`${key}\` must be [a-z0-9-] or empty`, source);
   }
-  // A name is `<role>-<key>-<n>`: a key ending in `-<digits>` would let one name parse two ways (decision 2).
   if (ENDS_IN_DIGITS.test(key)) {
     throw new ProjectDeclarationRefusal(field, `key \`${key}\` ends in -<digits>, so a name built from it would parse two ways`, source);
   }
 }
 
-/** @param entry @param {string} at @param {string} source */
+/**
+ * @param entry the entry as the declaration wrote it
+ * @param at where the entry sits in the declaration, such as `code[0]`, for a refusal
+ * @param source what to call the declaration in a refusal
+ */
 function readCode(entry: Record<string, unknown>, at: string, source: string) {
   const key = requiredString(entry, "key", `${at}.`, source);
   const repo = requiredString(entry, "repo", `${at}.`, source);
@@ -470,12 +479,20 @@ function readCode(entry: Record<string, unknown>, at: string, source: string) {
   return { key, repo };
 }
 
-/** @param field @param {string} repo @param {string} source */
+/**
+ * @param field the path of the repo field, which a refusal names
+ * @param repo the text to check, which must be `owner/name`
+ * @param source what to call the declaration in a refusal
+ */
 function checkRepo(field: string, repo: string, source: string) {
   if (!REPO_PATTERN.test(repo)) throw new ProjectDeclarationRefusal(field, `\`${repo}\` is not \`owner/name\``, source);
 }
 
-/** @param entry @param {string} at @param {string} source */
+/**
+ * @param entry the entry as the declaration wrote it
+ * @param at where the entry sits in the declaration, such as `tracker[0]`, for a refusal
+ * @param source what to call the declaration in a refusal
+ */
 function readTracker(entry: Record<string, unknown>, at: string, source: string) {
   const { key, repo } = readCode(entry, at, source);
   const board = requiredField(entry, "board", `${at}.`, source);
@@ -495,8 +512,8 @@ function readTracker(entry: Record<string, unknown>, at: string, source: string)
  * with none of its own, so an ABSENT field reads as an empty list -- and that is the one field here that does, because it adds to a floor the
  * tool already enforces rather than answering a question about WHICH project this is. A present field is held to the same rule as every
  * other: each entry needs a non-empty `name` and a `pattern` that compiles, and it is REFUSED naming the entry when it does not.
- * @param declaration @param {string} source
- * @returns
+ * @param declaration the parsed declaration object
+ * @param source what to call it in a refusal
  */
 function readLeakPatterns(declaration: Record<string, unknown>, source: string): LeakPattern[] {
   if (!Object.hasOwn(declaration, "leakPatterns")) return [];
@@ -521,8 +538,8 @@ function readLeakPatterns(declaration: Record<string, unknown>, source: string):
  * The repositories the daily DORA reading covers (`dora.ts`), and where each one's releases are read. `agent-org` names no project, so which
  * repositories and where is DECLARED here. An ABSENT field reads as an empty list, for the reason `leakPatterns` does: it adds a report and answers
  * no question about WHICH project this is. A PRESENT entry is held to the same rule as every other, and a repository declared twice is refused.
- * @param declaration @param {string} source
- * @returns
+ * @param declaration the parsed declaration object
+ * @param source what to call it in a refusal
  */
 function readDora(declaration: Record<string, unknown>, source: string): DoraRepository[] {
   if (!Object.hasOwn(declaration, "dora")) return [];
@@ -543,7 +560,10 @@ function readDora(declaration: Record<string, unknown>, source: string): DoraRep
 /**
  * a11ign/a11ign#4084: `adopterDocs` when the entry names it: a non-empty list of non-empty path prefixes, refused on an entry declared `adopterFacing: false` (a tooling repository's documents reach no
  * outside adopter, so naming them is a contradiction and not an override). Absent stays absent, so nothing that does not name it changes.
- * @param entry @param {string} at @param {string} source @returns {{ adopterDocs?: string[] }}
+ * @param entry the repository's entry in `dora`
+ * @param at where the entry sits in the declaration, such as `dora[0]`, for a refusal
+ * @param source what to call the declaration in a refusal
+ * @returns the outside-adopter path prefixes, when the entry names them
  */
 function readAdopterDocs(entry: Record<string, unknown>, at: string, source: string): { adopterDocs?: string[]; } {
   if (!Object.hasOwn(entry, "adopterDocs")) return {};
@@ -560,7 +580,10 @@ function readAdopterDocs(entry: Record<string, unknown>, at: string, source: str
 
 /**
  * #4378: `adopterFacing` when the entry names it, which must be a boolean: a string `"false"` is refused rather than read as truthy, since the key exists to take a repository OUT of a count.
- * @param entry @param {string} at @param {string} source @returns {{ adopterFacing?: boolean }}
+ * @param entry the repository's entry in `dora`
+ * @param at where the entry sits in the declaration, such as `dora[0]`, for a refusal
+ * @param source what to call the declaration in a refusal
+ * @returns the adopter flag, when the entry names it
  */
 function readAdopterFacing(entry: Record<string, unknown>, at: string, source: string): { adopterFacing?: boolean; } {
   if (!Object.hasOwn(entry, "adopterFacing")) return {};
@@ -569,7 +592,12 @@ function readAdopterFacing(entry: Record<string, unknown>, at: string, source: s
   return { adopterFacing: value };
 }
 
-/** @param entry @param {string} at @param {string} source @returns {string[]} */
+/**
+ * @param entry the repository's entry in `dora`
+ * @param at where the entry sits in the declaration, such as `dora[0]`, for a refusal
+ * @param source what to call the declaration in a refusal
+ * @returns the path prefixes that make a change releasable
+ */
 function readReleasablePaths(entry: Record<string, unknown>, at: string, source: string): string[] {
   const paths = requiredField(entry, "releasablePaths", `${at}.`, source);
   const isMalformedPaths = !Array.isArray(paths) || paths.length === 0 || paths.some((path) => typeof path !== "string" || path === "");
@@ -579,7 +607,12 @@ function readReleasablePaths(entry: Record<string, unknown>, at: string, source:
   return paths;
 }
 
-/** @param entry @param {string} at @param {string} source @returns {DoraRelease} */
+/**
+ * @param entry the repository's entry in `dora`
+ * @param at where the entry sits in the declaration, such as `dora[0]`, for a refusal
+ * @param source what to call the declaration in a refusal
+ * @returns where the entry's releases are read
+ */
 function readDoraRelease(entry: Record<string, unknown>, at: string, source: string): DoraRelease {
   const release = requiredField(entry, "release", `${at}.`, source);
   if (!isObject(release)) throw new ProjectDeclarationRefusal(`${at}.release`, `it must be an object, not ${describe(release)}`, source);
@@ -596,8 +629,8 @@ function readDoraRelease(entry: Record<string, unknown>, at: string, source: str
  * (a string either way, so a later tracker's project identifier fits the same list). An ABSENT field reads as an empty list, for the reason `leakPatterns` does: it
  * orders offers and answers no question about WHICH project this is, and with no ranking every row is in the same tier as before. A PRESENT field is held to the
  * rule of every other: a list of non-empty strings, none twice, since a milestone ranked twice has no single rank.
- * @param declaration @param {string} source
- * @returns
+ * @param declaration the parsed declaration object
+ * @param source what to call it in a refusal
  */
 function readOfferMilestones(declaration: Record<string, unknown>, source: string): string[] {
   if (!Object.hasOwn(declaration, "offerMilestones")) return [];
@@ -616,6 +649,8 @@ function readOfferMilestones(declaration: Record<string, unknown>, source: strin
  * names it routes exactly as before. This is NOT the defaulting `PROJECT_DECLARATION` refuses: it adds no value of any project's identity, it names the router's own behaviour, and
  * the route never reaches a repository or a board. A PRESENT block is held to the rule of every other field: an unknown key (a mistyped threshold would otherwise be ignored in silence),
  * a route the router cannot start, a fallback it cannot take and a threshold that is not a probability are each REFUSED naming the field.
+ * @param declaration the parsed declaration object
+ * @param source what to call the declaration in a refusal
  */
 function readRouting(declaration: Record<string, unknown>, source: string): RoutingDeclaration {
   if (!Object.hasOwn(declaration, "routing")) return { ...ABSENT_ROUTING, routes: [...ABSENT_ROUTING.routes], guidance: {} };
@@ -629,7 +664,11 @@ function readRouting(declaration: Record<string, unknown>, source: string): Rout
   return { question, routes, guidance: readGuidance(block, routes, source), cheaperMinP: readThreshold(block, "cheaperMinP", source), dearerMinP: readThreshold(block, "dearerMinP", source), sonnetVetoMinP: readVetoThreshold(block, source) };
 }
 
-/** The veto's bar is read only between 0.5 and 0.99 (a11ign#5110): outside it the field names itself, so a typo cannot silently flip Haiku's default. */
+/**
+ * The veto's bar is read only between 0.5 and 0.99: outside it the field names itself, so a typo cannot silently flip Haiku's default.
+ * @param block the `routing` block as the declaration wrote it
+ * @param source what to call the declaration in a refusal
+ */
 function readVetoThreshold(block: Record<string, unknown>, source: string): number {
   if (!Object.hasOwn(block, "sonnetVetoMinP")) return ABSENT_ROUTING.sonnetVetoMinP;
   const value = block.sonnetVetoMinP;
@@ -646,7 +685,12 @@ function readThreshold(block: Record<string, unknown>, name: "cheaperMinP" | "de
   return value;
 }
 
-/** The guidance a project writes, only for a route it configured: guidance for another is a typo or a route it removed, and is refused rather than ignored. */
+/**
+ * The guidance a project writes, only for a route it configured: guidance for another is a typo or a route it removed, and is refused rather than ignored.
+ * @param block the `routing` block as the declaration wrote it
+ * @param routes the routes this declaration configures
+ * @param source what to call the declaration in a refusal
+ */
 function readGuidance(block: Record<string, unknown>, routes: readonly RouteName[], source: string): Partial<Record<RouteName, RouteGuidance>> {
   if (!Object.hasOwn(block, "guidance")) return {};
   const guidance = block.guidance;
@@ -669,7 +713,12 @@ function readRouteGuidance(entry: unknown, at: string, source: string): RouteGui
   return { what: text("what"), signals: list("signals"), notFor: text("notFor"), examples: list("examples") };
 }
 
-/** A list of non-empty strings with at least one entry, or the refusal naming `field`. */
+/**
+ * A list of non-empty strings with at least one entry, or the refusal naming `field`.
+ * @param value the value read from the declaration
+ * @param field the path of the value, which a refusal names
+ * @param source what to call the declaration in a refusal
+ */
 function nonEmptyStrings(value: unknown, field: string, source: string): string[] {
   const isMalformedList = !Array.isArray(value) || value.length === 0 || value.some((entry) => typeof entry !== "string" || entry === "");
   if (isMalformedList) {
@@ -678,7 +727,11 @@ function nonEmptyStrings(value: unknown, field: string, source: string): string[
   return value;
 }
 
-/** The routes a declaration configures, in cost order. Each must be one the router can start, none twice, and both routes the fallback can take must be there. */
+/**
+ * The routes a declaration configures, in cost order. Each must be one the router can start, none twice, and both routes the fallback can take must be there.
+ * @param block the `routing` block as the declaration wrote it
+ * @param source what to call the declaration in a refusal
+ */
 function readRoutes(block: Record<string, unknown>, source: string): RouteName[] {
   if (!Object.hasOwn(block, "routes")) return [...ROUTES];
   const list = block.routes;

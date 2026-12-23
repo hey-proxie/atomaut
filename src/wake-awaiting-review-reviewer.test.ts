@@ -1,19 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: the gate's PR orders over in-memory pull requests, and `deliver` against a recording herdr; nothing reaches `gh`, `git` or herdr
-/**
- * a11ign#3592: AN `AWAITING_REVIEW` PULL REQUEST STARTS ITS REVIEWER, AND NO ORDER GOES TO ONE BUSY SEAT FOR IT.
- *
- * THE DEFECT (retro 2026-10-05): `reviewBlocked` reported every green, unheld pull request GitHub was holding for a review, so each one earned
- * a `pr-review-blocked` order to `product-manager` in the SAME TICK that `draftOrder` (#2176) had already ordered, and `wake.ts` had started,
- * `reviewer-<n>` for it. MEASURED 2026-10-05 by re-running the row's journal grep over its own window (2026-10-04T00:22Z to 2026-10-05T00:22Z):
- * 67 `DEFERRED product-manager/pr-review-blocked/` lines (the row quoted 54), of which 4 name a `REFUSED` arm and 63 do not. agent-org#188 is the pair
- * on one tick: `WOKE reviewer-agent-org-188 <- .../draft-awaiting-verdict/... (STARTED gpt-5.6-luna/medium)` and, the same second, `DEFERRED
- * product-manager/pr-review-blocked/agent-org#188:AWAITING_REVIEW`.
- *
- * THE POPULATION IS DERIVED, NOT NAMED: the cross product of the facts that vary (draft or ready; the primary or a keyed repository) is
- * filtered by `reviewStateOf` itself, so a pull request is in it because the gate READS it as `AWAITING_REVIEW`. `population` asserts it holds the
- * draft, the non-draft and the keyed case -- that is where this file's emptiness assertions are controlled -- and the `REFUSED` twin
- * proves the order the arm keeps is still sent, so "no order" is not a gate that sends nothing.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
@@ -37,12 +23,18 @@ const prOf = (number: number, over: Pr = {}): Pr => ({
   reviewDecision: "REVIEW_REQUIRED", ...over,
 });
 
-/** Every order the gate raises for these pull requests: the per-PR ones, then `pr-review-blocked`, in the order `decide` pushes them. */
+/**
+ * Every order the gate raises for these pull requests: the per-PR ones, then `pr-review-blocked`, in the order `decide` pushes them.
+ * @param prs the pull requests the gate reads
+ */
 function gateOrders(prs: Pr[]): Order[] {
   return [...perPullRequestOrders(prs, null, null, NOW), ...reviewBlockedOrders(reviewBlocked(prs, null))] as Order[];
 }
 
-/** The cross product of what varies, kept when the gate's own reader says AWAITING_REVIEW. */
+/**
+ * The cross product of what varies, kept when the gate's own reader says AWAITING_REVIEW.
+ * The set is derived, not named: a pull request is in it because `reviewStateOf` reads it as AWAITING_REVIEW.
+ */
 function population(): { name: string, pr: Pr, seat: string }[] {
   const seats = { primary: (n: number) => `reviewer-${n}`, "agent-org": (n: number) => `reviewer-agent-org-${n}`, "screenreader-worker": (n: number) => `reviewer-screenreader-worker-${n}` };
   const out = Object.entries(KEYS).flatMap(([key, keyed], index) => [false, true].map((isDraft) => {

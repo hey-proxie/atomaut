@@ -1,27 +1,6 @@
-// library + rstest globalSetup: every test run gets a PRIVATE `TMPDIR`, one directory per test file, removed when the run ends
-//
-// THE INCIDENT (a11ign/a11ign#3846, chairman's 16:55Z correction): `/tmp` held ~121,425 top-level entries under 706 name prefixes, every one a test
-// temp dir that nothing removed (`pr-review-verdict-*` 17,422; `host-units-2184-*` 16,688; ...). The kernel lockup was `rmdir` -> `shrink_dcache_parent`
-// -> `d_walk`: one directory with ~121k children while dozens of test processes created and deleted in it at once. #3848 fixes the files that leak, one
-// family at a time, which cures the INSTANCES KNOWN; it does not stop the next test from leaking into the shared directory. This does: whatever a test
-// forgets lands in a directory only this run uses, and goes with it.
-//
-// THE SHAPE: `<base>/run-<stamp>-<pid>-<random>/<one directory per test file>`, with `<base>` = `~/.cache/atomaut/tmp`. THE `run-*` NAME AND THE BASE ARE AN
-// INTERFACE: #3849's user tmpfiles rule ages `~/.cache/atomaut/tmp/run-*` out after a day, which is what clears the run of a process that was killed before its
-// teardown could. Change either and that rule stops matching.
-//
-//   - `setup` (the globalSetup entry, main process) makes the run root, publishes it in `A11Y_PRIVATE_TMP_RUN` for the workers, and returns the teardown.
-//   - `makeFileDir` (called by `private-tmp-setup.ts` in each test file's worker) makes that file's directory, and the setup file points `TMPDIR` at it.
-//   - the teardown reads each file's directory, REPORTS the files that left something in it, then removes the run root. A leak is reported on a PASSING run
-//     too, because a test that passes and leaves a directory behind is exactly the one nobody is looking at.
-//
-// EVERY REMOVAL GOES THROUGH `requirePrivate`, WHICH REFUSES AN EMPTY OR UNSET PATH AND ANYTHING NOT UNDER `<base>/run-*`. It is the `rm -f "${D:?}"/*.md`
-// rule written as code (`.claude/rules/guards-and-assertions.md`): with `TMPDIR` unset the cleanup would otherwise resolve to the shared `/tmp`, which is
-// the directory this file exists to stay out of.
-//
-// REMOVAL IS ONE ENTRY PER CALL (`unlink`, then `rmdir` of an emptied directory), NEVER ONE RECURSIVE `rm` OF A TREE. The incident WAS a large `rmdir`; a run
-// root holds a few thousand entries at most, but the habit is the point and the cost is nothing.
-
+/**
+ * Every removal goes through `requirePrivate`, since with `TMPDIR` unset a cleanup would otherwise resolve to the shared `/tmp`.
+ */
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, rmdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -31,15 +10,14 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 export const RUN_ROOT_ENV = "A11Y_PRIVATE_TMP_RUN";
 /** Where the runs live, overridable so a test can keep a fixture run out of the real base. */
 export const BASE_ENV = "A11Y_PRIVATE_TMP_BASE";
-/** A leak fails the run unless this is `report`, which names the leakers and passes. The row asked for red once #3848's fixes had landed (they have: 312 files, none left). */
+/** A leak fails the run unless this is `report`, which names the leakers and passes. */
 export const LEAK_POLICY_ENV = "A11Y_PRIVATE_TMP_LEAKS";
 const RUN_PREFIX = "run-";
 const ENTRIES_NAMED_PER_FILE = 5;
 const NAMES_SHOWN_PER_DIRECTORY = 3;
-// Caches the RUNTIME writes into `TMPDIR` for any process, which no test made and none can remove: `tsx-<uid>` (tsx's transform cache), `v8-compile-cache-<uid>`
-// and `node-compile-cache` (node's; CI's `installed-layout.test.ts` left the latter on #312's first run, from the `pnpm` it spawns, and no local run showed it).
-// Measured on the first full run after #3848: the first two were the ONLY entries left in 5 files, and a report that always names the same entries is a report
-// people learn to ignore, which would also make a leak red on every run, whatever it was. Exact names only: `tsx-1000-x` is still a leak.
+/**
+ * The runtime's caches in `TMPDIR` (tsx's, v8's and node's compile caches), which no test made and none can remove, so they are not a leak. Exact names only: `tsx-1000-x` is still a leak.
+ */
 const RUNTIME_CACHE = /^(?:(?:tsx|v8-compile-cache)-\d+|node-compile-cache)$/;
 
 /**
@@ -59,6 +37,12 @@ export type Leak = { file: string; entries: string[]; details: EntryDetail[] };
 /**
  * Makes this test file's own directory under the run root and returns it, for the caller to point `TMPDIR` at, so `os.tmpdir()` and every child process the
  * test spawns land there.
+ * @param given the test file's run root, path and project root, with the optional environment and base
+ * @param given.runRoot the run root `setup` published, which must be under the base
+ * @param given.testPath the absolute path of the test file
+ * @param given.projectRoot the directory the test file's path is made relative to
+ * @param given.env the environment to read the base from
+ * @param given.base the directory the runs live in
  */
 export async function makeFileDir({ runRoot, testPath, projectRoot, env = process.env, base = privateBase(env) }: {
   runRoot: string | undefined;
@@ -74,8 +58,9 @@ export async function makeFileDir({ runRoot, testPath, projectRoot, env = proces
 
 /**
  * A test file's directory name: its path from the project root as ONE path segment, readable back into the path. `/` is `@-` and a literal `@` is `@@`, so the
- * name stays inside `[A-Za-z0-9_.@-]`. NOT `encodeURIComponent`: its `%` broke 14 test files that build `file:` URLs and unit lines from `TMPDIR`
- * (`File URL path must not include encoded / characters`; `host-config`'s `UNIT_SAFE_PATH` refuses `%` as a systemd specifier), measured on the first full run.
+ * name stays inside `[A-Za-z0-9_.@-]`. It is not `encodeURIComponent`, because its `%` breaks the `file:` URLs and systemd unit names that tests build from `TMPDIR`.
+ * @param testPath the test file's path, under the project root
+ * @param projectRoot the directory the test file's path is made relative to
  */
 export function fileDirName(testPath: string, projectRoot: string): string {
   return relative(projectRoot, testPath).replace(/@/g, "@@").replace(/\//g, "@-");
@@ -88,6 +73,8 @@ export function privateBase(env: NodeJS.ProcessEnv = process.env): string {
 /**
  * Throws unless `path` is a non-empty absolute path that is, or is inside, a `<base>/run-*` directory. The one gate every removal passes: `<base>` itself,
  * a sibling of it, `..` out of it and `/tmp` all fail, because their first segment under the base is not `run-*`.
+ * @param path the path about to be removed
+ * @param base the directory the runs live in
  */
 export function requirePrivate(path: string | undefined, base: string): string {
   if (!path) throw new Error("private-tmp: refusing an empty or unset path; the cleanup would resolve to the shared temp directory");
@@ -112,7 +99,12 @@ export default async function setup(): Promise<() => Promise<void>> {
 }
 
 /**
- * The teardown: report, then remove. The removal is in a `finally` so a refused policy or a failed read still leaves no run root behind.
+ * The teardown: report, then remove. The removal is in a `finally` so a refused policy or a failed read still leaves no run root behind. A leak is reported on a passing run too, because a test that passes and leaves a directory behind is the one nobody looks at.
+ * @param given the run root to report and remove, with the base, environment and output
+ * @param given.runRoot the run root to report and remove
+ * @param given.base the directory the runs live in
+ * @param given.env the environment that decides whether a leak fails the run
+ * @param given.write receives each line of the leak report
  */
 export async function finishRun({ runRoot, base = privateBase(), env = process.env, write = (line) => console.error(line) }: {
   runRoot: string;
@@ -133,6 +125,11 @@ export async function finishRun({ runRoot, base = privateBase(), env = process.e
 /**
  * Each test file whose directory still holds something, with what it holds. Absence of a directory is not a leak: a file whose worker never started has none. The runtime's own caches (`RUNTIME_CACHE`) are not a test's.
  * Only the names listed come from the directory read; `describe` annotates them and can never remove one, so an entry that cannot be read is still a leak.
+ * @param runRoot the run root to read
+ * @param base the directory the runs live in
+ * @param given the moment of the read and the function that describes each entry
+ * @param given.now the moment of the teardown read, in epoch milliseconds
+ * @param given.describe reads one leaked entry, `describeEntry` by default
  */
 export async function findLeaks(
   runRoot: string,
@@ -153,6 +150,9 @@ export async function findLeaks(
 /**
  * What `name` in `dir` is. ENOENT is `vanished` (it was listed, then removed before it was read); any other failure is `unreadable` with its code. An `lstat`,
  * so a symlink is reported as itself and never followed out of the run root.
+ * @param dir the directory the entry is in
+ * @param name the entry's name within `dir`
+ * @param now the moment of the teardown read, in epoch milliseconds
  */
 export async function describeEntry(dir: string, name: string, now: number): Promise<EntryDetail> {
   const path = join(dir, name);
@@ -175,6 +175,7 @@ export function testFileOf(dirName: string): string {
 /**
  * The report's lines: one per leaking file naming the file and what it left, then a total. Empty when nothing leaked, so a clean run adds nothing to the output.
  * Each line KEEPS its earlier text as a prefix and appends what each named entry is, so a log grep for `<file> left N in its TMPDIR` still matches.
+ * @param leaks the test files that left something, sorted by file
  */
 export function leakReport(leaks: Leak[]): string[] {
   if (leaks.length === 0) return [];
@@ -202,7 +203,10 @@ function describeDetail(detail: EntryDetail): string {
   }
 }
 
-/** `120ms`, `5.0s`, `3m07s`, `2h05m`: how long before the teardown, to the precision that tells a late writer from a removal that never ran. */
+/**
+ * `120ms`, `5.0s`, `3m07s`, `2h05m`: how long before the teardown, to the precision that tells a late writer from a removal that never ran.
+ * @param ms the age in milliseconds
+ */
 function ago(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
   const seconds = ms / 1000;
@@ -214,11 +218,17 @@ function ago(ms: number): string {
 
 /**
  * Removes a run root one entry at a time. Refuses anything `requirePrivate` refuses.
+ * @param runRoot the run root to remove
+ * @param base the directory the runs live in
  */
 export async function removeRunRoot(runRoot: string, base: string = privateBase()): Promise<void> {
   await removeTree(requirePrivate(runRoot, base));
 }
 
+/**
+ * Removes one entry per call, never one recursive `rm` of a tree: a directory with that many children locked the kernel when a single `rmdir` removed it.
+ * @param dir the directory to remove, with everything in it
+ */
 async function removeTree(dir: string): Promise<void> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
@@ -233,6 +243,11 @@ function failsOnLeak(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
+ * Whatever a test forgets lands in a directory only this run uses, and goes with it. The `run-` name and the base are an interface: a user tmpfiles rule ages `run-*` out of the base after a day, which clears the run of a process killed before its teardown; change either and that rule stops matching.
+ * @param given the base, the moment that names the run and the process that owns it
+ * @param given.base the directory the runs live in
+ * @param given.now the moment that names the run, in the run's name
+ * @param given.pid the process id that names the run
  */
 export async function createRunRoot({ base = privateBase(), now = new Date(), pid = process.pid }: { base?: string; now?: Date; pid?: number } = {}): Promise<string> {
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");

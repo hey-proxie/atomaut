@@ -1,13 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every input is injected (the prompt file's reader, the model call, the test run, the promotion); nothing reaches `gh`.
 /**
- * ONE SPEC WRITER PRODUCES EVERY BUILD SPEC (a11ign#5116, the Haiku push): a one-shot Sonnet run turns product-manager's intent into the
- * row's spec block and the tests, PROVES THE TESTS FAIL ON MAIN, records that failing output as `errors:`, and only then promotes the row.
- *
- * Why the proof is the gate: Haiku went 3/12 to 11/12 with a test oracle, and an oracle that already passes is not one -- it specifies no
- * behaviour change, so a worker handed it can claim "done" having changed nothing.
- *
- * Behind `rows.specWriter` in `.agent-org/project.json`, absent meaning OFF; every refusal below has a twin on the same fixture that is
- * promoted, so a refusal that fires always cannot pass.
+ * An oracle that already passes is no oracle: it specifies no behaviour change, so a worker handed it can claim "done" having changed nothing, which is why the writer proves the tests fail on main before it promotes the row.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -33,8 +27,6 @@ const promptText = (examples: number) => `# Spec writer\n\nWrite the spec.\n\n##
 const made: string[] = [];
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
-// --- THE FLAG: ABSENT IS OFF
-
 test("`rows.specWriter` is on only when exactly true; absent, false, a string and unreadable text are all off", () => {
   assert.equal(specWriterFlagOf(JSON.stringify({ schema: 1, rows: { specWriter: true } })), true);
   for (const text of [JSON.stringify({ schema: 1 }), JSON.stringify({ rows: {} }), JSON.stringify({ rows: { specWriter: false } }),
@@ -42,8 +34,6 @@ test("`rows.specWriter` is on only when exactly true; absent, false, a string an
     assert.equal(specWriterFlagOf(text), false, text);
   }
 });
-
-// --- DONE-WHEN 1c: THE PROMPT FILE IS THE ONLY PROMPT SOURCE
 
 test("DONE-WHEN 1c: the prompt is the file's text, read from the declared path, and nothing else", () => {
   const text = promptText(3);
@@ -66,8 +56,6 @@ test("the prompt carries three to five examples: two and six are refused, three 
   }
   for (const n of [3, 5]) assert.equal(readSpecWriterPrompt(checkoutWith(promptText(n))).ok, true, `${n} examples`);
 });
-
-// --- DONE-WHEN 1a / 1b: THE TESTS MUST FAIL ON MAIN
 
 test("DONE-WHEN 1a: tests that PASS on main are refused as `no behaviour change specified`", () => {
   const verdict = proveTestsFail(GREEN);
@@ -93,8 +81,6 @@ test("a very long failing output is cut to a bounded `errors:` and says so", () 
   assert.ok(errors.length < 6000, "bounded");
   assert.match(errors, /truncated/);
 });
-
-// --- THE RUN: ORDER IS THE POINT
 
 function harness(over: { flag?: boolean; reading?: { exitCode: number | null; output: string }; prompt?: string | null } = {}) {
   const calls: string[] = [];

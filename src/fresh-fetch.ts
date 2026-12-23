@@ -1,12 +1,7 @@
 // @ts-check
-// module: a `fetch` that opens its own connection for every call and closes it after (A11-359)
-//
-// THE BOARD'S LONG-LIVED PROCESS KEPT KEEP-ALIVE SOCKETS TO LINEAR IN ITS POOL. The pool reads an idle socket late when the loop is busy, finds it closed by the far end, and fails the call with `ECONNRESET` or
-// `UND_ERR_SOCKET` (A11-345 sent such a call once more; it did not hold). A connection that is opened for one call and closed after it cannot be stale, so there is nothing for the loop to read late. The cost is one
-// TLS handshake per call, which is a few tens of milliseconds against calls the board makes a few times a minute.
-//
-// ONLY WHAT THE LINEAR CLIENT USES of `fetch` is here: a method, headers, a string or bytes body, an abort signal, and redirects (a download is redirected to storage). Every call has a deadline of its own, so a
-// socket that is dead and never answers fails the call instead of holding it for ever.
+/**
+ * This file carries only what the Linear client uses of `fetch`: a method, headers, a string or bytes body, an abort signal and redirects.
+ */
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
@@ -23,10 +18,16 @@ const NO_BODY = new Set([101, 204, 205, 304]);
 /** The `fetch` `freshFetch` is built as: the same call and answer. */
 type Fetch = typeof fetch;
 
-/** A call that did not finish in time, saying `where` it got to. A `TypeError("fetch failed")` with this cause is what the Linear client's retry reads as a failure of the connection. */
+/**
+ * A call that did not finish in time, saying `where` it got to. A `TypeError("fetch failed")` with this cause is what the Linear client's retry reads as a failure of the connection.
+ * @param where the phase the call had reached when its time ran out
+ */
 const timedOut = (where: string): Error => Object.assign(new Error(where), { code: "UND_ERR_HEADERS_TIMEOUT" });
 
-/** `fetch`'s own failure, as undici raises it: `TypeError("fetch failed")`, the reason in its cause, so the board's log says why (`fetch failed (ECONNRESET)`). */
+/**
+ * `fetch`'s own failure, as undici raises it: `TypeError("fetch failed")`, the reason in its cause, so the board's log says why (`fetch failed (ECONNRESET)`).
+ * @param cause the error that ended the call
+ */
 const failed = (cause: unknown): TypeError => Object.assign(new TypeError("fetch failed"), { cause });
 
 /** Whether `next` is a different origin than `from`: a call redirected there no longer carries the `Authorization` it was made with. */
@@ -35,6 +36,7 @@ const crossOrigin = (from: URL, next: URL): boolean => from.origin !== next.orig
 /**
  * A `fetch` over a connection that is opened for this call and closed after it. A redirect is followed up to {@link MAX_REDIRECTS} times, without the `Authorization` header once it leaves the origin (as `fetch` does).
  * `timeoutMs` bounds each request, and `lookup` is how a test looks a host up (Node's own without it). Rejects like `fetch`: `TypeError("fetch failed")` with the reason in its cause.
+ * A connection opened for one call and closed after it cannot be stale, so the loop has no idle socket to read late. The cost is one TLS handshake per call, a few tens of milliseconds.
  */
 export function freshFetchWith(timeoutMs: number = FRESH_FETCH_TIMEOUT_MS, lookup?: LookupFunction): Fetch {
   return async (input, init) => {
@@ -70,7 +72,15 @@ type Connecting = Readonly<{ timeoutMs: number; lookup: LookupFunction | undefin
 
 type Answer = { response: IncomingMessage; body: Buffer };
 
-/** One request to `url` as `init` says, on a connection of its own, answered whole within `timeoutMs`. Rejects with `fetch failed` and the cause, or with the signal's reason. */
+/**
+ * One request to `url` as `init` says, on a connection of its own, answered whole within `timeoutMs`. Rejects with `fetch failed` and the cause, or with the signal's reason.
+ * Every call has a deadline of its own, so a socket that is dead and never answers fails the call instead of holding it for ever. The deadline covers the whole call: a socket that accepted the request and then went silent is no more use than one that refused it.
+ * @param url the address the request goes to
+ * @param init the call as `fetch` takes it
+ * @param connecting how long the call may take, and how its host is looked up
+ * @param connecting.timeoutMs the most time the whole call may take, in milliseconds
+ * @param connecting.lookup how the host is looked up, when a test gives one
+ */
 function once(url: URL, init: RequestInit | undefined, { timeoutMs, lookup }: Connecting): Promise<Answer> {
   const bytes = bodyOf(init);
   return new Promise((resolve, reject) => {
@@ -79,14 +89,12 @@ function once(url: URL, init: RequestInit | undefined, { timeoutMs, lookup }: Co
     const clock = callClock({ tls: url.protocol === "https:", named: isIP(url.hostname.replace(/^\[|\]$/g, "")) === 0 });
     const call = requestOf(url, init, { bytes, lookup });
     notePhases(call, clock);
-    // Declared before they are used by each other: `stop` ends the call and lets go of the timer and the listener, as a call that ended by itself does.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = (): void => stop(signal?.reason);
     const done = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
     const fail = (error: unknown): void => { done(); reject(error); };
     const stop = (error: unknown): void => { fail(error); call.destroy(); };
     signal?.addEventListener("abort", onAbort, { once: true });
-    // The deadline covers the whole call: a socket that accepted the request and then went silent is no more use than one that refused it.
     timer = setTimeout(() => stop(failed(timedOut(clock.timedOut(timeoutMs)))), timeoutMs);
     call.on("error", (error) => fail(failed(error)));
     call.on("response", (response) => readWhole(response).then((body) => { done(); resolve({ response, body }); }, (error: unknown) => fail(failed(error))));
@@ -123,14 +131,20 @@ function readWhole(response: IncomingMessage): Promise<Buffer> {
   });
 }
 
-/** The headers of a call as the node client takes them, with `Connection: close` set last so no caller's header can ask for the connection to stay. */
+/**
+ * The headers of a call as the node client takes them, with `Connection: close` set last so no caller's header can ask for the connection to stay.
+ * @param init the call as `fetch` takes it, whose headers are copied
+ */
 function headersOf(init: RequestInit | undefined): Record<string, string> {
   const own: Record<string, string> = {};
   new Headers(init?.headers).forEach((value, name) => { own[name] = value; });
   return { ...own, connection: "close" };
 }
 
-/** The body of a call as bytes, or undefined for none. A string, bytes and nothing else are sent: the Linear client sends no other. */
+/**
+ * The body of a call as bytes, or undefined for none. A string, bytes and nothing else are sent: the Linear client sends no other.
+ * @param init the call as `fetch` takes it, whose body is read
+ */
 function bodyOf(init: RequestInit | undefined): Buffer | undefined {
   const body = init?.body;
   if (body === undefined || body === null) return undefined;

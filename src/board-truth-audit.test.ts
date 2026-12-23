@@ -1,13 +1,6 @@
-// no-token: gh -- `board-truth-audit.ts` reaches `gh` only through the code host's rows and `herdr` only through the reader `readBoardFacts` is given; every one this file calls is the fake code host or an injected fake, and the live read was run by hand and is pasted on the pull request (a11ign/a11ign#4043)
-// a11ign/a11ign#4043: the board is read against reality, and every row whose state disagrees is named with the field to fix. Fixtures only: nothing here reaches GitHub or herdr.
-//
-// A11-160, STEP 8: THE AUDIT'S READS ARE THE CODE HOST'S ROWS NOW (`rowsListedIn`, `pullsListedIn`, `roadmapFactsOf`, `commentAuthorOf`, `headedCommentIdsText`, `commentOnIssue`, and the ticket port for an epic's children), so the cases
-// that used to hand `readBoardFacts` and `postDaysTable` a `run` answering `gh` argument lists seed the fake code host's world instead (rows, pull requests, comments, the `Roadmap` of a row) and assert what the audit DECIDES of
-// them. What the argument lists and the `--jq` filters say (the aliased `Roadmap` query, the 50-to-a-request alias count, the paths of the day's comment read) is the plugin's and is held in `plugins/github/rows/board-rows.test.ts`.
-//
-// POSITIVE AND NEGATIVE CONTROL PER QUESTION: each `disagrees` test has an `agrees` twin that differs by ONE fact, so a question that always fires is red in the twin and one that
-// never fires is red in the first. The chairman's two cases are fixtures: #2899 (an epic, 13 of 13 children closed, open) and the #3425 shape (`ready` carrying `no-code-left`).
-// `emptiness` is the control for every `[]` here: the same audit finds each of the eight rows in `BOARD` below (and a ninth, #517, for `roadmap-value`), so an empty result is a reading and not an unwired reader.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- `board-truth-audit.ts` reaches `gh` only through the code host's rows and `herdr` only through the reader `readBoardFacts` is given; every one this file calls is the fake code host or an injected fake, and the live read was run by hand and is pasted on the pull request (a11ign/a11ign#4043) a11ign/a11ign#4043: the board is read against reality, and every row whose state disagrees is named with the field to fix. Fixtures only: nothing here reaches GitHub or herdr.
+/** The tick's own repository is the only one read for open rows, since a second declared tracker is read beside it, with its own open-list read. */
 import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -30,9 +23,21 @@ import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
 afterEach(() => forgetActivation());
 
 type Tracker = ReturnType<typeof tracker>;
-/** A row of the world, open, with the labels given. */
+/**
+ * A row of the world, open, with the labels given.
+ *
+ * @param world the fake code host's rows
+ * @param number the row's number
+ * @param labels the label names the row carries
+ * @param over fields that override the row's defaults
+ */
 const held = (world: FakeRowsWorld, number: number, labels: string[], over: Partial<FakeRow> = {}) => { world.rows.set(number, fakeRow(world, number, { labels, ...over })); };
-/** The rows a test passes the audit (`labels` as the gate's page states them: objects, or names), held by the tracker as well, so the code host can answer the `Roadmap` of each. */
+/**
+ * The rows a test passes the audit (`labels` as the gate's page states them: objects, or names), held by the tracker as well, so the code host can answer the `Roadmap` of each.
+ *
+ * @param world the fake code host's rows
+ * @param rows the rows the audit is to pass, each with its labels
+ */
 const holdAll = (world: FakeRowsWorld, rows: { number: number; labels?: (string | { name: string })[] }[]) => rows.forEach((r) => held(world, r.number, (r.labels ?? []).map((label) => (typeof label === "string" ? label : label.name))));
 const mergedPull = (number: number, body: string, mergedAt: string | null = null): FakeRowPull => ({ number, body, headRefName: `agent/pr-${number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt, createdAt: "2026-10-08T00:00:00Z", comments: [] });
 const requestsOf = (t: Tracker, op: string) => t.calls.filter((c) => c.op === op).map((c) => c.request);
@@ -41,15 +46,29 @@ const NOW = Date.parse("2026-10-08T12:00:00Z");
 const MINUTE = 60_000;
 const DAY = "2026-10-08";
 
-/** @param number @param {string[]} labels @param {Record<string, any>} [more] */
+/**
+ * @param number the row's number, which its title words carry
+ * @param labels the label names
+ * @param more fields that override the defaults
+ */
 const row = (number: number, labels: string[], more: Record<string, any> = {}) => ({ number, title: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta"].map((w) => `${w}${number}`).join(" "), body: "", state: "OPEN", labels, ...more });
-/** @param number @param {number} minutesAgo */
+/**
+ * @param number the row the claim is on
+ * @param minutesAgo how long ago the claim was made
+ */
 const claimRecord = (number: number, minutesAgo: number) => ({ body: `<!-- row-claim: claim record -->\n**Claim record** -- claimed by \`worker-${number}\`.`,
   createdAt: new Date(NOW - minutesAgo * MINUTE).toISOString() });
 
-/** @param over @returns {import("./board-truth-audit.ts").BoardFacts} */
+/**
+ * @param over the facts to set over an empty board
+ * @returns the board facts the audit reads
+ */
 const facts = (over: Partial<import("./board-truth-audit.ts").BoardFacts>): import("./board-truth-audit.ts").BoardFacts => ({ now: NOW, openRows: [], closedRows: [], mergedPrs: [], liveSessions: [], waitFacts: { items: {} }, ...over });
-/** @param over @param {string} question @returns {number[]} the rows found for one question */
+/**
+ * @param over the facts to set over an empty board
+ * @param question the question to report on
+ * @returns the rows found for one question
+ */
 const found = (over: Partial<import("./board-truth-audit.ts").BoardFacts>, question: string): number[] => boardTruthAudit(facts(over)).findings.filter((f) => f.question === question).map((f) => f.number);
 
 
@@ -71,7 +90,6 @@ const BOARD = {
 };
 
 test("emptiness control: the seeded board is found on all eight questions, so the empty results below are readings", () => {
-  // the eighth: #517 is `Self-healing org` on project 2 under an epic that says so, and carries none (a11ign/agent-org#517)
   const roadmapped = row(517, ["ready"], { body: "the work" });
   const roadmaps: Record<number, any> = Object.fromEntries([...BOARD.openRows, roadmapped].map((r) => [r.number, { ref: `a/b#${r.number}`, items: [], parent: null }]));
   roadmaps[517] = { ref: "a/b#517", items: [{ project: "a11ign/2", value: null }], parent: { ref: "a/epic#4437", items: [{ project: "a11ign/2", value: "Self-healing org" }], parent: null } };
@@ -90,10 +108,8 @@ test("(1) an epic whose children are all closed is found (#2899, 13 of 13); one 
 test("(1b) an epic left open by a wait that is not yet true is not found (a11ign/agent-org#840, a11ign#4425); an already-true wait, a passed date, no line and an unread condition still are", () => {
   const epic = (body: string) => row(4425, ["epic", "out-of-release", "lane:any"], { subIssuesSummary: { total: 18, completed: 18 }, body });
   const waitOn = (state: string): any => ({ items: { "#50": { state, labels: [], resolvedAt: NOW, changedAt: NOW } } });
-  // the epic left open on purpose: its one wait stands, by a condition and by a date
   assert.deepEqual(found({ openRows: [epic("Waiting-for: closed #50")], waitFacts: waitOn("open") }, QUESTIONS.EPIC_DONE), [], "the wait still stands");
   assert.deepEqual(found({ openRows: [epic("Not-before: 2026-10-15")] }, QUESTIONS.EPIC_DONE), [], "the date is still ahead");
-  // the controls: each differs from the held epic by one fact, so a rule that never fires, or always fires, is red here
   assert.deepEqual(found({ openRows: [epic("Waiting-for: closed #50")], waitFacts: waitOn("closed") }, QUESTIONS.EPIC_DONE), [4425], "the wait came true, so the epic is flagged again");
   assert.deepEqual(found({ openRows: [epic("Not-before: 2026-10-07")] }, QUESTIONS.EPIC_DONE), [4425], "the date has passed");
   assert.deepEqual(found({ openRows: [epic("no wait line here")] }, QUESTIONS.EPIC_DONE), [4425], "no line at all");
@@ -258,78 +274,83 @@ test("(6) a near-duplicate of a closed row, a near-duplicate of an older open ro
   assert.deepEqual(found(superseded("NOT_PLANNED"), QUESTIONS.DUPLICATE), []);
 });
 
-/** The adoption rows of a11ign/a11ign#4127 as filed: one title, six repositories. @param {string} repo */
+/**
+ * The adoption rows' title: one template, naming the repository each row adopts the check in. Two rows naming the same repository are twins even when one title has a word more. A title naming a repository against one naming none is compared as before. Against a closed row, only the same repository makes a twin.
+ *
+ * @param repo the repository the row adopts the check in
+ */
 const adoptionTitle = (repo: string) => `Adopt the shared changeset-required check in a11ign/${repo}: a pull request changing its releasable paths with no changeset and no no-release: line fails its gate (adoption of #4127, class fix for #4084)`;
 const ADOPTION_ROWS = [[4129, "agent-org"], [4130, "screenreader-worker"], [4132, "screenreader-fleet"], [4133, "documents"], [4134, "lab"], [4135, "control"]];
 
 test("sibling adoption rows naming different repositories are not near-duplicates (#4137)", () => {
   const siblings = ADOPTION_ROWS.map(([number, repo]) => row((number as any), ["ready"], { title: adoptionTitle((repo as any)) }));
   assert.deepEqual(found({ openRows: siblings }, QUESTIONS.DUPLICATE), [], "the real titles of #4129-#4135 are six rows, not one");
-  // POSITIVE CONTROL for the line above: with the repository name taken out of the titles the same six rows ARE read as one, so the empty result is a reading.
   const unnamed = ADOPTION_ROWS.map(([number]) => row((number as any), ["ready"], { title: adoptionTitle("x").replace("a11ign/x", "the repository") }));
   assert.deepEqual(found({ openRows: unnamed }, QUESTIONS.DUPLICATE), [4130, 4132, 4133, 4134, 4135]);
-  // a title naming the same repository and one word more is still a real twin
   const twin = row(4136, ["ready"], { title: `${adoptionTitle("screenreader-worker")} again` });
   assert.deepEqual(found({ openRows: [siblings[1], twin] }, QUESTIONS.DUPLICATE), [4136]);
   assert.deepEqual(found({ openRows: [siblings[1], row(4136, ["ready"], { title: adoptionTitle("Screenreader-Worker") })] }, QUESTIONS.DUPLICATE), [4136], "a repository name is compared lower-cased");
   assert.deepEqual(found({ openRows: [siblings[1], row(4136, ["ready"], { title: adoptionTitle("screenreader-worker").replace("a11ign/screenreader-worker:", "a11ign/screenreader-worker,") })] }, QUESTIONS.DUPLICATE), [4136], "a trailing `:` or `,` is not part of the name");
   assert.deepEqual(found({ openRows: [siblings[4], row(4136, ["ready"], { title: adoptionTitle("lab").replace("a11ign/lab:", "a11ign/lab.") })] }, QUESTIONS.DUPLICATE), [4136], "a trailing `.` is not part of the name");
-  // a title naming a repository against one naming none is compared as before
   const prose = row(4137, ["ready"], { title: adoptionTitle("x").replace("a11ign/x", "the repository") });
   assert.deepEqual(found({ openRows: [prose, row(4138, ["ready"], { title: adoptionTitle("lab") })] }, QUESTIONS.DUPLICATE), [4138]);
-  // against a closed row: the same repository is the question, a different one is not
   const lab = (number: number, repo: string) => row(number, ["ready"], { title: `Repair the ${repo} stability gate reading in a11ign/${repo} so that every corpus run is read once` });
   const closed = { ...lab(50, "lab"), state: "CLOSED", stateReason: "COMPLETED" };
   assert.deepEqual(found({ openRows: [lab(51, "lab")], closedRows: [closed] }, QUESTIONS.DUPLICATE), [51]);
   assert.deepEqual(found({ openRows: [lab(51, "control")], closedRows: [{ ...closed, title: lab(50, "lab").title.replace("lab stability", "control stability") }] }, QUESTIONS.DUPLICATE), [], "a11ign/lab against a11ign/control");
 });
 
-/** The titles the work gate files from one template (`class-repeat.ts`): a11ign#4833 and a11ign#4623 as they stood on 2026-10-10. @param {string} id */
+/**
+ * The titles the work gate files from one template (`class-repeat.ts`), one per failure class. Two titles with the same class id are one row, and the later of two is the duplicate. A title not of this form is compared by its words alone, whether or not the other title is of it.
+ *
+ * @param id the failure class's name
+ */
 const classRepeatTitle = (id: string) => `Failure class ${id} repeated: make its guard stop it everywhere`;
 
 test("class-repeat titles of different failure classes are not near-duplicates (agent-org#671)", () => {
   const [handReroute, mainRed] = [row(4623, ["ready"], { title: classRepeatTitle("hand-reroute") }), row(4833, ["ready"], { title: classRepeatTitle("main-red") })];
-  // POSITIVE CONTROL for the line below: the pair is 10 words of 12 in common, over `DUPLICATE_SIMILARITY`, so the empty result is the id rule and not a short title.
   assert.ok(similarity(wordsOf(mainRed.title), wordsOf(handReroute.title)) >= DUPLICATE_SIMILARITY, "the two real titles clear the word threshold on their own");
   assert.deepEqual(found({ openRows: [mainRed, handReroute] }, QUESTIONS.DUPLICATE), [], "#4833 and #4623 are two rows for two classes");
   assert.deepEqual(found({ openRows: [handReroute], closedRows: [{ ...mainRed, state: "CLOSED", stateReason: "COMPLETED" }] }, QUESTIONS.DUPLICATE), [], "against a closed row of another class");
-  // the same class id is still one row: the later of two is the duplicate
   assert.deepEqual(found({ openRows: [mainRed, row(4834, ["ready"], { title: classRepeatTitle("main-red") })] }, QUESTIONS.DUPLICATE), [4834]);
   assert.deepEqual(found({ openRows: [mainRed, row(4834, ["ready"], { title: classRepeatTitle("Main-Red") })] }, QUESTIONS.DUPLICATE), [4834], "a class id is compared lower-cased");
-  // a title not of the form is compared by words alone, whether or not the other title is of it
   const notOfTheForm = (number: number, title: string) => row(number, ["ready"], { title });
   assert.deepEqual(found({ openRows: [mainRed, notOfTheForm(4835, "Failure class main-red has repeated: make its guard stop it everywhere")] }, QUESTIONS.DUPLICATE), [4835], "only one title carries an id: words decide");
   const plain = "Make the failure class guard stop it everywhere once the row repeated";
   assert.deepEqual(found({ openRows: [notOfTheForm(4836, plain), notOfTheForm(4837, `${plain} again`)] }, QUESTIONS.DUPLICATE), [4837], "neither title carries an id: words decide");
 });
 
-/** The switch rows of a11ign#5216-#5219 as filed on 2026-10-12: one template, one class, a different code row's flag each. @param {number} flag */
+/**
+ * The switch rows' titles: one template, one class, a different code row's flag each. Two rows naming the same flag are one row, and the later of two is the duplicate. A title not of this form is compared by its words alone, whether or not the other title is of it.
+ *
+ * @param flag the agent-org row whose flag the switch turns on
+ */
 const switchRowTitle = (flag: number) => `Switch on the flag of agent-org#${flag} (class a11ign#928)`;
 
 test("switch-row titles naming different flags are not near-duplicates (agent-org#1200)", () => {
   const [switchRow, otherSwitchRow] = [row(5216, ["ready"], { title: switchRowTitle(1166) }), row(5217, ["ready"], { title: switchRowTitle(1167) })];
-  // POSITIVE CONTROL for the line below: the pair clears the word threshold on its own, so the empty result is the flag rule and not a short title.
   assert.ok(similarity(wordsOf(switchRow.title), wordsOf(otherSwitchRow.title)) >= DUPLICATE_SIMILARITY, "the two real titles clear the word threshold on their own");
   assert.deepEqual(found({ openRows: [switchRow, otherSwitchRow] }, QUESTIONS.DUPLICATE), [], "#5216 and #5217 are two rows for two flags");
   assert.deepEqual(found({ openRows: [row(5230, ["ready"], { title: "Switch on the flag of agent-org#1180 (class main-red, a11ign#928)" }), otherSwitchRow] }, QUESTIONS.DUPLICATE), [], "a different flag under another class is still a different flag");
   assert.deepEqual(found({ openRows: [otherSwitchRow], closedRows: [{ ...switchRow, state: "CLOSED", stateReason: "COMPLETED" }] }, QUESTIONS.DUPLICATE), [], "against a closed row of another flag");
-  // the same flag is still one row: the later of two is the duplicate, whatever the case of the repository name
   assert.deepEqual(found({ openRows: [switchRow, row(5220, ["ready"], { title: switchRowTitle(1166) })] }, QUESTIONS.DUPLICATE), [5220]);
   assert.deepEqual(found({ openRows: [switchRow, row(5220, ["ready"], { title: switchRowTitle(1166).replace("agent-org", "Agent-Org") })] }, QUESTIONS.DUPLICATE), [5220], "a flag reference is compared lower-cased");
-  // a title not of the form is compared by words alone, whether or not the other title is of it
   const notOfTheForm = (number: number, title: string) => row(number, ["ready"], { title });
   const flipped = (flag: number) => `Flip the flag of agent-org#${flag} (class a11ign#928)`;
   assert.deepEqual(found({ openRows: [notOfTheForm(5240, flipped(1166)), notOfTheForm(5241, flipped(1167))] }, QUESTIONS.DUPLICATE), [5241], "neither title is of the form: words decide");
   assert.deepEqual(found({ openRows: [switchRow, notOfTheForm(5242, "Switch on the flag of agent-org #1167 (class a11ign#928)")] }, QUESTIONS.DUPLICATE), [5242], "only one title is of the form (its reference is not written `<repo>#<n>`): words decide");
 });
 
-/** The sibling rows of the `agent-org stands alone` epic as filed on 2026-10-16: one template, one function each. @param {string} fn */
+/**
+ * The sibling rows' titles of the agent-org stands-alone epic: one template, one function each. Of two rows naming the same function, the later is the duplicate.
+ *
+ * @param fn the function the row is about, e.g. `trunk`
+ */
 const standsAloneTitle = (fn: string) => `agent-org stands alone (${fn}): the a11ign half is deleted after a clean canary`;
 
 test("sibling rows of the agent-org stands-alone epic naming different functions are not near-duplicates (agent-org#1583)", () => {
   const trunk = row(5606, ["ready"], { title: standsAloneTitle("trunk") });
   const board = row(5608, ["ready"], { title: standsAloneTitle("board report") });
-  // POSITIVE CONTROL for the line below: the pair clears the word threshold on its own (0.80), so the empty result is the function rule and not a short title.
   assert.ok(similarity(wordsOf(trunk.title), wordsOf(board.title)) >= DUPLICATE_SIMILARITY, "the two real titles clear the word threshold on their own");
   assert.deepEqual(found({ openRows: [trunk, board] }, QUESTIONS.DUPLICATE), [], "#5606 and #5608 are two rows for two functions");
   assert.deepEqual(found({ openRows: [board], closedRows: [{ ...trunk, state: "CLOSED", stateReason: "COMPLETED" }] }, QUESTIONS.DUPLICATE), [], "against a closed row of another function");
@@ -337,7 +358,6 @@ test("sibling rows of the agent-org stands-alone epic naming different functions
 
 test("sibling rows naming the same function are still one row, whatever the case of the name (agent-org#1583)", () => {
   const trunk = row(5606, ["ready"], { title: standsAloneTitle("trunk") });
-  // the later of two is the duplicate
   assert.deepEqual(found({ openRows: [trunk, row(5610, ["ready"], { title: standsAloneTitle("trunk") })] }, QUESTIONS.DUPLICATE), [5610]);
   assert.deepEqual(found({ openRows: [trunk, row(5610, ["ready"], { title: standsAloneTitle("Trunk") })] }, QUESTIONS.DUPLICATE), [5610], "a function name is compared lower-cased");
 });
@@ -349,14 +369,15 @@ test("a sibling title not of the form is compared by words alone, whether or not
   assert.deepEqual(found({ openRows: [notOfTheForm(5612, standsAloneTitle("trunk").replace("(trunk):", "trunk:")), notOfTheForm(5613, standsAloneTitle("board report").replace("(board report):", "board report:"))] }, QUESTIONS.DUPLICATE), [5613], "neither title is of the form: words decide");
 });
 
-/** The pair as it stood on 2026-10-10: the build a11ign#4488 and the verify row the pipeline filed for it (`verify-row.ts`), #4901: the verify row's body. */
+/**
+ * The body of a verify row, the row the pipeline files to check a build (`verify-row.ts`): it names the build by its marker and by its `Verifies:` line. The exemption is the named build's alone.
+ */
 const VERIFY_ROW_BODY = `## Done-when\n\n1. The reading holds.\n\nNot-before: 2026-10-11T00:00:00Z\nVerifies: #4488\n\n<!-- verify-row: build #4488 -->\n`;
 
 test("a verify row is not a near-duplicate of the build it verifies, and an unrelated twin still is (agent-org#765)", () => {
   const buildTitle = "Make the board truth audit stop calling a pipeline row a twin of its source row";
   const build = { ...row(4488, ["ready"], { title: buildTitle }), state: "CLOSED", stateReason: "COMPLETED" };
   const verify = row(4901, ["ready"], { title: `Verify ${buildTitle}`, body: VERIFY_ROW_BODY });
-  // POSITIVE CONTROL for the lines below: the pair clears the word threshold on its own, so the empty result is the verify-row rule and not a short title.
   assert.ok(similarity(wordsOf(verify.title), wordsOf(build.title)) >= DUPLICATE_SIMILARITY, "the verify row's title is the build's plus one word");
   assert.deepEqual(found({ openRows: [verify], closedRows: [build] }, QUESTIONS.DUPLICATE), [], "a verify row against its closed build");
   assert.deepEqual(found({ openRows: [verify, { ...build, state: "OPEN", stateReason: undefined }] }, QUESTIONS.DUPLICATE), [], "against its build still open: either row may be the one that names the other");
@@ -364,10 +385,8 @@ test("a verify row is not a near-duplicate of the build it verifies, and an unre
   assert.deepEqual(found({ openRows: [{ ...verify, body: VERIFY_ROW_BODY.replaceAll("4488", "4950") }, refiledBuild] }, QUESTIONS.DUPLICATE), [], "the older row is the verifier: the later row is paired with it in neither direction");
   assert.deepEqual(found({ openRows: [{ ...verify, body: "<!-- verify-row: build #4488 -->" }], closedRows: [build] }, QUESTIONS.DUPLICATE), [], "the marker alone names the build");
   assert.deepEqual(found({ openRows: [{ ...verify, body: "Verifies: #4488" }], closedRows: [build] }, QUESTIONS.DUPLICATE), [], "the `Verifies:` line alone names the build");
-  // CONTROL: the same two titles with the verify row naming no build are a twin, and one naming a DIFFERENT build is a twin of this one
   assert.deepEqual(found({ openRows: [{ ...verify, body: "" }], closedRows: [build] }, QUESTIONS.DUPLICATE), [4901], "no build named: words decide");
   assert.deepEqual(found({ openRows: [{ ...verify, body: VERIFY_ROW_BODY.replaceAll("4488", "4499") }], closedRows: [build] }, QUESTIONS.DUPLICATE), [4901], "a verify row of another build is not exempt from this one");
-  // the exemption is the named build's alone: an unrelated row with the same title as the verify row is still its twin
   const unrelated = row(4902, ["ready"], { title: `Verify ${buildTitle}` });
   assert.deepEqual(found({ openRows: [verify, unrelated] }, QUESTIONS.DUPLICATE), [4902], "two unrelated rows with similar titles still pair");
 });
@@ -436,17 +455,20 @@ test("the reader: a failed closed-row or merged-PR read is UNREAD (null), a part
   assert.throws(() => readBoardFacts("a/b", { agents: () => null }), /502/);
 });
 
-// --- #4045: the tick passes `boardTruth`, and one table a day is posted on #928
-
-// A RECORDING `gh`, first on PATH and failing every call, so a call the tick makes through ANY seam (`defaultRun` is `execFileSync("gh", ...)`) is counted and the last test asserts none.
 const SCRATCH = mkdtempSync(join(tmpdir(), "board-truth-tick-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+/** Any call the tick makes through `gh`, whatever seam makes it, is logged here: the recording `gh` is first on PATH and fails every call. */
 const GH_LOG = join(SCRATCH, "gh-calls.log");
 writeFileSync(join(SCRATCH, "gh"), `#!/bin/sh\necho "$@" >> "${GH_LOG}"\nexit 1\n`);
 chmodSync(join(SCRATCH, "gh"), 0o755);
 process.env.PATH = `${SCRATCH}:${process.env.PATH}`;
 
-/** @param openRowsRead @param {Record<string, any>} [io] the whole tick, every read a seam: nothing here reaches GitHub, herdr or the fleet */
+/**
+ * The whole tick, every read a seam: nothing here reaches GitHub, herdr or the fleet.
+ *
+ * @param openRowsRead the open rows the tick reads, or `null` when that read is refused
+ * @param io the seams that replace the tick's default reads
+ */
 function tick(openRowsRead: any[] | null, io: Record<string, any> = {}) {
   const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: openRowsRead ?? [], primaryDrift: null, claimRefusals: [] };
   const waits = { facts: { items: {} }, stale: [], bare: [], manual: [], umbrella: [] };
@@ -456,7 +478,13 @@ function tick(openRowsRead: any[] | null, io: Record<string, any> = {}) {
 }
 const boardTruthOrders = (orders: any[]) => orders.filter((o) => o.subject === SIGNALS.BOARD_TRUTH);
 const wire = (over: any = {}) => ({ repo: "a/b", agents: () => [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }, { label: "worker-11", status: "working" }], post: () => "posted", log: () => {}, ...over });
-/** The tick's row as `readOpenRows` returns it: labels are objects, and there is no `state` and no `comments`. */
+/**
+ * The tick's row as `readOpenRows` returns it: labels are objects, and there is no `state` and no `comments`.
+ *
+ * @param number the row's number
+ * @param labels the label names, which become objects
+ * @param more fields that override the defaults
+ */
 const tickRow = (number: number, labels: string[], more: Record<string, any> = {}) => ({ number, title: `row ${number}`, body: "", labels: labels.map((name) => ({ name })), ...more });
 
 test("tick: rows that disagree pass a boardTruth that trips, rows that agree pass one that is clear, a refused open-row read passes null (unknown), and a caller that does not ask gets none", () => {
@@ -496,7 +524,6 @@ test("tick: the open rows are the tick's own (no second open-list read), and a c
   const seeded = tracker("a/b");
   holdAll(seeded.world, [tickRow(10, ["ready"])]);
   boardTruthNow({ openRowsRead: [tickRow(10, ["ready"])], waitFacts: null, now: NOW }, wire());
-  // the tick's own repository only: a second declared tracker (the ambient project's) is read beside it and has its own open-list read
   const lists = [...requestsOf(seeded, "rowsListedIn"), ...requestsOf(seeded, "pullsListedIn")].filter((request) => request.repo === "a/b");
   assert.equal(requestsOf(seeded, "roadmapFactsOf").filter((request) => request.repo === "a/b").length, 1, "and ONE aliased `Roadmap` read for the 10 rows, not a request per row");
   assert.deepEqual(requestsOf(seeded, "roadmapFactsOf")[0].numbers, [10]);
@@ -568,8 +595,13 @@ test("no test above reached a remote: the recording gh was never called", () => 
   assert.match(readFileSync(GH_LOG, "utf8"), /positive-control/, "the control: a call that IS made is logged, so the empty log above was a reading");
 });
 
-// ---- the seventh question: a `parked` row with no condition the gate can read (a11ign/a11ign#4049, chairman rule 1, 2026-10-08) ----
-/** @param number @param {string[]} labels @param {Record<string, any>} [more] a row read WITH its `blockedBy` edges, as the tick reads them */
+/**
+ * A row read WITH its `blockedBy` edges, as the tick reads them.
+ *
+ * @param number the row's number
+ * @param labels the label names
+ * @param more fields that override the defaults
+ */
 const edged = (number: number, labels: string[], more: Record<string, any> = {}) => row(number, labels, { blockedBy: { nodes: [] }, ...more });
 const bare = (over: any) => found({ openRows: [edged(3449, ["parked"], over)] }, QUESTIONS.PARKED_BARE);
 
@@ -625,8 +657,6 @@ test("the standalone read asks for blockedBy, so the seventh question is read th
     "and the edges it came back with are read: a parked row with none is a finding, not an unread question");
 });
 
-// --- #4080 (row 2 of #4056): the audit reads EVERY declared tracker
-
 const HOME_TRACKER = { key: "", repo: "a/home" };
 const ORG_TRACKER = { key: "agent-org", repo: "a/org", codeRepo: "a/org-code" };
 /** A complete herdr listing (standing panes present), so the live sessions are READ and a test of another question is not muddied by that one being unread. */
@@ -635,7 +665,12 @@ const twoTrackers = (rowsOf: Record<string, any[]>, refuse = ([] as string[])) =
   trackersHolding(rowsOf, refuse);
   return readBoardFacts("a/home", { agents: () => ORG_SEATS, now: NOW, trackers: [HOME_TRACKER, ORG_TRACKER], openRows: rowsOf["a/home"] ?? [], waitFacts: { items: {} } });
 };
-/** The fake code host with each tracker's open rows (`rowsOf` maps a repository to them: the home tracker's are the world's, another's are held in its repository), and a repository in `refuse` refusing every read. */
+/**
+ * The fake code host with each tracker's open rows: the home tracker's are the world's, another's are held in its repository.
+ *
+ * @param rowsOf maps a repository to its open rows
+ * @param refuse the repositories whose every read is refused
+ */
 function trackersHolding(rowsOf: Record<string, any[]>, refuse: string[] = []): Tracker {
   const seeded = tracker("a/home");
   for (const [repo, rows] of Object.entries(rowsOf)) {
@@ -647,7 +682,11 @@ function trackersHolding(rowsOf: Record<string, any[]>, refuse: string[] = []): 
   for (const repo of refuse) seeded.world.reports.board.refusals.set(repo, new Error(`HTTP 502 from ${repo}`));
   return seeded;
 }
-/** The fake code host in place, serving the tracker `repo`, with the clock at `NOW`; `watched.calls` is every operation of its rows that was called, with the request. */
+/**
+ * The fake code host in place, serving the tracker `repo`, with the clock at `NOW`. `watched.calls` is every operation of its rows that was called, with the request.
+ *
+ * @param repo the tracker's repository
+ */
 function tracker(repo = "a/b") {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = repo;
@@ -710,14 +749,18 @@ test("A11-499: the audit asks no question that tells a seat to add needs:chairma
   assert.equal((Object.values(QUESTIONS) as string[]).includes("parked-on-the-chairman"), false);
 });
 
-// --- #881: an epic closed by redefining its children into non-build rows
-
 const EPIC_881 = row(900, ["epic", "out-of-release", "lane:any"], { subIssuesSummary: { total: 3, completed: 3 } });
 const SPIKE_881 = row(901, [], { title: "SPIKE: does the outcome hold", state: "CLOSED", body: "" });
 const DOCS_881 = row(902, [], { title: "Write the outcome down", state: "CLOSED", body: "## Region\n\n```\natomaut:docs/outcome.md\n```" });
 const BUILD_881 = row(903, [], { title: "Build the outcome", state: "CLOSED", body: "## Region\n\n```\natomaut:src/outcome.ts\n```" });
 const COMMENT_881 = (id: number) => `https://github.com/a/b/issues/${id}#issuecomment-${id * 10}`;
-/** The facts the question is asked on: one open epic whose children are `children`, with `rulings` as the reader answered them. */
+/**
+ * The facts the question is asked on: one open epic whose children are `children`, with `rulings` as the reader answered them.
+ *
+ * @param children the epic's child rows
+ * @param rulings the author of each ruling comment, keyed by its URL, or `null` when it could not be read
+ * @param epic the open epic, EPIC_881 by default
+ */
 const childFacts881 = (children: any[], rulings: Record<string, string | null> = {}, epic = EPIC_881) =>
   facts({ openRows: [epic], epicChildren: { byEpic: { [epic.number]: children }, rulings } });
 const outcomesOf881 = (over: Partial<import("./board-truth-audit.ts").BoardFacts>) => boardTruthAudit(facts(over)).findings.filter((f) => f.question === CHILD_QUESTIONS.OUTCOME_CLOSED);
@@ -772,9 +815,13 @@ const readEpics881 = (children: any[], authors: Record<string, string> = {}, ope
   return { seeded, epicChildren: readBoardFacts("a/b", { agents: () => ORG_SEATS, now: NOW, trackers: [HOME_TRACKER], openRows, waitFacts: { items: {} } }).epicChildren };
 };
 /**
- * The fake code host with EPIC_881 and its children held as rows: the epic names `children` as its sub-issues, each in the repository `scopeOf` gives it (`a/b` when it gives none), and a comment is held on the row it
- * was posted on with its author (`authors` maps a comment's id to its login). The fake's ticket port holds no sub-issues of its own, so the epic's children are added to the items it reads, and the repositories the port was
- * asked for are recorded (`scopes`): a child read through the port of ANOTHER repository is not found, as the real port's is not. `refused` are the children the port cannot return (it answers `null` for them).
+ * The fake code host with EPIC_881 and its children held as rows.
+ * The fake's ticket port holds no sub-issues of its own, so the children are added to the items it reads, and it records the repositories it is asked for: a child read through the port of another repository is not found, as the real port's is not.
+ *
+ * @param children the epic's child rows
+ * @param authors maps a comment's id to its login
+ * @param scopeOf the repository each child is in, by number; `a/b` when none is given
+ * @param refused the children the port answers `null` for
  */
 function epicTracker881(children: any[], authors: Record<string, string> = {}, scopeOf: Record<number, string> = {}, refused: number[] = []) {
   const seeded = tracker("a/b");
@@ -823,8 +870,6 @@ test("#881 (7) the reader asks only an all-closed open epic, and a refused or cu
   assert.equal(readEpics881([ruledSpike]).epicChildren, null, "a ruling that cannot be read (its comment is nowhere) is UNREAD too");
   assert.notEqual(readEpics881([ruledSpike], { "9010": "DanBeckDev" }).epicChildren, null, "CONTROL: the same child with its comment readable is read");
 });
-
-// --- #1564: an epic's children are read in their own repository, and an UNREAD question names its cause
 
 const boardOf1564 = () => readBoardFacts("a/b", { agents: () => ORG_SEATS, now: NOW, trackers: [HOME_TRACKER], openRows: [EPIC_881], waitFacts: { items: {} } });
 

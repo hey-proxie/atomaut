@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `herdr` or `git` is run; the rows, pull requests, listing and clock are fixtures, and the only files written are a temporary directory's (agent-org#860)
-// agent-org#860 (a11ign#4957 cause 3): A HOLDER IDLE AGAIN AFTER ITS NUDGE FILES A `claimed-worker-stalled` INCIDENT FROM THE TICK, on any tracker, and the idle bound for a holder
-// with a pull request is 30 minutes. The ledger's only writer was a RELEASE carrying `nudgedAt`; a keyed row's release is withheld (agent-org#834) and a holder with a pull
-// request is never released (#2999), so a stuck holder stayed invisible past its first nudge.
-//
-// EVERY "NO EVENT" ASSERTION HAS A TWIN: the same fixture with ONE thing changed that DOES write one, so a writer that never fires turns the twins red and one that always
-// fires turns the controls red. The mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,7 +28,12 @@ const claimedRow = (row: number, session: string) => ({ number: row, comments: [
   createdAt: new Date(T0 - 20 * MIN).toISOString(), author: { login: "a11ign-ai-workers" } }] });
 const rowOf = (number: number, session: string) => ({ number, title: `row ${number}`, body: "", blockedBy: { nodes: [] },
   labels: ["in-progress", `session:${session}`, "started"].map((name) => ({ name })) });
-/** An open pull request of the claim's branch; `pending` is a check run still in progress, which the gate reads as a wait. */
+/**
+ * An open pull request of the claim's branch; the gate reads a check run still in progress as a wait.
+ * @param row the row number the claim's branch is named for
+ * @param options the pull request's check state
+ * @param options.pending true while the check run is still in progress
+ */
 const prOf = (row: number, { pending = false } = {}) => ({ number: 9000 + row, headRefName: `agent/x-${row}`, reviewDecision: "REVIEW_REQUIRED", labels: [],
   statusCheckRollup: [pending
     ? { name: "gate", status: "IN_PROGRESS", startedAt: "2026-10-11T08:50:00Z", completedAt: "0001-01-01T00:00:00Z" }
@@ -53,11 +53,13 @@ const eventsOf = (dir: string) => {
 /**
  * One holder, one tick a minute from 0 to `until`, the nudge memory surviving between ticks as the state file does. The nudge is DELIVERED `deliverAfter` minutes
  * after it was ordered (the wake ledger gets its line from that tick on). Returns the minute the nudge was ordered, the minute each ledger line first appeared
- * and the release orders seen.
+ * and the release orders seen. A state directory whose declarations cannot be read turns the declaration regime off, since absence is not proof, and a holder with a
+ * pull request is then on the idle bound and not on the stopped one.
+ * @param dir the temporary directory the failure ledger and the state file are written into
+ * @param scenario the holder's row kind, open pull requests, status by minute, last minute and delivery delay
  */
 function run(dir: string, scenario: Scenario) {
   const memory: Record<string, unknown> = {};
-  // a state directory whose declarations cannot be READ turns the declaration regime off (absence is not proof), and a holder with a PR is then on `idleMinutes` and not on `stoppedMinutes`
   if (scenario.regimeOff === true) writeFileSync(join(dir, WORKER_STATE_DIR), "a file where the directory should be");
   const keyed = scenario.keyed ?? true;
   const row = rowOf(476, SESSION);
@@ -109,7 +111,6 @@ test("HOME ROW, no PR: the same, so the writer is not the second tracker's alone
 }));
 
 test("POSITIVE CONTROL: the same keyed row WITHOUT the second idle period writes none -- a holder that WORKED after the nudge starts the period over", () => withDir((dir) => {
-  // working from the tick after delivery to the tick before one period elapsed: the run of idle ticks is broken, so the period restarts when it goes idle again
   const worked = run(dir, { until: stoppedMinutes + 1 + stoppedMinutes + 5, status: (m) => (m > stoppedMinutes + 1 && m < stoppedMinutes + 1 + stoppedMinutes ? "working" : "idle") });
   assert.equal(worked.nudgedMinute, stoppedMinutes);
   assert.deepEqual(worked.appeared, [], "idle again for 5 minutes only: no incident yet");

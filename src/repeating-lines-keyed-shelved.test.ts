@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no gh and no journalctl here: the shipped allowlist is read from disk and the ticks are text
-/**
- * `repeating-lines.allowlist.json`, a11ign/a11ign#4617: A KEYED `SHELVED` ROW IS THE SAME STATE AS AN UNKEYED ONE.
- *
- * Measured 2026-10-09T18:34Z: `SHELVED row agent-org#460: blocked by #458 -- declared on the row, and it clears itself` repeated every tick and was
- * offered to the `repeating-log-line` wake. A row in a keyed repository is printed with its key, which normalises to `agent-org#N` and matched
- * nothing, because the entry read `^SHELVED row #N: `.
- *
- * THE CONTROLS GO BOTH WAYS: the keyed line IS offered at 40 ticks with an empty allowlist (so the "not offered" below could not pass on a fixture
- * that never repeated), and `SHELVED rows` with no `#N:` is still offered with the shipped one.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normaliseLine, parseTicks, loadAllowlist, repeatingLines } from "./repeating-lines.ts";
@@ -19,7 +10,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const at = (i: number) => `2026-10-09T${pad(Math.floor((i * TICK_MINUTES) / 60))}:${pad((i * TICK_MINUTES) % 60)}:00+00:00`;
 const row = (i: number, unit: string, message: string) => `${at(i)} agents ${unit}[1]: ${message}`;
 
-/** `count` complete ticks each printing `line`, as `journalctl -o short-iso` would. */
+/**
+ * Complete ticks, each printing the given line, as `journalctl -o short-iso` would.
+ *
+ * @param line the message the node unit prints on every tick
+ */
 function ticksOf(line: string) {
   return parseTicks(Array.from({ length: TICKS }, (_, tickIndex) => [
     row(tickIndex, "systemd", "Starting a11ign-work-tick.service - a11ign: ask work-gate whether there is work..."),

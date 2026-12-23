@@ -1,4 +1,8 @@
-// #4628: the decision seam. A fake `fetch`, a fake `readKey`, a fake diagnostic and a temp directory only: no network, no real key, no corpus.
+/**
+ * The tests use a fake fetch, a fake key reader and a temp directory only, so they reach no network and no real key.
+ * The decision's outcome closes its own request, not the earliest open one. A request with no id is counted and never paired with an outcome.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,7 +31,10 @@ const QUESTIONS: Record<string, Question> = {
   size: { type: "score", instructions: "How big?", levels: LEVELS, fallback: 3 },
 };
 const STATE = { row: 4628, title: SECRET_STATE };
-/** The API's own shape for a score: the level's POSITION from zero, fractional (`0.04` for level 0), so `size[0]` is the 1-based level and what is sent back is `level - 1 + 0.04`. */
+/**
+ * The API's own shape for a score: the level's POSITION from zero, fractional (`0.04` for level 0), so `size[0]` is the 1-based level and what is sent back is `level - 1 + 0.04`.
+ * @param level the score's level, from 1 to 5
+ */
 const positionOf = (level: number): number => level - 1 + 0.04;
 const reply = (tier: [string, number], size: [number, number]) => ({
   answers: { tier: { type: "choice", choice: tier[0], probabilities: {}, confidence: tier[1] }, size: { type: "score", score: positionOf(size[0]), confidence: size[1] } },
@@ -35,7 +42,15 @@ const reply = (tier: [string, number], size: [number, number]) => ({
 
 type Reply = { status?: number; body?: unknown; throws?: boolean; hangs?: boolean };
 
-/** A project directory, a host, a fake network and everything one run can leak through. `switches` is the text of `.agent-org/decisions.json`, absent when `undefined`; `floors` is the text of `.agent-org/confidence-floors.json`, the same. */
+/**
+ * A project directory, a host, a fake network and everything one run can leak through. `switches` is the text of `.agent-org/decisions.json`, absent when `undefined`; `floors` is the text of `.agent-org/confidence-floors.json`, the same.
+ * @param opts the run's settings, each optional
+ * @param opts.triage the host's triage declaration
+ * @param opts.switches the text of the switches file
+ * @param opts.floors the text of the calibrated floors file
+ * @param opts.reply the reply the fake API gives
+ * @param opts.readKey the function that reads the key from a path
+ */
 function rig(opts: { triage?: unknown; switches?: string; floors?: string; reply?: Reply; readKey?: (path: string) => string } = {}) {
   const dir = tmpDir("decision-provider-");
   const floorsPath = join(dir, ".agent-org", "confidence-floors.json");
@@ -165,7 +180,6 @@ test("a question's own floor beats the host's: 0.8 passes a 0.9 host floor when 
   assert.deepEqual([decision.answers.tier.fellBack, decision.answers.size.fellBack], [false, true]);
 });
 
-// agent-org#1445: the calibrated floors are read from `.agent-org/confidence-floors.json`, one per `<use>.<question>`, and a question's own floor still beats them.
 const FLOORS = JSON.stringify({ "model-routing.tier": 0.95 });
 const MALFORMED_FLOORS = [
   "{ not json " + SECRET_FILE_TEXT,
@@ -298,9 +312,6 @@ test("recordOutcome appends the eventual outcome under the same id; without a lo
   assert.equal(lost.length, 1);
 });
 
-// --- one counted decision per routing (#4754) ---
-
-/** The REQUEST line as `decide` wrote it before #4754: the same line with no `outcome`, which is what a reader saw as None. */
 const asBeforeTheChange = (lines: any[]) => lines.map(({ outcome, ...rest }) => (rest.answers === undefined ? { outcome, ...rest } : rest));
 const withoutOutcome = (lines: any[]) => lines.filter((entry) => entry.outcome === undefined);
 
@@ -330,20 +341,20 @@ test("decisionsIn over a mixed log: old requests, new requests, outcome-only rou
   const request = (id: string, at: number, outcome?: string) => ({ use: "model-routing", id, fields: ["row"], questions: ["tier"], answers: { tier: { value: "sonnet", fellBack: true } }, via: "jev", fellBack: false, ...(outcome === undefined ? {} : { outcome }), at });
   const done = (id: string, outcome: string, at: number, reason?: string) => ({ use: "model-routing", id, outcome, ...(reason === undefined ? {} : { reason }), at });
   const log = [
-    request("row-1", 10),                       // before #4754: no outcome
+    request("row-1", 10),
     done("row-1", "route haiku/high via jev", 11),
-    done("row-2", "route haiku/high via override", 12), // nobody was asked: an outcome line alone
-    request("row-3", 20, "asked"),              // since #4754
+    done("row-2", "route haiku/high via override", 12),
+    request("row-3", 20, "asked"),
     done("row-3", "route sonnet/high via fallback", 21, "under the floor"),
-    request("row-1", 30, "asked"),              // the same row routed again: its own decision
+    request("row-1", 30, "asked"),
     done("row-1", "route sonnet/high via jev", 31),
-    request("row-4", 40, "asked"),              // asked, and nothing has come of it yet
-    request("row-5", 41, "asked"),              // two open at once: each outcome closes ITS request, not the earliest
+    request("row-4", 40, "asked"),
+    request("row-5", 41, "asked"),
     request("row-6", 42, "asked"),
     done("row-6", "route haiku/high via jev", 43),
     done("row-5", "route sonnet/high via jev", 44),
-    { use: "wake-triage", via: "none", answers: {}, at: 50 }, // a request with no id can be counted and never paired
-    null, "not an object", { outcome: "no use" }, { use: "model-routing", at: 60 }, // unreadable or neither shape
+    { use: "wake-triage", via: "none", answers: {}, at: 50 },
+    null, "not an object", { outcome: "no use" }, { use: "model-routing", at: 60 },
   ];
   assert.deepEqual(decisionsIn(log).map((d) => [d.id, d.at, d.asked, d.outcome]), [
     ["row-1", 10, true, "route haiku/high via jev"],

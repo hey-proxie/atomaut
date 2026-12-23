@@ -1,9 +1,7 @@
 // @ts-check
-// module: the failure ledger's recorders for one tick of the work gate (a11ign/a11ign#4450, move 1a of #4437)
-//
-// Beside `work-gate.ts` and not in it: the gate writes files, and `org-retro.test.ts` reads a source that names a state file AND writes anything as that file's writer. The gate
-// naming `hand-fix-ledger` (to record its entries) would make it the "writer" of the hand-fix ledger. This module writes through `failure-ledger.ts` and `messaging/audit.ts` and names
-// no file itself but the audit's cursor.
+/**
+ * This file stays apart from `work-gate.ts`: the gate writes files, and `org-retro.test.ts` treats any source that names a state file and writes anything as that file's writer, so the gate must not name `hand-fix-ledger`. This module writes through `failure-ledger.ts` and `messaging/audit.ts` and names no file itself but the audit's cursor.
+ */
 import { homedir } from "node:os";
 
 import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, mainRedEpisodesPath, readMainRedReadings, recordFailures, type TrunkReading } from "./failure-ledger.ts";
@@ -22,6 +20,11 @@ const sayOnStderr = (line: string) => process.stderr.write(`${line}\n`);
  * every few minutes, so `recordFailures` reads the ledger first and skips a ref it holds, and one incident is one line however many ticks see it. A history that names no actor is
  * `unknown`, never skipped. Each entry is written on its own so that the answer is its own: `recorded` is false only where THAT line could not be written, and the order to `ceo`
  * then asks for it by hand rather than say a line exists that does not. Never throws.
+ * @param options the entries to record and where their lines go
+ * @param options.ignored the entries whose chairman label nobody added, each with its actor or null
+ * @param options.repo the repository the entries belong to
+ * @param options.stateDir the directory that holds the failure ledger
+ * @param options.now the time of this tick
  * @returns the entries as given, each with whether its line is in the ledger
  */
 export function recordIgnoredChairmanLabels<T extends { number: number; actor: string | null }>({ ignored, repo, stateDir, now }: { ignored: T[]; repo: string; stateDir: string; now: number }): (T & { recorded: boolean })[] {
@@ -62,6 +65,16 @@ export function recordEmergencyPriority<Ignored extends { number: number; actor:
  * none reads as an empty one, so only the cursor is written), and `say` is where its count line and refusals go -- stderr with the other recorders', never stdout, which is the orders.
  * A RED `main` IS COUNTED ONCE PER STANDING RED, NOT ONCE PER RUN (agent-org#674): `readMainRedReadings` holds what is standing between ticks, in `failure-ledger-main-red`, so a green
  * reading of a repository (which carries no repository itself, hence `keyedTrunkReds`' `repo`) can end the right one. The standing reds are saved only after the ledger took its lines.
+ * @param options what this tick read and where its lines go
+ * @param options.trunkRed the reading of the main branch of the home repository
+ * @param options.keyedTrunkReds the readings of other repositories' main branches, each with its repo
+ * @param options.prs the pull requests whose owners are checked
+ * @param options.stateDir the directory that holds the failure ledger
+ * @param options.now the time of this tick
+ * @param options.ownerOf looks up the owner of a pull request, for `unresolvedOwnerEvents`
+ * @param options.homeRepo the name of the home repository
+ * @param options.home the home directory whose messaging ledger the audit reads
+ * @param options.say receives the audit's count line and refusals
  */
 export function recordTickFailures({ trunkRed, keyedTrunkReds, prs, stateDir, now, ownerOf, homeRepo, home = homedir(), say = sayOnStderr }: { trunkRed: TrunkReading; keyedTrunkReds: { repo: string | undefined; red: TrunkReading; }[]; prs: any[]; stateDir: string; now: number; ownerOf: Parameters<typeof unresolvedOwnerEvents>[1]; homeRepo: string; home?: string; say?: (line: string) => void; }): void {
   const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;

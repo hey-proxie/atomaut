@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: take or release a hold on a pull request, the record merge-guard reads before treating it as free
 /**
  * TAKE OR RELEASE A HOLD ON A PULL REQUEST — the record `merge-guard` reads (#266).
@@ -104,6 +105,9 @@ const EXEC_FILE_BUFFER = 1024 * 1024;
  */
 const hostRun = (): RowsRun => rows().runnerWith({ echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (args) => assertNoLeakInArgv(rows().command, [...args]) });
 
+/**
+ * Reads the holders with `holdersOf`, never `claimStatus(...).sessions`: the two read different label prefixes, so the row reading would report every PR its author labelled as held.
+ */
 function main() {
   refuseUnknownFlags(["--session=", "--release", "--steal", "--until=", "--repo-key="],
     { entry: import.meta.url, command: "pnpm run pr:hold" });
@@ -126,9 +130,6 @@ function main() {
       + "lookup.\n");
     process.exit(EXIT.CANNOT_ASK);
   }
-  // `holdersOf`, NEVER `claimStatus(...).sessions`. They read different prefixes since the 2026-09-09
-  // rename, and `claimStatus` is the ROW vocabulary -- reading it here would report every PR its author
-  // labelled as held, which is the collision this rename exists to end.
   const holders = holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length));
   const session = flagValue(process.argv, "session");
   if (!session) {
@@ -166,11 +167,10 @@ function pullRequestOf(argv: readonly string[]): HeldPr {
 /**
  * WHICH REPOSITORY A HOLD IS ABOUT, resolved through the project declaration and REFUSED when the project does not declare it (#3479).
  * Every `gh` call here is aimed at the answer, so a key can never fall back to the first repository's pull request of the same number.
- * `ref` is the positional `owner/repo` of `owner/repo#n`, or `null`; `key` the `--repo-key=` value, or `undefined`.
- * @param asked @param {readonly { key: string, repo: string }[]} code the declared code repositories
- * @param asked.key `key` the `--repo-key=` value, or `undefined`.
- * @param asked.ref `ref` is the positional `owner/repo` of `owner/repo#n`, or `null`
- * @returns
+ * @param asked the `--repo-key=` value and the positional `owner/repo` of `owner/repo#n`
+ * @param asked.key the `--repo-key=` value, or `undefined`
+ * @param asked.ref the positional `owner/repo` of `owner/repo#n`, or `null`
+ * @param code the repositories the project declares, each with its key and `owner/repo`
  */
 export function holdRepository({ key, ref }: { key: string | undefined; ref: string | null; }, code: readonly { key: string; repo: string; }[]): { repo: string; key: string; } | { error: string; } {
   const declared = code.map((entry) => `${entry.key === "" ? "(none: the first)" : entry.key} = ${entry.repo}`).join(", ");
@@ -200,14 +200,14 @@ function usage() {
  * you proceed — so a failed lookup returning it would hand out a hold on the strength of a network
  * error. The same rule `merge-guard.ts` applies to every one of its own lookups.
  *
- * @param number @param {string} [repo] `owner/repo`; the first repository's when absent
- * @returns
+ * @param number the pull request's number
+ * @param repo `owner/repo`; the first repository's when absent
  */
 export function prLabels(number: number, repo: string = REPO): string[] | null {
   try {
     return rows().heldPullLabelsOf({ repo, number, run: hostRun() });
   } catch {
-    return null; // a code host that cannot be reached is a lookup that failed, which is never "nobody holds it"
+    return null;
   }
 }
 
@@ -220,13 +220,14 @@ export function prLabels(number: number, repo: string = REPO): string[] | null {
  * call) leaves the hold taken as it always was, with a note on stderr, and the gate's detector (`idleHoldIncident`) is what catches it later. Refusing on
  * a failed lookup would make every network error a refused hold. Runs BEFORE the first write for the reason `untilOf` does: a refusal after the label was taken
  * would leave a hold nobody can read.
- * @param pr @param {string | null} until the validated `--until` value
+ * A bare `#n` in `--until` names the held pull request's own repository, so it is resolved the same way here.
+ * @param pr the held pull request
+ * @param until the validated `--until` value, or `null` when none was given
  * @returns the refusal text, or `null` to go on
  */
 function idleTargetRefusal(pr: HeldPr, until: string | null): string | null {
   const [parsed] = until === null ? [] : parseWaits(`Waiting-for: ${until}`);
   if (parsed?.state !== "closed") return null;
-  // A bare `#n` names the held pull request's own repository (`wait-condition.ts`'s `ownedBy`), so it is resolved the same way here.
   const repo = parsed.repo ?? pr.repo;
   const target = { number: parsed.number, repo, key: `${repo}#${parsed.number}` };
   const facts = readTargetFacts(target);
@@ -284,7 +285,9 @@ function holdCycleRefusal(pr: HeldPr, until: string | null, target: { number: nu
 
 /**
  * A pull request's named fields, or `null` when they could not be had. Absence is not proof, so the caller notes it and reads no further edge from it.
- * @param repo @param {number} number @param {string} fields @returns {any | null}
+ * @param repo `owner/repo` the pull request is in
+ * @param number the pull request's number
+ * @param fields the comma-separated fields to read, such as `body,comments`
  */
 function readPullRequest(repo: string, number: number, fields: string): Record<string, any> | null {
   return rows().pullRequestFieldsOf({ repo, number, fields, run: hostRun() });
@@ -311,7 +314,7 @@ function readTargetFacts(target: { repo: string; number: number; }): { fact: Ref
 /**
  * WHAT THE HOLD WAITS FOR, validated BEFORE anything is written (#2996): `--until=closed #2867`, or `manual`, or nothing. A value outside the grammar is
  * refused, because `Waiting-for: soon` is the sentence the grammar exists to end, and a refusal after the label was taken would leave a hold nobody can read.
- * @returns
+ * @param argv the command line, as `process.argv` gives it
  */
 function untilOf(argv: readonly string[]): { value: string | null; error?: string; } {
   const value = flagValue(argv, "until");
@@ -326,8 +329,11 @@ function untilOf(argv: readonly string[]): { value: string | null; error?: strin
  * Give back a hold you own. Releasing one you do NOT own writes nothing and says so — `--remove-label`
  * is idempotent in the same direction `--add-label` is, so quietly succeeding here would be the same
  * false success `--steal` exists to prevent, pointed the other way.
+ * The hold label comes off first: a PR left armed and still labelled is the dangerous half, since merge-guard refuses it while auto-merge merges it.
  *
- * @param pr @param {string} session @param {string[]} holders
+ * @param pr the held pull request
+ * @param session the session that releases its hold
+ * @param holders the sessions that hold the PR
  * @returns the exit code
  */
 function releaseHold(pr: HeldPr, session: string, holders: string[]): number {
@@ -336,11 +342,6 @@ function releaseHold(pr: HeldPr, session: string, holders: string[]): number {
       + `${holders.length ? ` (it is held by ${holders.join(", ")})` : ""} — nothing released.\n`);
     return EXIT.DONE;
   }
-  // THE HOLD LABEL COMES OFF FIRST, and the order is the same reasoning `takeHold` uses for displacing
-  // before taking: on a half-failure, leave the state that is visible and recoverable. Released-but-
-  // unarmed is what this command did until today and is merely a PR waiting for somebody to arm it.
-  // Armed-but-still-labelled is the dangerous half -- `merge-guard` refuses it while auto-merge merges
-  // it, which is the pair #645 was filed about.
   writeLabel(pr, session, "remove");
   process.stdout.write(`${mention(pr)}: ${session} released it.\n`);
 
@@ -366,7 +367,9 @@ function releaseHold(pr: HeldPr, session: string, holders: string[]): number {
  * failed create, is rethrown as it always was. The one retry is deliberate: a second `not found` is a fault, not a
  * label still to be made.
  *
- * @param pr @param {string} session @param {"add"|"remove"} how
+ * @param pr the held pull request
+ * @param session the session whose hold label is written
+ * @param how `add` puts the label on, `remove` takes it off
  */
 function writeLabel(pr: HeldPr, session: string, how: "add" | "remove") {
   rows().editHeldPullLabel({ repo: pr.repo, number: pr.number, label: `${HOLD_PREFIX}${session}`, how, createdWith: `This PR is HELD by ${session} and must not merge.`, run: hostRun() });
@@ -384,15 +387,15 @@ function writeLabel(pr: HeldPr, session: string, how: "add" | "remove") {
  * this repo allows merge commits only, `--squash` fails at the API, and a caller that redirects stderr
  * sees only a non-zero exit.
  *
+ * @param pr the held pull request
  * @returns the exit code
  */
 function rearmAfterRelease(pr: HeldPr): number {
   try {
     rows().armHeldPull({ number: pr.number, ...aimedIfKeyed(pr), run: hostRun() });
   } catch {
-    // NOT the verdict, in either direction -- the state read below is. `gh pr merge` can fail having
-    // armed, and can succeed having done nothing, which is the asymmetry `disarmAutoMerge` records for
-    // the mirror case.
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // NOT the verdict, in either direction: the state read below is. gh pr merge can fail having armed, and can succeed having done nothing.
   }
   const verdict = armVerdict(readAutoMerge(pr));
   if (!verdict.armed) {
@@ -408,20 +411,23 @@ function rearmAfterRelease(pr: HeldPr): number {
  * This PR's `autoMergeRequest`, or `null` when the answer could not be had -- and the two are NOT the
  * same thing, which is why the callers below check what they got rather than its truthiness.
  *
- * @returns
+ * The read returns `state` alongside `autoMergeRequest`, because a null `autoMergeRequest` means either disarmed or merged, and only `state` tells them apart.
+ * The operation answers `null` for a refused read itself; the catch covers the refusals of `rows()` and `hostRun()`, which come before the call.
+ * @param pr the held pull request
  */
 function readAutoMerge(pr: HeldPr): { autoMergeRequest?: unknown; } | null {
-  // `state` ALONGSIDE `autoMergeRequest`, because a null `autoMergeRequest` means "disarmed" or "merged" and the field cannot tell you which. `disarmVerdict` and `armVerdict` both need the second one -- see their
-  // headings and #845, where three reads said NOT-ARMED about a PR that had merged four seconds earlier.
   try {
     return rows().autoMergeOfHeldPull({ repo: pr.repo, number: pr.number, run: hostRun() });
   } catch {
-    // The operation answers `null` for a refused read itself; this catch is for `rows()` and `hostRun()`, which refuse (no code host with rows, no runner with a policy) before it is asked, and that is also "could not be had".
     return null;
   }
 }
 
-/** @param pr @param {string} label @param {"add"|"remove"} how */
+/**
+ * @param pr the held pull request
+ * @param label the label to add or remove
+ * @param how `add` puts the label on, `remove` takes it off
+ */
 function writeRawLabel(pr: HeldPr, label: string, how: "add" | "remove") {
   rows().editHeldPullLabel({ repo: pr.repo, number: pr.number, label, how, run: hostRun() });
 }
@@ -432,6 +438,7 @@ function writeRawLabel(pr: HeldPr, label: string, how: "add" | "remove") {
  * DISPLACE FIRST, THEN TAKE, so a half-failed write leaves the PR UNHELD rather than doubly held. Unheld
  * is visible and recoverable; two holders is the state that had `merge-guard` refusing the very session
  * that had just been told it succeeded.
+ * Read before the disarm, since afterwards armed and unarmed look the same; that read decides what the release puts back, not whether to disarm.
  *
  * @param pr the pull request to hold
  * @param session the session taking the hold
@@ -460,22 +467,8 @@ function takeHold(pr: HeldPr, session: string, holders: string[], { steal, until
       + "Post a `Waiting-for:` line on the PR by hand, or release and take it again.\n");
     return EXIT.CANNOT_ASK;
   }
-  // READ BEFORE DISARMING, because after the disarm the two states the release has to tell apart are the
-  // same. This is the one round trip the disarm's own heading argues against, and it is worth it here
-  // for a different reason: it decides nothing about whether to disarm, only what to put back.
   const wasArmed = (readAutoMerge(pr)?.autoMergeRequest ?? null) !== null;
   const disarm = disarmAutoMerge(pr);
-  // THE MARKER IS READ BACK, because it is the only thing that survives to tell the release what to do
-  // -- and on 2026-09-09 it did not land at all. `gh pr edit --add-label` REFUSES a label that does not
-  // exist in the repository ("'rearm-on-release' not found"), and #822 shipped the label's name without
-  // creating it. `writeRawLabel` throws on that, and this line's result was never inspected, so the hold
-  // succeeded, the PR was disarmed, and the release then reported "it carried no `rearm-on-release`, so
-  // it was already unarmed when the hold was taken" -- a true sentence about a label that was never
-  // written, and a PR left unarmed with nothing saying why.
-  //
-  // That is the same shape as the hold label's own read-back three lines above, which #822 added
-  // deliberately and then did not apply to the second write in the same function. A fix at one of two
-  // call sites, in the change that was about reading writes back.
   if (wasArmed && disarm.disarmed && !markForRearm(pr)) {
     process.stderr.write(`${mention(pr)}: HELD AND DISARMED, but could not mark it \`${REARM_LABEL}\`.\n`
       + "  `pnpm run pr:release` will therefore leave this PR UNARMED, and nothing on the PR will say so.\n"
@@ -502,7 +495,9 @@ function takeHold(pr: HeldPr, session: string, holders: string[], { steal, until
  * A failure before any label came off is rethrown unchanged: nothing is known to have landed, so it stays
  * the exit it always was. The displace-first ORDER stays too -- see `takeHold`'s own header for why.
  *
- * @param pr @param {string} session @param {string[]} displaces
+ * @param pr the held pull request
+ * @param session the session taking the hold
+ * @param displaces the sessions whose holds are removed first
  * @returns the operator-facing message for a partial write, or `null` when every write succeeded
  */
 function displaceThenTake(pr: HeldPr, session: string, displaces: string[]): string | null {
@@ -535,8 +530,8 @@ function displaceThenTake(pr: HeldPr, session: string, displaces: string[]): str
  * over its complexity budget: two writes verified the same way is one step written twice, and the
  * extraction is what makes them look alike rather than a coincidence.
  *
- * @param pr @param {string} session
- * @returns
+ * @param pr the held pull request
+ * @param session the session that should hold it
  */
 function holdLanded(pr: HeldPr, session: string): string | null {
   const after = prLabels(pr.number, pr.repo);
@@ -552,13 +547,15 @@ function holdLanded(pr: HeldPr, session: string): string | null {
  * RECORD WHY THE PR IS HELD, as a comment, because a label holds no text. THE MARKER IS WRITTEN FOR EVERY TAKE, with or without \`--until\`: the
  * newest marker is the hold's reason, so a hold taken with none must supersede an older hold's condition rather than inherit it. Read back, like
  * every write here.
- * @param pr @param {string} session @param {string | null} until @returns {boolean} whether the marker is on the PR
+ * @param pr the held pull request
+ * @param session the session taking the hold
+ * @param until what the hold waits for, or `null` when no condition was named
+ * @returns whether the marker is on the PR
  */
 function writeUntilMarker(pr: HeldPr, session: string, until: string | null): boolean {
   const body = [WAIT_MARKER, `Held by \`${session}\`.`,
     until === null ? "No condition was named, so nothing says when this hold ends." : `Waiting-for: ${until}`].join("\n");
   try {
-    // #1053: the runner's guard refuses a body that leaks, before anything is sent.
     const run = hostRun();
     rows().commentOnPull({ repo: pr.repo, number: pr.number, body, run });
     return rows().readPullComments({ repo: pr.repo, number: pr.number, run }).some((comment) => comment.body.trim() === body);
@@ -582,7 +579,10 @@ function writeUntilMarker(pr: HeldPr, session: string, until: string | null): bo
  * Found by `dispatcher` running it against the real PR within a minute of it being pushed, which no unit
  * test here could have done — these exercise the decision, and the defect was in the WRITE.
  *
- * @returns
+ * @param given the hold's inputs
+ * @param given.holders the sessions that already hold it
+ * @param given.session the session taking the hold
+ * @param given.steal whether `--steal` was passed
  */
 export function holdDecision({ holders, session, steal }: { holders: string[]; session: string; steal: boolean; }): { act: boolean; code: number; message: string; displaces: string[]; } {
   const others = holders.filter((held) => held !== session);
@@ -612,13 +612,16 @@ export function holdDecision({ holders, session, steal }: { holders: string[]; s
  * states about the hold label: `gh pr edit` exiting 0 says the request was accepted, not that the PR now
  * says what you think.
  *
+ * A failed write is not the verdict either, so a throw is read back like any other result.
+ *
+ * @param pr the held pull request
  * @returns whether the PR now carries the marker
  */
 function markForRearm(pr: HeldPr): boolean {
   try {
     writeRawLabel(pr, REARM_LABEL, "add");
   } catch {
-    return false; // the read below decides; a throw here is not the verdict either
+    return false;
   }
   const after = prLabels(pr.number, pr.repo);
   return after !== null && after.includes(REARM_LABEL);
@@ -638,14 +641,14 @@ function markForRearm(pr: HeldPr): boolean {
  * "already off" and "turned off" are the same end state and asking first would be one more round trip
  * that can race.
  *
- * @returns
+ * @param pr the held pull request
  */
 function disarmAutoMerge(pr: HeldPr): { disarmed: boolean; reason: string; } {
   try {
     rows().disarmHeldPull({ number: pr.number, ...aimedIfKeyed(pr), run: hostRun() });
   } catch {
-    // NOT a failure on its own: `gh` exits non-zero when auto-merge was never enabled. The state read
-    // below is what decides, which is the whole point of not trusting the exit code in either direction.
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // NOT a failure on its own: gh exits non-zero when auto-merge was never enabled, and the state read below decides.
   }
   let after;
   try {

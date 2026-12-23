@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `herdr` or `git` is run; the rows, comments, listing and clock are fixtures (the tracker's claimed rows are the fake code host's world, A11-160 step 9), and the only files written are a temporary directory's (a11ign/agent-org#747)
-// agent-org#747: THE STALL NUDGE REACHES EVERY DECLARED TRACKER'S CLAIMED ROWS. The gate's stalled-claim pass read the HOME tracker's claimed rows only, so no holder of an
-// `a11ign/agent-org` row was ever nudged: 0 of its holders were in `claim-stalls.json` while all of them sat idle.
-//
-// EVERY "NOTHING IS ORDERED" ASSERTION HAS A TWIN: the same fixture with ONE thing changed that IS ordered, so a pass that never fires turns the twins red and one that
-// always fires turns the controls red.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,7 +29,13 @@ const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", sta
 const listing = (workers: Record<string, string>) => [...STANDING, ...Object.entries(workers).map(([label, status]) => ({ label, status }))];
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
-/** The claim record exactly as `row-claim.ts` writes it, made `minutesBefore` T0 (young by default, so the no-progress clock is never the cause of a nudge). */
+/**
+ * The claim record exactly as `row-claim.ts` writes it, made `minutesBefore` T0 (young by default, so the no-progress clock is never the cause of a nudge).
+ * @param row the row number the claim is on
+ * @param session the session that holds the claim
+ * @param options how the claim is aged
+ * @param options.minutesBefore minutes before T0 the claim comment was written, 20 by default
+ */
 const claimed = (row: number, session: string, { minutesBefore = 20 } = {}) => ({ number: row, comments: [{
   body: claimRecordComment({ session, branch: `agent/x-${row}`, worktree: `../wt-${row}` }),
   createdAt: new Date(T0 - minutesBefore * MIN).toISOString(), author: { login: "a11ign-ai-workers" } }] });
@@ -43,13 +45,24 @@ const rowOf = (number: number, session: string, { claim = true } = {}) => ({ num
 type Order = { session: string; cause: string; subject: string; causeKey: string; prompt: string; release?: { why: string; row: number; tracker?: string } };
 const AGENT_ORG = { key: "agent-org", repo: "a11ign/agent-org" };
 
-/** A second tracker as the gate hands it to the pass. */
+/**
+ * A second tracker as the gate hands it to the pass.
+ * @param rows the tracker's open rows, or null when they could not be read
+ * @param comments the comments on its claimed rows, or null when they could not be read
+ * @param options the tracker's identity
+ * @param options.key the tracker's key
+ * @param options.repo the tracker's repository
+ */
 const trackerOf = (rows: object[] | null, comments: object[] | null, { key, repo } = AGENT_ORG): TrackerClaims => ({ key, repo, rows, claimedComments: comments });
 
 type World = { home?: { rows: object[]; comments: object[] }; trackers?: TrackerClaims[]; workers?: Record<string, string>; stateDir?: string; ledger?: string;
   io?: object; labelEventsOf?: (row: number, repo: string) => null; agentSessions?: Map<string, string> | null };
 
-/** The minutes, one tick a minute apart from 0 to `until`, at which a fixture orders a nudge (releases are not nudges). */
+/**
+ * The minutes, one tick a minute apart from 0 to `until`, at which a fixture orders a nudge (releases are not nudges).
+ * @param world the fixture to tick
+ * @param until the last minute ticked
+ */
 function nudgedAt(world: World, until = 30): { at: number[]; first: Order | undefined; memory: Record<string, any> } {
   const memory = new StallMemory();
   const at: number[] = [];
@@ -61,10 +74,19 @@ function nudgedAt(world: World, until = 30): { at: number[]; first: Order | unde
   return { at, first, memory: remembered(memory) };
 }
 
-/** What `memory` holds now, for a test to read entries of. */
+/**
+ * What `memory` holds now, for a test to read entries of.
+ * @param memory the nudge memory to read
+ */
 const remembered = (memory: StallMemory): Record<string, any> => memory.read();
 
-/** One tick `minutes` after T0, with the nudge memory in `memory`, which survives between calls as the state file does. */
+/**
+ * One tick `minutes` after T0, with the nudge memory in `memory`, which survives between calls as the state file does.
+ * @param minutes the minutes after T0 the tick runs at
+ * @param world the fixture the tick reads
+ * @param memory the nudge memory, carried between ticks
+ * @param log where the pass says what it withholds
+ */
 function tickAt(minutes: number, world: World, memory: StallMemory, log: string[] = []): Order[] {
   const home = world.home ?? { rows: [], comments: [] };
   return claimStallTick({ rows: home.rows, claimedComments: home.comments, openPrs: [], mergedPrs: null, io: world.io ?? noGit, repo: "/repo",
@@ -218,8 +240,6 @@ test("a restart notice for a second tracker's holder is namespaced the same way:
   }
 });
 
-// --- the reads `work-gate.ts` makes for the pass
-
 const scopeOf = (key: string, repo: string | null, openRows: object[] | null): { scope: Scope; read: ReturnType<typeof readOtherScopes>[number]["read"] } => ({
   scope: { key, code: null, tracker: repo === null ? null : { repo } },
   read: { prs: [], readyRows: [], promotableRows: [], chairmanBlocked: [], openRows, codeRepo: undefined, trackerRepo: repo ?? undefined } as never });
@@ -227,6 +247,7 @@ const scopeOf = (key: string, repo: string | null, openRows: object[] | null): {
 /**
  * The fake code host in place, its world holding the claimed row 476 (with `comments` comments). The by-label read and the newest-comments read note what they were asked (the tracker's repository for the newest comments; the
  * label and state for the list), and the by-label read makes ONE call to the `run` it is handed, as the executor does, so the repository the caller AIMED it at is seen: `aimedAt` is the repository of each such call.
+ * @param comments how many comments the claimed row carries
  */
 function claimedRowHost(comments = 0) {
   const host = createFakeCodeHost();

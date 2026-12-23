@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `retroClasses` is only listed (no class's `read` is called, so no default seam reaches `gh`), and `buildReport` and `renderReport` read nothing.
-// The daily retrospective no longer reads or prints the pin/bump count (agent-org#1654, after agent-org#1593 deleted the pin it served). The source grep in the row's
-// Acceptance cannot see behaviour, so this is the runtime guard: a canary state that still records the retired flag ON must not bring the read back, and a reading
-// handed to the report must not print a line. Positive control: the same listing holds the classes that are still read.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

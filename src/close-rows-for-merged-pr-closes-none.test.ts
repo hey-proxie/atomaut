@@ -1,12 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake one; nothing here reaches GitHub
-//
-// a11ign/agent-org#750: A `Closes: none` PULL REQUEST THAT NAMES ITS OWN CLAIMED ROW CLOSES THAT ROW AND FILES THE VERIFY ROW FOR WHAT IT LEFT. The instance is a11ign/agent-org#716 (row #560):
-// its body said `Closes: none -- the row's Done-when 2 (tell a11ign#4623 the fix is in force, ...) can only be true after this merges`, GitHub resolved no closing reference, and the row
-// stayed open and claimed until it was closed by hand.
-//
-// NO NETWORK: the code host is the fake one, whose world holds the rows and the merged pull request and records what it was asked to close, and the verify effects count their calls, so "files nothing" is zero creates.
-// EVERY NEGATIVE HAS ITS CONTROL, in the same file and the same shape: case 1 is the positive the cases 2-6 are the negatives of (the same PR, the same row, the same claim,
-// one thing changed), and case 7 is the idempotence control (the same PR merged twice files ONE row, where a store that forgot would file two).
+/**
+ * Nothing here reaches the network: the code host is the fake one.
+ * A bare `#560` in the pull request's own repository names the same row, on the same branch.
+ */
 import { afterEach, test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -46,7 +43,14 @@ const closedIn = (world: ReturnType<typeof fakeWorld>): number[] => world.calls.
 
 /**
  * The fake code host for one merged PR: the rows are the world's, the pull request is the world's merged one with the rows GitHub resolved as its `closes`, and a close flips the world's row, which is what a
- * second merge of the same PR then reads. `unreadable` rows are refused when the sweep reads them as a declared row.
+ * second merge of the same PR then reads. The only declared row any case reads is the one it makes unreadable, so the world refuses the read by its operation's name.
+ * @param pr the merged pull request: its body, its branch and the rows GitHub resolved as its closes
+ * @param pr.body the pull request's body text
+ * @param pr.headRefName the branch the pull request was merged from
+ * @param pr.resolved the row numbers GitHub resolved as its closing references
+ * @param rows the rows the world holds
+ * @param given the options for this world
+ * @param given.unreadable the rows whose declared read is refused
  */
 function fakeWorld(pr: { body: string; headRefName: string; resolved?: number[] }, rows: RowState[], { unreadable = [] as number[] } = {}) {
   const host = createFakeCodeHost();
@@ -57,7 +61,6 @@ function fakeWorld(pr: { body: string; headRefName: string; resolved?: number[] 
   world.pulls.set(716, { number: 716, body: pr.body, headRefName: pr.headRefName, labels: [], isDraft: false, armed: false, merged: true, mergedAt: MERGED, createdAt: MERGED, comments: [],
     closes: (pr.resolved ?? []).filter((n) => rows.some((r) => r.number === n)).map((n) => ({ number: n, labels: [] })) });
   world.tail.closing.mergeShas.set(716, "6d2e9c1");
-  // The only declared row any case reads is the one it makes unreadable, so the world refuses the read by its operation's name.
   if (unreadable.length > 0) world.failures.set("declaredBuildRowOf", new Error("HTTP 502"));
   substituteCodeHost(host);
   return world;
@@ -78,10 +81,20 @@ function store() {
   return { effects, plans, calls };
 }
 
-/** One sweep of PR 716 over a world seeded from `pr` and `rows`. */
+/**
+ * One sweep of PR 716 over a world seeded from `pr` and `rows`.
+ * @param pr the merged pull request, as `fakeWorld` takes it
+ * @param rows the rows the world holds
+ * @param effects the verify effects the sweep files through
+ * @param opts the options `fakeWorld` takes, such as the unreadable rows
+ */
 const sweepPr = (pr: Parameters<typeof fakeWorld>[0], rows: RowState[], effects: VerifyEffects, opts: Parameters<typeof fakeWorld>[2] = {}) => sweepIn(fakeWorld(pr, rows, opts), effects);
 
-/** One sweep of PR 716 over `world`, with the strip and the settle as fixtures; what it printed comes back with the result, and the rows THIS sweep asked the world to close. */
+/**
+ * One sweep of PR 716 over `world`, with the strip and the settle as fixtures; what it printed comes back with the result, and the rows THIS sweep asked the world to close.
+ * @param world the world the sweep runs over
+ * @param effects the verify effects the sweep files through
+ */
 function sweepIn(world: ReturnType<typeof fakeWorld>, effects: VerifyEffects) {
   const before = closedIn(world).length;
   const said: string[] = [];
@@ -144,7 +157,6 @@ test("4. NEGATIVE: a reason that names ANOTHER row than the branch's is not the 
     assert.deepEqual(closed, [], `${body.trim()} on ${headRefName}`);
     assert.equal(plans.length, 0);
   }
-  // the control: the bare `#560` in the PR's own repository IS the same row, on the same branch
   const control = store();
   assert.deepEqual(sweepPr({ body: "Closes: none -- #560 stays open until the comment is posted\n", headRefName: BRANCH }, [row()], control.effects).closed, [560]);
 });
@@ -257,6 +269,7 @@ test("11. A11-539: `planClosesNone` reads a reason whose number is a PULL REQUES
 /**
  * A `gh` that answers the dispatch path's reads for merged PR 5751 of a11ign/a11ign (its `Closes: none` reason names #5749, the branch ends in 5749) and logs every call: `issue(number: 5749)` is GitHub's
  * "Could not resolve to an Issue", and `issueOrPullRequest(number: 5749)` answers `typename`. A call it was not written for ends the run, so a read the path should not make shows as a refusal.
+ * @param typename the `__typename` that `issueOrPullRequest` answers with
  */
 const FAKE_GH = (typename: string) => `#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
@@ -271,7 +284,10 @@ console.error(query.includes("issue(number:") ? "gh: Could not resolve to an Iss
 process.exit(1);
 `;
 
-/** The dispatch run against a `gh` whose `issueOrPullRequest` read answers `typename`, in a directory it removes after. */
+/**
+ * The dispatch run against a `gh` whose `issueOrPullRequest` read answers `typename`, in a directory it removes after.
+ * @param typename the `__typename` the fake `gh` answers with
+ */
 function dispatchRun(typename: string) {
   const dir = mkdtempSync(join(tmpdir(), "closes-none-gh-"));
   try {
@@ -281,7 +297,11 @@ function dispatchRun(typename: string) {
   }
 }
 
-/** Writes the fake `gh` of `typename` into `dir`, runs the real dispatch script (`main()`) with it first on the PATH, and answers its exit, its stdout, and the calls it made. */
+/**
+ * Writes the fake `gh` of `typename` into `dir`, runs the real dispatch script (`main()`) with it first on the PATH, and answers its exit, its stdout, and the calls it made.
+ * @param dir the directory the fake `gh` is written into
+ * @param typename the `__typename` the fake `gh` answers with
+ */
 function runDispatchIn(dir: string, typename: string) {
   writeFileSync(join(dir, "gh"), FAKE_GH(typename));
   chmodSync(join(dir, "gh"), 0o755);

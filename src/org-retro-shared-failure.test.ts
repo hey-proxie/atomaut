@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `buildReport` takes every read as a value, and the closed-row read is a seam; nothing here reaches `gh`
 /**
  * agent-org#997 (split from #5098): THE RETRO COUNTS THE SHARED-FAILURE HOLDS THE GATE RELEASED AND THE INCIDENTS CLOSED AS "NOT THE SAME FAILURE". The gate's
@@ -28,16 +29,27 @@ const WAKES = "- Red PRs a shared-failure incident held and then released (24h)"
 const CLOSED = "- Shared-failure incidents closed as \"not the same failure\" (24h)";
 const NOT_SAME = "Not the same failure: control#53 and control#58 failed in different steps, so one hold was wrong.";
 
-/** The gate's lines, built with the same words `ci-failure-class.ts` writes; the source pin below checks those words are still the gate's. */
+/**
+ * The gate's lines, built with the same words `ci-failure-class.ts` writes; the source pin below checks those words are still the gate's.
+ * @param subjects the PR numbers the gate holds, as text
+ */
 const holding = (...subjects: string[]) => `ci-shared-failure: holding ${subjects.length} red order(s) of a shared failure:${subjects.map((s) => ` ${s}`).join("")}`;
 const released = (...pairs: [string, string][]) => `ci-shared-failure: released ${pairs.length} red order(s), their hold is over:${pairs.map(([s, why]) => ` ${s} (${why})`).join("")}`;
 
-/** The tick journal's lines in `journalctl -o short-iso` shape, each `ago` milliseconds before `NOW`. */
+/**
+ * The tick journal's lines in `journalctl -o short-iso` shape, each `ago` milliseconds before `NOW`.
+ * @param entries each pair of milliseconds before `NOW` and the message the tick logged then
+ */
 const journalOf = (entries: [number, string][]): string => entries
   .map(([ago, message]) => `${new Date(NOW - ago).toISOString().replace(/\.\d{3}Z$/, "+00:00")} host a11ign-work-tick[1]: ${message}`)
   .join("\n");
 
-/** A closed shared-failure row as `org-retro.ts` reads it: its number, closing time and comments. */
+/**
+ * A closed shared-failure row as `org-retro.ts` reads it: its number, closing time and comments.
+ * @param number the row's number
+ * @param closedAgo the milliseconds before `NOW` the row closed
+ * @param body the text of the one comment the row carries
+ */
 const closedRow = (number: number, closedAgo: number, body: string) => ({ number, closedAt: new Date(NOW - closedAgo).toISOString(), comments: [{ body }] });
 
 /** Everything `buildReport` needs besides the journal and the closed rows, so a test varies only those. */

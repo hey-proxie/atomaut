@@ -1,9 +1,5 @@
-// no-token: gh -- no `gh` call is made here; the reader is handed text, the raise is handed a roster and an order seam, and the one test that goes through `promptOrQueue` is handed a scratch queue
-// a11ign/agent-org#463 (epic a11ign/a11ign#4437, class `tool-drift-interactive-prompt`): a pane that shows a menu or dialog is ordered to its owner on the first tick that sees it.
-//
-// WHAT THIS SHOWS, AND THE CONTROLS THAT MAKE IT MEAN SOMETHING. The positive case is the dialog `reviewer-lab-45` sat on, in the chairman's words. Every negative control is a
-// screen a looser reader would call a dialog: an idle prompt, a numbered list in ordinary output, a code block, a working pane, and a dialog the output has moved past. A reader that
-// never fires turns the positives red and one that always fires turns the negatives red; the mutations, both directions, are pasted in the pull request.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- no `gh` call is made here; the reader is handed text, the raise is handed a roster and an order seam, and the one test that goes through `promptOrQueue` is handed a scratch queue a11ign/agent-org#463 (epic a11ign/a11ign#4437, class `tool-drift-interactive-prompt`): a pane that shows a menu or dialog is ordered to its owner on the first tick that sees it.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,8 +53,6 @@ const LIMIT_MENU = [
   "  ❯ 1. Stop and wait for limit to reset", "    2. Upgrade your plan", "    3. Switch to usage credits", "",
   "  Enter to confirm · Esc to cancel",
 ].join("\n");
-
-// ---- THE READER
 
 test("(1) the reviewer-lab-45 dialog is detected, its question line is the chairman's quote and its three choices are the ones he named", () => {
   const dialog = readDialog(REVIEWER_LAB_45);
@@ -115,8 +109,6 @@ test("(3) the signature is the question and the choices, not the pane: another l
   assert.notEqual(dialogSignature(readDialog(REVIEWER_LAB_45.replace("3. Cancel", "3. Quit"))!), same);
 });
 
-// ---- THE OWNER
-
 test("(4) the owner is chosen per session kind: a reviewer or a worker is the first reader's, a standing seat is its own", () => {
   assert.equal(dialogOwner("reviewer-lab-45"), "product-manager");
   assert.equal(dialogOwner("reviewer-3"), "product-manager");
@@ -138,9 +130,13 @@ test("(4b) the order quotes the question and the choices, names the pane, and te
   assert.equal(orderClass(text), TOOL_DRIFT_KIND, "the line is the token `prompt:session` records the order under");
 });
 
-// ---- ONCE PER DIALOG
-
-/** A herdr that shows each session the text a test sets, and an owner that takes or refuses what it is sent. */
+/**
+ * A herdr that shows each session the text a test sets, and an owner that takes or refuses what it is sent.
+ * @param panes the text each session shows, by label
+ * @param memory the dialogs already raised, by session
+ * @param given the owner's answer
+ * @param given.accept whether the owner takes the order: a boolean, or a function of the owner's label
+ */
 function tick(panes: Record<string, string | null>, memory: Memory, { accept = true }: { accept?: boolean | ((owner: string) => boolean) } = {}) {
   const orders: { owner: string; text: string }[] = [];
   const said: string[] = [];
@@ -155,7 +151,6 @@ function tick(panes: Record<string, string | null>, memory: Memory, { accept = t
 
 type Tick = ReturnType<typeof tick>;
 
-/** Each case ticks its own panes once, and asserts the one order that tick raises; the case's own checks follow. */
 testEach("a dialog raises one order to its owner, and a raised one is not raised again until it changes", [
   {
     name: "(5) the first tick that sees a dialog orders its owner; the second tick over the same text raises nothing; a changed text raises again",
@@ -252,14 +247,11 @@ test("(5e) the memory is a file:an absent or damaged one is `nothing raised`, an
   }
 });
 
-// ---- THE INCIDENT IS RECORDED
-
 test("(6) an accepted order is recorded in the failure ledger under `tool-drift-interactive-prompt`, once per dialog, so a second dialog is a counted repeat and a quiet tick adds none", () => {
   const dir = mkdtempSync(join(tmpdir(), "pane-dialog-"));
   const queue = join(dir, "handoffs.jsonl");
   const ledger = failureLedgerPath(queue);
   const reported: string[] = [];
-  // `product-manager` is working, so the order is QUEUED for it: no prompt is typed and no transcript is read, and the record is the one `promptOrQueue` makes of an order it accepted.
   const roster = [{ label: "product-manager", status: "working" }, { label: "reviewer-lab-45", status: "blocked" }, { label: "worker-4202", status: "blocked" }];
   const order = (owner: string, text: string): boolean => {
     const code = promptOrQueue({ run: () => { throw new Error("nothing may be typed"); }, label: owner, text, agents: roster, path: queue, stance: STANCE.DECISION, sender: "work-tick",

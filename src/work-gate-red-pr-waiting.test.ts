@@ -1,15 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `withWaitingEdges` and `perPullRequestOrders` over in-memory pull requests and rows, the memory in a temp directory; nothing reaches `gh`, `git` or herdr
 /**
- * #4606: THE GATE STOPS ORDERING A WORKER TO FIX A RED PULL REQUEST WHOSE ROW WAITS ON AN OPEN NATIVE `blockedBy` EDGE, UNTIL THE HEAD CHANGES OR THE EDGE CLOSES.
- *
- * THE READING, 2026-10-09: lab#48 (`f48145a4`, edges a11ign#4569 and agent-org#505), lab#52 (`ca8f40a4`, the same edges) and lab#49 (`a5b63eaf`, edge a11ign#4525) sat
- * red at unchanged heads, their rows waiting as data, and were ordered 5 to 9 times each against a cap of 3; `STUCK worker-4278/pr-checks-failing/pr-lab#49/a5b63eaf:
- * delivered 6 times and the cause is still true` then repeated for 63 minutes. THE ORDER THAT IS NEVER EMITTED CANNOT ESCALATE (`escalateStuck` reads only what `deliver`
- * sees), so "no STUCK line" is asserted as "no order", which is where the fix is.
- *
- * THE POSITIVE CONTROLS ARE THE POINT: every silence below has a twin that is NOT silent (the edge closed, a new head, no edge at all), so "emits nothing" is never a
- * function that returns `[]`. MUTATION, run by hand and recorded on the PR: `isWaitingRed` ALWAYS TRUE fails the closed-edge, new-head and no-edge cases; ALWAYS FALSE
- * fails the open-edge case and the replay.
+ * The idle nudge for a red pull request waits where the order does: an open `blockedBy` edge is data the org already reads, and a nudge that told the holder to fix what its row is blocked on would contradict it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +22,14 @@ const ORDERED = "pr-checks-failing";
 type Pr = Record<string, unknown>;
 type Order = { cause: string; causeKey: string; session: string };
 
-/** A lab pull request, as `codeReadings` stamps it: its own `repoKey` and `repo`, and the row it closes named in `closingIssuesReferences`. */
+/**
+ * A lab pull request, as `codeReadings` stamps it: its own `repoKey` and `repo`, and the row it closes named in `closingIssuesReferences`.
+ *
+ * @param number the lab pull request's number
+ * @param head the commit sha the pull request is at
+ * @param row the number of the row it closes
+ * @param over the fields that replace the defaults
+ */
 const labPr = (number: number, head: string, row: number, over: Pr = {}): Pr => ({
   number, repoKey: "lab", repo: "a11ign/lab", headRefOid: head, isDraft: false, statusCheckRollup: RED, headRefName: `agent/some-slug-${row}`,
   labels: [{ name: `session:worker-${row}` }], closingIssuesReferences: [{ number: row, repository: { nameWithOwner: HOME_REPO } }], ...over,
@@ -45,7 +44,13 @@ const OPEN_EDGE = row(4278, [{ number: 4525, state: "OPEN" }]);
 const CLOSED_EDGE = row(4278, [{ number: 4525, state: "CLOSED" }]);
 const NO_EDGE = row(4278, []);
 
-/** One tick of the gate over `prs`: the stamp (its memory in `dir`), then the orders. */
+/**
+ * One tick of the gate over `prs`: the stamp, then the orders. A wait that is never emitted as an order cannot escalate to a STUCK line, so the tests assert that no order is emitted.
+ *
+ * @param dir the directory that remembers the waits between ticks
+ * @param prs the pull requests of the tick
+ * @param rows the rows the gate reads on the tick
+ */
 const ordersOf = (dir: string, prs: Pr[], rows: unknown[]): Order[] =>
   (perPullRequestOrders(withWaitingEdges(prs, rows as never, { dir, rowsRepo: HOME_REPO }), null, null) as Order[]).filter((o) => o.cause === ORDERED);
 
@@ -73,7 +78,11 @@ test("the SAME PR with the edge closed emits it", () => {
   });
 });
 
-/** Three ticks: a wait recorded at HEAD_A, then the pushed HEAD_B under the same open edge, then HEAD_B again. */
+/**
+ * Three ticks: a wait recorded at HEAD_A, then the pushed HEAD_B under the same open edge, then HEAD_B again.
+ *
+ * @param dir the directory the three ticks share
+ */
 function pushedHeadTicks(dir: string) {
   const waited = ordersOf(dir, [labPr(49, HEAD_A, 4278)], [OPEN_EDGE]);
   const [order] = ordersOf(dir, [labPr(49, HEAD_B, 4278)], [OPEN_EDGE]);
@@ -112,12 +121,9 @@ test("the first three keys write RESET when they stop being emitted", () => {
     };
     const KEY_AT_HEAD_A = "worker-4278/pr-checks-failing/pr-lab#49/a5b63eaf";
     const KEY_AT_HEAD_B = "worker-4278/pr-checks-failing/pr-lab#49/b6c74fb0";
-    // 1. red and ordered, then the worker adds the edge: the key stops being emitted
     assert.deepEqual(tick(labPr(49, HEAD_A, 4278), [NO_EDGE]), { keys: [KEY_AT_HEAD_A], reset: [] });
     assert.deepEqual(tick(labPr(49, HEAD_A, 4278), [OPEN_EDGE]), { keys: [], reset: [KEY_AT_HEAD_A] });
-    // 2. the edge closes at the same head: the key is emitted again, from nothing (the RESET above made its count start over)
     assert.deepEqual(tick(labPr(49, HEAD_A, 4278), [CLOSED_EDGE]), { keys: [KEY_AT_HEAD_A], reset: [] });
-    // 3. waiting again, then a push: the old head's key stops, the new head's starts
     assert.deepEqual(tick(labPr(49, HEAD_A, 4278), [OPEN_EDGE]), { keys: [], reset: [KEY_AT_HEAD_A] });
     assert.deepEqual(tick(labPr(49, HEAD_B, 4278), [OPEN_EDGE]), { keys: [KEY_AT_HEAD_B], reset: [] });
     assert.deepEqual(tick(labPr(49, HEAD_B, 4278), [CLOSED_EDGE]), { keys: [KEY_AT_HEAD_B], reset: [] });
@@ -129,7 +135,6 @@ test("replayed against 2026-10-09 (lab#48, #49, #52 with their edges open) the g
     const rows = [row(4525, [{ number: 4569, state: "OPEN" }, { number: 505, state: "OPEN" }]), row(4567, [{ number: 4569, state: "OPEN" }, { number: 505, state: "OPEN" }]), OPEN_EDGE];
     const prs = [labPr(48, "f48145a400000000000000000000000000000000", 4525), labPr(52, "ca8f40a400000000000000000000000000000000", 4567), labPr(49, HEAD_A, 4278)];
     for (let tick = 0; tick < 30; tick += 1) assert.deepEqual(ordersOf(dir, prs, rows), [], `tick ${tick}`);
-    // THE CONTROL: the same three, the edges gone, are three orders -- the replay is silent because of the edges and for no other reason.
     const cleared = rows.map((r) => ({ ...r, blockedBy: { nodes: [], totalCount: 0 } }));
     assert.deepEqual(ordersOf(dir, prs, cleared).map((o) => o.session).sort(), ["worker-4278", "worker-4525", "worker-4567"]);
   });
@@ -165,13 +170,6 @@ test("an unwritable memory costs one stderr line and no order: the wait still ho
   });
 });
 
-// --- agent-org#743: THE IDLE NUDGE FOR A RED PULL REQUEST WAITS WHERE THE ORDER DOES
-
-/**
- * #4606 stopped `pr-checks-failing` ordering a worker to fix a red pull request whose row waits on an open native `blockedBy` edge, because the wait is data the org
- * already reads. agent-org#743 sends an idle holder on a red pull request a nudge of its own (`claim-stall.ts`), and it would contradict that if the same holder were
- * told to fix what its row says it is blocked on. THE CONTROL IS THE SAME HOLDER WITH THE EDGE CLOSED, which is nudged: the silence is the edge's and nothing else's.
- */
 test("agent-org#743 an idle holder on a red pull request whose row waits on an OPEN edge is not nudged to fix it; with the edge closed it is, naming the check", () => {
   const NOW = Date.parse("2026-10-09T17:00:00Z");
   const BRANCH = "agent/some-slug-4278";

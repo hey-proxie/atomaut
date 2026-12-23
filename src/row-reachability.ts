@@ -1,41 +1,6 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: compute whether a row is actually startable from the tree, never from a label alone
-// IS THIS ROW STARTABLE? -- computed from the tree, never from a label.
-//
-// Ready showed four unclaimed rows, none `fleet-gated`, so by every label the lane read fully pickable.
-// It was not. Measured 2026-09-07: the honest pickable count was 3 where the label count said 4, and on
-// one earlier evening the true count was 1.
-//
-//   #143  held by an unmerged `lead/*` branch
-//   #171  its step 1 is unreproducible on `main` -- the fixture is another row's unmerged groundwork
-//   #186  `dirOnOriginMain` EXISTS ON NO REF BUT ONE, and that one is an open, conflicting PR
-//
-// **Every one of those rows is correctly classified.** They are `ready`, they are not `fleet-gated`, and
-// nothing about their labels is wrong. The classification simply cannot express the fact, so the lane
-// count is right about its labels and wrong about the work.
-//
-// NOT A LABEL, AND THAT IS THE WHOLE DESIGN. A hand-applied `blocked-behind-branch` is a fact stated
-// twice and drifts the moment the branch merges, leaving a row marked blocked by something that landed --
-// worse than no label, because it reads as current. This computes the answer at the moment it is asked.
-//
-// THE CHECK IS "DOES THIS ROW'S SUBJECT EXIST ON `main` YET", NOT "IS ANYONE ELSE IN THESE FILES".
-// #186 is the case that forces the distinction and a naive implementation scores it CLEAR: nobody is
-// editing `board-summary-check.ts`, and the row is unstartable anyway because the function it is about
-// is not in it. Region contention is the easier half and falls out of the same walk.
-//
-//   node packages/agent-org/src/row-reachability.ts <issue-number>
-//   node packages/agent-org/src/row-reachability.ts --row=<issue-number>
-//
-// IT REPORTS; IT NEVER REFUSES A CLAIM. A row can be worth starting for reasons this cannot see -- the
-// blocking PR may land in ten minutes, or the worker may intend to build on that branch deliberately.
-// Exit codes say what was found, and `row-claim` prints it as a warning rather than acting on it: a check
-// that blocks on an inference this coarse gets bypassed, and then it is not consulted at all.
-//
-// Exit codes are the contract:
-//   0  STARTABLE   -- the subject is on `main` and no unmerged branch is in its region
-//   1  BLOCKED     -- and it NAMES what on, because "wait" and "wait for X" are different instructions
-//   2  CANNOT ASK  -- a lookup failed. INCONCLUSIVE, never "startable": reporting an unaskable question
-//                     as clear is how a worker loses an evening at step 1
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -44,18 +9,16 @@ import { REPO } from "./project-identity.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { rows } from "./plugins/rows.ts";
 import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./region-paths.ts";
-// #2619 (child 3d of #69): the `blocked` label, moved to the project's declared vocabulary.
 import { BLOCKED_LABEL } from "./project-vocabulary.ts";
 
+/**
+ * The exit codes. BLOCKED names what blocks the row, because "wait" and "wait for X" are different instructions. CANNOT_ASK is INCONCLUSIVE and never startable: reporting an unaskable question as clear is how a worker loses an evening at step 1.
+ */
 const EXIT = { STARTABLE: 0, BLOCKED: 1, CANNOT_ASK: 2 };
 
 const git: (args: string[]) => string = (args): string => execFileSync("git", args,
   { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
 
-// PATH extraction moved to `./region-paths.ts` (#462, B4) -- a leaf module with no further imports, so
-// `row-claim/file-overlap-rule.ts` can read the SAME extraction this file uses without dragging this
-// file's own `@a11ign/screenreader-fleet/cli-flags` import (fine for THIS file's `main()`, fatal before
-// `pnpm install`/`pnpm run build` if reached from a pre-install entry) into its import graph.
 
 /**
  * IDENTIFIERS THE ROW IS ABOUT — the subject, as opposed to the region.
@@ -70,39 +33,6 @@ const SYMBOL_IN_PROSE = /`([a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z][A-Z0-9]+_[A-
 const unique: (values: string[]) => string[] = (values): string[] => [...new Set(values)];
 
 /**
- * THE VERDICT, PURE — so every state is reachable without a network or a checkout.
- *
- * `null` for a lookup means it failed and is never read as an empty answer, the distinction this whole
- * tool exists to preserve one level up.
- *
- * @param {{row: number,
- *          subjectsMissing: {name: string, refs: string[]}[] | null,
- *          heldRegions: {path: string, refs: string[], openPrs?: string[]}[] | null,
- *          blockedLabel?: boolean,
- *          state?: string | null,
- *          closedAt?: string | null,
- *          examined: {paths: number, symbols: number, prose?: number, refs?: number,
- *            region?: number | null, declaredNoCommit?: boolean}}} facts
- * @returns {{code: number, lines: string[]}}
- */
-
-/**
- * THE STATE OF THE PR ON A BLOCKING REF, because "wait" and "nobody is coming" are different instructions.
- *
- * Measured 2026-09-07: #171's subject lives on `agent/identify-input-purpose-79`, whose PR **#89 is
- * CLOSED** — the work moved elsewhere and that branch will never merge. #186's lives on
- * `pm/reported-directory-159`, whose **PR #172 is OPEN**. Reported identically before this, and they are
- * not the same situation: a row blocked behind an abandoned branch is arguably not blocked at all, it is
- * a row whose subject nobody is currently building, which is a decision for a person rather than a wait.
- *
- * IT DOES NOT CHASE THE SUCCESSOR. Nothing links that branch to the row that replaced it except prose,
- * and inferring it would be the coarse guess this tool deliberately keeps away from its own verdict.
- * Report the state; let the reader draw the line.
- *
- * A ref with no PR at all is not an error — plenty of branches never open one — so it reports `no PR`
- * rather than failing, and an unreadable answer says so instead of implying `none`.
- */
-/**
  * ONE LISTING, NOT ONE CALL PER REF — with a per-ref fallback so a truncated page cannot lie.
  *
  * The region half can name a dozen branches for one file (`ci.yml` currently has six), and a `gh` call
@@ -116,37 +46,33 @@ const unique: (values: string[]) => string[] = (values): string[] => [...new Set
  */
 let prMap: Map<string, string[]> | undefined;
 
-/** @param {string} path */
-/** @param path @param {{ run?: (args: string[]) => string }} [deps] @returns {boolean} */
+/**
+ * Whether path exists on origin/main. cat-file returns 128 for both a missing path and a missing revision, so the revision is proved readable first, and only then does a failure mean the path is absent. Without that, a checkout whose origin/main is missing reports every declared path as absent, which reads as "none of this row's Region has landed".
+ *
+ * @param path the repository path to look for
+ * @param deps the git runner, injected by a test
+ * @param deps.run the git runner, injected by a test
+ */
 export const onMain = (path: string, deps?: { run?: (args: string[]) => string; }): boolean => {
-  // #772: `cat-file -e` RETURNS 128 FOR BOTH "no such path" AND "no such revision", measured against this
-  // repository — so the `status === 1` test that fixes `symbolOnMain` and `refsCarryingSymbol` cannot fix
-  // this one. The revision has to be proved readable SEPARATELY, and then a 128 is genuinely about the path.
-  //
-  // Without that, a checkout whose `origin/main` is missing reports every declared path as absent, which
-  // reads as "none of this row's Region has landed" -- a confident answer from a question never asked.
   assertOriginMainReadable(deps);
   try {
     (deps?.run ?? git)(["cat-file", "-e", `origin/main:${path}`]);
     return true;
   } catch {
-    return false; // `origin/main` resolves, so this is about the PATH
+    return false;
   }
 };
 
-/** @type {boolean | null} Proved once per process: the ref either resolves here or nothing below can ask. */
+/** Proved once per process: the ref either resolves here or nothing below can ask. */
 let originMainProved: boolean | null = null;
 
 /**
- * Throws so `main()`'s CANNOT_ASK path reports it, rather than every path reading as absent.
- * @param [deps]
- * @param deps.run the function
+ * Throws so main()'s CANNOT_ASK path reports it, rather than every path reading as absent. The memo is only for the real git: an injected runner must neither read nor fill it, or the first real call would prove the ref for every later injected one, and a test of this could not fail.
+ *
+ * @param deps the git runner, injected by a test; without it the real git runs
+ * @param deps.run the git runner a test injects
  */
 function assertOriginMainReadable({ run }: { run?: (args: string[]) => string; } = ({} as { run?: (args: string[]) => string })) {
-  // THE MEMO IS FOR THE REAL GIT ONLY. A caller that injects `run` is asking about a different world, so
-  // it must neither read the cache nor fill it -- the same discipline `rootFilesOnMain`'s `repoRoot` seam
-  // keeps (#995). Without it the first real call in a process proves the ref and every later injected one
-  // returns early without calling the stub at all, which is a test that cannot fail.
   if (run) { run(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]); return; }
   if (originMainProved) return;
   git(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]);
@@ -154,27 +80,19 @@ function assertOriginMainReadable({ run }: { run?: (args: string[]) => string; }
 }
 
 /**
- * #772: NO PRODUCTION CALLER — this exists only so `assertOriginMainReadable`'s own failure can be driven
- * in isolation. `onMain` is the production caller and takes the same `deps`, which is what holds the CALL
- * SITE; this holds the function. Neither alone is enough: asserting the call on the source misses a
- * swallowed failure inside, and driving the function misses the call being deleted.
+ * Exported so a test can drive the failure: onMain is the production caller and holds the call site, while this holds the function.
  *
- * The seam exists so the FAILURE can be driven, and the stub is the whole fixture. A source-text
- * assertion that this function is CALLED catches its deletion and misses a swallowing `try` inside it --
- * still called, still named, unable to fail. That is the proof that proves nothing, which is the shape
- * this row exists to end, so the test drives a `run` that throws rather than reading the source.
- * @param [deps] @returns {void}
- * @param deps.run That is the proof that proves nothing, which is the shape this row exists to end, so the test drives a `run` that throws rather than reading the source.
+ * @param deps the git runner, injected by a test
+ * @param deps.run the git runner a test injects, which throws to drive the failure
  */
 export function proveOriginMainReadable(deps?: { run?: (args: string[]) => string; }): void {
   assertOriginMainReadable(deps);
 }
 
+/**
+ * Refuses unknown flags here: the cli-flags census test cannot see top-level scripts/, so this file guards its own flags.
+ */
 function main() {
-  // GUARDED THOUGH NOTHING CURRENTLY REQUIRES IT. `cli-flags.test.ts`'s census walks
-  // `packages/{lab,worker-fleet}/{src,scripts}` and cannot see top-level `scripts/` -- which is #164, and
-  // is why this file could have shipped unguarded without a single test objecting. Guarding it because it
-  // is right, not because something asked.
   refuseUnknownFlags(["--row"], { entry: import.meta.url, command: "node packages/agent-org/src/row-reachability.ts" });
   const argv = process.argv.slice(2);
   const row = Number(argv.map((a) => a.replace(/^--row=/, "")).find((a) => /^\d+$/.test(a)));
@@ -196,34 +114,29 @@ function main() {
   process.exit(verdict.code);
 }
 
+/**
+ * Reads the row's body and its record. A row can be blocked by another row, which neither its region nor its symbols show, so the blocked label is read: it is the same record row-claim trusts for in-progress. The issue's state comes from the same query, and a finished row must not read as startable.
+ *
+ * @param row the issue number
+ */
 function facts(row: number) {
   const issue = rows().rowFactsIn({ repo: REPO, number: row });
   const body = issue.body ?? "";
-  // THE BOARD'S OWN RECORD, not prose. A row can be blocked by another ROW -- #77 is "blocked behind
-  // #35's schema migration" and carries the `blocked` label -- and neither its region nor its symbols say
-  // so. Reading the LABEL is not the prose-parsing this tool refuses elsewhere: it is the same
-  // authoritative record `row-claim` already trusts for `in-progress`.
   const blockedLabel = (issue.labels ?? []).some((label: any) => label?.name === BLOCKED_LABEL);
-  // THE ROW'S OWN STATE, and it was in this query's reach the whole time. See `startability`.
   const state = typeof issue.state === "string" ? issue.state : null;
   const closedAt = typeof issue.closedAt === "string" ? issue.closedAt : null;
   return { row, blockedLabel, state, closedAt, ...subjectAndRegionFacts(body) };
 }
 
 /**
- * THE GIT-SIDE HALF, decoupled from the `gh issue view` fetch (#719) -- so a row's real body can be
- * handed in directly as a regression fixture (`#687`'s own text, verbatim) without a live network call
- * standing between a test and the git tree it actually needs to exercise. `facts(row)` below is now a
- * thin wrapper: fetch the body and the board's own record (label, state), then hand off here.
- * @param body the string
- * @param [deps] (#1054) injected so the CONTENTION WALK
- *   be driven over a synthetic repository with synthetic refs. The walk's own logic -- the two-diff
- *   conjunction, the MERGED filter -- is the part that must be exercised; a test that reached only the
- *   extraction would prove a directory prefix is PARSED and never that it is SEARCHED.
- * @param deps.run the function
- * @param deps.refs the function
- * @param deps.state the function
- * @param deps.regionFiles the function
+ * The git-side half of the facts, given the row's body so a test can pass a real body without a live fetch. The check asks whether the row's subject exists on main, not whether anyone else is editing its files: a subject missing from main scores clear to a naive check. A symbol absent from main but present on another ref means the subject has not landed. Prose paths (.md) are not searched for symbols, since a README has none, but they stay counted: dropping them silently told a docs row it named no source path. The declared region answers the contention question, since it is what the row intends to change, while the subject is searched tree-wide on purpose. The extraction lives in region-paths.ts, a leaf module, so row-claim/file-overlap-rule.ts reads the same one without importing this file, whose cli-flags import fails before pnpm install. The ref count travels with the verdict, since an empty ref list proves nothing. The PR state comes from the injected stateOf, so a test that passes it never spawns gh.
+ *
+ * @param body the row's body
+ * @param deps injected so a test can drive the whole walk over a synthetic repository, not only the extraction
+ * @param deps.run the git runner
+ * @param deps.refs the unmerged remote refs
+ * @param deps.state the PR state of a ref
+ * @param deps.regionFiles the declared region files of the body
  */
 export function subjectAndRegionFacts(body: string, deps: {
     run?: (args: string[]) => string; refs?: () => string[]; state?: (ref: string) => string;
@@ -231,49 +144,19 @@ export function subjectAndRegionFacts(body: string, deps: {
 } = {}) {
   const { run = git, refs: refsOf = unmergedRefs, state: stateOf = prState,
     regionFiles = declaredRegionFiles } = deps;
-  // PROSE PATHS ARE COUNTED, NOT DISCARDED. The `.md` filter is correct -- there is no symbol to verify
-  // in a README, and pretending to check one would be worse than saying nothing. But dropping them
-  // SILENTLY made the verdict say a docs row "names no source path" when it named one, which sent the
-  // reader to add a Region that was already there.
   const named = regionPathsFromBody(body);
   const paths = named.filter((path) => !path.endsWith(".md"));
   const prose = named.filter((path) => path.endsWith(".md"));
   const symbols = unique([...body.matchAll(SYMBOL_IN_PROSE)].map((m) => m[1]));
-  // #1054: THE CONTENTION HALF ASKS THE DECLARED REGION, THE SUBJECT HALF ASKS THE WHOLE BODY, AND THEY
-  // ARE DIFFERENT QUESTIONS. #710 left this file on `regionPathsFromBody` deliberately, and that was
-  // right for the subject: a symbol is searched tree-wide on purpose (#719), so a path mentioned anywhere
-  // is a fair place to look for one. It is wrong for contention, which is a claim about what this row
-  // INTENDS TO CHANGE -- the same narrower question `fileOverlapReason` already asks -- and the two
-  // extractors then drifted apart when #941 taught `declaredRegionFiles` about directory prefixes and
-  // left the prose scan unable to see them.
-  //
-  // Measured on #907, whose Region is `CLAUDE.md`, `docs/` and `packages/lab/src/packaging/`:
-  //
-  //   regionPathsFromBody  ->  ["docs/backlog.md"]   <- from the row's PROSE, not its Region
-  //   declaredRegionFiles  ->  the three it declares
-  //
-  // The `.md` split above is NOT applied here, and that is the point of keeping them separate: there is
-  // no symbol to verify in a README, which is why the subject half drops one -- but a branch editing
-  // `CLAUDE.md` holds `CLAUDE.md` against you exactly as a branch editing a `.mjs` does.
   const declared = regionFiles(body);
   const refs = refsOf();
-  // #772: THE COUNT TRAVELS WITH THE VERDICT. An empty ref list is a real state -- a fresh clone, a
-  // checkout that has never fetched branches -- and a subject search across it proves nothing. Counted
-  // here rather than guarded, because zero refs is legitimate and its cost is only that the answer is
-  // narrower than it looks; what is not acceptable is that narrowness being invisible.
 
-  // THE #186 CASE FIRST. A symbol the row is about, absent from `main`'s WHOLE TREE and present on some
-  // other ref, means the row's subject has not landed -- which no region check can see, because nobody is
-  // editing the file it is missing from. #719: this used to ask the question of the row's own named files
-  // rather than of `main` itself -- see `symbolOnMain`'s own header for why that is a different question.
   const present = (declared ?? []).filter((path) => onMain(path, { run }));
   const subjectsMissing = [];
   for (const name of symbols) {
     if (symbolOnMain(name, { run })) continue;
     const carriers = unique(refsCarryingSymbol(name, refs, { run }));
     if (carriers.length > 0) {
-      // #1566: the INJECTED state, as `heldRegionsFor` already takes it. Calling `prState` here left a `gh` spawn
-      // on the one path a test passing `state` believed it had replaced.
       subjectsMissing.push({ name, refs: carriers.map((ref) => `${ref} (${stateOf(ref)})`) });
     }
   }
@@ -292,6 +175,9 @@ export function subjectAndRegionFacts(body: string, deps: {
  * which is a red herring the row's own issue names outright — nothing about that branch is where the
  * symbol lives, and a worker sent to "take the row with its branch" would take the wrong one. Searching
  * the ref's whole tree is the same fix as `symbolOnMain`, aimed at "wait for it" instead of "is it here".
+ *
+ * An exit of 1 is git grep's own no match; any other failure is rethrown, because a ref this checkout cannot read is not a ref that lacks the symbol. An empty ref list never enters the loop, and unsearchedPopulationNote reports that case.
+ *
  * @param symbol the string
  * @param refs the list of string
  * @param [deps] (#1566) as `symbolOnMain`.
@@ -304,20 +190,6 @@ export function refsCarryingSymbol(symbol: string, refs: string[], { run = git }
       run(["grep", "-q", "-F", "-e", symbol, ref]);
       carrying.push(ref);
     } catch (error) {
-      // #772: "no match" AND "could not read this ref" ARE NOT THE SAME ANSWER, and the comment that used
-      // to sit here said "either way, it does not carry it" -- which is the conflation, written down.
-      //
-      // A ref this checkout cannot read is not a ref that lacks the symbol. The 128 paths are real and
-      // ordinary: a ref deleted between the listing and the grep, a partial or shallow clone, object
-      // corruption. Each one silently shortened the carrier list.
-      //
-      // NOT the empty-checkout case, and the first version of this comment said it was: with nothing
-      // fetched, `unmergedRefs()` returns ZERO refs and this loop never runs at all. That symptom is an
-      // empty POPULATION, which `unsearchedPopulationNote` reports instead -- see its own header.
-      //
-      // `symbolOnMain`, THIRTY LINES ABOVE, ALREADY DRAWS THIS LINE -- exit 1 is git grep's own "no match",
-      // a real no; anything else (128 for an unreadable revision) is a failure that must reach `main()`'s
-      // CANNOT_ASK path. The rule was stated once in this file and not followed by its neighbour.
       rethrowIfUnreadable(error);
     }
   }
@@ -371,6 +243,11 @@ function unmergedRefs() {
     .map((r) => r.trim()).filter((r) => r && r !== "origin/main" && !r.startsWith("origin/HEAD"));
 }
 
+/**
+ * The PR state of a ref. A closed PR means nobody is coming and an open one means wait, so the state is reported rather than a bare blocked. Nothing links a branch to the row that replaced it except prose, and inferring that link would be the coarse guess this tool avoids, so the reader draws the line. A ref with no PR is not an error, and an unreadable answer says so rather than implying none.
+ *
+ * @param ref the remote ref, as origin/<branch>
+ */
 function prState(ref: string) {
   const branch = ref.replace(/^origin\//, "");
   const known = prStateMap().get(branch);
@@ -393,41 +270,30 @@ function prStateMap() {
       prMap.set(key, [...(prMap.get(key) ?? []), `PR #${pr.number} ${pr.state}`]);
     }
   } catch {
-    // An unreadable listing leaves the map EMPTY, so every ref falls through to its own query rather
-    // than being reported as `no PR` on the strength of a call that failed.
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // an unreadable listing leaves the map EMPTY, so every ref falls through to its own query rather than being reported as no PR on the strength of a failed call
   }
   return prMap;
 }
 
 /**
- * #1054: THE CONTENTION HALF, ON ITS OWN.
+ * The contention half on its own: which declared paths unmerged branches hold. It is kept apart because it asks a different question of a different population than the subject half.
  *
- * Pulled out of `subjectAndRegionFacts` when that function went past the 90-physical-line ceiling, which
- * is the lint rule naming something true: the two halves ask different questions of different
- * populations, and reading one no longer means reading past the other.
- * @returns
+ * Both diffs are needed, and each alone gives a wrong answer. A three-dot diff (origin/main...ref) stays non-empty for work already on main under another sha, such as a squash, so a merged branch reads as holding a region. A two-dot diff is non-empty for any branch merely behind main. A ref holds a path when it changed that path since the merge base AND the result still differs from main: its own work, not yet landed.
+ *
+ * The PR state is decorated onto each holder, because a reader takes an undecorated REGION HELD as a wait even when the branch is dead. A merged branch cannot hold a region against you, and git cannot tell that on its own, since a squash leaves the branch's commits off main while main moves on. The accepted cost: a merged branch that was reused for new commits is dropped here, and it does hold. Listing every squash-merged branch would be the report nobody reads.
+ *
+ * @param given the paths that exist on main, the refs, the git runner and the state reader
+ * @param given.present the declared paths that exist on main
+ * @param given.refs the unmerged remote refs
+ * @param given.run the git runner
+ * @param given.stateOf the PR state of a ref
  */
 function heldRegionsFor({ present, refs, run, stateOf }: {
         present: string[]; refs: string[]; run: (args: string[]) => string;
         stateOf: (ref: string) => string;
     }): { path: string; refs: string[]; openPrs: string[]; }[] {
-  // BOTH DIFFS, AND EACH ALONE GIVES A WRONG ANSWER. This tool produced both wrong answers in turn, on
-  // its first two runs, which is why the conjunction is spelled out rather than assumed.
-  //
-  //   THREE-DOT `origin/main...<ref>` -- what the ref changed since the MERGE BASE. Stays non-empty for
-  //     work already on `main` under a different sha (a squash, a cherry-pick, a re-resolved merge), so
-  //     it reported a branch that merged hours earlier as holding a region. That is the fourth state --
-  //     content-merged is neither "unmerged" nor "absent" -- which this session corrected in three other
-  //     people's claims tonight and then committed here, in the tool written to compute it.
-  //
-  //   TWO-DOT `origin/main <ref>` -- how the blobs DIFFER, in either direction. Non-empty for any branch
-  //     merely BEHIND `main`, because `main` has moved on. That reported EIGHTY-FIVE branches as holding
-  //     one file, which is not a report anyone reads.
-  //
-  // A ref genuinely holds a path when it has changed that path since the merge base AND the result still
-  // differs from `main`: its own work, not yet landed. Neither condition is sufficient; the pair is.
   const heldRegions: { path: string; refs: string[]; openPrs: string[]; }[] = [];
-  /** @param range @param {string} path */
   const changed = (range: string[], path: string) => {
     try {
       return run(["diff", "--numstat", ...range, "--", path]).trim().length > 0;
@@ -436,20 +302,6 @@ function heldRegionsFor({ present, refs, run, stateOf }: {
   for (const path of present) {
     const holders = refs.filter((ref) => changed([`origin/main...${ref}`], path)
       && changed(["origin/main", ref], path));
-    // THE SAME FACT THE SUBJECT HALF ALREADY REPORTS. `(PR #89 CLOSED)`, `(PR #172 OPEN)` and `(no PR)`
-    // are three different messages: nobody is coming, wait for it, and somebody's unproposed work. The
-    // fifth state was solved for the subject half in #208 and not carried across, so the two halves of
-    // one tool said different amounts about the same branch -- and a reader takes an undecorated
-    // `REGION HELD` as "wait for that to land" even when the branch is dead.
-    // A MERGED BRANCH CANNOT HOLD A REGION AGAINST YOU, and neither git diff can tell that on its own.
-    // A SQUASH merge leaves the branch's commits off `main`, so three-dot stays non-empty, and `main`
-    // has moved on, so two-dot does too -- the pair I added to defeat the fourth state does not defeat
-    // this form of it. Measured: `agent/changeset-packed-check-132 (PR #151 MERGED)` was reported as
-    // holding `ci.yml`. The PR state is the authoritative record git cannot reconstruct.
-    //
-    // THE FAILURE MODE THIS ACCEPTS, named rather than hidden: a branch that was merged and then REUSED
-    // for new commits is dropped here, and it does genuinely hold. That is rare, and the alternative --
-    // listing every squash-merged branch for ever -- is the eighty-five-branch report nobody reads.
     const live = holders.map((ref) => ({ ref, state: stateOf(ref) }))
       .filter(({ state }) => !/\bMERGED\b/.test(state));
     if (live.length > 0) {
@@ -461,21 +313,9 @@ function heldRegionsFor({ present, refs, run, stateOf }: {
 }
 
 /**
- * #1054: EVERY OPEN PR BY NAME, THE REST BY COUNT AND STATE.
+ * Every open PR by name, the rest by count and state. An open PR is the one B4 refuses a claim over, so every one is named. A closed PR or an unproposed branch is a merge cost, which is a number. The count and the states behind it are always stated, since a list cut to fit reads as a complete list. The rest read as "and N more" only after named open PRs, since a dangling "and" reads as a list that was never printed.
  *
- * A file-shaped Region names one or two holders. A DIRECTORY-shaped one names twelve, most of them dead
- * branches and closed PRs, and this file's own header already records what happens then: "EIGHTY-FIVE
- * branches as holding one file, which is not a report anyone reads." Teaching the region half to see
- * directory prefixes is what made that reachable, so the summary ships with it rather than after it.
- *
- * THE SPLIT IS BY WHAT THE READER WILL DO ABOUT IT, not by how many fit on a line. An OPEN PR is the one
- * B4 refuses a claim over, so every one is named. A closed PR or an unproposed branch is a merge cost,
- * and a merge cost is a number.
- *
- * IT IS NOT A TRUNCATION. The count is stated, the states behind it are stated, and nothing is dropped
- * silently -- a list cut to fit reads as a complete list, which is the failure this repo has recorded
- * against `tail` and `head` more than once.
- * @returns
+ * @param live the branches holding a region, each with its PR state
  */
 export function heldRefsSummary(live: { ref: string; state: string; }[]): string[] {
   const open = live.filter(({ state }) => /\bOPEN\b/.test(state));
@@ -487,12 +327,28 @@ export function heldRefsSummary(live: { ref: string; state: string; }[]): string
   const parts = [];
   if (unproposed > 0) parts.push(`${unproposed} with no PR`);
   if (closed > 0) parts.push(`${closed} whose PR is CLOSED`);
-  // The two readings need two sentences. With an open PR named, the rest are "and N more"; with none, a
-  // dangling "and N more" reads as a continuation of a list that was never printed.
   const tail = `${rest.length} branch(es) (${parts.join(", ")}) -- a merge cost, nobody to wait for`;
   return named.length > 0 ? [...named, `and ${tail}`] : [tail];
 }
 
+/**
+ * The verdict from the facts. A null lookup means it failed and is never read as an empty answer. It reports and never refuses a claim: a check that blocks on an inference this coarse gets bypassed and then is not consulted at all. A closed row gets no verdict at all, since a note beside a green light is still a green light. The answer is computed when it is asked and not recorded as a label, because a hand-applied label drifts once its branch merges and then reads as current.
+ *
+ * @param checked what the checks found
+ * @param checked.row the issue number
+ * @param checked.subjectsMissing the symbols not on main, with the refs that carry them, or null when a lookup failed
+ * @param checked.heldRegions the declared paths that unmerged branches hold, or null when a lookup failed
+ * @param checked.blockedLabel whether the row carries the blocked label
+ * @param checked.examined how much was examined, as counts
+ * @param checked.examined.paths the count of paths examined
+ * @param checked.examined.symbols the count of symbols examined
+ * @param checked.examined.prose the count of prose paths named
+ * @param checked.examined.refs the count of unmerged refs examined
+ * @param checked.examined.region the count of declared region entries, or null when there is no Region
+ * @param checked.examined.declaredNoCommit whether the row declared that it has no files
+ * @param checked.state the issue state
+ * @param checked.closedAt when the issue closed
+ */
 export function startability({ row, subjectsMissing, heldRegions, examined, blockedLabel,
   state, closedAt }: {
         row: number;
@@ -506,17 +362,6 @@ export function startability({ row, subjectsMissing, heldRegions, examined, bloc
             region?: number | null; declaredNoCommit?: boolean;
         };
     }): { code: number; lines: string[]; } {
-  // A CLOSED ROW GETS NO VERDICT AT ALL, not a verdict with a note attached (#218).
-  //
-  // Measured 2026-09-07: #83 read `STARTABLE: no unmerged branch is in its region`, and BOTH sentences
-  // were true -- nothing held the region and every symbol was on `main`, BECAUSE THE WORK WAS DONE AND
-  // MERGED twenty-five minutes earlier. A worker was dispatched on that reading and it cost nothing only
-  // because they checked GitHub themselves.
-  //
-  // This returns EARLY rather than appending a caveat: a green light with a note beside it is still a
-  // green light, and the role file's target for units dispatched at closed rows is zero. The state was in
-  // the query being made for the labels the whole time -- one field away, which is what makes it the
-  // #208 limit reached one field earlier than the limit that sentence describes.
   if (state && state !== "OPEN") {
     return { code: EXIT.BLOCKED, lines: [
       `#${row} IS ${state}${closedAt ? ` (${closedAt})` : ""} — there is nothing to start.`,
@@ -566,16 +411,21 @@ export function startability({ row, subjectsMissing, heldRegions, examined, bloc
  * Extracted from `startability` because adding the second branch took that function past the complexity
  * ceiling, which is the lint rule doing its job rather than an obstacle to route around.
  *
+ * A region of only directories counts as examined, and a row that declared it has no files has said so, which is an answer rather than a gap.
+ *
+ * @param row the issue number
+ * @param examined what the checks examined, as startability takes it
+ * @param examined.paths the count of paths examined
+ * @param examined.symbols the count of symbols examined
+ * @param examined.prose the count of prose paths named
+ * @param examined.refs the count of unmerged refs examined
+ * @param examined.region the count of declared region entries, or null when there is no Region
+ * @param examined.declaredNoCommit whether the row declared that it has no files
  * @returns null when there IS something to check.
  */
 function examinedNothing(row: number, examined: { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; }): { code: number; lines: string[]; } | null {
-  // #1054: THE REGION POPULATION COUNTS AS SOMETHING EXAMINED. A row whose Region is only directories
-  // (`docs/`) names no `paths` and may name no backticked symbol either. Before the region half was
-  // taught to read declared entries, such a row reached here and was reported CANNOT_ASK -- having, in
-  // fact, examined three declared entries against 291 refs.
   const isExamined = examined.paths > 0 || examined.symbols > 0 || (examined.region ?? 0) > 0;
   if (isExamined) return null;
-  // #2177: a row that DECLARED it has no files has not "given this nothing to examine" -- it said so.
   if (examined.declaredNoCommit) return null;
   if ((examined.prose ?? 0) > 0) {
     return { code: EXIT.CANNOT_ASK, lines: [
@@ -603,7 +453,8 @@ function examinedNothing(row: number, examined: { paths: number; symbols: number
  *
  * This still does not RUN B4 -- it cannot, from here -- so it names the rule and what it will say rather
  * than pretending to have applied it.
- * @returns
+ * @param row the issue number
+ * @param heldRegions the declared paths held by unmerged branches, with the refs that hold them and their open PRs
  */
 function contendedVerdict(row: number, heldRegions: { path: string; refs: string[]; openPrs?: string[]; }[]): string[] {
   const contested = heldRegions.filter(({ openPrs }) => (openPrs ?? []).length > 0);
@@ -633,7 +484,14 @@ function contendedVerdict(row: number, heldRegions: { path: string; refs: string
  * and `claim` additionally applies B4 -- no two open PRs touching one file -- which lives on the claim
  * path and is not reachable from here. A pre-check that answers in the deciding rule's vocabulary and
  * omits the deciding rule is worse than no pre-check, because nothing tells the reader to ask again.
- * @returns
+ * @param row the issue number
+ * @param examined what the checks examined, as startability takes it
+ * @param examined.paths the count of paths examined
+ * @param examined.symbols the count of symbols examined
+ * @param examined.prose the count of prose paths named
+ * @param examined.refs the count of unmerged refs examined
+ * @param examined.region the count of declared region entries, or null when there is no Region
+ * @param examined.declaredNoCommit whether the row declared that it has no files
  */
 function startableLines(row: number, examined: { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; }): string[] {
   const counted = `${examined.paths} path(s), ${examined.symbols} symbol(s), `
@@ -674,9 +532,9 @@ function startableLines(row: number, examined: { paths: number; symbols: number;
  * to "check the section names files" sends them to add paths that do not exist, which `row-file` would
  * then reserve under B4 for a row that changes nothing. The declaration is the one `row-file` demands,
  * read through the same `declaresNoCommit`.
- * @param region the number or literal
- * @param [declaredNoCommit] @returns {string[]}
- * @param declaredNoCommit.declaredNoCommit the boolean
+ * @param region the declared region entries, or null when the body has no Region section
+ * @param opts the options
+ * @param opts.declaredNoCommit whether the row declared that it has no files
  */
 function unreadRegionNote(region: number | null | undefined, { declaredNoCommit = false }: { declaredNoCommit?: boolean; } = {}): string[] {
   if (region === null || region === undefined) {
@@ -700,7 +558,7 @@ function unreadRegionNote(region: number | null | undefined, { declaredNoCommit 
  * `unmergedRefs()` reads what this checkout has FETCHED, not what the remote holds, so a fresh clone
  * searches nothing: every symbol comes back carried by nobody and every region unheld. The verdict is
  * still the honest one available here — what it must not do is read like a search that happened.
- * @param refs @returns {string[]}
+ * @param refs the number of unmerged remote refs this checkout has fetched
  */
 function unsearchedPopulationNote(refs: number): string[] {
   if (refs > 0) return [];

@@ -1,14 +1,12 @@
-// module: the Region's pure reading of one changed file, shared by `pr:open`'s row check and its ticket check (A11-74)
-//
-// A row's Region and a ticket's Region are read by the same rule, so the rule lives here once: the Region first, then the exempt set, then a
-// declared `Outside-Region:` escape. `pr-open.ts` and `ticket-mode/pr-open-ticket.ts` both import it. Nothing here reads a row, a ticket or a
-// git tree; the callers hand over every fact.
+/**
+ * Nothing here reads a row, a ticket or a git tree: the callers hand over every fact.
+ */
 import { ACCEPTANCE_DIR } from "./acceptance-file.ts";
 import { CHANGESET_SCAFFOLD } from "./scaffold-dirs.ts";
 import { regionCovers, regionCoversIn } from "./region-paths.ts";
 
 /**
- * #2417: WHAT NOBODY CHOOSES, EXEMPT FROM THE REGION, AND NAMED SO THE REFUSAL CAN PRINT IT. A row's Region is the
+ * WHAT NOBODY CHOOSES, EXEMPT FROM THE REGION, AND NAMED SO THE REFUSAL CAN PRINT IT. A row's Region is the
  * author's declaration of what they will change; these three change without anyone deciding to, so a Region naming
  * them would be padding and a refusal over them a false one. One entry per reason, because an author who is told
  * a path is exempt should be told why: an exemption nobody can argue with is a hole nobody can close.
@@ -33,11 +31,11 @@ const OUTSIDE_REGION_LINE = /^\s*(?:[-*>]\s+)?(?:\*\*|__)?Outside-Region:(?:\*\*
 const OUTSIDE_REGION_SHAPE = /^`?([^\s`]+)`?\s+—\s+(\S.*)$/;
 
 /**
- * #2417: THE ESCAPE -- every `Outside-Region: <path> — <reason>` line in the body. `malformed` keeps the lines that
+ * THE ESCAPE -- every `Outside-Region: <path> — <reason>` line in the body. `malformed` keeps the lines that
  * name the escape and miss its shape (a hyphen, no reason), so the refusal can say why one did not clear.
- * @returns
+ * @param body the pull request body, whose lines are read for the escape
  */
-export function outsideRegionDeclarations(body: string): { declared: { path: string; reason: string; }[]; malformed: string[]; } {
+export function outsideRegionDeclarations(body: string):{ declared: { path: string; reason: string; }[]; malformed: string[]; } {
   const declared: { path: string; reason: string; }[] = [];
   const malformed: string[] = [];
   for (const line of body.split(/\r\n|\r|\n/)) {
@@ -51,11 +49,15 @@ export function outsideRegionDeclarations(body: string): { declared: { path: str
 }
 
 /**
- * #2417: WHERE ONE CHANGED FILE STANDS AGAINST THE REGION -- the Region first, then the exempt set, then a declared
+ * WHERE ONE CHANGED FILE STANDS AGAINST THE REGION -- the Region first, then the exempt set, then a declared
  * escape, so a path in the Region is never counted as an escape the author did not need to write.
- * #2617: `treeKey` is the declared key of the repository THIS tree is (default the first), so `nvda-worker:src/x.ts` in a Region covers
+ * `treeKey` is the declared key of the repository THIS tree is (default the first), so `nvda-worker:src/x.ts` in a Region covers
  * `src/x.ts` of that repository's tree and of no other -- and a bare entry is the first repository's, as it always was.
- * @returns
+ * @param file the changed file's path, as git lists it
+ * @param options the Region, the declared escapes and the tree's key
+ * @param options.region the Region's entries, as the row declares them
+ * @param options.declared the paths cleared by an `Outside-Region:` line
+ * @param options.treeKey the declared key of the repository this tree is
  */
 export function standingAgainstRegion(file: string, { region, declared, treeKey = "" }: { region: readonly string[]; declared: readonly { path: string; }[]; treeKey?: string; }): "inside" | "exempt" | "declared" | "outside" {
   if (region.some((entry) => regionCoversIn(entry, treeKey, file))) return "inside";
@@ -66,7 +68,12 @@ export function standingAgainstRegion(file: string, { region, declared, treeKey 
 
 /**
  * The refusal, whole, so an author never learns the escape or the exempt set from a SECOND refusal.
- * @returns
+ * @param options the refusal's facts: the rows, the outside paths, the Region, the base ref and the malformed lines
+ * @param options.rows the row the check reads, named in the refusal
+ * @param options.outside the changed paths outside the Region
+ * @param options.region the Region the paths were read against
+ * @param options.base the ref the diff is read from
+ * @param options.malformed the lines that name the escape and miss its shape
  */
 export function regionRefusalText({ rows, outside, region, base, malformed }: { rows: string; outside: string[]; region: readonly string[]; base: string; malformed: string[]; }): string {
   const ignored = malformed.map((line) => `\n  IGNORED, not the declared shape (an em dash and a reason are required): ${line}`);
@@ -83,7 +90,11 @@ export function regionRefusalText({ rows, outside, region, base, malformed }: { 
 
 /**
  * The one line a passing check prints, so a green reading is not silence either.
- * @returns
+ * @param options the check's facts: the row, the changed paths, each path's standing and the base ref
+ * @param options.rows the row the check reads, named in the line
+ * @param options.changed the changed paths
+ * @param options.standing each changed path's standing, in the same order
+ * @param options.base the ref the diff is read from
  */
 export function regionPassLine({ rows, changed, standing, base }: { rows: string; changed: string[]; standing: string[]; base: string; }): string {
   const count = (kind: string) => standing.filter((s) => s === kind).length;

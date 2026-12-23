@@ -1,14 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every reading is a function of values handed in; the reader reads the fake code host's release runs, jobs and changesets (A11-160, step 8), the failed job's log and the incident tracker answer through a stub `run` (the ticket port, not the code host's rows); nothing here calls `gh`, ssh or the fleet.
 /**
- * `src/org-health.ts`, agent-org#887 (a11ign/agent-org#885 class 1): A FAILED RELEASE ON ANY REPOSITORY THE ORG RELEASES RAISES AN INCIDENT NAMING THE RUN'S FIRST ERROR LINE WITHIN ONE TICK, AND A SECOND
- * CONSECUTIVE FAILURE WAKES `ceo`. Five failures of agent-org's own `release.yml` from 08:42Z on 2026-10-11 were read by nobody for 50+ minutes, because `readReleaseRuns` was asked of the project's
- * repository only.
- *
- * THE FIXTURE IS THAT MORNING: agent-org's streak (the new lockfile made the release run `changeset`, which was never declared) beside the project, which released fine, and then both failing.
- * POSITIVE CONTROLS: each repository's failure trips under its own discriminator; the first failure is an incident and no order; the second is the order; the reader's four-call path is driven to a
- * failure it names; the incident is filed once and closed when that repository releases. MUTATIONS, each run by hand and recorded on the row: read only the project's repository (the atomaut tests go red),
- * share one discriminator (the own-discriminator test), wake on the first failure (the single-failure tests), never wake (the second-failure tests), and quote the `##[error]` line instead of the line
- * before it (the first-error tests).
+ * This file runs against a recorded project: the host file is set first, and the tool is imported after it, dynamically.
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +17,6 @@ import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
 
 afterEach(() => forgetActivation());
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health-release-failed.test.ts`'s rule): the host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "release-failure-alarm-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -93,8 +85,6 @@ const LINE = { line: QUOTE };
 const readings = (reads: unknown[] | null) => releaseFailureReadings({ failures: reads as never });
 const tripped = (reads: unknown[]) => readings(reads).filter((r) => r.status === "tripped");
 
-// --- the first error line
-
 test("the first error line is the failing step's own, not the `##[error]` marker, not an earlier step's retry notice, and not the command echoed above its output", () => {
   assert.deepEqual(firstErrorLine(LOG), { line: QUOTE });
 });
@@ -105,8 +95,6 @@ test("a log with nothing to quote says why, and a marker with no line before it 
   const long = firstErrorLine(`##[group]Run x\n##[endgroup]\n${"E".repeat(400)} error\n##[error]x`);
   assert.ok("line" in long && long.line.length === 240, "a line of any length is quoted at 240 characters");
 });
-
-// --- one reading per repository
 
 test("POSITIVE CONTROL: agent-org's streak trips under agent-org's own discriminator, names the run and quotes the first error line; the project, released fine, is silent", () => {
   const trippedReadings = tripped([read(PROJECT_REPO, PROJECT_GREEN), read(AGENT_ORG, ATOMAUT_STREAK, LINE)]);
@@ -140,8 +128,6 @@ test("no repository failing is `clear`; a cancelled, skipped or running run neit
     assert.deepEqual(failureStreak([later, ...ATOMAUT_STREAK]).failures.map((r) => r.id), [5005, 5004, 5002, 5001], `nor does it break or join the streak`);
   }
 });
-
-// --- a status run's success is a promotion, not a release (a11ign/agent-org#1273)
 
 /** The 2026-10-12 sequence, NEWEST FIRST as the API returns it: two failed push runs, a successful `status` run between them and two around them. The streak is TWO. */
 const AGENT_ORG_2026_10_12: Run[] = [
@@ -198,8 +184,6 @@ test("a first error line that could not be read is said, and the failure is STIL
   assert.match(trippedReadings[1].detail, /its first error line was not read/);
 });
 
-// --- one failure is an incident, the second wakes ceo
-
 const QUIET = { now: NOW, lastMergedAt: NOW - 60 * 60_000, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {},
   drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
 const ordersOf = (reads: unknown[]) => orgHealthOrders(orgHealthReadings({ ...QUIET, releaseFailures: reads } as never)).filter((o) => o.subject === SIGNAL);
@@ -242,11 +226,14 @@ test("the signal is `release-run-failed` still, and a caller that gives only `re
   assert.deepEqual(viaFacts.map((r) => r.discriminator), [`${SIGNAL}@7003`]);
 });
 
-// --- the reader
-
 /**
- * The fake code host in place, watched, holding each repository's runs, the jobs of the runs it is given and its `.changeset/`; what it is not given it cannot answer (a refused read). The fake does not model a
- * job's log (`jobLogOf` is unmodeled there), so the test seeds it here: the code host answers `log` for any job (or throws it, a refused read), and `logAsked` is the jobs it was asked for.
+ * The fake code host in place, watched, holding each repository's runs, the jobs of the runs it is given and its `.changeset/`. Anything not given is a refused read. The fake does not model a job's log, so `jobLogOf` is seeded here.
+ *
+ * @param given the fixtures the world holds
+ * @param given.runs each repository's release runs, newest first
+ * @param given.jobs the jobs of each run, keyed by repository and run number
+ * @param given.changesets the `.changeset/` file names of each repository
+ * @param given.log the job log the code host answers for any job, or the error it throws
  */
 function world({ runs = { [PROJECT_REPO]: PROJECT_GREEN, [AGENT_ORG]: ATOMAUT_STREAK } as Record<string, Run[]>, jobs = { [`${AGENT_ORG}#5005`]: [{ id: 880001, name: "release", conclusion: "failure", failedSteps: JOB[0].steps }] } as Record<string, { id: number; name: string; conclusion: string | null; failedSteps?: string[] }[]>,
   changesets = { [AGENT_ORG]: ["README.md", "a-change.md"] } as Record<string, string[]>, log = LOG as string | Error } = {}) {
@@ -294,12 +281,15 @@ test("the reader reuses runs the tick already read, and says what it could not r
   assert.deepEqual(noJobs[0].firstError, { unread: "the failed job could not be read" });
 });
 
-// --- the incident
-
 type Item = { number: number; title: string; createdAt: string; body: string };
 /**
  * The tracker as the fake code host's rows: an incident item is a row labelled `incident`, open or closed. `filed()` is the incident rows that were not seeded, `closedNow()` the seeded open ones that are closed now,
- * and `asked` the operations called, with the tracker each was given. `unreadable` names the incident reads the code host answers `null` to (it could not ask: the contract's word for a refused read of a list).
+ * and `asked` the operations called, with the tracker each was given.
+ *
+ * @param given the incident items seeded and the reads that are refused
+ * @param given.open the open incident items seeded
+ * @param given.closed the closed incident items seeded
+ * @param given.unreadable the incident reads the code host answers `null` to, which is the contract's word for a refused read of a list
  */
 function tracker({ open = [] as Item[], closed = [] as Item[], unreadable = [] as ("openIncidentsOf" | "closedIncidentsOf")[] } = {}) {
   const watched = watchedRows(createFakeCodeHost());
@@ -385,8 +375,6 @@ test("a tracker that cannot be read files and closes NOTHING and says so; a tick
   const unread = fileReleaseIncidents([read(AGENT_ORG, null)], { run: never, tracker: TRACKER, say: quiet([]) });
   assert.deepEqual([unread, idle.asked()], [{ filed: [], closed: [] }, []]);
 });
-
-// --- the gate: the reading is WIRED, which is what "within one tick" means
 
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 const tick = (io: Record<string, unknown>) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,

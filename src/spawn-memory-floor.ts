@@ -1,17 +1,7 @@
 // @ts-check
-// THE SPAWNER DOES NOT ADD A PROCESS TO A HOST THAT IS OUT OF MEMORY -- #2508 (`ceo`, #2470 comment 5833038644, M2).
-//
-// Measured by `ceo` on 2026-09-25: the host went from 25.7 GB free to 351 MB AVAILABLE while ONE runaway `node` ran
-// (30.8 GB total), and a spawn in that window would have added a `claude` process (about 200 MB each, `ceo`'s 12:01Z
-// process table) to a host the kernel was already choosing victims on. M1 (#2507) caps the process a test run starts;
-// this stops the org adding agents to a host that is already short.
-//
-// A LEAF, LIKE `claim-stall.ts`: it imports only `node:fs`, so `wake.ts` can take it and no test that imports
-// `wake.ts` has to know it exists. It DECIDES; `wake.ts` places the decision (`spawnWorker`, `reviewerTarget`).
-//
-// THE HOLD IS A REFUSAL AND NOTHING ELSE. It is the same shape as the six `no spawn:` refusals already in the tick log,
-// it is never written to the ledger, and so the order is offered again on the next tick: nothing is dropped and nothing
-// is counted toward `MAX_DELIVERIES`.
+/**
+ * A leaf: it imports only `node:fs`, so `wake.ts` can take it without any test that imports `wake.ts` knowing it exists.
+ */
 import { readFileSync } from "node:fs";
 
 /** Where the reading comes from, and the name every refusal quotes it under. */
@@ -102,7 +92,9 @@ export function parseMemAvailableKb(text: string): number | null {
  * one, so it cannot answer "I could not look", which is {@link spawnMemoryGate}'s to say aloud.
  *
  * THE SENTENCE NAMES THE READING, THE FLOOR AND WHERE THE READING CAME FROM, and says the floor is chosen, so a person
- * reading the tick log needs nothing else to judge whether the hold was right.
+ * reading the tick log needs nothing else to judge whether the hold was right. The floor keeps a new process off a host
+ * the kernel may already be short of memory on. The hold is only a refusal: it is never written to the ledger, so the
+ * order is offered again on the next tick and is not counted toward `MAX_DELIVERIES`.
  * @param reading @returns {string | null}
  * @param reading.availableKb the number
  * @param reading.floorKb the number

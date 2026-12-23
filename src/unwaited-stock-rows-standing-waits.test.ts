@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here goes through a fake tracker reader; no `gh` call is made.
-// #4323: a `needs:chairman` row and a `meta` row are not "unwaited". The first has `chairman-blocked`'s daily reminder as the wait that moves it, the second is a
-// declared standing row with no condition to wait for. The exemption is the LABEL and nothing else, so each control below removes the label and expects the count back.
 import test from "node:test";
 import assert from "node:assert/strict";
 // @ts-ignore -- a leaf .mjs with JSDoc types
@@ -14,9 +13,10 @@ const row = (number: number, labels: string[]) => ({
   number, title: `row ${number}`, body: "## What it is\n\nNothing waits on this.\n",
   labels: labels.map((name) => ({ name })), blockedBy: { nodes: [] },
 });
+/** A `needs:chairman` row has `chairman-blocked`'s daily reminder as the wait that moves it, and a `meta` row is a declared standing row with no condition to wait for. */
 const STANDING = [
-  row(20, ["backlog", "meta", "out-of-release"]), // the daily board report's issue, as read on 2026-10-09
-  row(2568, ["backlog", "lane:any", "needs:chairman"]), // a chairman wait, as read on 2026-10-09
+  row(20, ["backlog", "meta", "out-of-release"]),
+  row(2568, ["backlog", "lane:any", "needs:chairman"]),
   row(30, ["parked", "needs:chairman"]),
 ];
 const bare = (rows: ReturnType<typeof row>[]) => rows.map((r) => row(r.number, r.labels.map((label) => label.name).filter((n) => n !== "meta" && n !== "needs:chairman")));

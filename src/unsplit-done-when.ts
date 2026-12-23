@@ -1,29 +1,7 @@
 // @ts-check
-// UNSPLIT DONE-WHEN (a11ign/a11ign#4640, class `row-not-finishable`; the chairman, 2026-10-09: READY MEANS FINISHABLE): a Done-when item that no engineer
-// can finish from claim to merge is a different row. `row-file` refuses a body carrying one unless that part is its own row, and offers the split.
-//
-// THREE CLASSES OF ITEM THE ROW CANNOT FINISH THROUGH, each a fact a worker would sit holding the claim for (worker-3870 held #3870 idle while the gate
-// deferred other ready rows for lack of an engineer; #4438 and #4441 were held claimed 10.5 h by a read-back an engineer could not make):
-//   future-time   the item is true only LATER: `on day 3`, `after 2026-10-12`, `in three days`, a timestamp after the filing clock.
-//   seat-act      a seat or the chairman is the actor of the verb: `ceo approves`, `confirmed by the chairman`, `product-manager's ruling`.
-//   row-outcome   another row's outcome: `once #4438 merges`, `after #4441 closes`, `waits on #12`.
-//
-// NOT REFUSED, and each has a pinned control: a wait that is ALREADY DATA on the row (a `Not-before:` line, a `Waiting-for:` line, a `Waits-on-done-when:` line,
-// a `--blocked-by` edge, an `answer:<session>` or `needs:chairman` label), because the gate, not the engineer, holds that wait; and a row, a seat or a date that
-// is only CITED (`see #4437`, `routing: ceo's comments`, `before 2026-10-20`, a deadline being a bound on the work and no wait for it).
-//
-// A FOURTH KIND IS NOT A REFUSAL (a11ign/agent-org#719): `live-check`, an item that names a READING of the live system after the merge (a quoted record on a row, a switch read on,
-// a log line after the merge, a published version). `row-file` does not refuse it and `unfinishableItems` does not return it; `liveCheckItems` is its own reader, which
-// `verify-row.ts` files as the verify row. A seat's act stays `seat-act` and another row's outcome stays `row-outcome`: neither is a reading a verify row could take.
-//
-// A FOURTH REFUSAL, `post-merge-act` (a11ign/agent-org#751): an item that is an ACT needing the merged result to be true, with no time, seat or row named: a run or an
-// `--apply` on the host against the live store, a comment or message to another row "that the fix is in force", "with the merge commit", an act "after the release" or
-// "once installed". #475's item 2 and #560's item 2 read `[]` under the three above and each held a worker for hours after its pull request merged. The line against
-// `live-check` is the VERB: a reading is something the system says (a record quoted on a row, a switch read on) and a verify row takes it; an act is something somebody
-// does to the live system or tells another row, and the refusal names the split (`file the build row; the verify row follows it`). Both patterns can match one item:
-// `unfinishableItems` returns it, so `row-file` refuses a NEW row carrying it, and `liveCheckItems` still returns it, so a row filed before this closes as it did.
-//
-// A LEAF: pure, no network and no `gh`. `row-file.ts` owns the call and the exit code; the clock and the label list arrive as arguments.
+/**
+ * This file is pure: it makes no network call and runs no `gh`, and the clock and the label list arrive as arguments.
+ */
 import { parseWaits, namedDoneWhens } from "./wait-condition.ts";
 import { notBeforeDate } from "./waiting-condition.ts";
 import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
@@ -75,11 +53,12 @@ const ROW_OUTCOME: readonly RegExp[] = [
   new RegExp(`(?<![\\w/])${ROW_REFERENCE}(?:'s|\\u2019s)\\s+(?:merge|close|landing|outcome|reading|verdict|completion)\\b`, "i"),
 ];
 
-// A LIVE CHECK, each pattern a reading nobody can take before the merge. Deliberately NARROW: a false negative is caught by the reopen rule (a build closed without its
-// live quote), a false positive files a row nobody can finish. So a bare `live` or `quoted` is not enough, and `live reading` alone is not a pattern: a build row that
-// DESCRIBES its verify row ("the live reading is its own row") would file one for the sentence.
-const WITHIN = "(?:[^.]|\\.(?=\\d))*?"; // up to the end of the sentence: a dot inside `1.4.2` is not one
+const WITHIN = "(?:[^.]|\\.(?=\\d))*?";
 const ROW_QUOTED_ON = "(?:on|in|to)\\s+(?:the\\s+)?(?:row\\s+|issue\\s+)?(?:[\\w.-]+/[\\w.-]+)?#(\\d+)";
+/**
+ * Each pattern is narrow on purpose: a false positive files a row nobody can finish, and a false negative is caught by the reopen rule, which closes a build that has no live quote.
+ * A bare `live` or `quoted` is not enough, and `live reading` alone is not a pattern, because a build row that describes its verify row would file one for the sentence.
+ */
 const LIVE_CHECK: readonly RegExp[] = [
   new RegExp(`\\bquot(?:e|es|ed|ing)\\b${WITHIN}\\b${ROW_QUOTED_ON}`, "i"),
   new RegExp(`\\b(?:switch|flag|toggle|setting|gate)\\b${WITHIN}\\b(?:reads?|reported|shows?|showing|reading)\\s+(?:as\\s+)?(?:on|live|enabled)\\b`, "i"),
@@ -92,9 +71,6 @@ const LIVE_CHECK: readonly RegExp[] = [
 /** What an item QUOTES or names in code is a reference to a reading, not the ask: `a test whose Done-when reads "quoted on #4627"` is not itself a live check. */
 const QUOTED_SPAN = /"[^"]*"|\u201c[^\u201d]*\u201d|`[^`]*`/g;
 
-// A POST-MERGE ACT: an act verb and a place or moment that exists only once the change is merged, in ONE sentence (`WITHIN` stops at the full stop). Deliberately NARROW for the
-// same reason as LIVE_CHECK: a false positive refuses a row someone can finish and a false negative is the status quo. So `merged` alone is no anchor ("the pull request is
-// merged" is every row's first item), a bare `run` is no act (the acceptance command is run), and `after the run` is no anchor (a test says "the file is unchanged after the run").
 const RAN = "(?:run|runs|ran|re-?runs?|execut(?:e|es|ed)|appl(?:y|ies|ied)|invok(?:e|es|ed))";
 const TOLD = "(?:told|tell|tells|notif(?:y|ies|ied)|inform(?:s|ed)?|messag(?:e|es|ed)|ping(?:s|ed)?|comment(?:s|ed)?|post(?:s|ed)?|report(?:s|ed)?|say|says|said|writ(?:e|es|ten)|wrote|noted?)";
 const LIVE_SYSTEM = "(?:host|box|machine|server|store|system|tracker|fleet|database)";
@@ -102,25 +78,34 @@ const LIVE_PLACE = `(?:on|against|in)\\s+(?:the\\s+(?:agents?|production|live|re
 const SINCE_RELEASE = "(?:after|once|when|following)\\s+(?:the\\s+)?(?:release|(?:it\\s+is\\s+|it's\\s+|is\\s+)?(?:installed|released|deployed|published))";
 const IN_FORCE = "(?:is|are|has been|have been)\\s+(?:now\\s+)?(?:in force|in effect|live|installed|released|deployed|shipped|landed)";
 const POST_MERGE_VERB = `(?:${RAN}|${TOLD})`;
+/**
+ * A post-merge act is an act verb and a place or moment that exists only once the change is merged, in one sentence. It is refused where a reading is not: a reading is something the system says, and an act is something somebody does to the live system or tells another row.
+ * The anchors stay narrow, because a false positive refuses a row someone can finish: `merged` alone is no anchor, a bare `run` is no act, and a bare mention of the merge commit is left out, since a test's description of code names one.
+ */
 const POST_MERGE_ACT: readonly RegExp[] = [
-  new RegExp(`\\b${RAN}\\b${WITHIN}\\b${LIVE_PLACE}\\b`, "i"), // `is run on the host`, `applied against the live store`
-  new RegExp(`\\b${LIVE_PLACE}\\b${WITHIN}\\b${RAN}\\b`, "i"), // `on the host, the migration is run`
-  /\blive\s+(?:run|apply)\b/i, // `a live run`, as against `--dry-run`
-  new RegExp(`\\b${TOLD}\\b${WITHIN}\\bthat\\b${WITHIN}\\b${IN_FORCE}\\b`, "i"), // `is told ... that the fix is in force`
+  new RegExp(`\\b${RAN}\\b${WITHIN}\\b${LIVE_PLACE}\\b`, "i"),
+  new RegExp(`\\b${LIVE_PLACE}\\b${WITHIN}\\b${RAN}\\b`, "i"),
+  /\blive\s+(?:run|apply)\b/i,
+  new RegExp(`\\b${TOLD}\\b${WITHIN}\\bthat\\b${WITHIN}\\b${IN_FORCE}\\b`, "i"),
   /\bwith\s+the\s+merge\s+commit\b/i,
-  new RegExp(`\\b${TOLD}\\b${WITHIN}\\b(?:naming|citing|quoting|giving)\\s+the\\s+merge\\s+commit\\b`, "i"), // a bare `names the merge commit` is a test's description of code
-  new RegExp(`\\b${POST_MERGE_VERB}\\b${WITHIN}\\b${SINCE_RELEASE}\\b`, "i"), // `is run once installed`
-  new RegExp(`\\b${SINCE_RELEASE}\\b${WITHIN}\\b${POST_MERGE_VERB}\\b`, "i"), // `after the release, ceo is told`
+  new RegExp(`\\b${TOLD}\\b${WITHIN}\\b(?:naming|citing|quoting|giving)\\s+the\\s+merge\\s+commit\\b`, "i"),
+  new RegExp(`\\b${POST_MERGE_VERB}\\b${WITHIN}\\b${SINCE_RELEASE}\\b`, "i"),
+  new RegExp(`\\b${SINCE_RELEASE}\\b${WITHIN}\\b${POST_MERGE_VERB}\\b`, "i"),
 ];
 
-/** An item that SAYS the act is another row's (`they are their own VERIFY row`, `is NOT this row's item`) describes a split already made and asks nothing of this row (measured: #476). */
-const DISOWNED = /\bverify row\b|\b(?:own|separate|follow-up|second)\s+row\b|\bnot\s+(?:this|the)\s+row's\b/i; // `on its row` / `to another row` is where the act IS done: not here
+/** An item that SAYS the act is another row's (`they are their own VERIFY row`, `is NOT this row's item`) describes a split already made and asks nothing of this row (measured: #476). Only that wording disowns an act: `on its row` or `to another row` names where the act is done, so it is not disowned. */
+const DISOWNED = /\bverify row\b|\b(?:own|separate|follow-up|second)\s+row\b|\bnot\s+(?:this|the)\s+row's\b/i;
 /** A verify row says what it follows (`Verifies: #N`, which `verify-row.ts` writes): the act in it IS the split, and its blocked-by edge is on the issue, not in the body. */
 const VERIFIES_LINE = /^[ \t]*Verifies:[ \t]*(?:[\w.-]+\/[\w.-]+)?#\d+\b/m;
 
 /**
  * The Done-when items that name a LIVE CHECK: a reading that exists only after the merge. An item that is `future-time`, `seat-act` or `row-outcome` is not returned
- * (the first is a reading already, the others are what a verify row cannot take). `self` is the build's own number.
+ * (the first is a reading already, the others are what a verify row cannot take). A live check is not refused, because a verify row takes a reading after the merge.
+ * An item that also reads as a post-merge act is still returned here, so a row filed before that refusal existed is verified as it was.
+ * @param body the row's body
+ * @param options the reading's clock and the build's own number
+ * @param options.now the time the reading is taken, to tell a later date from an earlier one
+ * @param options.self the number of the build row, whose own quotes are not live readings
  */
 export function liveCheckItems(body: string, { now = new Date(), self }: { now?: Date; self?: number; } = {}): LiveCheckItem[] {
   return doneWhenItems(body).flatMap((text) => {
@@ -130,18 +115,28 @@ export function liveCheckItems(body: string, { now = new Date(), self }: { now?:
   });
 }
 
+/**
+ * The phrase in an item that reads as a live check, or `null`. A record quoted on the build's own row is the engineer's completion, not a live reading, so it is skipped.
+ * @param item the Done-when item
+ * @param self the number of the build row, or undefined
+ */
 function liveCheckEvidence(item: string, self: number | undefined): string | null {
   const bare = item.replace(QUOTED_SPAN, " ");
   for (const pattern of LIVE_CHECK) {
     const found = pattern.exec(bare);
     if (!found) continue;
-    if (self !== undefined && found[1] !== undefined && Number(found[1]) === self) continue; // a record quoted on the build's OWN row is the engineer's completion, not a live reading
+    if (self !== undefined && found[1] !== undefined && Number(found[1]) === self) continue;
     return found[0];
   }
   return null;
 }
 
-/** The three kinds a LIVE-CHECK reader leaves alone; `post-merge-act` is deliberately not here (see the header: a row filed before it closes as it did). */
+/**
+ * The kind of an item the row cannot finish through, or `null`: a time later than `now`, a seat's act, or another row's outcome. Each is a fact a worker would sit holding the claim for.
+ * A wait already written as data on the row is not one of these, and a row, seat or date that is only cited is not one either.
+ * @param item the Done-when item
+ * @param now the filing clock
+ */
 function classify(item: string, now: Date): Omit<UnfinishableItem, "text"> | null {
   const instant = laterInstant(item, now);
   if (instant) return { kind: "future-time", evidence: instant, rows: [] };
@@ -154,7 +149,11 @@ function classify(item: string, now: Date): Omit<UnfinishableItem, "text"> | nul
   return null;
 }
 
-/** The first instant in an item that is LATER than `now` and is not a deadline (`before`, `by`), as written; `null` when none. A date-only value is midnight UTC. */
+/**
+ * The first instant in an item that is LATER than `now` and is not a deadline (`before`, `by`), as written; `null` when none. A date-only value is midnight UTC.
+ * @param item the Done-when item
+ * @param now the filing clock
+ */
 function laterInstant(item: string, now: Date): string | null {
   for (const match of item.matchAll(ISO_INSTANT)) {
     if (DEADLINE_BEFORE_DATE.test(item.slice(0, match.index))) continue;
@@ -174,7 +173,10 @@ function firstMatch(patterns: readonly RegExp[], item: string): RegExpExecArray 
   return null;
 }
 
-/** The Done-when ITEMS of a body: a numbered or bulleted line with its wrapped continuations, else one item per paragraph. Fenced blocks are not items. */
+/**
+ * The Done-when ITEMS of a body: a numbered or bulleted line with its wrapped continuations, else one item per paragraph. Fenced blocks are not items.
+ * @param body the row's body
+ */
 export function doneWhenItems(body: string | null | undefined): string[] {
   const items: string[] = [];
   let inSection = false;
@@ -186,7 +188,7 @@ export function doneWhenItems(body: string | null | undefined): string[] {
     if (DONE_WHEN_HEADING.test(line)) { inSection = true; continue; }
     if (ANY_HEADING.test(line)) { inSection = false; continue; }
     if (!inSection) continue;
-    if (line.trim() === "") { wrapping = false; continue; } // a blank line ends the item: a following paragraph is its own
+    if (line.trim() === "") { wrapping = false; continue; }
     if (ITEM_START.test(line) || !wrapping) items.push(line.replace(ITEM_START, "").trim());
     else items[items.length - 1] += ` ${line.trim()}`;
     wrapping = true;
@@ -196,7 +198,11 @@ export function doneWhenItems(body: string | null | undefined): string[] {
 
 /**
  * THE REFUSAL, with the split offered: for each item, the exact second row's Done-when and the data it carries. `null` means proceed.
- * @returns
+ * A Done-when item that no engineer can finish from claim to merge is a different row, so the filing refuses it and offers the split, because a row whose item cannot be finished is claimed and then held idle.
+ * @param body the row's body
+ * @param options the filing clock and what the row already declares
+ * @param options.now the filing clock
+ * @param options.declared the blocked-by edges and labels the filing was given
  */
 export function unsplitDoneWhenRefusal(body: string, options: { now?: Date; declared?: RowDeclarations; } = {}): string | null {
   const items = unfinishableItems(body, options);
@@ -210,7 +216,10 @@ export function unsplitDoneWhenRefusal(body: string, options: { now?: Date; decl
     + `\`Waiting-for:\`, a \`Waits-on-done-when:\`, a \`--blocked-by\` edge, an \`${ANSWER_PREFIX}<session>\` label). A row that only CITES a row, a seat or a date is not refused. Nothing was filed.`;
 }
 
-/** What the SECOND row would carry for this item: the data that makes the wait the gate's. */
+/**
+ * What the SECOND row would carry for this item: the data that makes the wait the gate's.
+ * @param item the unfinishable item
+ */
 function carriedData(item: UnfinishableItem): string {
   if (item.kind === "future-time") {
     const absolute = /^\d{4}-\d{2}-\d{2}/.test(item.evidence) ? item.evidence : "<YYYY-MM-DDTHH:MM:SSZ the wait ends>";
@@ -228,22 +237,38 @@ function carriedData(item: UnfinishableItem): string {
   return `\`--blocked-by ${row}\` (and \`Waits-on-done-when: ${row}.<k>\` when #${row} has several done-whens), or a \`Waiting-for: closed|merged #${row}\` line`;
 }
 
-/** Every Done-when item the row cannot finish through and does not already carry as data. `[]` is a row that is finishable as written. */
+/**
+ * Every Done-when item the row cannot finish through and does not already carry as data. `[]` is a row that is finishable as written.
+ * @param body the row's body
+ * @param options the filing clock and what the row already declares
+ * @param options.now the filing clock
+ * @param options.declared the blocked-by edges and labels the filing was given
+ */
 export function unfinishableItems(body: string, { now = new Date(), declared = {} }: { now?: Date; declared?: RowDeclarations; } = {}): UnfinishableItem[] {
   return doneWhenItems(body).flatMap((text) => {
     const act = postMergeActEvidence(text);
-    const found = classify(text, now) ?? (act === null ? null : { kind: "post-merge-act" as const, evidence: act, rows: [] }); // an item already `future-time` keeps that kind: one item, one finding
+    const found = classify(text, now) ?? (act === null ? null : { kind: "post-merge-act" as const, evidence: act, rows: [] });
     return found && !alreadyData(found, { body, declared }) ? [{ text, ...found }] : [];
   });
 }
 
-/** The phrase that makes an item an act on the merged result, or `null`. What an item QUOTES in code is a reference, never the ask (as for a live check). */
+/**
+ * The phrase that makes an item an act on the merged result, or `null`. What an item QUOTES in code is a reference, never the ask (as for a live check).
+ * @param item the Done-when item
+ */
 function postMergeActEvidence(item: string): string | null {
   const bare = item.replace(QUOTED_SPAN, " ");
   return DISOWNED.test(bare) ? null : firstMatch(POST_MERGE_ACT, bare)?.[0] ?? null;
 }
 
-/** Is the wait this item names ALREADY DATA on the row, so the gate holds it and the engineer never does? */
+/**
+ * Is the wait this item names ALREADY DATA on the row, so the gate holds it and the engineer never does? The gate holds that wait, so the engineer does not have to.
+ * A post-merge act that already follows something is this row, the verify row.
+ * @param found the kind and evidence of the item
+ * @param options the row's body and what it declares
+ * @param options.body the row's body
+ * @param options.declared the blocked-by edges and labels the filing was given
+ */
 function alreadyData(found: Omit<UnfinishableItem, "text">, { body, declared }: { body: string; declared: RowDeclarations; }): boolean {
   const readable = parseWaits(body).filter((wait) => wait.state !== "unreadable");
   if (found.kind === "future-time") return notBeforeDate(body) !== null || readable.length > 0;
@@ -251,7 +276,7 @@ function alreadyData(found: Omit<UnfinishableItem, "text">, { body, declared }: 
     const labels = (declared.labels ?? []).map((label) => label.toLowerCase());
     return readable.length > 0 || labels.some((label) => label.startsWith(ANSWER_PREFIX) || label === NEEDS_CHAIRMAN_LABEL);
   }
-  if (found.kind === "post-merge-act") return (declared.blockedBy ?? []).length > 0 || namedDoneWhens(body).length > 0 || readable.length > 0 || VERIFIES_LINE.test(body); // the act already FOLLOWS something: this IS the verify row
+  if (found.kind === "post-merge-act") return (declared.blockedBy ?? []).length > 0 || namedDoneWhens(body).length > 0 || readable.length > 0 || VERIFIES_LINE.test(body);
   const edges = new Set([...(declared.blockedBy ?? []), ...namedDoneWhens(body).map((named) => named.row)]);
   const waited = readable.flatMap((wait) => [...wait.text.matchAll(/#(\d+)/g)].map((m) => Number(m[1])));
   return found.rows.every((row) => edges.has(row) || waited.includes(row));

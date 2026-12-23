@@ -1,16 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the DORA reader runs on the fake code host's world; nothing here starts `gh` or reaches the network (A11-160, step 8)
-/**
- * a11ign/a11ign#3736: THE DAILY DORA READ CANNOT STOP A TICK. It kept nothing until all eight repositories were read, so a tick killed at `TimeoutStartSec=600` (23:59:18Z
- * on 2026-10-05, and 00:10:21Z the day before) wrote nothing and the next tick started the whole read again, every tick, until the UTC date changed.
- *
- * THE POSITIVE CONTROL IS THE FIRST TEST: one repository's reads are refused (the fake code host's world marks it unreadable), through the REAL `readRepository`, so what the tick does with a repository it cannot read is the
- * reader's own decision. The other repositories' readings are in the cache, and the retrospective is NOT offered; the next call resumes at the unread one and, once all are read, offers the report with the refused repository
- * `unknown`. Since A11-160 (step 8) the reads are the code host's operations and the fake has no `gh` to hang: the case that a `gh` which NEVER returns is ended by the bound on the child, and that a repository whose budget is
- * spent starts no more, is held beside the operations (`plugins/github/rows/dora-rows.test.ts`, moved from this file), over the plugin's own runner.
- *
- * THE POPULATION IS DERIVED: the fixture declaration is parsed by the real parser, and the test asserts it declares at least three repositories (the control needs one
- * refused, one read before it and one read after, and a fourth left unread by the budget).
- */
 import { afterEach, beforeEach, test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,7 +30,6 @@ const REPOSITORIES = declaration.dora;
 /** The refusal the unreadable repository's reads are answered with. */
 const REFUSAL = "HTTP 502: Bad Gateway";
 
-/** The fake code host in place with every declared repository healthy and empty (no release, issues off), except `HUNG`, whose every read is refused. */
 beforeEach(() => {
   const host = createFakeCodeHost();
   for (const repo of [FIRST, HUNG, THIRD, LAST]) {

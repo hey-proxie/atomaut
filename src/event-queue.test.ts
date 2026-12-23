@@ -1,7 +1,7 @@
-// agent-org#979: the reader of the event queue. Every test writes real files in a scratch directory; the cursor is the thing under test, so nothing is faked.
-//
-// POSITIVE CONTROL: the first test appends events and requires them read back in order, once; every "nothing is read" assertion below is only worth anything because this one reads something.
-// NEGATIVE CONTROL: the unacked read, the half-written line and the unparsable line each assert what is NOT consumed, and the same file is then read again after the remedy (ack, completed line) so the absence is the cursor's and not an unreadable file's.
+/**
+ * The reader of the event queue, tested against real files in a scratch directory.
+ * A line that parses but names no delivery is counted as unreadable, like one that does not parse.
+ */
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,7 +67,7 @@ test("a complete line that does not parse is counted, the lines around it are st
   const paths = scratch();
   append(paths.queuePath, line({ deliveryId: "d-é" }));
   appendFileSync(paths.queuePath, "{not json\n");
-  appendFileSync(paths.queuePath, `${JSON.stringify({ event: "pull_request" })}\n`); // parses, but names no delivery
+  appendFileSync(paths.queuePath, `${JSON.stringify({ event: "pull_request" })}\n`);
   append(paths.queuePath, line({ deliveryId: "d-3" }));
   const { events, unreadable, through } = readNewEvents(paths);
   assert.deepEqual(ids(events), ["d-é", "d-3"]);

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`: the tree is read as text, and `host-pnpm.ts` is handed a PATH and a project of fixtures
 /**
  * THE TOOL'S OWN REMEDIES SAY pnpm (a11ign/a11ign#2896, row 9 of 10 of "Finish the move to pnpm", #57).
@@ -33,7 +34,10 @@ const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
 /** The row's own open-check expression: what counts as a line that names an npm command. */
 const NPM_COMMAND = /\bnpm (run|ci|install|test|exec)|\bnpx\b/;
 
-/** A remedy or order is refused when it tells its reader to run an npm command. PURE, so the fixtures below can ask it. */
+/**
+ * A remedy or order is refused when it tells its reader to run an npm command. PURE, so the fixtures below can ask it.
+ * @param text the remedy or order text to check
+ */
 const sendsToNpm = (text: string): boolean => text.split("\n").some((line) => NPM_COMMAND.test(line));
 
 const COPY_HEADER = /^\/\/ COPIED FROM `/m;
@@ -68,7 +72,10 @@ const TEST_FILE = /\.test\.(?:ts|mjs)$/;
  */
 const NOT_THE_TOOLS = "src/packaging";
 
-/** Every non-test file under `src/` and `host/`, repo-relative. (The `gh` wrapper's template is the GitHub plugin's since A11-160: it is pinned by digest in `host-project-paths.test.ts`, which is what the `host/` exemption was for.) */
+/**
+ * Every non-test file under `src/` and `host/`, repo-relative. (The `gh` wrapper's template is the GitHub plugin's since A11-160: it is pinned by digest in `host-project-paths.test.ts`, which is what the `host/` exemption was for.)
+ * @param dir the directory to walk, relative to the tool root, or empty for the whole tool
+ */
 function toolFiles(dir = ""): string[] {
   return readdirSync(join(TOOL_ROOT, dir || "."), { withFileTypes: true }).flatMap((entry) => {
     const path = dir === "" ? entry.name : `${dir}/${entry.name}`;
@@ -113,9 +120,11 @@ test("at least 50 printed remedies are found in the real tree, so a tree whose s
   assert.ok(remedies.some((remedy) => /work-gate\.ts: pnpm run host:install/.test(remedy)), "and the sample includes the remedy the gate prints");
 });
 
-// --- host:check names a pnpm that is missing or does not match `packageManager`
-
-/** A fixture project whose `package.json` declares `pnpm@<declared>` (nothing when null), and a `bin` that holds a `pnpm` printing `<printed>` (none when null). */
+/**
+ * A fixture project whose `package.json` declares `pnpm@<declared>` (nothing when null), and a `bin` that holds a `pnpm` printing `<printed>` (none when null).
+ * @param declared the pnpm version `package.json` declares, or null for none
+ * @param printed the version the fake `pnpm` prints, or null for no `pnpm` at all
+ */
 function fixtureHost(declared: string | null, printed: string | null) {
   const root = mkdtempSync(join(tmpdir(), "remedies-say-pnpm-"));
   const bin = join(root, "bin");

@@ -1,7 +1,8 @@
-// agent-org#724: the route readings and the first-pass guard over FIXTURE decision-log lines and fixture rows. No network, no live log, no `gh`, no trace store: the lines are written here in
-// the shape `engineer-route.ts`'s `recordOutcome` writes, and the rows' results are handed in. `engineer-route.ts` and `haiku-tier-report.ts` are NOT imported (they resolve the host's checkout
-// on import and this file must pass with `ATOMAUT_HOST` unset): the one thing read from the former is its source text, to pin the constants a breach names.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the token is a fixture string and no process is started
+/**
+ * This file must pass with `ATOMAUT_HOST` unset, so it imports neither `engineer-route.ts` nor `haiku-tier-report.ts`, which resolve the host's checkout on import. The one thing read from `engineer-route.ts` is its source text, and nothing here reaches the network, a live log or `gh`.
+ */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,7 +30,6 @@ const scratch = tmpDirForFile("route-guard-");
 let nextFile = 0;
 const fresh = (name: string) => join(scratch, `${name}-${nextFile += 1}`);
 
-// --- fixtures: one decision-log line per route, as `recordOutcome` writes it ---
 const outcome = (row: number, route: string, via: string, at = NOW - HOUR, window = "200k") =>
   ({ use: "model-routing", id: `row-${row}`, outcome: `route ${route} window ${window} via ${via} (a reason)`, at });
 const provider = (row: number, route: Route, at?: number) => outcome(row, route, "jev", at);
@@ -88,7 +88,6 @@ test("another tracker's row is a start of its own: counted in the starts, and ne
   assert.equal(reading.apart.fallback, 1);
   const routed = providerRoutedRows(lines, WINDOW);
   assert.equal(routed.length, 3, "a keyed row is not the first tracker's row of the same number, so neither takes the other's last route");
-  // the first tracker's #724 merged at once; agent-org#724 is not that row and has no result of this reading
   const tiers = firstPassByRoute(routed, new Map<number, RowResult>([[724, merged(0)]]), 1);
   assert.deepEqual({ routed: tiers["sonnet/high"].routed, merged: tiers["sonnet/high"].merged, other: tiers["sonnet/high"].otherTracker }, { routed: 1, merged: 1, other: 0 });
   assert.deepEqual({ routed: tiers["haiku/high"].routed, merged: tiers["haiku/high"].merged, other: tiers["haiku/high"].otherTracker, open: tiers["haiku/high"].open }, { routed: 0, merged: 0, other: 1, open: 0 });
@@ -98,7 +97,6 @@ test("another tracker's row is a start of its own: counted in the starts, and ne
   assert.match(text, /haiku\/high: 0 routed, none merged.*; 1 of another tracker's rows not read/);
 });
 
-// --- the guard ---
 const merged = (rejections = 0): RowResult => ({ merged: true, rejections });
 const verdictOf = (tiers: ReturnType<typeof reading>, route: string) => guardVerdicts(tiers, MIN_ROWS).find((v) => v.route === route);
 function reading(parts: ReturnType<typeof tierRows>[]) {
@@ -106,7 +104,13 @@ function reading(parts: ReturnType<typeof tierRows>[]) {
   const results = new Map(parts.flatMap((part) => [...part.results]));
   return firstPassByRoute(starts, results, MIN_ROWS);
 }
-/** `rowCount` rows of one route numbered from `from`, `firstPass` of them merged at once and the rest after a rejection. */
+/**
+ * `rowCount` rows of one route numbered from `from`, `firstPass` of them merged at once and the rest after a rejection.
+ * @param route the route the rows are routed to
+ * @param from the first row number
+ * @param rowCount how many rows there are
+ * @param firstPass how many of them merge at once
+ */
 function tierRows(route: Route, from: number, rowCount: number, firstPass: number) {
   const starts = Array.from({ length: rowCount }, (_, i) => ({ row: from + i, at: NOW - HOUR, route, via: "jev" }));
   const results = new Map<number, RowResult>(starts.map((start, i) => [start.row, merged(i < firstPass ? 0 : 1)]));
@@ -126,7 +130,6 @@ test("a lower tier 6 points under Sonnet/high's files one incident, and 4 points
 });
 
 test("exactly 5 points under is not MORE than 5, and 5 points the other side of it is, on rates a float would get wrong", () => {
-  // 19/20 against 20/20 is exactly 5 points; the float of (1 - 0.95) * 100 is 5.000000000000004, which would breach.
   const exact = reading([tierRows("sonnet/high", 1, 20, 20), tierRows("haiku/high", 100, 20, 19)]);
   assert.equal(ROUTE_FIRST_PASS_GAP_POINTS, 5);
   assert.equal(verdictOf(exact, "haiku/high")?.state, "ok");
@@ -140,7 +143,6 @@ test("a tier under the floor of merged rows is not readable and files none, what
   const haiku = verdictOf(few, "haiku/high");
   assert.ok(haiku?.state === "not-readable" && /7 merged rows, under 8/.test(haiku.why), JSON.stringify(haiku));
   assert.deepEqual(guardEvents(guardVerdicts(few, MIN_ROWS)), []);
-  // the control: at the floor, the same 0% IS read and breaches
   const atFloor = reading([tierRows("sonnet/high", 1, 50, 50), tierRows("haiku/high", 100, MIN_ROWS, 0)]);
   assert.equal(verdictOf(atFloor, "haiku/high")?.state, "breach");
   const noBaseline = reading([tierRows("sonnet/high", 1, MIN_ROWS - 1, MIN_ROWS - 1), tierRows("sonnet/medium", 100, 20, 0)]);
@@ -183,9 +185,7 @@ test("an incident names the constants to change, in the direction that sends few
   const named = Object.values(TUNING).flatMap((text) => text.match(/[A-Z][A-Z_]{6,}/g) ?? []);
   assert.deepEqual([...named].sort(), ["HAIKU_MIN_P_MECHANICAL", "HAIKU_MIN_P_SCORE", "MEDIUM_MAX_P_SUBSYSTEMS", "MEDIUM_MIN_P_SCORE"], "the four the row names");
   for (const name of named) assert.ok(exported(name), `${name} is not exported by engineer-route.ts`);
-  // the marker's own control: a name that is not there is not found, so the loop above can fail
   assert.ok(!exported("HAIKU_MIN_P_NOTHING"));
-  // the ceiling is lowered, never raised, to send fewer rows to Sonnet/medium
   assert.match(TUNING["sonnet/medium"], /lower MEDIUM_MAX_P_SUBSYSTEMS/);
   assert.match(source, /MEDIUM_MAX_P_SUBSYSTEMS = 0\.5;/);
   const ceiling = guardEvents(guardVerdicts(reading([tierRows("sonnet/high", 1, 50, 50), tierRows("sonnet/medium", 100, 50, 40)]), MIN_ROWS))[0].ref;
@@ -193,7 +193,6 @@ test("an incident names the constants to change, in the direction that sends few
   assert.ok(!/[\t\r\n]/.test(ceiling), "a ledger ref carries no tab or newline");
 });
 
-// --- the text and the post ---
 const FIXTURE = (() => {
   const lines = [provider(1, "haiku/high"), outcome(2, "sonnet/high", "refused")];
   const tiers = reading([tierRows("sonnet/high", 1, 50, 50), tierRows("sonnet/medium", 100, 50, 40)]);
@@ -221,8 +220,9 @@ test("the post asks nothing: no question mark, even from a route text that carri
 afterEach(() => forgetActivation());
 
 /**
- * The fake code host holding the epic the post lands on, and the tracker delivery. The comment is the code host's operation on its rows (A11-160, step 9), so the delivery's own `run` is a program that is never
- * started: how the comment is looked up and posted, and how GitHub's reference for it is read, are the plugin's test (`plugins/github/rows/pullwork-rows.test.ts`).
+ * The fake code host holding the epic the post lands on, and the tracker delivery. The delivery's own `run` throws, because the comment is posted through the code host's rows, which the plugin's own tests cover.
+ *
+ * @param comments the comments the epic already carries
  */
 function epicHost(comments: { body: string; createdAt: string }[] = []) {
   const host = createFakeCodeHost();

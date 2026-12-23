@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` call is made here; the shelvings, the closed rows and the `blockedBy` edges are handed in (a11ign/a11ign#4625)
-// #4625: A ROW SHELVED BY A PULL REQUEST THAT CLOSES A ROW WAITING ON IT is a cycle no tick clears, and the gate printed it as an ordinary B4 shelving. The fixture is the chain as read 2026-10-09T19:40Z:
-// control#32 (closes #4575) shelves #4516; #4575 is blockedBy #4514; #4514 is blockedBy #4516.
-//
-// POSITIVE CONTROLS: the chain finds the deadlock (a detector that never fires fails it), and its twin -- the pull request closes a row that does not wait on the shelved one -- prints nothing (a detector
-// that always fires fails it). The walk is also tried through a cycle among the rows themselves, which must end, and through an edge that is closed, which is a wait that has cleared.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { advanceDeadlocks, deadlockKey, deadlockLine, deadlocksOf, type Sighting } from "./b4-cycle.ts";
@@ -43,7 +39,6 @@ test("one deadlock per shelved row, through the lowest closed row that leads bac
   assert.deepEqual(found.map((d) => d.path), [[4514, 4516]]);
 });
 
-// The gate's side: the resolver is built from the open rows and pull requests the gate already read, and the shelved reasons are the ones B4 writes.
 const B4_PR_IN = (n: number, repo: string) => `overlaps #${n} in ${repo}, which already touches: package.json. B4: no two open pull requests touch the same file`;
 const B4_ROW = (n: number) => `overlaps the Region of #${n}, a row already claimed (\`in-progress\`) that has no open pull request declaring \`Closes #${n}\` yet`;
 const node = (number: number, state = "OPEN") => ({ number, state });
@@ -93,7 +88,6 @@ test("a bare `#32` is the home repository's, never control#32", () => {
   assert.deepEqual(deadlocksAmong([{ number: 4516, reason: "overlaps #32, which already touches: package.json. B4: no two open pull requests touch the same file" }], resolver()), []);
 });
 
-// A cycle is put to its holder on the first tick that reads it, escalated on the next, and then left alone: the branch that keeps an escalated cycle is the one a second escalation would come from.
 test("a cycle read again after its escalation is kept as it is: no second escalation, and it is not broken", () => {
   const sighting: Sighting = { shelved: 4516, pr: "control#32", path: [4575, 4514, 4516], holder: "worker-1" };
   const key = deadlockKey(sighting);

@@ -1,12 +1,3 @@
-/**
- * a11ign/a11ign#4679: ONE GUARD EVERY WRITER OF `answer:<session>` ASKS FIRST. At 2026-10-09T23:00:59Z to 23:01:56Z the workers account added `answer:orchestrator` and
- * `answer:product-manager` to about two dozen rows, closed ones included, none with a question: each label woke its owner with nothing to answer, and both cleared them by hand.
- * The label means "this session owes an answer"; a closed row owes nothing, and a row whose newest comment asks nobody anything has nothing to answer either.
- *
- * REFUSES, with the reason, rather than returning a boolean: the caller says why on its log, so a skipped label is a reading and not a silence. `null` is permitted.
- * The newest comment decides (a question asked and then answered by a later report is no longer owed), and an unreadable newest comment is a REFUSAL, never "allowed".
- * A question is raised ONCE: a label given after the newest comment (cleared by its owner without a comment) is not given again by the next edition day's replay.
- */
 import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 
 export type AnswerLabelFacts = {
@@ -22,13 +13,21 @@ export type AnswerLabelFacts = {
 
 const FENCE = /```[\s\S]*?```/g;
 
-/** A question is a `?` outside code fences: a fenced command's `?` is a glob or a ternary, not the author asking. */
+/**
+ * A question is a `?` outside code fences: a fenced command's `?` is a glob or a ternary, not the author asking.
+ * @param body the comment's markdown text
+ */
 const asksSomething = (body: string): boolean => body.replace(FENCE, "").includes("?");
 
 const namesSession = (body: string, session: string): boolean =>
   new RegExp(`(^|[^A-Za-z0-9_-])${session.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^A-Za-z0-9_-])`, "i").test(body);
 
-/** An unparseable stamp is `NaN`, which compares false both ways, so the caller must test for it: a stamp that cannot be read is never "before". */
+/**
+ * Whether a label was added at or after the newest comment, or `null` when a stamp cannot be read.
+ * An unparseable stamp is `NaN`, which compares false both ways, so the caller must test for it: a stamp that cannot be read is never "before".
+ * @param labelledAt the times the label was added to the row
+ * @param commentAt the newest comment's time, or undefined when it has none
+ */
 const raisedAfter = (labelledAt: string[], commentAt: string | undefined): boolean | null => {
   if (labelledAt.length === 0) return false;
   const commented = Date.parse(commentAt ?? "");
@@ -37,7 +36,18 @@ const raisedAfter = (labelledAt: string[], commentAt: string | undefined): boole
   return stamps.some((at) => at >= commented);
 };
 
-/** @returns `null` when the label may be added, else the reason it may not. */
+/**
+ * The label means "this session owes an answer", so a closed row, or a row whose newest comment asks nothing, is refused.
+ * The newest comment decides, so a question answered by a later comment is no longer owed; an unreadable newest comment is a refusal, never "allowed".
+ * A question is raised once: a label given after the newest comment is not given again on a replay.
+ * It returns the reason rather than a boolean, so the caller can log why a label was skipped.
+ * @param facts the row as the writer read it, and the label it would add
+ * @param facts.state the row's state, `OPEN` or `CLOSED`
+ * @param facts.lastComment the row's newest comment, or null when it has none
+ * @param facts.session the session the label would wake
+ * @param facts.labelledAt when the label was already added to the row, if it was
+ * @returns `null` when the label may be added, else the reason it may not.
+ */
 export function answerLabelRefusal({ state, lastComment, session, labelledAt = [] }: AnswerLabelFacts): string | null {
   if (state.toUpperCase() !== "OPEN") return `the row is ${state.toUpperCase() || "of unknown state"}, and a closed row owes nobody an answer`;
   if (lastComment === null) return `the row has no comment, so there is no question for ${session} to answer`;

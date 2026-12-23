@@ -1,24 +1,7 @@
 // @ts-check
-// Row #2849 (the split, child 5d-0 of #69): the live gate TAPS its own `decide` call, for the shadow-window runner (#2846).
-//
-// WHY A TAP AND NOT A SECOND SET OF READS. ADR 0040 decision 5 (1) says the shadow adds no GitHub calls, and a runner that
-// read for itself would read at a different instant than the live gate -- every PR or label that changed between the two
-// reads would show up as a "difference" that is the clock and not the code. So the live gate records the exact object it
-// called `decide` with, plus what `decide` returned, and the runner replays only the CANDIDATE over `args`.
-//
-// DORMANT UNTIL THE MARKER EXISTS. `<stateDir>/shadow-window-open` is created by the host arrangement that opens the window
-// (asked of `ceo` on #2623); nothing in this file creates it. With the marker absent a tap costs one `existsSync`, writes
-// nothing and makes no directory, so merging this starts nothing.
-//
-// FOUR WAYS THE TAP COULD HURT THE LIVE GATE, AND THE ANSWER TO EACH:
-//   1. It never changes the tick's outcome: every failure comes back as a diagnostic and on stderr, and none throws.
-//   2. It is bounded: the newest `KEEP_TICKS` records stay (one hour at two minutes); 1,440 unpruned ticks is the failure.
-//   3. It is atomic: a temp name in the SAME directory, then `rename`, so the runner never reads half a file.
-//   4. `args` must survive a round trip, and a bare `JSON.stringify` did not (#2858): `decide`'s `closings` is a `Map`, which it writes
-//      as `{}`. So `args` is written through `encodeShadowValue` -- a Map, a Set and a Date as TAGGED objects -- and read back through
-//      `parseShadowRecord`, which lives HERE so the writer and the reader cannot drift and the runner imports instead of copying.
-//      Any OTHER non-plain value is named in a diagnostic by its key path, because a fourth type added to `decide`'s arguments should
-//      fail on the first tick and not in hour thirty of a window.
+/**
+ * With the marker absent a tap writes nothing and makes no directory, so merging this starts nothing. Nothing in this file creates the marker: the host arrangement that opens the window does.
+ */
 import { existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stateEntryPath } from "./host-config.ts";
@@ -27,11 +10,17 @@ import { stateEntryPath } from "./host-config.ts";
 export const SHADOW_WINDOW_MARKER = "shadow-window-open";
 /** Where the records go, under the state directory. */
 export const SHADOW_READS_DIR = "shadow-reads";
-/** One hour of ticks at two minutes. The runner records a GAP for a tick id it never saw, so pruning loses no information it needs. */
+/**
+ * One hour of ticks at two minutes. The runner records a GAP for a tick id it never saw, so pruning loses no information it needs.
+ * Without pruning a window would keep 1,440 records, two days of ticks, which is the failure this bound prevents.
+ */
 export const KEEP_TICKS = 30;
 
 const RECORD_NAME = /^(\d+)\.json$/;
-/** A temp name never matches `RECORD_NAME`, so the runner listing the directory cannot mistake one for a tick. */
+/**
+ * A temp name never matches `RECORD_NAME`, so the runner listing the directory cannot mistake one for a tick.
+ * @param tick the tick id the record is for
+ */
 const tempName = (tick: number) => `.${tick}.json.tmp`;
 const TEMP_NAME = /^\.\d+\.json\.tmp$/;
 
@@ -53,11 +42,11 @@ const isPlainObject = (value: unknown) => {
 
 /**
  * Encode the children of one object. `path` names where each sits IN THE FILE AS WRITTEN (`.entries[0][1]`), so a diagnostic can be followed there.
- * @param value @param {string} path @param {Walk} walk
- * @returns
+ * @param value the object being encoded
+ * @param path where the object sits in the file as written
+ * @param walk the encoding state, with the diagnostics so far
  */
 function encodeObject(value: object, path: string, walk: Walk): unknown {
-  /** @param item @param {string} at */
   const child = (item: unknown, at: string) => encodeShadowAt(item, `${path}${at}`, walk);
   if (value instanceof Date) return { [TYPE_TAG]: "Date", iso: Number.isNaN(value.getTime()) ? null : value.toISOString() };
   if (value instanceof Map) return { [TYPE_TAG]: "Map", entries: [...value].map(([k, v], i) => [child(k, `.entries[${i}][0]`), child(v, `.entries[${i}][1]`)]) };
@@ -68,7 +57,11 @@ function encodeObject(value: object, path: string, walk: Walk): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, child(item, `.${key}`)]));
 }
 
-/** @param path @param {string} what @param {Walk} walk */
+/**
+ * @param path where the value sits in the file
+ * @param what what is wrong with it, a sentence that follows the path
+ * @param walk the diagnostics to add to
+ */
 function note(path: string, what: string, walk: Walk) {
   if (walk.diagnostics.length < MAX_DIAGNOSTICS) walk.diagnostics.push(`${path} ${what}`);
   else if (walk.diagnostics.length === MAX_DIAGNOSTICS) walk.diagnostics.push("and more values the tap cannot encode, not listed");
@@ -78,16 +71,17 @@ function note(path: string, what: string, walk: Walk) {
 const isTagged = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value) && isPlainObject(value);
 
 /**
- * Read one record's text back, with its Map, Set and Date restored. This is what the shadow runner calls, instead of keeping a copy of the reviver.
+ * Read one record's text back, with its Map, Set and Date restored. This is what the shadow runner calls, instead of keeping a copy of the reviver. It lives beside the writer so the two cannot drift.
  * The result is `any`: a record is `{ tick, args, orders }`, but the text is whatever JSON was handed in.
- * @returns
+ * @param text the record's JSON text, as read from the file
  */
 export const parseShadowRecord = (text: string): any => JSON.parse(text, reviveShadowValue);
 
 /**
  * The `JSON.parse` reviver that undoes `encodeShadowValue`. `JSON.parse` calls it children first, so a tagged object arrives with its contents already revived.
  * An object it does not recognise -- no tag, another tag, or a known tag with the wrong shape -- is returned AS IT WAS, so a record written before #2858 still reads.
- * @param _key @param {unknown} value
+ * @param _key the property name JSON.parse passes, not used here
+ * @param value the parsed value to revive
  */
 export function reviveShadowValue(_key: string, value: unknown) {
   if (!isTagged(value)) return value;
@@ -109,7 +103,15 @@ const causeText = (cause: unknown) => (cause instanceof Error ? cause.message : 
  *
  * NEVER THROWS, and never changes what the tick does: a failure is written to `log` with its cause and returned in `diagnostic`.
  * That includes a failed PRUNE after a good write: `recorded` is then true, and `diagnostic` carries the pruning failures.
- * @returns
+ * The record is on disk by then, so an unencodable value or a failed prune is reported and does not make the tap fail.
+ * The shadow adds no GitHub calls, so the live gate taps its own `decide` call: a second read by the runner would see changes made between the two reads, and that difference would be the clock, not the code.
+ * @param options what the tick passed to `decide`, and where its record goes
+ * @param options.args the exact object `decide` was called with
+ * @param options.orders `decide`'s raw return, before `withStalePrimaryNotice`
+ * @param options.tick the tick's id, by default the time in ms
+ * @param options.stateDir the state directory that holds the marker and the records
+ * @param options.keep how many records to keep
+ * @param options.log receives each line of diagnosis, to stderr by default
  */
 export function tapShadowReads({ args, orders, tick = Date.now(), stateDir = stateEntryPath(""), keep = KEEP_TICKS, log = (line) => process.stderr.write(line) }: { args: unknown; orders: unknown; tick?: number; stateDir?: string; keep?: number; log?: (line: string) => void; }): { recorded: boolean; path?: string; diagnostic?: string; } {
   try {
@@ -117,7 +119,6 @@ export function tapShadowReads({ args, orders, tick = Date.now(), stateDir = sta
     const dir = join(stateDir, SHADOW_READS_DIR);
     const written = writeRecord({ dir, tick, args, orders });
     const { path } = written;
-    // The record is on disk, so an unencodable value or a pruning failure is reported and is not a failed tap: `recorded` stays true, and the caller is told too.
     const diagnostics = [...written.diagnostics, ...pruneShadowReads(dir, { keep }).diagnostics];
     for (const line of diagnostics) log(`shadow-reads: ${line}\n`);
     return diagnostics.length === 0 ? { recorded: true, path } : { recorded: true, path, diagnostic: diagnostics.join("; ") };
@@ -131,8 +132,9 @@ export function tapShadowReads({ args, orders, tick = Date.now(), stateDir = sta
 /**
  * Keep the newest `keep` records and delete the rest, OLDEST first by tick id; also sweep temp debris an interrupted write left.
  * Never throws: a file that will not go is named in `diagnostics` and the others are still tried.
- * @param dir @param {{ keep?: number }} [options]
- * @returns
+ * @param dir the directory the records are in
+ * @param options what to keep
+ * @param options.keep how many of the newest records stay
  */
 export function pruneShadowReads(dir: string, { keep = KEEP_TICKS }: { keep?: number; } = {}): { removed: string[]; diagnostics: string[]; } {
   const removed: string[] = [];
@@ -158,7 +160,12 @@ export function pruneShadowReads(dir: string, { keep = KEEP_TICKS }: { keep?: nu
 
 /**
  * Write one tick's record atomically, and return its path with whatever `args` held that the tap could not encode.
- * @returns
+ * It writes a temp name in the same directory and renames it over the record, so the runner never reads half a file.
+ * @param options the directory, tick, value and orders to write
+ * @param options.dir the directory the records are in
+ * @param options.tick the tick id, which names the record
+ * @param options.args the object to write, encoded first
+ * @param options.orders the orders to store with it
  */
 function writeRecord({ dir, tick, args, orders }: { dir: string; tick: number; args: unknown; orders: unknown; }): { path: string; diagnostics: string[]; } {
   mkdirSync(dir, { recursive: true });
@@ -174,15 +181,21 @@ function writeRecord({ dir, tick, args, orders }: { dir: string; tick: number; a
  * Turn `value` into something `JSON.stringify` writes faithfully: a Map, a Set and a Date as tagged objects (recursively, so a Map inside a Map or an array
  * survives), everything plain as it was. Anything else non-plain comes back in `diagnostics`, naming its key path and its constructor, and does not throw;
  * only a CYCLE throws, which `tapShadowReads` turns into its own diagnostic.
- * @param value @param {string} [root]
- * @returns
+ * A bare `JSON.stringify` writes a Map as `{}`, which is why the three types are tagged.
+ * Any other non-plain value is named by its path, so a new type in `decide`'s arguments fails on the first tick.
+ * @param value the value to encode
+ * @param root the name the value is given in diagnostics
  */
 export function encodeShadowValue(value: unknown, root: string = "args"): { encoded: unknown; diagnostics: string[]; } {
   const walk: Walk = { diagnostics: [], ancestors: [] };
   return { encoded: encodeShadowAt(value, root, walk), diagnostics: walk.diagnostics };
 }
 
-/** @param value @param {string} path @param {Walk} walk */
+/**
+ * @param value the value at this point in the file
+ * @param path where the value sits in the file
+ * @param walk the encoding state, with the diagnostics so far
+ */
 function encodeShadowAt(value: unknown, path: string, walk: Walk) {
   if (typeof value === "bigint" || typeof value === "function" || typeof value === "symbol") return leaveOut(path, value, walk);
   if (value === null || typeof value !== "object") return value;
@@ -198,7 +211,9 @@ function encodeShadowAt(value: unknown, path: string, walk: Walk) {
 /**
  * A `bigint`, a function or a symbol cannot be written as JSON at all (`JSON.stringify` throws on the first and silently drops the others).
  * It is named and left out, so the file is still written and the gap is on the log.
- * @param path @param {unknown} value @param {Walk} walk
+ * @param path where the value sits in the file
+ * @param value the bigint, function or symbol that is left out
+ * @param walk the diagnostics to add to
  */
 function leaveOut(path: string, value: unknown, walk: Walk) {
   note(path, `is a ${typeof value}, which cannot be written as JSON; it was left out of the record`, walk);

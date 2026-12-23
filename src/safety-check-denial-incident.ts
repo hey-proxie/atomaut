@@ -1,15 +1,7 @@
 // @ts-check
-// module: a removal Claude Code's safety check DENIED is a LEDGER INCIDENT, class `safety-check-denied` (a11ign/a11ign#4957 sixth class, chairman 2026-10-11)
-//
-// CHAIRMAN, 2026-10-11 (#4957): 12 atomaut workers sat idle on claimed rows for up to 10 hours, three of them on a denied removal (`wt-4947`, `wt-4899` and one more), found by hand.
-// Claude Code's critical-path removal check is deliberate and is NOT auto-allowed, so the control is the engineer brief (a11ign#4966); this leaf is the detector that says whether
-// the brief is enough: a count above zero names the session and the command shape, so the brief's rule can be tightened.
-//
-// PURE: one transcript's text in, incidents and ledger events out; no file, no clock, no `gh`. The live read (which transcripts, the window, the `null` for a root nobody could list)
-// is `org-retro.ts`'s `readSafetyCheckDenials`. The event shape is `failure-ledger.ts`'s `FailureEvent`, the one `idle-claim-incident.ts` imports and does not re-export.
-//
-// KNOWN UNCOVERED: a removal the chairman APPROVED leaves no denial in the transcript (worker-agent-org-852's was approved by a click), so only the DENIED ones are seen here.
-// That is what the brief's rule is for.
+/**
+ * This file is pure: it reads no file, no clock and no `gh`.
+ */
 import type { FailureEvent } from "./failure-ledger.ts";
 
 /** The failure-ledger class key, an event kind like `row-not-finishable`; NOT in `FAILURE_KINDS`, for the reason `CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND` (`failure-ledger.ts`) states. */
@@ -24,7 +16,6 @@ export type DenialShape = "nested-shell-c" | "node-e-rm" | "variable-target" | "
 /** One session's denials on one UTC day: `shape` is the FIRST denial's, `denials` how many there were. */
 export type SafetyCheckDenialIncident = { cwdDir: string, session: string, day: string, shape: DenialShape, denials: number, ref: string };
 
-// `rm` as a command word: not `--rm` (a docker flag), not `rmSync`, not `form`.
 const RM = /(?<![\w-])rm(?![\w-])/;
 const SHELL_C = /(?<![\w-])(?:ba|z|da|k)?sh\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c\b/;
 const INTERPRETER_E = /(?<![\w-])(?:node(?:js)?|python3?)\s+(?:[^\s'"]+\s+)*?(?:-e|--eval|-p|--print|-c)\s/;
@@ -43,6 +34,12 @@ const basename = (path: string): string => path.split("/").filter((part) => part
  * day's, so a later denial of another shape does not make a second ref. `since` (ms) reports a session-day only when one of its denials is at or after it, so a day's count is the
  * window's, and the shape is still the day's first denial, whenever the window began: the ref is the same on every pass that sees the day.
  *
+ * Claude Code's removal check is deliberate and not auto-allowed, so the engineer brief is the control, and this detector shows whether the brief is enough.
+ * A removal that was approved leaves no denial in the transcript, so only denied removals are seen here.
+ * @param given the transcript's text, its file path and the earliest time a denial may have
+ * @param given.text the transcript's text, one JSON record per line
+ * @param given.file the transcript's path, which names the session when a record does not
+ * @param given.since the earliest time, in milliseconds, a session-day's latest denial must be at or after
  * @returns `null` for a transcript with a line that is not JSON (a lower bound must not look like a count, as `transcriptCounts` in `engineer-escalation.ts`); a transcript that does
  * not hold the sentence at all is `[]` without being parsed, since no denial can be in a file that never says it.
  */
@@ -114,7 +111,10 @@ function denialKeyOf(block: Block, record: any, collect: DenialCollect): { key: 
   return { key: `${cwdDir}/${session}@${day}`, cwdDir, session, day, at };
 }
 
-/** The text a `tool_result` carries: its string content, or the first text block of a list. `null` for anything else. */
+/**
+ * The text a `tool_result` carries: its string content, or the first text block of a list. `null` for anything else.
+ * @param content the tool_result's content field
+ */
 function resultText(content: unknown): string | null {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return null;
@@ -123,9 +123,10 @@ function resultText(content: unknown): string | null {
 }
 
 /**
- * THE SHAPE OF A DENIED COMMAND. Most specific first: a `bash|sh|zsh|dash|ksh -c` whose script holds an `rm`, or a `$` or a backtick, is `nested-shell-c` even when the script then
- * runs `node -e` (the quoting that nests is what the check cannot read; the set matches `refuse-unreadable-command.ts`, which refuses the same shapes); then `node -e`/`python -c` with a
- * removal in the script; then an `rm` whose target is a `$VAR` or a glob; anything else, and a command nobody could find (`null`), is `other`: a denial is never dropped for want of a shape.
+ * The shell case comes first, even when its script runs `node -e`, because nested quoting is what the check cannot read. The shapes match `refuse-unreadable-command.ts`, which refuses the same ones.
+ * A denial is never dropped for want of a shape, so anything that matches none is `other`.
+ * @param command the denied command, or null when no tool_use named it
+ * @returns the shape of the command
  */
 export function denialShape(command: string | null): DenialShape {
   if (command === null) return "other";
@@ -140,7 +141,10 @@ export function denialShape(command: string | null): DenialShape {
   return "other";
 }
 
-/** Whether some `rm` in `command` has an argument that is a `$VAR` or a glob: the target the check cannot resolve statically. */
+/**
+ * Whether some `rm` in `command` has an argument that is a `$VAR` or a glob: the target the check cannot resolve statically.
+ * @param command the shell command to read
+ */
 function hasVariableTarget(command: string): boolean {
   return command.split(/\r?\n|[;|&]+/).some((segment) => {
     const at = segment.search(RM);
@@ -148,7 +152,10 @@ function hasVariableTarget(command: string): boolean {
   });
 }
 
-/** The ledger events: one per incident (`recordFailures` skips a (key, ref) already logged, so a session-day the daily pass sees twice is one line). */
+/**
+ * The ledger events: one per incident. `recordFailures` skips a (key, ref) already logged, so a session-day the daily pass sees twice is one line.
+ * @param incidents the incidents to turn into events
+ */
 export function safetyCheckDenialEvents(incidents: SafetyCheckDenialIncident[]): FailureEvent[] {
   return incidents.map(({ ref }) => ({ classKey: SAFETY_CHECK_DENIED, ref }));
 }
@@ -158,7 +165,10 @@ export type SafetyCheckDenialReading = { incidents: SafetyCheckDenialIncident[],
 
 const FIRST_REFS = 3;
 
-/** What the daily pass prints. `null` is a read nobody could make (`unknown`, never 0); `unreadable` is how many transcripts were skipped inside a read that was made. */
+/**
+ * What the daily pass prints. `null` is a read nobody could make (`unknown`, never 0); `unreadable` is how many transcripts were skipped inside a read that was made.
+ * @param reading the read's incidents and unreadable count, or null when nobody could make the read
+ */
 export function safetyCheckDenialSummary(reading: SafetyCheckDenialReading | null | undefined): { count: number, denials: number, unreadable: number, first: string[] } | null {
   if (reading === null || reading === undefined) return null;
   const { incidents, unreadable } = reading;

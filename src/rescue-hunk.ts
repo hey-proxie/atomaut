@@ -1,46 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: rescue one file's change off a stranded branch WITHOUT reverting what main gained since
-//
-// `git checkout <branch> -- <file>` takes the branch's WHOLE FILE. Every edit main has made to that file
-// since the branch diverged is reverted, and the resulting diff reads as the rescue's own insertions.
-// Nothing catches it: `resolve-toward-main` in `pre-push` fires on a MERGE whose resolution kept the
-// branch's side, and a rescue never merges -- so that door is unwatched (#705).
-//
-// ## THE REVERTS THIS MAKES SILENTLY ARE THE ONES THAT CHANGE NO BEHAVIOUR
-//
-// Measured on the real pair (#698, rescuing `audit-rule-coverage.ts` from `lead/inventory-bootstrap`):
-//
-//     main    * ... `<the lab's address>:5050` serves OUR pages over http, so
-//     branch  * ... `192.0.2.79:5050` serves OUR pages over http, so
-//
-// The wholesale take UN-REDACTS the lab's address, restoring a literal main had deliberately replaced.
-// (The address shown is 192.0.2.x -- TEST-NET-1, RFC 5737 -- because `tracked-source-leak-guard`
-// refused the real one HERE, in the header of the tool written to stop exactly this. Quoting the
-// subject verbatim felt like accuracy and was the leak; the guard was right and I was not.)
-// It is a comment: no build breaks, no test fails, no guard fires, and `--shortstat` reads
-// `12 insertions(+), 2 deletions(-)` either way.
-//
-// The same take would also have reverted four `@a11ign/*` imports to the scope they had before the rename -- and that one is
-// NOT silent: the old scope is `MODULE_NOT_FOUND` and the file is `.ts`, so `tsc` catches it at pre-push.
-// **That asymmetry is the whole design constraint.** A rescue's dangerous reverts are precisely the ones
-// the build cannot see, so this tool must not lean on the build, and reporting "it typechecks" would be
-// answering a different question.
-//
-// ## `git merge-file` IS THE PRIMITIVE, DELIBERATELY
-//
-// `git merge-file -p <main> <base> <branch>` is exactly "apply the branch's own changes onto main's copy,
-// relative to their common base", and its EXIT STATUS IS THE CONFLICT COUNT. So the refusal this tool
-// exists for is a status read rather than a three-way diff re-derived here and got subtly wrong. A rescue
-// helper that reimplements merging would be the cleverness the SRE Workbook note in CLAUDE.md warns about,
-// in the one place where being wrong reverts somebody's work.
-//
-//   pnpm run rescue:hunk --from=<branch> --file=<path>            # report only, writes nothing
-//   pnpm run rescue:hunk --from=<branch> --file=<path> --apply    # write the merged file
-//
-// A conflicted hunk -- one replacing a line main changed since the base -- is REFUSED, and the override
-// is `A11Y_RESCUE_REASON="<why>"`, which is PRINTED, so a deliberate override is in the log rather than in
-// somebody's memory. Same shape as `A11Y_RESOLVE_REASON` and `A11Y_PRIMARY_COMMIT_REASON`.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -58,6 +19,10 @@ const GAINED_SHOWN = 12;
 /** Long enough to recognise a redaction or an import; the full line is in the file. */
 const GAINED_LINE_WIDTH = 110;
 
+/**
+ * A rescue reads the published branch and `origin/main`, never a local copy, which may be stale.
+ * The gained lines print before the verdict, even on a clean merge, because a clean merge still means main moved.
+ */
 function main() {
   refuseUnknownFlags(["--from=", "--file=", "--apply"],
     { entry: import.meta.url, command: "pnpm run rescue:hunk" });
@@ -69,9 +34,6 @@ function main() {
   }
   const apply = process.argv.includes("--apply");
 
-  // `origin/`-prefixed on both sides: a rescue reasons about what is PUBLISHED, and a local branch of the
-  // same name may be an older copy -- the `fleet:recover` trap CLAUDE.md records, where a stale local
-  // `main` pinned by a worktree answered for the real one.
   const branchRef = from.startsWith("origin/") ? from : `origin/${from}`;
   const baseSha = git(["merge-base", "origin/main", branchRef]).trim();
   const texts = {
@@ -82,16 +44,6 @@ function main() {
 
   process.stdout.write(`\n  rescue:hunk  ${file}\n  from ${branchRef}   base ${baseSha.slice(0, 12)}\n\n`);
 
-  // WHAT MAIN GAINED, printed BEFORE the verdict and whether or not anything conflicts. A CLEAN merge
-  // still means main moved, and the reader is about to commit a file they did not write all of. This is
-  // the line the manual procedure got right by hand in #698 and that nobody would run twice.
-  //
-  // AND IT IS NOT REDUNDANT WITH THE CONFLICT MARKERS, which was the first thing asked about it. At a
-  // conflict site the `main` side of a `--diff3` block already IS "what only main has" there -- but THE
-  // REAL PAIR THIS TOOL EXISTS FOR HAS ZERO CONFLICTS. The branch's hunk and main's edits are in
-  // different parts of the file, so the merge is clean, no marker is printed, and main's gain still
-  // includes the un-redacted address. A report that fires only at conflict sites is silent on exactly the
-  // case that motivated the row. The markers explain a REFUSAL; this explains a PASS.
   const gained = linesGained(texts.base, texts.main);
   process.stdout.write(`  main has gained ${gained.length} line(s) in this file since the base`
     + `${gained.length ? ":" : "."}\n`);
@@ -115,7 +67,9 @@ function main() {
  *
  * Deliberately a SET comparison rather than a diff: the question a rescue asks is "what did main gain
  * that I am about to overwrite", not "where". A moved line is not a loss and would be noise here.
- * @returns
+ * Reverts that change no behaviour raise no conflict and no build error, so these lines are reported even on a clean merge.
+ * @param before the file at the common base
+ * @param after the file on main
  */
 export function linesGained(before: string, after: string): string[] {
   const seen = new Set(before.split("\n").map((line) => line.trim()));
@@ -124,7 +78,11 @@ export function linesGained(before: string, after: string): string[] {
 
 /**
  * The three-way merge, and the count of hunks that could not be applied without overwriting main.
- * @returns
+ * A checkout of the branch's file would revert every edit main made since the base, and no hook catches that, so the branch's edits are merged onto main's copy instead.
+ * @param texts the file at the common base, on main, and on the branch
+ * @param texts.base the file at the common base
+ * @param texts.main the file on main
+ * @param texts.branch the file on the branch
  */
 export function mergeThreeWay({ base, main, branch }: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
   const dir = mkdtempSync(join(tmpdir(), "rescue-hunk-"));
@@ -137,9 +95,16 @@ export function mergeThreeWay({ base, main, branch }: { base: string; main: stri
   }
 }
 
+/**
+ * `git merge-file` exits with the conflict count, so the refusal is read from its status rather than from a three-way diff re-derived here.
+ * `-p` prints the merge instead of editing the main copy in place, so the working tree is written only on `--apply`.
+ * @param paths the main, base and branch copies on disk
+ * @param paths.base the file at the common base
+ * @param paths.main the file on main
+ * @param paths.branch the file on the branch
+ */
 function mergeFile(paths: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
   try {
-    // `-p` prints rather than editing `main` in place: this tool writes the working tree ONLY on --apply.
     const merged = execFileSync("git",
       ["merge-file", "-p", "--diff3", "-L", "main", "-L", "base", "-L", "branch",
         paths.main, paths.base, paths.branch],
@@ -161,7 +126,9 @@ function git(args: string[]) {
  *
  * A conflict is not an error to be worked around -- it IS the finding, and the reason this tool exists.
  * `reason` does not make it safe; it makes it ATTRIBUTABLE.
- * @returns
+ * @param args the conflict count and the override reason
+ * @param args.conflicts the hunks that would replace a line main changed since the base
+ * @param args.reason the override reason from the environment, or none
  */
 export function decide({ conflicts, reason }: { conflicts: number; reason: string | undefined; }): { apply: boolean; why: string; } {
   if (conflicts === 0) return { apply: true, why: "no hunk touches a line main changed since the base" };
@@ -179,7 +146,7 @@ export function decide({ conflicts, reason }: { conflicts: number; reason: strin
  * The conflicted regions of a `--diff3` merge, as text, so a refusal can SHOW what it refused rather than
  * counting it. "3 conflicts" sends the reader to open the file; the region tells them whether main's line
  * is a redaction they must keep or a rename the branch predates.
- * @returns
+ * @param merged the merged text, with its conflict markers
  */
 export function conflictRegions(merged: string): string[] {
   const regions = [];

@@ -1,11 +1,12 @@
-// no-token: gh -- `sendToGitHub` is given a `run` that throws what `plugins/github/wrapper/gh` exits with, and the code host is the fake one (A11-160, step 9): its argument builders answer
-// fake argument lists that name the step, so these cases hold the ORDER and the FACTS the caller hands the code host (the branch it read once, the arguments the author gave); what the real
-// argument lists are is `plugins/github/rows/pullwork-rows.test.ts`. No real `gh` starts.
-//
-// (#4898) A RATE-LIMITED `pr create` IS HELD, NOT FAILED. `plugins/github/wrapper/gh` exits 75 for a write it queued; pr-open must then (1) not call that a failure,
-// (2) attach the arm and the session label to the held entry so they are made after the create does, and (3) tell the author in words that stop a
-// second copy and a question to a human. The ordinary failure beside it is the positive control: a `gh` that fails for another reason is still
-// exit 1, "nothing sent", with the cause.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- `sendToGitHub` is given a `run` that throws what `plugins/github/wrapper/gh` exits with, and the code host is the fake one (A11-160, step 9): its argument builders answer fake argument lists that name the step, so these cases hold the ORDER and the FACTS the caller hands the code host (the branch it read once, the arguments the author gave); what the real argument lists are is `plugins/github/rows/pullwork-rows.test.ts`. No real `gh` starts.
+/**
+ * A rate-limited `pr create` is held, not failed: the wrapper exits 75 for a write it queued, so pr-open does not call that a failure, attaches the arm and the session label to the held entry, and tells the author in words that stop a second copy and a question to a human.
+ * The real process's status, terminal and variables are tested in `plugins/github/rows/runners-inherit.test.ts`, not here.
+ * `openPulls` is wired into `main` for `create` only, so a refusal there is the wiring working and not just the check.
+ * With `--repo`, the arm and the label name the tree's own branch, because gh refuses a merge with `--repo` and no selector.
+ * The branch is read once per create, because a second read could name a different branch for the arm and the label.
+ */
 
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +19,6 @@ import { QUEUED_EXIT } from "./gh-ledger/retry-queue.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
-// The code host is the fake one: `armAfterCreate`, `labelAfterCreate` and the write of the pull request itself ask its rows for the arguments, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
@@ -111,8 +111,6 @@ test("#4898: the queued entry the wrapper leaves is read back; no file, or a tor
 });
 
 test("#4898 THROUGH THE DEFAULT `run`: the code host's runner is asked for the terminal and the two variables the wrapper reads, and a held call is reported held with the entry the wrapper left", () => {
-  // The wrapper is a process, and a fake has none: the runner the code host makes for pr-open stands in for it here, leaving its entry where it was told and exiting 75 as the wrapper does for a call it queued.
-  // The real process (the status, the terminal, the variables on the child alone) is `plugins/github/rows/runners-inherit.test.ts`.
   const asked: { request: Parameters<NonNullable<ReturnType<typeof createFakeCodeHost>["rows"]>["runnerWith"]>[0]; args: readonly string[] }[] = [];
   const base = createFakeCodeHost();
   const dir = tmpDir("pr-open-queued-run-");
@@ -137,7 +135,12 @@ test("#4898 THROUGH THE DEFAULT `run`: the code host's runner is asked for the t
   assert.equal(existsSync(call?.request?.env?.A11Y_GH_QUEUED_TO ?? ""), false, "read back, and so consumed");
 });
 
-// #4968: a PR opens READY and ARMED unless the author says --draft. These run the wrapper's own success path, with a `run` that records argv.
+/**
+ * Runs the wrapper's own success path with a `run` that records argv. A PR opens ready and armed unless the author says --draft.
+ * @param mode the pr:open mode, `create` or `edit`
+ * @param rest the arguments after the mode
+ * @returns the exit code and every argv the run was given
+ */
 const sendOk = (mode: string, rest: string[]) => {
   const ran: string[][] = [];
   const code = sendToGitHub(mode, rest, { run: (a) => { ran.push(a); }, git: () => "abc1234", err: () => {}, owner: () => null, labelExists: () => true });
@@ -168,9 +171,6 @@ test("#4968: edit never arms, draft or not", () => {
   assert.deepEqual(labelAfterCreate("edit", ["--head", "agent/x"], "ceo"), [], "nor does an edit label");
 });
 
-// agent-org#923: a `Closes` of a row whose Region spans two repositories is refused while another repository's open pull request names that row,
-// because that half is still open. `checkRegion` is pure over its seams, so the cases drive it directly; the last one drives `main`, which is where
-// `openPulls` is wired (for `create` only), so a refusal there is the wiring working and not just the check.
 const SECOND = "a11ign/second-half";
 const CODE = [{ key: "agent-org", repo: REPO }, { key: "second", repo: SECOND }];
 const ROW = `${REPO}#923`;
@@ -191,6 +191,14 @@ const gitFor923 = (changed: string[]) => (args: string[]) => {
   return "deadbeef";
 };
 
+/**
+ * Runs the Region check on a `Closes` of a row whose Region spans two repositories. A `Closes` of such a row is refused while another repository's open pull request names that row, because that half is still open.
+ * @param openPulls lists a repository's open pull requests, or null when the list cannot be read
+ * @param options the row's body and the files the diff changes
+ * @param options.body the row's body as the check reads it
+ * @param options.changed the files the diff changes
+ * @returns the check's refusal, or null, and its note
+ */
 const checkWith = (openPulls: (repo: string) => Pull[] | null, { body = SPANS, changed = ["src/row-file.ts"] } = {}) =>
   checkRegion("Closes #923\n", ["--repo", REPO], { git: gitFor923(changed), rowBody: () => body, rootFiles: new Set(), code: CODE, openPulls });
 
@@ -258,8 +266,11 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
   assert.ok(err.join("").includes(`Closes: none -- first half of ${ROW}`));
 });
 
-// a11ign#5036: `--draft` is refused unless the body says why. `main` is driven with the real body check mocked out of the way by refusing
-// BEFORE it: the refusal comes ahead of the Acceptance and of anything sent, so no acceptance runner or `gh` is reachable on the refused path.
+/**
+ * Runs `main` on `argv` with the sends and the Acceptance recorded. `--draft` is refused unless the body says why, and that refusal comes ahead of the Acceptance and of anything sent, so no acceptance runner or `gh` is reachable on the refused path.
+ * @param argv the pr:open arguments
+ * @returns the exit code, what was sent, how many Acceptance runs there were, and what was said
+ */
 const draftMain = (argv: string[]) => {
   const sent: string[][] = [];
   const err: string[] = [];
@@ -292,9 +303,6 @@ test("a11ign#5036 (NEGATIVE CONTROL): a create without --draft, and an edit, are
   assert.equal(draftRefusal("edit", ["--draft"], "an edit has no --draft to explain"), null);
 });
 
-// agent-org#952: `pr:open create --repo R` with no `--head` armed with `gh pr merge --auto --merge --repo R` and NO selector, which gh refuses
-// ("argument required when using the --repo flag"), so the PR was left unarmed and its session label never ran. The create was made from the
-// tree's own branch, so the arm and the label name that branch when `--repo` is given. Without `--repo` the argv is what it always was.
 const ATOMAUT_REPO = "a11ign/agent-org";
 test("#952: the arm and the label are built from the tree's branch AND the arguments the author gave, which is the code host's to turn into the steps (the real argument lists: plugins/github/rows/pullwork-rows.test.ts)", () => {
   assert.deepEqual(armAfterCreate("create", ["--repo", ATOMAUT_REPO, "--title", "t"], "agent/x"), [["fake-arm", "agent/x", "--repo", ATOMAUT_REPO, "--title", "t"]]);
@@ -319,7 +327,6 @@ test("#952 THROUGH sendToGitHub: the arm and the label of a `--repo` create reac
 });
 
 test("#952 (READ ONCE): the tree's branch is read once per create, and the arm and the label name that one read", () => {
-  // Each read answers with a new branch, so a second read would make the arm and the label disagree.
   const ran: string[][] = [];
   let reads = 0;
   const git = (a: string[]) => (a.includes("--abbrev-ref") ? `agent/${++reads}` : "abc1234");

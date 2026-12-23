@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` over in-memory pull requests and the identities passed in; nothing here reaches `gh`, `git` or the network
-/**
- * agent-org#1368: WITH `prs.ownerRouting` ON, A DEPENDENCY BOT'S PULL REQUEST'S RED CHECKS, CONFLICT AND NOT-CONVINCED VERDICT GO TO A WORKER, NOT `ceo`.
- * `ownerOfPr` names no session for a bot's pull request (rung 6), so the three orders it earns were addressed to `ceo`. A bot's pull request is
- * OUTSIDE too (no declared author), so #1325 withheld every one of them. Here they are kept and addressed to the worker pool instead.
- *
- * THE ORDER PATH IS `decide`, as in `pr-owner-routing.test.ts`. Every case runs twice: flag ON, and flag OFF, where the same pull request is
- * ordered to `ceo` as it was before this row. The flag-off run is the POSITIVE CONTROL that the pull request really earns the order, so an
- * empty or `ceo` result with the flag on is the routing's, not an empty fixture's.
- *
- * MUTATION (the row's Done-when): returning `ceo` for a bot's pull request under the flag turns the first test red, because no `engineers` order exists.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "./lib/test-each.ts";
@@ -34,17 +24,25 @@ const RED = [SETTLED("lint"), SETTLED("typecheck"), SETTLED("test"), SETTLED("ga
 const DEPENDABOT = {
   isCrossRepository: false, author: { login: "app/dependabot" }, headRefName: "dependabot/npm_and_yarn/axe-core-4.14.0", labels: [{ name: "dependencies" }],
 };
-/** A pull request from an outside fork, which the bot rule must not reach: the control that a stranger's red build is still withheld. */
+/** A pull request from an outside fork, which the bot rule must not reach. */
 const STRANGER = { isCrossRepository: true, author: { login: "some-stranger" }, headRefName: "contrib-branch-stranger", labels: [] };
 
-/** A pull request as the tests build it: Dependabot's by default, every test that is not about the bot overrides with `STRANGER`. */
+/**
+ * A pull request as the tests build it: Dependabot's by default, every test that is not about the bot overrides with `STRANGER`.
+ * @param number the pull request's number
+ * @param over the fields this test sets over the defaults
+ */
 const prOf = (number: number, over: Pr = {}): Pr => ({
   number, repo: "a11ign/agent-org", repoKey: "agent-org", headRefOid: HEAD, isDraft: false,
   statusCheckRollup: GREEN, updatedAt: "2026-10-13T08:00:00Z", mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED",
   closingIssuesReferences: [], comments: [], reviews: [], reviewDecision: "REVIEW_REQUIRED", ...DEPENDABOT, ...over,
 });
 
-/** A verdict left at HEAD by a reviewer, in the opener form `reviewVerdict` reads. The word is spaced, as in `pr-owner-routing.test.ts`. */
+/**
+ * A verdict left at HEAD by a reviewer, in the opener form `reviewVerdict` reads. The verdict word is spaced, as `reviewVerdict` reads it.
+ * @param number the pull request the verdict is left on
+ * @param verdict the verdict's words, as the reviewer writes them
+ */
 const verdictComment = (number: number, verdict: string) => ({
   author: { login: "reviewer-bot" }, createdAt: "2026-10-13T08:30:00Z",
   body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, `${verdict}: the acceptance is not met.`].join("\n"),

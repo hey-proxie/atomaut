@@ -1,9 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` here is an injected seam (`gh`, `read`, `classify`); nothing imported reaches the real one
 /**
  * agent-org#1217 (follow-up to #1180): THE TICK RERUNS A REQUIRED CHECK RED ON A GITHUB 5xx, once, through the ticket port, and writes one `checks rerun on 5xx` ledger line.
  *
  * `ci-rerun-on-5xx.test.ts` holds the decider. This file reaches it from its real caller (`withCiFailureClass`) and holds the two port functions it uses (`redRunOfHead`,
  * `rerunFailedJobsOf`). The flag ships OFF, so each ON case has its OFF twin: OFF is today's tick, the same `gh` reads and the same order, with no write.
+ *
+ * The host file is set before `await import("./wake/ci-class-and-spares.ts")` below, which resolves the declaration at import, and the host declares no provider.
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -12,7 +15,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// A RECORDED PROJECT AND A HOST THAT DECLARES NO PROVIDER, set BEFORE `wake.ts` is imported (`wake-ci-class-review-depth.test.ts`'s prelude): it resolves the declaration at import.
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-ci-rerun-5xx-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -45,7 +47,10 @@ const freshDir = (name: string) => {
   return dir;
 };
 const rerunFileIn = (dir: string) => join(dir, CI_RERUN_LEDGER_FILE);
-/** A classifier that must not be reached (a rerun asks no provider) or, with `reached`, one that says so and answers the rule's own class. */
+/**
+ * A classifier that must not be reached (a rerun asks no provider) or, with `reached`, one that says so and answers the rule's own class.
+ * @param reached the array each call to the classifier is pushed onto
+ */
 const classifier = (reached: string[] = []) => () => {
   reached.push("classify");
   return Promise.resolve({ failureClass: "own-defect", route: "owner", via: "none", fellBack: false } as never);
@@ -53,7 +58,14 @@ const classifier = (reached: string[] = []) => () => {
 const tick = (world: ReturnType<typeof host>, dir: string, { enabled, reached = [] }: { enabled: boolean; reached?: string[] }) =>
   withCiFailureClass([ORDER], { host: {}, ledgerPath: ledgerIn(dir), gh: world.gh, now: NOW, classify: classifier(reached) as never, rerunFlags: { enabled } });
 
-/** A fake `gh`: answers by the first key its arguments contain, records every call, and throws what `refuse` says for a call it contains. */
+/**
+ * A fake `gh`: answers by the first key its arguments contain, records every call, and throws what `refuse` says for a call it contains.
+ * @param opts the answers to give, each optional
+ * @param opts.log the text of the failed job's log
+ * @param opts.attempt the attempt number of the run
+ * @param opts.checks the check runs on the head
+ * @param opts.refuse the part of a call that makes GitHub refuse it
+ */
 function host({ log = LOG_5XX, attempt = 1, checks = [check("ts", 555, 666)], refuse }: { log?: string; attempt?: number; checks?: Check[]; refuse?: string } = {}) {
   const asked: string[] = [];
   const answers: Record<string, unknown> = {

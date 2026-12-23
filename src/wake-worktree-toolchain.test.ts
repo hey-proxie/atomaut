@@ -1,11 +1,9 @@
-// no-token: gh -- every `git`, `row-claim` and `herdr` call here is an injected seam (the claim's `exec`, the pane's `run`), and the row the refusal is written on is the fake code host's; nothing imported reaches the real one
 /**
- * agent-org#1169: A REBUILT WORKTREE IS NOT HANDED TO ITS WORKER UNTIL `typescript` RESOLVES FROM IT, behind `worktree.rebuildCheck` (shipped OFF).
- *
- * Driven through `deliver`, the production entry, with the REAL `spawnClaimer` over a fake host, so the claim and its release are the real ones. The claimed
- * tree's `node_modules` link resolves nothing: the fake host reports `node_modules/typescript/package.json` absent, which is what `existsSync` says through a
- * dangling link. The last real-filesystem case below makes that link on disk and asks the same question of it.
+ * The host file names the copied project as the recorded one, and ATOMAUT_HOST is set before the tool is imported with `await import` below.
+ * A spawn is refused before the claim when the engineer brief is missing at its absolute path in the project.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- every `git`, `row-claim` and `herdr` call here is an injected seam (the claim's `exec`, the pane's `run`), and the row the refusal is written on is the fake code host's; nothing imported reaches the real one
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, existsSync, writeFileSync } from "node:fs";
@@ -13,12 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE PROJECT IS THE RECORDED ONE, as in `wake-spawn-worktree.test.ts`: the host file is set FIRST and the tool imported AFTER it.
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-worktree-toolchain-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
-// A SPAWN IS REFUSED BEFORE THE CLAIM WITHOUT THE ENGINEER BRIEF AT ITS ABSOLUTE PATH (#869): a one-line file, written here, not into the shared fixture.
 writeFileSync(join(PROJECT, ".agent-org", "roles", "engineer.md"), "# engineer brief (a fixture's one line)\n");
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
@@ -47,12 +43,14 @@ const ORDER = {
   prompt: `Ready row #${ROW} is unclaimed. Claim it with \`--session=<you>\`. <launch-directory>`,
 };
 const ROLE = "worker-4";
-// THE CLAIMED TREE, as the spawn test pins it: the claim creates `wt-<row>` under the host's repositories.
 const ROW_DIR = `${HOST_REPOS}/wt-${ROW}`;
 const TYPESCRIPT = `${ROW_DIR}/node_modules/typescript/package.json`;
 const NOBODY: { label: string; status: string }[] = [];
 
-/** The claimed row spawned over a tree with a package.json, and a claim install line when `install` is given: the host, the herdr fake, what the row writer got, and the spawn's result. */
+/**
+ * The claimed row spawned over a tree with a package.json, and a claim install line when `install` is given: the host, the herdr fake, what the row writer got, and the spawn's result.
+ * @param install the install outcome the claim's STARTED line carries, when the claim ran one
+ */
 function spawnOverClaim(install?: string) {
   const host = fakeHost([`${ROW_DIR}/package.json`], install);
   const herdr = fakeHerdr();
@@ -63,7 +61,9 @@ function spawnOverClaim(install?: string) {
 
 /**
  * A host whose claim lands the row and creates `ROW_DIR`, and whose `git` answers as a clean tree. `existing` is what the filesystem holds before the spawn:
- * the claimed tree's `package.json`, and optionally its resolved `typescript`.
+ * the claimed tree's `package.json`, and optionally its resolved `typescript`. An absent `typescript` is what `existsSync` reports for a dangling `node_modules` link.
+ * @param existing the paths the filesystem holds before the spawn
+ * @param install the install outcome the claim's STARTED line carries, when the claim ran one
  */
 function fakeHost(existing: string[], install?: string) {
   const fs = new Set(existing);
@@ -77,7 +77,6 @@ function fakeHost(existing: string[], install?: string) {
     }
     if (args[1] === "claim") {
       fs.add(ROW_DIR);
-      // The STARTED line as `claimLineFor` writes it: the install's outcome is its last segment, and only when the claim ran an install.
       const suffix = install === undefined ? "" : ` / ${install}`;
       return { status: 0, output: `STARTED -- #${ROW} is now in-progress / session:${ROLE} / worktree ${ROW_DIR}${suffix}\n` };
     }
@@ -87,7 +86,11 @@ function fakeHost(existing: string[], install?: string) {
   return { exec, events, exists: (path: string) => fs.has(path) };
 }
 
-/** The gate as production wires it, over the fake host's filesystem: the question the real check asks, answered by the fake's `exists`. */
+/**
+ * The gate as production wires it, over the fake host's filesystem: the question the real check asks, answered by the fake's `exists`.
+ * @param host the fake host whose filesystem answers the check
+ * @param written where a refused reason is written, one entry per refusal
+ */
 function gateOver(host: ReturnType<typeof fakeHost>, written: string[]): ToolchainGate {
   return {
     reason: (tree, install) => worktreeToolchainReason(tree, { exists: host.exists, install }),
@@ -159,7 +162,6 @@ test("#1169 the refusal is written on the row once for its cause, and not again 
   const world = host.rowsWorld;
   world.rows.set(ROW, fakeRow(world, ROW, { labels: ["ready"] }));
   substituteCodeHost(host);
-  // `run` and `post` are the executors' own, which the fake code host never starts: the row is read and written in its world.
   const noGh = (args: string[]): string => { throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`); };
   const write = sayToolchainRefusal({ run: noGh, post: noGh, warn: (line) => { throw new Error(line); } });
   const reason = "`typescript` does not resolve from /x/node_modules";
@@ -170,11 +172,9 @@ test("#1169 the refusal is written on the row once for its cause, and not again 
   assert.match(comments()[0], /^<!-- worktree-not-ready:1169:[0-9a-f]{8} -->\n/, "the body opens with the marker");
   assert.match(comments()[0], /NOT started this tick: its worktree is not ready for a worker\.\*\* `typescript` does not resolve/);
 
-  // THE NEXT TICK FINDS THE MARKER ON THE ROW: the cause is written once.
   write(ORDER, reason);
   assert.equal(comments().length, 1, "no second comment for the same cause");
 
-  // POSITIVE CONTROL: the marker is the cause's, so another cause is written.
   write(ORDER, "`typescript` does not resolve from /y/node_modules");
   assert.equal(comments().length, 2, "a different cause is written");
 });

@@ -1,16 +1,8 @@
 // @ts-check
-// module: an option a merged pull request declared as a consumer's to set, and the consumer never set, is a LEDGER INCIDENT two hours after the merge
-// (agent-org#839, class `closed-on-merge-not-outcome`, a11ign/a11ign#4953 ask 2)
-//
-// agent-org#782 added `routing.question`; a11ign routed by `traits` for seven hours (76 routes) and nobody was told until the chairman read a decision line. The refusal
-// (`closes-mismatch-check.ts`, agent-org#873) stops a CLOSE while the consumer lacks the value; THIS is the detector for when it was not in force or was passed with
-// `Closes: none`. It reads the grammar through `consumer-declaration.ts`'s parser and never re-parses the acceptance text or reads prose.
-//
-// PURE: merged pull requests (each with the text of the acceptance file it ADDED), a reader for the consumer's file and the clock in; incidents and ledger events out. The live read
-// is `org-retro.ts`'s `readInertOptions`, which wires the reader to `lookupConsumerFile`.
-//
-// THREE STATES, NEVER TWO: a key that holds the value (no incident), a key that is absent or holds another value (an INCIDENT once the clock is past), and a file or key that could not be
-// READ (UNKNOWN: not an incident, not "present", and said so). Absence of a reading is not a finding.
+/**
+ * It never re-parses the acceptance text or reads prose: it reads the grammar through the consumer-declaration parser. It is pure: the consumer's
+ * file is read only through the injected reader. A file or key that could not be read is UNKNOWN: never an incident, never a pass.
+ */
 import { parseConsumerDeclarations, valueAtKey, valueMatches, type ConsumerDeclaration } from "./consumer-declaration.ts";
 import type { FailureEvent } from "./failure-ledger.ts";
 
@@ -19,7 +11,7 @@ const MINUTE_MS = 60_000;
 /** The ledger kind: an EXISTING class of a11ign's `.agent-org/failure-classes.json`, so this names no class of its own. */
 export const CLOSED_ON_MERGE_NOT_OUTCOME = "closed-on-merge-not-outcome";
 
-/** How long a consumer has to set a declared option after the merge before it is an incident: the chairman's figure (agent-org#839), not a derived one. */
+/** How long a consumer has to set a declared option after the merge before it is an incident: the chairman's figure, not a derived one. */
 export const INERT_OPTION_MINUTES = 120;
 export const INERT_OPTION_MS = INERT_OPTION_MINUTES * MINUTE_MS;
 
@@ -47,7 +39,11 @@ const NAMED_ROW = /(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#\d+/;
  * `<repo>#<pr>:<key>`, so a second pull request on the same key is a second incident and one pull request's key is one.
  * UNKNOWN: the acceptance text, the consumer's file or its JSON could not be read, or `mergedAt` does not parse. Neither an incident nor a pass.
  * A key already satisfied is reported as nothing at all.
- * @returns
+ * @param given the merged pull requests, the consumer reader, the clock and the refs already recorded
+ * @param given.mergedPrs the merged pull requests, each with the acceptance text it added
+ * @param given.readConsumerFile reads a consumer's file text, or null when it cannot
+ * @param given.now the current time in milliseconds
+ * @param given.recorded the refs already logged, which are not reported again
  */
 export function inertOptionIncidents({ mergedPrs, readConsumerFile, now, recorded = [] }: {
   mergedPrs: MergedOptionPr[], readConsumerFile: ConsumerFileReader, now: number, recorded?: Iterable<string>,
@@ -109,20 +105,29 @@ function noteIncident({ ref, wanted, pr, mergedAt, now, json, result }: NoteInci
   });
 }
 
-/** The row the pull request's `Closes: none -- <reason>` names as the consumer's switch row, or `null`. A row in prose elsewhere in the body is not read. */
+/**
+ * The row the pull request's `Closes: none -- <reason>` names as the consumer's switch row, or `null`. A row in prose elsewhere in the body is not read.
+ * @param body the pull request's body, or null when it has none
+ */
 function switchRowOf(body: string | null | undefined): string | null {
   const line = (body ?? "").split(/\r?\n/).find((text) => /^\s*Closes:\s*none\b/i.test(text));
   return line === undefined ? null : NAMED_ROW.exec(line)?.[0] ?? null;
 }
 
-/** The ledger events: one per incident. `recordFailures` skips a (kind, ref) already logged, so the ref is what makes one episode one line. */
+/**
+ * The ledger events: one per incident. `recordFailures` skips a (kind, ref) already logged, so the ref is what makes one episode one line.
+ * @param incidents the incidents to log
+ */
 export function inertOptionEvents(incidents: InertOptionIncident[]): FailureEvent[] {
   return incidents.map(({ ref }) => ({ classKey: CLOSED_ON_MERGE_NOT_OUTCOME, ref }));
 }
 
 const FIRST_REFS = 3;
 
-/** What the daily pass prints: counts and the first refs. `null` is a population nobody could read (`unknown`, never 0). */
+/**
+ * What the daily pass prints: counts and the first refs. `null` is a population nobody could read (`unknown`, never 0).
+ * @param reading the reading to summarise, or null when none was taken
+ */
 export function inertOptionSummary(reading: InertOptionReading | null | undefined): { count: number, unknown: number, first: string[], details: string[] } | null {
   if (reading === null || reading === undefined) return null;
   const foundText = (found: FoundValue) => (found.state === "absent" ? "absent" : `holds ${JSON.stringify(found.value)}`);

@@ -1,7 +1,5 @@
-// no-token: gh -- every read here goes through a fake tracker reader, or through the fake code host's rows (A11-160, step 9: `ghReadyReader` reads the world a test seeds); no `gh` call is made.
-// a11ign/agent-org#466 (epic a11ign/a11ign#4437, move 4): the retrospective's NUMBER of `ready` rows with no tier decision. Each fixture has its negative control:
-// the label takes a row out, so does a `Tier: sonnet -- <reason>` line in the body or a comment, an EMPTY reason does not, an excluded row is listed apart and not
-// counted, a second tracker is read, and a tracker that cannot be read makes the number `unknown`, never 0.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- every read here goes through a fake tracker reader, or through the fake code host's rows (A11-160, step 9: `ghReadyReader` reads the world a test seeds); no `gh` call is made. a11ign/agent-org#466 (epic a11ign/a11ign#4437, move 4): the retrospective's NUMBER of `ready` rows with no tier decision. Each fixture has its negative control: the label takes a row out, so does a `Tier: sonnet -- <reason>` line in the body or a comment, an EMPTY reason does not, an excluded row is listed apart and not counted, a second tracker is read, and a tracker that cannot be read makes the number `unknown`, never 0.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -30,7 +28,12 @@ const withLabel = (name: string, row: any = BARE) => ({ ...row, labels: [...row.
 const withBody = (extra: string, row: any = BARE) => ({ ...row, body: `${row.body}\n${extra}\n` });
 const withComment = (body: string, row: any = BARE) => ({ ...row, comments: [...row.comments, { body }] });
 
-/** A tracker reader over `rows`; `rows` that is an Error is a refused read. */
+/**
+ * A tracker reader over `rows`; `rows` that is an Error is a refused read.
+ * @param rows the rows it lists, or an Error that its listing throws
+ * @param key the name the tracker's rows are listed under, empty for the project's own tracker
+ * @param repo the repository the rows are read from
+ */
 const tracker = (rows: any, key = "", repo = "a11ign/a11ign") => ({
   key, repo,
   listRows: () => {
@@ -188,10 +191,12 @@ test("the retrospective prints the line, and a refused or unmade read prints `un
   assert.match(renderReport(unread), /Ready rows with no tier decision[^\n]*: unknown \(the trackers were not read\)/);
 });
 
-// --- #636: THE GATE OFFERS `product-manager` THE SWEEP AFTER TWO TICKS ABOVE ZERO
-
 const stateDir = () => tmpDir("untiered-sweep-");
-/** One gate tick over `rows` (an Error is a refused tracker, `null` a reader that answered nothing); a ledger that cannot be read holds the daily retrospective off, so only the sweep answers. */
+/**
+ * One gate tick over `rows` (an Error is a refused tracker, `null` a reader that answered nothing); a ledger that cannot be read holds the daily retrospective off, so only the sweep answers.
+ * @param dir the state directory the sweep's memory file is kept in
+ * @param rows the ready rows the tick reads, an Error for a refused tracker, or `null` for a reader that answered nothing
+ */
 const sweepTick = (dir: string, rows: any[] | Error | null) => retrospectiveTick({
   now: NOW, stateDir: dir, log: () => {}, readLedger: () => null, read: () => { throw new Error("the retrospective is not due"); },
   readUntiered: () => (rows === null ? null : rows instanceof Error ? untieredReadyRows({ trackers: [tracker(rows)] }) : reading(rows)),

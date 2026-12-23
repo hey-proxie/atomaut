@@ -1,9 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads a roster fixture file only
-/**
- * #4740: A `live` ENTRY IN `sessions.json` MAY CARRY `model`, `effort` AND `autocompact`, and `persistentEntries` returns them with the name and
- * brief. A malformed value comes back as a `refusal` naming the entry and the field; it is never dropped to a default and never a throw (a throw
- * would read as an unreadable roster and stop every seat). An absent field is not a refusal.
- */
+/** A malformed `model`, `effort` or `autocompact` is a refusal that names the entry and the field: it is never dropped to a default and never thrown, because a throw would read as an unreadable roster and stop every seat. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

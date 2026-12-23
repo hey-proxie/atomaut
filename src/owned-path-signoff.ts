@@ -1,45 +1,14 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: check a PR touching a corpus-invalidating path named the facts its own body must state
 /**
- * A CHANGE TO A CORPUS-INVALIDATING PATH MUST NAME THE FACTS IT DID NOT MOVE — #356.
+ * Usage: node packages/agent-org/src/owned-path-signoff.ts --diff=<file of changed paths> --body=<file with the PR body>
  *
- *   node packages/agent-org/src/owned-path-signoff.ts --diff=<file of changed paths> --body=<file with the PR body>
- *
- * ## Why a check and not a CODEOWNERS review
- *
- * `ceo`'s ruling, 2026-09-07, and the argument is measured rather than stylistic. Every agent session
- * pushes as the same account, so nobody can approve a PR here at all:
- *
- *     gh pr review 350 --approve
- *       failed to create review: GraphQL: Review Can not approve your own pull request
- *
- * And `main`'s protection carried `require_code_owner_reviews: true` with NO CODEOWNERS file — armed and
- * inert only because no path had an owner. Adding the file would have made every PR touching those paths
- * require an approval its own author could not give, with `enforce_admins: true` so nobody could bypass
- * it: a permanent block on exactly the paths where a mistake costs a corpus, arriving silently and
- * looking like correct configuration.
- *
- * **And a human approval would have caught none of the failures these paths have actually had.** Each was
- * a correct-looking change whose consequence was invisible at the diff: `browserVersion` memoised on
- * `bootConstant` and stale for five days; `refreshBrowseBuffer` guarded on a flag nothing ever set, inert
- * on every capture ever taken; the census stripped at export so no rule reading it could fire. A reviewer
- * sees a correct remedy, correctly commented, at the right call site, and passes all three.
- *
- * So this asks for FACTS, not diligence. "I checked" is refused by construction: the block must name each
- * fact and its state, and writing it is what forces the author to look.
- *
- * ## The fact list is DATA, and it is not this file's to decide
- *
- * `ceo`: *"Orchestrator writes the fact list; that is its code ownership expressed in a check."* So the
- * list lives in `owned-path-facts.json`, which `orchestrator` owns and may correct and extend without
- * touching this logic. What is here is the mechanism: which paths are owned, and whether a body names
- * every required fact with a state.
- *
- * ## It reports what it could not ask, and never treats that as a pass
- *
- * A missing diff file and an empty diff are different answers -- "I could not ask" and "nothing owned was
- * touched" -- and only one of them means the check is satisfied. Exit 2 is CANNOT_ASK throughout.
+ * No CODEOWNERS review stands in for this check: every agent session pushes as one account, so no pull request here can be approved by its author, and a human approval
+ * would have caught none of the failures these paths have had, each of which looked correct at the diff. With `require_code_owner_reviews` armed on `main`, adding a CODEOWNERS
+ * file would block every pull request touching these paths.
+ * The acceptance-commands import is type-only, since a value import would load a cycle with the gate.
  */
 import { readFileSync } from "node:fs";
 import { realpathSync } from "node:fs";
@@ -50,42 +19,41 @@ import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { isAcceptancePath } from "./acceptance-file.ts";
 import { isBrokenRed } from "./red-pr.ts";
-import type { OrgSideVerdict } from "./acceptance-commands.ts"; // a type only: no load-time edge into the file that has a cycle with the gate
+import type { OrgSideVerdict } from "./acceptance-commands.ts";
 
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;
 
 /**
- * agent-org#1598 (the epic "agent-org stands alone", a11ign#928; a11ign#5549 ruled OPTION 2): THE OUTSIDE HOME OF a project's `ownedPaths` JOB, SHIPPED OFF, AND SHADOW WHEN ON.
- *
- * The job does two things: `git diff --name-only origin/<base>...HEAD` and `owned-path-signoff --diff --body`. THE FIRST READ: the outside has no equivalent of either ("none, built
- * here"), and needs no checkout for the first, because the open-pull-request payload the gate already reads carries `files` (and `changedFiles`, which says when the list is cut short)
- * and `body`. The owned paths are NOT copied: {@link loadFacts} reads the project's `docs/owned-path-facts.json` at the home checkout, so every path in its `owned` list is covered by
- * construction, and a path added there is covered the next tick. Not the same check as the one a11ign#5044 names (that covers `.github/workflows/`).
- *
- * The flag is `outside.ownedPaths` in the project's `.agent-org/decisions.json`; the caller reads it with `decision-provider.ts`'s `readSwitches` (absent = off) and hands the record
- * here. OFF: nothing is read or asked. ON: the verdict is RECORDED beside the job's and `blocks` is the literal `false`: a shadow verdict arms nothing and holds nothing, and the job
- * stays in `gate`'s `needs`. Revert is the flag set `false`. ADR 0045 D4: AGENT pull requests only; an outside pull request meets no sign-off request (it is `not-run` before the facts are read).
- *
- * KNOWN DIVERGENCES, for the canary's explanations: the job reads the facts file from the pull request's merge ref and this reads the home checkout's, so a pull request that edits the
- * facts file can differ; a pull request whose file list the payload cut short is `not-run`, never a pass.
+ * The flag in the project's `.agent-org/decisions.json` that turns the outside shadow on; setting it `false` reverts. The caller reads the switches with `readSwitches`
+ * (absent means off) and hands them in.
  */
 export const OUTSIDE_OWNED_PATHS_FLAG = "outside.ownedPaths";
 export const outsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_OWNED_PATHS_FLAG] === true;
 
-/** The project's `ownedPaths` job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed`
- *  says the check is red, and `null` for everything else (absent, running, skipped for a prose-only body edit, cancelled), which the comparison reads as not-compared, never as agreement. */
+/**
+ * The project's `ownedPaths` job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed`
+ *  says the check is red, and `null` for everything else (absent, running, skipped for a prose-only body edit, cancelled), which the comparison reads as not-compared, never as agreement.
+ * `fail` is `isBrokenRed`'s to decide, asked of this one check alone.
+ *
+ * @param rollup the pull request's check rollup
+ */
 export function ownedPathsJobOf(rollup: { name?: string; conclusion?: string | null; }[] | null | undefined): "pass" | "fail" | null {
   const run = (rollup ?? []).find((check) => /(^|[\s/])ownedPaths$/.test(String(check?.name ?? "")));
   if (run === undefined) return null;
-  if (isBrokenRed({ statusCheckRollup: [run] })) return "fail"; // red is `isBrokenRed`'s to say (#2956 ONE DECIDER), asked of this one check alone
+  if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
   return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;
 }
 
 /**
  * The org-side verdict of ONE pull request's owned-path sign-off: {@link signoffVerdict} over the payload's `files` and `body`. `eligible` is INJECTED (`orgSideAcceptanceEligibility`
  * bound), so an outside pull request is `not-run` BEFORE `facts` is called: it meets no sign-off request. A file list shorter than `changedFiles`, a body that is not text, and facts that
- * cannot be read are `not-run` (the check could not ask), never `pass`.
+ * cannot be read are `not-run` (the check could not ask), never `pass`. Its diff is the payload's `files`, so the diff itself needs no checkout.
+ *
+ * @param pr the pull request payload
+ * @param given the eligibility rule and the facts to sign off against
+ * @param given.eligible says whether the pull request is asked of the org side at all
+ * @param given.facts the owned paths and facts, read from the home checkout by default
  */
 export function ownedPathsVerdict(pr: any, { eligible, facts = () => loadFacts() }: {
   eligible: (pr: any) => { eligible: true; } | { eligible: false; reason: string; };
@@ -147,8 +115,13 @@ function orgSideVerdictOf(verdict: { code: number; reasons: string[]; }, head: s
  *
  * A fact whose naming lines disagree on which state holds is a REAL FINDING, never silently resolved by
  * document order: refused with every disagreeing line quoted, distinct from a fact nobody stated at all.
+ * The block must name each fact and its state, since "I checked" is refused by construction: writing the state is what makes the author look.
+ * A missing diff and an empty diff are different answers, and only the empty one can pass: a check that cannot ask must not report a pass.
  *
- * @returns
+ * @param given the changed paths, the pull request body and the facts
+ * @param given.changed the paths the change touches, or null when they could not be read
+ * @param given.body the pull request body, or null when it could not be read
+ * @param given.facts the owned paths and the facts they must state, or null when they could not be read
  */
 export function signoffVerdict({ changed, body, facts }: {
         changed: string[] | null; body: string | null;
@@ -205,12 +178,13 @@ export function signoffVerdict({ changed, body, facts }: {
  * Does this changed path fall under an owned prefix?
  *
  * Prefix matching on a directory boundary, so `packages/nvda-worker-notes/x` does not match
- * `packages/nvda-worker/`. A bare file path in the list matches exactly.
+ * `packages/nvda-worker/`. A bare file path in the list matches exactly. A pull request's own acceptance file is no owner's path.
  *
- * @param changed @param {string[]} owned
+ * @param changed the changed path
+ * @param owned the owned prefixes, from the facts file
  */
 export function isOwned(changed: string, owned: string[]) {
-  if (isAcceptancePath(changed)) return false; // ADR 0044: a pull request's own acceptance file is no owner's path
+  if (isAcceptancePath(changed)) return false;
   return owned.some((prefix) => (prefix.endsWith("/")
     ? changed.startsWith(prefix)
     : changed === prefix || changed.startsWith(`${prefix}/`)));
@@ -222,8 +196,11 @@ export function isOwned(changed: string, owned: string[]) {
  * that actually declares it; this walks every owned line, so a declaration anywhere in the body satisfies
  * the fact regardless of what comes before it.
  *
- * @param lines @param {{id: string, states: string[]}} fact
- * @returns
+ * @param lines the pull request body, split into lines
+ * @param fact the fact being checked
+ * @param fact.id the fact's id, as the body names it
+ * @param fact.states the states the fact can be in
+ * @param allFacts every fact the facts file names, so a line's owner can be told
  */
 function factDeclarations(lines: string[], fact: { id: string; states: string[]; }, allFacts: { id: string; states: string[]; }[]): { declaringLines: string[]; statesNamed: Set<string>; } {
   const declaringLines = lines.filter((line) => owningFact(line, allFacts) === fact
@@ -241,8 +218,8 @@ function factDeclarations(lines: string[], fact: { id: string; states: string[];
  * a false contradiction when provisionRevision's real declaration elsewhere disagrees with prose it never
  * made. Only the first-named fact on a line may claim that line's state word.
  *
- * @param line @param {{id: string, states: string[]}[]} allFacts
- * @returns
+ * @param line the line of the pull request body
+ * @param allFacts every fact the facts file names
  */
 function owningFact(line: string, allFacts: { id: string; states: string[]; }[]): { id: string; states: string[]; } | null {
   let owner = null;
@@ -260,7 +237,8 @@ function owningFact(line: string, allFacts: { id: string; states: string[]; }[])
  * spelling contains another's (`environmentKey`'s real states are exactly this pair). Word boundaries are
  * what a reader uses to tell them apart, so the check must too.
  *
- * @param line @param {string} state
+ * @param line the line of the pull request body
+ * @param state the state word to look for
  */
 function mentionsState(line: string, state: string) {
   return new RegExp(`\\b${state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(line);
@@ -271,9 +249,9 @@ function mentionsState(line: string, state: string) {
  *
  * READ, NEVER INLINED: the whole point of the ruling is that the list is the owner's expression of
  * ownership. A copy in this file would be a second spelling of it, and the two would drift -- which is
- * the shape this repository pays for most.
+ * the shape this repository pays for most. An absent or malformed file is CANNOT_ASK, never "nothing is owned".
  *
- * @returns
+ * @param path the facts file to read, at the home checkout by default
  */
 export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): { owned: string[]; facts: { id: string; states: string[]; }[]; } | null {
   try {
@@ -281,7 +259,7 @@ export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): {
     if (!Array.isArray(parsed?.owned) || !Array.isArray(parsed?.facts)) return null;
     return parsed;
   } catch {
-    return null;   // absent or malformed is CANNOT_ASK, never "nothing is owned"
+    return null;
   }
 }
 
@@ -290,6 +268,16 @@ export type ShadowOwnedPaths =
   | { on: false; }
   | { on: true; blocks: false; verdict: OrgSideVerdict; job: "pass" | "fail" | null; agreement: "agree" | "disagree" | "not-compared"; };
 
+/**
+ * A shadow verdict arms nothing and holds nothing: `blocks` is the literal `false`, and the job stays in `gate`'s `needs`. The job reads the facts file from the pull request's
+ * merge ref and this reads the home checkout's, so the two can differ for a pull request that edits that file.
+ *
+ * @param pr the pull request being shadowed
+ * @param given the switches, the job's verdict and the verdict this check makes
+ * @param given.switches the project's switches, from which the flag is read
+ * @param given.job the job's own verdict on the head, or null when it is not read
+ * @param given.verdictOf the org-side verdict of the pull request
+ */
 export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job = null, verdictOf }: {
   switches: Readonly<Record<string, unknown>> | null | undefined; job?: "pass" | "fail" | null; verdictOf: (pr: PR) => OrgSideVerdict;
 }): ShadowOwnedPaths {
@@ -299,7 +287,10 @@ export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job = null, verd
   return { on: true, blocks: false, verdict, job, agreement };
 }
 
-/** @param path @returns {string | null} */
+/**
+ * @param path the file to read, or undefined for none
+ * @returns the file's text, or null when it cannot be read
+ */
 const readOrNull = (path: string | undefined): string | null => {
   if (!path) return null;
   try { return readFileSync(path, "utf8"); } catch { return null; }

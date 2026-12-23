@@ -1,7 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions; nothing is spawned
-//
-// A11-241: herdr 0.9.3 refuses an agent name that is not `^[a-z][a-z0-9_-]{0,31}$`, and `reviewer-announcement-emulator-11` is 33 characters. `herdrAgentName` is the one function every
-// `herdr agent <verb> <name>` call passes its label through; these hold it to herdr's rule for every kind of name the board makes, with inputs longer than any today's.
+/**
+ * herdr refuses an agent name that is not `^[a-z][a-z0-9_-]{0,31}$`, so every `herdr agent` call passes its label through `herdrAgentName`, which these tests hold to that rule.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HERDR_AGENT_NAME, agentStartArgs, herdrAgentName } from "./herdr-agents.ts";
@@ -62,7 +63,6 @@ test("A11-241: reviewer-announcement-emulator-11 keeps its prefix and its number
 test("A11-241: 1,000 synthetic targets get 1,000 distinct names, stable across calls", () => {
   const fulls: string[] = [];
   for (let n = 1; n <= 1000; n += 1) fulls.push(reviewerSeat({ repoKey: LONG_KEY, number: n }));
-  // Long keys that share a 25-character prefix, and the same number.
   for (let k = 0; k < 100; k += 1) fulls.push(reviewerSeat({ repoKey: `announcement-emulator-${String(k).padStart(3, "0")}-tail`, number: 11 }));
   const first = fulls.map(herdrAgentName);
   assert.equal(new Set(fulls).size, fulls.length);

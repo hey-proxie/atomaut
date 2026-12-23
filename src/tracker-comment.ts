@@ -1,29 +1,6 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: read and edit a tracker comment safely -- the one place, so no edit is improvised again
-//
-// THE INCIDENT (#563). Correcting a single wrong issue number inside a comment on #546, I read it back
-// with `repos/{owner}/{repo}/issues/546/comments/{id}` -- WHICH IS NOT AN ENDPOINT; comment reads are
-// `repos/{owner}/{repo}/issues/comments/{id}` -- captured stdout into a shell variable, `sed`-substituted
-// the number, and PATCHed the result over the original. The comment's entire body became the 404's JSON.
-//
-// `gh api` PRINTS A WELL-FORMED, PARSEABLE ERROR DOCUMENT TO STDOUT AND EXITS NON-ZERO. A command
-// substitution takes the stdout and drops the status, so the failure arrives as a PLAUSIBLE VALUE rather
-// than as an error: it is valid JSON, it is non-empty, and `sed` happily rewrites it. That is the `| tail`
-// family one door along -- never CAPTURE a command whose exit status you intend to read -- and the sibling
-// of #555's second half, where `gh api --jq` on an errored response prints the raw envelope instead of the
-// filter's result. In both, the failure is that the output is THE WRONG THING, not that it is absent.
-//
-// So this checks BOTH, not either: the exit status, which is the reliable signal, and the SHAPE, which is
-// what survives a caller who dropped the status. The status alone would break silently the day `gh`
-// changes its exit contract; the shape alone is what the original incident had, and it had it wrong.
-//
-// AND THE WRITE IS COMPARE-AND-SWAP. An edit names the body it believes it is replacing; if the comment
-// has moved since the read, nothing is written. Two sessions edit this tracker, and "I overwrote your
-// correction" is the same failure as the 404 with a politer cause.
-//
-// NOTHING IS WRITTEN WHEN IT REFUSES. "It refused" and "it wrote the error and then complained" are
-// indistinguishable from an exit code, which is why the acceptance asserts the comment is byte-identical
-// afterwards rather than that the tool exited non-zero.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -35,10 +12,16 @@ import type { CommentBodyRead } from "./plugins/contracts/code-host-rows-classes
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 
-/** The code host's own runner, with the buffer a long comment needs. It is what the code host's operations below are run on. */
+/**
+ * The code host's own runner, with the buffer a long comment needs. It is what the code host's operations below are run on.
+ * @param args the arguments of one gh call
+ */
 const defaultRun: RowsRun = (args) => rows().runnerWith({ maxBuffer: 32 * 1024 * 1024 })(args);
 
-/** A body's identity, for compare-and-swap. Short because it is read by people in a refusal message. */
+/**
+ * A body's identity, for compare-and-swap. Short because it is read by people in a refusal message.
+ * @param text the comment body to fingerprint
+ */
 export const digest = (text: string) =>
   createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12);
 
@@ -94,16 +77,16 @@ function usage() {
 /**
  * Reads a comment. THROWS on a non-zero exit AND on a response that is not a comment -- both, because the
  * status is the reliable signal and the shape is the one that survives a caller who dropped it.
- * @param id @param {{ run?: RowsRun }} [deps]
- * @returns
+ * The code host writes its error document to stdout and exits non-zero, so a read that keeps only stdout would take the error for a body.
+ * @param id the comment's id
+ * @param deps the options
+ * @param deps.run the runner the code host's reads go through
  */
 export function readComment(id: number, { run = defaultRun }: { run?: RowsRun; } = {}): string {
   let read: CommentBodyRead;
   try {
     read = rows().commentBodyOf({ repo: REPO, id, run });
   } catch (cause) {
-    // `gh` wrote the error DOCUMENT to stdout before exiting non-zero. Surface it -- it names the cause --
-    // but never return it, which is precisely what the incident did.
     const stdout = (cause as any)?.stdout;
     const detail = typeof stdout === "string" && stdout.length > 0
       ? stdout.slice(0, 300) : (cause as Error).message;
@@ -116,8 +99,8 @@ export function readComment(id: number, { run = defaultRun }: { run?: RowsRun; }
 /**
  * Pure: is this answer a COMMENT, or something else that happens to be JSON? THE CODE HOST TELLS WHICH (`commentBodyOf`): GitHub's error documents carry `message` and no `body`, a comment carries `body`
  * -- possibly empty, which is a real state and must not be confused with absent. Returns the body, or throws naming what it found instead.
- * @param read @param {number} id
- * @returns
+ * @param read the code host's answer to the read
+ * @param id the comment's id, for the message
  */
 export function bodyOfCommentRead(read: CommentBodyRead, id: number): string {
   if (read.kind === "body") return read.body;
@@ -133,8 +116,11 @@ export function bodyOfCommentRead(read: CommentBodyRead, id: number): string {
 /**
  * Reads, checks, then writes -- IN THAT ORDER, which is the acceptance. A refusal at any step writes
  * nothing.
- * @param id @param {{ next: string, expect: string | undefined, run?: RowsRun }} args
- * @returns
+ * @param id the comment being edited
+ * @param given the edit
+ * @param given.next the body to write
+ * @param given.expect the digest the caller read, or undefined
+ * @param given.run the runner the code host's calls go through
  */
 export function editComment(id: number, { next, expect, run = defaultRun }: { next: string; expect: string | undefined; run?: RowsRun; }): { written: true; from: string; to: string; } | { written: false; reason: string; } {
   const current = readComment(id, { run });
@@ -146,12 +132,13 @@ export function editComment(id: number, { next, expect, run = defaultRun }: { ne
 
 /**
  * Pure: may this edit proceed? `null` to proceed; a refusal STRING otherwise.
- * @returns
+ * Two sessions edit this tracker, so an edit names the digest of the body it replaces and is refused once the comment has moved. A leak is refused on its own, whether or not a digest was passed.
+ * @param given the proposed edit
+ * @param given.current the comment's body as it is now
+ * @param given.expect the digest the caller read, or undefined
+ * @param given.next the body proposed to replace it
  */
 export function editRefusal({ current, expect, next }: { current: string; expect: string | undefined; next: string; }): string | null {
-  // #891: checked first, and independently of the compare-and-swap state below -- a leak in the proposed
-  // text is refused on its own facts, whether or not `--expect=` is even present. Same `allLeaksIn`
-  // predicate the tree-wide guards already drive, never restated.
   const leak = leakRefusalReason(next);
   if (leak) return `tracker-comment: ${leak}`;
   if (expect === undefined) {

@@ -1,12 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Imports `row-file.ts`, which spawns `gh`; true of the IMPORT and false of the CALL. The board, its items and its Roadmap field are the fake code host's world (A11-160, step 7); the label
-// readers, `moveStatus` and `spawnGh` are injected, and the one `run` left answers only the claimed rows' by-label read, which is the blast radius's (another step). No test lets a real spawn happen.
 /**
  * #516: `row-file` refuses a row under a roadmap epic that has no `Roadmap` value, and sets it when it boards the row.
  *
  * POSITIVE CONTROL: the first refusal test below is the one the row names -- a parent whose epic HAS a value and an argv with no `--roadmap=`.
  * With `roadmapPlan`'s refusal removed that test fails (it files the row), which is the run the PR shows.
+ * Importing `row-file.ts` spawns `gh`, but no call in this file does, and no test lets a real spawn happen.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -50,6 +49,12 @@ function file(argv: string[], board = fakeBoard()) {
 /**
  * A fake board: the fake code host's world, every project item keyed `owner/repo#n`. The new row is boarded with no value (`addRowToProject` finds its item there); setting the option names the value the option id
  * stands for -- so what each assertion reads is what the act WROTE, and a `--roadmap=` that was never applied reads as `null`.
+ * @param options the faults to inject into the board
+ * @param options.epicValue the Roadmap value the epic carries, or null
+ * @param options.epicUnreadable whether the epic's Roadmap value cannot be read
+ * @param options.fieldMissing whether the board has no Roadmap field
+ * @param options.editFails whether setting the Roadmap value fails
+ * @param options.editIgnored whether setting the Roadmap value is accepted but not applied
  */
 function fakeBoard(options: { epicValue?: string | null; epicUnreadable?: boolean; fieldMissing?: boolean; editFails?: boolean; editIgnored?: boolean } = {}) {
   const host = createFakeCodeHost();
@@ -63,8 +68,7 @@ function fakeBoard(options: { epicValue?: string | null; epicUnreadable?: boolea
   substituteCodeHost(host);
   const spawned: string[][] = [];
   const items = world.filing.roadmapItems;
-  const deps = { run: (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""), // #5039: the claimed rows' by-label read (the sweep window's, the blast radius's) -- none held
-    moveStatus: () => ({ moved: true as const }), fetchBoardStatus: () => "Backlog", ensureLabels: () => undefined,
+  const deps = { run: (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""),    moveStatus: () => ({ moved: true as const }), fetchBoardStatus: () => "Backlog", ensureLabels: () => undefined,
     fetchLabels: () => ({ number: 900, title: "t", state: "OPEN", labels: ["backlog", "lane:any", "out-of-release"] }),
     loadLanesConfig: () => ({ lanes: [] }), milestones: () => ["CI reset"], primaryMilestones: () => ["CI reset"], declaration: DECLARATION,
     spawnGh: (argv: string[]) => {

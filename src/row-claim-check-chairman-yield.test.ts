@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call is the fake code host's read, or a stub on PATH that records the call and fails; nothing here reaches the network (a11ign/a11ign#4799)
 /**
  * a11ign/a11ign#4799: `row-claim check` PREDICTS THE CHAIRMAN'S YIELD, SO ITS PREDICTION AND THE CLAIM STOP DISAGREEING ON THE ROWS THE CHAIRMAN WANTS STARTED.
@@ -7,6 +8,7 @@
  *
  * POSITIVE CONTROLS: every case that asserts the yield is read beside a twin that differs in ONE fact and asserts today's refusal, and (6) drives the claim and
  * `check` over the SAME world, so a `check` taught a rule of its own would disagree with the claim in that table rather than in a sentence.
+ * The host file is written, and the tool imported after it, so the tool runs against the recorded project: the imports below keep that order.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +20,6 @@ import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import type { YieldWorld } from "./plugins/fakes/yield-world.test.support.ts";
 
-// THE PROJECT THIS RUNS AGAINST IS A RECORDED ONE, as `row-claim-chairman-yield.test.ts` does it: the host file first, the tool imported after it.
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-check-chairman-yield-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -36,7 +37,7 @@ execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() })
 execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnv() });
 process.chdir(PROJECT);
 
-// A `gh` ON PATH that records every call and fails: a `check` whose reads were all injected must never reach it (5), and the control in (5) proves it is reachable.
+/** A `gh` on PATH that records every call and fails: a check whose reads were all injected must never reach it. */
 const STUB_BIN = join(SCRATCH, "stub-bin");
 const STUB_LOG = join(SCRATCH, "gh-calls.log");
 mkdirSync(STUB_BIN);
@@ -64,16 +65,26 @@ type World = YieldWorld;
 /** The fake code host holding `world` (A11-160, step 7): what the claim and `check` both read. */
 const holdWorld = (world: World): void => { holdYieldWorld(world, { asker: ASKER, tracker: TRACKER, otherRepo: AGENT_ORG.repo, bodyOf, askerFiles: SHARED }); };
 
-/** What the claim says of the world. */
+/**
+ * What the claim says of the world.
+ * @param world the fake code host's world, as the claim reads it
+ */
 const claimSays = (world: World) => {
   holdWorld(world);
   return sessionEligibility(ASKER, `worker-${ASKER}`, { repo: TRACKER, repos: [AGENT_ORG] });
 };
 
-/** The rows the chairman labelled, as the gate's reading of the history gives them: `null` actor and a stranger's login are not the chairman's. */
+/**
+ * The rows the chairman labelled, as the gate's reading of the history gives them: `null` actor and a stranger's login are not the chairman's.
+ * @param world the fake code host's world, with its labels
+ */
 const chairmanRowsOf = (world: World): ReadonlySet<number> => new Set(Object.entries(world.labelled ?? {}).filter(([, actor]) => actor === CHAIRMAN).map(([number]) => Number(number)));
 
-/** What `check` says of the same world: the REAL reads of the same code host, handed over as the injections `reportB4` takes. `null` hands over no chairman read at all. */
+/**
+ * What `check` says of the same world: the REAL reads of the same code host, handed over as the injections `reportB4` takes.
+ * @param world the fake code host's world
+ * @param chairmanRows the chairman's rows, read as an injection; `null` hands over no chairman read at all
+ */
 function checkSays(world: World, chairmanRows: ((where?: { repo?: string; }) => ReadonlySet<number> | null) | null = () => chairmanRowsOf(world)): string {
   holdWorld(world);
   const out: string[] = [];
@@ -91,8 +102,6 @@ const REFUSES = /B4 REFUSES THIS CLAIM/;
 const OVER_ROW = { claimed: [{ number: HOLDER, files: [SHARED] }] };
 const OVER_PR = { prs: [{ number: 900, path: "src/row-claim.ts", closes: 4800 }] };
 
-// --- (1) a chairman row over a plain claimed row
-
 test("(1) `check` on a chairman row over a plain CLAIMED row prints the yield line, names the holder, and does NOT print the refusal", () => {
   const said = checkSays({ labelled: { [ASKER]: CHAIRMAN }, ...OVER_ROW });
   assert.match(said, YIELDS);
@@ -107,8 +116,6 @@ test("(1) the control: the SAME overlap on a row nobody labelled prints today's 
   assert.equal(said, checkSays({ ...OVER_ROW }, null), "a caller that supplies no chairman read gets the same text as one whose read found no chairman row");
 });
 
-// --- (2) a chairman row over a plain open pull request
-
 test("(2) `check` on a chairman row over a plain open PULL REQUEST prints the yield line naming the pull request", () => {
   const said = checkSays({ labelled: { [ASKER]: CHAIRMAN }, ...OVER_PR });
   assert.match(said, YIELDS);
@@ -120,8 +127,6 @@ test("(2) the control: the same pull request refuses a row nobody labelled", () 
   assert.match(checkSays({ ...OVER_PR }), /B4 REFUSES THIS CLAIM: overlaps #900 in a11ign\/agent-org/);
 });
 
-// --- (3) two chairman rows still exclude each other
-
 test("(3) a chairman row over a CHAIRMAN row's claim, or over a pull request closing one, still prints the refusal", () => {
   const both = { [ASKER]: CHAIRMAN, [HOLDER]: CHAIRMAN };
   const overRow = checkSays({ labelled: both, ...OVER_ROW });
@@ -132,8 +137,6 @@ test("(3) a chairman row over a CHAIRMAN row's claim, or over a pull request clo
   assert.doesNotMatch(overPr, YIELDS);
 });
 
-// --- (4) the label is the chairman's, and an unreadable history fails closed
-
 test("(4) a label somebody else added, and a history that could not be read, both print the refusal", () => {
   const stranger = checkSays({ labelled: { [ASKER]: "a11ign-ai-workers" }, ...OVER_ROW });
   assert.match(stranger, REFUSES);
@@ -143,8 +146,6 @@ test("(4) a label somebody else added, and a history that could not be read, bot
 });
 
 test("(4) a sweep's freeze is not the chairman's to walk past: with a plain pull request ALSO overlapping, the refusal stands and it is the freeze's", () => {
-  // The pull request is what makes the control meaningful: without it the freeze is B4's only refusal, and a `check` that ignored the freeze would print today's
-  // refusal for want of anything to yield over. With it, the only thing between the row and a false "yields" is the freeze.
   const sweep = { number: 4389, session: "worker-4389", files: ["src/x.ts"], claimedAt: Date.now() - 30 * 60_000, prOpenedAt: null, reported: { stalled: false, overrun: false } };
   const say = (sweeps: () => typeof sweep[]) => {
     const out: string[] = [];
@@ -158,14 +159,12 @@ test("(4) a sweep's freeze is not the chairman's to walk past: with a plain pull
   assert.match(say(() => []), YIELDS, "the control: the same world with no sweep claimed DOES yield, over the pull request");
 });
 
-// --- (5) `check` reads nothing the caller did not hand it, and asks nothing when there is nothing to refuse
-
 test("(5) with every read injected and no chairman read, `check` never reaches `gh` and prints the refusal -- and the control reaches it", () => {
   const out: string[] = [];
   reportB4(ASKER, { write: (t: string) => out.push(t), repo: TRACKER, mine: () => [SHARED], others: () => [], claimed: () => [{ number: HOLDER, files: [SHARED], blockedBy: [] }], sweeps: () => [] });
   assert.match(out.join(""), REFUSES);
   assert.equal(existsSync(STUB_LOG), false, "nothing reached gh");
-  forgetActivation(); // the real code host: the GitHub plugin over the stub `gh` on PATH
+  forgetActivation();
   reportB4(ASKER, { write: () => undefined, repo: TRACKER });
   assert.ok(existsSync(STUB_LOG) && readFileSync(STUB_LOG, "utf8").length > 0, "the control: a `check` that injects nothing DOES reach it, so the absence above is a reading");
 });
@@ -178,8 +177,6 @@ test("(5) the chairman's rows are asked ONLY after a refusal", () => {
   checkSays({ labelled: { [ASKER]: CHAIRMAN }, ...OVER_ROW }, reader);
   assert.equal(asked, 1, "the control: an overlap asks, once");
 });
-
-// --- (6) THE PREDICTION IS THE CLAIM
 
 const WORLDS: [string, World][] = [
   ["chairman over a plain claimed row", { labelled: { [ASKER]: CHAIRMAN }, ...OVER_ROW }],

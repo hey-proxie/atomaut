@@ -1,39 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
-// command: print the pipeline's sections -- trunk, open PRs, stalled work, red checks on merged PRs,
-// this host, and (#790) branch prefixes
-/**
- * THE HOURLY TABLE, AS A COMMAND RATHER THAN A HABIT -- ceo's ruling, 2026-09-08.
- *
- *   node packages/agent-org/src/queue-table.ts [--json]
- *
- * ## Why this exists at all
- *
- * The table was a thing `dispatcher` typed. On 2026-09-08 the 19:17Z edition was missed, the merge of a
- * PR was not relayed for an hour, and a red `audit` check sat on seven merged PRs for ninety minutes --
- * found by the chairman, reading the PR list, before anyone in the org read the same view. Each has a
- * reason on its own; together they are a lane not being read. **A missed table produced by a habit is
- * invisible; a missed table produced by a script is a missing paste**, which is the whole of the fix.
- *
- * ## SECTION 4 IS FIRST FOR A REASON
- *
- * "Non-success checks on the last ten merged PR heads, by check name" is the view the chairman actually
- * looks at, and nothing in this org was looking at it. It is printed last, because a reader scans down --
- * but it is the section this file was written for, and a change that drops it has removed the point.
- *
- * ## Every number is COUNTED, never read off a status word
- *
- * `mergeStateStatus` reads `BLOCKED` for a stale base and for a failing required check identically --
- * measured 2026-09-09, when `dispatcher` reported a PR as BEHIND that was zero commits behind and merely
- * red. So "behind" here is `git rev-list --count <head>..<base>`, the countable fact, reusing
- * `behindByCount` from `queue-stalled.ts` rather than spelling it a second time. The status word is
- * printed too, as a label, never as the measurement.
- *
- * ## It reports what it could not ask
- *
- * A failed lookup prints as `?` with the section marked INCOMPLETE, and the exit code says so. A table
- * that quietly omits the PR it could not read is worse than no table: the reader counts what is there.
- */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// command: print the pipeline's sections -- trunk, open PRs, stalled work, red checks on merged PRs, this host, and (#790) branch prefixes
 import { execFileSync } from "node:child_process";
 import { loadavg } from "node:os";
 import { realpathSync } from "node:fs";
@@ -51,48 +19,31 @@ import { readRequiredContexts } from "./work-gate/causes/pr-checks.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import type { PullQueueNode } from "./plugins/contracts/code-host-rows-queue.ts";
 import { rows } from "./plugins/rows.ts";
-// `poolFromHeaders` WAS DEFINED HERE until #2003, and its `Pool` shape with it. `work-gate.ts` needs the
-// same reading on its refusal path and may not import this file, so the reader is a leaf now.
-
 export type Pool = import("./api-pool.ts").Pool;
 
 export const EXIT = { EXAMINED: 0, INCOMPLETE: 2 };
 
 /**
- * Conclusions that are NOT a red check, stated ONCE because this list existed twice and the copies were
- * about to drift -- section 2's open-PR reds and section 4's tally each carried their own.
- *
- * SUCCESS/SKIPPED/NEUTRAL: `gate`'s own loop treats skipped as success and so must this, or every
- * path-filtered job reads as a failure on every PR that did not touch its paths.
- *
- * CANCELLED: a run superseded by `ci.yml`'s `concurrency: cancel-in-progress: true`, which fires every
- * time a new run starts on the same ref. It is not a verdict about the commit. This was counted as red
- * for an hour and reported to the chairman: measured on ten main commits, `audit` read 6 of 10 of which
- * SIX were cancelled and TWO were real, and `check` read 3 of 10, ALL cancelled. A PR HEAD stops moving
- * and rarely carries one; a MERGE COMMIT on a fast main carries them constantly -- and section 4's
- * population became merge commits an hour before this fix, so the change that made it see everything is
- * the change that made it over-count.
- *
- * "": no conclusion yet -- in flight, and not a verdict either.
- *
- * The failure is in the ALARMING direction, which is the direction that gets acted on.
+ * SUCCESS, SKIPPED and NEUTRAL are not red, because `gate`'s own loop treats skipped as success, or every path-filtered job would read as a failure.
+ * CANCELLED is a run superseded by a newer run on the same ref, so it is not a verdict about the commit. An empty conclusion is a run still in flight, which is not a verdict either.
+ * A mistake in this list reads as a red that is not one, which is the direction that gets acted on.
  */
 export const NOT_RED = ["SUCCESS", "SKIPPED", "NEUTRAL", "CANCELLED", ""];
 
-/** How many commits on main section 4 examines. Ten is what the chairman's own list shows. */
+/** How many commits on main section 4 examines. */
 export const MERGED_HEADS_EXAMINED = 10;
 
 /** A PR whose head has not moved in this long, while it is behind, is stalled rather than waiting. */
 export const STALL_MINUTES = 90;
 
-/** Every `gh` call this process has made. The table reports its own cost, so the budget has a consumer
- *  attached rather than only a level -- "4200 left" and "4200 left, and this table spent 40" are
- *  different facts, and only the second says whether we are the reason. */
+/**
+ * Every `gh` call this process has made. A budget level alone does not say whether this table spent it, so the table reports its own cost beside the level.
+ */
 let ghCalls = 0;
 
 /**
- * The code host's own runner (A11-160, step 9), with its stderr kept to the failure's message (a refused read here is a `?`, never a line in the journal), counted. Every call the table's reads make goes through it, so the
- * count is the table's cost; the budget is read through {@link ghHeaders}, which is not counted, so a meter does not report its own observation as consumption.
+ * The code host's own runner, counted: every call the table's reads make goes through it, so the count is the table's cost. Its stderr is kept to the failure's message, because a refused read here is a `?`, never a journal line.
+ * @param args the arguments for the `gh` call
  */
 const gh: RowsRun = (args) => {
   ghCalls += 1;
@@ -106,28 +57,26 @@ const git = (args: string[]) => {
   }
 };
 
-/** @template T @param {() => T} fn @returns {T | null} */
+/**
+ * Runs `fn`, and returns its value, or null when it throws.
+ * @param fn the read to try
+ */
 const ask = <T>(fn: () => T): T | null => { try { return fn(); } catch { return null; } };
 
 /**
- * #790: THROWS on failure, unlike the local `git` above -- that one folds a failed command into `status:
- * 1` because a queue-table row degrading to `?` is this file's whole design, but a completeness statement
- * that swallowed its own read would report "OK, 0 of 0 checked" having asked nothing. Same discipline as
- * `ready-label-audit.ts`'s `defaultRun`.
- * @type {(args: string[]) => string}
+ * Throws on failure, unlike the local `git` above: a completeness statement that swallowed its own read would report "OK, 0 of 0 checked" having asked nothing.
+ * @param args the arguments for `git`
  */
 const defaultRunGit: (args: string[]) => string = (args): string => execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
 
 /**
- * `load` and `gitProcesses` are declared NULLABLE even though `os.loadavg()` cannot fail today. The type is what stops the next reader writing `host.load > LOAD_CEILING` and getting `false` from a missing reading -- the exact expression this commit removes. A type that forbids the absent case is how the absent case stops being handled.
+ * `load` and `gitProcesses` are nullable even though `os.loadavg()` cannot fail today, so a reader cannot take a missing reading for `false` in `host.load > LOAD_CEILING`.
  */
 export type HostState = {compressedMb: number, inactiveMb: number, freeMb: number, pageouts: number, load: number | null, gitProcesses: number | null, worktrees: number, topConsumers?: {pid: string, cpu: number, command: string}[] | null};
 
 /**
- * The live `run` that `collect()` hands `apiBudget`. Not counted in `ghCalls`, as it never was: the table's own
- * cost is what it spent learning the queue, and reading the meter is reported beside it, not inside it.
- *
- * @returns
+ * The live `run` that `collect()` hands `apiBudget`. It is not counted in `ghCalls`, so a meter does not report its own observation as consumption.
+ * @param args the arguments for the `gh` call
  */
 export const ghHeaders: RowsRun = (args) => rows().runnerWith({ echo: false })(args);
 
@@ -162,6 +111,10 @@ function main() {
   process.exit(code);
 }
 
+/**
+ * The budget is read last, so `spent` counts every call above it.
+ * @param now the moment the table is drawn
+ */
 export function collect(now = new Date()) {
   const fetched = fetchRefs(git);
   const trunk = trunkState();
@@ -175,39 +128,20 @@ export function collect(now = new Date()) {
   });
   const data = { trunk, prs, merged: recentlyMerged(), now, fetched, required: requiredContexts(),
     host: hostState(), branchCensus: ask(() => fetchRemoteBranchesChecked()) };
-  // The budget is read LAST, so `spent` counts every call above it -- as it did when render() read it.
   return { ...data, budget: apiBudget({ run: ghHeaders }), spent: ghCallsMade() };
 }
 
-/** @returns */
 export function ghCallsMade(): number { return ghCalls; }
 
 /**
- * #790: every remote branch's SHORT name (no `origin/`), examined against an INDEPENDENT second read of
- * the same remote -- `git ls-remote --heads` talks to the network, `for-each-ref` reads this checkout's
- * own ref database, and a `fetch` that ran a while ago can leave the second stale without either command
- * failing. Same shape as `ready-label-audit.ts`'s `fetchOpenIssuesChecked` (#788): THROWS on a mismatch
- * rather than reporting a population that may have moved between the two reads.
- *
- * The measured anomaly this exists for: a branch pushed to `origin` literally named `origin` -- one path
- * segment, same as `main`, but not the trunk -- invisible to any check that only ever asks "what is this
- * branch's prefix" and never "does it have one at all".
- *
- * @param [deps]
- * @param deps.run the run
- * @returns
+ * Lists the remote's branches by their short names, examined against an independent second read of the same remote. A `fetch` that ran a while ago can leave the local read stale without either command failing, so it throws on a mismatch rather than report a population that may have moved between the two reads.
+ * It reads each branch by its symref, not its name, because `%(refname:short)` collapses `origin/HEAD` to `origin`, which the census would flag as a stray on every run. It exists to catch a branch named `origin` pushed to the remote, which a check that asks only for a prefix never sees.
+ * @param given the options: the reader of git
+ * @param given.run the reader of git, which may throw
  */
 export function fetchRemoteBranchesChecked({ run = defaultRunGit }: { run?: typeof defaultRunGit; } = {}): { branches: string[]; remoteCount: number; } {
   let localRaw: string;
   try {
-    // `%(symref)` is EMPTY for a real branch and non-empty for a symbolic ref -- `refs/remotes/origin/HEAD`
-    // is the one guaranteed member of this remote-tracking tree, and it is not a branch: it is a pointer
-    // to whichever branch the remote calls its default (`origin/main` here). Read by symref rather than
-    // by name, because `%(refname:short)` COLLAPSES `origin/HEAD` to the bare string `origin` -- one path
-    // segment, indistinguishable in NAME from the exact anomaly this census exists to catch (a real
-    // branch pushed with no owner prefix). tracker-auditor measured this against #878's own build:
-    // treating it as a branch would have made this census flag `origin` as a stray on every single run,
-    // a false finding baked into the tool by its own first version.
     localRaw = run(["for-each-ref", "--format=%(refname:short)%09%(symref)", "refs/remotes/origin"]);
   } catch (cause) {
     throw new Error(`queue-table: could not list remote-tracking branches -- refusing to census. `
@@ -234,13 +168,21 @@ export function fetchRemoteBranchesChecked({ run = defaultRunGit }: { run?: type
 }
 
 /**
- * PURE. One PR's row, from facts already gathered -- so every shape is exercisable without a network.
- *
- * `mergeStateStatus` IS GONE, and this row is what it was for. It is GraphQL-only, it reads BLOCKED for
- * a stale base and for a failing required check identically (see this file's header), and section 2's own
- * heading says behind is COUNTED rather than read off it. Everything the row prints -- how far behind,
- * whether armed, which checks are red -- now comes from git and from `check-runs`, neither of which can
- * be rate-limited out from under the table.
+ * PURE. One PR's row, from facts already gathered, so every shape is exercisable without a network. It counts `behind` from git and reads redness from check-runs, because `mergeStateStatus` reads BLOCKED for a stale base and for a failing required check alike.
+ * A missing queue or draft reading is `null`, never `false`: "not a draft" for a payload that did not carry the flag would read as armed-and-ready work. Each field is carried through, because a field added here and dropped in this row is a field nobody has.
+ * `stalled` misses a PR that is behind and red, since `update-branch` carries only green PRs and its owner's fixes keep it from reading as untouched, so that case needs its own predicate, `absorbed`.
+ * @param pr the PR as `openPRs()` read it
+ * @param pr.number the PR's number
+ * @param pr.headRefName the PR's head branch name
+ * @param pr.headRefOid the commit at the head of the PR's branch
+ * @param pr.armed whether auto-merge is armed, or null when that could not be read
+ * @param pr.queue the PR's merge-queue reading, if any
+ * @param pr.holders the hold labels on the PR
+ * @param pr.updatedAt when the PR was last updated
+ * @param pr.redChecks the names of the PR's red checks, or null when they could not be read
+ * @param pr.draft whether the PR is a draft, or null when the listing did not say
+ * @param behind how many commits the PR is behind its base, or null when that could not be counted
+ * @param now the moment the row is made
  */
 export function prRow(pr: {
         number: number; headRefName: string; headRefOid: string;
@@ -254,39 +196,16 @@ export function prRow(pr: {
     owner,
     behind,
     armed: pr.armed,
-    // ABSENT IS `null`, as `draft` below: a payload with no queue reading is not one that says "not queued".
     queue: pr.queue ?? null,
     holders: pr.holders ?? [],
     idleMinutes,
-    // CARRIED THROUGH, because `openPRs()` reading the field is not the same as a caller being able to
-    // see it: everything downstream reads THIS row, so a field added there and dropped here is a field
-    // nobody has. ABSENT IS `null`, NEVER `false` -- a payload that did not carry the flag is a read this
-    // row could not make, and answering "not a draft" for it would be wrong in the reassuring direction
-    // (it reads as armed-and-ready work rather than as an unanswered question), which is the direction
-    // this file's own `armed` note says is the only one that matters in a table people scan.
     draft: pr.draft ?? null,
-    // A PR can be stalled by being behind and untouched, which is the state `update-branch` skips
-    // because it only carries GREEN PRs -- so a red PR that nobody pushes is invisible to the train.
     stalled: (behind ?? 0) > 0 && idleMinutes >= STALL_MINUTES,
-    // ABSORBED (#600) IS A DIFFERENT STATE AND THE PREDICATE ABOVE CANNOT SEE IT. `update-branch` carries
-    // only GREEN PRs, so a PR that is behind AND red cannot be carried at all -- it falls further behind
-    // while its owner fixes the red, and the train will not touch it BECAUSE it is red. An owner actively
-    // pushing fixes keeps `updatedAt` fresh, so such a PR is never "untouched" and never reads as stalled,
-    // while being the one that can least escape. Measured 2026-09-09: #564 was carried to zero behind at
-    // 07:30:30Z and read 14 behind eight minutes and seven merges later.
-    //
-    // AND THE OLD PREDICATE'S FALSE NEGATIVES WERE CONCENTRATED WHERE THE EFFORT WAS -- product-manager's
-    // sentence, and it is the reason this is a defect rather than a gap: "behind AND untouched for 90
-    // minutes" encodes an assumption that an unattended PR is the one in trouble. An absorbed PR is the
-    // opposite; its owner is attending to it constantly, which is exactly what keeps it out of the table.
-    // A predicate whose false negatives sit in the cases with the most human effort behind them is worse
-    // than no predicate, because it converts effort into invisibility.
     absorbed: (behind ?? 0) > 0 && (pr.redChecks?.length ?? 0) > 0,
     red: pr.redChecks,
   };
 }
 
-/** @returns */
 export function trunkState(): { sha: string; runId: string; conclusion: string; status: string; } | null {
   const sha = ask(() => rows().mainShaOf({ repo: REPO, run: gh }));
   if (!sha) return null;
@@ -299,63 +218,10 @@ export function trunkState(): { sha: string; runId: string; conclusion: string; 
 }
 
 /**
- * Every open PR, with its red check names. `null` red list means the lookup failed for that PR.
- *
- * REST, NOT `gh pr list`. On 2026-09-09 the shared GraphQL pool reached 5000 of 5000 and every
- * `gh pr list`, `gh pr view` and `gh pr checks` in every session failed for twenty-two minutes -- and
- * `auto-arm` with them, so nothing could be armed account-wide. **This table opened with a `gh pr list`,
- * so it could not run during the outage it exists to report.** The hand form through
- * `gh api repos/.../pulls` and `check-runs` produced the whole table on 19 core calls and zero GraphQL.
- *
- * AND THE ONE FIELD THAT FORCED GRAPHQL IS THE ONE THIS TABLE ALREADY REFUSES TO TRUST.
- * `mergeStateStatus` is GraphQL-only, and section 2's own heading reads "behind is COUNTED, never read
- * off mergeStateStatus" -- it is counted from git, which costs nothing and cannot be rate-limited. So the
- * field is gone rather than fetched per-PR: dropping it removes a GraphQL dependency AND a number the
- * table was already declining to believe.
- *
- * `auto_merge` and `updated_at` come back on the REST list; check conclusions come from `check-runs`,
- * which is core and kept working throughout.
- *
- * ARMED IS NOT A REST FIELD, AND THIS TABLE READ IT AS ONE UNTIL #2245. REST carries `auto_merge` and no
- * merge-queue field at all, and a pull request LEAVES auto-merge when it enters the queue -- so the one at
- * the FRONT of the queue read `auto_merge: null` and printed UNARMED (#2239, 2026-09-23T21:03:26Z, measured
- * by `ceo` in one second against both APIs: REST `auto_merge: null`, GraphQL `mergeQueueEntry`
- * `{position: 1, state: AWAITING_CHECKS}`). Wrong in the reassuring direction: "nobody has got to this
- * yet" is the reading that gets a pull request armed that is already merging, and a TRUE UNARMED (a refused
- * arming credential, #1257/#1969) looks identical in the one table people scan. So the question is now put
- * to `armedFromApi` -- the predicate `arm-pr.ts` and `auto-arm-sweep.ts` already ask (#1729, #2004,
- * #2046) -- and the queue is read with ONE bulk GraphQL call beside the REST list, `queueEntries`.
- *
- * THE ANSWER IS THREE-VALUED, because the table was made REST-only to survive a GraphQL outage (above) and
- * a queue read that fails must not turn back into the defect: `armed` is `true` when the predicate says so,
- * `false` only when the queue WAS read and the PR is in neither state, and `null` -- rendered `armed?`,
- * section INCOMPLETE -- when the queue could not be asked and REST alone shows no auto-merge. A REST
- * `auto_merge` that is set is armed whatever GraphQL said, so an outage still reports every PR it can.
- *
- * THE OLD PARAGRAPH HERE CLAIMED THE FIELD "PROVEN AGAINST AN ARMED PR" AND IS WITHDRAWN AS A GENERAL
- * ASSURANCE. It was true of #805, #799 and #742 (REST `auto_merge` and GraphQL `autoMergeRequest` agreeing
- * on each) and false as a statement about the field: none of the three was queued, and while a pull request
- * is not queued those two fields CANNOT differ, so the check was real and its population was the complement
- * of the defect. A second-API check settles only the states its sample was in.
- *
- * THE RAW DERIVATIONS OF THE SAME PREDICATE ELSEWHERE, classified (#2245 done-when 4; counted at
- * `c06bc5cc3` by grepping for `autoMergeRequest != null`; a fourth, the update-branch sweep, was deleted in #3047). Three of the four read a GraphQL field and
- * still miss the queue, so "use GraphQL" was never the lesson -- ask the ONE predicate is. None is
- * changed here, this row's Region being this file:
- *
- *   queue-stalled.ts `examinePr`         a queued PR is not armed -> not green -> `examined: false`, so the
- *                                         conflict stall check never runs on it. SILENTLY
- *                                         UNEXAMINED. Not a one-line swap: `ageMs` reads
- *                                         `autoMergeRequest.enabledAt`, which a queued PR does not have, and
- *                                         whether the queue owns "behind" for a queued PR is a ruling.
- *   merge-guard/armed-race-rule.ts       a queued PR does not race -> a push to its branch is allowed. FAILS
- *                                         OPEN, by that file's own design ("a convenience guard is not a
- *                                         correctness gate"), so it is a decision to revisit rather than a
- *                                         defect to fix.
- *
- * The code host's `pullQueueStatesOf` is asked ONCE, beside its `openPullRowsOf`: a test pins WHICH reads this makes
- * (the world's calls) and not only what it does with the answers, since a fixture-only fix passes every assertion
- * and leaves the payload without the queue key.
+ * Every open PR, with its red check names. A `null` red list means the lookup failed for that PR.
+ * It reads REST, not `gh pr list`, because the GraphQL pool can run out during an outage, and this table exists to report one.
+ * `armed` is asked of `armedFromApi` with the queue read beside the REST list, because REST shows no auto-merge for a PR in the merge queue.
+ * A listing that carries no draft flag is `null`, not `false`. Holders use `holdersOf`, the predicate the arm path uses, because a held PR is disarmed on purpose.
  */
 export function openPRs() {
   const prs = ask(() => rows().openPullRowsOf({ repo: REPO, run: gh }));
@@ -367,29 +233,7 @@ export function openPRs() {
     headRefOid: pr.headRefOid,
     updatedAt: pr.updatedAt,
     ...armedState(pr, queue),
-    // THE DRAFT FLAG COMES BACK ON THE SAME PAYLOAD, so reading it costs nothing -- the same reason
-    // `holders` is read below. It was dropped here until #912's gate needed it: "every open pull request
-    // that is a draft and has no verdict at its current head" is the reviewer's whole lane
-    // (.agent-org/roles/reviewer.md), and with this field absent NO script in the tree could answer it, so the
-    // two reviewer sessions polled `gh pr list` on a clock to ask a question this payload already knew.
-    // The code host answers `null`, NOT `false`, for a listing that carries no flag: absent must stay
-    // distinguishable from false, for the reason `prRow` states where it carries this field on.
     draft: pr.draft,
-    // THE HOLD LABEL COMES BACK ON THE SAME PAYLOAD, so reading it costs nothing. It has to be read,
-    // because a held PR is DISARMED ON PURPOSE (`pr-hold.ts` disarms as part of taking the hold) and
-    // "UNARMED" for a held PR is a true word for the wrong reason -- it reads as nobody has got to it
-    // yet, when somebody has decided it must not merge. #819 sat in section 2 as UNARMED at 15:37Z while
-    // ceo held it pending a gate stage. Wrong in the reassuring direction, which is the only direction
-    // that matters in a table people scan.
-    // `holdersOf`, THE PREDICATE THE ARM PATH ITSELF USES -- never this file's own copy of the prefix.
-    //
-    // This read is what found the collision it now has to survive. Written against `session:`, it printed
-    // #820 as HELD+ARMED; the answer was that `session:` meant OWNERSHIP -- twelve PRs carried it that
-    // day to say whose they were -- and holds moved to `hold:` within the hour. A table carrying its own
-    // literal would have gone on reporting every owned PR as held, which is a table lying about the exact
-    // thing it just found. Importing the predicate means this row follows the rename by construction
-    // rather than by somebody remembering, and it agrees with `arm-pr`/`auto-arm-sweep` at every instant
-    // including the one where main has the rename and this branch has not been carried yet.
     holders: holdersOf([...pr.labels]),
     redChecks: brokenCheckNames(pr.labels.map((name) => ({ name })), checksOnSha(pr.headRefOid)),
   }));
@@ -402,7 +246,6 @@ export function openPRs() {
  * The reading is the queue field REST cannot carry (`mergeQueueEntry` is a GraphQL-only object), for every open
  * pull request in ONE call -- the code host's `pullQueueStatesOf` asks it -- and `autoMergeRequest` rides along so
  * a single node answers `armedFromApi`'s whole question. First 100, matching the REST page of `openPRs`.
- * @returns
  */
 export function queueEntries(): Map<number, PullQueueNode> | null {
   const nodes = ask(() => rows().pullQueueStatesOf({ repo: REPO, run: gh }));
@@ -412,7 +255,7 @@ export function queueEntries(): Map<number, PullQueueNode> | null {
 
 /**
  * PURE. Is this listed pull request armed, and where in the queue is it? One question, put to
- * `armedFromApi` and to nothing else in this file (#2245).
+ * `armedFromApi` and to nothing else in this file.
  *
  * `merged: false` is a fact about the population, not a guess: this is the OPEN list. `armed` is `null`
  * when the queue reading is missing for this PR (unreadable, or the PR was past the first 100) and REST
@@ -421,7 +264,7 @@ export function queueEntries(): Map<number, PullQueueNode> | null {
  * @param pr one element of the REST pulls list
  * @param pr.number the number
  * @param pr.auto_merge the auto_merge
- * @returns
+ * @param queue the queue readings by number, or null when the queue could not be asked
  */
 export function armedState(pr: { number: number; auto_merge?: unknown; }, queue: ReturnType<typeof queueEntries>): { armed: boolean | null; queue: { state?: string; position?: number; } | null; } {
   const node = queue?.get(pr.number);
@@ -432,16 +275,10 @@ export function armedState(pr: { number: number; auto_merge?: unknown; }, queue:
 }
 
 /**
- * THE TABLE'S `red` AND `absorbed` ARE DECIDED BY `red-pr.ts`, NOT BY `isRed` (#2981, the fourth consumer #2956's scan found). A PR held
- * with `hold:*` is red in `deliberateRefusals` and `gate` BY DESIGN (#2883, #2954), so `isRed` over its check runs read a hold as a
- * breakage and called a held, behind PR "absorbed" -- a state that says its owner is fixing a red nobody is fixing. `brokenChecks` leaves a
- * hold's own two jobs out and keeps every other red, so a held PR with a real failure is still named.
- *
- * ADAPTER ONLY: this file reads REST check runs (`conclusion` lower-case, `completed_at`), the decider reads `statusCheckRollup` (upper-case,
- * `completedAt`). The mapping happens here so `HOLD_OWN_JOBS` is never copied into a second file. `null` stays `null`: an unreadable sha is
- * not an empty list of reds.
- *
- * @returns
+ * Names the broken checks of a PR with `brokenChecks`, not `isRed`: a held PR is red by design, so `isRed` would call it broken. `brokenChecks` leaves out a hold's own two jobs and keeps every other red, so a held PR with a real failure is still named.
+ * The mapping to the decider's shape happens here, so the hold's job list is never copied. `null` stays `null`: an unreadable sha is not an empty list of reds.
+ * @param labels the PR's labels
+ * @param checks the check runs on the PR's head, or null when they could not be read
  */
 export function brokenCheckNames(labels: { name?: string; }[] | undefined, checks: { name: string; conclusion: string; }[] | null): string[] | null {
   if (checks === null) return null;
@@ -452,8 +289,7 @@ export function brokenCheckNames(labels: { name?: string; }[] | undefined, check
 /**
  * Every check-run on one sha, newest per name. `null` when the lookup fails, never an empty list -- an
  * unreadable sha and a sha with no checks are different facts and the caller reports them differently.
- *
- * @returns
+ * @param sha the commit whose check runs are read
  */
 export function checksOnSha(sha: string): { name: string; conclusion: string; }[] | null {
   const runs = ask(() => rows().checkRunBriefsOf({ repo: REPO, sha, run: gh }));
@@ -463,11 +299,8 @@ export function checksOnSha(sha: string): { name: string; conclusion: string; }[
 
 /**
  * The last N merged PRs, each head's checks, and WHEN THE OLDEST OF THEM MERGED.
- *
- * The window is not decoration. A bare "10" tells a reader nothing about whether that is ten of ten or
- * ten of two hundred, or whether it covers an hour or a fortnight -- product-manager's requirement, and
- * they are right that a count without its denominator and its window is not a measurement. It is the
- * difference between "a check has been red all morning" and "a check was red once, months ago".
+ * The window is part of the figure: a count without its denominator and its window is not a measurement, since "a check was red once, months ago" and "a check has been red all morning" are different facts.
+ * @param limit how many merged PRs to read, `MERGED_HEADS_EXAMINED` by default
  */
 export function recentlyMerged(limit = MERGED_HEADS_EXAMINED) {
   const commits = mergeCommitsOnMain(limit);
@@ -482,20 +315,10 @@ export function recentlyMerged(limit = MERGED_HEADS_EXAMINED) {
 
 /**
  * The last N commits on `main`'s FIRST-PARENT chain, with the PR each merge names.
- *
- * THIS USED TO READ `gh pr list --state merged --json statusCheckRollup`, WHICH IS A DIFFERENT
- * POPULATION AND ANSWERS A DIFFERENT QUESTION. A merged PR's `headRefOid` is the BRANCH TIP BEFORE THE
- * MERGE; the merge commit is a different sha. So the section reported "did this PR's own CI pass before
- * it merged" while its heading -- and the chairman reading it -- asked "what is red on main".
- *
- * Measured 2026-09-09: `ready-label-audit` failed on five merged heads from 12:11Z and section 4 printed
- * NONE for three consecutive tables. It runs on the `issues` event against main's tip, so its check-runs
- * attach to MERGE COMMITS (861ffbb7, bdf9c0ba) -- and `gh pr list --json headRefOid` matches neither.
- * **It was not missed; it was structurally unreachable.** Every post-merge workflow, every scheduled run
- * pinned to a sha, and every non-code event was equally invisible, which is the entire class of check
- * that CAN be red on main without blocking anything -- the class this section exists to surface.
- *
- * @returns
+ * The population is main's own log, not merged PRs' head shas: a merged PR's head is the branch tip before the merge, while post-merge check-runs attach to the merge commit itself, so a PR-head read cannot see the checks that are red on main.
+ * @param limit how many commits to read
+ * @param given the options: the reader of the log
+ * @param given.run reads the log of `limit` commits, `defaultGitLog` by default
  */
 export function mergeCommitsOnMain(limit: number, { run = defaultGitLog } = {}): { sha: string; pr: number | null; date: string | null; }[] | null {
   const log = ask(() => run(limit));
@@ -516,75 +339,37 @@ function defaultGitLog(limit: number) {
 /**
  * The required status-check contexts on `main`, or `null` if the lookup failed.
  *
- * A check that is NOT in this list blocks nothing, and that is the whole reason a red one is tolerable
- * and therefore the reason it goes unread for ninety minutes. Saying so on the line turns "a red check on
- * every merge" into "one specific NON-BLOCKING check on every merge" -- different sentences, and only the
- * second is true. `null` prints as unknown rather than as "not required", because guessing in that
- * direction understates the problem.
+ * A check that is NOT in this list blocks nothing, which is why a red one can go unread. `null` prints as unknown rather than as "not required", because guessing in that direction understates the problem.
+ * It is the gate's own reader, because classic branch protection is gone and the list lives in the rulesets.
  */
 export function requiredContexts() {
-  // THE ONE READER IS THE GATE'S (#5020): classic protection is gone on every repo and the list lives in the
-  // rulesets, so a private copy of the classic read printed "unknown" here exactly as `requiredCheckNames`
-  // failed open there. `branches/main`, never `branches/main/protection`, is still the classic fallback (#2331).
   return readRequiredContexts(gh, REPO).contexts;
 }
 
 /**
- * The API budget this table is spending, and what is left.
- *
- * On 2026-09-09 the GraphQL limit reached 0 of 5000 and every `gh` call in one session failed, with the
- * cause given as nine sessions polling one account. **Measured from this session at the same moment:
- * 5000 remaining, 0 used, on every resource — and a reset time forty minutes later than the exhausted
- * one.** Two reset times are two windows, and a rate-limit window is per TOKEN rather than per account.
- *
- * So the interesting number is not only "how much is left" but **whether it falls when this session is
- * idle** — a shared window does, a private one does not. Printing it every table answers that by
- * measurement, in an hour, instead of by asking nine sessions what their environment holds.
- *
- * `gh api rate_limit` DOES NOT COUNT against the limit, which is the only reason this is free to print.
- *
- * `run` is REQUIRED (#1405). It was a plain `execFileSync("gh", ...)` and `render()` called this on every table
- * it drew, so each of `queue-table.test.ts`'s twelve renders made two live calls -- 24 per local run, spending the
- * shared pools this line reports. A defaulted `run` would be those two calls again, so none is given; `collect()`
- * hands in `ghHeaders`, and a test hands in its own.
- *
- * @param [deps] `run` returns a `gh ... -i` call's raw output, and throws with
- *   the response on `error.stdout` when gh exits non-zero, as `execFileSync` does
- * @param deps.run `run` returns a `gh ...
- * @returns
+ * The API budget this table is spending, and what is left, read from the response headers. `gh api rate_limit` reports zero used for these tokens, and core and GraphQL are separate pools, both shared across every session of the same user, so a table reading one pool reports a healthy budget during an outage of the other.
+ * The figure that matters is whether the budget falls while this session is idle: a shared window does, and a private one does not.
+ * `run` is required, because a defaulted one would make two live `gh` calls each time the table is drawn, spending the pools this line reports.
+ * @param given the options
+ * @param given.run returns a `gh ... -i` call's raw output, and throws with the response on `error.stdout` when gh exits non-zero, as `execFileSync` does
  */
 export function apiBudget({ run }: { run?: RowsRun; } = {}): { core: Pool | null; graphql: Pool | null; } | null {
   if (typeof run !== "function") {
     throw new Error("apiBudget: no run given -- it is required, because a defaulted one is two live gh calls "
       + "(#1405: render() reached them on every run of queue-table.test.ts, 24 calls a run).");
   }
-  // TWO POOLS, BOTH SHARED, AND ONLY THE HEADERS TELL THE TRUTH.
-  //
-  // `gh api rate_limit` reports zero used, always, for these tokens. Measured 2026-09-09: after five real
-  // calls it still read `core used 0, remaining 5000` on every resource while the same call's headers read
-  // `X-Ratelimit-Used: 2109`. The first version of this function used that endpoint and would have printed
-  // `5000/5000` on every table while the budget ran to zero -- a meter reading full as the tank empties,
-  // the exact failure it was written to catch.
-  //
-  // CORE AND GRAPHQL ARE SEPARATE POOLS WITH SEPARATE RESETS, and both are shared across every session
-  // authenticating as the same user. `gh pr list`, `gh issue list` and `gh pr view` spend GRAPHQL; `gh api`
-  // spends CORE. On 2026-09-09 graphql reached 0 of 5000 while core sat at 2110 -- so a table reading only
-  // one pool reports a healthy budget during an outage of the other. Comparing one pool's reset against the
-  // other's is what produced "our windows are separate", which was wrong: they are separate POOLS, not
-  // separate windows, and the counter is shared within each.
-  //
-  // Each read costs one call of its own kind, which is the cheapest honest price: the headers come back on
-  // a request that has to be made to learn anything at all. The code host's `apiBudgetOf` makes both, through
-  // `run` -- the calls and their parsing are the plugin's now (A11-160, step 9).
   return rows().apiBudgetOf({ repo: REPO, run });
 }
 
+/**
+ * The host itself, because a contended machine read as idle owners attributes a machine fault to people. The threshold keys on load and the git count, not on free memory, which macOS keeps small by design; the compressor is reported beside them, since paging is read as a delta.
+ * Pages are counted by label and multiplied by the page size `vm_stat` reports, because a positional field reads the four-word compressor label as "by" and prints 0, which reads as good news.
+ * The load is `os.loadavg()`, not `sysctl`, because a PATH without `/usr/sbin` made `sysctl` return null on a loaded host, which printed `load ?` as fine. A git count that cannot be read is null, never zero.
+ */
 export function hostState() {
   const stat = ask(() => execFileSync("vm_stat", [], { encoding: "utf8" }));
   if (stat === null) return null;
   const pageSize = Number((/page size of (\d+)/.exec(stat) ?? [])[1] ?? 16384);
-  // LABELLED, never positional: the compressor's label is four words long and a positional read of it
-  // returns the word "by" as a number, which is 0, which reads as good news.
   const mb = (label: string) => {
     const match = new RegExp(`${label}:\\s+(\\d+)`).exec(stat);
     return match ? Math.round((Number(match[1]) * pageSize) / 1048576) : 0;
@@ -598,16 +383,7 @@ export function hostState() {
     inactiveMb: mb("Pages inactive"),
     freeMb: mb("Pages free"),
     pageouts: count("Pageouts"),
-    // NO SUBPROCESS FOR THE LOAD. This asked `sysctl`, which lives in /usr/sbin -- not on the PATH a
-    // node script inherits from a shell that exported a minimal one. It returned null for ninety
-    // minutes on a host whose real load was 15.08 against a ceiling of 12, and the table printed
-    // `load ?` beside "the host is fine". `os.loadavg()` is the same number from the same kernel with
-    // nothing between, so there is no failure mode left to swallow.
     load: loadavg()[0],
-    // UNREADABLE IS NOT ZERO. `pgrep` exits 1 when nothing matches AND when it cannot run, so `?? 0`
-    // folded "I could not ask" into "there are none" -- and none is the reassuring answer. Kept
-    // separate, and `hostContention` below refuses to call a host uncontended on a count it does not
-    // have.
     gitProcesses: gitProcessCount(),
     worktrees: ask(() => execFileSync("git", ["worktree", "list"],
       { encoding: "utf8", env: sandboxGitEnv() }).trim().split("\n").length) ?? 0,
@@ -616,94 +392,33 @@ export function hostState() {
 }
 
 /**
- * The five processes actually using the CPU, because **"contended" without the consumer is a verdict
- * without a cause** -- and the remedy differs completely depending on the answer. Nine sessions running
- * `pnpm test` at once is fixed by serialising pushes; Spotlight indexing 107 worktrees is fixed by pruning
- * and an exclusion file, and serialising pushes would do nothing at all.
- *
- * `ps -r`, NOT `top -l 1`. A single `top` sample has no interval to measure a percentage against, so it
- * reports `0.0` for every process on a host at load 35 -- measured 2026-09-09T11:07Z, five processes all
- * reading 0.0% while `ps` put `mds_stores` at 52%. That is this file's own defect class arriving through
- * a sampling window instead of a missing PATH: **an unmeasurable value printed as a small number reads as
- * good news.** `top -l 2` and discarding the first sample works, and costs a second of wall clock for a
- * number `ps` already has.
- *
- * @returns
+ * The five processes actually using the CPU. A contended verdict without its consumer has no remedy: serialising pushes fixes nine sessions running tests, and does nothing for Spotlight indexing worktrees.
+ * `ps -r` is used, not `top -l 1`, because a single `top` sample has no interval to measure against and reads `0.0` for every process.
  */
 export function topConsumers(): { pid: string; cpu: number; command: string; }[] | null {
   const out = ask(() => execFileSync("ps", ["-Ao", "pid,pcpu,comm", "-r"], { encoding: "utf8" }));
   if (out === null) return null;
   return out.split("\n").slice(1, CONSUMERS_SHOWN + 1).flatMap((line) => {
     const match = /^\s*(\d+)\s+([\d.]+)\s+(.+)$/.exec(line);
-    // The command is a full path; the basename is what a reader recognises, and `mds_stores` says more
-    // than the 96 characters of framework path in front of it.
     return match ? [{ pid: match[1], cpu: Number(match[2]), command: match[3].split("/").pop() ?? match[3] }] : [];
   });
 }
 
 /**
- * THE HOST ITSELF, because on 2026-09-09 it was the bottleneck and nothing said so.
- *
- * At 08:57Z this machine had four PRs reading as "not carried by their owners" for twenty minutes. Every
- * one of those carries is a `git merge` plus a pre-push gate running lint and typecheck, and there were
- * 58 concurrent git processes on one repository and 164 worktrees for Spotlight to index. The table named
- * four idle owners and the truth was one contended machine -- **attributing a machine fault to people,
- * which is the worst thing a status table can do.**
- *
- * WHICH NUMBER, AND THIS TOOK TWO WRONG ANSWERS TO SETTLE.
- *
- * NOT `free`. macOS keeps it small by design and inactive pages are reclaimable, so a low free figure is
- * the normal state of a working machine. The first version of this section keyed its threshold on free --
- * quoting CLAUDE.md's warning not to trust it, in the same comment.
- *
- * AND `Pages occupied by compressor` IS FOUR WORDS BEFORE ITS NUMBER. An awk taking `$3` gets the word
- * "by" and prints 0, which reads as "no memory pressure at all" on a host holding 12 GB compressed. Two
- * sessions measured this host minutes apart and got 0 MB and 12,344 MB; the difference was the field
- * index. **A parse error in a metric is indistinguishable from good news** -- so this counts pages by a
- * labelled regex and multiplies by the page size `vm_stat` itself reports, never by a hard-coded 4096 or
- * a positional field.
- *
- * THE THRESHOLD KEYS ON LOAD AND THE GIT COUNT, not on memory. Both are unambiguous, neither needs a
- * baseline, and they are what actually made the carries slow: git contention on one repository, and a
- * load average of 15 on 14 cores. The compressor is REPORTED beside them because 12 GB of it is a real
- * finding, and it becomes a threshold only once its delta has a baseline -- CLAUDE.md's own rule that
- * paging must be read as a delta, since the counters are since-boot and 6.6 GB left from an incident
- * hours ago is indistinguishable from a host swapping right now.
- * @returns {HostState | null}
- */
-/**
- * Concurrent `git` processes, or null when `pgrep` could not be ASKED -- and the two are told apart by
- * pgrep's own exit status rather than by a second probe.
- *
- * `pgrep` exits 1 for "no process matched" and 2+ (or ENOENT) for "I could not look", so a plain
- * try/catch folds a real count of none into a failure, and `?? 0` folds a failure into a count of none.
- * The first draft of this asked a control question instead -- `pgrep -x <a name nothing has>` -- which
- * has the identical exit status as the real query and so answered nothing at all. **A control that
- * shares the failure mode of the thing it controls for is not a control**, which is the same shape as a
- * verification sharing a failure mode with its action (#645).
- *
- * @returns
+ * Concurrent `git` processes, or null when `pgrep` could not be asked. Its own exit status tells the two apart: it exits 1 for "no process matched" and 2 or more for "I could not look", so a control probe would share that failure and could not tell them apart.
  */
 function gitProcessCount(): number | null {
   try {
     return execFileSync("pgrep", ["-x", "git"], { encoding: "utf8" })
       .trim().split("\n").filter(Boolean).length;
   } catch (err) {
-    // Exit 1 is pgrep's documented "nothing matched" -- a real measurement of zero.
     return (err as {status?: number}).status === 1 ? 0 : null;
   }
 }
 
 /**
- * FETCH FIRST, or every count is `?`. Found by running it: the checkout this command happens to be in has
- * no objects for a sha pushed one minute ago, so `git rev-list --count <head>..<base>` exits 128 with
- * `Invalid revision range` and every row reports unknown. The API knows what the shas ARE; only the local
- * repository can say how far apart they are, and it can only do that for objects it holds.
- *
- * It is the local repository as a source bounded to a window nobody chose -- the same shape as reading a
- * journal with no bound, or a check-run rollup that unions superseded runs. Ask the source, and first
- * make sure it has been told.
- *
+ * Fetches first, or every count is `?`: the local repository can say how far apart two shas are only for objects it holds, and a sha pushed a minute ago is not one of them.
+ * @param runGit runs a git command and returns its status and output
  * @returns whether the fetch succeeded; a failed fetch is reported, never silently tolerated
  */
 export function fetchRefs(runGit: (args: string[]) => { status: number; stdout: string; }): boolean {
@@ -712,14 +427,9 @@ export function fetchRefs(runGit: (args: string[]) => { status: number; stdout: 
 
 /**
  * PURE. Section 4's tally: which check names were non-success on these merged PRs' heads.
- *
- * Counted BY NAME rather than by PR, because the question is "which check is red on the list" -- one
- * check red on ten PRs and ten checks red on one PR are different faults and must not print the same.
- *
- * A commit's `number` is NULL when nothing merged it -- a direct push to main is a real thing and its red
- * check is exactly the kind this section exists to surface, so it is carried rather than dropped.
- *
- * @returns
+ * Counted BY NAME rather than by PR, because one check red on ten PRs and ten checks red on one PR are different faults and must not print the same.
+ * A commit's `number` is null when nothing merged it. A direct push to main is still red, and it is exactly what this section exists to surface, so it is carried rather than dropped.
+ * @param merged the merged commits on main, each with its PR number and its check runs, or null when they could not be read
  */
 export function nonSuccessByName(merged: { number: number | null; sha?: string; checks: { name: string; conclusion: string; }[] | null; }[]): { byName: Map<string, (number | null)[]>; unreadable: (number | null)[]; } {
   const byName = new Map();
@@ -727,7 +437,7 @@ export function nonSuccessByName(merged: { number: number | null; sha?: string; 
   for (const pr of merged) {
     if (pr.checks === null) { unreadable.push(pr.number); continue; }
     pr.checks.forEach((check) => {
-      if (!isRed(check)) return;  // NOT_RED above states why.
+      if (!isRed(check)) return;
       if (!byName.has(check.name)) byName.set(check.name, []);
       byName.get(check.name).push(pr.number);
     });
@@ -736,13 +446,28 @@ export function nonSuccessByName(merged: { number: number | null; sha?: string; 
 }
 
 /**
- * SECTION 4's decider only (merged commits on `main`, which carry no `hold:` label). Section 2's open-PR `red` is `brokenCheckNames` since
- * #2981: a hold turns two jobs red on purpose, and this predicate cannot say so.
+ * Section 4's decider only: merged commits on `main` carry no `hold:` label. Open PRs use `brokenCheckNames`, because a hold turns two jobs red on purpose and this predicate cannot tell that from a breakage.
+ * @param check the check run, with its conclusion
+ * @param check.conclusion the conclusion the check run reached, or null while it is in flight
  */
 export function isRed(check: { conclusion?: string | null; }) {
   return !NOT_RED.includes((check.conclusion ?? "").toUpperCase());
 }
 
+/**
+ * Every section is printed, empty ones included: a section that vanishes when it has nothing to say is indistinguishable from one that was dropped. Each section has its own renderer, because `render` reached a complexity of 18 against this repository's limit of 15.
+ * @param given the table's readings, with the options that default them
+ * @param given.trunk main's latest run, or null when it could not be read
+ * @param given.prs the open PRs, or null when they could not be listed
+ * @param given.merged the merged commits on main, or null when they could not be listed
+ * @param given.now the moment the table is drawn
+ * @param given.fetched whether the git fetch succeeded
+ * @param given.required the required check names on main, or null when they could not be read
+ * @param given.host the host's reading, or null when it could not be read
+ * @param given.branchCensus the census of remote branches, or null when it could not be read
+ * @param given.budget the API budget, or null when it could not be read
+ * @param given.spent how many `gh` calls this table made
+ */
 export function render({ trunk, prs, merged, now, fetched = true, required = null, host = null,
   branchCensus = null, budget = null, spent = 0 }: {
         trunk: any; prs: any[] | null; merged: any[] | null; now: Date; fetched?: boolean;
@@ -778,9 +503,6 @@ export function render({ trunk, prs, merged, now, fetched = true, required = nul
       body: renderBranchPrefixes(branchCensus),
     },
   ];
-  // EVERY SECTION IS PRINTED, including the empty ones. A section that vanishes when it has nothing to
-  // say is indistinguishable from one that was dropped, and this table exists because a missing thing was
-  // invisible.
   const header = [`QUEUE TABLE  ${now.toISOString()}`];
   if (!fetched) header.push("   ! git fetch FAILED -- every 'behind' below is unknown, not zero");
   const text = [...header, "",
@@ -790,13 +512,11 @@ export function render({ trunk, prs, merged, now, fetched = true, required = nul
 }
 
 /**
- * @returns
+ * A failed branch census is a line, never an incomplete table: a branch has no owner to page over a red result, so it is never worth failing the exit code.
+ * @param census the census of remote branches, or null when it could not be read
+ * @returns the section's lines, and whether it is incomplete
  */
 export function renderBranchPrefixes(census: { branches: string[]; remoteCount: number; } | null): { lines: string[]; incomplete: boolean; } {
-  // NOT `incomplete: true` -- unlike a section this table's own job is to examine every run (trunk, open
-  // PRs), a branch has no owner to page over a red result, so a read that failed once is worth a line,
-  // never worth failing the whole table's exit code over. `withBudget`'s own comment states the identical
-  // trade for section 5's API-cost footer.
   if (!census) return { lines: ["   ? could not census remote branches"], incomplete: false };
   const { total, noPrefix } = branchPrefixCensus(census.branches);
   if (noPrefix.length === 0) {
@@ -813,13 +533,8 @@ export function renderBranchPrefixes(census: { branches: string[]; remoteCount: 
 }
 
 /**
- * PURE. #790: which of these branch names carry NO owner prefix at all -- the presence/absence question,
- * never which prefix is the "right" one (that is a judgement this row deliberately does not make; see its
- * own "What this row is NOT"). `main` is the one name this project's own convention allows without one --
- * it is the trunk, not an unattributed stray -- so it is the sole accepted exception rather than a second
- * unnamed rule living beside the real one.
- *
- * @returns
+ * PURE. Which of these branch names carry NO owner prefix at all. It asks presence or absence, never which prefix is the right one. `main` is the one name allowed without a prefix, since it is the trunk and not an unattributed stray.
+ * @param branchNames the remote's branch names, short form
  */
 export function branchPrefixCensus(branchNames: string[]): { total: number; noPrefix: string[]; } {
   const noPrefix = branchNames.filter((name) => name !== "main" && !name.includes("/"));
@@ -827,35 +542,29 @@ export function branchPrefixCensus(branchNames: string[]): { total: number; noPr
 }
 
 /**
- * ONE RENDERER PER SECTION, and not for tidiness -- `render` reached a complexity of 18 against this
- * repository's limit of 15, which is the Stepdown Rule's own signal that it had stopped doing one thing.
- * Each returns its lines and whether it had to report an unknown, so "could not ask" propagates to the
- * exit code from wherever it happened rather than being remembered by the caller.
- *
- * @param trunk @returns {{lines: string[], incomplete: boolean}}
+ * A run still in flight is not red, because "nothing has said it is green yet" and "it said it is not" need opposite responses.
+ * @param trunk main's latest run, or null when it could not be read
+ * @returns the section's lines, and whether it is incomplete
  */
 export function renderTrunk(trunk: any): { lines: string[]; incomplete: boolean; } {
   if (!trunk) return { lines: ["   ? could not read main's tip"], incomplete: true };
   const lines = [`   main ${trunk.sha.slice(0, 8)}  run ${trunk.runId}  ${trunk.status}/${trunk.conclusion}`];
-  // STILL RUNNING IS NOT RED, and collapsing them is this repository's oldest defect wearing a table's
-  // clothes -- "nothing has said it is green yet" and "it said it is not" need opposite responses, and a
-  // table that shouts on every in-flight run is one people stop reading by lunchtime.
   if (trunk.status !== "completed") lines.push("   (still running -- not a verdict either way yet)");
   else if (trunk.conclusion !== "success") lines.push("   ^ NOT GREEN -- this is the first line to act on");
   return { lines, incomplete: false };
 }
 
-/** @param prs @returns {{lines: string[], incomplete: boolean}} */
+/**
+ * A held PR is unarmed by decision, so HELD outranks UNARMED. Held-and-armed keeps its own word, since the label says stop and auto-merge says go, the pair the hold exists to prevent.
+ * @param prs the open PRs, or null when they could not be listed
+ * @returns the section's lines, and whether it is incomplete
+ */
 export function renderOpenPRs(prs: any[] | null): { lines: string[]; incomplete: boolean; } {
   if (!prs) return { lines: ["   ? could not list open PRs"], incomplete: true };
   if (prs.length === 0) return { lines: ["   none open"], incomplete: false };
   const lines = prs.map((row) => {
     const behind = row.behind === null ? "?" : String(row.behind);
     const red = row.red === null ? " red:?" : row.red.length ? ` red: ${row.red.join(" ")}` : "";
-    // HELD OUTRANKS UNARMED, because a held PR is unarmed BY DECISION. Held-and-armed is printed as
-    // its own word rather than folded into either: it is `pr-hold`'s failure state (#645) -- the label
-    // says stop and auto-merge says go -- and a table that renders it as plain "HELD" hides exactly the
-    // pair the hold exists to prevent.
     const arm = row.holders.length
       ? (row.armed ? `HELD+ARMED(${row.holders.join(",")})` : `HELD(${row.holders.join(",")})`)
       : armedWord(row);
@@ -865,10 +574,10 @@ export function renderOpenPRs(prs: any[] | null): { lines: string[]; incomplete:
 }
 
 /**
- * The word for a pull request nobody has held. QUEUED is named rather than folded into `armed`: they are
- * different facts and the table is read by people (#2245) -- auto-merge is waiting for its checks, a
- * queued pull request is already merging. `armed?` is a read this row could not make, never `UNARMED`:
- * the queue was unreadable and REST shows no auto-merge, which is silence rather than an answer.
+ * The word for a pull request nobody has held. QUEUED is named rather than folded into `armed`, since auto-merge waiting for its checks and a queued pull request already merging are different facts. `armed?` is never `UNARMED`: when the queue was unreadable and REST shows no auto-merge, that is silence rather than an answer.
+ * @param row the open PR's row
+ * @param row.armed whether auto-merge is armed, or null when that could not be read
+ * @param row.queue the PR's merge-queue reading, if any
  */
 function armedWord(row: { armed: boolean | null; queue?: { position?: number; } | null; }) {
   if (row.armed === null) return "armed? ";
@@ -876,7 +585,10 @@ function armedWord(row: { armed: boolean | null; queue?: { position?: number; } 
   return row.queue ? `QUEUED(${row.queue.position ?? "?"})` : "armed  ";
 }
 
-/** @param prs @returns {string[]} */
+/**
+ * @param prs the open PRs
+ * @returns the section's lines
+ */
 export function renderStalled(prs: any[]): string[] {
   const lines = [
     ...prs.filter((r) => r.absorbed).map((r) =>
@@ -889,16 +601,13 @@ export function renderStalled(prs: any[]): string[] {
 }
 
 /**
- * @param merged @param {string[] | null} required
- * @returns
+ * An empty list is a quiet repository and needs no window, but merged PRs whose times could not be read are a failed lookup, and only that may make the table incomplete. Collapsing them would report a quiet hour as a broken one.
+ * @param merged the merged commits on main, or null when they could not be listed
+ * @param required the required check names on main, or null when they could not be read
+ * @returns the section's lines, and whether it is incomplete
  */
 export function renderMergedChecks(merged: any[] | null, required: string[] | null): { lines: string[]; incomplete: boolean; } {
   if (!merged) return { lines: ["   ? could not list merged PRs"], incomplete: true };
-  // AN EMPTY LIST AND UNREADABLE TIMES ARE DIFFERENT ANSWERS. Nothing merged is a legitimate state on a
-  // quiet repository and needs no window; PRs that merged whose times could not be read is a lookup that
-  // failed, and only the second may make the table INCOMPLETE. Collapsing them would report a quiet hour
-  // as a broken one, which is the "could not ask" versus "asked and got nothing" distinction this
-  // repository treats as its oldest defect.
   const since = windowOf(merged);
   const timesMissing = merged.length > 0 && since === null;
   const header = merged.length === 0
@@ -918,6 +627,7 @@ export function renderMergedChecks(merged: any[] | null, required: string[] | nu
 
 /**
  * The window these merged PRs span: the oldest merge time among them.
+ * @param merged the merged PRs, each with its merge time
  */
 export function windowOf(merged: { mergedAt?: string | null; }[]) {
   const stamps = merged.map((pr) => pr.mergedAt).filter((t: any) => typeof t === "string");
@@ -925,9 +635,8 @@ export function windowOf(merged: { mergedAt?: string | null; }[]) {
 }
 
 /**
- * @param host the HostState or literal
+ * @param host the host's reading from `hostState`, or null when it could not be read
  * @param previousPageouts a prior table's reading, so paging reads as a DELTA
- * @returns
  */
 export function renderHost(host: HostState | null, previousPageouts: number | null = null): { lines: string[]; incomplete: boolean; } {
   if (!host) return { lines: ["   ? could not read the host"], incomplete: true };
@@ -962,15 +671,10 @@ export function renderHost(host: HostState | null, previousPageouts: number | nu
 }
 
 /**
- * Whether the host is contended, and -- the part a boolean alone destroys -- WHICH readings are missing.
- *
- * THE ABSENCE OF A MEASUREMENT IS NOT THE MEASUREMENT ZERO. This was `(host.load ?? 0) > LOAD_CEILING`,
- * which answers "is the load above 12" with "no" when the load could not be read at all -- and `no`
- * here means "the host is fine", printed under a heading that exists because this host was the
- * bottleneck and nothing said so. A metric that fails into the reassuring answer is worse than no
- * metric, because it is believed.
- *
- * @returns
+ * Whether the host is contended, and which readings are missing. A missing reading is not zero: a metric that fails into the reassuring answer "the host is fine" is worse than no metric, because it is believed.
+ * @param host the host's readings
+ * @param host.load the one-minute load average, or null when it could not be read
+ * @param host.gitProcesses the number of running git processes, or null when it could not be counted
  */
 export function hostContention(host: { load: number | null; gitProcesses: number | null; }): { contended: boolean; unknown: string[]; } {
   const unknown = [];
@@ -982,17 +686,8 @@ export function hostContention(host: { load: number | null; gitProcesses: number
 }
 
 /**
- * WHAT TO ACTUALLY DO, derived from WHO IS USING THE CPU -- because the remedies are disjoint and
- * picking the wrong one costs the whole cycle. Nine sessions running `pnpm test` at once is fixed by
- * serialising pushes. `mds_stores` indexing 106 worktrees is fixed by pruning, and serialising pushes
- * would do nothing whatever. A virtual machine somebody else started is not ours to fix at all.
- *
- * Measured 2026-09-09T11:30Z, which is why this stopped being one fixed paragraph: the table said
- * "stop running `pnpm test` locally" while the top five were Docker's VM at 134%, Spotlight at 61%,
- * WindowServer at 51% and Zoom at 39% -- **not one of them ours**. Advice that names the wrong cause is
- * worse than none, because sessions act on it and the load does not move.
- *
- * @returns
+ * What to do, derived from who is using the CPU, because the remedies are disjoint and picking the wrong one costs the whole cycle. Advice that names the wrong cause is worse than none, because sessions act on it and the load does not move.
+ * @param consumers the processes using the CPU, most first, or null when they could not be read
  */
 export function reliefFor(consumers: { command: string; cpu: number; }[] | null): string[] {
   if (consumers === null) return ["     No CPU reading, so no cause -- do not guess at a remedy."];
@@ -1007,12 +702,6 @@ export function reliefFor(consumers: { command: string; cpu: number; }[] | null)
       "     paused -- until this line is gone. The word is here so a reader can SEE the state.");
   }
   if (spotlight.length > 0) {
-    // THE MARKER DOES NOT WORK, MEASURED. This line used to recommend `.metadata_never_index` in a
-    // worktree root. Placed on all 68 worktrees at 12:47Z and verified present; `mds_stores` read 54.8%
-    // at 12:45Z and 80% at 12:52Z. On current macOS it is honoured at a VOLUME ROOT only, and
-    // per-directory exclusion is the Spotlight Privacy list -- a machine-owner action. #734 corrected
-    // that claim in `.gitignore` and `scripts/spotlight-exclude.mjs` and MISSED THIS COPY AND
-    // `docs/pipeline.md`'s, which are the two a reader actually reaches. Four copies of one fact.
     lines.push("     Spotlight is indexing the worktrees. Prune every one whose PR has merged. The",
       "     `.metadata_never_index` marker does NOT help -- measured, no effect; it is honoured at a",
       "     volume root only, and per-directory exclusion is the Privacy list, a machine-owner action.");
@@ -1028,56 +717,35 @@ export function reliefFor(consumers: { command: string; cpu: number; }[] | null)
 }
 
 /**
- * Section 5's own lines plus the API budget, appended LAST so it reads as a footer on the host section
- * rather than as another host metric -- it is a fact about this table's cost, not about the machine.
- *
- * Its `incomplete` is section 5's unchanged: a budget we could not read is reported in the line itself
- * and does not make the host section incomplete, because the host was read fine.
- *
- * The budget is HANDED in, never read here (#1405): `collect()` reads it, so drawing a table calls no `gh`.
- *
- * @returns
+ * Section 5's own lines plus the API budget, appended last as a footer, because the budget is a fact about this table's cost and not about the machine. A budget that could not be read is reported in its own line and does not make the host section incomplete, because the host was read fine.
+ * The budget is handed in, never read here, so drawing a table calls no `gh`.
+ * @param host the host section, with its lines and whether it is incomplete
+ * @param host.lines the host section's lines
+ * @param host.incomplete whether the host section is incomplete
+ * @param budget the API budget, or null when it could not be read
+ * @param spent how many `gh` calls this table made
  */
 function withBudget(host: { lines: string[]; incomplete: boolean; }, budget: ReturnType<typeof apiBudget>, spent: number): { lines: string[]; incomplete: boolean; } {
   return { lines: [...host.lines, renderBudget(budget, spent)], incomplete: host.incomplete };
 }
 
 /**
- * How the budget line reads. A remaining count with no window is not a measurement -- 4000 left with
- * fifty minutes to go and 4000 left with two are different states -- so the reset is always beside it.
- *
- * `poolFromHeaders` AND THIS TYPEDEF NOW LIVE IN `api-pool.ts` (#2003). `work-gate.ts`'s refusal path
- * needs the identical reading and cannot import this file -- it runs before any `pnpm install`, and this one
- * reaches five other modules -- so the reader moved to a leaf and both callers import it. The move is why
- * there is still only one place that knows what "exhausted" looks like.
- *
- * @param budget the object with `core`, `graphql` or literal
+ * How the budget line reads. A remaining count with no window is not a measurement, so the reset is always beside it.
+ * Every number carries its word, and a bare fraction is banned: `4961/5000` reads as a budget spent when it is remaining.
+ * Exhaustion is its own line, because graphql at 0 takes out most of this table while core still reads healthy.
+ * The pool reader lives in `api-pool.ts`, so `work-gate.ts` can share it without importing this file.
+ * @param budget the API budget with its `core` and `graphql` pools, or null when it could not be read
  * @param spent how many `gh` calls this table itself made
- * @returns
+ * @returns the budget's lines, joined with newlines
  */
 export function renderBudget(budget: { core: Pool | null; graphql: Pool | null; } | null, spent: number): string {
   if (budget === null) return `   api budget: could not read either pool (this table spent ${spent} call(s))`;
-  /** @param name @param {ReturnType<typeof poolFromHeaders>} pool */
-  // EVERY NUMBER CARRIES ITS WORD, AND A BARE FRACTION IS BANNED HERE.
-  //
-  // This line read `core 4961/5000` until 2026-09-09 17:2xZ, and I read my own line as used-of-limit --
-  // declared an account-wide exhaustion that was not happening, froze eight sessions, cancelled two
-  // scheduled passes and asked every session to hunt a loop that did not exist. 4961 was REMAINING; 39
-  // was used. ceo read the same pair of headers in the opposite direction a quarter of an hour earlier.
-  //
-  // `4961/5000` is the natural spelling of a budget SPENT, which is what a reader arrives expecting, and
-  // nothing in the glyphs says otherwise. It was believable because it agreed with the day: there HAD
-  // been a real exhaustion at 14:41Z and a figure that fits the story gets less scrutiny than one that
-  // does not. So the words go beside the numbers, and the reset says `resets in`, so it cannot be read
-  // as budget either.
   const line = (name: string, pool: Pool | null) => pool === null
     ? `${name} UNREADABLE`
     : `${name} ${pool.used} used, ${pool.remaining} remaining of ${pool.limit}`
       + (pool.resetInMinutes === null ? "" : ` (resets in ${pool.resetInMinutes}m)`);
   const lines = [`   api budget: ${line("core", budget.core)}   ${line("graphql", budget.graphql)}`
     + `   this table spent ${spent}`];
-  // EXHAUSTED IS ITS OWN LINE, not a small number in a row of numbers. graphql reaching 0 takes out every
-  // `gh pr list` and `gh issue list` -- which is most of this table -- while core still reads healthy.
   const pools: [string, Pool | null][] = [["core", budget.core], ["graphql", budget.graphql]];
   for (const [name, pool] of pools) {
     if (pool === null) continue;

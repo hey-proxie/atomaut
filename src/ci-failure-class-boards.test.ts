@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host holds the rows and their board; nothing here spawns `gh`
-// #5405: a machine-filed incident row is BOARDED when it is filed. `recordIncident` is run on the fake code host (A11-160, step 9), and the tests read back the row it filed and what the board holds of it. The order of
-// the board writes (the card, then Backlog, then the labels last) and the retry after a half-done board are `boardFiledRow`'s, and are pinned in the plugin (`plugins/github/rows/board-filed-row.test.ts`).
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { recordIncident, SHARED_FAILURE_LABEL, type Run, type SharedGroup } from "./ci-failure-class.ts";
@@ -22,7 +21,13 @@ const silent = (): void => {};
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it. */
 const NO_GH: Run = () => { throw new Error("the fake code host runs nothing"); };
 
-/** The fake code host in place with an open incident row #7 of `group` an earlier tick filed, on the board or not as given and carrying `labels`. */
+/**
+ * The fake code host in place with an open incident row #7 of `group` an earlier tick filed, on the board or not as given and carrying `labels`.
+ *
+ * @param given the labels the row carries and whether it is on the board
+ * @param given.labels the labels the row carries
+ * @param given.onBoard whether the row is already on the board, at Backlog
+ */
 function worldWithOpenRow({ labels = [SHARED_FAILURE_LABEL], onBoard = false }: { labels?: string[]; onBoard?: boolean } = {}): FakeRowsWorld {
   const body = bodyFiled();
   const world = codeHost();

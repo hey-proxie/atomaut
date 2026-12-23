@@ -1,17 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects; nothing imported here reaches the network (#3591)
-/**
- * `src/dora.ts`, a11ign/a11ign#3591: A RELEASE WITH NO `gitHead` AND NO TAG TAKES ITS COMMIT FROM ITS PROVENANCE ATTESTATION, AND A NAME RESERVATION IS NOT A RELEASE.
- *
- * The retro of 2026-10-05 read `unknown -- ancestry of #13 could not be read` every day for three repositories: a package published through CI provenance
- * has no `gitHead` in its registry document and its repository has no tag, so its release had no commit and a recent release that cannot be placed is
- * `unreadable`. The commit IS published, in the version's `slsa.dev/provenance/v1` attestation. The same three packages also carried the placeholder versions
- * `0.0.0-reserved.0` / `0.0.0-stage` that held their names, each counted as a release of its own.
- *
- * THE POPULATION IS DERIVED, NOT LISTED: every `npm` entry of `dora` in the project's declaration (the acceptance command points `ATOMAUT_HOST` at it) is
- * run through the resolver with a registry document of ITS package name, once per shape. POSITIVE CONTROLS: the `gitHead` shape is the unchanged behaviour and
- * must never ask for an attestation; the population is asserted to hold the three repositories of the retro, so an empty one cannot pass; and the
- * "neither" shape stays `unknown`, so an attestation that cannot be read is never read as `false`.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commitFromAttestations, isNameReservation, measureRepository, npmReleasesFrom } from "./dora.ts";
@@ -30,19 +18,30 @@ const PROVENANCE = "https://slsa.dev/provenance/v1";
 const PUBLISH_ATTESTATION = "https://github.com/npm/attestation/tree/main/specs/publish/v0.1";
 
 const envelope = (statement: object) => ({ bundle: { dsseEnvelope: { payload: Buffer.from(JSON.stringify(statement)).toString("base64") } } });
-/** The registry's attestations document for one version: the publish attestation (which names no commit) beside the provenance one, as read for `documents@0.1.0`. */
+/**
+ * The registry's attestations document for one version: the publish attestation (which names no commit) beside the provenance one, as read for `documents@0.1.0`.
+ * @param commit the commit the provenance statement names, possibly a malformed one
+ */
 const attestationsFor = (commit: unknown) => ({ attestations: [
   { predicateType: PUBLISH_ATTESTATION, ...envelope({ predicate: { name: "@a11ign/documents", version: "0.1.0" } }) },
   { predicateType: PROVENANCE, ...envelope({ predicate: { buildDefinition: { resolvedDependencies: [{ uri: "git+https://github.com/a11ign/documents@refs/heads/main", digest: { gitCommit: commit } }] } } }) },
 ] });
 
-/** A registry document of the shape the registry returns: the real one's versions, reservation and all. `meta` is what the version's entry carries. */
+/**
+ * A registry document of the shape the registry returns: the real one's versions, reservation and all. `meta` is what the version's entry carries.
+ * @param meta the version 0.1.0 entry, as the registry document carries it
+ */
 const registryDocument = (meta: Record<string, unknown>) => ({
   versions: { "0.0.0-reserved.0": {}, "0.0.0-stage": {}, "0.1.0": meta },
   time: { "0.0.0-reserved.0": "2026-10-04T09:24:21.667Z", "0.0.0-stage": "2026-10-04T09:30:00.000Z", "0.1.0": PUBLISHED },
 });
 
-/** Readers that count their calls, so the cost of the attestation read is a measured number and not a sentence. */
+/**
+ * Readers that count their calls, so the cost of the attestation read is a measured number and not a sentence.
+ * @param options the tag commits by ref and the attestation documents by version
+ * @param options.tags the commit each git tag ref resolves to
+ * @param options.attestations the attestations document for each version
+ */
 function readers(options: { tags?: Record<string, string>; attestations?: Record<string, unknown> }) {
   const calls = { tag: [] as string[], attestation: [] as string[] };
   return {
@@ -58,9 +57,12 @@ function readers(options: { tags?: Record<string, string>; attestations?: Record
   };
 }
 
+/**
+ * The population is derived from the project's declaration, so a repository declared there is tested with no change here. The acceptance command points `ATOMAUT_HOST` at that declaration.
+ */
 const npmEntries = (): Any[] => (homeProjectDeclaration().dora as Any[]).filter((entry) => entry.release.kind === "npm");
 
-/** #1650: these subtests read the npm population from the project's `dora` declaration (docs/project-tree-dependency.md, row 1650). The fixture declares `dora: []`, so there is no release to read, and a11ign's declaration carries the three repositories of the retro. */
+/** These subtests read the npm population from the project's `dora` declaration. The fixture declares `dora: []`, so there is no release to read, and only the a11ign checkout declares the three repositories of the retro. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's project declares dora: [], so the npm population is empty: these subtests read a11ign's declared repositories, which only the a11ign checkout carries";
 
@@ -160,11 +162,10 @@ test("(7) the attestation reader takes only a provenance statement's 40-hex gitC
 });
 
 /**
- * One repository's world around a release list: the merged pull request #13 whose merge commit is the one the release was cut from. ITS PATHS ARE DERIVED
- * FROM THE REPOSITORY'S OWN `releasablePaths`, because the population is derived and a fixed list of paths held only the repositories that existed when it
- * was written: `a11ign/toolchain` (a11ign/a11ign#3719) declares `packages/toolchain/`, none of the four paths this listed, so its one change read as not
- * releasable and (3) and (4) failed on a declaration that was right. `docs/notes.md` is under no repository's paths and keeps the filter honest: the change
- * counts because of the releasable path, and not because every path counts.
+ * One repository's world around a release list: the merged pull request #13 whose merge commit is the one the release was cut from. Its paths come from the repository's own `releasablePaths`, because a fixed list would miss a repository declared later.
+ * The `docs/notes.md` path is under no releasable path, so the change counts only because of the releasable path.
+ * @param releases the release list the world is built around
+ * @param repository the repository whose releasable paths the merged change touches
  */
 function world(releases: Any[], repository: Any) {
   return {

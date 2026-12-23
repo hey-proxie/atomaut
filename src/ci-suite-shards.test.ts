@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- parses ci.yml and runs one step's own script under bash with a fake `rstest`; no network, no `gh`
 /**
  * THE SUITE RUNS AS SHARDS, AND THE SHARDS ARE STILL THE WHOLE SUITE.
@@ -35,7 +36,10 @@ const stepsOf = (w: Workflow): Step[] => w.jobs.suite?.steps ?? [];
 const stepNamed = (w: Workflow, prefix: string): Step => stepsOf(w).find((s) => (s.name ?? "").startsWith(prefix)) ?? {};
 const isWholeTree = (step: Step): boolean => WHOLE_TREE_STEPS.some((prefix) => (step.name ?? "").startsWith(prefix));
 
-/** What is wrong with the matrix: it must number the shards 1 to n, n of at least two, with fail-fast off so one red shard does not cancel the rest. */
+/**
+ * What is wrong with the matrix: it must number the shards 1 to n, n of at least two, with fail-fast off so one red shard does not cancel the rest.
+ * @param workflow the parsed workflow
+ */
 function matrixProblems(workflow: Workflow): string[] {
   const strategy = workflow.jobs.suite?.strategy;
   const shards = strategy?.matrix?.shard;
@@ -45,7 +49,10 @@ function matrixProblems(workflow: Workflow): string[] {
   return problems;
 }
 
-/** What is wrong with where each step runs: a whole-tree step on shard 1 only, every other step (the tests above all) on every shard. */
+/**
+ * What is wrong with where each step runs: a whole-tree step on shard 1 only, every other step (the tests above all) on every shard.
+ * @param workflow the parsed workflow
+ */
 function placementProblems(workflow: Workflow): string[] {
   const problems: string[] = [];
   for (const prefix of WHOLE_TREE_STEPS) {
@@ -60,7 +67,10 @@ function placementProblems(workflow: Workflow): string[] {
   return problems;
 }
 
-/** What is wrong with the test step and what each shard keeps: its own `--shard`, its own build cache and its own trace artifact. */
+/**
+ * What is wrong with the test step and what each shard keeps: its own `--shard`, its own build cache and its own trace artifact.
+ * @param workflow the parsed workflow
+ */
 function shardStateProblems(workflow: Workflow): string[] {
   return [...testStepShardProblems(workflow), ...sharedStateProblems(workflow)];
 }
@@ -92,7 +102,10 @@ function sharedStateProblems(workflow: Workflow): string[] {
   return problems;
 }
 
-/** What is wrong with `gate`: it must need `suite` and read its result, which is `success` only when every shard's is. */
+/**
+ * What is wrong with `gate`: it must need `suite` and read its result, which is `success` only when every shard's is.
+ * @param workflow the parsed workflow
+ */
 function gateProblems(workflow: Workflow): string[] {
   const gate = workflow.jobs.gate;
   const needs = Array.isArray(gate?.needs) ? gate.needs : [gate?.needs];
@@ -143,14 +156,14 @@ test("gate needs suite and reads its result, so it waits for every shard", () =>
   assert.notDeepEqual(gateProblems(broke((w) => { for (const s of gateOf(w).steps ?? []) s.run = (s.run ?? "").replace("needs.suite.result", "needs.typecheck.result"); })), [], "suite's result never read");
 });
 
-// ---- behaviour: the every-file step's own script, run by bash in a fixture project ----
-
 const FILES = ["src/a.test.ts", "src/b.test.ts", "src/c.test.mjs", "src/d.test.ts", "src/e.test.ts", "src/f/g.test.ts"];
 const ROOT = tmpDirForFile("ci-suite-shards-");
 
 /**
  * A project laid as `suite` lays it, with the six test files on disk and a fake `rstest` whose `list` prints them as the real one does (a header line, then the
  * files): all of them with no `--shard`, and for `--shard i/n` the files at positions i-1, i-1+n and so on, unless `shards` says otherwise.
+ * @param name the folder under the fixture root that the project is laid in
+ * @param shards the files each shard lists, by shard number, in place of the default split
  */
 function fixture(name: string, shards?: Record<string, string[]>): string {
   const project = join(ROOT, name);

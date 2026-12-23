@@ -1,11 +1,6 @@
+/** This file reaches no network: the code host is a fake and every verify effect is a fixture. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake one; nothing here reaches GitHub
-//
-// a11ign/agent-org#719 (class `closed-on-merge-not-outcome`; a11ign#4627): THE VERIFY ROW HAS TO BE FILED BY THE PATH A NORMAL MERGE TAKES. `trunk.yml` runs the SWEEP on every
-// push to main and the dispatch path only on a manual dispatch, and `fileVerifyRowsFor` had one caller, on the dispatch path: about 60 merged rows and no verify row.
-//
-// NO NETWORK: the code host is the fake one and every effect is a fixture, and the verify effects COUNT their calls, so "files nothing" is zero creates and a stray read would throw. POSITIVE
-// CONTROLS, NAMED (an emptiness assertion points at where its population is): `LIVE` is the non-empty population every "files nothing" case is the negative of, and case 8
-// walks the tree for the closing paths and requires BOTH known ones to be found before it asserts anything about them. Mutations are in the PR's `.acceptance/` file.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -42,7 +37,12 @@ function recorder(over: Partial<VerifyEffects> = {}) {
   return { calls, plans, effects };
 }
 
-/** Runs `closeOnePr` for PR 900 with nothing live: the strip and the settle are fixtures, the verify effects are the recorder's, and what it printed comes back with the rows the world was asked to close. */
+/**
+ * Runs `closeOnePr` for PR 900 with nothing live: the strip and the settle are fixtures, the verify effects are the recorder's, and what it printed comes back with the rows the world was asked to close.
+ * @param nodes the rows the fake world holds
+ * @param effects the verify effects, as the recorder gives them
+ * @param opts the fake world's options, as `fakeWorld` takes them
+ */
 function sweep(nodes: Node[], effects: VerifyEffects, opts: Parameters<typeof fakeWorld>[1] = {}) {
   const said: string[] = [];
   const log = console.log;
@@ -164,8 +164,6 @@ test("10. CONTROL of 9: a number that is neither an issue nor a pull request is 
   assert.equal(sweepExit(result).code, EXIT.COULD_NOT_CLOSE);
 });
 
-// --- the structural half: a path that closes a row from a merge and never files its verify row fails HERE ---
-
 /** This file, excluded from its own walk in CODE (its fixtures name the call), with the reason beside it. */
 const SELF = fileURLToPath(import.meta.url);
 /** A file that closes a row and is NOT driven by a merge, with the reason: nothing here has a build to verify. */
@@ -178,6 +176,10 @@ const NOT_FROM_A_MERGE: Record<string, string> = {
 const CLOSES_A_ROW = /\[\s*"issue",\s*"close"|rows\(\)\.closeCompletedRow\(/;
 const CALLS_THE_VERIFY_ROW = /(?<!function )fileVerifyRowsFor\(/;
 
+/**
+ * Every non-test `.ts` file under `dir`, the subdirectories included. The bundled plugins are walked too: the GitHub plugin holds the write that closes a row (A11-160), and a path there is a path like any other.
+ * @param dir the directory to walk
+ */
 function sourceFiles(dir: URL): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     if (entry.isDirectory()) return sourceFiles(new URL(`${entry.name}/`, dir));
@@ -187,7 +189,6 @@ function sourceFiles(dir: URL): string[] {
 }
 
 test("8. every path that closes a row from a merge calls fileVerifyRowsFor (the positive control: both known paths are found first)", () => {
-  // The tool's source and the bundled plugins: the GitHub plugin holds the write that closes a row (A11-160), and a path there is a path like any other. Names are from the tool's root.
   const roots = [new URL("./", import.meta.url), new URL("../plugins/", import.meta.url)];
   const nameOf = (path: string): string => (path.startsWith(fileURLToPath(roots[1]!)) ? `plugins/${path.slice(fileURLToPath(roots[1]!).length)}` : path.slice(fileURLToPath(roots[0]!).length));
   const closers = roots.flatMap((root) => sourceFiles(root)).filter((path) => CLOSES_A_ROW.test(readFileSync(path, "utf8")));

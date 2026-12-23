@@ -1,6 +1,13 @@
-// a11ign/a11ign#3452: wakes per merged row. Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
+/**
+ * Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
+ * A pull request list is read newest update first, and the read stops at the first pull request updated before the window.
+ * `everyTracker` is imported by namespace, so a run without the readers it names fails each test and not the file's import.
+ * A key is `[a-z0-9-]` and never ends in `-<digits>` (`project-config.ts`), so the number is the last run of digits and a digit inside the key stays in it.
+ * A key ending in `-<digits>` is refused by the declaration, so a name like that belongs to no reviewer.
+ * Without `--repos`, `parseArgs` reads the declaration's code repositories, which only `main` can read.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; the only `gh` calls in the module are `readMergedPulls`'s default and `readClaimedAt`; the tests inject `readMergedPulls`'s reader and call no other
-// The worker-3390 fixture is the worked example on the row, in the real record shape (a `user` record whose string content is wrapped in `<pasted_content`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -11,14 +18,13 @@ import { fileURLToPath } from "node:url";
 import {
   compareReadings, dailyMeans, isWake, keyInstanceRows, matchLedger, measure, parseArgs, parseLedger, parseTranscript, readInstances, readMergedPulls, renderReading, reviewerTarget, rowsClosedBy, workerRowFor,
 } from "./wakes-per-row.ts";
-import * as everyTracker from "./wakes-per-row.ts"; // the readers #4080 adds, by namespace so a run without them fails each test and not the file's import
+import * as everyTracker from "./wakes-per-row.ts";
 import { testEach } from "./lib/test-each.ts";
 import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 const at = (iso: any) => Date.parse(iso);
 const WINDOW = { from: at("2026-10-04T00:00:00Z"), to: at("2026-10-04T13:00:00Z") };
 
-// ---- the record shapes, as the harness writes them
 const user = (timestamp: any, content: any, extra = {}) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content }, ...extra });
 const wakeText = (session: any, body: any) => `<pasted_content id="f277">\nYou are \`${session}\` -- ${body}\n</pasted_content>`;
 const FIRST_ORDER = `\n\n${wakeText("worker-3390", "an org session in this repository.")}`;
@@ -72,7 +78,6 @@ function worker3390Transcript() {
   ].join("\n");
 }
 
-// ---- (1) the worked example
 type ParsedTranscript = Extract<ReturnType<typeof parseTranscript>, { ok: true }>;
 type Worked = { transcript: ParsedTranscript; reading: ReturnType<typeof run> };
 
@@ -109,7 +114,6 @@ test("bytes per wake is the delivered text, measured per wake", () => {
   assert.ok(expected > 0);
 });
 
-// ---- (2) what is not a wake, each as its own case
 for (const [name, line] of Object.entries(NON_WAKES)) {
   test(`${name} is not a wake`, () => {
     assert.equal((parseTranscript(line, "x.jsonl") as any).wakes.length, 0);
@@ -122,7 +126,6 @@ test("isWake reads the wrapper, not the word compact", () => {
   assert.equal(isWake(JSON.parse(user("2026-10-04T12:00:00Z", wakeText("worker-1", "order")))), true);
 });
 
-// ---- (3) a wake after the instance ended belongs to no row, and is printed
 test("a wake delivered after the instance ended is the remainder, not the row's and not dropped", () => {
   const ended = { ...INSTANCE_3390, endedAt: at("2026-10-04T11:30:00Z") };
   const reading = run({ instances: [ended] });
@@ -153,7 +156,6 @@ test("a wake on a row that did not merge in the window is the remainder, with it
   assert.deepEqual(reading.remainder.byReason, { "on-a-row-not-merged-in-the-window": 1 });
 });
 
-// ---- reviewers
 test("a reviewer's wakes belong to the row its pull request closes, inside the pull request's window only", () => {
   const reviewer = [
     user("2026-10-04T11:10:00Z", wakeText("reviewer-agent-org-134", "review")),
@@ -172,15 +174,12 @@ test("reviewerTarget names the repository and the number", () => {
   assert.equal(reviewerTarget("worker-3390", ROW_REPO), null);
   assert.equal(reviewerTarget("ceo", ROW_REPO), null);
   assert.deepEqual(reviewerTarget("reviewer-tool-9", "acme/board"), { repo: "acme/tool", number: 9 });
-  // A key is [a-z0-9-] and never ends in -<digits> (project-config.ts), so a digit inside it is a key, and the number is the last run of digits.
   assert.deepEqual(reviewerTarget("reviewer-tool2-9", "acme/board"), { repo: "acme/tool2", number: 9 });
   assert.deepEqual(reviewerTarget("reviewer-3d-viewer-12", "acme/board"), { repo: "acme/3d-viewer", number: 12 });
   assert.deepEqual(reviewerTarget("reviewer-12", "acme/board"), { repo: "acme/board", number: 12 });
-  // A key ending in -<digits> is refused by the declaration, so the name is no reviewer's rather than a reviewer of "tool-2".
   assert.equal(reviewerTarget("reviewer-tool-2-9", "acme/board"), null);
 });
 
-// ---- (4) a standing lead is its own line
 test("a standing lead's wakes are printed as their own line with a count, never added to a row", () => {
   const lead = [user("2026-10-04T09:00:00Z", wakeText("ceo", "tick")), user("2026-10-04T09:30:00Z", wakeText("ceo", "tick"))].join("\n");
   const reading = run({ transcripts: [parseTranscript(worker3390Transcript(), "a"), parseTranscript(lead, "ceo.jsonl")] });
@@ -195,7 +194,6 @@ test("a remainder wake outside the window is not counted in it", () => {
   assert.equal(run({ transcripts: [parseTranscript(worker3390Transcript(), "a"), parseTranscript(lead, "ceo.jsonl")] }).remainder.total, 0);
 });
 
-// ---- (4b) a transcript is named by its first order, whichever form the order opens on (#4083, after #4068)
 const followUpHeader = (session: any, body = "a follow-up order.") => user("2026-10-04T10:37:49.502Z", `\n\n<pasted_content id="f278">\n[order:wake:${session}:1791110269175 session:${session} cause:blocker-cleared]\n\n${body}\n</pasted_content>`);
 const NAMELESS = user("2026-10-04T10:37:49.502Z", `\n\n<pasted_content id="f279">\nan order that names nobody.\n</pasted_content>`);
 
@@ -220,7 +218,6 @@ test("#4083 an UNREADABLE transcript opening on a follow-up header still says wh
   assert.equal(parseTranscript(`${NAMELESS}\n{"type":"user","timestamp":`, "broken2.jsonl").session, null, "CONTROL: an unreadable nameless one stays unnamed");
 });
 
-// ---- (5) unreadable is UNMEASURED, never zero
 test("an unreadable transcript is reported unreadable and its row UNMEASURED, never zero wakes", () => {
   const broken = `${user("2026-10-04T10:37:49.502Z", FIRST_ORDER)}\n{"type":"user","timestamp":`;
   const transcript = parseTranscript(broken, "broken.jsonl");
@@ -249,7 +246,6 @@ test("an UNMEASURED row stays out of the mean and median of the measured ones", 
   assert.equal(reading.wakesPerRow.median, 3);
 });
 
-// ---- (6) the ledger and the transcript are one wake
 test("a wake seen in the ledger and the transcript is one wake, and a ledger line with no wake is reported apart", () => {
   const reading = run();
   assert.equal(reading.attributedWakes, 3, "3 transcript wakes + 3 ledger lines is 3, not 6");
@@ -273,12 +269,10 @@ test("parseLedger skips RESET, ESCALATED and blank lines, and reads the session 
   assert.deepEqual(entries.map((entry) => [entry.session, entry.cause]), [["worker-3390", "ready-row-unclaimed"], ["worker-3390", "blocker-cleared"], ["worker-3390", "claim-stalled"]]);
 });
 
-// ---- rows, windows, comparison
 test("rowsClosedBy: `Closes: none` closes nothing, a list closes each, another repository's issue is not a row", () => {
   assert.deepEqual(rowsClosedBy("Closes: none -- a11ign/a11ign#3390 stays open\n", ROW_REPO), []);
   assert.deepEqual(rowsClosedBy("Closes #1, #2 and a11ign/a11ign#3\nCloses other/repo#4\n", ROW_REPO), [1, 2, 3]);
   assert.deepEqual(rowsClosedBy("nothing here", ROW_REPO), []);
-  // Positive control: the repository is an argument, not a constant -- the same body names a row of one project and none of another's.
   assert.deepEqual(rowsClosedBy("Closes acme/board#7\n", "acme/board"), [7]);
   assert.deepEqual(rowsClosedBy("Closes acme/board#7\n", ROW_REPO), []);
 });
@@ -310,15 +304,16 @@ test("parseArgs refuses a missing or inverted window", () => {
   assert.throws(() => parseArgs([]), /usage/);
   assert.throws(() => parseArgs(["--from", "2026-10-05T00:00:00Z", "--to", "2026-10-04T00:00:00Z"]), /from < to/);
   assert.deepEqual(parseArgs(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z"]).window, { from: at("2026-10-01T00:00:00Z"), to: at("2026-10-04T12:00:00Z") });
-  // No `--repos` means "the declaration's code repositories", which only `main` can read; the flag overrides it.
   assert.equal(parseArgs(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z"]).repos, null);
   assert.deepEqual(parseArgs(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z", "--repos", "a/b,c/d"]).repos, ["a/b", "c/d"]);
 });
 
-// ---- the merged pull requests are read from the pull-requests LIST, never the search API
 const listed = (number: any, mergedAt: any, updatedAt = mergedAt) => ({ number, created_at: "2026-10-01T00:00:00Z", merged_at: mergedAt, updated_at: updatedAt, body: null });
 
-/** A fake `gh api` over a pull-requests list of `pulls` (newest update first), 100 to a page; it records every path it is asked for. */
+/**
+ * A fake `gh api` over a pull-requests list, 100 to a page; it records every path it is asked for.
+ * @param pulls the pull requests of the list, newest update first
+ */
 function pullsList(pulls: any) {
   const paths: any[] = [];
   const gh = (args: any) => {
@@ -331,11 +326,11 @@ function pullsList(pulls: any) {
 
 test("readMergedPulls reads repos/<repo>/pulls, keeps the pull requests merged inside the window, and never asks the search API", async () => {
   const list = pullsList([
-    listed(5, "2026-10-04T14:00:00Z"), // merged after the window
+    listed(5, "2026-10-04T14:00:00Z"),
     listed(4, "2026-10-04T12:00:00Z"),
-    listed(3, null, "2026-10-04T11:00:00Z"), // closed unmerged
+    listed(3, null, "2026-10-04T11:00:00Z"),
     listed(2, "2026-10-04T01:00:00Z"),
-    listed(1, "2026-10-03T23:00:00Z", "2026-10-03T23:00:00Z"), // merged before it; updated before it too, so the read stops here
+    listed(1, "2026-10-03T23:00:00Z", "2026-10-03T23:00:00Z"),
   ]);
   const pulls = await readMergedPulls("a11ign/a11ign", WINDOW, list.gh);
   assert.deepEqual(pulls.map((pull) => pull.number), [2, 4], "oldest merge first, whatever order the list came in");
@@ -354,7 +349,10 @@ test("readMergedPulls lets any other failure through as it came, with no flag ad
   await assert.rejects(readMergedPulls("a11ign/a11ign", WINDOW, broken), (error: any) => error.message === "gh api repos/a11ign/a11ign/pulls: HTTP 403 rate limit exceeded");
 });
 
-/** The script run as a command, with `gh` replaced by a stub that runs `ghBody` and a `HOME` holding the empty sources it reads. */
+/**
+ * The script run as a command, with `gh` replaced by a stub that runs `ghBody` and a `HOME` holding the empty sources it reads.
+ * @param ghBody the shell body of the stub `gh`
+ */
 function runCommand(ghBody: any) {
   const home = mkdtempSync(join(tmpdir(), "wakes-per-row-"));
   try {
@@ -375,7 +373,7 @@ function runCommand(ghBody: any) {
 }
 
 test("run as a command it prints the reading and exits 0: the entry module's top-level await must not wait on the `trace` import that imports it back", () => {
-  const run = runCommand("echo '[]'"); // an empty pull-requests list: no merged row, so no claim read either
+  const run = runCommand("echo '[]'");
   assert.equal(run.status, 0, `exit ${run.status}, stderr: ${run.stderr}`);
   assert.match(run.stdout, /merged rows/i, "the reading was printed");
 });
@@ -387,10 +385,9 @@ test("run as a command a failed read exits 1 with the error on stderr, never 0 a
   assert.equal(run.stdout, "", "no reading is printed from a failed read");
 });
 
-// ---- #4080: a row of EVERY declared tracker is a row, not only the first tracker's
 const TRACKERS = [{ key: "", repo: ROW_REPO }, { key: "agent-org", repo: "a11ign/agent-org" }];
 const PR_ORG_ROW = { repo: "a11ign/agent-org", number: 135, createdAt: "2026-10-04T11:06:00Z", mergedAt: "2026-10-04T11:19:39Z", body: "Closes a11ign/agent-org#3390\n" };
-/** Today's report below its DEFINITIONS, recorded from the unfixed code (the definitions are prose that moves for its own reasons). */
+/** The report as one tracker printed it. The definitions above it are prose that moves for their own reasons, so the snapshot starts at the window line. */
 const ONE_TRACKER_SNAPSHOT = `window by merge time: 2026-10-04T00:00:00.000Z .. 2026-10-04T13:00:00.000Z
 merged rows: 1 (measured 1 of 1, UNMEASURED 0 = 0%)
 wakes attributed: 3; wakes per merged row: mean 3.00, median 3.00
@@ -448,7 +445,6 @@ test("#4080: with ONE declared tracker the reading is exactly the one it was: no
   assert.equal(everyTracker.readClaims([{ row: 3390 }], [TRACKERS[0]], () => 99).unreadClaims.length, 0);
 });
 
-// ---- agent-org#804: an atomaut worker's bare recorded row is read in ITS tracker
 test("agent-org#804: merged rows of BOTH trackers with one instance each are measured, and a row with no instance is still UNMEASURED", () => {
   const pull = (repo: string, number: number, closes: string) => ({ repo, number, createdAt: "2026-10-04T11:06:00Z", mergedAt: "2026-10-04T11:19:39Z", body: `Closes ${closes}\n` });
   const pulls = [
@@ -456,7 +452,6 @@ test("agent-org#804: merged rows of BOTH trackers with one instance each are mea
     pull("a11ign/agent-org", 2, "a11ign/agent-org#804"),
     pull("a11ign/agent-org", 3, "a11ign/agent-org#900"),
   ];
-  // The org's own records: a bare number in both trackers; the session name says which tracker the worker is in.
   const instances = [
     INSTANCE_3390,
     { session: "worker-agent-org-804", rows: [804], spawnedAt: at("2026-10-04T10:37:49.168Z"), endedAt: null },
@@ -487,11 +482,14 @@ test("agent-org#804: a reading with every row measured prints no PARTIAL", () =>
   assert.doesNotMatch(text, /PARTIAL/);
 });
 
-// ---- agent-org#1122: one NUL-padded spare-cycles line is skipped and counted, and the aggregate does not abort
 const NUL_PADDED = "\0".repeat(64);
 const cycleLine = (role: string, row: number, iso: string) => JSON.stringify({ role, row, rows: [row], at: at(iso), clean: true });
 const VALID_CYCLES = [cycleLine("worker-3390", 3390, "2026-10-04T10:00:00Z"), cycleLine("worker-agent-org-804", 804, "2026-10-04T11:00:00Z")];
-/** Runs `check` on a fresh cache dir holding `lines`, and removes the dir after, as `runCommand` does for its `HOME`. */
+/**
+ * Runs `check` on a fresh cache dir holding `lines`, and removes the dir after, as `runCommand` does for its `HOME`.
+ * @param lines the spare-cycles lines the dir holds
+ * @param check runs on the dir
+ */
 function withSpareDir(lines: string[], check: (dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "spare-cycles-"));
   try {

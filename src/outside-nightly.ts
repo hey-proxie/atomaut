@@ -1,25 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: outside-nightly -- run the project's nightly org jobs from this repository's own workflow, when the project's `outside.nightly` is on
-// agent-org#1577 (epic a11ign/a11ign#5602, "agent-org stands alone"): THE OUTSIDE HOME OF THE NIGHTLY ORG JOBS, shipped OFF.
-//
-// The project's CI runs four org jobs: `ready-audit` (`ready:audit`), `gateSweep` (`trunk-sweep`), `closeRowsSweep` (`close-rows-sweep`) and `watch` (`org-watch`). That is the org's process acting ON the
-// project, so it must run from outside the project before it can leave it. `.github/workflows/outside-nightly.yml` is the clock; this is what it runs, in a checkout of the project, so the tool
-// reads the project's declaration the way any customer's is read (`resolveHomeCheckout`: the repository the command is run in).
-//
-// THE FLAG IS `outside.nightly` in the project's `.agent-org/decisions.json`, read by the reader every other switch there uses (`readSwitches`). Absent, unreadable or not `true` is OFF: nothing is run, nothing
-// is written, and the exit is 0. ON means this acts beside the project's own job, and the pair is idempotent because the second actor finds the work done:
-//   - `trunk-sweep` acts only on a tip with ZERO check runs, so after the first actor's dispatch it reads some and does nothing;
-//   - `close-rows-sweep` closes only rows still open, and its common outcome is `ALREADY CLOSED`;
-//   - `ready:audit` writes nothing (it reports);
-//   - `org-watch` REPORTS, and the posting was in the project's workflow shell, not in the command: it is built here, and it does not post a finding that a comment on the report issue already
-//     carries from the last {@link RECENT_MINUTES} minutes (`alreadyReported`), whoever wrote it. That is the one place the pair could say a thing twice.
-// The workflow's clock sits after the project's (`:52` against `:37`, `06:47` against `06:17`), so the project's job is the first actor and this is the second.
-//
-// THE WINDOW OF `close-rows-sweep` is the project job's literal, 120, and the reason is the same as its own header: sized to survive a temporary loss of the trigger.
-//
-// Exit codes: 0 off, or every job's command exited 0 (the `watch` job's is the posting's: a finding is the report's business and not a failed job, as in the project's own step); otherwise the first non-zero a job
-// returned. Every selected job runs even when an earlier one failed, because the four ask different questions.
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -35,9 +17,16 @@ export const OUTSIDE_NIGHTLY_FLAG = "outside.nightly";
 /** A comment this young on the report issue, carrying the same finding, is the first actor's: the clocks are hourly, so an hour's worth is the whole of "already said". */
 export const RECENT_MINUTES = 50;
 
-/** One org job: the command it runs, and whether its output is a report to post when it is non-zero. */
+/**
+ * One org job: the command it runs, and whether its output is a report to post when it is non-zero.
+ * A report job's exit code is the posting's, since a finding is the report's business and not a failed job.
+ */
 export type Job = { argv: readonly string[]; report: boolean };
-/** The jobs, named as the project's workflow names them so the canary's comparison reads one name on both sides. */
+/**
+ * The jobs, named as the project's workflow names them so the canary's comparison reads one name on both sides.
+ * Beside the project's own job the pair is idempotent, because the second actor finds the work done: `trunk-sweep` acts only on a tip with zero check runs, `close-rows-sweep` only on open rows, and `ready:audit` writes nothing.
+ * The workflow's clock runs after the project's, so the project's job is the first actor, and the `close-rows-sweep` window of 120 is sized to survive a temporary loss of the trigger.
+ */
 export const JOBS: Readonly<Record<string, Job>> = Object.freeze({
   "ready-audit": { argv: ["ready:audit"], report: false },
   gateSweep: { argv: ["trunk-sweep"], report: false },
@@ -65,11 +54,11 @@ const liveDeps: Deps = {
   print: (line) => console.log(line),
 };
 
+/** With `--read-flag` it prints `on=` for `GITHUB_OUTPUT`: the workflow mints its token only when that reads `true`. */
 function main() {
   refuseUnknownFlags(["--repo", "--only", "--report-issue", "--read-flag"], { entry: import.meta.url, command: "atomaut outside-nightly" });
   const on = outsideNightlyOn(process.cwd());
   if (process.argv.includes("--read-flag")) {
-    // GITHUB_OUTPUT form: the workflow mints its token only when this says `true`.
     console.log(`on=${on}`);
     return;
   }
@@ -91,13 +80,22 @@ function main() {
   process.exitCode = runJobs(names, { repo, reportIssue }, liveDeps);
 }
 
-/** @returns the exit code: 0, or the first non-zero a selected job returned; every selected job runs */
+/**
+ * Runs the named jobs in order. Every selected job runs even when an earlier one failed, because the four ask different questions.
+ * Each job is run with `GITHUB_REPOSITORY` set to `repo`, since the tool reads the repository it serves from there.
+ * @param names the names of the jobs to run, in order
+ * @param target the repository the jobs act on and the issue a report goes to
+ * @param target.repo the repository, as `owner/name`
+ * @param target.reportIssue the number of the issue a report is posted to
+ * @param target.jobs the jobs by name, `JOBS` by default
+ * @param deps the ways out of the process: running a command, `gh`, the clock and printing
+ * @returns the exit code: 0, or the first non-zero a selected job returned
+ */
 export function runJobs(names: readonly string[], { repo, reportIssue, jobs = JOBS }: { repo: string; reportIssue: number; jobs?: Readonly<Record<string, Job>> }, deps: Deps): number {
   let exit = 0;
   for (const name of names) {
     const job = jobs[name];
     deps.print(`OUTSIDE-NIGHTLY: ${name}: agent-org ${job.argv.join(" ")} against ${repo}`);
-    // The tool reads the repository it serves from `GITHUB_REPOSITORY`, which in this repository's workflow is this repository.
     const { code, output } = deps.run(job.argv, { GITHUB_REPOSITORY: repo });
     if (output !== "") deps.print(output.trimEnd());
     const result = job.report ? (code === 0 ? 0 : postReport(output, repo, reportIssue, deps)) : code;
@@ -108,8 +106,12 @@ export function runJobs(names: readonly string[], { repo, reportIssue, jobs = JO
 }
 
 /**
- * THE `watch` JOB'S POSTING, which the project kept in its workflow shell: a non-zero `org-watch` is a report, and it is posted unless the issue already carries it. A read that fails posts anyway, and says so: a
- * duplicate comment is a smaller fault than a red main nobody was told of.
+ * Posts a non-zero `org-watch` report on the issue, unless the issue already carries its finding from the last few minutes. The watch job is the one place the two actors could say a thing twice, so the finding is checked first.
+ * A read that fails posts anyway, and says so: a duplicate comment is a smaller fault than a red main nobody was told of.
+ * @param report the text `org-watch` printed
+ * @param repo the repository, as `owner/name`
+ * @param issue the number of the issue the report is posted to
+ * @param deps the ways out of the process, as {@link Deps}
  * @returns 0 when posted or already said, 1 when the post failed
  */
 function postReport(report: string, repo: string, issue: number, deps: Deps): number {
@@ -131,7 +133,12 @@ function postReport(report: string, repo: string, issue: number, deps: Deps): nu
 
 /**
  * The comment bodies on `issue` written in the last {@link RECENT_MINUTES} minutes, or `null` when they could not be read: not-known is not none. The read is the repository's comments since then
- * (one paginated call, `commentsSince`), and the issue is picked out of them by the comment's own `issue_url`.
+ * (one paginated call, `commentsSince`), and the issue is picked out of them by the comment's own `issue_url`. A malformed record makes the whole read not-known rather than a crash that posts nothing.
+ * @param repo the repository, as `owner/name`
+ * @param issue the number of the issue whose comments are wanted
+ * @param deps the ways out of the process: `gh` and the clock
+ * @param deps.gh runs `gh` with the arguments and returns its stdout
+ * @param deps.now the current time in milliseconds
  */
 function recentComments(repo: string, issue: number, { gh, now }: Pick<Deps, "gh" | "now">): string[] | null {
   const read = (args: string[]): unknown[] | null => {
@@ -143,7 +150,6 @@ function recentComments(repo: string, issue: number, { gh, now }: Pick<Deps, "gh
     }
   };
   const comments = commentsSince({ repo, since: now() - RECENT_MINUTES * 60_000, run: read });
-  // A list of lists is the shape `commentsSince` checks; what is IN the lists is checked here, and a record that is not a comment makes the whole read not-known rather than a crash that posts nothing.
   const isMalformedComments = comments === null || !comments.every((comment) => typeof comment === "object" && comment !== null && typeof comment.issue_url === "string" && typeof comment.body === "string");
   if (isMalformedComments) return null;
   return comments.filter((comment) => comment.issue_url.endsWith(`/issues/${issue}`)).map((comment) => comment.body);
@@ -155,12 +161,22 @@ export function alreadyReported(report: string, recentBodies: readonly string[])
   return recentBodies.some((body) => findingKey(body) === key);
 }
 
-/** The finding a report states, without the clock it is read at: "for 3h" and "for 4h" are the same red main, which an hour's difference between the two actors must not make two comments. */
+/**
+ * The finding a report states, without the hours it is read at: "for 3h" and "for 4h" are the same red main, which an hour's difference between the two actors must not make two comments.
+ * @param report the text of a report, or of a comment that may state its finding
+ */
 export function findingKey(report: string): string {
   return report.replace(/\bfor (at least )?\d+h\b/g, "for Nh").trim();
 }
 
-/** @returns whether the project at `projectDir` has switched the outside home on; an unusable file is off, and says so once through `diagnostic`. */
+/**
+ * @param projectDir the project's checkout, whose decisions file is read
+ * @param options the seams: where a diagnostic goes, the process state, and the file reader
+ * @param options.diagnostic prints a line about an unusable file
+ * @param options.state the process state the switches are read with
+ * @param options.read reads the decisions file
+ * @returns whether the project at `projectDir` has switched the outside home on; an unusable file is off, and says so once through `diagnostic`.
+ */
 export function outsideNightlyOn(projectDir: string, { diagnostic = printDiagnostic, state = processState, read = readFileSync }: { diagnostic?: (line: string) => void; state?: typeof processState; read?: typeof readFileSync } = {}): boolean {
   const switches = readSwitches(decisionSwitchesPath(projectDir), { diagnostic, state, read }) as Record<string, boolean | undefined>;
   return switches[OUTSIDE_NIGHTLY_FLAG] === true;

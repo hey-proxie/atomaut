@@ -1,30 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: the one way to move Codex (the CLI and its app-server daemon) and Claude Code together, prove the result with a smoke start, and revert a move that fails
-//
-// #4437 (class `tool-drift-interactive-prompt`, direction item 1): "a tool changes underneath the org on its own schedule, and the first symptom is an agent stuck on an
-// interactive prompt". Three programs updated on three clocks: the Codex daemon's own `pid-update-loop`, the Codex CLI (whatever was installed) and Claude Code. This is the
-// only thing that moves a version, and it proves the move before it keeps it.
-//
-//   atomaut agent-tool:update [--check] [--session=<you>] [--let-finish=<a,b>] [--wait-minutes=<n>] [--claude=<version>] [--ledger=<path>]
-//
-// THE ORDER, and why each step is where it is:
-//   1. READ the three installed versions and one target per tool. A tool that cannot be read or has no target is NAMED and left alone: absence is not "at target".
-//   2. REFUSE while a seat that runs a tool THIS RUN IS ABOUT TO MOVE is mid-turn (`working` in herdr's listing). Moving the daemon interrupts a reviewer's turn, and a worker's
-//      tool is replaced under it; a move of `codex-cli` and `codex-daemon` does not touch a Claude seat, nor a move of `claude-code` a reviewer (#665, {@link productOfSeat}). A seat
-//      is let finish ONLY when the caller names it in `--let-finish`, and then the move WAITS for it, bounded; one that is held and not named refuses at once. `--session` is the
-//      caller itself, which is always mid-turn and never held on. A seat whose product is not known is held for every tool being moved: unknown is not idle.
-//   3. SWITCH OFF the daemon's own update loop (`settings.json`'s `updater.autoUpdateEnabled`), so no second program moves a version. What was measured is in the PR.
-//   4. MOVE, tool by tool, then READ BACK: an installer that exits 0 and leaves the old version is a failed move, not a kept one.
-//   5. SMOKE START a Codex reviewer and a Claude worker in a scratch pane: each must reach its first prompt with no dialog on the screen, and is stopped.
-//   6. A MOVE THAT FAILS THE SMOKE IS REVERTED (every tool this run moved, so the set stays one version-set), the revert is READ BACK, and one `tool-drift-interactive-prompt`
-//      incident per failed smoke goes to the failure ledger naming the tool, both versions and the pane text. A revert that did not take is reported BY NAME, never as success.
-//
-// WHICH RULE GOVERNS A REVERT HERE. The chairman's 2026-09-24 ruling is "fix forward, never revert" for CODE. This direction is newer and is specific to tool installs: a tool
-// version is not a commit, the previous release directories are still on disk, and an update that strands a reviewer on a dialog is undone and becomes a ledger incident.
-//
-// A LEAF AT IMPORT: `node:` imports and two leaves (`failure-ledger.ts`, `herdr-agents.ts`). The seams that need a project (the profile's launch arguments, the wake ledger's
-// path, the prompt reader) are imported INSIDE `liveDeps`, so a test that injects them resolves no project, as `codex-drift.ts` does.
+/**
+ * This is the only thing that moves a version, and it proves the move before it keeps it. The seams that need a project are imported inside `liveDeps`, so a test that injects them resolves no project.
+ */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -69,7 +49,9 @@ export type Deps = {
   working: () => string[] | null;
   /** What switching the daemon's own update loop off would do, as words, without doing it. Throws when it cannot read. */
   pinDaemonReading: () => string;
-  /** Switch the daemon's own update loop off. Returns what it did, as words. Throws when it cannot. */
+  /**
+   * Switch the daemon's own update loop off, so no second program moves a version. Returns what it did, as words. Throws when it cannot.
+   */
   pinDaemon: () => string;
   move: (tool: Tool, to: string, from: string) => void;
   revert: (tool: Tool, to: string) => void;
@@ -107,8 +89,6 @@ const pairs = (tools: readonly Tool[], from: Versions, to: Versions): string => 
 /** What a run moves: each tool's version now (`before`), the version it should read (`target`), and the tools that differ (`toMove`). */
 type Plan = { toMove: readonly Tool[], before: Versions, target: Versions };
 
-// the live seams
-
 /** The registry's answer for the newest Claude Code release (the package the native installer's `claude` is built from). */
 const CLAUDE_REGISTRY_LATEST = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
 
@@ -118,14 +98,21 @@ const causeOf = (cause: unknown): string => {
   return String(stderr ?? "").trim().split("\n")[0] || describe(cause);
 };
 
-/** The newer of two `major.minor.patch` strings by number. */
-const newer = (first: string, second: string): string => {
+/**
+ * The newer of two `major.minor.patch` strings by number.
+ * @param first a `major.minor.patch` version
+ * @param second the version to compare it with
+ */
+const newer =(first: string, second: string): string => {
   const [firstParts, secondParts] = [first, second].map((v) => v.split(".").map((n) => Number.parseInt(n, 10) || 0));
   for (let i = 0; i < 3; i += 1) if ((firstParts[i] ?? 0) !== (secondParts[i] ?? 0)) return (firstParts[i] ?? 0) > (secondParts[i] ?? 0) ? first : second;
   return first;
 };
 const versionOfRelease = (name: string): string => name.replace(/-(?:x86_64|aarch64|arm64)[\w-]*$/, "");
 
+/**
+ * Three programs update on three clocks (the Codex daemon's own loop, the Codex CLI and Claude Code), so a tool can change underneath the org and leave an agent stuck on an interactive prompt.
+ */
 async function main() {
   refuseUnknownFlags(["--check", "--session=", "--let-finish=", "--wait-minutes=", "--claude=", "--ledger="],
     { entry: import.meta.url, command: "atomaut agent-tool:update" });
@@ -141,14 +128,16 @@ async function main() {
   process.exitCode = result.exitCode;
 }
 
-/** The real {@link Deps}: the profile's own launch arguments, the wake ledger's directory and the pane-prompt reader come from the modules that own them, loaded here. */
+/**
+ * The real {@link Deps}: the profile's own launch arguments, the wake ledger's directory and the pane-prompt reader come from the modules that own them, loaded here.
+ * The launch arguments are a real seat's: the first cause whose profile is this product's, with `ready-row-unclaimed` first for the worker, so a dialog the posture flags raise is the dialog a spawned seat meets.
+ * @param argv the command's arguments, after the program name
+ */
 async function liveDeps(argv: string[]): Promise<Deps> {
   const seams = hostSeams();
   const worker = await import("./worker-profile.ts");
   const seatResetModule = await import("./wake/seat-reset.ts");
 const wakeModule = await import("./wake.ts");
-  // THE LAUNCH ARGUMENTS ARE A REAL SEAT'S: the first cause whose profile is this product's, `ready-row-unclaimed` first for the worker (the headless pilot's), so a dialog the
-  // posture flags raise is the dialog a spawned seat meets.
   const argsFor = (product: "codex" | "claude"): string[] => {
     const profiles = worker.PROFILES as Record<string, { kind: string }>;
     const cause = (product === "claude" && profiles["ready-row-unclaimed"]?.kind === "claude" ? "ready-row-unclaimed" : undefined)
@@ -179,10 +168,11 @@ const wakeModule = await import("./wake.ts");
 
 /**
  * The host's real seams, for `home`. Exported with every external call behind an argument so a test can drive each one against a scratch home.
- * @param [io]
- * @param io.home The host's real seams, for `home`.
- * @param io.runProgram the runProgram
- * @param io.herdr the function
+ * Claude's target is the package registry's latest, read with `curl`, because this tool spawns no npm (`no-npm-spawn.test.ts`).
+ * @param io the host's seams and the places they read, all optional
+ * @param io.home the home directory the seams read, the host's by default
+ * @param io.runProgram runs a program and returns its output, the real one by default
+ * @param io.herdr runs `herdr` with its arguments and returns its output
  */
 export function hostSeams({ home = homedir(), runProgram = run, herdr = (args) => run("herdr", args, 120_000) }: { home?: string, runProgram?: typeof run, herdr?: (args: string[]) => string } = {}) {
   const codex = codexCaller(home, runProgram);
@@ -196,7 +186,6 @@ export function hostSeams({ home = homedir(), runProgram = run, herdr = (args) =
     installed(): Versions {
       return readInstalledVersions(codex, runProgram);
     },
-    /** Codex's latest is what its own updater selected (`auto-update-version`), the newer of the two files; Claude's is the package registry's `latest` (read with `curl`: this tool spawns no npm, `no-npm-spawn.test.ts`), or the flag. */
     targets(claudePin?: string): Partial<Record<Tool, string>> {
       const files = [join(daemonPackages, "auto-update-version"), join(standalone, "auto-update-version")].map(readTarget).filter((v): v is string => v !== undefined);
       const latest = files.length === 0 ? undefined : files.reduce(newer);
@@ -250,7 +239,12 @@ export function hostSeams({ home = homedir(), runProgram = run, herdr = (args) =
   };
 }
 
-/** One scratch workspace in herdr's `org` session, started the way the org starts a seat, read, and CLOSED on every road. */
+/**
+ * One scratch workspace in herdr's `org` session, started the way the org starts a seat, read, and CLOSED on every road.
+ * @param herdr runs `herdr` with its arguments and returns its output
+ * @param kind the seat kind to smoke-start
+ * @param startArgs the arguments the seat is started with
+ */
 function smokeScratchPane(herdr: (args: string[]) => string, kind: SmokeKind, startArgs: string[]): SmokeRaw {
   const product = SMOKES.find((s) => s.kind === kind)!.product;
   const name = herdrAgentName(`smoke-${kind}-${Date.now().toString(36)}`);
@@ -279,10 +273,17 @@ function smokeScratchPane(herdr: (args: string[]) => string, kind: SmokeKind, st
 }
 
 function closeSmokeWorkspace({ herdr, workspace }: { herdr: (args: string[]) => string; workspace: string }): void {
-  try { herdr(["--session", "org", "workspace", "close", workspace]); } catch { /* reported by the next run's `unknown` seat; nothing to add here */ }
+  try { herdr(["--session", "org", "workspace", "close", workspace]); } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // reported by the next run's `unknown` seat; nothing to add here
+  }
 }
 
-/** The three installed versions, read from the three programs. Throws, naming the tool, when one cannot be read. */
+/**
+ * The three installed versions, read from the three programs. Throws, naming the tool, when one cannot be read.
+ * @param codex runs the `codex` seam with its arguments and an optional timeout
+ * @param runProgram runs a program with its arguments and returns its output
+ */
 function readInstalledVersions(codex: (args: string[], timeout?: number) => string, runProgram: typeof run): Versions {
   const read = (tool: Tool, fn: () => string): string => {
     try { return fn(); } catch (cause) { throw new Error(`${tool}: ${causeOf(cause)}`); }
@@ -298,27 +299,45 @@ function readInstalledVersions(codex: (args: string[], timeout?: number) => stri
   };
 }
 
-/** The version a target file names, or `undefined` when the file is missing or empty. */
+/**
+ * The version a target file names, or `undefined` when the file is missing or empty.
+ * @param file the auto-update target file
+ */
 function readTarget(file: string): string | undefined {
   try { return versionOfRelease(readFileSync(file, "utf8").trim()) || undefined; } catch { return undefined; }
 }
 
-/** The release directory of `version` under a package's `releases`, named by its version. Throws when there is none. */
+/**
+ * The release directory of `version` under a package's `releases`, named by its version. Throws when there is none.
+ * @param packages the package directory that holds `releases`
+ * @param version the version whose release directory is wanted
+ */
 function releaseDir(packages: string, version: string): string {
   const name = readdirSync(join(packages, "releases")).find((entry) => versionOfRelease(entry) === version);
   if (name === undefined) throw new Error(`no release directory for ${version} under ${join(packages, "releases")}`);
   return join(packages, "releases", name);
 }
 
-/** Point `link` at `to`, atomically: a symlink made beside it and renamed over it, so there is never an instant with no link. */
+/**
+ * Point `link` at `to`, atomically: a symlink made beside it and renamed over it, so there is never an instant with no link.
+ * @param link the symlink to point
+ * @param to the directory it should point at
+ */
 function flip(link: string, to: string): void {
   const next = `${link}.agent-tool-update`;
-  try { renameSync(next, `${next}.old`); } catch { /* none left behind */ }
+  try { renameSync(next, `${next}.old`); } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // none left behind
+  }
   symlinkSync(to, next);
   renameSync(next, link);
 }
 
-/** The `codex` seam for `home`: the CLI on PATH, or the one the standalone installer leaves in `~/.local/bin`. */
+/**
+ * The `codex` seam for `home`: the CLI on PATH, or the one the standalone installer leaves in `~/.local/bin`.
+ * @param home the home directory to look in
+ * @param runProgram runs a program with its arguments and returns its output
+ */
 function codexCaller(home: string, runProgram: typeof run): (args: string[], timeout?: number) => string {
   return (args: string[], timeout?: number) => {
     for (const candidate of ["codex", join(home, ".local", "bin", "codex")]) {
@@ -338,7 +357,10 @@ function runCodexOnce({ candidate, args, timeout, runProgram }: { candidate: str
   }
 }
 
-/** The daemon's settings file as an object, `{}` when it is missing. Throws when the file is not a JSON object. */
+/**
+ * The daemon's settings file as an object, `{}` when it is missing. Throws when the file is not a JSON object.
+ * @param file the daemon's settings file
+ */
 function readDaemonSettings(file: string): Record<string, any> {
   if (!existsSync(file)) return {};
   const parsed = JSON.parse(readFileSync(file, "utf8"));
@@ -348,7 +370,10 @@ function readDaemonSettings(file: string): Record<string, any> {
 
 /**
  * THE RUN. Never throws: every road ends in a {@link Result} whose `line` is what the command prints and whose `exitCode` is what it exits with.
- * @param deps @param {Options} [options]
+ * Absence is not "at target": a tool that cannot be read or has no target is named and left alone.
+ * The daemon's own update loop is switched off on every run, a move or not, because a loop left free drifts the host on the next tick.
+ * @param deps the seams the run reads and moves through
+ * @param options the flags the run was given
  */
 export function updateAgentTools(deps: Deps, options: Options = {}): Result {
   const { check = false, session = null, letFinish = [], waitMs = DEFAULT_WAIT_MS, pollMs = DEFAULT_POLL_MS } = options;
@@ -367,7 +392,6 @@ export function updateAgentTools(deps: Deps, options: Options = {}): Result {
   const target = wanted as Versions;
   const toMove = TOOLS.filter((t) => before[t] !== target[t]);
   if (check) return checkOnly(deps, { toMove, before, target });
-  // THE DAEMON'S OWN LOOP IS SWITCHED OFF ON EVERY RUN, a move or not: "already at target" with a loop still free to move the daemon is a host that drifts on the next tick.
   let pinned: string;
   try {
     pinned = deps.pinDaemon();
@@ -430,7 +454,14 @@ function revertedVerdict(bound: RevertBound): Result {
 
 /**
  * A MID-TURN SEAT THAT RUNS A TOOL TO BE MOVED HOLDS THE MOVE (#665): unnamed refuses at once, named is waited for (bounded). A seat outside `toMove`'s products is neither
- * named in the refusal nor waited for.
+ * named in the refusal nor waited for. Moving the daemon interrupts a reviewer's turn, and a worker's tool is replaced under it.
+ * @param deps the seams the seat listing and the clock come from
+ * @param toMove the tools the move would change
+ * @param wait what the run was told about the seats: its own session, the seats let finish, and the bounds
+ * @param wait.session the caller's own session, which is never held on
+ * @param wait.letFinish the seats the caller names to let finish
+ * @param wait.waitMs how long a named seat may be waited for, in milliseconds
+ * @param wait.pollMs how often the seat listing is read while waiting, in milliseconds
  * @returns the refusal's words when the move must not run, or `null` when every seat it would disturb is idle or was let finish.
  */
 function awaitIdleSeats(deps: Deps, toMove: readonly Tool[], wait: { session: string | null, letFinish: string[], waitMs: number, pollMs: number }): string | null {
@@ -462,6 +493,7 @@ function awaitIdleSeats(deps: Deps, toMove: readonly Tool[], wait: { session: st
  * WHICH PRODUCT A SEAT RUNS, from its herdr label (agent-org#665). This is the ONE place a label becomes a product, so a third product is one edit here and a line in
  * {@link SMOKES}. A reviewer is Codex; the seats the org runs on Claude Code are the persistent `ceo`, `orchestrator` and `product-manager` and every `worker-…`. Anything else
  * (a scratch `smoke-…` pane, a role added later) is `null`: its product is NOT KNOWN, and {@link toolsHeldBy} holds it for every tool being moved rather than guess it idle.
+ * @param label the seat's herdr label
  * @returns the product the seat runs, or `null` when the label names neither rule.
  */
 export function productOfSeat(label: string): "codex" | "claude" | null {
@@ -470,7 +502,11 @@ export function productOfSeat(label: string): "codex" | "claude" | null {
   return null;
 }
 
-/** @returns the tools in `toMove` that a mid-turn `label` runs, so the ones this run would disturb under it; every one of them when its product is not known. */
+/**
+ * @param label the mid-turn seat's herdr label
+ * @param toMove the tools this run would move
+ * @returns the tools in `toMove` that a mid-turn `label` runs, so the ones this run would disturb under it; every one of them when its product is not known.
+ */
 export function toolsHeldBy(label: string, toMove: readonly Tool[]): Tool[] {
   const product = productOfSeat(label);
   if (product === null) return [...toMove];
@@ -480,7 +516,9 @@ export function toolsHeldBy(label: string, toMove: readonly Tool[]): Tool[] {
 
 /**
  * MOVE, tool by tool, then READ BACK. The tools that were TOUCHED are the ones a revert undoes, a failed install included: a half-written install is not the version it was.
- * `touched` collects them as the move goes.
+ * `touched` collects them as the move goes. An installer that exits 0 and leaves the old version is a failed move, not a kept one.
+ * @param deps the seams the move and the read back go through
+ * @param plan the versions the run moves between
  * @returns what went wrong, or `null` when every moved tool reads its target back, and the tools that were touched.
  */
 function moveAndReadBack(deps: Deps, plan: Plan): { moveError: string | null, touched: Tool[] } {
@@ -513,7 +551,10 @@ function moveErrorAfterInstall({ deps, toMove, target }: { deps: Deps; toMove: P
   return null;
 }
 
-/** Smoke-starts each kind in {@link SMOKES}, in order, and judges what each one saw. */
+/**
+ * Smoke-starts each kind in {@link SMOKES}, in order, and judges what each one saw.
+ * @param deps the seams the smoke starts and reads through
+ */
 function smokeEachKind(deps: Deps): SmokeResult[] {
   const smokes: SmokeResult[] = [];
   for (const { kind } of SMOKES) {
@@ -528,7 +569,12 @@ function smokeEachKind(deps: Deps): SmokeResult[] {
   return smokes;
 }
 
-/** @returns the smoke's verdict from what the seam saw. A dialog on the screen outranks a start that reported ready. */
+/**
+ * @param kind the seat kind that was smoke-started
+ * @param raw what the seam saw
+ * @param dialogOf reads the dialog a screen shows, or `null`
+ * @returns the smoke's verdict from what the seam saw. A dialog on the screen outranks a start that reported ready.
+ */
 export function judgeSmoke(kind: SmokeKind, raw: SmokeRaw, dialogOf: (screen: string) => string | null): SmokeResult {
   if (!raw.opened) return { kind, status: "unrun", pane: "", detail: `no scratch pane could be opened (${oneLine(raw.why, 120)})` };
   const dialog = raw.pane === null ? null : (dialogOf(raw.pane) ?? plainDialogOnScreen(raw.pane));
@@ -539,13 +585,20 @@ export function judgeSmoke(kind: SmokeKind, raw: SmokeRaw, dialogOf: (screen: st
   return { kind, status: "prompt", pane, detail: "reached its first prompt with no dialog" };
 }
 
-/** @returns the dialog `screen` shows, or `null`. */
+/**
+ * @param screen the pane text the dialog is read from
+ * @returns the dialog `screen` shows, or `null`.
+ */
 export function plainDialogOnScreen(screen: string): string | null {
   return PLAIN_DIALOGS.find((d) => d.any.some((pattern) => pattern.test(screen)))?.name ?? null;
 }
 
 /**
- * REVERT every touched tool, newest first, then READ BACK.
+ * REVERT every touched tool, newest first, then READ BACK. Every touched tool is reverted, so the set stays one version-set.
+ * The chairman's fix-forward rule is for code: a tool version is not a commit, and the previous release directories are still on disk.
+ * @param deps the seams the revert and the read back go through
+ * @param touched the tools a run moved, a failed install included
+ * @param before the versions the run started from
  * @returns the reverts the installer refused, and the tools that still do not read their old version.
  */
 function revertAndReadBack(deps: Deps, touched: readonly Tool[], before: Versions): { refused: string[], still: string[] } {
@@ -569,6 +622,9 @@ function revertAndReadBack(deps: Deps, touched: readonly Tool[], before: Version
 
 /**
  * THE INCIDENTS: one per failed smoke, naming the tools, both versions and the pane text. A failed install is not a prompt drift and records none.
+ * @param deps the clock and the failure ledger
+ * @param bad the failed smokes, one incident each
+ * @param plan the versions the run moved between
  * @returns the sentence the run's line carries about the ledger, or `""` when nothing was recorded or refused.
  */
 function recordIncidents(deps: Deps, bad: SmokeResult[], plan: Plan): string {

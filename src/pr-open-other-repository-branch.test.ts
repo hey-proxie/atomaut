@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `main` is handed `rowBody`, `git`, `run`, `runAcceptance` and `branchHead` as seams, so nothing reaches the real `gh`
 /**
  * agent-org#753 (a11ign#4889): A ROW WHOSE REGION NAMES ANOTHER REPOSITORY OPENS ITS PULL REQUEST THERE. `worker-4889` pushed its branch to
@@ -8,6 +9,8 @@
  * POSITIVE: the repository holds the branch at the tested commit, and the create goes out aimed at it. NEGATIVE: it holds no such branch, or
  * holds another commit, or cannot be read -- each refuses before the Acceptance runs, naming the repository and the branch. CONTROLS: a Region
  * of the tree's own repository still reads `origin/<head>` and never asks GitHub, and so does a call with no `branchHead` wired.
+ * The fake code host answers the named operations `pr-open` asks of its rows, each by an argument list that names the step.
+ * `--repo` is still the caller's to say, so the head is the tree's own either way.
  */
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +18,6 @@ import { main, EXIT_NOTHING_SENT } from "./pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
@@ -31,7 +33,11 @@ const CHANGED = ["src/row-file.ts"];
 const row = (paths: string[]) => `## Region\n\n\`\`\`\n${paths.join("\n")}\n\`\`\`\n\n## Acceptance\n\nx\n`;
 const body = `## Acceptance\n\nnode -e "process.exit(0)"\n\nCloses: ${TRACKER}#4889\nMutation: none -- these tests drive the head check\n`;
 
-/** A tree whose `origin` is the tracker and whose own `origin/<head>` was never fetched: unreadable, as in a11ign#4889. */
+/**
+ * A tree whose `origin` is the tracker and whose own `origin/<head>` was never fetched: unreadable.
+ * @param origin the tree's `origin` remote
+ * @param trackingRef the commit `origin/<head>` names, or `null` when it was never fetched
+ */
 const gitFor = (origin = `https://github.com/${TRACKER}`, trackingRef: string | null = null) => (args: string[]) => {
   if (args[0] === "diff") return (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : CHANGED).join("\0");
   if (args[0] === "remote") return origin;
@@ -46,11 +52,20 @@ const gitFor = (origin = `https://github.com/${TRACKER}`, trackingRef: string | 
 
 interface Drive { code: number; sent: string[][]; acceptance: number; asked: [string, string][]; out: string; err: string }
 
+/**
+ * Runs `main` for a row with the given Region and records what it sent. The label step (`fake-label`) is not the create, so `sent` leaves it out.
+ * @param given what the run is given
+ * @param given.region the paths the row's Region names
+ * @param given.head the commit the branch is held at, `null` when it is held nowhere, or an error the read throws
+ * @param given.rest the extra arguments of `create`
+ * @param given.wired whether `branchHead` is passed to `main`
+ * @param given.git the git runner the tree is read through
+ */
 function drive({ region, head = LOCAL, rest = [], wired = true, git = gitFor() }: {
   region: string[]; head?: string | null | Error; rest?: string[]; wired?: boolean; git?: (args: string[]) => string;
 }): Drive {
   const sent: string[][] = [];
-  const asked: [string, string][] = []; // the label step (`fake-label`) is not the create, so `sent` leaves it out
+  const asked: [string, string][] = [];
   const out: string[] = [];
   const err: string[] = [];
   let acceptance = 0;
@@ -150,7 +165,6 @@ test("agent-org#753 control: a Region of the TREE's own repository reads `origin
 });
 
 test("agent-org#753 control: a tree whose `origin` IS the Region's repository reads its own `origin/<head>`, as before", () => {
-  // `--repo` is still the caller's to say (#3149), so the tree is read as that repository's; the head is the tree's own either way.
   const outcome = drive({ region: OTHER_REGION, rest: ["--repo", OTHER], git: gitFor(`git@github.com:${OTHER}.git`, LOCAL) });
   assert.equal(outcome.code, 0, outcome.err);
   assert.deepEqual(outcome.asked, []);

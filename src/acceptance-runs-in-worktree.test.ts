@@ -4,7 +4,7 @@
  * `execSync` was given no `cwd`, so a command ran wherever `pr:open` was started, and the rows' own `cd <primary checkout> && ...` read
  * the PRIMARY checkout, which carries the change only after the merge. Every test here runs the real runner in a CHILD process whose working
  * directory is a real linked worktree of a throwaway repository, because the working directory is the thing under test and an in-process
- * call would only ever see this test's own.
+ * call would only ever see this test's own. A sibling directory that only starts with the primary's name is not inside the primary checkout, so a leading `cd` into it runs as written.
  */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,9 +44,7 @@ before(() => {
     git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "init");
   }
   git(primary, "worktree", "add", "-q", "-b", "agent/x-1", worktree);
-  // A file only the worktree has: the change the Acceptance is meant to test.
   writeFileSync(join(worktree, "only-in-worktree.test.ts"), "");
-  // The runner is a script in the fixture, not an inline `node -e`, and takes the work as argv.
   runner = join(root, "runner.mjs");
   writeFileSync(runner, `import { runAcceptanceCommand } from ${JSON.stringify(ACCEPTANCE_COMMANDS)};
 import { testFileArgumentsResolve } from ${JSON.stringify(ACCEPTANCE_CLOSURE)};
@@ -104,16 +102,12 @@ test("the exit code of the command is the runner's, rewritten or not", () => {
 });
 
 test("REFUTATION: what is not a leading cd into this repository's primary checkout runs exactly as written", () => {
-  // Another repository's checkout is not this run's to move.
   const other = inDir(worktree, "run", `cd ${elsewhere} && pwd`);
   assert.deepEqual(other.lines, [elsewhere], other.stderr);
-  // A `cd` that is not leading is the author's own.
   const later = inDir(worktree, "run", `true && cd ${primary} && pwd`);
   assert.deepEqual(later.lines, [primary], later.stderr);
-  // Prose that names the path is not a `cd`.
   const prose = inDir(worktree, "run", `echo "cd ${primary} && pwd"`);
   assert.deepEqual(prose.lines, [`cd ${primary} && pwd`], prose.stderr);
-  // A sibling that only starts with the primary's name is not inside it.
   const sibling = `${primary}-2`;
   mkdirSync(sibling);
   const lookalike = inDir(worktree, "run", `cd ${sibling} && pwd`);
@@ -136,7 +130,6 @@ test("rewriteLeadingCd is a pure function of the command and the two checkouts",
 test("the file check before the run looks a named test file up in the worktree, where the command will run", () => {
   const command = `cd ${primary} && tsx --test only-in-worktree.test.ts`;
   assert.deepEqual(JSON.parse(inDir(worktree, "resolve", command).lines[0]), { ok: true });
-  // CONTROL: the file is in no primary checkout, so run from there it is the missing file the check exists to name.
   assert.deepEqual(JSON.parse(inDir(primary, "resolve", command).lines[0]), { ok: false, missing: ["only-in-worktree.test.ts"] });
 });
 

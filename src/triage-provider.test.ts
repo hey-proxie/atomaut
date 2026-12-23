@@ -1,4 +1,7 @@
-// #4384: the triage seam. A fake `fetch`, a fake `readKey` and a fake diagnostic only: no network, no real key, no file read.
+/**
+ * Fakes only: no network, no real key and no file read.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -19,15 +22,30 @@ type Reply = { status?: number; body?: unknown; throws?: boolean; hangs?: boolea
 const NAMES = Object.keys(QUESTIONS) as QuestionName[];
 /** What the provider says to the five questions when nothing in the event asks for a wake and nothing says it can wait: it asks something of this seat. */
 const QUIET = { "asks-this-seat": "yes", repeat: "no", "names-red-main": "no", "names-chairman-direction": "no", "informational-only": "no" } as const;
-/** One answer as the API sends it: P(yes) is the confidence of a `yes` and its complement for a `no`. */
+/**
+ * One answer as the API sends it: P(yes) is the confidence of a `yes` and its complement for a `no`.
+ * @param choice the label the provider chose, `yes` or `no`
+ * @param confidence how sure the provider is of that choice, from 0 to 1
+ */
 const reply1 = (choice: string, confidence: number) => ({ type: "choice", choice, confidence, probabilities: { yes: choice === "yes" ? confidence : 1 - confidence, no: choice === "yes" ? 1 - confidence : confidence } });
-/** All five answered at one confidence, `say` overriding the quiet answers. */
+/**
+ * All five answered at one confidence, `say` overriding the quiet answers.
+ * @param say the choices that override the quiet answers, by question
+ * @param confidence how sure the provider is of each answer
+ */
 const answered = (say: Partial<Record<QuestionName, string>>, confidence = 0.95) => ({
   answers: Object.fromEntries(NAMES.map((name) => [name, reply1({ ...QUIET, ...say }[name], confidence)])),
 });
-/** Held for the digest: informational only, asking nothing of this seat. */
+/**
+ * Held for the digest: informational only, asking nothing of this seat.
+ * @param confidence how sure the provider is of each answer
+ */
 const digestible = (confidence = 0.95) => answered({ "asks-this-seat": "no", "informational-only": "yes" }, confidence);
-/** Each question answered at its OWN confidence, `[choice, confidence]`, the rest quiet at 0.95: what a provider that is sure of one thing and not of the others sends. */
+/**
+ * Each question answered at its OWN confidence, `[choice, confidence]`, the rest quiet at 0.95: what a provider that is sure of one thing and not of the others sends.
+ * @param say each question's `[choice, confidence]`, for the questions it names
+ * @param base the choices that replace the quiet ones for the questions `say` does not name
+ */
 const mixed = (say: Partial<Record<QuestionName, readonly [string, number]>>, base: Partial<Record<QuestionName, string>> = {}) => ({
   answers: Object.fromEntries(NAMES.map((name) => {
     const [choice, confidence] = say[name] ?? [{ ...QUIET, ...base }[name], 0.95];
@@ -37,7 +55,12 @@ const mixed = (say: Partial<Record<QuestionName, readonly [string, number]>>, ba
 /** The probabilities `compose` reads: P(yes) per question, `say` overriding a quiet reading (asks the seat, nothing else). */
 const QUIET_P: Readings = { "asks-this-seat": 0.95, repeat: 0.05, "names-red-main": 0.05, "names-chairman-direction": 0.05, "informational-only": 0.05 };
 
-/** Everything one run can leak through, collected so the key's text can be searched for in ALL of it. */
+/**
+ * Everything one run can leak through, collected so the key's text can be searched for in ALL of it.
+ * @param triage the `triage` declaration the host is given
+ * @param reply the provider's reply, or a function giving one per call
+ * @param readKey reads the key from a path; by default it records the path and returns the fake key
+ */
 function rig(triage: unknown, reply: Reply | (() => Reply) = { body: answered({}, 1) }, readKey?: (path: string) => string) {
   const net = fakeFetch(reply);
   const lines: string[] = [];
@@ -196,13 +219,11 @@ test("the fake key's text appears in nothing the run printed or returned", async
   const unreadable = rig(JEV, undefined, () => { throw new Error(`cannot read ${FAKE_KEY}`); });
   everything.push(await triageOrder(ORDER, unreadable.deps), unreadable.lines);
   assert.equal(JSON.stringify(everything).includes(FAKE_KEY), false);
-  // CONTROL: the search can find it. The one place the key legitimately goes is the request header, and the rig's fetch records it.
   const sent = rig(JEV, { body: digestible() });
   await triageOrder(ORDER, sent.deps);
   assert.ok(JSON.stringify(sent.net.calls).includes(FAKE_KEY));
 });
 
-// --- the composition, on probabilities (#4889)
 const ask = (say: Partial<Record<QuestionName, number | null>>, age: number | null | undefined = undefined) => compose({ ...QUIET_P, ...say }, age);
 /** Informational and asking nothing of this seat, as the provider would read a digestible order. */
 const INFORMATIONAL = { "informational-only": 0.75, "asks-this-seat": 0.1 } as const;
@@ -266,7 +287,6 @@ test("the red main's OWN order and a chairman direction wake BEFORE anything is 
     const result = await triageOrder({ ...ORDER, ...flagged }, deps);
     assert.deepEqual([result.route, result.via, net.calls.length], ["wake", "none", 0], JSON.stringify(flagged));
   }
-  // NEGATIVE CONTROL: the same order with main red and ANOTHER cause is asked, is told main is red, and digests on a confident `asks-this-seat=no`
   const red = rig(JEV, { body: digestible(0.99) });
   const other = await triageOrder({ ...ORDER, mainRed: true }, red.deps);
   assert.deepEqual([other.route, other.via, red.net.calls.length], ["digest", "jev", 1]);
@@ -287,7 +307,6 @@ test("the provider naming a red main or a chairman direction wakes an order whos
 
 test("THE RECORDED SHAPE (#4889): the answers a flat 0.7 woke digest on their probabilities, and the line keeps the probabilities and what was said", async () => {
   const HOST_07 = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.7 };
-  // the sort of reading the last records held: all five could not clear a flat 0.7 floor (p >= 0.85), and the four that decide are enough
   const reply = mixed({
     "informational-only": ["yes", 0.75], "asks-this-seat": ["no", 0.8], "names-red-main": ["no", 0.85], "names-chairman-direction": ["no", 0.83], repeat: ["no", 0.5],
   });
@@ -296,7 +315,6 @@ test("THE RECORDED SHAPE (#4889): the answers a flat 0.7 woke digest on their pr
   assert.equal(triaged.probabilities?.["informational-only"], 0.75);
   assert.ok((triaged.probabilities?.["names-red-main"] ?? 1) < DIGEST_MAX_P_GUARD);
   assert.equal(triaged.said?.["informational-only"]?.confidence, 0.75);
-  // MIX: the same answers at 0.8 for a red main as `yes` wake, as p = 0.8 > 0.2
   const red = mixed({ "informational-only": ["yes", 0.75], "asks-this-seat": ["no", 0.8], "names-red-main": ["yes", 0.8] });
   assert.equal((await triageOrder(ORDER, rig(HOST_07, { body: red }).deps)).route, "wake");
 });
@@ -311,7 +329,6 @@ test("a malformed answer among five is `not given` and wakes when it is one of t
   for (const name of ["informational-only", "asks-this-seat", "names-red-main", "names-chairman-direction"] as const) {
     assert.equal(await wakes(name, { type: "choice", choice: "maybe", confidence: 0.99 }), "wake", `${name} malformed`);
   }
-  // a well-formed answer with no distribution is read from its choice and confidence: `no` at 0.99 is P(yes) 0.005
   assert.equal(await wakes("names-red-main", { type: "choice", choice: "no", confidence: 0.99, probabilities: {} }), "digest", "CONTROL: no distribution, a confident `no`");
   assert.equal(await wakes("names-red-main", { type: "choice", choice: "yes", confidence: 0.2, probabilities: {} }), "wake", "no distribution, a `yes` at 0.2 is P(yes) 0.6");
   assert.equal(await wakes("repeat", { type: "choice", choice: "maybe", confidence: 0.99 }), "digest", "CONTROL: a malformed `repeat` is not a veto");

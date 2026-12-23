@@ -1,15 +1,5 @@
 /**
- * #4601: HOW MUCH OF THE TREE A NEW ROW'S REGION RESERVES, MEASURED AT FILING (lock-gridlock fix 1 of 4, epic #4437).
- *
- * A row whose Region is a whole tree files as an ordinary row, so one claim shelves every row that touches that tree and nothing at
- * filing says so. On 2026-10-09 a11ign#4389 (a 110-file rename, Region `atomaut:src/`) held most of `src/`: 28 ready rows were blocked
- * and 8 of 11 engineers were idle. For a repo-wide rename B4 is right -- concurrent edits would conflict. The defect is that a repo-wide
- * mechanical change ran as an ordinary long ticket at peak time, and `row-file` never measured it.
- *
- * TWO NUMBERS, EACH REFUSED ABOVE ITS THRESHOLD: the files the Region expands to, and the open rows and pull requests that share a file
- * with it. The way out is to split the row, or to declare a `Sweep:` line ({@link declaresSweep}), which files it with the numbers printed.
- *
- * KEPT OUT OF `row-file.ts` ON PURPOSE: a test that imports `row-file.ts` reaches the `corpus` closure, and this logic is pure over three
+ * Kept out of `row-file.ts` on purpose: a test that imports `row-file.ts` reaches the `corpus` closure, and this logic is pure over three
  * injected reads ({@link BlastReads}), so its tests need no network.
  */
 import { declaredRegionFiles, regionCovers, regionCoversIn, splitRegionEntry } from "./region-paths.ts";
@@ -66,7 +56,8 @@ const entryKey = (key: string, path: string) => `${key}:${path}`;
 
 /**
  * A pull request whose file list came back SHORTER than GitHub's own `changedFiles` was not read in full: `lookupOpenPrFiles` keeps the short
- * list when paging the rest fails (#1419), so a Region covering a missing file would measure as no overlap. That is unknown, never small.
+ * list when paging the rest fails, so a Region covering a missing file would measure as no overlap. That is unknown, never small.
+ * @param pr the open pull request, with its file list and GitHub's count of changed files
  */
 const isTruncated = (pr: OpenPr) => pr.changedFiles !== undefined && pr.files.length < pr.changedFiles;
 
@@ -75,14 +66,19 @@ const prName = (pr: OpenPr) => (pr.repo === undefined ? `PR #${pr.number}` : `PR
 
 const listed = (names: string[]) => (names.length <= NAMED_OVERLAPS ? names : [...names.slice(0, NAMED_OVERLAPS), `and ${names.length - NAMED_OVERLAPS} more`]).join(", ");
 
-/** Is a number over its threshold. A floor that is already over IS over: a read that failed cannot lower it. */
+/**
+ * Is a number over its threshold. A floor that is already over IS over: a read that failed cannot lower it.
+ * @param radius the Region's numbers
+ * @param radius.files the files the Region expands to
+ * @param radius.overlaps the open rows and pull requests that share a file with it
+ */
 const isOver = ({ files, overlaps }: BlastRadius) => files > BLAST_MAX_FILES || overlaps.length > BLAST_MAX_OVERLAP;
 const isUnread = ({ filesComplete, overlapsComplete }: BlastRadius) => !filesComplete || !overlapsComplete;
 
 /**
  * THE GATE `row-file` CALLS: measure, then judge. Reads are skipped for a body that declares no Region file.
- * @param body @param {BlastReads} reads
- * @returns
+ * @param body the row's markdown text
+ * @param reads the three reads the measurement needs
  */
 export function blastRadiusGate(body: string, reads: BlastReads): BlastVerdict {
   const radius = measureBlastRadius(body, reads);
@@ -92,9 +88,10 @@ export function blastRadiusGate(body: string, reads: BlastReads): BlastVerdict {
 /**
  * THE VERDICT, PURE, for a body that declares no sweep. Over a threshold refuses -- a number that was
  * read counts even when the other was not. A reading that could not be completed and is over nothing FILES WITH A WARNING that says the
- * check did not run: the milestone read does the same (#1011), the filing needs `gh` regardless, and a refusal there would make every
- * outage a reason not to file. The warning states the check is unknown, so it is never read as "checked and small".
- * @returns
+ * check did not run: the filing needs `gh` regardless, and a refusal there would make every outage a reason not to file.
+ * The warning states the check is unknown, so it is never read as "checked and small".
+ * A row whose Region is wide files as an ordinary row, and one claim on it shelves every row that touches it, so over a threshold the filing refuses.
+ * @param radius the Region's numbers
  */
 export function blastRadiusVerdict(radius: BlastRadius): BlastVerdict {
   const none = { refusal: null, note: null, warning: null };
@@ -110,7 +107,14 @@ export function blastRadiusVerdict(radius: BlastRadius): BlastVerdict {
   return none;
 }
 
-/** The numbers, in the words both the refusal and the sweep's success line use. An incomplete one says "at least": it is a floor, not the count. */
+/**
+ * The numbers, in the words both the refusal and the sweep's success line use. An incomplete one says "at least": it is a floor, not the count.
+ * @param radius the Region's numbers
+ * @param radius.files the files the Region expands to
+ * @param radius.filesComplete false when the count is a floor
+ * @param radius.overlaps the open rows and pull requests that share a file with it
+ * @param radius.overlapsComplete false when the overlaps are a floor
+ */
 function readingIn({ files, filesComplete, overlaps, overlapsComplete }: BlastRadius): string {
   const fileWords = `${filesComplete ? "" : "at least "}${files} file(s) (limit ${BLAST_MAX_FILES})${filesComplete ? "" : ", a directory in it UNREADABLE"}`;
   const listing = overlaps.length > 0 ? `: ${listed(overlaps)}` : "";
@@ -120,8 +124,8 @@ function readingIn({ files, filesComplete, overlaps, overlapsComplete }: BlastRa
 }
 
 /**
- * A declared sweep files, with the reading in the note: a body that carries a `Sweep:` line is noted, not judged (#4601).
- * @returns
+ * A declared sweep files, with the reading in the note: a body that carries a `Sweep:` line is noted, not judged.
+ * @param radius the Region's numbers
  */
 export function sweepVerdict(radius: BlastRadius): BlastVerdict {
   return { refusal: null, note: `row-file: SWEEP declared -- ${readingIn(radius)}.`, warning: null };
@@ -130,8 +134,8 @@ export function sweepVerdict(radius: BlastRadius): BlastVerdict {
 /**
  * THE MEASUREMENT: both numbers for a body's Region. A Region that declares no file measures as nothing and reads nothing, so a row
  * with no Region paths (`Not a commit.`) costs no `gh` call.
- * @param body @param {BlastReads} reads
- * @returns
+ * @param body the row's markdown text
+ * @param reads the three reads the measurement needs
  */
 export function measureBlastRadius(body: string, reads: BlastReads): BlastRadius {
   const entries = declaredRegionFiles(body) ?? [];
@@ -145,7 +149,11 @@ export function measureBlastRadius(body: string, reads: BlastReads): BlastRadius
   return { files: files.size, filesComplete: complete, overlaps, overlapsComplete: rows !== null && prs !== null && !prs.some(isTruncated) };
 }
 
-/** Every file the entries expand to, de-duplicated across overlapping entries; `complete` is false when a directory's tree could not be read. */
+/**
+ * Every file the entries expand to, de-duplicated across overlapping entries; `complete` is false when a directory's tree could not be read.
+ * @param entries the Region entries the row declares
+ * @param treeFiles lists a repository key's tracked files, or null when they cannot be read
+ */
 function expandedFiles(entries: string[], treeFiles: BlastReads["treeFiles"]): { files: Set<string>; complete: boolean; } {
   const files = new Set<string>();
   let complete = true;
@@ -166,6 +174,8 @@ function expandedFiles(entries: string[], treeFiles: BlastReads["treeFiles"]): {
  * The open rows whose Region meets `mine`, read as B4 reads a CLAIMED row (`claimedRegionsOf`): every competing state is relabelled as a
  * claim for the read, so the fence-is-the-declaration rule and the `no-code-left` exclusion apply to a ready or backlog row as they will
  * the moment it is claimed.
+ * @param mine the Region entries of the row being filed
+ * @param rows the open rows
  */
 function overlappingRows(mine: string[], rows: OpenRow[]): OpenRow[] {
   return rows
@@ -177,13 +187,22 @@ function overlappingRows(mine: string[], rows: OpenRow[]): OpenRow[] {
     });
 }
 
-/** Do two declared entries meet: the same repository key, and one path equal to or covering the other (B4's `sharedRegionEntries` rule). */
+/**
+ * Do two declared entries meet: the same repository key, and one path equal to or covering the other (B4's `sharedRegionEntries` rule).
+ * @param mine one of the row's Region entries
+ * @param theirs one of an open row's Region entries
+ */
 function entriesMeet(mine: string, theirs: string): boolean {
   const [mineRegion, theirsRegion] = [splitRegionEntry(mine), splitRegionEntry(theirs)];
   return mineRegion.key === theirsRegion.key && (regionCovers(mineRegion.path, theirsRegion.path) || regionCovers(theirsRegion.path, mineRegion.path));
 }
 
-/** The open pull requests with a changed file the Region covers, leaving out one that closes a row already counted (one piece of work, once). */
+/**
+ * The open pull requests with a changed file the Region covers, leaving out one that closes a row already counted (one piece of work, once).
+ * @param mine the row's Region entries
+ * @param prs the open pull requests
+ * @param countedRows the numbers of the open rows already counted
+ */
 function overlappingPrs(mine: string[], prs: OpenPr[], countedRows: ReadonlySet<number>): OpenPr[] {
   return prs
     .filter((pr) => pr.files.some((file) => mine.some((entry) => regionCoversIn(entry, pr.repoKey ?? "", file))))
@@ -192,8 +211,8 @@ function overlappingPrs(mine: string[], prs: OpenPr[], countedRows: ReadonlySet<
 
 /**
  * Does the body declare itself a SWEEP: a `Sweep:` line (optionally bold), at the start of a line and OUTSIDE any fenced block, so a row
- * that quotes the grammar in a code sample does not declare one. The next row (the sweep protocol, fix 2) reads this same parser.
- * @returns
+ * that quotes the grammar in a code sample does not declare one. The sweep protocol reads this same parser.
+ * @param body the row's markdown text
  */
 export function declaresSweep(body: string): boolean {
   let inFence = false;
@@ -207,7 +226,10 @@ export function declaresSweep(body: string): boolean {
 /**
  * THE REAL READS over `gh`, each `null` on failure. The tree is the code repository's default branch, which is what a claim's Region is
  * cut against; GitHub's own `truncated` flag fails the read rather than undercounting a tree it cut short.
- * @returns
+ * @param run runs `gh` with the given arguments and returns its output
+ * @param declaration the code repositories and the tracker repositories the reads cover
+ * @param declaration.code the code repositories, each with its Region key
+ * @param declaration.tracker the tracker repositories whose rows are read
  */
 export function ghBlastReads(run: (cmd: string, args: string[]) => string,
   declaration: { code: readonly { key: string; repo: string; }[]; tracker: readonly { repo: string; }[]; }): BlastReads {
@@ -239,9 +261,12 @@ export function ghBlastReads(run: (cmd: string, args: string[]) => string,
 }
 
 /**
- * THE OPEN ROWS OR PULL REQUESTS of `repo`, over REST (agent-org#1005): `gh issue list` and `gh pr list` are GraphQL, which the managers App's pool shares
- * with every session on the account, while `gh api repos/...` is the core pool. An issues listing carries pull requests as well, so those entries are dropped.
+ * THE OPEN ROWS OR PULL REQUESTS of `repo`, over REST: `gh issue list` and `gh pr list` are GraphQL, which the account's shared pool serves for every
+ * session, while `gh api repos/...` is the core pool. An issues listing carries pull requests as well, so those entries are dropped.
  * THROWS when a page is not a list or the listing runs past the pages it may read. The code host reads it (`openRestListingOf`); this keeps the name its callers import.
+ * @param run runs `gh` with the given arguments and returns its output
+ * @param repo the repository to list
+ * @param kind whether to list issues or pull requests
  */
 export function openRestListing<T extends object>(run: (args: string[]) => string, repo: string, kind: "issues" | "pulls"): T[] {
   return rows().openRestListingOf({ repo, kind, run }) as T[];

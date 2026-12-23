@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- the reading is a function of values handed in; the one disk read (`readAutoOffRefusal`) is given a fake `read` or a temporary directory, and nothing here calls `gh`, ssh or the fleet.
 /**
  * `src/org-health.ts`, #3853 (incident #3846, 2b): A FLEET WHOSE AUTO-OFF HAS REFUSED FOR OVER FIFTEEN MINUTES IS RAISED, because a safety refusal nobody reads is an outage.
@@ -12,10 +13,8 @@
  * up to an hour old by design. A mirror read longer than 120 minutes ago is an unknown (the watcher did not look), and the 5-minute "the timer had stopped" rule on `record.at`
  * is judged against `readAt` and not the tick's clock.
  *
- * POSITIVE CONTROLS. A refusal 16 minutes old and unbroken TRIPS and 14 does not, from the same builder, so every "does not trip" is only worth something because that one does. The file
- * read is controlled by a refusal written to a real temporary directory and read back through the real path. MUTATIONS, each run by hand and each recorded on the row: never trip
- * (the 16-minute test goes red), always trip (the 14-minute and the proceeded tests go red, and only they), date the age from `at` (the 16-minute test goes red), and read a
- * missing `since` as clear (the no-`since` test goes red and only it).
+ * `org-health.ts` resolves the checkout it serves when it is imported, so `ATOMAUT_HOST` is set first and the tool is imported after it, dynamically (below).
+ * With no host file the checkout is wherever the suite runs from, and that refuses.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,8 +23,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health.test.ts`'s #3233 rule, in short): `org-health.ts` resolves the checkout it serves when it is imported, and with no
-// `$ATOMAUT_HOST` that is wherever the suite happens to be run from, which refuses. The host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-auto-off-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -46,16 +43,23 @@ const SIGNAL = "fleet-auto-off-refusing";
 
 /** WHEN THE MIRROR WAS READ in these tests unless one says otherwise: a minute before the tick, so the last tick it saw is 10 s before that. */
 const READ_AT = NOW - MINUTE_MS;
-/** A refusal whose first tick was `minutes` before the tick and whose last was ten seconds before the mirror read it (never before the first), the shape the timer leaves while it is still ticking. */
+/**
+ * A refusal whose first tick was `minutes` before the tick and whose last was ten seconds before the mirror read it (never before the first), the shape the timer leaves while it is still ticking.
+ * @param minutes how many minutes before the tick the refusal began
+ * @param over the fields that replace the refusal's own
+ * @param readAt when the mirror was read
+ */
 const refusing = (minutes: number, over: Record<string, unknown> = {}, readAt = READ_AT) => {
   const since = NOW - minutes * MINUTE_MS;
   return { refusal: { reason: "stale-checkout", detail: "the checkout differs from origin/main", at: Math.max(since, readAt - 10_000), since, ...over }, readAt };
 };
-/** The mirror as `fleet-watch` writes it, as text. */
+/**
+ * The mirror as `fleet-watch` writes it, as text.
+ * @param record the control plane's record, as the watcher mirrors it
+ * @param readAt when the mirror was read
+ */
 const mirrorText = (record: unknown, readAt: unknown = READ_AT) => JSON.stringify({ readAt, record });
 const reading = (autoOff: unknown) => autoOffRefusalReading({ now: NOW, autoOff: autoOff as never });
-
-// --- the constants are the row's
 
 test("the refusal bound is the chairman's 15 minutes, beside the order-stall bound; the record is believed for 5 minutes, the mirror for 120", () => {
   assert.equal(AUTO_OFF_REFUSAL_MINUTES, 15);
@@ -65,8 +69,6 @@ test("the refusal bound is the chairman's 15 minutes, beside the order-stall bou
   assert.equal(AUTO_OFF_MIRROR_PATH, "runs/fleet-auto-off-mirror.json", "the string #3860's writer uses");
   assert.equal(SIGNALS.AUTO_OFF_REFUSING, SIGNAL);
 });
-
-// --- the boundary, from one builder
 
 test("a refusal 16 minutes old and unbroken TRIPS, naming the reason and the age", () => {
   const outcome = reading(refusing(16));
@@ -102,8 +104,6 @@ test("a record that refuses nothing is clear", () => {
   assert.equal(reading({ refusal: null, readAt: READ_AT }).status, "clear");
 });
 
-// --- unbroken: a tick that proceeds resets the age
-
 test("a tick that PROCEEDS ends the run: the next refusal starts a new age, and the old record's trip does not carry over", () => {
   const before = reading(refusing(30));
   assert.equal(before.status, "tripped");
@@ -119,8 +119,6 @@ test("one unbroken run is one signal however long it lasts and however often its
   const fetchFailed = reading(refusing(20, { reason: "fetch-failed" }));
   assert.equal(staleCheckout.discriminator, fetchFailed.discriminator);
 });
-
-// --- a record that cannot be believed is a stated unknown
 
 test("an unreadable record is UNKNOWN and says why, never clear", () => {
   const outcome = reading({ unreadable: "`runs/fleet-auto-off-mirror.json` could not be read" });
@@ -167,8 +165,6 @@ test("a refusal that began after its own last tick is UNKNOWN", () => {
   assert.match(outcome.detail, /after its last tick/);
 });
 
-// --- the file: absent, malformed, and a real one
-
 test("parsing: absent, not JSON, not an object, not `{ readAt, record }` and a half-written refusal are each unreadable with a reason; an empty record and a null refusal are read", () => {
   const mirrorPath = "runs/fleet-auto-off-mirror.json";
   for (const [text, why] of [[null, /could not be read/], ["{not json", /is not JSON/], ["[]", /not `\{ readAt, record \}`/], ["null", /not `\{ readAt, record \}`/],
@@ -212,8 +208,6 @@ test("reading the real path: a mirror written to `runs/fleet-auto-off-mirror.jso
     rmSync(root, { recursive: true, force: true });
   }
 });
-
-// --- the tick: the signal is in SIGNALS, in the order, and in the log when unknown
 
 const QUIET = { now: NOW, lastMergedAt: NOW - 60 * MINUTE_MS, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, claimRefusals: [],
   drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };

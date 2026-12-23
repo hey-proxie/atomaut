@@ -1,30 +1,6 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: write an achievement record, refusing when it would displace one — #577
-//
-// THE INCIDENT THIS EXISTS FOR. On 2026-09-08 the board document's body sat at exactly 925 words, its
-// cap. Two achievement records were added, their bullets 19 and 24 words — precisely the 43-word overage.
-// `board-style.test.ts` refused, `trunk-guard` went red on `4e87c875`, and main stayed red until #576
-// reverted them. **The next achievement anyone recorded was going to do this**, to whoever recorded it,
-// whenever; nothing about those two entries caused it beyond being next.
-//
-// `bodyCapRefusal` was already good and already thorough — it lists every achievement oldest first with
-// the word cost of its bullet, and says which to consider retiring. IT JUST RAN IN THE WRONG PLACE: inside
-// `board:document`, at 08:00. The check that turns the trunk red runs on every push. So the person who
-// wrote the record learned nothing, and the person who learned was `trunk-guard`, hours later, with the
-// chairman reading red merges — the exact hurry the refusal's own comment says this decision must not be
-// made in. **A refusal that arrives after the merge cannot stop the merge.**
-//
-// So this is the WRITE PATH, and it runs the same refusal before the file exists. It does not reimplement
-// it: `bodyCapRefusal` is imported, per the row's own instruction.
-//
-// IT REFUSES; IT NEVER RETIRES. Displacing an old claim for a new one is a judgement about which has
-// stopped earning its place, and this tool has no way to make it. It names the candidates, oldest first,
-// with their word costs — and stops. A tool that retired the oldest automatically would make that decision
-// in the same hurry the refusal exists to prevent, and would do it invisibly.
-//
-// AND IT WRITES NOTHING WHEN IT REFUSES. "It refused" and "it wrote the record and then complained" are
-// indistinguishable from an exit code, and the second leaves the trunk exactly as red as before. The file
-// is written after the check passes, never before — see `writeRecord`'s own ordering.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -45,6 +21,9 @@ const REQUIRED_FIELDS = ["claim", "evidence", "issue", "reportedBy", "at"];
  * inserting between two entries picks a value between them and re-labels nothing. */
 const ORDER_STEP = 10;
 
+/**
+ * Runs the refusal before the file exists, because a refusal that arrives after the merge cannot stop the merge. It writes nothing when it refuses: an exit code cannot tell "refused" from "wrote and then complained", and the second leaves the trunk as red as before.
+ */
 function main() {
   refuseUnknownFlags(["--from="], { entry: import.meta.url, command: "board-record" });
   const argv = process.argv.slice(2);
@@ -92,16 +71,13 @@ function usage() {
 }
 
 /**
- * Writes the record — ONLY after the refusal has come back `null`. The ordering is the acceptance's own
- * mutation: assert no file was created.
+ * Writes the record, ONLY after the refusal has come back `null`. A draft's `order` is assigned here, not required of the author: a draft with no `order` gets the next free value, and `refusalForDraft` has already refused a taken one.
  * @param draft the record to write
  * @param dir the directory the record is written into
  * @param [records] the records already on disk, for assigning a free `order`
  * @returns the path written and the order it landed on
  */
 export function writeRecord(draft: any, dir: string, records: { order: unknown; }[] = []): { file: string; order: unknown; } {
-  // ASSIGNED HERE, not required of the author: a draft with no `order` gets the next free value, and one
-  // that names a free value keeps it. `refusalForDraft` has already refused a taken one.
   const body = draft.order === undefined ? { ...draft, order: nextFreeOrder(records) } : draft;
   const file = path.join(dir, recordFilename(body));
   writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
@@ -112,7 +88,7 @@ export function writeRecord(draft: any, dir: string, records: { order: unknown; 
  * Pure: the file this record lands in. Deterministic from the issue number and the claim, so writing the
  * same record twice is visibly the same file rather than a second copy with a different name — the
  * duplicate-record shape `board-summary-check.ts` keys `achievements` on `issue` to detect.
- * @returns
+ * @param draft the record being written
  */
 export function recordFilename(draft: any): string {
   const digest = createHash("sha256").update(String(draft.claim)).digest("hex").slice(0, 8);
@@ -122,11 +98,8 @@ export function recordFilename(draft: any): string {
 /**
  * Pure: the next free `order` — the highest in use plus a step.
  *
- * ASSIGNED RATHER THAN CHECKED, and that is the whole shape of this fix. A writer has no reason to know
- * which values are taken, and requiring them to is how #324's record landed on 40 beside #311's: the cap
- * refusal fired, the cap was cleared, the file was written, and the tree failed
- * `board-style.test.ts`'s "no two recorded entries share an identity or an order". A tool whose stated
- * property is that a record cannot be written into a state the guards reject wrote one.
+ * Assigned rather than checked: a writer has no reason to know which values are taken, so the tool assigns the order instead of requiring one.
+ * @param records the records already on disk
  */
 export function nextFreeOrder(records: { order: unknown; }[]) {
   const used = records.map((r) => r.order).filter((o) => typeof o === "number");
@@ -136,10 +109,10 @@ export function nextFreeOrder(records: { order: unknown; }[]) {
 /**
  * The board data as it WOULD be with this draft included — the whole point, since the question is not
  * "does the body fit today" but "does it fit once this is in it".
- * @param draft the draft value
- * @param [deps]
- * @param deps.collectData the collectData
- * @param deps.reportedData the reportedData
+ * @param draft the record the writer intends to add
+ * @param deps the data sources, both optional
+ * @param deps.collectData the function that collects the board data since a time, collect by default
+ * @param deps.reportedData the function that reads the reported records, reported by default
  */
 export function boardWithDraft(draft: any, { collectData = collect, reportedData = reported }: { collectData?: typeof collect; reportedData?: typeof reported; } = {}) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -151,17 +124,14 @@ export function boardWithDraft(draft: any, { collectData = collect, reportedData
 /**
  * Pure: the decision. `null` to proceed; a refusal STRING to print and stop.
  *
- * THE ORDER MATTERS AND IS ASSERTED BY A TEST. Shape first, cap second: a draft missing its `evidence`
- * would otherwise be reported as "the body is too long", which names a real problem that is not this
- * draft's, and sends the writer to retire somebody else's achievement over their own typo.
+ * Shape first, cap second: a draft missing its `evidence` would otherwise be reported as "the body is too long", which names a real problem that is not this draft's, and sends the writer to retire somebody else's achievement over their own typo. Collisions come before the cap because the collision check reads only files on disk while the cap reads the tracker, so a duplicate is refused with no network at all. It never retires a claim: that judgement is a person's, and a tool that made it automatically would make it in the hurry the refusal exists to prevent.
  *
- * @param draft the draft value
- * @param capRefusal the function
- * @param board  the board as it would be WITH this draft
- * @param board.data the data
- * @param board.render the function
- * @param [records] the records already on disk
- * @returns
+ * @param draft the record the writer intends to add
+ * @param capRefusal the body-cap check: the board data and its rendered text in, a refusal or `null` out
+ * @param board the board as it would be WITH this draft
+ * @param board.data the board data with the draft in it
+ * @param board.render the function that renders the body text for that data
+ * @param records the records already on disk
  */
 export function refusalForDraft(draft: any, capRefusal: (d: any, md: string) => string | null, board: { data: any; render: (d: any) => string; }, records: { issue: unknown; order: unknown; file: string; }[] = []): string | null {
   const missing = missingFields(draft);
@@ -170,10 +140,6 @@ export function refusalForDraft(draft: any, capRefusal: (d: any, md: string) => 
       + "Nothing was written. Every achievement carries the evidence that makes it a capability claim "
       + "rather than an assertion, and a record without it renders as a heading with no body.";
   }
-  // COLLISIONS BEFORE THE CAP, DELIBERATELY, and the ordering is asserted. The collision check reads only
-  // the files on disk; the cap check reads GitHub through `board-data.ts`. So a duplicate identity or a
-  // taken `order` is refused with no network at all — which matters because on 2026-09-09 the tracker was
-  // unreachable for fifteen minutes and a collision should not need a working tracker to detect.
   const collision = collisionRefusal(draft, records);
   if (collision) return collision;
   const cap = capRefusal(board.data, board.render(board.data));
@@ -186,10 +152,8 @@ export function refusalForDraft(draft: any, capRefusal: (d: any, md: string) => 
 }
 
 /**
- * Pure: which required fields is this draft missing? NAMED, never counted — a refusal that says "3 fields
- * missing" sends the reader back to the template to work out which, which is the shape #603's owned-path
- * sign-off and #655's refusal rule both already forbid.
- * @returns
+ * Pure: which required fields is this draft missing? Named, never counted: a count sends the reader back to the template to work out which fields are missing.
+ * @param draft the record the writer intends to add
  */
 export function missingFields(draft: any): string[] {
   return REQUIRED_FIELDS.filter((field) => {
@@ -205,8 +169,8 @@ export function missingFields(draft: any): string[] {
  *
  * An explicit `order` is HONOURED when free. Deliberate placement is what the field is for, and a tool
  * that overrode it would trade one silent wrong for another.
- * @param draft @param {{ issue: unknown, order: unknown, file: string }[]} records
- * @returns
+ * @param draft the record the writer intends to add
+ * @param records the records already on disk
  */
 export function collisionRefusal(draft: any, records: { issue: unknown; order: unknown; file: string; }[]): string | null {
   const sameIssue = records.find((r) => r.issue === draft.issue);
@@ -226,9 +190,8 @@ export function collisionRefusal(draft: any, records: { issue: unknown; order: u
 }
 
 /**
- * Pure: the records already on disk, as `{ issue, order }` — the only two fields anything enforces
- * uniqueness on, and the two `board-style.test.ts` asserts in one breath.
- * @returns
+ * Pure: the records already on disk, as `{ issue, order }`, the only two fields uniqueness is enforced on.
+ * @param dir the achievements directory
  */
 export function existingRecords(dir: string): { issue: unknown; order: unknown; file: string; }[] {
   if (!existsSync(dir)) return [];

@@ -1,65 +1,17 @@
 #!/usr/bin/env node
-// command: run a PR's own stated Acceptance/Refutation command(s) and report RAN/REFUSED/MISSING
-// NOTHING HAS EVER RUN A ROW'S ACCEPTANCE COMMAND -- pipeline unit 2, #353. Every PR body in this repo
-// carries an `Acceptance:` line and its own PR argues its case; the only thing that has ever executed it
-// is the author, reporting the result in prose. `capture-check` was mandatory after any `capture-core.mjs`
-// change and had never run once; `scorer:verify` was a security check on the one artefact this project
-// publishes and nothing invoked it; `release:gate` was broken from the day it was written. Every one of
-// those was found the first time something actually ran it. This is the thing that actually runs it.
-//
-// THREE OUTCOMES, AND THEY MUST NEVER COLLAPSE INTO TWO:
-//
-//   RAN      the command executed here, in this job, on the fork's own code with a read-only token --
-//            its exit code IS the verdict.
-//   REFUSED  the command needs the fleet, the lab, or `runs/` -- named, and this never gates on it. A
-//            GitHub-hosted runner has no Windows worker and no Proxmox, and `runs/` is gitignored so any
-//            corpus-reading gate here would examine nothing and report cleanly -- CLAUDE.md's own rule,
-//            "A GATE THAT READS runs/ IS NOT YOURS TO REPORT".
-//   MISSING  no acceptance line at all. THE JOB FAILS. A check that finds nothing, runs nothing and
-//            reports green is this repository's most-recorded defect wearing a pipeline's clothes -- the
-//            `postSubmitFields` empty on all 2,122 captures, the signal-type regex that scraped nothing
-//            and asserted over an empty set, the `sweepLog` guard written against a shape nobody verified.
-//
-// A DELIBERATE, STATED OPT-OUT IS NOT THE SAME AS SILENCE. `Acceptance: none — <reason>` is accepted and
-// treated as an honest pass (nothing to run, nothing hidden) -- but the reason is REQUIRED. "Nobody wrote
-// one" and "this row deliberately has none" must read as different states, or the second becomes cover
-// for the first.
-//
-// SCOPED TO `Acceptance:` ONLY, DELIBERATELY -- not `Mutation:`. A mutation check edits a real file (even
-// restored, it is a mutating, slower operation than this job is built to gate every PR on); #353's own
-// region names `packages/agent-org/src/acceptance-commands.ts`, not a mutation runner, and folding the two together
-// would make "did the acceptance command pass" wait on something with a different risk profile and cost.
-//
-// #471: THIS JOB ALSO REQUIRES A `Closes:` DECLARATION, on the identical shape -- `Closes #N`,
-// `Closes: none — <reason>`, or the job FAILS. Built after #468 (the first PAT-armed merge) proved the
-// closing pipeline works and, in the same run, exposed that a PR is allowed to declare nothing at all: its
-// row stayed open while the work that closed it landed on main, and nothing said so. See
-// `closesDeclarationReport` below; it NEVER infers a row from a branch name or title.
-//
-// THIS PARSER READS SEVERAL NAMED SECTIONS OUT OF AUTHOR-WRITTEN PROSE, AND EVERY READER OF IT MUST
-// DECIDE EXPLICITLY WHETHER IT TAKES THE FIRST MATCH OR ALL OF THEM -- the default of "first" has now
-// been wrong twice, in two different functions, on two different fields of the same document. #527:
-// `extractClosesDeclaration`'s single `.exec()` reported only the first of two separate `Closes` lines,
-// silently truncating a fact GitHub itself still honoured in full. #540 was the second: `extractSection`'s
-// `lines.findIndex()` did the identical thing to a second `Acceptance:`/`Refutation:` header, except it
-// failed SILENTLY rather than truncating -- fed `"Acceptance: pnpm test\n\ntext\n\nAcceptance: pnpm run
-// lint"`, it reported `{commands: ["pnpm test"]}` with no trace the second header ever existed. Neither
-// function chose "first" on purpose; it fell out of `findIndex`/`.exec()` being the obvious call, twice.
-//
-// #527 AND #540 CHOSE DIFFERENT REMEDIES, DELIBERATELY -- read `headerIndices`' own comment before
-// assuming the fix here is "do what #527 did". `Closes #A`/`Closes #B` is a form GitHub itself accepts and
-// closes both for, so concatenating every match was the honest reading of an established convention.
-// Two `Acceptance:` blocks is not an established convention in this repo at all, so #540 does not guess
-// that the author meant "run every command from every section" -- it reports the ambiguity as a DUPLICATE
-// and fails the job, naming every occurrence, and leaves concatenation as a decision nobody has actually
-// asked for yet.
-//
-// Read this before adding a fourth section reader.
-//
-// `pull_request`, NEVER `pull_request_target` -- wired in `ci.yml`, not here, but the reason belongs next
-// to the code that makes it safe: this module runs the AUTHOR'S OWN commands from a PR body, so it must
-// only ever run under the fork's read-only token and the fork's own checked-out code. Nothing in this
-// file grants itself write access; it doesn't need to.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// command: run a PR's own stated Acceptance/Refutation command(s) and report RAN/REFUSED/MISSING NOTHING HAS EVER RUN A ROW'S ACCEPTANCE COMMAND -- pipeline unit 2, #353. Every PR body in this repo carries an `Acceptance:` line and its own PR argues its case; the only thing that has ever executed it is the author, reporting the result in prose. `capture-check` was mandatory after any `capture-core.mjs` change and had never run once; `scorer:verify` was a security check on the one artefact this project publishes and nothing invoked it; `release:gate` was broken from the day it was written. Every one of those was found the first time something actually ran it. This is the thing that actually runs it.
+/**
+ * Three outcomes, RAN, REFUSED and MISSING, must never collapse into two: a PR with no Acceptance line fails the job, because a check that finds nothing must not report green.
+ * REFUSED never gates, since a GitHub-hosted runner has no fleet, lab or Windows worker, and `runs/` is gitignored, so a corpus-reading gate would examine nothing.
+ * An `Acceptance: none` line must carry a reason, so "nobody wrote one" and "deliberately none" stay different states.
+ * Only `Acceptance:` runs here: a mutation check edits real files and is slower, so it does not join this job.
+ * `Closes:` is required on the same shape, and a row is never inferred from a branch name or title.
+ * The job runs on `pull_request` in `ci.yml`, never `pull_request_target`, because it runs the author's own commands, so nothing in this file grants itself write access.
+ * Every reader of the section parser must decide whether it takes the first match or all of them: `Closes` lines are all read, since GitHub closes for each, and a second `Acceptance:` header fails the job as a duplicate.
+ * Read `headerIndices` before adding a fourth section reader.
+ * The names re-exported at the foot of this file are the package's public interface, which public-interface.test.ts checks.
+ */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
@@ -117,9 +69,16 @@ export type ShadowAcceptance =
   | { on: false; }
   | { on: true; blocks: false; verdict: OrgSideVerdict; job: "pass" | "fail" | null; agreement: "agree" | "disagree" | "not-compared"; };
 
+/**
+ * A caller that remembers verdicts by head hands its own `verdictOf`, and then the seams are not used.
+ * @param pr the pull request, or null or undefined when it was not read
+ * @param given the switches, the job's verdict and the verdict seam
+ * @param given.switches the project's switches, as the caller read them
+ * @param given.job the job's own verdict, or null when it was not read
+ * @param given.verdictOf the caller's verdict for a pull request, when it has one
+ */
 export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null | undefined, { switches, job = null, verdictOf, ...seams }: {
   switches: Readonly<Record<string, unknown>> | null | undefined; job?: "pass" | "fail" | null;
-  /** agent-org#1579: a caller that remembers verdicts by head (the gate's `familyOf`) hands its own; `seams` are then not used. */
   verdictOf?: (pr: OrgSidePullRequest | null | undefined) => OrgSideVerdict;
 } & Parameters<typeof orgSideAcceptanceVerdict>[1]): ShadowAcceptance {
   if (!outsideAcceptanceOn(switches)) return { on: false };
@@ -260,6 +219,10 @@ const defaultOrgSideReport = (input: BodyReportInput) => runCiBodyReports(input)
  * THE DEFAULT CHECKOUT: `refs/pull/<n>/merge` fetched into a detached worktree under `scratch`, which is what CI's `pull_request` checkout is and what
  * `changedFilesOfThisPullRequest` reads (HEAD a merge commit, first parent the base). The merge ref is GitHub's and may be stale, so its second parent
  * must BE the head the gate asked about; a stale one throws. `git` is the seam so a test needs no remote.
+ * @param given the repository the merge ref is fetched from, the directory checkouts go under, and the git seam
+ * @param given.repoRoot the repository the merge ref is fetched from
+ * @param given.scratch the directory the checkouts are created under
+ * @param given.git runs `git` with the arguments and directory it is given
  */
 export function checkoutPullRequestMerge({ repoRoot, scratch, git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: {
   repoRoot: string; scratch: string; git?: (args: string[], cwd: string) => string;
@@ -278,9 +241,13 @@ export function checkoutPullRequestMerge({ repoRoot, scratch, git = (args, cwd) 
 /**
  * The `prepare` of {@link checkoutPullRequestMerge}: the checkout's own lockfile, installed from the host's store with NO network and NO lifecycle scripts,
  * so what runs next is the pull request's command and nothing an install pulled in. A tree that is not a pnpm workspace has no lockfile and needs none.
+ * A bare `pnpm` does not spawn on Windows, where it is `pnpm.cmd`, so the install goes through the helper.
+ * @param given the install and the lockfile check, both optional
+ * @param given.run runs the install in the directory it is given
+ * @param given.exists tells whether a path exists
  */
 export function installPullRequestCheckout({ run = (cwd: string) => {
-  const pnpm = pnpmCliInvocation(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"]); // the helper, not a bare `pnpm` (no-npm-spawn.test.ts: `pnpm.cmd` on Windows)
+  const pnpm = pnpmCliInvocation(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"]);
   execFileSync(pnpm.command, pnpm.args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }, exists = existsSync }: {
   run?: (cwd: string) => void; exists?: (path: string) => boolean;
@@ -288,18 +255,24 @@ export function installPullRequestCheckout({ run = (cwd: string) => {
   return (cwd) => { if (exists(join(cwd, "pnpm-lock.yaml"))) run(cwd); };
 }
 
-/** The `release` of {@link checkoutPullRequestMerge}: the worktree it added is removed, so a tick leaves no checkout of a pull request's files behind. */
+/**
+ * The `release` of {@link checkoutPullRequestMerge}: the worktree it added is removed, so a tick leaves no checkout of a pull request's files behind.
+ * @param given the repository the worktree was added to, and the git seam
+ * @param given.repoRoot the repository the worktree was added to
+ * @param given.git runs `git` with the arguments and directory it is given
+ */
 export function releasePullRequestCheckout({ repoRoot, git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: {
   repoRoot: string; git?: (args: string[], cwd: string) => string;
 }): (cwd: string) => void {
   return (cwd) => { git(["worktree", "remove", "--force", cwd], repoRoot); };
 }
 
+/**
+ * The PR body comes from an environment variable, never argv: a body is adversarial input, and a shell argument would put it on a command line for something else to misinterpret.
+ * GitHub Actions' own `env:` mapping keeps it one opaque string, never re-parsed as shell.
+ */
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/acceptance-commands.ts" });
-  // FROM AN ENV VAR, NEVER ARGV -- a PR body is adversarial input (anyone can open a PR), and passing it
-  // as a shell argument would put it on a command line for something else to misinterpret. GitHub Actions'
-  // own `env:` mapping is what keeps it a single opaque string here, never re-parsed as shell.
   const result = runCiBodyReports(ciInputOf(process.env));
   for (const line of result.lines) console.log(line);
   process.exit(result.ok ? 0 : 1);
@@ -307,6 +280,5 @@ function main() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();
 
-// The package declares these names for its callers (public-interface.test.ts): they stay on this entry, declared in the file below.
 export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, prAuthorFromEnv } from "./acceptance-commands/acceptance-report-and-closure.ts";
 export { hasFullHistoryDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";

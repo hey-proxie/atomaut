@@ -1,14 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh`, `herdr`, `git` and `row-claim` call here is an injected seam (the claim's `exec`, the pane's `run`); nothing imported reaches them
 /**
- * a11ign/agent-org#869 (`ceo`'s addition 2 on #850): A SPAWN WHOSE ENGINEER BRIEF IS NOT AT ITS ABSOLUTE PATH IS REFUSED, NAMING THE PATH, BEFORE THE CLAIM.
- *
- * #867 sends a spawned pane to read `<home project>/.agent-org/roles/engineer.md`. A pane started when that file is absent is told to read a path that is
- * not there and sits idle on it, so `spawnWorker` says `no spawn: the engineer brief is not at <path>` after the memory and claim prechecks and before
- * the claim: no row is claimed and no pane is opened. WHAT IS PINNED: the refusal through `deliver` (the production entry), with the same spawn and the
- * file present as the POSITIVE CONTROL in the same process; the `isFile` seam of `whyNoBrief` (a directory at the path is no brief); and, read from a copy of `wake.ts`'s text, that the check
- * sits before the claim and that a copy without it is named.
- *
- * The project is the overlap rule's recorded one with NO `engineer.md`, which `wake-spawn-worktree.test.ts` adds for its own spawns.
+ * The project is the overlap rule's recorded one with no `engineer.md`, which `wake-spawn-worktree.test.ts` adds for its own spawns. A spawn with the brief absent is refused
+ * before the claim, since a pane started then is sent to a path that is not there and sits idle on it.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -57,7 +51,11 @@ function spawn() {
   return { got, events: host.events, said };
 }
 
-/** A recording herdr that answers `workspace create` as the live org does. */
+/**
+ * A recording herdr that answers `workspace create` as the live org does.
+ *
+ * @param events the event log every call is appended to
+ */
 function fakeHerdr(events: string[]) {
   const calls: string[][] = [];
   const pane = startedPanes();
@@ -139,7 +137,11 @@ test("a DIRECTORY at the brief's path is no brief: the default seam asks for a f
   }
 });
 
-/** What `wake.ts` must still do, read from a copy of its text; the problems found, none when it holds. */
+/**
+ * What `wake.ts` must still do, read from a copy of its text; the problems found, none when it holds.
+ *
+ * @param source the text of `wake.ts`
+ */
 function spawnProblems(source: string): string[] {
   const problems: string[] = [];
   const worker = source.slice(source.indexOf("function spawnWorker("));

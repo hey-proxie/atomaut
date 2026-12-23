@@ -1,11 +1,6 @@
 /**
- * (agent-org#1307, a11ign#5497) THE ACCOUNT PAUSE RECORD, read in ONE place by the gate (`account-limit.ts`) and by the canary (`org-health.ts`).
- *
- * A LEAF: it imports `node:*` only. `account-limit.ts` reaches the work gate, and the gate reaches `org-health.ts`, so `org-health.ts` cannot import
- * `account-limit.ts` back without a cycle that breaks the messaging tools' import graph (messaging-units-start). This module is what both can import.
- *
- * FAIL CLOSED: a record that cannot be read is not the allowance being back, so {@link pauseRecorded} holds {@link UNREADABLE_PAUSE} until the file is
- * repaired or removed. A record whose reset has passed holds nothing. The flag is NOT read here: each caller reads it from the state it has.
+ * The account pause record, read in one place by the gate (`account-limit.ts`) and by the canary (`org-health.ts`).
+ * It imports `node:*` only, on purpose: `account-limit.ts` reaches the work gate and the gate reaches `org-health.ts`, so a back-import would make a cycle that breaks the messaging tools' import graph.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -24,8 +19,11 @@ export type AccountLimits = Record<string, AccountLimit>;
 export const UNREADABLE_PAUSE: AccountLimit = { limitedUntil: Infinity, seenOn: UNREADABLE_RECORD, text: `${ACCOUNT_LIMIT_FILE} cannot be read` };
 
 /**
- * The pause the record in `dir` holds at `now`, with the flag not read: the one reader both the gate and the canary use. A record that cannot be read holds
- * {@link UNREADABLE_PAUSE}.
+ * The pause the record in `dir` holds at `now`, with the flag not read: the one reader both the gate and the canary use.
+ * A record that cannot be read is not the allowance being back, so it holds {@link UNREADABLE_PAUSE} until the file is repaired or removed.
+ * @param now the time the pause is checked at
+ * @param dir the directory holding `account-limit.json`
+ * @param account the account the record is keyed by, the home directory by default
  */
 export function pauseRecorded(now: number, dir: string, account: string = homedir()): AccountLimit | null {
   const limits = readAccountLimits(join(dir, ACCOUNT_LIMIT_FILE));
@@ -33,7 +31,12 @@ export function pauseRecorded(now: number, dir: string, account: string = homedi
   return pausedAt(limits, now, account);
 }
 
-/** The pause that holds at `now` for an account, or `null`: a record whose reset has passed holds nothing. */
+/**
+ * The pause that holds at `now` for an account, or `null`: a record whose reset has passed holds nothing.
+ * @param limits the records held, keyed by account
+ * @param now the time the pause is checked at
+ * @param account the account to read, the home directory by default
+ */
 export function pausedAt(limits: AccountLimits, now: number, account: string = homedir()): AccountLimit | null {
   const limit = limits[account];
   return limit !== undefined && limit.limitedUntil > now ? limit : null;
@@ -42,6 +45,7 @@ export function pausedAt(limits: AccountLimits, now: number, account: string = h
 /**
  * The records held, keyed by account: `{}` when there is no file. `null` when the file cannot be read or is not a record, which is NOT the same as no
  * pause: the caller holds Claude work (see {@link pauseRecorded}).
+ * @param path the `account-limit.json` file to read
  */
 export function readAccountLimits(path: string): AccountLimits | null {
   if (!existsSync(path)) return {};

@@ -1,24 +1,10 @@
 #!/usr/bin/env node
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: the project's trunk jobs (close rows, revert guard, liveness) run from outside the project, behind `outside.trunk` in `.agent-org/decisions.json`
-// module: THE OUTSIDE HOME OF TRUNK (agent-org#1576, epic "agent-org stands alone", a11ign/a11ign#928)
-//
-// THE PROJECT'S `trunk.yml` RUNS THE ORG'S PROCESS ON THE PROJECT: `closeRows` (`close-rows-sweep`), `watchdogs` (`workflow:liveness`, `board:liveness`) and `trunkGate`
-// (`trunk-revert-guard`). That is the org acting ON a project, so it has to run from the org's side before it can leave the project's CI. This is that side, shipped OFF.
-//
-// THE COMMANDS ARE THE JOBS' OWN, NOT A SECOND IMPLEMENTATION. Each already serves the project it runs in (`project-identity.ts`'s `REPO` is the home declaration's), so the home
-// runs the same five scripts against the same repository with the verdict printed the job's way, and "the revert-guard verdict equals the job's" holds by construction. The
-// scripts end in `process.exit`, so they are children (`row-file.ts` is spawned the same way), run in the project's checkout because the guard reads its git and the board
-// liveness reads its workflow files.
-//
-// WHAT IS NOT HERE, AND WHY. `parent-recheck-summary` has its outside equivalent already: `trunk-red.ts` and `work-gate/causes/pr-ejected.ts` read a run's log through
-// `summarizeTestLog`, which is the summary half of `trunkRecheck`; the test run it summarises is the product's (`trunkBuildTest`) and stays.
-//
-// THE SECOND ACTOR FINDS THE WORK DONE AND DOES NOTHING. The sweep closes by `closurePlan`, which reports a row already closed as `already` and never closes it twice, so a run
-// beside the project's job closes nothing the job closed. The per-commit checks are verdicts, not writes, and a commit is asked ONCE: `checked` in the state names the commits
-// answered, so a second run over the same window runs the sweep (cheap, idempotent) and the board check (it comments once) and nothing per commit.
-//
-// OFF IS ABSENT. The flag is read from the same file, with the same reader, as `routing.haikuDefault`; absent, `false` and an unreadable file are all off, and off does nothing
-// at all: no state read, no git, no child.
+/**
+ * The checks are the project's own job scripts, not a second implementation, so a run's verdict is the job's by construction.
+ * `parent-recheck-summary` has no copy here: its outside equivalent is `summarizeTestLog` in `trunk-red.ts` and `work-gate/causes/pr-ejected.ts`, and the test run it summarises is the product's and stays.
+ */
 import { spawnSync, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -65,7 +51,10 @@ export type OutsideTrunkDeps = {
   say: (line: string) => void;
 };
 
-/** The commit checks, in the order the job runs them: the revert guard first (pure git), then whether the pull request that produced the commit was tested. */
+/**
+ * The commit checks, in the order the job runs them: the revert guard first (pure git), then whether the pull request that produced the commit was tested.
+ * @param sha the full hash of the commit to check
+ */
 export const commitChecks = (sha: string): Check[] => [
   { name: `trunk-revert-guard ${sha.slice(0, 10)}`, script: "trunk-revert-guard.ts", args: [`--merge=${sha}`] },
   { name: `workflow:liveness ${sha.slice(0, 10)}`, script: "workflow-run-liveness.ts", args: [`--sha=${sha}`] },
@@ -73,10 +62,16 @@ export const commitChecks = (sha: string): Check[] => [
 
 const here = (script: string): string => fileURLToPath(new URL(`./${script}`, import.meta.url));
 
-/** The first line a child printed, stderr before stdout (a refusal is on stderr), so the line says the verdict and the log keeps the rest. */
+/**
+ * The first line a child printed, stderr before stdout (a refusal is on stderr), so the line says the verdict and the log keeps the rest.
+ * @param text what a child printed, stderr or stdout
+ */
 const firstLine = (text: string): string => text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
-/** The host gate's call: paced, never throws (a tick that failed here would hold every other order), and silent when the flag is off. */
+/**
+ * The host gate's call: paced, never throws (a tick that failed here would hold every other order), and silent when the flag is off.
+ * @param switches the decision switches, by key
+ */
 export function outsideTrunkOnHost(switches: Readonly<Record<string, boolean | undefined>>): void {
   try {
     if (outsideTrunkOn(switches)) outsideTrunk(liveDeps({ switches }));
@@ -85,7 +80,11 @@ export function outsideTrunkOnHost(switches: Readonly<Record<string, boolean | u
   }
 }
 
-/** The live reads: the project's checkout, its repository from the home declaration, and the state file beside the wake ledger. */
+/**
+ * The live reads: the project's checkout, its repository from the home declaration, and the state file beside the wake ledger.
+ * The checks run as children in the project's checkout, because the revert guard reads its git and the board liveness reads its workflow files; they are children because the scripts end in `process.exit`.
+ * @param over the values that replace the live reads, for a test or an operator
+ */
 export function liveDeps(over: Partial<Pick<OutsideTrunkDeps, "switches" | "force" | "say">> = {}): OutsideTrunkDeps {
   const say = over.say ?? printDiagnostic;
   const statePath = (): string => process.env[STATE_PATH_ENV] ?? stateEntryPath("outside-trunk");
@@ -108,7 +107,8 @@ export function liveDeps(over: Partial<Pick<OutsideTrunkDeps, "switches" | "forc
           return { at: parsed.at, checked: parsed.checked, owed: Array.isArray(parsed.owed) ? parsed.owed.filter((sha): sha is string => typeof sha === "string") : [] };
         }
       } catch {
-        // falls to the line below
+        // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+        // the line below reports a state that is not one
       }
       say("outside-trunk: the state file is not a state, so it runs as a first run");
       return null;
@@ -140,13 +140,21 @@ export function liveDeps(over: Partial<Pick<OutsideTrunkDeps, "switches" | "forc
   };
 }
 
-/** Whether the flag is on. Anything but the boolean `true` is off. */
+/**
+ * Whether the flag is on. Anything but the boolean `true` is off. The flag is read with the same reader as `routing.haikuDefault`.
+ * @param switches the decision switches, by key
+ */
 export function outsideTrunkOn(switches: Readonly<Record<string, boolean | undefined>>): boolean {
   return switches[OUTSIDE_TRUNK_SWITCH] === true;
 }
 
 /**
  * One run of the home. Never throws for a check that fails: each outcome is returned and said, and a commit is marked answered only when every one of its checks gave a verdict.
+ * Off does nothing at all: no state read, no git, no child.
+ * A run beside the project's own job closes nothing the job closed, since `closurePlan` reports a closed row as already; a commit is asked once, as `checked` names it.
+ * The commits owed from earlier runs are asked whether or not the window still reaches them: `at` moves on every run, so a commit left out of `checked` would never be asked again.
+ * A commit stays owed until a verdict answers it, and one that cannot be asked goes to the back, so it does not hold the slots of the commits behind it.
+ * @param deps the run's dependencies: the switches, the state, the commits and the checks
  * @returns what ran, or why nothing did
  */
 export function outsideTrunk(deps: OutsideTrunkDeps): OutsideTrunkResult {
@@ -159,8 +167,6 @@ export function outsideTrunk(deps: OutsideTrunkDeps): OutsideTrunkResult {
     deps.say(`outside-trunk: the commits of the last ${window}m could not be read, so nothing ran and nothing was marked answered`);
     return { ran: false, why: "commits-unreadable" };
   }
-  // The commits owed from earlier runs come first and are asked whether or not the window still reaches them: `at` moves on every run, so a commit left out of `checked` would
-  // otherwise fall out of `git log --since` and never be asked again.
   const checked: Record<string, true> = {};
   for (const sha of commits) if (state?.checked[sha] === true) checked[sha] = true;
   const everyone = [...new Set([...(state?.owed ?? []), ...commits])];
@@ -173,8 +179,6 @@ export function outsideTrunk(deps: OutsideTrunkDeps): OutsideTrunkResult {
     const answered = commitChecks(sha).map((check) => note(deps.run(check)));
     if (answered.every((o) => o.code === 0 || o.code === 1)) checked[sha] = true;
   }
-  // NONE IS DROPPED: a commit stays owed until a verdict answers it. The ones asked and not answered go to the back, so a commit that cannot be asked does not take the slots of the
-  // ones behind it run after run.
   const kept = [...owed.slice(asked.length), ...asked.filter((sha) => checked[sha] !== true)];
   note(deps.run({ name: "board:liveness", script: "board-schedule-liveness.ts", args: ["--post"] }));
   deps.writeState({ at: deps.now, checked, owed: kept });
@@ -192,7 +196,11 @@ function paced(state: OutsideTrunkState | null, deps: OutsideTrunkDeps): boolean
   return since >= 0 && since < INTERVAL_MS;
 }
 
-/** How far back the sweep and the commit list look: since the last run, with ten minutes over, bounded both ways. No last run is the default. */
+/**
+ * How far back the sweep and the commit list look: since the last run, with ten minutes over, bounded both ways. No last run is the default.
+ * @param lastAt when the last run happened, in milliseconds, or `null` for none
+ * @param now the current time, in milliseconds
+ */
 export function windowMinutes(lastAt: number | null, now: number): number {
   if (lastAt === null || lastAt > now) return DEFAULT_WINDOW_MINUTES;
   return Math.min(MAX_WINDOW_MINUTES, Math.max(MIN_WINDOW_MINUTES, Math.ceil((now - lastAt) / 60_000) + 10));
@@ -206,7 +214,10 @@ function main(): void {
   process.exit(exitCodeOf(result));
 }
 
-/** The process exit for a run: 0 when every check passed, 1 when one gave a refusing verdict or could not close, 2 when one could not ask. A run that did not happen is 0. */
+/**
+ * The process exit for a run: 0 when every check passed, 1 when one gave a refusing verdict or could not close, 2 when one could not ask. A run that did not happen is 0.
+ * @param result what the run did
+ */
 export function exitCodeOf(result: OutsideTrunkResult): number {
   if (!result.ran) return 0;
   const codes = result.outcomes.map((o) => o.code);

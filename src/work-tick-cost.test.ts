@@ -1,11 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`. The tick under test runs from a temporary `src/` whose `work-gate.ts` and `wake.ts` are stubs,
-// with the PATH pointed at an empty directory. ERASABLE TYPESCRIPT ONLY (no enum, namespace or parameter property): node strips the types itself.
-
 /**
- * a11ign/a11ign#3566: every tick appends ONE `tick-cost` line, so that "the tick takes 2 to 10 minutes" is a reading from a file and not from a
- * journal, and says where the minutes went: per phase, wall AND CPU (children included), and per command the tick started.
+ * Nothing here reaches the network or a real `gh`.
+ * Only erasable TypeScript may be used (no enum, namespace or parameter property), because node strips the types itself.
+ * The kept half of the cost file holds a day of ticks, about 1.6 MiB at about 2.5 KiB a tick.
+ * The `/proc/self/stat` fields 13 to 16 are utime, stime, cutime and cstime, in clock ticks of 100 a second.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,20 +32,31 @@ const PRELOAD = join(SRC, "lib", "crash-exit.ts");
 
 /**
  * A `node -e` script that runs until the CHILD has used `ms` of its own CPU. Looping on `Date.now()` times the wall clock, and a child descheduled on a
- * loaded runner gets less CPU than wall: a 400 ms wall loop read 260 ms of CPU (run 37800171274). `process.cpuUsage()` is in microseconds.
+ * loaded runner gets less CPU than wall: a 400 ms wall loop read 260 ms of CPU. `process.cpuUsage()` is in microseconds.
+ * @param ms the CPU time the child must use, in milliseconds
  */
 const burnCpu = (ms: number): string =>
   `const budget = ${ms * 1000}; while (process.cpuUsage().user + process.cpuUsage().system < budget);`;
 
 type Tick = { gate: string; wake?: string; costIsADirectory?: boolean; ticks?: number };
 
-/** The same checkout-of-one-file's-worth as `packaging/work-tick-completion-record.test.ts`, returning the cost lines the tick left beside its ledger. */
+/**
+ * The same checkout-of-one-file's-worth as `packaging/work-tick-completion-record.test.ts`, returning the cost lines the tick left beside its ledger.
+ * It runs the tick from a temporary `src/` whose `work-gate.ts` and `wake.ts` are stubs, with PATH set to an empty directory.
+ * The copy's `package.json` marks it a module: tsx reads a loose `.ts` as CommonJS without it, and a `.mjs` would fail on its top-level await.
+ * `INVOCATION_ID` is removed so a test run under systemd does not make the tick ask systemd about its own unit, and `GH_CONFIG_DIR` is removed because with none the tick's snapshot refresh says SNAPSHOT OFF and starts nothing, which these tests count.
+ * @param given the tick's gate and wake sources, and the options of the run
+ * @param given.gate the source of the gate stub, written as `work-gate.ts`
+ * @param given.wake the body run when the wake stub is the entry point
+ * @param given.costIsADirectory whether the cost file is made a directory, so the line cannot be written
+ * @param given.ticks how many ticks run in a row
+ */
 function runTick({ gate, wake = "process.exit(0);", costIsADirectory = false, ticks = 1 }: Tick) {
   const dir = mkdtempSync(join(tmpdir(), "tick-cost-"));
   try {
     const src = join(dir, "src");
     mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}'); // tsx reads a loose .ts as CommonJS without it, and a .mjs it reaches then fails on its top-level await
+    writeFileSync(join(src, "package.json"), '{"type":"module"}');
     const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
     for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
     writeFileSync(join(src, "work-tick.ts"), readFileSync(join(SRC, "work-tick.ts"), "utf8"));
@@ -60,8 +70,8 @@ function runTick({ gate, wake = "process.exit(0);", costIsADirectory = false, ti
     const cost = tickCostPath(ledger);
     if (costIsADirectory) mkdirSync(cost);
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: join(dir, "empty") };
-    delete env.INVOCATION_ID; // a test run under systemd would otherwise ask systemd about ITS unit
-    delete env.GH_CONFIG_DIR; // (#4148) the tick's snapshot refresh probes GitHub and writes under the account's config: with none, it says SNAPSHOT OFF and starts nothing, which is what these tests count
+    delete env.INVOCATION_ID;
+    delete env.GH_CONFIG_DIR;
     const run = () => spawnSync(process.execPath, [`--import=${PRELOAD}`, join(src, "work-tick.ts"), `--ledger=${ledger}`], { encoding: "utf8", cwd: dir, env });
     let ran = run();
     for (let tick = 1; tick < ticks; tick += 1) ran = run();
@@ -72,7 +82,12 @@ function runTick({ gate, wake = "process.exit(0);", costIsADirectory = false, ti
   }
 }
 
-/** A clock and a CPU meter that read from a script, so a "tick" of two phases has numbers a test can state. */
+/**
+ * A clock and a CPU meter that read from a script, so a "tick" of two phases has numbers a test can state.
+ * @param readings the wall-clock and CPU readings, in the order they are read
+ * @param readings.wall the wall-clock readings in milliseconds, one per read
+ * @param readings.cpu the CPU readings in milliseconds, one per read
+ */
 function scripted(readings: { wall: number[]; cpu: number[] }) {
   const wall = [...readings.wall];
   const cpu = [...readings.cpu];
@@ -154,8 +169,6 @@ test("#3566: the cost file sits beside the ledger and is trimmed to its last lin
     const kept = readFileSync(path, "utf8").split("\n").filter(Boolean).map((text) => JSON.parse(text));
     assert.ok(kept.length > 0 && kept.length < count, `${kept.length} of ${count}`);
     assert.equal(kept[kept.length - 1].index, count - 1, "the newest line survives the trim");
-    // The kept half spans the cap's half, less at most the one partial line the cut drops, and that half holds a day of ticks (a11ign/agent-org#1210's
-    // reading: 410 ticks in 15.7 h, about 2.5 KiB each, so 24 h is about 1.6 MiB).
     const oneLine = 1100;
     assert.ok(statSync(path).size >= TICK_COST_BYTES / 2 - oneLine && TICK_COST_BYTES / 2 >= 1.6 * 1024 * 1024, `${statSync(path).size} bytes kept`);
   } finally {
@@ -165,7 +178,7 @@ test("#3566: the cost file sits beside the ledger and is trimmed to its last lin
 
 test("#3566: children's CPU is read from /proc/self/stat past a command name with spaces and brackets, and a REAL child moves it", () => {
   const fields = Array.from({ length: 52 }, (_, index) => String(index + 1));
-  fields[13] = "0"; fields[14] = "0"; fields[15] = "150"; fields[16] = "50"; // utime stime cutime cstime, in clock ticks (100 a second)
+  fields[13] = "0"; fields[14] = "0"; fields[15] = "150"; fields[16] = "50";
   const stat = `4242 (a (b) c) ${fields.slice(2).join(" ")}\n`;
   assert.equal(childrenCpuMs(() => stat), 2000);
   const before = childrenCpuMs();
@@ -194,7 +207,6 @@ test("#3566: the census records each synchronous spawn's CPU, so a busy child an
     const driver = join(dir, "driver.mjs");
     writeFileSync(driver, [
       `import { spawnSync } from "node:child_process";`,
-      // Burn 400 ms of CPU, not of wall: a descheduled child on a loaded runner gets less CPU than wall (260 of 400, run 37800171274).
       `spawnSync(process.execPath, ["-e", ${JSON.stringify(burnCpu(400))}]);`,
       `spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 400);"]);`,
     ].join("\n"));
@@ -397,7 +409,15 @@ test("#3566: the census preload keeps `promisify(execFile)` and `promisify(exec)
   }
 });
 
-/** One transcript under `root` whose newest write was `ageMs` ago, holding one billed turn for `session`. */
+/**
+ * One transcript under `root` whose newest write was `ageMs` ago, holding one billed turn for `session`.
+ * @param root the directory the transcript is written in
+ * @param name the file's name, without its extension
+ * @param given the session and timing of the transcript
+ * @param given.session the session the one billed turn is for
+ * @param given.ageMs how long before `now` the last write is, in milliseconds
+ * @param given.now the time the reading is taken at, in epoch milliseconds
+ */
 function transcript(root: string, name: string, { session, ageMs, now }: { session: string; ageMs: number; now: number }) {
   const file = join(root, `${name}.jsonl`);
   const line = (record: object) => `${JSON.stringify(record)}\n`;
@@ -420,12 +440,18 @@ test("#3566: liveClaudeTurns does not read a transcript no write has touched wit
   }
 });
 
-/** agent-org#1302: the row's labels and state are read over REST, `gh api repos/<repo>/issues/<n>`, not `gh issue view`. */
+/**
+ * The row's labels and state are read over REST, `gh api repos/<repo>/issues/<n>`, not `gh issue view`, and REST's state is lower case.
+ * @param args the argv of one gh call
+ */
 const isLabelRead = (args: string[]) => args[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/\d+$/.test(args[1] ?? "");
 
 /**
- * A `gh` for one `ready` row whose body states its template fields and whose `blockedBy` is empty; every call it is asked is kept, in order. The claim's `gh` is the code host's (A11-160, step 7), so the code host is the GitHub
+ * A `gh` for one `ready` row whose body states its template fields and whose `blockedBy` is empty; every call it is asked is kept, in order. The claim's `gh` is the code host's, so the code host is the GitHub
  * plugin's own over an `exec` that answers by argv: this test counts the commands the plugin builds and the memo keeps, which the fake's rows (that ignore `run`) cannot say.
+ * The body is asked as `body,labels` in one argv, for the template check's read and B4's Region lookup, so the answer matches on the field and not on the string.
+ * @param given the options of the reads
+ * @param given.failBody whether the body read fails, as a refused read does
  */
 function claimReads({ failBody = false } = {}) {
   const calls: string[][] = [];
@@ -433,13 +459,11 @@ function claimReads({ failBody = false } = {}) {
   const answer = (args: string[]): string => {
     calls.push(args);
     const json = args[args.indexOf("--json") + 1];
-    // agent-org#1302: the row's labels and state are read over REST, `gh api repos/<repo>/issues/<n>`, whose state is lower case
     if (isLabelRead(args)) {
       labelReads += 1;
       const labels = labelReads === 1 ? ["ready"] : ["in-progress", "session:worker-9", "started", "was-ready"];
       return JSON.stringify({ number: 77, title: "A row", state: "open", labels: labels.map((name) => ({ name })) });
     }
-    // #732: the body is asked as `body,labels` (one argv for the template check's read and B4's Region lookup), so match on the field, not the string.
     if (args[1] === "view" && json.split(",").includes("body")) {
       if (failBody) throw new Error("simulated: the body read failed");
       return JSON.stringify({ body: "Region: none\nAcceptance: x\nOpen-check: y\n" });
@@ -457,7 +481,11 @@ function claimReads({ failBody = false } = {}) {
   const run = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
   return { calls, run: run as never };
 }
-/** The `issue view` calls whose `--json` fields are exactly `json` or include it as one field (`body` is asked as `body,labels`, #732). */
+/**
+ * The `issue view` calls whose `--json` fields are exactly `json` or include it as one field (`body` is asked as `body,labels`).
+ * @param calls the argv of each gh call the claim made
+ * @param json the field the calls are asked for
+ */
 const rowReads = (calls: string[][], json: string) => calls.filter((args) => {
   const fields = args[args.indexOf("--json") + 1] ?? "";
   return args[0] === "issue" && args[1] === "view" && (fields === json || fields.split(",").includes(json));
@@ -478,12 +506,19 @@ test("#3566 CONTROL: a read that FAILED is retried, not remembered, so a failed 
   assert.equal(rowReads(calls, "body"), 2, "the template check's read failed (the claim fails open) and B4's Region lookup asked again");
 });
 
-/** One transcript line: the wake prompt, or a billed assistant turn with this cache-read figure. */
+/**
+ * One transcript line: the wake prompt, or a billed assistant turn with this cache-read figure.
+ * @param session the session the wake prompt names
+ */
 const wakePrompt = (session: string) => JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${session}\`. Do the row.` } });
 const billedTurn = (id: string, cacheRead: number) => JSON.stringify({ type: "assistant", timestamp: "2026-10-05T08:00:00Z",
   message: { id, model: "m", usage: { input_tokens: 1, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 1 } } });
 
-/** A transcript root whose files are written with the given mtimes (seconds), plus a reader that counts every file it is asked to open. */
+/**
+ * A transcript root whose files are written with the given mtimes (seconds), plus a reader that counts every file it is asked to open.
+ * `readHead` returns only the first 64 KiB, so a wake prompt past that is found only by reading the whole file.
+ * @param files the transcript files to write, each with its lines and its mtime in seconds
+ */
 function transcriptRoot(files: { name: string; lines: string[]; mtime: number }[]) {
   const root = mkdtempSync(join(tmpdir(), "transcripts-"));
   mkdirSync(join(root, "-project"));
@@ -519,7 +554,6 @@ test("#3566 CONTROL: a file whose head names nothing is still read whole, and a 
   const { root, reader, whole } = transcriptRoot([
     { name: "resumed.jsonl", lines: [JSON.stringify({ type: "summary" }), billedTurn("a", 555), wakePrompt("worker-7"), billedTurn("b", 666)], mtime: 2000 },
   ]);
-  // The wake prompt sits past the head the reader is shown: the first match is found only by reading the whole file, as before this change.
   const far = { ...reader, readHead: () => JSON.stringify({ type: "summary" }) };
   try {
     assert.equal(instanceCacheRead("worker-7", root, far), 666);
@@ -556,7 +590,7 @@ test("#3730 CONTROL: a gate that says no such line, or one whose wall was not re
   }
 });
 
-/** The two `ExecStartPre` lines `systemctl --user --timestamp=us+utc show` printed on this host (2026-10-11), the second with its exit time cut. */
+/** The two `ExecStartPre` lines `systemctl --user --timestamp=us+utc show` prints, the second with its exit time cut. */
 const SHOWN = [
   "InactiveExitTimestampMonotonic=294018254587",
   "ExecMainStartTimestampMonotonic=294022254587",
@@ -591,11 +625,14 @@ test("#920: the tick-cost line a tick writes carries prestartSteps (null off sys
   assert.equal(lines[0].prestartSteps, null, "off systemd the steps are unknown, not an empty list");
 });
 
-// ---- agent-org#1050: THE GATE'S FIVE LARGEST SPANS
-
 const span = (name: string, wallMs: number, cpuMs: number | null = 0) => ({ name, wallMs, cpuMs, ghCalls: null });
 
-/** A gate stub that ends the given spans through the real `endGateSpan`, each after `ms` of real wall, and then exits `code`. */
+/**
+ * A gate stub that ends the given spans through the real `endGateSpan`, each after `ms` of real wall, and then exits `code`.
+ * @param steps the spans to end, as [name, ms] pairs in order
+ * @param code the exit code the stub ends with
+ * @param before the source that runs before the first span
+ */
 const spanningGate = (steps: [string, number][], code = 0, before = ""): string =>
   `import { endGateSpan } from "./lib/spawn-census.ts";\n${before}`
   + steps.map(([name, ms]) => `await new Promise((resolve) => setTimeout(resolve, ${ms})); endGateSpan(${JSON.stringify(name)}, 0);\n`).join("")

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; the claim is a fake; nothing here reaches gh
 /**
  * #4070 (#4055 move 2): HALF OF NEW WORKERS GET THE CALM FINISH PARAGRAPH, ASSIGNED BY ROW NUMBER, AND A CLAIM'S REPEAT ORDERS ARE COUNTED AND CAPPED.
@@ -21,7 +22,7 @@ import { MAX_CONTINUATIONS } from "./claim-stall/stall-causes-and-claim-readings
 const AT = 1_791_000_000_000;
 /** An EMPTY transcript root, so a real label this file reuses is never compacted by a coincidence of a live session's own transcript. */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-4070-no-transcripts");
-// 4046 is calm AND not batched (floor(4046 / 2) is odd), 4047 control AND not batched: this file reads the calm arm alone, so neither row may carry the round-trips paragraph (#4182).
+/** Row 4046 is calm and 4047 is control, and both are unbatched (half of each number is odd), so neither carries the round-trips paragraph this file does not read. */
 const CALM_ROW = 4046;
 const CONTROL_ROW = 4047;
 const FIRST_SENTENCE = "No one watches this session live.";
@@ -37,7 +38,11 @@ const scratch = () => mkdtempSync(join(tmpdir(), "wake-calm-arm-"));
 /** A claimer that always lands the row the order names, in the worktree a real claim would make. */
 const fakeClaimer = { claim: (order: any) => claimed(Number(order.causeKey.split("/").at(-1))), release: () => "" };
 
-/** One tick that STARTS the worker for `row`; returns what it was typed and the claim-orders path's lines. */
+/**
+ * One tick that STARTS the worker for `row`; returns what it was typed and the claim-orders path's lines.
+ * @param row the row number the worker is started for
+ * @param dir the directory that holds the claim-orders record
+ */
 function spawnFor(row: any, dir: any) {
   const fakeHerdr = herdr();
   const got = deliver([readyOrder(row)], [], [], { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
@@ -67,8 +72,6 @@ function herdr() {
 
 const recordLines = (path: any) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
 
-// --- (1) the arm is the row number's parity, and nothing else
-
 test("#4070 row 4048 is calm and row 4047 is control; the same on a second call; a spread of rows uses both arms", () => {
   assert.equal(armOf(CALM_ROW), ARM.CALM);
   assert.equal(armOf(CONTROL_ROW), ARM.CONTROL);
@@ -76,8 +79,6 @@ test("#4070 row 4048 is calm and row 4047 is control; the same on a second call;
   const arms = Array.from({ length: 100 }, (_, i) => armOf(4000 + i));
   assert.equal(arms.filter((a) => a === ARM.CALM).length, 50, "THE POSITIVE CONTROL: both arms occur, half each, so 'control' is not simply what the rule returns");
 });
-
-// --- (2) the paragraph is the LAST text of a calm first-contact preamble and is in no control one
 
 test("#4070 the calm paragraph ends a calm spawned preamble, appears once, and appears nowhere in a control one (byte-compared)", () => {
   const calm = addressed(readyOrder(CALM_ROW), `worker-${CALM_ROW}`, { spawned: claimed(CALM_ROW) });
@@ -125,14 +126,23 @@ test("#4070 through deliver: a started calm worker is typed the paragraph last, 
   }
 });
 
-// --- (3) the third gate order to one claim goes to orchestrator; the first and second do not
-
 const AGENTS = ["worker-4070", "worker-4071", "worker-capture", "orchestrator", "product-manager"].map((label) => ({ label, status: "idle" }));
 let sequence = 0;
+/**
+ * A gate order from `session` for `cause`. A standing seat holds successive claims: three orders on three subjects are three claims, and three on one subject are one.
+ * @param session the session the order is addressed to
+ * @param cause the gate cause the order names
+ * @param extra fields merged over the order, such as a `subject` or a fallback
+ */
 const gateOrder = (session: any, cause: any, extra = {}) => ({ session, cause, causeKey: `${session}/${cause}/pr-${++sequence}/h`, subject: `pr-${sequence}`,
   prompt: `${cause} for #${sequence} (text the worker would have been sent).`, ...extra });
 
-/** One tick over `path`'s record, as the tick reads it: a fresh `claimOrdersIn` each call. Returns who was typed what. */
+/**
+ * One tick over `path`'s record, as the tick reads it: a fresh `claimOrdersIn` each call. Returns who was typed what.
+ * @param orders the gate orders this tick delivers
+ * @param path the claim-orders record file
+ * @param extra options passed to `deliver` beyond the defaults
+ */
 function tick(orders: any, path: any, extra = {}) {
   const fakeHerdr = herdr();
   const got = deliver(orders, AGENTS, ["worker-capture"], { run: fakeHerdr.run, claimOrders: claimOrdersIn(path), now: () => AT, sleep: () => {},
@@ -183,19 +193,15 @@ test("#4070 the count is per CLAIM, not per worker session or per cause", () => 
     for (let i = 0; i < 3; i++) tick([gateOrder("worker-4070", "pr-checks-failing")], path);
     const other = tick([gateOrder("worker-4071", "pr-checks-failing")], path);
     assert.equal(other.fakeHerdr.typed("worker-4071").length, 1, "another claim of the same kind starts at one although worker-4070 is capped");
-    // a STANDING seat holds successive claims: three orders on three subjects are three claims; three on one subject are one
     const seat = (subject: any) => tick([gateOrder("worker-capture", "claim-stalled", { subject })], path).fakeHerdr.typed("worker-capture").length;
     assert.deepEqual(["row-1", "row-2", "row-3"].map(seat), [1, 1, 1], "three claims of one session: none is capped");
     assert.deepEqual(["row-9", "row-9", "row-9"].map(seat), [1, 1, 0], "three on one claim: the third is not typed to the seat");
-    // not a repeat order to a live worker's claim: never counted
     const other_causes = [gateOrder("worker-4070", "something-else"), gateOrder("product-manager", "pr-review-blocked")];
     other_causes.forEach((o) => assert.equal(tick([o], path).fakeHerdr.typed(o.session).length, 1, `${o.session}/${o.cause} is not capped`));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-// --- (4) every continuation writes one record line, and only a landed delivery does
 
 test("#4070 every continuation writes one line with claim, cause and number; a refused delivery writes none and keeps its number", () => {
   const dir = scratch();

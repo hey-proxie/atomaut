@@ -1,28 +1,8 @@
 // @ts-check
-// FOUND BY THE CHAIRMAN: a counted label, with the target zero printed beside the count (a11ign/a11ign#4124, child C of #4122).
-//
-// The chairman is the org's detector of last resort and nothing counted how often he is the one who finds a thing; #3486's done-when 3 asked
-// for this and was never built. A row the chairman or his session originated carries the label `found-by-chairman`, applied by hand by `ceo`
-// and `product-manager` (his own message and `needs:chairman` answers are the evidence). This module counts them per UTC week.
-//
-// THE POPULATION IS ROWS, NOT CHANGES. `hand-fix-ledger.ts` counts CHANGES a human-side author made; this counts ROWS the chairman
-// originated. They are different populations and the two numbers are not merged.
-//
-// A ROW IS COUNTED IN THE WEEK ITS OPENING FALLS IN, not the week it was labelled or closed: the label is applied after the fact, so a
-// count by labelling date would move the week a finding belongs to.
-//
-// ABSENCE IS NOT ZERO (`.agent-org/roles/engineer.md`). A refused tracker listing never reaches this module: `board-data.ts`'s `issues()` throws,
-// so the document is not built and no `0` is printed. What can reach it is a labelled row whose opening cannot be read; that makes the count
-// `null` and the line says `unknown`, because only a read that succeeded may print `0`. The previous week says `no baseline` when it begins before
-// the label was first applied, because a zero from a week nobody was labelling is not a reading.
-//
-// CORRECTIONS PER UTC DAY (a11ign/a11ign#4453, epic #4437's headline metric) is the other population: the `chairman-correction` entries of the failure
-// ledger, and a correction usually has no row. The two are not merged. `unidentified-caller-order` is the PROXY for a chairman-session order (#4452) and is
-// NOT a correction: it is counted nowhere here. `chairman-correction` itself has no recorder yet, so a day printed `0` is a day with no such ENTRY, and the
-// line says which kind it counts.
 import type { FailureEntry } from "./failure-ledger.ts";
 import { verdictFor } from "./org-retro/journal-stats-and-verdicts.ts";
 
+/** `ceo` and `product-manager` apply the label by hand, so a row they do not label is not counted. */
 export const LABEL = "found-by-chairman";
 /** The count the org aims for: the chairman finding nothing the org had not found first. */
 export const TARGET = 0;
@@ -49,7 +29,10 @@ const midnight = (date: Date): string => `${date.toISOString().slice(0, DAY_LENG
  */
 const spanOf = ({ since, until }: Week): string => `${since.slice(0, DAY_LENGTH)} to ${new Date(Date.parse(until) - MS_PER_DAY).toISOString().slice(0, DAY_LENGTH)}`;
 
-/** @param report @returns {string} one line: the count, the target beside it, the rows, and the previous week with its direction word */
+/**
+ * Only a read that succeeded may print 0, so a null count is printed as `unknown`.
+ * @param report @returns {string} one line: the count, the target beside it, the rows, and the previous week with its direction word
+ */
 export function foundByChairmanLine(report: ReturnType<typeof foundByChairman>): string {
   const shown = report.count === null ? "unknown" : String(report.count);
   const rows = report.numbers.length === 0 ? "" : ` (${report.numbers.map((n) => `#${n}`).join(", ")})`;
@@ -58,15 +41,16 @@ export function foundByChairmanLine(report: ReturnType<typeof foundByChairman>):
 }
 
 /**
+ * It counts the rows the chairman originated, not the changes `hand-fix-ledger.ts` counts, and the two numbers are not merged.
+ * A zero from a week that begins before the first labelling is not a reading, so that week is no baseline.
  * @param rows every issue of the tracker, the listing `issues()` proved complete
- * @returns
+ * @param now the moment the two weeks are counted back from
  */
 export function foundByChairman(rows: Row[], now: Date): { week: Week; previousWeek: Week; count: number | null; numbers: number[]; previousCount: number | null; verdict: string; } {
   const { current, previous } = weeksBefore(now);
   const numbers = opened(rows, current);
   const previousNumbers = opened(rows, previous);
   const count = numbers === null ? null : numbers.length;
-  // A week that began before the first labelling is not a baseline, whatever it counts.
   const previousCount = previousNumbers === null || previous.since < LABELLED_FROM ? null : previousNumbers.length;
   const prior = { status: previous.since < LABELLED_FROM ? "none" : "read", numbers: { [COUNT_ID]: previousCount } };
   const verdict = verdictFor({ better: "lower", previous: previousNumbers === null ? { status: "unreadable" } : prior, id: COUNT_ID, current: count });
@@ -85,6 +69,7 @@ export function weeksBefore(now: Date): { current: Week; previous: Week; } {
 
 /**
  * The numbers of the labelled rows opened in `week`, or `null` when a labelled row's opening cannot be read (that row might belong to the week).
+ * A row counts in the week it was opened, not the week it was labelled, because the label is applied after the fact.
  * @param rows @param {Week} week @returns {number[] | null}
  */
 function opened(rows: Row[], week: Week): number[] | null {
@@ -98,7 +83,9 @@ function opened(rows: Row[], week: Week): number[] | null {
 export type DayCount = number | "unknown" | "no baseline";
 export type Day = { day: string, count: DayCount };
 
-/** The ledger key this metric counts, and only this one. */
+/**
+ * The ledger key this metric counts, and only this one. `unidentified-caller-order` is a proxy for a chairman order, not a correction, so it is not counted here.
+ */
 export const CORRECTION_KIND = "chairman-correction";
 
 /**
@@ -115,8 +102,8 @@ export function correctionsLine({ days, verdict }: ReturnType<typeof corrections
  * Corrections per UTC day for the seven whole days before `now`'s day, oldest first, and the day-over-day trend of the last two.
  * ABSENCE IS NOT ZERO: `entries` is `null` when the ledger could not be read (every day `unknown`), and a day before the ledger's first line, of any kind, is
  * `no baseline`. A ledger that was read and holds no line has no first line, so every day is `no baseline`.
+ * No recorder writes `chairman-correction` yet, so a day printed 0 means only that the ledger holds no such entry.
  * @param entries the parsed ledger, `null` when unreadable @param {Date} now
- * @returns
  */
 export function correctionsPerDay(entries: FailureEntry[] | null, now: Date): { days: Day[]; verdict: string; } {
   const today = Date.parse(midnight(now));

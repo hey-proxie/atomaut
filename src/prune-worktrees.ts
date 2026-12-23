@@ -1,87 +1,12 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: remove fully-merged, clean linked worktrees, and name every other one as dirty
-// WORKTREE LIFECYCLE, AS A COMMAND -- not a discipline somebody has to remember.
-//
-// The rule ("prune after every merge") existed as prose from 2026-09-06, `dispatcher` pruned 28 stale
-// trees by hand, and 36 remained the next day: 4.4 GB, 38 real `node_modules` directories. A rule
-// maintained by hand is a rule that lapses.
-//
-// FIVE POPULATIONS, and conflating them is the whole risk in this file:
-//   - LIST every worktree whose HEAD is merged into origin/main -- by branch where there is one, and
-//     by the commit itself where there is not (#696); a detached HEAD answers `merge-base
-//     --is-ancestor` exactly as well as a named branch does (a "gone" branch -- deleted outright --
-//     is the same population read a different way: nothing to lose either way).
-//   - REMOVE the ones that are also CLEAN -- no uncommitted changes, no commits origin/main does not have.
-//   - NAME the DIRTY ones, with their branch, and remove NOTHING from that set.
-//   - NAME (never remove) the CHERRY-PICKED ones -- added after `dispatcher`'s own manual pass measured
-//     them as real, not hypothetical (25 removed, 3.4 GB freed, 4 refused, one genuine near-miss):
-//       CHERRY-PICKED: `merge-base --is-ancestor` says NOT merged forever for a branch whose commits were
-//       cherry-picked onto main rather than merged -- same CONTENT, different SHAs, ahead by that reading
-//       for as long as the branch exists (measured: `agent/same-document-resolved-url`, 10 "ahead", every
-//       commit's content already on main). Reported as its own state and left for a human, never folded
-//       into "dirty" (which reads as real, uncaptured work) or auto-removed (which would be right most of
-//       the time and catastrophic the one time a cherry-pick left something behind it did not carry).
-//       INCONCLUSIVE: merge or clean status could not be DETERMINED at all -- `origin/main` missing, a
-//       corrupt ref, an unreadable working tree. A dispatcher's own manual pass had exactly this bug:
-//       `[ "$(git rev-list --count origin/main..branch 2>/dev/null)" != 0 ]` reads an EMPTY (errored)
-//       result the same as a real nonzero count, silently treating "could not tell" as "not merged".
-//       Reported and left for a human -- never folded into "not merged" or "dirty" by a default that only
-//       looks safe.
-//
-// A dirty worktree holds uncommitted work, which is exactly the case where deletion is unrecoverable --
-// this project has one recorded near-miss already (`git checkout main` refused in the primary over
-// sixteen uncommitted lines; a forcing flag would have taken them silently). A prune that removes a dirty
-// tree is worse than no prune at all, because this runs unattended after every merge. **A branch that
-// reads MERGED can still have an unmerged working tree** -- measured directly (`a11y-wt-realpage`: 0
-// commits ahead of main, 5 modified files, 2 untracked) -- which is why `isWorkingTreeClean` is asked
-// unconditionally and never short-circuited by a clean merge status.
-//
-// #4620 (incident #3846), THE ONE RULING THAT NARROWS THE PARAGRAPH ABOVE: a DIRTY tree is removable once its work is a REF
-// this tool can name and read back. Deleting another session's uncommitted work stays refused; deleting a directory whose work
-// is a branch (`git worktree remove` never deletes the branch) or a `refs/salvage/*` commit is not "deleting work". Two cases
-// only, both behind `removeByRef` (the RUN's policy, set by `main()` like the removal limit) and behind every refusal a merged
-// tree meets (ACTIVE, HELD, `runs/`, the row's claim): a tracked-clean tree whose HEAD reads back as its branch ref, and a tree
-// with tracked edits, SALVAGED first (`git stash create`, so an untracked `node_modules` pile is not swept in, then
-// `update-ref refs/salvage/...` and a read-back). Whatever cannot be read back stays DIRTY and says why. Never `--force`.
-//
-// NEVER TOUCHES THE PRIMARY CHECKOUT -- the fleet-driving tree. Identified structurally, not by path or
-// list position: the primary's `.git` is a real DIRECTORY; every linked worktree's `.git` is a text file
-// (`gitdir: <path>`) pointing into the primary's `.git/worktrees/<name>`. That is git's own mechanism for
-// telling the two apart, not a guess about naming conventions or where this checkout happens to live.
-//
-// `git worktree remove` WITHOUT `--force` IS ITSELF A GUARD, not merely this file's own check restated --
-// measured: it refused three trees on its own in the manual pass. Never pass `--force`; a dirty tree this
-// file's own classification somehow missed is exactly the case that guard exists to catch anyway.
-//
-// #220: "CLEAN" IS NOT "FINISHED". `worker-capture` ran `git stash -u` to switch branches, which makes a
-// working tree momentarily clean -- a real prune ran inside that window and deleted the directory out from
-// under them mid-command. Nothing was lost only because a stash lives in the repository's COMMON git dir,
-// not the worktree; an uncommitted (never-stashed) edit would have gone with it.
-//
-// So "remove" now also requires the worktree to show NO RECENT GIT ACTIVITY -- the mtime of its own
-// PRIVATE gitdir (`.git/worktrees/<name>/{index,HEAD,logs/HEAD}`, resolved via `git rev-parse
-// --absolute-git-dir`, never guessed from the path) must be older than `ACTIVITY_WINDOW_MS`. Measured
-// directly (see the test file): `git stash -u` and `git add` both touch `index`'s mtime; a plain `git
-// status` on an already-modified-but-unstaged file does not. That is this signal's NAMED failure mode --
-// a session editing files through a non-git tool, with no `git add`/`stash`/`commit`/`checkout` in the
-// window, is invisible to it and could still be pruned. Chosen anyway as the cheapest of the three
-// candidates the row named (mtime / a lock file / an open PR): it directly covers the incident that
-// happened (mid-stash), needs no new file for every session to write and clean up (a lock file's own
-// failure mode -- a crashed session's lock never clears), and does not require a PR to exist yet (the
-// incident happened before one did). A genuinely abandoned tree still gets removed once the window
-// passes, which is `ACCEPTANCE step 3`'s own requirement -- this narrows the remove window, it does not
-// disable it.
-//
-// #2020: THE WINDOW TIMES A COMMAND, AND A CLAIM IS NOT A COMMAND. An org session is IDLE BETWEEN WAKES
-// by design -- woken by the gate, it works, and then waits hours. Ten minutes does not span that, and the
-// unit fires hourly, so a tree somebody still holds gets eight attempts a night. Measured on this host
-// 2026-09-22 from the tool's own dry run: `wt-capture-policy` and `wt-tooling-rows` -- the live role trees
-// of two running sessions -- were merged, clean, and inside the window by luck alone; nothing else stood
-// between them and removal. `heldByOwner` below adds the fact the window cannot carry: whether the tree
-// has DELIVERED anything yet. It is not a wider window (see that predicate's header for why widening was
-// refused) and it does not touch the window at all.
-export const ACTIVITY_WINDOW_MS = 10 * 60 * 1000; // 10 minutes: survives a stash-then-checkout gap; still sweeps
-                                            // a truly abandoned tree well within an hour of prune runs
+/**
+ * Imports are relative, not package specifiers, so this file loads before `pnpm install`, where a package specifier fails.
+ */
+/** Ten minutes survives a stash-then-checkout gap and still sweeps a truly abandoned tree within an hour of prune runs. */
+export const ACTIVITY_WINDOW_MS = 10 * 60 * 1000;
+
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -91,8 +16,6 @@ import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 import { OPEN_PR_HOLD_FLAG } from "./lib/open-pr-hold-flag.ts";
 import { cleanliness, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf, type WorktreeEntry } from "./lib/worktree-git.ts";
 import { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/worktree-records.ts";
-// RELATIVE for the same reason as `cli-flags.ts` below (#1373): a package specifier dies before
-// `pnpm install`.
 import { worktreeOwner } from "./worktree-owner.ts";
 import { claimRefusal, defaultGh, recordRemoval, rowsClosed, type Gh } from "./worktree-removal.ts";
 import { readOpenPullHeads, type OpenPullHeads } from "./ticket-port/open-pull-heads.ts";
@@ -124,7 +47,11 @@ export const MAX_REMOVALS_PER_RUN = 25;
  */
 export const PAUSE_BETWEEN_REMOVALS_MS = 250;
 
-/** @type {(ms: number) => void} A synchronous sleep: the whole tool is synchronous, and the pause is the point of the run's shape. */
+/**
+ * A synchronous sleep: the whole tool is synchronous, and the pause is the point of the run's shape.
+ *
+ * @param ms the pause in milliseconds
+ */
 const sleep: (ms: number) => void = (ms): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
 /** What the removal log names as the asker: this file's own CLI, run hourly by `a11ign-worktree-prune.service`. */
@@ -247,7 +174,8 @@ const RETIRED_BRANCH_PREFIXES = ["dispatcher/", "lead/"];
 /**
  * `mergeStatus`'s three answers, preserved as three. `=== "merged"` is the shape that destroyed it:
  * `"unknown" === "merged"` is `false`, so a merge status nobody could read became "the answer is no".
- * @returns
+ *
+ * @param status the answer `mergeStatus` gave: merged, not-merged or unknown
  */
 const mergedTristate = (status: string): boolean | "unknown" => (status === "unknown" ? "unknown" : status === "merged");
 
@@ -286,28 +214,19 @@ const CANARY_FILE = "machinery-canary.json";
 
 export type PruneContext = { repoRoot: string, run: typeof defaultRun, now: number, dryRun: boolean, primaryPath: string | null, mainLine: Set<string> | null, report: PruneReport, hash?: (file: string) => string, rowsClosed: typeof rowsClosed, pause: () => void, remove: (path: string, deps: { run: typeof defaultRun }) => void, claim?: typeof claimRefusal, record?: typeof recordRemoval, removeByRef: boolean, openPulls: OpenPulls | null, ticketHold: TicketHold, };
 
+/**
+ * The default is the listing: a dry run unless `--apply` is passed, because a command whose name reads as a report is one somebody runs to look.
+ * The stranded-work report prints on every run, `--apply` included, because a refusal nobody reads protects nothing.
+ */
 async function main() {
-  // Guarded per #164: positional repo root; git flags go onward.
   refuseUnknownFlags(["--apply"],
     { entry: import.meta.url, command: "node packages/agent-org/src/prune-worktrees.ts" });
-  // THE DEFAULT IS THE LISTING, AND IT IS THE WRONG WAY ROUND UNTIL IT IS NOT. Measured 2026-09-09: a
-  // session ran `pnpm run worktrees:prune` to READ its breakdown before writing a row about worktree
-  // accounting, and it removed three worktrees belonging to three other sessions. No work was lost -- the
-  // tool refuses anything dirty or unmerged -- but a command whose name reads as a report, on a host with
-  // nine live sessions, is one somebody runs to look.
-  //
-  // `lab:reset` already has this shape (`-e apply=true`) and for the same reason: it exists because the
-  // manual alternative once destroyed release-eligible weights.
   const dryRun = !process.argv.includes("--apply");
   const root = rootOf(process.argv);
   const tickets = await ticketHoldFrom();
   const report = pruneWorktrees(root, { dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
   process.stdout.write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
   if (tickets.notice !== null) process.stdout.write(`${tickets.notice}\n`);
-  // #933: PRINTED ON EVERY RUN, INCLUDING `--apply`, and after the removals rather than instead of them.
-  // The prune already refuses a dirty worktree; the gap this closes is that nobody hears the refusal, so
-  // the report has to be in the output somebody already reads rather than behind a flag they would have to
-  // know about.
   process.stdout.write(`\n${formatStranded(strandedWork(root))}\n`);
 }
 
@@ -327,47 +246,28 @@ function rootOf(argv: string[]): string {
  * predicate decides REMOVAL, and narrowing it to tracked files would turn "refused, there are untracked
  * files here" into "removed". A narrowing that is right for a report is a deletion when it is wired to a
  * delete.
+ *
+ * A worktree that cannot be read is counted apart and never as clean, because it needs a different action than a stranded change. The commit count sits beside the merge flag, because a merged flag cannot tell work in progress from a leftover, and an unreadable status stays unknown rather than becoming not merged.
  * @param repoRoot the string
  * @param [deps]
  * @param deps.run the run
- * @returns
  */
 export function strandedWork(repoRoot: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): { examined: number; stranded: StrandedWorktree[]; unreadable: string[]; } {
   const entries = parseWorktreeList(run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot }));
   const stranded: StrandedWorktree[] = [];
   const unreadable: string[] = [];
-  // EXAMINED COUNTS WHAT WAS EXAMINED. `entries.length` included the primary checkout, which the loop
-  // skips -- so the head line said 58 of a population of 57. worker-judge: the count was held as PRINTED
-  // and never as COUNTING, and `entries.length + 99` was 0 red across all 37 tests.
   let examined = 0;
   for (const entry of entries) {
     if (isPrimaryWorktree(entry.path)) continue;
     examined += 1;
     const { branch } = entry;
     const changes = trackedChanges(entry.path, { run });
-    // A WORKTREE WE COULD NOT READ IS NOT A CLEAN ONE. Dropping it silently would make the head line
-    // ("N examined, M carry changes") true of a population quietly smaller than N -- the exact defect this
-    // report exists to end, one level in. It is counted separately because it needs a different action:
-    // a stranded change needs a disposition, an unreadable worktree needs looking at.
     if (changes === "unknown") { unreadable.push(entry.path); continue; }
     if (changes.files === 0) continue;
     stranded.push({
       path: entry.path,
       branch: entry.branch,
       ...changes,
-      // COMMITS THE BRANCH HAS THAT `origin/main` LACKS, not merely "is it merged".
-      //
-      // The row asked for the boolean and the boolean is ambiguous in the commonest case, which I found by
-      // running this against the live host: a branch cut from `main` minutes ago with uncommitted work in
-      // it reads `merged`, identically to a branch whose commits landed a week ago. One is work in
-      // progress and the other is a leftover, and calling the first a leftover is the report telling a
-      // reader to discard a session's live working directory. The COUNT separates them and the boolean
-      // cannot. A detached worktree has no branch to ask about, so both are `"unknown"`.
-      // THE TRISTATE SURVIVES THE COMPARISON. `mergeStatus` returns "merged" | "not-merged" | "unknown",
-      // and `=== "merged"` collapsed the last two into one `false` -- so a merge status nobody could read
-      // rendered as "is not an ancestor of origin/main", a positive claim from an unanswerable question.
-      // worker-judge, reviewing #1058, and it is `trackedChanges`'s own rule turned on me: "could not
-      // ask" and "the answer is no" are different reports.
       onMain: branch === null ? "unknown" : mergedTristate(mergeStatus(repoRoot, branch, { run })),
       commitsAhead: entry.branch === null ? "unknown" : commitsNotOnMain(repoRoot, entry.branch, { run }),
       retiredSession: branch !== null && RETIRED_BRANCH_PREFIXES.some((prefix) => branch.startsWith(prefix)),
@@ -385,7 +285,6 @@ export function strandedWork(repoRoot: string, { run = defaultRun }: { run?: typ
  * @param branch the string
  * @param [deps]
  * @param deps.run the run
- * @returns
  */
 export function commitsNotOnMain(repoRoot: string, branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): number | "unknown" {
   try {
@@ -409,24 +308,23 @@ export function commitsNotOnMain(repoRoot: string, branch: string, { run = defau
  * added is uncommitted work too. It is taken deliberately, because the noise is 100% untracked and the
  * signal would be buried. `git add -N` promotes such a file into this report, which is the documented way
  * to make it visible.
+ *
+ * The diff is taken against HEAD so staged and unstaged changes count together. An unreadable tree is unknown rather than zero, because a failed read and an empty tree are different reports.
  * @param worktreePath the string
  * @param [deps]
  * @param deps.run the run
- * @returns
  */
 export function trackedChanges(worktreePath: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): { files: number; insertions: number; deletions: number; } | "unknown" {
   try {
     const status = run("git", ["status", "--porcelain"], { cwd: worktreePath });
     const files = status.split("\n").filter((line) => line.trim() !== "" && !line.startsWith("??")).length;
     if (files === 0) return { files: 0, insertions: 0, deletions: 0 };
-    // `HEAD` covers staged AND unstaged together: a worktree with everything staged is exactly the case
-    // #933 found twice, and a bare `git diff` reports zero for it.
     const shortstat = run("git", ["diff", "--shortstat", "HEAD"], { cwd: worktreePath });
     const insertions = Number(/(\d+) insertion/.exec(shortstat)?.[1] ?? 0);
     const deletions = Number(/(\d+) deletion/.exec(shortstat)?.[1] ?? 0);
     return { files, insertions, deletions };
   } catch {
-    return "unknown"; // never 0: "could not ask" and "nothing there" are different reports
+    return "unknown";
   }
 }
 
@@ -436,7 +334,11 @@ export function trackedChanges(worktreePath: string, { run = defaultRun }: { run
  * "6 of 81 worktrees" and "6" are different claims, and only the first can be wrong in a way a reader
  * notices: a sweep that walked nothing reports no stranded work, which is the cleanest possible output and
  * indistinguishable from a clean host. The count is the part that makes the zero mean something.
- * @returns
+ *
+ * @param report what `strandedWork` found
+ * @param report.examined how many worktrees were looked at
+ * @param report.stranded the worktrees holding uncommitted tracked changes
+ * @param report.unreadable the paths of the worktrees that could not be read
  */
 export function formatStranded({ examined, stranded, unreadable = [] }: ReturnType<typeof strandedWork>): string {
   const head = `${examined} worktree(s) examined, ${stranded.length} carry uncommitted TRACKED changes`
@@ -461,18 +363,23 @@ export function formatStranded({ examined, stranded, unreadable = [] }: ReturnTy
 /**
  * What `main()` prints on a dry run. WOULD REMOVE versus REMOVED, never the same word. A listing that says "removed" is indistinguishable
  * from a run that removed, and the whole purpose of the dry run is that a session can read the list one cycle before its directory disappears.
+ *
+ * @param report the run's report
  */
 export function formatDryRunReport(report: PruneReport) {
   return reportText(report, `WOULD REMOVE ${report.removed.length} worktree(s) -- nothing has been removed; pass --apply to `
     + "remove them, and announce the list one cycle first so no session loses its working directory:");
 }
 
-/** The report's lines after the header that says what the run did. */
+/**
+ * The report's lines after the header that says what the run did.
+ * Paths the prune clears itself are named here, because a delete nobody can see in the log is the shape this file exists to end.
+ *
+ * @param report the run's report
+ * @param header the line that opens the report
+ */
 function reportText(report: PruneReport, header: string) {
   const lines = [header];
-  // NAMING WHAT WAS DELETED THAT GIT WAS NOT TRACKING (#2012). These paths are removed by the prune
-  // itself rather than by `git worktree remove`, and a delete nobody can see in the log is the shape this
-  // whole file is about.
   for (const removal of report.removed) {
     const cleared = removal.cleared !== undefined && removal.cleared.length > 0
       ? `  [cleared, ignored by the primary checkout: ${removal.cleared.join(", ")}]` : "";
@@ -507,8 +414,13 @@ function reportText(report: PruneReport, header: string) {
   return lines.join("\n");
 }
 
-/** Appends a header plus one indented line per entry -- and nothing at all when `entries` is empty.
- * @param lines @param {ReportedWorktree[]} entries @param {string} header */
+/**
+ * Appends a header plus one indented line per entry, and nothing at all when `entries` is empty.
+ *
+ * @param lines the report's lines, added to in place
+ * @param entries the worktrees to list
+ * @param header the line that introduces them
+ */
 function pushSection(lines: string[], entries: ReportedWorktree[], header: string) {
   if (entries.length === 0) return;
   lines.push(header);
@@ -518,6 +430,8 @@ function pushSection(lines: string[], entries: ReportedWorktree[], header: strin
 /**
  * What `main()` prints. EXPORTED for #1373's test: a fixture cannot be made to look inactive through argv,
  * because the CLI's own `git status` rewrites the index `recentGitActivity` dates it by.
+ *
+ * @param report the run's report
  */
 export function formatAppliedReport(report: PruneReport) {
   return reportText(report, `removed ${report.removed.length} worktree(s):`);
@@ -525,6 +439,7 @@ export function formatAppliedReport(report: PruneReport) {
 
 /**
  * The whole flow: list, classify, remove the clean+merged, name the rest, never touch the primary.
+ * The primary checkout is never removed: it drives the fleet, and `isPrimaryWorktree` recognises it by structure, not by path.
  *
  * @param repoRoot the repository whose `git worktree list` is authoritative
  * @param [deps] `dryRun` skips the removal
@@ -538,7 +453,6 @@ export function formatAppliedReport(report: PruneReport) {
  *   reason, and a caller that does not name it keeps today's reading of every dirty tree. `holdOpenPr` (#1167) holds a
  *   removable tree while an open PR names it; `openPulls` reads the open PRs, once per run, and only when that is on. `ticketHold` (HEY-84)
  *   holds a ticket-mode tree whose ticket the board still has; a caller that does not name it holds none.
- * @returns
  */
 export function pruneWorktrees(repoRoot: string, deps: PruneDeps = {}): PruneReport {
   const { run = defaultRun, maxRemovals = Infinity } = deps;
@@ -591,14 +505,13 @@ function pruneContextOf(repoRoot: string, deps: PruneDeps, start: PruneStart): P
  * @param repoRoot the string
  * @param [deps]
  * @param deps.run the run
- * @returns
  */
 export function mainLineCommits(repoRoot: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): Set<string> | null {
   try {
     const out = run("git", ["rev-list", "--first-parent", "origin/main"], { cwd: repoRoot });
     return new Set(out.split("\n").map((line) => line.trim()).filter((line) => line !== ""));
   } catch {
-    return null; // could not ask -- never "yes, it delivered"
+    return null;
   }
 }
 
@@ -607,7 +520,6 @@ export function mainLineCommits(repoRoot: string, { run = defaultRun }: { run?: 
  * `defaultGh`, whose spawn lives in worktree-removal.ts with the other removal reads.
  * @param [deps]
  * @param deps.gh the Gh
- * @returns
  */
 export function listOpenPulls({ gh = defaultGh }: { gh?: Gh; } = {}): OpenPulls {
   return readOpenPullHeads(REPO, gh, PULL_LIST_LIMIT);
@@ -615,6 +527,11 @@ export function listOpenPulls({ gh = defaultGh }: { gh?: Gh; } = {}): OpenPulls 
 
 /**
  * One non-primary tree: assess it, then put it in exactly one bucket of `ctx.report`, removing it when nothing refuses.
+ *
+ * The pause sits before every removal but the run's first, so a run that removes one tree waits for nothing.
+ *
+ * @param entry the tree to assess and bucket
+ * @param ctx the run's context
  */
 function pruneEntry(entry: WorktreeEntry, ctx: PruneContext) {
   const { report, run } = ctx;
@@ -625,7 +542,6 @@ function pruneEntry(entry: WorktreeEntry, ctx: PruneContext) {
   const ignorable = recovery !== null ? recovery.ignorable : assessment.ignorable;
   if (heldByChecks(entry, reported, ctx)) return;
   if (recordsRefuse(entry, reported, ctx)) return;
-  // #3850: the pause sits BEFORE every removal but the run's first, so a run that removes one tree waits for nothing.
   if (!ctx.dryRun && report.removed.length > 0) ctx.pause();
   const outcome = claimThenRemove(reported, ignorable,
     { claim: ctx.claim, dryRun: ctx.dryRun, run, remove: ctx.remove, record: ctx.record, recovery, repoRoot: ctx.repoRoot, now: ctx.now });
@@ -703,8 +619,8 @@ function recordsRefuse(entry: WorktreeEntry, reported: ReportedWorktree, ctx: Pr
  * #1167: why an OPEN PR holds this tree, or null when none does. A PR holds it when the PR's head branch is the tree's branch,
  * or when the PR carries the tree's session label (the name in its `.a11y-owner` stamp). A listing that could not be read holds
  * EVERY tree: the prune cannot say that no PR is open, so it removes nothing.
- * @param entry @param {OpenPulls} listing
- * @returns
+ * @param entry the tree whose branch and owner label are checked
+ * @param listing the open pull requests, or the reason they could not be read
  */
 function openPrHold(entry: WorktreeEntry, listing: OpenPulls): string | null {
   if (!listing.read) return `${entry.path} is kept: the open pull requests could not be listed (${listing.reason}), so no PR can be ruled out`;
@@ -725,7 +641,8 @@ function openPrHold(entry: WorktreeEntry, listing: OpenPulls): string | null {
  * names is CLOSED. The quiet is asked first because it is local and the row costs an API call; an unanswered quiet question keeps the
  * hold, as does an unreadable row. Dirty and unmerged trees never get here -- `classify` has already refused them.
  *
- * @returns
+ * @param entry the tree being decided
+ * @param ctx the run's context
  */
 function heldUnlessReleased(entry: WorktreeEntry, ctx: PruneContext): { refused: false; } | { refused: true; reason: string; } {
   const held = heldByOwner(entry.path, ctx.mainLine, { run: ctx.run });
@@ -739,21 +656,19 @@ function heldUnlessReleased(entry: WorktreeEntry, ctx: PruneContext): { refused:
 /**
  * #2020: whether `worktreePath` is a tree a session still holds -- see the block header above.
  *
+ * A session stays idle between wakes for hours, which the ten-minute window cannot span, so a stamped tree is held by its delivery state rather than by the window.
+ * A tree with no recorded owner is not held, because no stamp means nobody said it is theirs, and inventing one would name whoever ran the prune.
+ * The detached check comes first because it does not depend on delivery: a standing tree stays held after its own work merges. An unanswered question also refuses.
+ *
  * @param worktreePath the string
  * @param mainLine the Set or literal
  * @param [deps]
  * @param deps.run the run
  * @param deps.owner the owner
- * @returns
  */
 export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, { run = defaultRun, owner = worktreeOwner }: { run?: typeof defaultRun; owner?: typeof worktreeOwner; } = {}): { refused: false; } | { refused: true; reason: string; } {
   const who = owner(worktreePath);
-  // UNSTAMPED IS "NOBODY SAID", NOT "NOBODY IS THERE" (#1128) -- and it is not a hold either. This gate
-  // speaks only about trees whose owner is recorded; the honest gap is named in the header, not papered
-  // over by treating an absent stamp as an owner.
   if (who === null) return { refused: false };
-  // #2149 FIRST, because it does not depend on the answer below: a standing tree stays held after its
-  // own work merges. An unanswered question refuses too -- the tristate this file keeps everywhere.
   const branched = hasOwnBranch(worktreePath, { run });
   if (branched !== true) {
     return { refused: true, reason: `${worktreePath} is stamped ${who} and ${branched === false
@@ -783,7 +698,6 @@ export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, 
  * @param worktreePath the string
  * @param [deps]
  * @param deps.run the run
- * @returns
  */
 export function hasOwnBranch(worktreePath: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
   try {
@@ -802,7 +716,6 @@ export function hasOwnBranch(worktreePath: string, { run = defaultRun }: { run?:
  * @param mainLine the Set or literal
  * @param [deps]
  * @param deps.run the run
- * @returns
  */
 export function deliveredOwnCommit(worktreePath: string, mainLine: Set<string> | null, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
   if (mainLine === null) return "unknown";
@@ -829,9 +742,8 @@ export function deliveredOwnCommit(worktreePath: string, mainLine: Set<string> |
  * @param worktreePath the string
  * @param [deps]
  * @param deps.run the run
- * @param deps.now Whether `worktreePath` shows GIT ACTIVITY within `windowMs` of `now` -- the mtime of its own PRIVATE gitdir's `index`, `HEAD` and `logs/HEAD` (whichever exist), newest wins.
- * @param deps.windowMs Whether `worktreePath` shows GIT ACTIVITY within `windowMs` of `now` -- the mtime of its own PRIVATE gitdir's `index`, `HEAD` and `logs/HEAD` (whichever exist), newest wins.
- * @returns
+ * @param deps.now the time the window is measured back from
+ * @param deps.windowMs how recent counts as active, in milliseconds
  */
 export function recentGitActivity(worktreePath: string, { run = defaultRun, now = Date.now(), windowMs = ACTIVITY_WINDOW_MS }: { run?: typeof defaultRun; now?: number; windowMs?: number; } = {}): boolean | "unknown" {
   let gitDir: string;
@@ -849,6 +761,7 @@ export function recentGitActivity(worktreePath: string, { run = defaultRun, now 
       sawAny = true;
       newestMtimeMs = Math.max(newestMtimeMs, mtimeMs);
     } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // this particular file may legitimately not exist (e.g. no reflog yet) -- only ALL missing is unknown
     }
   }
@@ -860,6 +773,8 @@ export function recentGitActivity(worktreePath: string, { run = defaultRun, now 
  * #2782: THE ROW'S CLAIM, LAST OF THE REFUSALS BECAUSE IT IS THE ONLY ONE THAT COSTS AN API CALL and is asked only of a tree every
  * other check has passed; then the removal itself, with its log line. `.a11y-owner` (read by `heldByOwner`) is the COPY of the claim
  * that a claim's re-creation can lose; the `session:` label on the row is the fact itself.
+ *
+ * A dry run skips only the removal, so its listing comes from the same predicate as a real run. A merged, clean tree can still be somebody's working directory, which no branch check can see, so the row's claim is asked first. Ignored paths are cleared before removal or git refuses it, and a tree that cannot be cleared is dirty.
  *
  * @param reported the worktree being removed, as the report listed it
  * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
@@ -881,21 +796,6 @@ function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { clai
     }): { into: "removed"; salvaged?: string[]; } | { into: "dirty"; reason?: string; } | { into: "held"; reason: string; } {
   const claimed = claim(reported);
   if (claimed.refused) return { into: "held", reason: claimed.reason };
-  // `dryRun` SKIPS THE REMOVAL AND NOTHING ELSE -- same walk, same predicate, same buckets. The
-  // listing has to come from the tool that owns the decision, because the alternative was measured:
-  // a hand-rolled re-implementation of this predicate reported 99 of 114 worktrees "unmerged" on a
-  // tree where a directly-tested branch was merged. A uniform answer across a varied set is a broken
-  // checker, and re-implementing a predicate beside the thing that owns it is this repository's
-  // fact-stated-twice shape, arriving through a listing.
-  //
-  // AND THE TOOL'S SAFETY AND THE HAZARD ARE ABOUT DIFFERENT THINGS. This guarantees the BRANCH is
-  // merged and the TREE is clean. The hazard is about the SESSION: whether anyone is standing in that
-  // directory. A merged, clean worktree can still be somebody's current working directory, and no
-  // branch-level check can see that -- their next `cd` fails and the command runs in the PRIMARY
-  // checkout instead, which is the fleet-driving tree `assertFleetRunsThisCheckout` hashes.
-  // #2012: the paths today's `main` ignores go first, or git's own check refuses the removal. A tree
-  // that cannot be cleared is DIRTY -- the refusal this replaces, reached by measurement rather than
-  // by a stale rule.
   if (dryRun) return { into: "removed" };
   if (recovery !== null) return removeByRecovery(reported, ignorable, recovery, { run, remove, record, repoRoot, now });
   const removal = removeAndRecord(reported, ignorable, { run, remove, record });
@@ -916,7 +816,6 @@ function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { clai
  * @param deps.remove the function
  * @param deps.record the record
  * @param deps.reason `reason` is the log's: "merged, clean ..." unless #4620 removed the tree by a ref
- * @returns
  */
 function removeAndRecord(reported: ReportedWorktree, ignorable: string[], { run, remove, record, reason = "merged, clean, inactive and not held" }: {
         run: typeof defaultRun; remove: (path: string, deps: { run: typeof defaultRun; }) => void;
@@ -943,7 +842,13 @@ function removeAndRecord(reported: ReportedWorktree, ignorable: string[], { run,
  * so the caller buckets it exactly where the stale rule used to put it. A tree that cannot be made
  * removable is refused; it is never forced.
  *
- * @returns
+ * @param worktreePath the tree to remove
+ * @param ignorable the untracked paths to clear first
+ * @param deps the git runner and the removal
+ * @param deps.run the git runner
+ * @param deps.remove the function that removes the tree
+ *
+ * The removal never passes --force, because git's own refusal of a modified tree is a guard of its own and catches a tree this file misclassified.
  */
 function removeWorktree(worktreePath: string, ignorable: string[], { run, remove }: { run: typeof defaultRun; remove: (path: string, deps: { run: typeof defaultRun; }) => void; }): boolean {
   if (!clearIgnorable(worktreePath, ignorable, { run })) return false;
@@ -966,6 +871,11 @@ function removeWorktree(worktreePath: string, ignorable: string[], { run, remove
  * the link, 2026-09-23). A recursive delete that followed the link would empty the primary's
  * `node_modules` on the hourly timer.
  *
+ * @param worktreePath the tree whose ignored paths are cleared
+ * @param ignorable the untracked paths the primary checkout ignores
+ * @param deps the git runner
+ * @param deps.run the git runner
+ *
  * @returns whether the tree is now clear of them
  */
 function clearIgnorable(worktreePath: string, ignorable: string[], { run }: { run: typeof defaultRun; }): boolean {
@@ -985,10 +895,17 @@ function clearIgnorable(worktreePath: string, ignorable: string[], { run }: { ru
  * refuses (a lock, a submodule, an edit that arrived since the salvage) buckets the tree as DIRTY with git's own words: it never
  * ends the run, which would put the same tree at the front of every hour's walk and starve the ones behind it.
  *
+ * The discard runs inside the logged removal, so the destructive step is a line in the log.
+ *
  * @param reported the worktree being removed, as the report listed it
  * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
  * @param recovery what the dirty tree needs before removal, from the recovery read
- * @returns
+ * @param deps the git runner, the removal, the record and the repository
+ * @param deps.run the git runner
+ * @param deps.remove the function that removes the tree
+ * @param deps.record the removal log
+ * @param deps.repoRoot the repository the refs are written in
+ * @param deps.now the time the refs are named with, in milliseconds
  */
 function removeByRecovery(reported: ReportedWorktree, ignorable: string[], recovery: Recovery, { run, remove, record, repoRoot, now }: {
         run: typeof defaultRun; remove: (path: string, deps: { run: typeof defaultRun; }) => void;
@@ -1006,7 +923,6 @@ function removeByRecovery(reported: ReportedWorktree, ignorable: string[], recov
     ? `dirty tree removed once its tracked changes were pinned under ${salvaged.join(", ")} (#4620)`
     : `dirty tree removed once its commits read back as refs/heads/${recovery.branch} at ${recovery.head} (#4620)`;
   try {
-    // The discard runs INSIDE the logged removal -- after its `removing` line, before git's own removal -- so a destructive step is a line.
     const discardThenRemove = (path: string, deps: { run: typeof defaultRun; }) => {
       if (edits !== null) discardPinnedEdits(path, edits, run);
       remove(path, deps);
@@ -1031,6 +947,15 @@ function removeByRecovery(reported: ReportedWorktree, ignorable: string[], recov
  * (a lock, a submodule) is looked at again an hour later, and writing a second ref for work already pinned would leave 24 a day.
  * An existing ref for the same tree whose commit has the SAME tree object and the same first parent is the same work and is reused.
  *
+ * git stash create runs before any ref is written, so a tree it refuses leaves no pin for the next hour to find.
+ *
+ * @param worktreePath the tree whose work is pinned
+ * @param repoRoot the repository the refs are written in
+ * @param recovery what the recovery read found
+ * @param deps the git runner and the clock
+ * @param deps.run the git runner
+ * @param deps.now the time the refs are named with, in milliseconds
+ *
  * @returns the refs and the commit holding the edits (the one the tree is
  *   then held to, see `discardPinnedEdits`), or why none could be trusted -- the tree then stands, DIRTY
  */
@@ -1042,7 +967,6 @@ export function salvageTracked(worktreePath: string, repoRoot: string, recovery:
     const listed = run("git", ["for-each-ref", "--format=%(refname) %(objectname) %(tree) %(parent)", `${SALVAGE_REF_PREFIX}${name}-*`], { cwd: repoRoot })
       .split("\n").filter((line) => line.trim() !== "").map((line) => line.split(" "))
       .filter(([ref]) => mine.test(ref));
-    // #825: stash create comes BEFORE any ref is written, so a tree it refuses leaves no head pin behind for the next hour to find.
     const created = run("git", [...SALVAGE_IDENTITY, "stash", "create"], { cwd: worktreePath }).trim();
     if (recovery.intentToAdd.length > 0) {
       return { reason: `${intentToAddNote(recovery.intentToAdd)}, which cannot be pinned, so the tree is refused` };
@@ -1065,12 +989,25 @@ export function salvageTracked(worktreePath: string, repoRoot: string, recovery:
   }
 }
 
-/** `git rev-parse --verify <rev>^{commit}`'s sha; THROWS when the name does not resolve to a commit. */
+/**
+ * `git rev-parse --verify <rev>^{commit}`'s sha; THROWS when the name does not resolve to a commit.
+ *
+ * @param cwd the directory git runs in
+ * @param rev the ref or sha to resolve
+ * @param run the git runner
+ */
 function readCommit(cwd: string, rev: string, run: typeof defaultRun): string {
   return run("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd }).trim();
 }
 
-/** Creates `ref` at `sha` (refusing to move one that exists) and reads it back; THROWS unless it reads back as `sha`. */
+/**
+ * Creates `ref` at `sha` (refusing to move one that exists) and reads it back; THROWS unless it reads back as `sha`.
+ *
+ * @param repoRoot the repository the ref is created in
+ * @param ref the ref to create
+ * @param sha the commit the ref must point at
+ * @param run the git runner
+ */
 function pinRef(repoRoot: string, ref: string, sha: string, run: typeof defaultRun): string {
   run("git", ["check-ref-format", ref], { cwd: repoRoot });
   run("git", ["update-ref", ref, sha, ""], { cwd: repoRoot });
@@ -1083,6 +1020,8 @@ function pinRef(repoRoot: string, ref: string, sha: string, run: typeof defaultR
  * #4620: WHAT A FAILED GIT COMMAND SAYS, FOR THE LINE THAT NAMES IT. `execFileSync` puts git's own words in `stderr` and only the
  * command line in `message`, so the message alone said "Command failed: git ... stash create" and not the cause. The first 200
  * characters, on one line, so a reader of the report can name the cause without the journal.
+ *
+ * @param cause the error the failed command threw
  */
 function failureDetail(cause: unknown): string {
   const stderr = (cause as { stderr?: unknown }).stderr;
@@ -1095,12 +1034,18 @@ function failureDetail(cause: unknown): string {
  * #4620: THE REF COMPONENT THAT NAMES ONE TREE. A directory name is shared (`a/tree`, `b/tree`, the `tree` and `project` under
  * every session's scratchpad), and one run's epoch is shared by every tree it salvages, so the name alone gave two trees one ref.
  * Eight hex digits of the absolute path tell them apart; the name stays first so a reader of `refs/salvage/` still sees which tree.
+ *
+ * @param worktreePath the tree's absolute path
  */
 function salvageTreeKey(worktreePath: string): string {
   return `${salvageTreeName(worktreePath)}-${createHash("sha256").update(worktreePath).digest("hex").slice(0, 8)}`;
 }
 
-/** A tree's directory name as one ref component: what git allows, nothing it could mistake for a range, a lock or a hidden name. */
+/**
+ * A tree's directory name as one ref component: what git allows, nothing it could mistake for a range, a lock or a hidden name.
+ *
+ * @param worktreePath the tree's absolute path
+ */
 function salvageTreeName(worktreePath: string): string {
   const name = basename(worktreePath).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/\.{2,}/g, ".").replace(/^[.-]+/, "");
   return name === "" ? "tree" : name;
@@ -1111,7 +1056,7 @@ function salvageTreeName(worktreePath: string): string {
  * records a path in the index with no content, which `git stash create` refuses (`not uptodate. Cannot merge.`), so such a tree is refused
  * and the reason names the entries rather than git's first one alone.
  *
- * @returns
+ * @param paths the paths the tree holds with intent to add
  */
 function intentToAddNote(paths: string[]): string {
   const shown = paths.slice(0, 3).join(", ");
@@ -1127,7 +1072,9 @@ function intentToAddNote(paths: string[]): string {
  * git whether the working tree still EQUALS the pinned commit (`diff --quiet <commit>`: tracked paths only, staged and unstaged
  * alike), so an edit made after the salvage is a refusal rather than a discard. Untracked paths are not touched by `reset --hard`.
  *
- * @param worktreePath @param {string} edits the commit `salvageTracked` pinned @param {typeof defaultRun} run
+ * @param worktreePath the tree whose edits are discarded
+ * @param edits the commit `salvageTracked` pinned
+ * @param run the git runner
  */
 function discardPinnedEdits(worktreePath: string, edits: string, run: typeof defaultRun) {
   try {
@@ -1150,7 +1097,14 @@ function discardPinnedEdits(worktreePath: string, edits: string, run: typeof def
  *      no ref names (that population is not this row's: only edits are pinned there).
  * A detached tree WITH tracked edits is recoverable: `salvageTracked` pins its HEAD and the edits.
  *
- * @returns
+ * A dirty tree is removable only once its work is a ref this tool can read back: deleting another session's uncommitted work stays refused, and `git worktree remove` never deletes a branch.
+ *
+ * @param repoRoot the repository the refs are read in
+ * @param entry the worktree to examine
+ * @param deps the git runner, the clock and the primary checkout
+ * @param deps.run the git runner
+ * @param deps.now the time activity is measured back from
+ * @param deps.ignoreAuthority the primary checkout whose ignore rules decide what is work
  */
 export function recoveryFor(repoRoot: string, entry: WorktreeEntry, { run, now, ignoreAuthority }: { run: typeof defaultRun; now: number; ignoreAuthority: string | null; }): RecoveryVerdict {
   const active = recentGitActivity(entry.path, { run, now });
@@ -1165,6 +1119,7 @@ export function recoveryFor(repoRoot: string, entry: WorktreeEntry, { run, now, 
   try {
     head = readCommit(entry.path, "HEAD", run);
   } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // left empty: the refusal below is the same for a HEAD that does not resolve and one that prints nothing
   }
   if (head === "") return { into: "dirty", reason: "its HEAD does not resolve to a commit, so there is nothing to read back" };
@@ -1178,6 +1133,7 @@ export function recoveryFor(repoRoot: string, entry: WorktreeEntry, { run, now, 
   try {
     named = readCommit(repoRoot, `refs/heads/${entry.branch}`, run);
   } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // an unresolved name is the same answer as one that resolves elsewhere: no ref reads back as HEAD
   }
   if (named === "" || named !== head) {
@@ -1190,13 +1146,14 @@ export function recoveryFor(repoRoot: string, entry: WorktreeEntry, { run, now, 
  * #4620: THE TRACKED CHANGES IN A TREE, SEPARATED FROM ITS UNTRACKED PATHS. `cleanliness` answers one question (is it removable as
  * it stands); a salvage needs two: how many tracked entries there are, and whether any untracked path is WORK (not ignored by the
  * primary). Untracked work is never salvaged -- `stash create` does not carry it and `git worktree remove` refuses it -- so a tree
- * holding it stays DIRTY BEFORE a ref is written, and an hourly run does not leave one salvage ref per hour for a tree git will refuse.
+ * an hourly run does not leave one salvage ref per hour for a tree git will refuse.
+ *
+ * Intent-to-add paths are listed apart, because `git stash create` cannot pin them.
  *
  * @param worktreePath the string
  * @param [deps]
  * @param deps.run the run
  * @param deps.ignoreAuthority the string or literal
- * @returns
  */
 export function trackedStatus(worktreePath: string, { run = defaultRun, ignoreAuthority = null }: { run?: typeof defaultRun; ignoreAuthority?: string | null; } = {}): { tracked: number; untrackedWork: boolean; ignorable: string[]; intentToAdd: string[]; } | "unknown" {
   let status: string;
@@ -1207,7 +1164,6 @@ export function trackedStatus(worktreePath: string, { run = defaultRun, ignoreAu
   }
   const entries = status.split("\0").filter((entry) => entry !== "");
   const untracked = entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3));
-  // #825: ` A` is `git add -N`. The index holds the path with no content, so `git stash create` cannot pin it (it refuses the tree).
   const intentToAdd = entries.filter((entry) => entry.startsWith(" A ")).map((entry) => entry.slice(3));
   const ignorable: string[] = [];
   let untrackedWork = false;
@@ -1237,13 +1193,17 @@ export function trackedStatus(worktreePath: string, { run = defaultRun, ignoreAu
  * -- the primary, so a tree pinned at a commit predating an ignore-rule fix is not refused for ever over
  * a rule `main` has had since. `null` restores the pre-#2012 reading exactly.
  *
- * @returns
+ * A branch that reads merged can still have an unmerged working tree, so the working tree is always asked, never skipped on a clean merge status.
+ * A detached tree is asked about its commit, because merge-base needs a commit and no branch name.
+ *
+ * @param repoRoot the repository whose branches are compared with origin/main
+ * @param entry the worktree to assess
+ * @param deps the git runner and the clock
+ * @param deps.run the git runner
+ * @param deps.now the time activity is measured back from
+ * @param deps.ignoreAuthority the primary checkout whose ignore rules decide what is work
  */
 function assessWorktree(repoRoot: string, entry: WorktreeEntry, { run, now, ignoreAuthority = null }: { run: typeof defaultRun; now: number; ignoreAuthority?: string | null; }): Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable"> {
-  // #696: THIS SAID `: "not-merged"` FOR A DETACHED WORKTREE -- an assertion, not a measurement, and
-  // false for twelve of the fifteen detached trees on the live host (0 uncommitted, 0 commits
-  // `origin/main` lacks). A commit's merged-ness needs no branch NAME: `merge-base --is-ancestor` takes
-  // the commit directly. Detachment makes the STANDING question unanswerable, and made nothing else so.
   const merge = entry.branch !== null
     ? mergeStatus(repoRoot, entry.branch, { run })
     : detachedMergeStatus(entry.path, { run });
@@ -1264,23 +1224,22 @@ function assessWorktree(repoRoot: string, entry: WorktreeEntry, { run, now, igno
  * `git cherry origin/main <branch>` prefixes each commit `-` (patch-id already upstream) or `+` (genuinely
  * new). Only called when `isMergedIntoMain` has already said false, so an EMPTY result here (no commits
  * ahead at all) would itself be a contradiction -- treated as "not content-merged" rather than guessed at,
- * since that shape means something is wrong with the two checks agreeing, not that the branch is clean.
+ * since that shape means something is wrong with the two checks agreeing, not that the branch is clean. An unanswered question is never content-merged.
  *
  * @param repoRoot the string
  * @param branch the string
  * @param [deps]
  * @param deps.run the run
- * @returns
  */
 export function isContentMerged(repoRoot: string, branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean {
   let out: string;
   try {
     out = run("git", ["cherry", "origin/main", branch], { cwd: repoRoot });
   } catch {
-    return false; // could not determine -- refuse to call it content-merged
+    return false;
   }
   const lines = out.split("\n").filter((line) => line.trim() !== "");
-  if (lines.length === 0) return false; // nothing ahead at all is isMergedIntoMain's case, not this one
+  if (lines.length === 0) return false;
   return lines.every((line) => line.startsWith("-"));
 }
 
@@ -1308,7 +1267,14 @@ export function isContentMerged(repoRoot: string, branch: string, { run = defaul
  * between them they decided 54 of 103 worktrees on the live host without consulting a single fact about
  * what those trees contained. Every input to this verdict is now a measurement.
  *
- * @returns
+ * Dirty is the fallback, because removing uncommitted work cannot be undone unless its work is a ref.
+ * A cherry-picked branch is left for a human, because it reads as not merged while its content is already on main.
+ *
+ * @param given the facts about the worktree
+ * @param given.merge whether its branch, or its commit when it has none, is merged into origin/main
+ * @param given.workingTreeClean whether it has no uncommitted work
+ * @param given.contentMerged whether its commits are on main under other hashes
+ * @param given.recentlyActive whether git was active in it inside the window
  */
 export function classify({ merge, workingTreeClean, contentMerged, recentlyActive }: Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive">): "remove" | "dirty" | "cherry-picked" | "inconclusive" | "active" {
   if (merge === "unknown" || workingTreeClean === "unknown" || recentlyActive === "unknown") return "inconclusive";
@@ -1320,8 +1286,8 @@ export function classify({ merge, workingTreeClean, contentMerged, recentlyActiv
 /**
  * #4620: the report's words for a tree removed by a ref -- `{}` for an ordinary removal -- so the work is findable from the line
  * that says its directory is gone. A dry run has made no ref, so it says one WOULD be.
- * @param recovery @param {string[] | undefined} salvaged @param {boolean} dryRun
- * @returns
+ * @param recovery what the tree needed before removal, or null for an ordinary removal
+ * @param salvaged the refs its tracked changes were pinned under, when they were
  */
 function recoveryNote(recovery: Recovery | null, salvaged: string[] | undefined): Pick<ReportedWorktree, "recovery" | "salvaged"> {
   if (recovery === null) return {};
@@ -1358,11 +1324,10 @@ async function ticketSettingsIn(env: Record<string, string | undefined>) {
 /**
  * #1167: whether `prune.holdOpenPr` is ON in the canary state. Read in `main()` and nowhere else. An absent state file is the
  * empty state (flag OFF); an unreadable one is OFF too, with a line saying so. `dir` is for tests.
+ * A host with no declaration reads the flag OFF rather than stopping the prune.
  * @param [dir]
- * @returns
  */
 export async function openPrHoldOn(dir?: string): Promise<boolean> {
-  // Inside the try: a host with no declaration cannot name the state dir, and that must read the flag OFF, not stop the prune.
   try {
     const path = `${dir ?? stateEntryPath("")}/${CANARY_FILE}`;
     return flagOnIn(existsSync(path) ? readFileSync(path, "utf8") : null, OPEN_PR_HOLD_FLAG);
@@ -1376,6 +1341,9 @@ export async function openPrHoldOn(dir?: string): Promise<boolean> {
  * `machineryFlagOn(parseCanaryState(text), name)` from org-health.ts, written out here: org-health is a hub whose import graph reaches `gh`,
  * and the prune must not reach it for one flag (`host-units.ts`'s `ghSpawnReachedFrom` walks the closure). The test holds the two equal over
  * the same texts. Absent or empty is OFF; a text that is not `{ flags, samples, memo }` throws; a flag is ON only when its record says `on: true`.
+ *
+ * @param text the canary state file's text, or null when it is absent
+ * @param name the flag to read
  */
 function flagOnIn(text: string | null, name: string): boolean {
   if (text === null || text.trim() === "") return false;
@@ -1387,8 +1355,6 @@ function flagOnIn(text: string | null, name: string): boolean {
 
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-// #1373: RELATIVE, not `@a11ign/screenreader-fleet/cli-flags`, so that this file also loads before
-// `pnpm install`, where a package specifier dies.
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   main();

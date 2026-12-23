@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every GitHub read this file makes is the fake code host's (A11-160, step 9): its world holds the rows of each repository, a repository marked `fail` is refused, and anything it holds nothing for is loud. Nothing here reaches GitHub.
-// #4080 (row 2 of #4056): THE READY-QUEUE AUDIT READS EVERY DECLARED TRACKER, not the one `REPO` constant. Each test drives `auditTrackers` over TWO declared trackers (the home one,
-// key "", and `agent-org`) with a fixture per repository, and its twin differs by ONE fact:
-//   - a row that exists ONLY in the second tracker is reported (unfixed, the audit never asks that repository);
-//   - the same number in both trackers stays TWO findings, named `#7` and `agent-org#7`;
-//   - a read that fails on the second tracker is named, and the first tracker's findings are still counted;
-//   - with ONE declared tracker the output is today's (a recorded snapshot), so the change is inert until a second is declared.
-// POSITIVE CONTROL for every "not reported" assertion: the same fixture, audited as the tracker that owns the row, DOES report it (the `labelless` pair below).
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import * as audit from "./ready-label-audit.ts";
@@ -20,8 +14,9 @@ const ORG = "a11ign/agent-org";
 afterEach(() => forgetActivation());
 
 /**
- * The fake code host holding `fixture`: the open rows of each repository (the home one is the world's own, the others are held beside it), and a repository marked `fail` refused (its list and its search count), as
- * `gh` refused it. The audit's stdout and stderr are captured while `body` runs.
+ * The fake code host holding `fixture`: the open rows of each repository (the home one is the world's own, the others are held beside it), and a repository marked `fail` refused (its list and its search count), as `gh` refused it.
+ * @param fixture each repository's open rows, and whether its reads fail
+ * @param body the audit, run while its stdout and stderr are captured
  */
 function withFakeHost(fixture: Record<string, { open: { number: number; title: string; labels: string[]; }[]; fail?: boolean; }>, body: any) {
   const host = createFakeCodeHost();
@@ -64,7 +59,6 @@ test("a row that exists ONLY in the second tracker is reported, named in the key
   const { result, out } = withFakeHost(fixture, () => audit.auditTrackers(audit.trackersOf(TWO), { checks: CHEAP }));
   assert.match(out, /NO LABELS  agent-org#9 "only in agent-org"/);
   assert.equal(result.findings, 1);
-  // The twin: the same row, audited as the home tracker's own, is found by the same check -- so the line above is the second tracker being READ, not a check that always fires.
   const own = withFakeHost({ [HOME]: { open: [row(9, [], "only in agent-org")] } }, () => audit.auditTrackers(audit.trackersOf(ONE), { checks: CHEAP }));
   assert.match(own.out, /NO LABELS  #9 "only in agent-org"/);
 });
@@ -85,7 +79,6 @@ test("a read that fails on the second tracker names that tracker, and the first 
   assert.match(err, /COULD NOT AUDIT open issues \(agent-org\)/);
   assert.match(err, /COULD NOT AUDIT labelless rows \(agent-org\)/);
   assert.deepEqual(result.refused, ["open issues (agent-org)", "labelless rows (agent-org)"]);
-  // The twin: the same fixture with the second tracker healthy refuses nothing, so `refused` is the failure and not a standing value.
   const healthy = withFakeHost({ ...fixture, [ORG]: { open: [] } }, () => audit.auditTrackers(audit.trackersOf(TWO), { checks: CHEAP }));
   assert.deepEqual(healthy.result.refused, []);
 });
@@ -116,11 +109,11 @@ test("with ONE declared tracker the output is today's: no header, no key form, t
   assert.deepEqual(one.result.refused, []);
 });
 
-// --- #5076: `fetchReadyRowsWithBodies` LISTS BY A CONNECTION, NOT BY `gh issue list --label` (a GitHub SEARCH)
-// That the read is a connection and never a search (no `--label`, no `--search` in the argument list) is the plugin's: `plugins/github/rows/rows-by-label.ts` builds it and its tests hold it. What is held here is
-// what the audit makes of the rows the code host gives it, and what it refuses.
-
-/** The fake code host holding `rows` as the tracker's open rows (the audit reads the tracker by label). */
+/**
+ * The read's shape, a connection and never a search, is pinned by `plugins/github/rows/rows-by-label.ts`'s own tests, so the tests here hold what the audit makes of the rows and what it refuses.
+ * The fake code host holding `rows` as the tracker's open rows, which the audit reads by label.
+ * @param rows the tracker's open rows
+ */
 function holdingReadyRows(rows: { number: number; title: string; body: string | undefined; labels: string[] }[]) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;

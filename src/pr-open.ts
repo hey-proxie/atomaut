@@ -1,55 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: check a PR body's Acceptance/Closes with the tree's own parser before gh pr create/edit sends it
-//
-// pr:open / pr:edit -- refusing with the parser's own message (#746).
-//
-// FOUR PRS WENT RED ON THE BODY IN ONE DAY, four authors, four different modes, none of them a defect in
-// the change: #708 a DUPLICATE Acceptance section, #723 prose in the Acceptance section (then Closes
-// missing), #727 a pipe the file pre-check cannot parse, #736 the section under a `## Verified` heading
-// instead of `## Acceptance`. Every one cost a CI round. The parser (`packages/agent-org/src/acceptance-commands.ts`)
-// was right in all four cases -- the defect is only that its answer arrives four minutes and one CI round
-// after the mistake, instead of at the moment `gh pr create`/`gh pr edit` is about to send the body.
-//
-// NO SECOND PARSER. `checkBody` below iterates `CI_BODY_REPORTS` (#3209) -- the exact
-// functions `packages/agent-org/src/acceptance-commands.ts`'s own CLI entry (the "acceptance / run" CI job) calls --
-// never a local regex re-deriving "is this body valid". A second implementation of that question would
-// drift from the first, which is this repository's most-repeated defect and would produce the worst
-// possible outcome here: a body that passes this wrapper and fails in CI, exactly the situation being
-// fixed. `packages/agent-org/src/acceptance-commands.ts` is therefore NOT touched by this file -- it is imported, not
-// duplicated.
-//
-// WHAT THIS DOES NOT DO: a PR body edited in the web UI -- where a `## Verified` heading is most likely to
-// be typed -- is not checked. This closes the path the fleet actually uses (`gh pr create`/`gh pr edit`
-// from a script); the web form remains unguarded, the mirror of #735 (the row template's own web-form-vs-
-// `gh issue create` gap).
-//
-// A DIFF OUTSIDE THE ROW'S REGION IS REFUSED TOO (#2417, ceo on #928, ruling 3). Three reviews were spent on a
-// path the row never declared (#2253 twice, #2408), each after the PR had reached a reviewer. The Region is read
-// from the row the body's `Closes #N` names, through `region-paths.ts` -- the leaf the claim rules already
-// import, never a second parser of what counts as a path. The way through is a declared line, never an override:
-// `Outside-Region: <path> — <reason>`, em dash required. The wiring lives in the ENTRY block, like #1352's
-// `launchGate`: the row's body is read from GitHub, and the tests that call `main` directly must not reach it.
-//
-// A PULL REQUEST ON A CLAIMED ROW'S BRANCH CANNOT DECLARE `Closes: none` (agent-org#744): the same refusal CI's closes-mismatch check makes, read
-// from every declared tracker, told here before anything is sent. Wired in the entry block, like the Region's.
-//
-// A TICKET-MODE RUN (`ATOMAUT_TICKET`, A11-74) HAS A TICKET IN THE TRACKER AND NO ROW, CLAIM OR SESSION. The entry block reads the ticket first
-// (`ticket-mode/pr-open-ticket.ts`), and the checks it makes are that module's: the Region from the ticket's description and plan files, `Refs <KEY>`
-// or `Closes <KEY>` in place of `Closes #N`, the owner the run itself, the machine's drafts setting from its ready mark, and a changeset. Nothing is
-// armed or labelled, because a ticket worker never merges. A ticket that cannot be read refuses the create. With `ATOMAUT_TICKET` unset, none of
-// this runs, and the row's checks are the ones above; on a ticket-only host (no project, so no row) the command refuses by name instead (HEY-150).
-//
-// EXIT CODES (#1479). A caller must be able to tell a refusal from a partial success, because they need
-// opposite next steps: retry the command, or never retry it.
-//   0  the body passed, `gh pr <mode>` ran, and a ready create was armed.
-//   1  nothing was sent: the head or the body was refused, or `gh pr <mode>` itself failed. Retry unchanged.
-//   2  usage: no `create`/`edit`, or no --body/--body-file. Nothing ran.
-//   3  `gh pr create` LANDED and the step after it failed, so the PR exists. Do not retry pr-open; run only
-//      the step the error line names. Before #1479 that throw escaped `main` and Node exited 1 for a PR
-//      that existed.
-//  75  (#4898) GitHub refused the call for a RATE LIMIT and `plugins/github/wrapper/gh` HELD it: it is not sent and not failed. The gate makes it
-//      after the reset, then arms the PR and labels it. Do NOT retry pr-open (that is a second copy) and do not ask a human.
+/**
+ * Every check that reads GitHub or a ticket is wired in the entry block or in `runFromCli`, never in `main`, so the tests that call `main` directly reach no GitHub.
+ */
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,16 +35,27 @@ import { gh as ghRead } from "./board-data.ts";
 import { VERIFY_STATE, readVerifyStamp, verifyRefusalLine } from "./verify-stamp.ts";
 import { QUEUED_EXIT, attachFollowUps } from "./gh-ledger/retry-queue.ts";
 import { claimedBranchReport, lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "./closes-mismatch-check.ts";
-import { STANDARD_MACHINERY_SIGNALS } from "./org-health/fleet-build-readings.ts"; // a11ign#5100: the signals a `Health-signals:` line may name
+import { STANDARD_MACHINERY_SIGNALS } from "./org-health/fleet-build-readings.ts";
 import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "./ticket-mode/pr-open-ticket.ts";
 import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
 
 export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from "./pr-open-region.ts";
 
-// The header's EXIT CODES, named because 1 and 3 ask a caller for opposite next steps.
+/**
+ * Nothing was sent: the head or the body was refused, or `gh pr` itself failed, so the caller retries the same command unchanged. Exit 3 asks for the opposite.
+ */
 export const EXIT_NOTHING_SENT = 1;
+/**
+ * A usage error: no `create` or `edit`, or no --body or --body-file. Nothing ran.
+ */
 export const EXIT_USAGE = 2;
+/**
+ * `gh pr create` landed and the step after it failed, so the PR exists: do not retry pr-open, run only the step the error names. A retry would send a second create.
+ */
 export const EXIT_LANDED_THEN_FAILED = 3;
+/**
+ * GitHub refused the call for a rate limit and the wrapper held it: it is not sent and not failed, and the gate makes it after the reset. Do not retry pr-open, which would be a second copy, and do not ask a human.
+ */
 export const EXIT_QUEUED = QUEUED_EXIT;
 
 /** agent-org#923: one row the body closes, as its Region reads: the repositories its entries are read in, in no order. */
@@ -97,7 +63,7 @@ type RegionRow = { reference: import("./acceptance-commands/command-classes-and-
 
 /**
  * #2617: a row as its body wrote it -- `#7`, or `owner/repo#7` when it named a repository.
- * @returns
+ * @param reference the row the body closes, with its repository when it named one
  */
 const referenceName = (reference: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesReference): string => `${reference.repo ?? ""}#${reference.number}`;
 
@@ -113,19 +79,19 @@ const MUTATE_COMMAND = /^p?npm run mutate(?:\s|$)/;
 const SESSION_LABEL_DESCRIPTION = "The session that owns the pull request (pr:open)";
 
 /** `err` returns nothing, so a caller collecting lines cannot accidentally satisfy it with a length.
+ * @param line the text to write to stderr
  */
 const writeErr = (line: string) => { process.stderr.write(line); };
 const writeOut = (line: string) => { process.stdout.write(line); };
 
-/** @param {string[]} args */
 export const PR_OPEN_ENV = "A11Y_PR_OPEN";
 /**
  * `plugins/github/wrapper/gh` refuses `gh pr create` unless this variable is set (#4397), so the one create that may pass is this tool's. It is set on the `gh`
  * child alone: the row's Acceptance command runs from `process.env`, which never carries it.
+ * @param args the arguments of the `gh` call
  */
 export const defaultGh = (args: string[]) => {
   rmSync(QUEUED_TO, { force: true });
-  // A11-160: the code host starts `gh` -- with this terminal for its streams, no bound on it, and the two variables the wrapper reads set on the child alone.
   rows().runnerWith({ inherit: true, env: { [PR_OPEN_ENV]: "1", A11Y_GH_QUEUED_TO: QUEUED_TO } })(args);
 };
 /** (#4898) WHERE `plugins/github/wrapper/gh` LEAVES THE QUEUE ENTRY IT HELD: `<queue dir> TAB <id> TAB <reset epoch>`, written only for a call it queued. */
@@ -138,7 +104,8 @@ const readerRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER
 const quietRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, echo: false });
 /**
  * PR N's head, over REST (`gh api`, the core pool) rather than `gh pr view --json` (GraphQL, the pool that runs out).
- * @returns
+ * @param repo the repository the pull request is in
+ * @param number the pull request's number
  */
 const defaultPrHead = (repo: string, number: string): { ref: string; oid: string; } | null => rows().pullHeadForOpening({ repo, number, run: readerRun() });
 /**
@@ -147,26 +114,31 @@ const defaultPrHead = (repo: string, number: string): { ref: string; oid: string
  * #2617: from `repo` when the body's `Closes` named one, else the default tracker.
  * @param number the number value
  * @param [repo]
- * @returns
  */
 const defaultRowBody = (number: number, repo: string = REPO): string => rows().rowBodyForOpening({ repo, number, run: readerRun() });
 /**
  * #3639: a row's labels over REST like `defaultRowBody`. `repo` is always qualified by `rowOwnerLabel`'s caller.
- * @param number @param {string} repo
- * @returns
+ * @param number the row's number
+ * @param repo the repository the row is in
  */
 const defaultRowLabels = (number: number, repo: string): string[] => rows().restLabelNamesOf({ repo, number, run: readerRun() });
-/** #3215: the stamp of the tree `pr-open` runs from, read against the body being sent. @param {string} body */
+/**
+ * #3215: the stamp of the tree `pr-open` runs from, read against the body being sent.
+ * @param body the pull request body the stamp is read against
+ */
 const defaultVerifyStamp = (body: string) => readVerifyStamp({ dir: defaultGit(["rev-parse", "--show-toplevel"]), body });
-/** `sandboxGitEnv()` CALLED: git exports GIT_DIR into every hook environment. @param {string[]} args */
+/**
+ * `sandboxGitEnv()` CALLED: git exports GIT_DIR into every hook environment.
+ * @param args the git arguments
+ */
 const defaultGit = (args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() }).trim();
 
 /**
  * agent-org#753: the commit `repo` holds `branch` at, over REST like `defaultRowBody`; null when the repository answers 404 (it holds no such
  * branch), a throw for any other failure -- which `otherRepositoryHeadRefusal` refuses on rather than read as absent.
- * @param repo @param {string} branch
- * @returns
+ * @param repo the repository to ask
+ * @param branch the branch name
  */
 const defaultBranchHead = (repo: string, branch: string): string | null => rows().branchHeadForOpening({ repo, branch, run: quietRun() });
 
@@ -192,7 +164,6 @@ const defaultLogin = () => loginThrough((args) => quietRun()(args), process.env.
  *
  * @param gh runs `gh` with the args and returns its stdout, or throws
  * @param role the caller's declared App role; absent in a test unless it is the subject, so the environment cannot reach it
- * @returns
  */
 export function loginThrough(gh: (args: string[]) => string, role?: string): string {
   const found = rows().authoringLoginOf({ run: gh });
@@ -201,14 +172,17 @@ export function loginThrough(gh: (args: string[]) => string, role?: string): str
   throw new Error(found.failures.join("; "));
 }
 
-/** How a refusal names the tree's position: an unreadable checkout, a detached HEAD, or the branch. @param {string | null} branch */
+/**
+ * How a refusal names the tree's position: an unreadable checkout, a detached HEAD, or the branch.
+ * @param branch the branch the tree is on, or null when git could not read it
+ */
 const treeWhere = (branch: string | null) => (branch === null ? "a checkout git could not read"
   : branch === "HEAD" ? "a detached HEAD" : `\`${branch}\``);
 
 /**
  * a11ign#5100: THE PATHS OF THE ORG'S OWN MACHINERY -- the gate, claims, the tick, waking, arming, releases and identities. A change to one ships behind a flag the gate can turn off
  * (`org-health.ts`'s machinery canary), so the pull request must say which flag, what it could hurt and how to undo it. Tests, docs, acceptance records and changesets are not machinery:
- * they change no behaviour a tick can show.
+ * they change no behaviour a tick can show. A change to the canary, this file, or the diff base it reads is the one most worth a flag.
  */
 export const MACHINERY_PATHS: readonly RegExp[] = Object.freeze([
   /^src\/work-gate(\.ts|\/)/, /^src\/row-claim(\.ts|\/)/, /^src\/claim-[^/]+\.ts$/,
@@ -217,12 +191,15 @@ export const MACHINERY_PATHS: readonly RegExp[] = Object.freeze([
   /^src\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)\.ts$/, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
   /^src\/release-[^/]+\.ts$/, /^src\/update-tool\.ts$/, /^\.github\/workflows\/release\.yml$/,
   /^src\/host-config\.ts$/, /^host\/gh$/,
-  /^src\/(org-health|pr-open|lib\/diff-base)\.ts$/, // the canary and its own enforcement, with the base rule it reads its diff against: a change to any is the one most worth a flag (review of #1014)
+  /^src\/(org-health|pr-open|lib\/diff-base)\.ts$/,
 ]);
 
 const MACHINERY_EXEMPT = /\.test\.[cm]?[jt]sx?$|\.md$|^docs\/|^\.acceptance\/|^\.changeset\//;
 
-/** @returns the files of a diff that are machinery */
+/**
+ * @param files the changed paths of a diff
+ * @returns the files of a diff that are machinery
+ */
 export const machineryFilesIn = (files: readonly string[]): string[] => files.filter((file) => !MACHINERY_EXEMPT.test(file) && MACHINERY_PATHS.some((path) => path.test(file)));
 
 const MACHINERY_MAX_SIGNALS = 3;
@@ -235,7 +212,10 @@ const NONE_WITH_REASON = /^none[ \t]*(?:—|--)[ \t]*\S.*$/;
  * THE CLI'S SEAMS, WIRED FOR WHAT RUNS IT. A row's checks read GitHub. A ticket-mode run (`ATOMAUT_TICKET`, which the pool sets for every worker)
  * reads its ticket from the tracker first, and its checks read no row, claim or session: they are `ticket-mode/pr-open-ticket.ts`'s (A11-74).
  * An unreadable ticket refuses the create before anything is sent, as an unreadable row does.
- * @returns the header's exit code
+ * It checks only the bodies that `gh pr create` and `gh pr edit` send from a script: a body typed into the web UI is not checked.
+ * A host with no project has no CI that reads an acceptance file, so its workers are not asked for one.
+ * @param env the process environment; the ticket variable in it selects ticket mode
+ * @returns the exit code (see the `EXIT_` constants)
  */
 export async function runFromCli(env: NodeJS.ProcessEnv): Promise<number> {
   if (!env[TICKET_ENV.key]) {
@@ -256,7 +236,6 @@ export async function runFromCli(env: NodeJS.ProcessEnv): Promise<number> {
       + "Nothing was sent to GitHub (A11-74).\n");
     return EXIT_NOTHING_SENT;
   }
-  // ADR 0044's `.acceptance/` file is a rule of the project whose CI reads it. A host with no project (`isTicketOnlyHost`) has no such CI, so its workers are not asked for one.
   const write = HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : writeAcceptanceFile;
   return main(undefined, { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write });
 }
@@ -266,9 +245,10 @@ function messageOf(error: unknown) {
 }
 
 /**
- * The CLI, returning the header's exit code, with every spawn injectable so the path that matters most, a
+ * The CLI, returning the exit code, with every spawn injectable so the path that matters most, a
  * write that landed and a step after it that failed, is driven end to end (#1479).
- * @param [argv]
+ * It returns 0 when the body passed and `gh pr` ran, with a ready create armed. The launch gate is not here, because a refusal in `main` would refuse the tests that call it in CI's plain clone.
+ * @param argv the arguments after the script: `create` or `edit`, then the `gh pr` arguments
  * @param [deps]
  * @param deps.run the function
  * @param deps.git the function
@@ -289,10 +269,9 @@ function messageOf(error: unknown) {
  * @param deps.readFile the function
  * @param deps.branchHead the function
  * @param deps.openPulls the function
- * @param deps.ticket the TicketContext
+ * @param deps.ticket a ticket-mode run's facts: its checks read the ticket, and the row's reads (rowBody, claimedRows, rowLabels, openPulls) do not run
  * @param deps.out the function
  * @param deps.err the function
- * @returns
  */
 export function main(argv: string[] = process.argv.slice(2),
   { run, git, prHead, runAcceptance, runMutation = runForReal, owner, rowBody, rowLabels, labelExists, rootFiles, code, login, lanes,
@@ -307,7 +286,6 @@ export function main(argv: string[] = process.argv.slice(2),
           verifyStamp?: (body: string) => import("./verify-stamp.ts").VerifyReading; write?: (path: string, text: string) => void;
           readFile?: (path: string) => string; branchHead?: (repo: string, branch: string) => string | null;
           openPulls?: (repo: string) => OpenPull[] | null;
-          /** A ticket-mode run's facts (A11-74): its checks read the ticket, and the row's reads (`rowBody`, `claimedRows`, `rowLabels`, `openPulls`) do not run. */
           ticket?: TicketContext;
           out?: (line: string) => void; err?: (line: string) => void;
       } = {}): number {
@@ -328,7 +306,6 @@ export function main(argv: string[] = process.argv.slice(2),
   if (beforeBody !== null) return beforeBody;
   const acceptance = acceptanceStep({ mode, body, rest, git, runAcceptance, readFile, rowLabels, ticket, out, err });
   if (acceptance !== null) return acceptance;
-  // #3215: AFTER the body reports, which are knowable before the pull request exists and are all a DRAFT is refused for.
   const unverified = verifyStampStep(mode, rest, body, { verifyStamp, out, err });
   if (unverified !== null) return unverified;
   return ownerStampedSend({ mode, rest, body, ticket, owner, rowLabels, labelExists, run, git, runMutation, out, err });
@@ -432,7 +409,8 @@ function ownerStampedSend(deps: OwnerSendDeps): number {
 
 /**
  * The value after a `--flag` (or `--flag=value`), or null.
- * @returns
+ * @param args the arguments to search
+ * @param flag the flag to look for, such as `--repo`
  */
 function flagAfter(args: string[], flag: string): string | null {
   const eq = args.find((a) => a.startsWith(`${flag}=`));
@@ -450,8 +428,7 @@ function flagAfter(args: string[], flag: string): string | null {
  * UNREADABLE IS `ok: false`, NEVER AN EMPTY LIST: `mutationRecordReport` turns that into a loud `UNCHECKED` that does
  * not refuse, because a git hiccup is not the author's to fix, while an empty list would read as "no test, nothing owed".
  * @param rest the args handed to `gh pr <mode>`
- * @param [git]
- * @returns
+ * @param git the function that runs one git command and returns its stdout
  */
 export function localDiffReading(rest: string[], git: (args: string[]) => string = defaultGit): import("./acceptance-commands/acceptance-report-and-closure.ts").DiffReading {
   const base = diffBaseOf(rest, git);
@@ -466,8 +443,10 @@ export function localDiffReading(rest: string[], git: (args: string[]) => string
 
 /**
  * The ref a pull request's diff is taken against: `--base`, else the branch `origin/HEAD` names, else `main`. A repository whose default branch is
- * `develop` has no `origin/main`, so a diff against it read nothing and refused every create.
- * @param rest the args handed to `gh pr <mode>` @param {(args: string[]) => string} git @returns {string}
+ * `develop` has no `origin/main`, so a diff against it read nothing and refused every create. A clone that never set `origin/HEAD` falls back to `main`.
+ * @param rest the args handed to `gh pr <mode>`
+ * @param git runs one git command and returns its stdout
+ * @returns the ref the diff is taken against
  */
 export function diffBaseOf(rest: string[], git: (args: string[]) => string): string {
   const named = flagAfter(rest, "--base");
@@ -475,7 +454,7 @@ export function diffBaseOf(rest: string[], git: (args: string[]) => string): str
   try {
     return baseFrom(null, git(ORIGIN_HEAD_ARGS));
   } catch (error) {
-    void error; // no `origin/HEAD` to read is a clone that never set one: `main`, as before
+    void error;
     return baseFrom(null, null);
   }
 }
@@ -483,10 +462,20 @@ export function diffBaseOf(rest: string[], git: (args: string[]) => string): str
 /**
  * The checks made before the body is read, in the places they always ran: a row's Region and claim (#2417, agent-org#744), or a ticket run's owner,
  * draft policy, Region and changeset (A11-74). A refusal is printed and its exit code returned; a passing check prints its note. `null` is "go on".
- * @param mode the string
+ * @param mode the operation, `create` or `edit`
  * @param rest the caller's arguments
  * @param body the row body, or the ticket run's, the checks read
- * @returns
+ * @param deps the seams the checks read
+ * @param deps.ticket the ticket-mode run's facts, or undefined for a row
+ * @param deps.git runs one git command
+ * @param deps.rootFiles the repository's root files, when a test injects them
+ * @param deps.rowBody reads a row's body from GitHub
+ * @param deps.code the project's code repositories
+ * @param deps.openPulls lists a repository's open pull requests
+ * @param deps.claimedRows reads the rows claimed on a pull request's branch
+ * @param deps.out prints a note
+ * @param deps.err prints a refusal
+ * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
 function beforeBodyCheck(mode: string, rest: string[], body: string, { ticket, git, rootFiles, rowBody, code, openPulls, claimedRows, out, err }: {
     ticket?: TicketContext; git?: (args: string[]) => string; rootFiles?: Set<string>; rowBody?: (number: number, repo?: string) => string;
@@ -511,6 +500,16 @@ function beforeBodyCheck(mode: string, rest: string[], body: string, { ticket, g
  * #2417: `checkRegion` in `main`'s terms: prints its note, or its refusal, and returns the exit code only for a refusal.
  * OFF when no `rowBody` is wired, which is every direct caller of `main` and none of the shipped CLI: the entry block
  * passes the real reader (#1352's `launchGate` is placed the same way, and `pr-open-region.test.ts` pins the wiring).
+ * @param body the pull request body
+ * @param rest the args handed to `gh pr <mode>`
+ * @param deps the seams the Region check reads
+ * @param deps.git runs one git command
+ * @param deps.rowBody reads a row's body from GitHub
+ * @param deps.rootFiles the repository's root files, when a test injects them
+ * @param deps.code the project's code repositories
+ * @param deps.openPulls lists a repository's open pull requests
+ * @param deps.out prints a note
+ * @param deps.err prints a refusal
  * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
 function regionStep(body: string, rest: string[], { git, rowBody, rootFiles, code, openPulls, out, err }: {
@@ -537,16 +536,17 @@ function regionStep(body: string, rest: string[], { git, rowBody, rootFiles, cod
  * DECISIONS THE ROW MADE AND THE PR STATES: the row is the one `Closes #N` names (several: the union of their
  * Regions); `Closes: none` has no row and so no Region, and says so; a row that cannot be read REFUSES, because the
  * alternative is a check that passes exactly when GitHub is down.
- * @param body the string
+ * A path outside the Region passes only by a declared `Outside-Region:` line, never by an override.
+ * The other half of a row that spans repositories is asked before the diff, and its refusal is about the row, not the diff.
+ * @param body the pull request body
  * @param rest the args handed to `gh pr <mode>`
  * @param deps `code` is the project's code
  *   repositories, for which one THIS tree is (`--repo`); `openPulls` is wired for `create` only, and OFF when absent (agent-org#923)
- * @param deps.git THE REGION CHECK (#2417), pure over its seams: the row's body (`rowBody`, GitHub) and the diff (`git`, the local tree, which #1344/#1446 already require to be the head being sent).
- * @param deps.rowBody THE REGION CHECK (#2417), pure over its seams: the row's body (`rowBody`, GitHub) and the diff (`git`, the local tree, which #1344/#1446 already require to be the head being sent).
- * @param deps.rootFiles the Set
+ * @param deps.git runs one git command
+ * @param deps.rowBody reads a row's body from GitHub
+ * @param deps.rootFiles the repository's root files, when a test injects them
  * @param deps.code `code` is the project's code repositories, for which one THIS tree is (`--repo`)
  * @param deps.openPulls `openPulls` is wired for `create` only, and OFF when absent (agent-org#923)
- * @returns
  */
 export function checkRegion(body: string, rest: string[], { git = defaultGit, rowBody, rootFiles, code, openPulls }: {
         git?: (args: string[]) => string; rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>;
@@ -571,7 +571,6 @@ export function checkRegion(body: string, rest: string[], { git = defaultGit, ro
     return { refusal: `pr-open: REFUSED -- ${read.why}, so the diff cannot be checked against ${rows}'s Region. `
       + "Retry once GitHub answers. Nothing was sent to GitHub (#2417).", note: null };
   }
-  // agent-org#923: the other half of a row that spans repositories is asked before the diff. Its refusal is about the row, not the diff.
   const otherHalf = openPulls ? otherHalfRefusal(read.rows, { prRepo, openPulls }) : null;
   if (otherHalf !== null) return { refusal: otherHalf, note: null };
   const base = `origin/${flagAfter(rest, "--base") ?? "main"}`;
@@ -617,13 +616,16 @@ function bareClosesRefusal(deps: BareClosesDeps): { refusal: string; note: null;
  * because that half is still open: a11ign#4969 closed its row with the second half unmerged. Only `create` asks, and the refusal says what to write
  * instead (`Closes: none -- first half of <row>`). A repository whose open pull requests cannot be listed REFUSES too, as an unread row does: an
  * empty answer after a failed read would pass exactly when GitHub is down. Every repository of the Region but this tree's is asked.
- * @param rows @param {{ prRepo: string, openPulls: (repo: string) => OpenPull[] | null }} deps
- * @returns
+ * The key a refusal names is qualified, because a bare `#N` in another repository's pull request reads as that repository's row.
+ * @param rows the rows the body closes, each with its Region
+ * @param deps the pull request's repository and the open-pull reader
+ * @param deps.prRepo the repository this pull request opens in
+ * @param deps.openPulls lists a repository's open pull requests, or null when it cannot
+ * @returns the refusal, or null when no other half is open
  */
 function otherHalfRefusal(rows: RegionRow[], { prRepo, openPulls }: { prRepo: string; openPulls: (repo: string) => OpenPull[] | null; }): string | null {
   for (const row of rows) {
     if (row.repositories.length < 2) continue;
-    // Qualified in the refusal, because a bare `#N` in another repository's pull request reads as THAT repository's row.
     const key = `${row.reference.repo ?? REPO}#${row.reference.number}`;
     const refusal = otherHalfOfRow({ row, key, prRepo, openPulls });
     if (refusal !== null) return refusal;
@@ -659,8 +661,9 @@ function refusalOfOtherRepo({ row, repo, spans, key, openPulls }: { row: RegionR
 /**
  * agent-org#923: whether an open pull request NAMES the row `rowKey` (`owner/repo#N`): its `Closes` list, a `Closes: none` reason, or a `Refs` line. A
  * bare number is the pull request's own repository's, as GitHub reads it (`pullRepo`), so it names the row only from the row's repository.
- * @param pull @param {string} rowKey @param {string} pullRepo the repository the pull request is open in
- * @returns
+ * @param pull the open pull request
+ * @param rowKey the row as `owner/repo#N`
+ * @param pullRepo the repository the pull request is open in
  */
 function namesRow(pull: OpenPull, rowKey: string, pullRepo: string): boolean {
   const declaration = extractClosesDeclaration(pull.body);
@@ -670,18 +673,25 @@ function namesRow(pull: OpenPull, rowKey: string, pullRepo: string): boolean {
 }
 
 /**
- * The union of the Regions of the rows a body closes, read through `region-paths.ts`. A row whose body cannot be
- * read is `unread` (refuse: absence is not proof the diff is inside), and one with no Region section at all is
+ * The union of the Regions of the rows a body closes, read through `region-paths.ts`, the parser the claim rules also use, never a second one. A row
+ * whose body cannot be read is `unread` (refuse: absence is not proof the diff is inside), and one with no Region section at all is
  * `no-section` (nothing to compare against, said aloud).
  *
  * #2617: a row is read from the repository the body NAMES (`Closes owner/repo#N`) and from the default tracker when it names none, so
  * `rowBody` is called with the repository only for a qualified row -- a bare one is asked exactly as before. `row` in a `no-section` is the
  * row as written (`#7`, `owner/repo#7`).
- * @param references
  * #3083: a row that STATES its repository (`statedRepository`) and is opened in THAT repository's tree (`tree.repo`, the `--repo`) wrote its
  * bare paths relative to that root, so they are read as its key's; stated or opened elsewhere, a bare path is the first repository's as ever.
  * #1182: and so does a row QUALIFIED to that repository (`Closes owner/repo#N`) when its body states none.
- * @returns
+ * @param references the rows the body closes
+ * @param deps the reader of a row's body, the tree the rows are read in, and the project's code repositories
+ * @param deps.rowBody reads a row's body from GitHub
+ * @param deps.rootFiles the repository's root files; an injected set spares a test the git call that `declaredRegionFiles` makes for origin/main
+ * @param deps.tree the repository this tree is, as its key and repository
+ * @param deps.tree.key the key this tree's repository has in the project's declaration
+ * @param deps.tree.repo the repository this tree is, as `owner/repo`
+ * @param deps.code the project's code repositories
+ * @returns the union of the Regions and the rows read, or why they could not be read
  */
 function readRegions(references: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesReference[], { rowBody, rootFiles, tree, code = homeProjectDeclaration().code }: { rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; tree: { key: string; repo: string | undefined; }; code?: readonly { key: string; repo: string; }[]; }): { kind: "region"; region: string[]; rows: RegionRow[]; } | { kind: "unread"; why: string; } | { kind: "no-section"; row: string; } {
   const union: Set<string> = new Set();
@@ -694,11 +704,8 @@ function readRegions(references: import("./acceptance-commands/command-classes-a
     } catch (error) {
       return { kind: "unread", why: `could not read row ${name}'s body (${messageOf(error).split("\n")[0]})` };
     }
-    // `declaredRegionFiles` reads `origin/main`'s root files by default; an injected set spares a test that git call.
     const declared = declaredRegionFiles(text, rootFiles ? { rootFiles } : undefined);
     if (declared === null) return { kind: "no-section", row: name };
-    // #1182: a row QUALIFIED to this tree's repository (`Closes owner/repo#N`) is that repository's row even when its body does not say so, so
-    // its bare paths are that tree's. A sentence the body states wins over the qualifier, as #3083 pinned.
     const keyBare = tree.key !== "" && (statedRepository(text) ?? reference.repo) === tree.repo;
     for (const path of declared) union.add(keyBare && splitRegionEntry(path).key === "" ? `${tree.key}:${path}` : path);
     rows.push({ reference, name, repositories: repositoryOfEntries({ declared, text, code }) });
@@ -719,8 +726,9 @@ function repositoryOfEntries({ declared, text, code }: { declared: string[]; tex
  * agent-org#923: THE REPOSITORY A REGION ENTRY IS READ IN -- the one `regionRepository` and `readRegions` both ask. An entry whose key names one of the
  * project's code repositories is that repository's; a bare path is the row's stated repository, else the project's first. Undefined for a key the
  * project does not declare, which is no repository to read and so is skipped, not refused.
- * @param entry @param {string} text the row's body @param {readonly { key: string, repo: string }[]} code
- * @returns
+ * @param entry one Region entry, as `splitRegionEntry` reads it
+ * @param text the row's body
+ * @param code the project's code repositories
  */
 function repositoryOfEntry(entry: string, text: string, code: readonly { key: string; repo: string; }[]): string | undefined {
   const { key } = splitRegionEntry(entry);
@@ -732,7 +740,6 @@ function repositoryOfEntry(entry: string, text: string, code: readonly { key: st
  * the empty key, when the flag is absent or names none the declaration lists. It is what makes a Region entry's prefix mean a tree.
  * @param rest the args handed to `gh pr <mode>`
  * @param [code] the project's code repositories; absent, the declaration's
- * @returns
  */
 function treeKeyOf(rest: string[], code: readonly { key: string; repo: string; }[] = homeProjectDeclaration().code): string {
   const repo = flagAfter(rest, "--repo");
@@ -743,15 +750,16 @@ function treeKeyOf(rest: string[], code: readonly { key: string; repo: string; }
  * #3149/#4469: THE DECLARED REPOSITORY THIS CHECKOUT'S `origin` IS, or undefined when `origin` cannot be read or is no repository the project
  * declares. Shared by the `--repo` hint and by the bare `Closes #N` test, which must not fall back to the tracker for a PR opened from
  * another repository's checkout (lab#39: `Closes: #4305, #4372` accepted, #4372 shelved by B4 for 71 ticks).
- * @param git @param {readonly { key: string, repo: string }[]} code the project's code repositories
- * @returns
+ * An origin that cannot be read is no repository, and callers lose only a hint or a refusal they could not have made.
+ * @param git runs one git command
+ * @param code the project's code repositories
  */
 export function originRepoOf(git: (args: string[]) => string, code: readonly { key: string; repo: string; }[]): string | undefined {
   let remote;
   try {
     remote = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(git(["remote", "get-url", "origin"]))?.[1];
   } catch (error) {
-    void error; // no origin to read is "cannot say", and the callers lose only a hint or a refusal they could not have made
+    void error;
     return undefined;
   }
   return code.some((entry) => entry.repo === remote) ? remote : undefined;
@@ -763,9 +771,11 @@ export function originRepoOf(git: (args: string[]) => string, code: readonly { k
  * its own paths, in words that never named the flag; and followed the refusal's remedy (`Outside-Region:`) into false statements. The hint
  * is a line on the refusal, not an inference: `gh pr` picks its repository from the same remote, but WHICH TREE the Region is read against
  * stays a thing the caller says.
- * @param rest the list of string
+ * @param rest the args handed to `gh pr <mode>`
  * @param prRepo the repository the PR is read as opened in
- * @returns
+ * @param deps the checkout's git reader and the project's code repositories
+ * @param deps.git runs one git command
+ * @param deps.code the project's code repositories
  */
 function repoFlagHint(rest: string[], prRepo: string, { git, code = homeProjectDeclaration().code }: { git: (args: string[]) => string; code?: readonly { key: string; repo: string; }[]; }): string {
   if (flagAfter(rest, "--repo") !== null) return "";
@@ -785,8 +795,15 @@ function repoFlagHint(rest: string[], prRepo: string, { git, code = homeProjectD
  * a pull request that finishes no row. A body that is not `Closes: none` is not asked (no read is made for it), and so is a pull request on
  * a branch no claim names, which passes with `Closes: none -- <reason>` as before. OFF when no `claimedRows` is wired, which is every direct
  * caller of `main` and none of the shipped CLI (the entry block wires it, as `regionStep`'s `rowBody` is).
- * @param body the string
- * @param rest the caller's arguments
+ * An unreadable branch is reported as unchecked by the comparison, not refused.
+ * @param body the pull request body
+ * @param rest the args handed to `gh pr <mode>`
+ * @param deps the checkout's git reader, the project's code repositories, the claimed rows reader, and the output seams
+ * @param deps.git runs one git command
+ * @param deps.code the project's code repositories
+ * @param deps.claimedRows lists the rows claimed on a branch, per repository
+ * @param deps.out prints a note
+ * @param deps.err prints a refusal
  * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
 function claimedRowStep(body: string, rest: string[], { git = defaultGit, code, claimedRows, out, err }: {
@@ -801,7 +818,7 @@ function claimedRowStep(body: string, rest: string[], { git = defaultGit, code, 
     try {
       branch = git(["rev-parse", "--abbrev-ref", "HEAD"]).trim();
     } catch (error) {
-      void error; // an unreadable branch is "could not tell", reported by the report below
+      void error;
     }
   }
   const head = branch ? { branch, fork: false } : null;
@@ -820,8 +837,8 @@ function claimedRowStep(body: string, rest: string[], { git = defaultGit, code, 
 /**
  * a11ign#5100: A PULL REQUEST THAT TOUCHES THE MACHINERY IS REFUSED WITHOUT ITS FLAG, SIGNALS AND REVERT, before anything is sent. `null` is "go on": no machinery in the diff, or a whole declaration.
  * AN UNREADABLE DIFF IS `null` TOO, and not a refusal: `checkBody`'s own read of it says `UNCHECKED` loudly, and a git hiccup is not the author's to fix (the rule `localDiffReading` documents).
- * @param diff @param {string} body
- * @returns
+ * @param diff the local diff reading, which is skipped when it is unreadable
+ * @param body the pull request body
  */
 export function machineryRefusal(diff: import("./acceptance-commands/acceptance-report-and-closure.ts").DiffReading, body: string): string | null {
   if (!diff.ok) return null;
@@ -838,7 +855,9 @@ export function machineryRefusal(diff: import("./acceptance-commands/acceptance-
 /**
  * a11ign#5100: THE THREE LINES A MACHINERY CHANGE NAMES. `Flag: <name>` (the key it reads in `machinery-canary.json`; `Flag: none -- <reason>` for a change that cannot be gated, such as a fix whose OLD
  * behaviour is the defect, which a reviewer may argue with as with `Closes: none`), `Health-signals:` one to three of the gate's standard signals (the ones it records, so a promise it cannot watch is
- * refused), and `Revert:` how to undo it. PURE. @returns what is wrong, one string each; empty when the declaration is whole
+ * refused), and `Revert:` how to undo it. PURE.
+ * @param body the pull request body
+ * @returns what is wrong, one string each; empty when the declaration is whole
  */
 export function machineryDeclarationProblems(body: string): string[] {
   const problems: string[] = [];
@@ -862,8 +881,9 @@ export function machineryDeclarationProblems(body: string): string[] {
  * "not now" costs one line, `Draft-because: <reason>` (for example `work in progress, do not review`), which the reviewer then reads.
  * A body-line and never an override flag: it is a declaration a reader can argue with, like `Closes: none -- <reason>`. Pure; `create`
  * only, because `gh pr edit` has no `--draft`. `null` is "go on".
- * @param mode @param {string[]} rest @param {string} body
- * @returns
+ * @param mode the operation, `create` or `edit`
+ * @param rest the args handed to `gh pr <mode>`
+ * @param body the pull request body
  */
 export function draftRefusal(mode: string, rest: string[], body: string): string | null {
   if (mode !== "create" || !rest.includes("--draft")) return null;
@@ -877,7 +897,7 @@ export function draftRefusal(mode: string, rest: string[], body: string): string
  * #1446: `edit N` RUNS THE BODY'S ACCEPTANCE IN THIS WORKING TREE, SO THE TREE MUST BE PR N'S HEAD.
  *
  * The edit half of #1344. `pr-open edit 1454 --body-file b.md` from a tree on another branch printed
- * `ACCEPTANCE: RAN ... -> pass` for commands run against THAT tree, then sent #1454 a body whose Acceptance never
+ * `ACCEPTANCE: RAN ... -> pass` for commands run against THAT tree, then sent #1454 a body whose Acceptance
  * ran at #1454's head (reproduced 2026-09-13 21:59Z, behind a gh shim, from a worktree at `da9858fb` against a PR
  * at `9d954d13`). `create --head` names its branch in the args; `edit` names only a PR, so its head is READ, from
  * GitHub, through the injected `prHead`.
@@ -924,7 +944,9 @@ export function editTreeRefusal(mode: string, rest: string[], { git = defaultGit
 /**
  * PR N's head through `prHead`, or null when the read throws or answers without both a ref and a commit -- a
  * failed read is never a head this tree could match.
- * @returns
+ * @param prHead reads a pull request's head
+ * @param repo the repository the pull request is in
+ * @param number the pull request's number
  */
 function readPrHead(prHead: (repo: string, number: string) => { ref: string; oid: string; } | null, repo: string, number: string): { ref: string; oid: string; } | null {
   try {
@@ -944,13 +966,12 @@ function readPrHead(prHead: (repo: string, number: string) => { ref: string; oid
  * that cannot be read refuses, for `headTreeRefusal`'s reason: the pass this would otherwise print is for a PR nobody
  * checked. `edit` never refuses: it opens nothing, and `arm-pr` reads the PR's own author and files.
  *
- * @param mode the string
+ * @param mode the operation, `create` or `edit`
  * @param rest the args handed to `gh pr <mode>`
- * @param [deps]
- * @param deps.git the function
- * @param deps.login the function
- * @param deps.lanes the object with `lanes` or literal
- * @returns
+ * @param deps the git reader, the login reader and the lanes
+ * @param deps.git runs one git command
+ * @param deps.login reads the login the pull request is opened as
+ * @param deps.lanes the review-only lanes, or null when they cannot be read
  */
 export function authorshipRefusal(mode: string, rest: string[], { git = defaultGit, login = defaultLogin, lanes = loadLanes() }: { git?: (args: string[]) => string; login?: () => string; lanes?: { lanes: import("./lane-ownership.ts").Lane[]; } | null; } = {}): string | null {
   if (mode !== "create") return null;
@@ -973,10 +994,16 @@ export function authorshipRefusal(mode: string, rest: string[], { git = defaultG
  * path is the row's stated repository or else the project's first -- or an explicit `--repo`, which outranks it. Compared with the repository
  * this tree's `origin` is; `Closes: none`, a row that cannot be read or has no Region, and Regions spread over several repositories name none,
  * and the tree's own `origin/<head>` is read as ever. OFF when no `branchHead` is wired, which is every direct caller of `main` (the entry block wires it).
- * @param mode the string
- * @param rest the caller's arguments
+ * An origin that cannot be read proves nothing about the tree, so the target repository is asked about the branch.
+ * @param mode the operation, `create` or `edit`
+ * @param rest the args handed to `gh pr <mode>`
  * @param body the row body whose Regions name the repository
- * @returns
+ * @param deps the readers the repository is worked out from
+ * @param deps.git runs one git command
+ * @param deps.rowBody reads a row's body from GitHub
+ * @param deps.rootFiles the repository's root files, when a test injects them
+ * @param deps.code the project's code repositories
+ * @param deps.branchHead reads a branch's commit in a repository
  */
 export function otherRepositoryOf(mode: string, rest: string[], body: string, { git = defaultGit, rowBody, rootFiles, code, branchHead }: {
         git?: (args: string[]) => string; rowBody?: (number: number, repo?: string) => string; rootFiles?: Set<string>;
@@ -989,14 +1016,19 @@ export function otherRepositoryOf(mode: string, rest: string[], body: string, { 
   try {
     slug = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(git(["remote", "get-url", "origin"]))?.[1];
   } catch (error) {
-    void error; // an origin that cannot be read is no proof the tree is the target's, so GitHub is asked about the target
+    void error;
   }
   return slug !== undefined && slug.toLowerCase() === target.toLowerCase() ? null : target;
 }
 
 /**
  * agent-org#753: the ONE repository the Regions of the rows a body closes are written against, or null. Pure over `rowBody`.
- * @returns
+ * An unread row is refused by `regionStep`, in its own words, not here.
+ * @param body the pull request body
+ * @param deps the reader of a row's body and the project's code repositories
+ * @param deps.rowBody reads a row's body from GitHub
+ * @param deps.rootFiles the repository's root files, when a test injects them
+ * @param deps.code the project's code repositories
  */
 function regionRepository(body: string, { rowBody, rootFiles, code = homeProjectDeclaration().code }: {
         rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; code?: readonly { key: string; repo: string; }[];
@@ -1009,7 +1041,7 @@ function regionRepository(body: string, { rowBody, rootFiles, code = homeProject
     try {
       text = reference.repo === null ? rowBody(reference.number) : rowBody(reference.number, reference.repo);
     } catch (error) {
-      void error; // an unread row is `regionStep`'s refusal to make, in its own words
+      void error;
       return null;
     }
     const declared = declaredRegionFiles(text, rootFiles ? { rootFiles } : undefined);
@@ -1048,6 +1080,7 @@ function repositoriesOfDeclared({ declared, text, code }: { declared: string[]; 
  * `origin/B` is the local remote-tracking ref, as fresh as the last fetch or push from this checkout; a push
  * made elsewhere since then reads as a mismatch, which refuses, never as a match.
  *
+ * When the pull request opens in another repository, that repository's branch is read, since this tree's `origin/<head>` says nothing about it.
  * @param mode the string
  * @param rest the args handed to `gh pr <mode>`
  * @param [deps]
@@ -1072,7 +1105,6 @@ export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit
       + `\`${head}\`. ${nothingRan}`;
   }
   const local = read(["rev-parse", "HEAD"]);
-  // agent-org#753: the pull request opens in ANOTHER repository, whose branch this tree's `origin/<head>` is not a reading of.
   if (crossRepo !== null && branchHead) return otherRepositoryHeadRefusal(head, crossRepo, local, branchHead);
   const remote = read(["rev-parse", `refs/remotes/origin/${head}`]);
   if (local === null || remote === null || local !== remote) {
@@ -1100,11 +1132,10 @@ function whereTreeStands(read: (args: string[]) => string | null, branch: string
  * for a row whose Region is another repository's (a11ign#4889: `atomaut:` paths, branch pushed to a11ign/agent-org) it is "unreadable --
  * push the branch first" whatever was pushed, so the row stalled with finished work. A branch the repository does not hold, one it holds at
  * another commit, and a read that fails each refuse and name the repository; none is read as a match. `null` is "this tree is that head".
- * @param head the string
+ * @param head the branch the pull request opens from
  * @param repo the repository the pull request opens in
  * @param local the commit the Acceptance runs on
  * @param branchHead the commit `repo` holds `branch` at, or null when it holds none
- * @returns
  */
 function otherRepositoryHeadRefusal(head: string, repo: string, local: string | null, branchHead: (repo: string, branch: string) => string | null): string | null {
   const nothingRan = "Nothing ran and nothing was sent (agent-org#753).";
@@ -1132,7 +1163,8 @@ function otherRepositoryHeadRefusal(head: string, repo: string, local: string | 
  * owner the gate can name, so every order about it (agent-org#436: a red check, then a review verdict) went to `ceo` to be routed by hand.
  * The two ways to be stamped: the tree's `.a11y-owner`, or a `Closes <owner/repo>#<n>` line naming a row that carries `session:<name>`.
  * An edit never creates a label, so it is not asked. `null` when the owner is a live session.
- * @param mode @param {string | null} owner
+ * @param mode the operation, `create` or `edit`
+ * @param owner the session the tree names, or null
  */
 export function unstampableRefusal(mode: string, owner: string | null): string | null {
   const notRefusable = mode !== "create" || (owner !== null && isOwnerSession(owner));
@@ -1143,7 +1175,10 @@ export function unstampableRefusal(mode: string, owner: string | null): string |
     + `naming a row that carries \`${SESSION_PREFIX}<you>\`. Nothing was sent to GitHub.`;
 }
 
-/** A11-464: a session that can own a pull request: a live one, or the person's own interactive session (`session:claim`). */
+/**
+ * A11-464: a session that can own a pull request: a live one, or the person's own interactive session (`session:claim`).
+ * @param name the session's name
+ */
 function isOwnerSession(name: string): boolean {
   return name === INTERACTIVE_SESSION || isLiveSession(name);
 }
@@ -1153,7 +1188,7 @@ function isOwnerSession(name: string): boolean {
  * leading `cd` into the primary checkout run there instead) -- this is the injectable execution seam `acceptanceReport` was built to take, not
  * a second parser: nothing here interprets the body or classifies a command, it only runs the ones the real parser already decided are runnable.
  * #1578: with `acceptanceEnv`'s `PATH`.
- * @returns
+ * @param command the Acceptance command, as the parser read it
  */
 function runForReal(command: string): number {
   return runAcceptanceCommand(command, { env: acceptanceEnv(process.env) });
@@ -1171,7 +1206,7 @@ function runForReal(command: string): number {
  *
  * runs the Acceptance against the shim's `gh` while pr-open's own calls keep the real one. Unset or empty, the
  * child's environment is the process's, unchanged.
- * @returns
+ * @param env the process environment
  */
 export function acceptanceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const prefix = env.A11Y_ACCEPTANCE_PATH;
@@ -1184,6 +1219,8 @@ export function acceptanceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * `## Measured`), through the SAME `runCiBodyReports` the CLI entry calls, so the two cannot be spelled apart again
  * (#3209: a body passed here and went red in CI on `MUTATION: MISSING`). `ok: false` means refuse; `lines` is
  * exactly what the CI acceptance job itself would print for this body.
+ * It imports the CI reports rather than re-deriving them: a second implementation of the check would drift from CI and pass a body here that fails there.
+ * The leak check runs before any command, because the Acceptance is run for real and a body worth refusing for a leak is not worth running; it covers the acceptance file's text too, since that file is what runs when the pull request adds one.
  *
  * `diff` is what `mutationRecordReport` needs and the only thing a body check reads from the tree. A caller that has
  * none gets `UNCHECKED`, which is loud and not a refusal, exactly as CI treats a diff it could not read.
@@ -1197,18 +1234,12 @@ export function acceptanceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * @param deps.rowLabels the rowLabels
  * @param deps.readFile the function
  * @param deps.reports the list
- * @returns
  */
 export function checkBody(body: string, { run = runForReal, diff = { ok: false, why: "no diff was handed to checkBody" }, rowLabels, readFile, reports }: {
     run?: (command: string) => number; diff?: import("./acceptance-commands/acceptance-report-and-closure.ts").DiffReading;
     rowLabels?: import("./acceptance-commands/acceptance-report-and-closure.ts").BodyReportInput["rowLabels"]; readFile?: (path: string) => string;
     reports?: import("./acceptance-commands/acceptance-report-and-closure.ts").BodyReport[];
 } = {}): { ok: boolean; lines: string[]; } {
-  // #891: checked BEFORE anything else, and returned on its own -- `acceptanceReport` actually RUNS the
-  // body's Acceptance command for real, and a body worth refusing for a leak is not worth running
-  // anything from first. The same `allLeaksIn` predicate the tree-wide guards already drive, never
-  // restated.
-  // ADR 0044: and the file's text too -- it is what gets run when the pull request adds one, so it is the text a leak must not hide in.
   const input = { body, run, diff, rowLabels, readFile };
   const acceptance = acceptanceSourceOf(input);
   const leak = leakRefusalReason(body) ?? leakRefusalReason(sectionsTextOf(acceptance) ?? "");
@@ -1220,7 +1251,7 @@ export function checkBody(body: string, { run = runForReal, diff = { ok: false, 
  * The body to check, read from the SAME flags `gh pr create`/`gh pr edit` themselves read -- never a
  * shape this wrapper invents. `null` when neither is given, which `main` treats as a hard refusal: a body
  * typed into `gh`'s own interactive editor cannot be checked synchronously before it is sent.
- * @returns
+ * @param args the arguments after the mode; `--body` or `--body-file` names the body
  */
 export function bodyFromArgs(args: readonly string[]): string | null {
   const bodyIndex = args.indexOf("--body");
@@ -1241,7 +1272,6 @@ function usage() {
 /**
  * The session that stamped the tree this is running in, or null. Separated from `labelAfterCreate` so that
  * function stays pure and testable without a filesystem -- the same split `armAfterCreate` has.
- * @returns
  */
 function ownerOfTree(): string | null {
   try {
@@ -1254,9 +1284,14 @@ function ownerOfTree(): string | null {
 /**
  * The spawn, with its deps injected so the failure path has a test. `head` and `branch` are read only
  * when something has already gone wrong, so the happy path pays nothing for them.
- * @param mode the string
- * @param rest
  * `arm` false (a ticket-mode run, which never merges) sends the create and nothing after it: no arm, and no label where `owner` names none.
+ * A failure after the create has landed is a partial success with its own code, not a nothing-sent refusal.
+ * The git reads fall back to a placeholder, because a failing git would otherwise replace gh's own cause with a raw throw.
+ * The branch is read once, after the create, so the arm and the label name the same branch even if the checkout moves.
+ * The CI-pending line is printed last, only for a create that landed and was armed, so it is still on screen when the turn ends.
+ * armAfterCreate returns a whole gh argv, so run takes it as given, not sliced.
+ * @param mode the operation, `create` or `edit`
+ * @param rest the args handed to `gh pr <mode>`
  * @param [deps]
  * @param deps.run the function
  * @param deps.git the function
@@ -1266,7 +1301,7 @@ function ownerOfTree(): string | null {
  * @param deps.queued the function
  * @param deps.attach the attach
  * @param deps.arm the boolean
- * @returns the header's exit code: 0, EXIT_NOTHING_SENT, or EXIT_LANDED_THEN_FAILED
+ * @returns the exit code: 0, EXIT_NOTHING_SENT, or EXIT_LANDED_THEN_FAILED
  */
 export function sendToGitHub(mode: string, rest: string[],
   { run = defaultGh, git = defaultGit, err = writeErr, owner = ownerOfTree, labelExists, queued = readQueuedEntry, attach = attachFollowUps, arm = true }: {
@@ -1274,16 +1309,9 @@ export function sendToGitHub(mode: string, rest: string[],
       err?: (line: string) => void; owner?: () => string | null; labelExists?: (name: string, repo?: string) => boolean;
       queued?: () => { dir: string; id: string; resetAt: number; } | null; attach?: typeof attachFollowUps; arm?: boolean;
   } = {}): number {
-  // AN ERROR HANDLER THAT CAN ITSELF ERROR IS THE ONE PLACE A THROW COSTS THE MOST (worker-capture,
-  // #1283). Both reads sat here unguarded, so a failing `git` -- a GIT_DIR pointing elsewhere, a stale
-  // gitdir file, the CLI run from outside the checkout -- replaced this message with a raw throw that
-  // carries git's error and LOSES gh's cause entirely. Worse than the 24-line dump it replaced, which
-  // at least contained the answer.
   const fact: (args: string[], fallback: string) => string = (args, fallback): string => { try { return git(args) || fallback; } catch { return fallback; } };
   const head = () => fact(["rev-parse", "--short", "HEAD"], "(unknown)");
   const eightCharHead = () => fact(["rev-parse", "--short=8", "HEAD"], "(unknown)");
-  // Read ONCE per create, and only after the create has been attempted: the arm and the label must name the same branch even
-  // if the checkout moves mid-call, and no other mode pays a git read it never uses.
   let branchRead: { value: string | null } | null = null;
   const branch = (): string | null => {
     if (mode !== "create") return null;
@@ -1295,11 +1323,7 @@ export function sendToGitHub(mode: string, rest: string[],
   } catch (error) {
     return sendFailure({ mode, rest, error, fact, head, branch, owner, labelExists, queued, attach, arm, err });
   }
-  // `armAfterCreate` returns a WHOLE `gh` argv (`["pr", "merge", ...]`) and `run` is `gh` with its args as
-  // given -- `args.slice(1)` stripped `pr` and spawned `gh merge`, an unknown command, after every ready
-  // create since #1277, so the wrapper exited 1 on a PR that already existed.
   for (const args of arm ? armAfterCreate(mode, rest, branch()) : []) {
-    // #1479: the create has LANDED by here, so a failure is a partial success with its own code.
     try {
       run(args);
     } catch (error) {
@@ -1309,8 +1333,6 @@ export function sendToGitHub(mode: string, rest: string[],
     }
   }
   labelCreatedPr(mode, rest, { run, err, owner: owner(), labelExists, branch: branch() });
-  // #2929: only a create that LANDED and was armed -- the failed create and the failed arm returned above with their
-  // own line, and this one never stands in for either. Last, so it is the line still on screen when the turn ends.
   if (mode === "create") err(ciPendingLine({ head: eightCharHead() }));
   return 0;
 }
@@ -1363,7 +1385,6 @@ function heldInQueue(deps: HeldInQueueDeps): number {
  * @param mode the string
  * @param rest the args handed to `gh pr <mode>`
  * @param branch the tree's own branch, which the create was made from
- * @returns
  */
 export function armAfterCreate(mode: string, rest: string[], branch: string | null = null): string[][] {
   if (mode !== "create" || rest.includes("--draft")) return [];
@@ -1375,6 +1396,7 @@ export function armAfterCreate(mode: string, rest: string[], branch: string | nu
  * literal string `HEAD` on a detached checkout, so the line named a branch that does not exist and told
  * the reader to retry from it. **`gh pr create` fails on a detached HEAD by construction**, so the one
  * shape where this message is guaranteed to be read is the shape where that field was wrong.
+ * @param fact reads one git fact, with its fallback when git fails
  */
 function branchName(fact: (args: string[], fallback: string) => string) {
   const name = fact(["rev-parse", "--abbrev-ref", "HEAD"], "(unknown)");
@@ -1389,7 +1411,6 @@ function branchName(fact: (args: string[], fallback: string) => string) {
  * no exit code.
  * @param at the short head that was opened
  * @param at.head the string
- * @returns
  */
 export function ciPendingLine({ head }: { head: string; }): string {
   return `pr-open: opened \`${head}\` -- CI has NOT run on it. If a check goes red the gate wakes you with the result; `
@@ -1402,6 +1423,12 @@ export function ciPendingLine({ head }: { head: string; }): string {
  * made the PR when the arm threw, and the throw escaped `main`, so Node exited 1: the code this script sets
  * when NOTHING was sent. A caller reading 1 retries the create against a PR that exists. So the line names
  * the branch whose PR exists and the one step to re-run, never the whole command.
+ * @param deps the create's mode, the branch and head, the step that failed, and its message
+ * @param deps.mode `create` or `edit`
+ * @param deps.branch the branch the PR is for
+ * @param deps.head the commit it was opened at
+ * @param deps.step the `gh` arguments of the step that failed
+ * @param deps.message the error's message
  */
 function landedThenFailedLine({ mode, branch, head, step, message }: { mode: string; branch: string; head: string; step: string[]; message: string; }) {
   const command = `gh ${step.join(" ")}`;
@@ -1413,6 +1440,13 @@ function landedThenFailedLine({ mode, branch, head, step, message }: { mode: str
 /**
  * The line a held call ends the turn with. It says WHAT is true (nothing was sent, the gate makes it, and when), WHAT NOT TO DO (rerun it,
  * ask a human), and, when the follow-ups could not travel with it, the one thing a person must still do.
+ * @param deps the held call's mode, branch and head, its queue entry, the follow-ups that did not travel, and whether an arm was held
+ * @param deps.mode `create` or `edit`
+ * @param deps.branch the branch the call is for
+ * @param deps.head the commit it was opened at
+ * @param deps.entry the queue entry the call was held as, or null
+ * @param deps.attached what went wrong attaching the follow-ups, or null
+ * @param deps.arm whether the arm is held with it
  */
 function heldLine({ mode, branch, head, entry, attached, arm }: { mode: string; branch: string; head: string; entry: { id: string; resetAt: number; } | null; attached: string | null; arm: boolean; }): string {
   const where = branch.startsWith("detached at ") ? `Detached at \`${head}\`` : `Branch \`${branch}\` at \`${head}\``;
@@ -1423,7 +1457,13 @@ function heldLine({ mode, branch, head, entry, attached, arm }: { mode: string; 
     + `${where}. Do NOT rerun pr-open (that is a second copy) and do not ask a human: the work is finished, and the turn may end.${unattached}\n`;
 }
 
-/** @returns what went wrong attaching `steps` to the held call, or null when they are attached (or there was none to attach) */
+/**
+ * @param steps the `gh` argv of each follow-up step
+ * @param deps the entry the call was held as and the function that attaches the steps to it
+ * @param deps.entry the entry the call was held as, or null
+ * @param deps.attach attaches the steps to that entry
+ * @returns what went wrong attaching `steps` to the held call, or null when they are attached (or there was none to attach)
+ */
 function attachSteps(steps: string[][], { entry, attach }: { entry: { dir: string; id: string; } | null; attach: typeof attachFollowUps; }): string | null {
   if (steps.length === 0) return null;
   if (entry === null) return "the entry the wrapper held could not be found, so the arm and the label were NOT attached";
@@ -1438,15 +1478,19 @@ function attachSteps(steps: string[][], { entry, attach }: { entry: { dir: strin
 /**
  * (#4898) A RATE-LIMITED CREATE IS HELD, NOT FAILED, and the steps after it travel with it. The arm and the label name the branch (`--head`, or
  * the tree's own), not a PR number, so they can be written down before the PR exists and made by the gate once the create has been.
- * @param mode the string
- * @param rest the caller's arguments
+ * @param mode the operation, `create` or `edit`
+ * @param rest the args handed to `gh pr <mode>`
+ * @param deps the owner, the label reader and the branch
+ * @param deps.owner the session the tree is stamped with, or null
+ * @param deps.labelExists answers whether the repository has a label
+ * @param deps.branch the branch the create is made from
  * @returns the label's own `gh` argv, preceded by the label's creation when the repository is known not to have it
  */
 function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExists, branch }: { owner: string | null; labelExists?: (name: string, repo?: string) => boolean; branch: string | null; }): string[][] {
   const steps: string[][] = [];
   for (const args of labelAfterCreate(mode, rest, owner, branch)) {
     const name = `${SESSION_PREFIX}${owner}`;
-    const repo = flagAfter(rest, "--repo"); // the same repository `ensureLabel` asks and creates in
+    const repo = flagAfter(rest, "--repo");
     if (labelExists !== undefined && !labelExists(name, ...(repo === null ? [] : [repo]))) {
       steps.push(rows().labelCreateArgs({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
     }
@@ -1487,7 +1531,6 @@ function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExist
  * @param rest the args handed to `gh pr <mode>`
  * @param owner the worktree's stamped session, or null when nobody stamped it
  * @param branch the tree's own branch, which the create was made from
- * @returns
  */
 export function labelAfterCreate(mode: string, rest: string[], owner: string | null, branch: string | null = null): string[][] {
   if (mode !== "create" || owner === null) return [];
@@ -1514,11 +1557,14 @@ export function labelAfterCreate(mode: string, rest: string[], owner: string | n
  *
  * The branch and head are here because the retry needs them, and reconstructing which head the
  * acceptance passed against is the thing the stack does not say at all.
+ * The where-clause is chosen whole, since filling a template would print a detached HEAD's sha twice.
+ * @param deps the create's mode, branch, head, and the message of the error
+ * @param deps.mode `create` or `edit`
+ * @param deps.branch the branch the create was made from, or `detached at` a commit
+ * @param deps.head the commit it was opened at
+ * @param deps.message the error's message
  */
 export function sendFailureLine({ mode, branch, head, message }: { mode: string; branch: string; head: string; message: string; }) {
-  // ONE PHRASE, NOT A TEMPLATE WITH A HOLE. `Branch `detached at abc123` at `abc123`` prints the sha
-  // twice and reads as a branch literally named "detached at ..." -- the first fix for the detached
-  // case produced exactly that, which is why the whole clause is chosen rather than the field filled.
   const where = branch.startsWith("detached at ") ? `Detached at \`${head}\``
     : `Branch \`${branch}\` at \`${head}\``;
   return `pr-open: the body passed and the acceptance ran, but \`gh pr ${mode}\` FAILED -- nothing was `
@@ -1534,6 +1580,14 @@ export function sendFailureLine({ mode, branch, head, message }: { mode: string;
  * state every PR was in before this existed; turning that into EXIT_LANDED_THEN_FAILED would make an
  * author retry, or worse hand-fix, a create that entirely succeeded. The line still prints, because a
  * silently unlabelled PR is how this defect survived 20 merges unnoticed.
+ * @param mode the operation, `create` or `edit`
+ * @param rest the args handed to `gh pr <mode>`
+ * @param deps the send's run and err seams, the owner, the label reader, and the branch
+ * @param deps.run runs one `gh` call
+ * @param deps.err prints a line
+ * @param deps.owner the session to label with, or null
+ * @param deps.labelExists answers whether the repository has a label
+ * @param deps.branch the branch the create was made from
  */
 function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelExists, branch }: {
         run: (args: string[]) => void; err: (line: string) => void; owner: string | null;
@@ -1557,20 +1611,29 @@ function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelEx
  * somebody makes them. So the label is MADE here when GitHub says it is absent. A failure to ask, or to create,
  * propagates to `labelCreatedPr`'s warning rather than being swallowed: the same outage as the missing label.
  * OFF when `labelExists` is not wired, like `rowBody`: the tests call `main` directly and must not reach `gh`.
+ * @param name the label's name
+ * @param deps the run seam, the label reader and the repository
+ * @param deps.run runs one `gh` call
+ * @param deps.labelExists answers whether the repository has the label
+ * @param deps.repo the repository, or null for the default
  */
 function ensureLabel(name: string, { run, labelExists, repo = null }: { run: (args: string[]) => void; labelExists?: (name: string, repo?: string) => boolean; repo?: string | null; }) {
   if (labelExists === undefined || labelExists(name, ...(repo === null ? [] : [repo]))) return;
   run(rows().labelCreateArgs({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
 }
-/** @returns the entry the last `gh` call was held as, or null when none was (or an older wrapper left no file) */
+/**
+ * The entry the last `gh` call was held as, or null when none was (or an older wrapper left no file).
+ * The file is consumed when it is read, because it is a per-process note, and the next call must not read this one's. No file means the call was not held, and nothing is guessed.
+ * @param path the file the wrapper left its entry in
+ */
 export function readQueuedEntry(path: string = QUEUED_TO): { dir: string; id: string; resetAt: number; } | null {
   try {
     const text = readFileSync(path, "utf8");
-    rmSync(path, { force: true }); // consumed: it is a per-process note, not a record, and the next call must not read this one's
+    rmSync(path, { force: true });
     const [dir, id, resetAt] = text.trim().split("\t");
     return dir && id && Number.isFinite(Number(resetAt)) ? { dir, id, resetAt: Number(resetAt) } : null;
   } catch {
-    return null; // no file is "not held", which the caller words; there is nothing to guess at
+    return null;
   }
 }
 
@@ -1578,7 +1641,14 @@ export function readQueuedEntry(path: string = QUEUED_TO): { dir: string; id: st
  * The owner `sendToGitHub` labels with: the tree's stamp when there is one (unchanged), else the named row's. Reading the
  * row costs an API call, so it is asked only of a tree with no stamp and only for a create, and a failure to read it is
  * PRINTED and leaves the PR unlabelled -- as it was before this -- rather than guessing from the rows that did answer.
- * @returns
+ * @param deps the stamp reader and the row labels reader
+ * @param deps.owner reads the tree's stamp, or null
+ * @param deps.rowLabels reads one row's labels
+ * @param call the create or edit being sent
+ * @param call.mode `create` or `edit`
+ * @param call.body the pull request body
+ * @param call.rest the args handed to `gh pr <mode>`
+ * @param call.err prints a line
  */
 export function ownerOfPr({ owner = ownerOfTree, rowLabels }: { owner?: () => string | null; rowLabels?: (number: number, repo: string) => string[]; }, { mode, body, rest, err }: { mode: string; body: string; rest: string[]; err: (line: string) => void; }): () => string | null {
   return () => {
@@ -1605,10 +1675,9 @@ export function ownerOfPr({ owner = ownerOfTree, rowLabels }: { owner?: () => st
  * with no `session:` label, or the rows between them naming two different sessions all yield null, because the wrong
  * session woken for a red check is worse than the unlabelled PR that already costs `product-manager` a turn.
  *
- * @param body the string
+ * @param body the pull request body
  * @param rest the args handed to `gh pr create`; `--title` is read
  * @param rowLabels the labels of one row; a throw is the caller's
- * @returns
  */
 export function rowOwnerLabel(body: string, rest: string[], rowLabels: (number: number, repo: string) => string[]): string | null {
   const owners = new Set<string>();
@@ -1621,8 +1690,8 @@ export function rowOwnerLabel(body: string, rest: string[], rowLabels: (number: 
 /**
  * Every row the body's `Closes` line or the title's `owner/repo#N` names, once each. A bare `#N` is the default tracker's,
  * as in `readRegions`: a pull request in atomaut closes a row in the tracker, never an atomaut issue.
- * @param body @param {string[]} rest
- * @returns
+ * @param body the pull request body
+ * @param rest the args handed to `gh pr <mode>`
  */
 function rowsNamed(body: string, rest: string[]): { repo: string; number: number; }[] {
   const declaration = extractClosesDeclaration(body);
@@ -1636,7 +1705,9 @@ function rowsNamed(body: string, rest: string[]): { repo: string; number: number
 /**
  * #2307's mutation report, printed for a body that will be SENT. Its own function only to keep `main` under the
  * complexity ceiling the #2939 declaration check pushed it past.
- * @param body @param {(command: string) => number} runMutation @param {(line: string) => void} out
+ * @param body the pull request body
+ * @param runMutation runs one `Mutation:` command and returns its exit code
+ * @param out prints one line
  */
 function printMutationReport(body: string, runMutation: (command: string) => number, out: (line: string) => void) {
   for (const line of mutationReport(body, runMutation).lines) out(`${line}\n`);
@@ -1658,7 +1729,8 @@ function printMutationReport(body: string, runMutation: (command: string) => num
  * prose, and the section reader hands back every line as a "command". Nothing else in that section is gated
  * the way `Acceptance:` is, so nothing else in it is executed. The author names the mutation, as `reviewer.md`
  * already asks the reviewer to; no mutant is generated here.
- * @returns
+ * @param body the pull request body
+ * @param run runs one command and returns its exit code
  */
 export function mutationReport(body: string, run: (command: string) => number): { lines: string[]; warned: boolean; } {
   const section = extractMutationSection(body);
@@ -1672,7 +1744,8 @@ export function mutationReport(body: string, run: (command: string) => number): 
  * #2307: what `packages/guards/src/mutation-check.mjs` means by each exit code, said as the line an author reads
  * beside the Acceptance result. Only `0` is not a warning -- and even that one says what it cannot know, because
  * the tool "observes a nonzero exit, not WHY": a mutation that broke the build reports the same red.
- * @returns
+ * @param command the `pnpm run mutate` line the author declared
+ * @param code the exit code `mutate` returned
  */
 function mutationVerdict(command: string, code: number): { line: string; warned: boolean; } {
   const named = `\`${command}\``;
@@ -1699,9 +1772,13 @@ function mutationVerdict(command: string, code: number): { line: string; warned:
  * `UNCHECKED` for it), and `null` is "go on". OFF when no `write` is wired, which is every direct caller of `main` and none of the shipped CLI
  * (the entry block passes `writeAcceptanceFile`, as `regionStep` is placed): a test's `git` seam answers one list for every diff, and a refusal
  * inside `main` would have refused the forty tests that never named a file.
- * @param body the string
- * @param rest the caller's arguments
- * @returns
+ * @param body the pull request body
+ * @param rest the args handed to `gh pr <mode>`
+ * @param deps the git reader, the file writer and the refusal printer
+ * @param deps.git runs one git command
+ * @param deps.write writes the acceptance file
+ * @param deps.err prints a refusal
+ * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
 function acceptanceFileStep(body: string, rest: string[], { git, write, err }: {
     git?: (args: string[]) => string; write?: (path: string, text: string) => void; err: (line: string) => void;
@@ -1745,10 +1822,14 @@ function acceptanceFilesOnBase(base: string, git: (args: string[]) => string): S
  * where CI starts and work is shared, and refusing it would put the cost on the one step that cannot be re-run cheaply. `edit` opens nothing.
  * A project that declares no verify script is not refused, and the line says so by name (`verify-stamp.ts`). WIRED IN THE ENTRY BLOCK like
  * `rowBody`: the tests call `main` directly, and in CI's plain clone a refusal inside it would refuse them. `null` is "go on".
- * @param mode the string
- * @param rest the caller's arguments
+ * It runs after the body reports, which are all that a draft is refused for.
+ * @param mode the operation, `create` or `edit`
+ * @param rest the args handed to `gh pr <mode>`
  * @param body the body the verify stamp is read for
- * @returns
+ * @param deps the stamp reader and the output seams
+ * @param deps.verifyStamp reads the verify stamp for a body
+ * @param deps.out prints a note
+ * @param deps.err prints a refusal
  */
 function verifyStampStep(mode: string, rest: string[], body: string, { verifyStamp, out, err }: { verifyStamp?: (body: string) => import("./verify-stamp.ts").VerifyReading; out: (line: string) => void; err: (line: string) => void; }): number | null {
   if (mode !== "create" || rest.includes("--draft") || !verifyStamp) return null;
@@ -1764,15 +1845,14 @@ function verifyStampStep(mode: string, rest: string[], body: string, { verifySta
 /**
  * #3639: whether THIS repository has the label, over REST. A 404 is "no"; anything else THROWS, because "could not ask" and
  * "absent" are different states and creating a label on the strength of the second would hide an auth or network fault.
- * @returns
+ * @param name the label's name
+ * @param repo the repository to ask, or the default
  */
 function defaultLabelExists(name: string, repo?: string): boolean {
   return rows().labelExistsForOpening({ name, repo, run: quietRun() });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  // #1352: IN THE ENTRY BLOCK, NOT IN `main`, because the tests call `main` directly -- in CI's plain clone a refusal
-  // inside it would refuse them. From the primary checkout or a plain clone: refuse before anything, nothing sent.
   if (launchGate(`pr-open ${process.argv[2] ?? ""}`.trim())) {
     process.exitCode = EXIT_NOTHING_SENT;
   } else {

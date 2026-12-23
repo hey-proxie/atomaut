@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read of a consumer's file is an injected function, or a fake `gh` first on PATH that answers from files; nothing here reaches GitHub
-// agent-org#873 (class `closed-on-merge-not-outcome`, a11ign/a11ign#4953). THE GRAMMAR (`consumer-declaration.ts`) AND THE REFUSAL
-// (`consumerDeclarationReport` in `closes-mismatch-check.ts`) THAT READS IT.
-//
-// agent-org#782 is the shape: a pull request that added `routing.question`, said in its acceptance file that a11ign's declaration was "not in this
-// change", and closed a11ign/a11ign#4904 on merge, while a11ign's `.agent-org/project.json` held no such key. The POSITIVE CONTROL below is exactly that
-// shape and must be refused; every other case is a variation of it, so a check that cannot refuse cannot pass this file.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -42,8 +37,6 @@ function reader(files: Record<string, string>): { read: ConsumerFileReader, aske
 const WITHOUT_KEY = JSON.stringify({ schema: 1, routing: { routes: ["haiku/high"] }, github: { identity: "a11ign-ai-workers" } });
 const WITH_KEY = JSON.stringify({ schema: 1, routing: { question: "choice" } });
 const failedText = (report: ReturnType<typeof consumerDeclarationReport>) => (report.ok ? "" : report.reasons.join("\n"));
-
-// --- the grammar ---
 
 test("the grammar: one line per option, several lines, each with its own line number", () => {
   const text = ["# a heading", `${LABEL} a/b:.agent-org/project.json routing.question=choice`, "prose", `- ${LABEL} c/d:conf/x.json github.identity=a11ign-ai-workers`].join("\n");
@@ -105,8 +98,6 @@ test("valueAtKey and valueMatches: absent is not null, a path through a non-obje
   assert.ok(valueMatches(0.7, "0.7") && valueMatches(true, "true") && valueMatches(null, "null") && valueMatches([1, 2], "[1,2]"));
   assert.ok(!valueMatches("x", "y") && !valueMatches(0.7, "0.70") && !valueMatches(undefined, "undefined"));
 });
-
-// --- the refusal ---
 
 test("POSITIVE CONTROL: the exact shape of agent-org#782 -- a `routing.question=choice` line, `Closes a11ign/a11ign#4904`, the consumer's file without the key -- is REFUSED", () => {
   const { read } = reader({ [`${CONSUMER}:${FILE}`]: WITHOUT_KEY });
@@ -182,8 +173,6 @@ test("one satisfied declaration does not excuse another: each unmet key is its o
   assert.match(failedText(report), /line 2.*`github\.identity` \(absent\)/);
 });
 
-// --- the step, and the CLI against a fake `gh` ---
-
 test("the step: a source with no text is skipped and says why; it is never read as a PR that declares nothing", () => {
   const skipped = consumerDeclarationStep(CLOSES_4904, () => ({ text: null, named: "ACCEPTANCE-SOURCE: none (no file)" }), reader({}).read);
   assert.equal(skipped?.exit, 0);
@@ -195,9 +184,10 @@ test("the step: a source with no text is skipped and says why; it is never read 
 const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.meta.url));
 
 /**
- * The CLI as CI runs it, with a fake `gh` first on PATH. The author is Dependabot's, so the body is the acceptance source (no `.acceptance/` file is
- * added in a directory that is no git repository): the declaration line travels in the body, and the consumer's file is answered from `consumerFile`
- * or fails when it is `null`.
+ * The CLI as CI runs it, with a fake `gh` first on PATH. The body is the acceptance source, because the temporary directory is no git repository and has no `.acceptance/` file to read.
+ * @param body the pull request body, which carries the declaration line
+ * @param consumerFile the consumer's file text, answered as the `gh` read, or `null` for a file that cannot be read
+ * @param author the pull request author's login
  */
 function runCli(body: string, consumerFile: string | null, author = "dependabot[bot]") {
   const dir = tmpDir("consumer-declaration-");
