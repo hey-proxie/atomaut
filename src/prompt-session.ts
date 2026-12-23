@@ -38,13 +38,13 @@ import { addressed } from "./ticket-mode/seat-prompt/delivered-text.ts";
 import { orderClockIn } from "./ticket-mode/seat-prompt/order-clock.ts";
 import { CONTEXT_ACTION } from "./ticket-mode/seat-prompt/context-window.ts";
 import { herdrAgentName, ORG_SESSION, readAgents, type SessionOption } from "./herdr-agents.ts";
-import { homeSeatSession, SeatSessionRefusal } from "./seat-session.ts";
+import { homeSeatSession, SeatSessionRefusal } from "./seat/seat-session.ts";
 import { allowanceRefusal, pausedNow, unavailableReason } from "./ticket-mode/seat-prompt/seat-allowance.ts";
 import { promptable } from "./ticket-mode/seat-prompt/seat-delivery.ts";
 export { promptable } from "./ticket-mode/seat-prompt/seat-delivery.ts";
 import { attempt } from "./lib/attempt.ts";
 import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "./ticket-mode/seat-prompt/handoff-queue.ts";
-import { repointedForReviewer } from "./reviewer-gate-sync.ts";
+import { repointedForReviewer } from "./reviewer/reviewer-gate-sync.ts";
 // #2619 (child 3d of #69): the `answer:` prefix these two advisory notes name, moved to the project's
 // declared vocabulary.
 import { ANSWER_PREFIX } from "./project-vocabulary.ts";

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { INSIDE } from "../../review-trust.ts";
+import { INSIDE } from "../../review/review-trust.ts";
 import { defaultGitAsync, prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
 import { BRANCH, gitIn, remoteWithoutPullRef } from "./review-head.test.support.ts";
 

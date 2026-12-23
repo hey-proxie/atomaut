@@ -1,5 +1,5 @@
 // module: the GitHub reads of the read-only reporters -- the blast-radius gate, the CI-health liveness, release-behind-main, the review depth, the commit-liveness watchdog, the lane authorship check and the branch
-// inventory (A11-160, step 9; moved from `src/blast-radius.ts`, `src/ci-health-liveness.ts`, `src/release-behind-main.ts`, `src/review-depth.ts`, `src/workflow-run-liveness.ts`, `src/lane-ownership.ts` and
+// inventory (A11-160, step 9; moved from `src/blast-radius.ts`, `src/ci-health-liveness.ts`, `src/release-behind-main.ts`, `src/review/review-depth.ts`, `src/workflow-run-liveness.ts`, `src/lane-ownership.ts` and
 // `src/branch-inventory-report.ts`)
 //
 // Each takes the `run` its caller hands it, builds the argument list the caller built, in the same order, and THROWS when `gh` refuses or answers what is not JSON: what a caller does with a refusal (CANNOT TELL, unknown,

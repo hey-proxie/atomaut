@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // agent-org#1268: `node scripts/review-eval.ts --set blind-2026-10-12 --require 9/11` reviews the labelled set offline with the `row-review` skill and prints the agreement.
 //
-// THE REAL READS LIVE HERE and the logic in `src/review-eval.ts`, which takes them as `EvalDeps`: the pull request and the row are read through the code host (read-only), the diff is GitHub's
+// THE REAL READS LIVE HERE and the logic in `src/review/review-eval.ts`, which takes them as `EvalDeps`: the pull request and the row are read through the code host (read-only), the diff is GitHub's
 // `compare` of `baseRefOid...headRefOid`, the head's tree is a depth-1 `git fetch` of the commit, and the reviewer is `codex exec` in a READ-ONLY sandbox with no network. NOTHING IS WRITTEN TO GITHUB.
 // Run it from any directory: it writes only under a fresh temporary directory it prints.
 import { execFileSync } from "node:child_process";
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { rows } from "../src/plugins/rows.ts";
-import { main, type EvalDeps } from "../src/review-eval.ts";
+import { main, type EvalDeps } from "../src/review/review-eval.ts";
 import { codexReview } from "../src/run-eval/codex-reviewer.ts";
 
 const BIG_BUFFER = 256 * 1024 * 1024;

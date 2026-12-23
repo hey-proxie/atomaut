@@ -17,7 +17,7 @@ import { moduleSource } from "../lib/source-text-reads.ts";
 const { reviewerDoorDrift, reviewerDoorInstall, reviewerDoorState } = await import("../host-units/gh-wrapper-and-notes.ts");
 const { activeCodeHost } = await import("../plugins/active.ts");
 const { driftReport, hostUnitDrift } = await import("../host-units.ts");
-const { reviewerDoorPath } = await import("../reviewer-door-path.ts");
+const { reviewerDoorPath } = await import("../reviewer/reviewer-door-path.ts");
 
 const here = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 const INSTALLER = here("../../plugins/github/reviewer/install-reviewer-bin.sh");

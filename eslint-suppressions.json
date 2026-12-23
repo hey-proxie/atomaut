@@ -14280,7 +14280,7 @@
       "count": 2
     }
   },
-  "src/review-attribution.ts": {
+  "src/review/review-attribution.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 4
     },
@@ -14288,7 +14288,7 @@
       "count": 16
     }
   },
-  "src/review-depth.test.ts": {
+  "src/review/review-depth.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 4
     },
@@ -14296,7 +14296,7 @@
       "count": 2
     }
   },
-  "src/review-depth.ts": {
+  "src/review/review-depth.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 13
     },
@@ -14304,7 +14304,7 @@
       "count": 14
     }
   },
-  "src/review-eval.test.ts": {
+  "src/review/review-eval.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 7
     },
@@ -14315,7 +14315,7 @@
       "count": 3
     }
   },
-  "src/review-eval.ts": {
+  "src/review/review-eval.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 18
     },
@@ -14332,7 +14332,7 @@
       "count": 2
     }
   },
-  "src/review-trust.test.ts": {
+  "src/review/review-trust.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 8
     },
@@ -14343,7 +14343,7 @@
       "count": 2
     }
   },
-  "src/review-trust.ts": {
+  "src/review/review-trust.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 17
     },
@@ -14357,7 +14357,7 @@
       "count": 4
     }
   },
-  "src/review-verdict.ts": {
+  "src/review/review-verdict.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 17
     },
@@ -14371,7 +14371,7 @@
       "count": 4
     }
   },
-  "src/reviewer-auth-detector.test.ts": {
+  "src/reviewer/reviewer-auth-detector.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 26
     },
@@ -14379,12 +14379,12 @@
       "count": 1
     }
   },
-  "src/reviewer-door-path.ts": {
+  "src/reviewer/reviewer-door-path.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 3
     }
   },
-  "src/reviewer-gate-sync.ts": {
+  "src/reviewer/reviewer-gate-sync.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 5
     },
@@ -14401,7 +14401,7 @@
       "count": 4
     }
   },
-  "src/reviewer-gh-config-dir.ts": {
+  "src/reviewer/reviewer-gh-config-dir.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 4
     }
@@ -15191,7 +15191,7 @@
       "count": 1
     }
   },
-  "src/seat-mode.test.ts": {
+  "src/seat/seat-mode.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 2
     },
@@ -15202,7 +15202,7 @@
       "count": 2
     }
   },
-  "src/seat-mode.ts": {
+  "src/seat/seat-mode.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 17
     },
@@ -15219,7 +15219,7 @@
       "count": 1
     }
   },
-  "src/seat-retire-reset.test.ts": {
+  "src/seat/seat-retire-reset.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 1
     },
@@ -15227,7 +15227,7 @@
       "count": 2
     }
   },
-  "src/seat-retire-reset.ts": {
+  "src/seat/seat-retire-reset.ts": {
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 5
     }

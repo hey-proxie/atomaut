@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
-import { reviewerInstance } from "../review-attribution.ts";
+import { reviewerInstance } from "../review/review-attribution.ts";
 import { REPO } from "../project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { roleBriefPath } from "../project-roles.ts";

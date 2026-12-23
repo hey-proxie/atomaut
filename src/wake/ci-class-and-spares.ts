@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { classifyCiFailure, classLine, classNote, notesTheOrder, readCiFailure } from "../ci-failure-class.ts";
 import { CI_RERUN_ON_5XX } from "../ci-rerun-on-5xx.ts";
-import { depthLine, readDepthState, reviewDepth, type Depth } from "../review-depth.ts";
+import { depthLine, readDepthState, reviewDepth, type Depth } from "../review/review-depth.ts";
 import { ANSWER_PREFIX } from "../waiting-condition.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { REPO } from "../project-identity.ts";
@@ -31,7 +31,7 @@ import { rows } from "../plugins/rows.ts";
 import { attempt } from "../lib/attempt.ts";
 import { isReviewerOrder } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
-import { defaultRun, defaultGit } from "../reviewer-gate-sync.ts";
+import { defaultRun, defaultGit } from "../reviewer/reviewer-gate-sync.ts";
 import { workspaceIdsOf } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 
 /**

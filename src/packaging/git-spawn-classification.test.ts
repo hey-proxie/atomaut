@@ -204,7 +204,7 @@ const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/install/service.ts": "the seam's default is only called with the literals launchctl, systemctl, systemd-analyze or tailscale",
   "src/messaging/ask-ceo.ts": "pnpmCliInvocation returns process.execPath, a PATH file named pnpm, or corepack, and throws otherwise; never git",
   "src/node-strips-types.ts": "every binary is a PATH entry or an Exec program whose basename is node",
-  "src/review-trust.ts": "the command is the pr-review-verdict file under the reviewer bin directory; the env var sets only the directory, not the basename",
+  "src/review/review-trust.ts": "the command is the pr-review-verdict file under the reviewer bin directory; the env var sets only the directory, not the basename",
   "src/ticket-mode/capture-command.ts": "`spawn`'s command is always process.execPath (node), running this checkout's own src/bin.ts with ticket:serve or ticket:ui; never git",
   "src/ticket-mode/jobserver/budget-host.ts": "`budget run` runs the caller's own command with the caller's own environment, as a shell would; scrubbing `GIT_*` would change what the caller asked for",
   "src/ticket-mode/pair-command.ts":"the command is the bun binary findBun returns: bunHomePath, or a PATH entry joined with bun",

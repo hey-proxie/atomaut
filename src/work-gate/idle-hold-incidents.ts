@@ -21,7 +21,7 @@ import type { IdleHoldIncident } from "../pr-hold-state.ts";
 import { isItemWait, MANUAL_WAIT_HOURS } from "../wait-condition.ts";
 import type { WaitFacts } from "../wait-condition.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
-import { subjectMention, subjectRef } from "../review-attribution.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 
 /** Who hears about it: `ceo`, who takes every `org-health` signal (`org-health.ts`'s `OFFERED_TO`, restated because that file's graph reaches this one's importer). */
 const REPORTED_TO = "ceo";

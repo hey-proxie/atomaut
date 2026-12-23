@@ -1,5 +1,5 @@
 import { waitingOn, todayIso, describeWaiting } from "../waiting-condition.ts";
-import { subjectMention } from "../review-attribution.ts";
+import { subjectMention } from "../review/review-attribution.ts";
 import { START_CAUSES } from "../cause-declaration.ts";
 import { BLOCKED_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
 import { DRAIN_MARKER, defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";

@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../review-eval.ts";
+import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../review/review-eval.ts";
 import { codexReview } from "../run-eval/codex-reviewer.ts";
 import { runLocalReview } from "./local-review.ts";
 import { ticketDir } from "./ticket-paths.ts";
