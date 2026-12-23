@@ -268,10 +268,14 @@ function sayInstalled(options: Options, place: Place, seams: Seams): void {
   if (options.tunnelKey !== null) seams.say(shipperLines({ dir: place.dir, tunnelKey: options.tunnelKey, hostKeyFile: place.hostKeyFile }).join("\n"));
 }
 
+const COMMANDS: Pick<Seams, "run" | "output"> = {
+  run: (command, args) => void execFileSync(command, [...args], { stdio: "inherit" }),
+  output: printedBy,
+};
+
 function liveSeams(): Seams {
   return {
-    run: (command, args) => void execFileSync(command, [...args], { stdio: "inherit" }),
-    output: printedBy,
+    ...COMMANDS,
     fetchVector: (path) => fetchVector(path),
     readsWholeJournal: () => readsWholeJournal(),
     settle: () => sleep(SETTLE_MS),
