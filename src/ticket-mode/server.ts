@@ -170,7 +170,7 @@ export type BoardDeps = Readonly<{
   hostPath?: string;
   queuePath: string;
   choicePath: string;
-  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "recoverStalledReviewers" | "keepRunsCapped" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "phaseOfRun" | "waitsOnFleetJob" | "tellRun" | "noteCommandStopped" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
+  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "recoverStalledReviewers" | "keepRunsCapped" | "holdStart" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "phaseOfRun" | "waitsOnFleetJob" | "tellRun" | "noteCommandStopped" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
   poolDeps?: Omit<PoolDeps, "settings" | "source" | "codeHost" | "hook">;
   now?: () => number;
   /**
@@ -743,7 +743,7 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
 }
 
 /**
- * The routes of a held repository: a person's release of its hold (HEY-109), and the move of a queued run to the board that owns it (HEY-138).
+ * The routes of a held repository: a person's release of its hold (HEY-109), and the move of a ticket to the board that owns its repository (HEY-138, HEY-318).
  *
  * @param board what holds the queue, the clones and the pool
  * @param request the request's method, path and body
@@ -794,13 +794,13 @@ function owningDepsOf(board: Pick<Board, "settings">): OwningBoardDeps {
 }
 
 /**
- * What the move of a moved repository's queued run acts on (HEY-138): the queue, the tracker, the pool's Remove and the owning board.
+ * What the move of a ticket to the board that owns its repository acts on (HEY-138, HEY-318): the queue, the tracker, the pool's Remove, Dismiss and hold on starts, the owning board and the record of moves.
  *
  * @param board what holds them
  */
 function moveDepsOf(board: Board): MoveRouteDeps {
   const { store, source, now, pool, wake } = board;
-  return { store, source, now, remove: (key) => pool.remove(key), wake, owning: owningDepsOf(board) };
+  return { store, source, now, remove: (key) => pool.remove(key), dismiss: (key) => pool.dismiss(key), holdStart: (key) => pool.holdStart?.(key) ?? (() => {}), wake, stateDir: board.settings.stateDir, owning: owningDepsOf(board) };
 }
 
 /** What the write route tells of the tracker's plan limit (A11-535), into `stateDir`'s record at `now`: a refused new ticket is reported in `needs_attention` at once, and a filed one ends the report. */

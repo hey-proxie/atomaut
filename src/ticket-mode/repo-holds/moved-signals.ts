@@ -4,6 +4,8 @@
  *
  * A run whose ticket is already filed elsewhere and not closed here stays listed even once its hold is released: it would otherwise start, on work that has a ticket on the other board.
  *
+ * So does a ticket with no queued run whose move did not finish (HEY-318), from the record of moves: it is open here and could be queued, while its copy is worked on the other board.
+ *
  * A HELD RUN WAS SILENT. Its card said why it stayed queued (`queue-view.ts`), but `needs_attention` listed nothing, so four tickets of the moved atomaut sat queued until a person happened to look. Each such run is now one item
  * that names the call that moves it. The source replaces its whole list each pass, so a run is listed once, and no more when its hold is released or it leaves the queue.
  */
@@ -13,6 +15,7 @@ import { readConnections } from "../connections.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { heldRepoOf, holdWords } from "./holds.ts";
+import { moveRecords } from "./move-record.ts";
 import { withoutSettled } from "../pool-settled-drop.ts";
 import { type MovedRepo, movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
 
@@ -31,9 +34,25 @@ export async function syncRepoMoves(ctx: PoolContext, read: typeof readConnectio
   const before = ctx.store.get();
   await withoutSettled(ctx, before.entries.filter((entry) => isListed(entry, before)));
   let connections: ReturnType<typeof readConnections> | undefined;
-  const signals = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, (connections ??= read()))?.name);
+  const held = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, (connections ??= read()))?.name);
   const last = loadSignals(stateDir).filter(isOwnSignal);
+  const signals = [...held, ...recordedSignals(ctx, { held, last })];
   if (JSON.stringify(last) !== JSON.stringify(signals)) setSignals(stateDir, "repo-moves", signals);
+}
+
+/**
+ * The items of the unfinished moves no run's item covers. Each keeps the time it was first listed, so a pass that changes nothing writes nothing.
+ *
+ * @param ctx the board
+ * @param listed the items of the queued runs, and those of the last pass
+ */
+function recordedSignals(ctx: PoolContext, listed: Readonly<{ held: readonly BoardSignal[]; last: readonly BoardSignal[] }>): BoardSignal[] {
+  const covered = new Set(listed.held.map(({ key }) => key));
+  return moveRecords(ctx.settings.stateDir).filter(([key]) => !covered.has(key)).map(([key, refiled]) => {
+    const since = listed.last.find((signal) => signal.key === key)?.since ?? ctx.now();
+    return { kind: "needs-you", key, target: key, since, reason: `${key} is filed as ${refiled.key} on ${refiled.board} and is not closed here`,
+      act: actOf(key, { refiled, work: undefined, movedTo: refiled.movedTo, owner: undefined }) };
+  });
 }
 
 /** Whether `signal` is one this source wrote: a `needs-you`, and not a `checked` run's item, which is one too, under another source. PURE. */
