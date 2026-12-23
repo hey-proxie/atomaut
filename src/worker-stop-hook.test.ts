@@ -59,6 +59,17 @@ const NO_RUN: Gh = () => {
 };
 /** A comment as the row carries it: the fake numbers it, and its address is the one the fake renders. */
 type RowCommentSeed = { id: string; url: string; createdAt: string; body: string };
+function assertRowGetsNoDeclaration(row: "unreadable" | "closed"): void {
+  const dir = stateDir();
+  const held = boundHost(row);
+  const third = thirdStopAtBound(dir);
+  assert.equal(third.code, 0, row);
+  assert.match(third.say.join("\n"), /NOT DECLARED/, row);
+  assert.equal(declaredOf(dir), undefined, `${row}: nothing is declared`);
+  assert.equal(ledgerEntries(dir).length, 1, `${row}: the ledger line is still written`);
+  assert.deepEqual([held.labels(), held.comments(), held.asked], [[], [], []], `${row}: nothing is labelled or commented`);
+}
+
 /**
  * The fake code host, installed, holding the row the bound declares on: OPEN or CLOSED (`row`) with `comments` and `labels` on it, or one the read of which is refused (`unreadable`, as a 502).
  * `asked` is the writes the bound asked of the code host (a label made, a label put on, a comment posted), recorded when they are called.
@@ -204,18 +215,19 @@ test("negative controls for the ruling at the bound: a ruling older than the wor
 /**
  * A `BLOCKED` comment the worker left on the row, owing an answer to `to`, with the reason as `applyLabel` writes it.
  *
- * @param createdAt the time the comment was made, in milliseconds
- * @param id the comment's number on the row
- * @param reason the reason the worker gave
- * @param to the seat the block is owed by
+ * @param comment the block as the worker wrote it, with the seat it is owed by
+ * @param comment.createdAt the time the comment was made, in milliseconds
+ * @param comment.id the comment's number on the row
+ * @param comment.reason the reason the worker gave
+ * @param comment.to the seat the block is owed by
  */
-const blockedComment = (createdAt: number, id: number, reason: string, to = "product-manager") =>
+const blockedComment = ({ createdAt, id, reason, to = "product-manager" }: { createdAt: number; id: number; reason: string; to?: string; }) =>
   commentAt(createdAt, id, `BLOCKED (\`${SESSION}\`, declared with \`worker:state\`): ${reason}\n\nOwed by \`${to}\`; the row carries \`${ANSWER_PREFIX}${to}\`.`);
 const answeredReason = (earlier: string) => `second bound after an answered block (${earlier}); the turn ended again with no pull request and no declaration`;
 
 test("POSITIVE CONTROL (agent-org#1687): at the bound, a block the answer has since cleared is named in the declared reason, and the repeat says so on the row", () => {
   const dir = stateDir();
-  const row = boundHost("open", [blockedComment(T0 - 60 * MIN, 1, "row-file refuses the milestone step")]);
+  const row = boundHost("open", [blockedComment({ createdAt: T0 - 60 * MIN, id: 1, reason: "row-file refuses the milestone step" })]);
   runHook(OFF, seams(dir));
   runHook(OFF, seams(dir));
   assert.equal(runHook(OFF, seams(dir, { now: T0 + 5 * MIN })).code, 0, "the bound");
@@ -226,15 +238,15 @@ test("POSITIVE CONTROL (agent-org#1687): at the bound, a block the answer has si
 
 test("the answered-block reason quotes the first line of a longer reason only, and keeps today's text for a block still owed an answer and for one whose time cannot be read", () => {
   const longer = stateDir();
-  boundHost("open", [blockedComment(T0 - 60 * MIN, 1, "row-file refuses the milestone step\nthe second line of the reason")]);
+  boundHost("open", [blockedComment({ createdAt: T0 - 60 * MIN, id: 1, reason: "row-file refuses the milestone step\nthe second line of the reason" })]);
   thirdStopAtBound(longer);
   assert.equal(declaredOf(longer)?.reason, answeredReason("row-file refuses the milestone step"), "only the first line is quoted");
   const owed = stateDir();
-  boundHost("open", [blockedComment(T0 - 60 * MIN, 1, "row-file refuses the milestone step")], [`${ANSWER_PREFIX}product-manager`]);
+  boundHost("open", [blockedComment({ createdAt: T0 - 60 * MIN, id: 1, reason: "row-file refuses the milestone step" })], [`${ANSWER_PREFIX}product-manager`]);
   thirdStopAtBound(owed);
   assert.equal(declaredOf(owed)?.reason, BOUND_REASON, "the label is still on the row: no answer has come, so today's text");
   const unread = stateDir();
-  boundHost("open", [{ ...blockedComment(T0 - 60 * MIN, 1, "row-file refuses the milestone step"), createdAt: "not a time" }]);
+  boundHost("open", [{ ...blockedComment({ createdAt: T0 - 60 * MIN, id: 1, reason: "row-file refuses the milestone step" }), createdAt: "not a time" }]);
   const third = thirdStopAtBound(unread);
   assert.equal(third.code, 0, "the declaration is still made: an unreadable earlier block withholds only the enrichment");
   assert.equal(declaredOf(unread)?.reason, BOUND_REASON, "its time cannot be read, so today's text");
@@ -243,14 +255,7 @@ test("the answered-block reason quotes the first line of a longer reason only, a
 
 test("at the bound, a row that cannot be read or is closed gets no declaration: the stop is still allowed, the ledger line is still written, and the failure is said", () => {
   for (const row of ["unreadable", "closed"] as const) {
-    const dir = stateDir();
-    const held = boundHost(row);
-    const third = thirdStopAtBound(dir);
-    assert.equal(third.code, 0, row);
-    assert.match(third.say.join("\n"), /NOT DECLARED/, row);
-    assert.equal(declaredOf(dir), undefined, `${row}: nothing is declared`);
-    assert.equal(ledgerEntries(dir).length, 1, `${row}: the ledger line is still written`);
-    assert.deepEqual([held.labels(), held.comments(), held.asked], [[], [], []], `${row}: nothing is labelled or commented`);
+    assertRowGetsNoDeclaration(row);
   }
 });
 

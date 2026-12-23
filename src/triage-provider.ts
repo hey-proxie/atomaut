@@ -127,37 +127,40 @@ export async function askProvider(request: ProviderRequest, deps: TriageDeps): P
   if (provider !== "jev" || keyPath === undefined) return { failed: NO_PROVIDER };
   const key = keyFor(keyPath, { readKey, diagnostic, state });
   if (key === undefined) return { failed: TRIAGE_UNAVAILABLE };
-  return ask(request, key, fetchFn, timeoutMs);
+  return ask({ request, key, fetchFn, timeoutMs });
 }
 
 /**
  * One `POST`, or a reason it failed. Never throws: a timeout, a refusal and a body that is not JSON all come back as `{ failed }`.
  * The key is never printed, logged or returned: it lives only in the request header.
- * @param request what goes to the provider: the state and the questions
- * @param key the triage key, read by the caller
- * @param fetchFn the fetch used for the POST
- * @param timeoutMs how long to wait before the call counts as failed
+ * @param given the request and how it is sent
+ * @param given.request what goes to the provider: the state and the questions
+ * @param given.key the triage key, read by the caller
+ * @param given.fetchFn the fetch used for the POST
+ * @param given.timeoutMs how long to wait before the call counts as failed
  */
-async function ask(request: ProviderRequest, key: string, fetchFn: typeof fetch, timeoutMs: number): Promise<ProviderReply> {
+async function ask(given: { request: ProviderRequest; key: string; fetchFn: typeof fetch; timeoutMs: number; }): Promise<ProviderReply> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<ProviderReply>((resolve) => { timer = setTimeout(() => { controller.abort(); resolve({ failed: "the API timed out" }); }, timeoutMs); });
-  const call = (async (): Promise<ProviderReply> => {
-    const response = await fetchFn(JEV_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(requestBody(request)),
-      signal: controller.signal,
-    });
-    if (!response.ok) return { failed: `the API answered HTTP ${response.status}` };
-    const body = (await response.json()) as { answers?: Record<string, unknown> } | null;
-    return { answers: body?.answers ?? {} };
-  })().catch((): ProviderReply => ({ failed: "the API call failed" }));
+  const timedOut = new Promise<ProviderReply>((resolve) => { timer = setTimeout(() => { controller.abort(); resolve({ failed: "the API timed out" }); }, given.timeoutMs); });
+  const call = postRequest({ request: given.request, key: given.key, fetchFn: given.fetchFn, signal: controller.signal }).catch((): ProviderReply => ({ failed: "the API call failed" }));
   try {
     return await Promise.race([call, timedOut]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function postRequest({ request, key, fetchFn, signal }: { request: ProviderRequest; key: string; fetchFn: typeof fetch; signal: AbortSignal; }): Promise<ProviderReply> {
+  const response = await fetchFn(JEV_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(requestBody(request)),
+    signal,
+  });
+  if (!response.ok) return { failed: `the API answered HTTP ${response.status}` };
+  const body = (await response.json()) as { answers?: Record<string, unknown> } | null;
+  return { answers: body?.answers ?? {} };
 }
 
 function requestBody({ state, questions }: ProviderRequest) {
@@ -270,18 +273,24 @@ export function compose(readings: Readings, repeatAgeMinutes: number | null | un
   return { route: "digest", reason: "informational only, and it asks nothing of this seat" };
 }
 
+const DIGEST_LIMITS: Record<string, number> = { "names-red-main": DIGEST_MAX_P_GUARD, "names-chairman-direction": DIGEST_MAX_P_GUARD, "asks-this-seat": DIGEST_MAX_P_ASKS };
+
 /**
  * The reason an order wakes: the first condition of a digest that its readings do not meet. `null` when it meets them all.
  * @param readings the probability of yes for each question
  * @param deciding the questions whose readings decide the digest, in the order they are read
  */
 function whyNotDigest(readings: Readings, deciding: readonly QuestionName[]): string | null {
-  const limits: Record<string, number> = { "names-red-main": DIGEST_MAX_P_GUARD, "names-chairman-direction": DIGEST_MAX_P_GUARD, "asks-this-seat": DIGEST_MAX_P_ASKS };
   for (const name of deciding) {
-    const value = readings[name];
-    if (value === null) return `${name} was not given a probability`;
-    if (name === "informational-only" ? value < DIGEST_MIN_P_INFORMATIONAL : value >= limits[name]) return `${name} is at p=${value}`;
+    const why = unmetDigestReason(name, readings[name]);
+    if (why !== null) return why;
   }
+  return null;
+}
+
+function unmetDigestReason(name: QuestionName, value: number | null): string | null {
+  if (value === null) return `${name} was not given a probability`;
+  if (name === "informational-only" ? value < DIGEST_MIN_P_INFORMATIONAL : value >= DIGEST_LIMITS[name]) return `${name} is at p=${value}`;
   return null;
 }
 

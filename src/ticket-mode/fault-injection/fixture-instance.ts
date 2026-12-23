@@ -120,7 +120,7 @@ export function fixtureInstance({ keys, max = keys.length, tracker: chosen }: Fi
   const queueTickets = (tickets: readonly Ticket[]): void => { hold.current = enqueue(hold.current, tickets, RUN_CHOICE, clock.now); };
   const dispose = (): void => rmSync(dir, { recursive: true, force: true });
   return {
-    dir, settings, source: deps.source, queue: () => hold.current, queueTickets, entry, pool: instances.pool, pass, restartOnStart: instances.restartOnStart, restart: instances.restart, ...workersOf(keys, settings, herdr, clock, hold),
+    dir, settings, source: deps.source, queue: () => hold.current, queueTickets, entry, pool: instances.pool, pass, restartOnStart: instances.restartOnStart, restart: instances.restart, ...workersOf({ keys, settings, herdr, clock, hold }),
     herdr, tracker, codeHost, pulls, calls, serviceStarts, now, dispose,
     linearGoesDown: (): void => { linearDown.on = true; },
     linearComesBack: (): void => { linearDown.on = false; },
@@ -130,37 +130,54 @@ export function fixtureInstance({ keys, max = keys.length, tracker: chosen }: Fi
 
 /**
  * What the scripted workers of `keys` do in herdr and in their ticket folders, and herdr's faults: its server killed, and its service starting again. A run's worker is scripted: `working` shows its agent at work, and `finish` writes its outcome file at the fixture's time and leaves its agent idle, as a worker that ends its turn does. The scenarios' crew resumes an interrupted worker only once the board has prompted it, so a run the board never prompts stays where it is.
- * @param keys the ticket keys the scripted workers serve
- * @param settings the ticket settings, which locate each key's ticket folder
- * @param herdr the herdr the workers' panes live in
- * @param clock the fixture's clock, which stamps the outcome files
- * @param hold the queue file held in memory, which locates each key's pane
+ * @param input what the workers work with
+ * @param input.keys the ticket keys the scripted workers serve
+ * @param input.settings the ticket settings, which locate each key's ticket folder
+ * @param input.herdr the herdr the workers' panes live in
+ * @param input.clock the fixture's clock, which stamps the outcome files
+ * @param input.hold the queue file held in memory, which locates each key's pane
  */
-function workersOf(keys: readonly string[], settings: TicketSettings, herdr: FaultyHerdr, clock: Clock, hold: QueueHold) {
-  const paneOf = (key: string): string | undefined => hold.current.entries.find((one) => one.ticket.key === key)?.pane;
-  const panes = (): Map<string, string> => new Map(keys.flatMap((key) => {
-    const pane = paneOf(key);
+function workersOf(input: WorkersInput) {
+  return {
+    working: (key: string): void => { input.herdr.status.set(herdrName(key), "working"); },
+    finish: (key: string, outcome: Readonly<Record<string, unknown>>): void => finishRun(input, key, outcome),
+    prompted: (): string[] => promptedKeys(input),
+    killHerdr: (): void => input.herdr.kill(),
+    restartHerdr: (): void => restartHerdrWith(input),
+  };
+}
+
+type WorkersInput = { keys: readonly string[]; settings: TicketSettings; herdr: FaultyHerdr; clock: Clock; hold: QueueHold };
+
+function finishRun({ settings, herdr, clock }: WorkersInput, key: string, outcome: Readonly<Record<string, unknown>>): void {
+  const file = join(ticketDir(settings, key), "outcome.json");
+  mkdirSync(ticketDir(settings, key), { recursive: true });
+  writeFileSync(file, JSON.stringify(outcome));
+  utimesSync(file, new Date(clock.now), new Date(clock.now));
+  herdr.status.set(herdrName(key), "idle");
+}
+
+function promptedKeys(input: WorkersInput): string[] {
+  return input.keys.filter((key) => {
+    const pane = paneOfKey(input.hold, key);
+    return pane !== undefined && (input.herdr.prompts.get(pane) ?? []).length > 0;
+  });
+}
+
+function restartHerdrWith(input: WorkersInput): void {
+  input.herdr.prompts.clear();
+  input.herdr.restart(panesOf(input));
+}
+
+function panesOf(input: WorkersInput): Map<string, string> {
+  return new Map(input.keys.flatMap((key) => {
+    const pane = paneOfKey(input.hold, key);
     return pane === undefined ? [] : [[herdrName(key), pane] as const];
   }));
-  return {
-    working: (key: string): void => { herdr.status.set(herdrName(key), "working"); },
-    finish: (key: string, outcome: Readonly<Record<string, unknown>>): void => {
-      const file = join(ticketDir(settings, key), "outcome.json");
-      mkdirSync(ticketDir(settings, key), { recursive: true });
-      writeFileSync(file, JSON.stringify(outcome));
-      utimesSync(file, new Date(clock.now), new Date(clock.now));
-      herdr.status.set(herdrName(key), "idle");
-    },
-    prompted: (): string[] => keys.filter((key) => {
-      const pane = paneOf(key);
-      return pane !== undefined && (herdr.prompts.get(pane) ?? []).length > 0;
-    }),
-    killHerdr: (): void => herdr.kill(),
-    restartHerdr: (): void => {
-      herdr.prompts.clear();
-      herdr.restart(panes());
-    },
-  };
+}
+
+function paneOfKey(hold: QueueHold, key: string): string | undefined {
+  return hold.current.entries.find((one) => one.ticket.key === key)?.pane;
 }
 
 /**
@@ -177,10 +194,14 @@ function sweepsOf(clock: Clock, pool: () => ReturnType<typeof createPool>): () =
     }
     if (clock.now - swept.feedback >= FEEDBACK_MS) {
       swept.feedback = clock.now;
-      await pool().watchFeedback();
-      await pool().keptWatchDone();
+      await watchFeedbackOf(pool);
     }
   };
+}
+
+async function watchFeedbackOf(pool: () => ReturnType<typeof createPool>): Promise<void> {
+  await pool().watchFeedback();
+  await pool().keptWatchDone();
 }
 
 /**
@@ -198,8 +219,7 @@ function instancesOf(queueFile: QueueStore, deps: PoolDeps, herdr: FaultyHerdr, 
   const herdrOf = (life: Life): Herdr => (args) => {
     if (restartAt.label !== null && args.includes("create") && args.includes(restartAt.label)) {
       restartAt.label = null;
-      life.end();
-      process.stderr.write(`fault-injection: ${INSTANCE_GONE}; what that instance says after this is lost with it\n`);
+      endInstance(life);
     }
     if (!life.alive) throw new Error(INSTANCE_GONE);
     return herdr.run(args);
@@ -219,6 +239,11 @@ function instancesOf(queueFile: QueueStore, deps: PoolDeps, herdr: FaultyHerdr, 
       await pool.reconcile();
     },
   };
+}
+
+function endInstance(life: Life): void {
+  life.end();
+  process.stderr.write(`fault-injection: ${INSTANCE_GONE}; what that instance says after this is lost with it\n`);
 }
 
 /**

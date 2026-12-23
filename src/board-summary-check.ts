@@ -24,6 +24,10 @@ const REPORTED = "docs/board/reported";
 /** Refused, but for a cause a person can act on tonight. */
 const EXIT = { WILL_RENDER: 0, ACT_TONIGHT: 1, CANNOT_ASK: 2 };
 
+type Verdict = { code: number; message: string; };
+type RemoteSummary = { text: string | null; asked: boolean; why: string; };
+type AbsenceNotice = { day: string; reminder: boolean; };
+
 /**
  * Two `git fetch`es can straddle a push, so two reads of "origin/main" could compare a summary from one commit with a record from another. A failed fetch is remembered as a failure and never retried, since a retry that succeeded would leave one answer inconclusive and the other confident about the same instant.
  */
@@ -46,14 +50,23 @@ function fileOnOriginMain(relPath: string): { text: string | null; asked: boolea
   const ref = `origin/main:${relPath}`;
   const fetch = fetchOriginMain();
   if (!fetch.ok) return { text: null, asked: false, why: fetch.why };
+  const text = readOriginMainRef(ref);
+  if (text === null) return { text: null, asked: true, why: `no such path on origin/main (${ref})` };
+  return { text, asked: true, why: "read from origin/main" };
+}
+
+function readOriginMainRef(ref: string): string | null {
   try {
-    const text = execFileSync("git", ["show", ref],
-      { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-    return { text, asked: true, why: "read from origin/main" };
+    return showOnOriginMain(ref);
   } catch (error) {
     void error;
-    return { text: null, asked: true, why: `no such path on origin/main (${ref})` };
+    return null;
   }
+}
+
+function showOnOriginMain(ref: string): string {
+  return execFileSync("git", ["show", ref],
+    { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
 }
 
 function fetchOriginMain() {
@@ -109,10 +122,18 @@ export function statedWritingTime(text: string, now: Date | string): { stated: s
   const [, hh, mm, day, monthName] = match;
   const stated = `${hh}:${mm}`;
   const statedOfDay = Number(hh) * MINUTES_PER_HOUR + Number(mm);
-  if (typeof now === "string") {
-    const [nowH, nowM] = now.split(":").map(Number);
-    return { stated, driftMinutes: Math.abs((nowH * MINUTES_PER_HOUR + nowM) - statedOfDay) };
-  }
+  if (typeof now === "string") return driftFromClock(stated, statedOfDay, now);
+  return driftFromInstant({ stated, statedOfDay, day, monthName, now });
+}
+
+function driftFromClock(stated: string, statedOfDay: number, now: string) {
+  const [nowH, nowM] = now.split(":").map(Number);
+  return { stated, driftMinutes: Math.abs((nowH * MINUTES_PER_HOUR + nowM) - statedOfDay) };
+}
+
+function driftFromInstant({ stated, statedOfDay, day, monthName, now }: {
+  stated: string; statedOfDay: number; day: string; monthName: string; now: Date;
+}) {
   const wall = londonWallMinutes(now);
   const month = monthName ? MONTH_NAMES.indexOf(monthName.toLowerCase()) : -1;
   if (month < 0) return { stated, driftMinutes: Math.abs((wall.minutes % MINUTES_PER_DAY) - statedOfDay) };
@@ -144,55 +165,76 @@ function main() {
   refuseUnknownFlags(["--post", "--issue", "--day", "--reminder"],
     { entry: import.meta.url, command: "pnpm run board:summary-check" });
   const argv = process.argv.slice(2);
-  const flag: (n: string) => string | undefined = (n): string | undefined => argv.find((a) => a.startsWith(`${n}=`))?.split("=").slice(1).join("=");
+  const day = flagValue(argv, "--day") ?? nextEditionDay();
+  const verdict = summaryVerdictFor(day);
+  const reported = reportedRecordVerdict();
+  if (verdict.message) exitWithVerdicts(verdict, reported);
+  printVerdict(reported);
+  printMissingSummary(day);
+  finishAbsence({ argv, day });
+}
 
-  const day = flag("--day") ?? nextEditionDay();
+function flagValue(argv: string[], name: string): string | undefined {
+  return argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
+}
+
+function summaryVerdictFor(day: string): Verdict {
   const file = path.join(ROOT, "docs/board/summaries", `${day}.md`);
   const present = existsSync(file) && readFileSync(file, "utf8").trim().length > 0;
-
   const remote = summaryOnOriginMain(day);
-  const verdict = summaryVerdict({
-    day, present, localText: present ? readFileSync(file, "utf8") : "", remote,
-  });
+  return summaryVerdict({ day, present, localText: present ? readFileSync(file, "utf8") : "", remote });
+}
 
+function reportedRecordVerdict(): Verdict {
   const localDir = path.join(ROOT, REPORTED);
-  const localPaths = existsSync(localDir)
-    ? REPORTED_KINDS.flatMap((kind) => (existsSync(path.join(localDir, kind))
-      ? readdirSync(path.join(localDir, kind)).map((f) => `${REPORTED}/${kind}/${f}`) : []))
-      .concat(existsSync(path.join(localDir, "meta.json")) ? [`${REPORTED}/meta.json`] : [])
-    : [];
+  const localPaths = localReportedPaths(localDir);
   const remoteDir = dirOnOriginMain(REPORTED);
-  const files = remoteDir.files;
-  const reported = reportedVerdict({
-    localText: existsSync(localDir)
-      ? JSON.stringify(assembleReported((rel) => readFileSync(path.join(ROOT, rel), "utf8"), localPaths))
-      : null,
-    remote: {
-      asked: remoteDir.asked, why: remoteDir.why,
-      text: files === null ? null
-        : JSON.stringify(assembleReported((rel) => files.get(rel) ?? null, [...files.keys()])),
-    },
+  return reportedVerdict({
+    localText: localRecordText(localDir, localPaths),
+    remote: { asked: remoteDir.asked, why: remoteDir.why, text: remoteRecordText(remoteDir.files) },
   });
+}
 
-  if (verdict.message) {
-    (verdict.code === EXIT.WILL_RENDER ? console.log : console.error)(verdict.message);
-    (reported.code === EXIT.WILL_RENDER ? console.log : console.error)(reported.message);
-    process.exit(Math.max(verdict.code, reported.code));
-  }
+function localReportedPaths(localDir: string): string[] {
+  if (!existsSync(localDir)) return [];
+  const kindPaths = REPORTED_KINDS.flatMap((kind) => (existsSync(path.join(localDir, kind))
+    ? readdirSync(path.join(localDir, kind)).map((f) => `${REPORTED}/${kind}/${f}`) : []));
+  return kindPaths.concat(existsSync(path.join(localDir, "meta.json")) ? [`${REPORTED}/meta.json`] : []);
+}
 
-  (reported.code === EXIT.WILL_RENDER ? console.log : console.error)(reported.message);
+function localRecordText(localDir: string, localPaths: string[]): string | null {
+  return existsSync(localDir)
+    ? JSON.stringify(assembleReported((rel) => readFileSync(path.join(ROOT, rel), "utf8"), localPaths))
+    : null;
+}
+
+function remoteRecordText(files: Map<string, string> | null): string | null {
+  return files === null ? null
+    : JSON.stringify(assembleReported((rel) => files.get(rel) ?? null, [...files.keys()]));
+}
+
+function printVerdict(result: Verdict) {
+  (result.code === EXIT.WILL_RENDER ? console.log : console.error)(result.message);
+}
+
+function exitWithVerdicts(verdict: Verdict, reported: Verdict) {
+  printVerdict(verdict);
+  printVerdict(reported);
+  process.exit(Math.max(verdict.code, reported.code));
+}
+
+function printMissingSummary(day: string) {
   console.error(`NO SUMMARY FOR ${day}. The 08:00 edition will REFUSE and there will be no edition.\n`
     + `Write at most 120 words in docs/board/summaries/${day}.md, answering three things: are we on the `
     + "date, what changed since yesterday, what must the board decide today.\n"
     + "Do not restate a count the document computes -- it goes stale between writing this and rendering.");
+}
 
+function finishAbsence({ argv, day }: { argv: string[]; day: string; }) {
   const reminder = argv.includes("--reminder");
   const exitCode = reminder ? 0 : 1;
-
   if (!argv.includes("--post")) process.exit(exitCode);
-
-  const issue = flag("--issue") ?? ISSUE;
-  postAbsence({ day, issue, reminder });
+  postAbsence({ day, issue: flagValue(argv, "--issue") ?? ISSUE, reminder });
   process.exit(exitCode);
 }
 
@@ -207,25 +249,40 @@ function main() {
  * @returns whether a comment was written (false = already reported for this date)
  */
 export function postAbsence({ day, issue, reminder, run = gh }: { day: string; issue: string; reminder: boolean; run?: (args: string[]) => string; }): boolean {
-  const marker = `no summary for ${day}`;
+  const marker = noSummaryMarker(day);
   const existing = rows().commentBodiesOfIssue({ repo: REPO, number: issue, run });
   if (existing.some((body) => body.includes(marker))) {
     console.error("(already reported for this date; not commenting again)");
     return false;
   }
   rows().commentOnIssue({ repo: REPO, issue, run, body:
-    `**There is ${marker} (${day}), so today's 08:00 edition will refuse and no document will be `
+    absenceComment({ day, reminder }) });
+  console.error(`reported on https://github.com/${REPO}/issues/${issue}`);
+  return true;
+}
+
+function noSummaryMarker(day: string): string {
+  return `no summary for ${day}`;
+}
+
+function absenceComment(notice: AbsenceNotice): string {
+  return absenceCommentReason(notice) + absenceCommentRequest(notice);
+}
+
+function absenceCommentReason({ day, reminder }: AbsenceNotice): string {
+  return `**There is ${noSummaryMarker(day)} (${day}), so today's 08:00 edition will refuse and no document will be `
     + "published.**\n\nThe summary is written by hand, by design: a summary a machine assembled from the "
     + "sections below it is what the board explicitly forbade, so there is no fallback and this warning "
     + `does not write one. It reports the absence ${reminder ? "forty-five minutes" : "fifteen minutes"} `
-    + "before the edition renders, so a person can close it.\n\n"
-    + `Write at most 120 words in \`docs/board/summaries/${day}.md\`, answering: are we on the date, what `
+    + "before the edition renders, so a person can close it.\n\n";
+}
+
+function absenceCommentRequest({ day, reminder }: AbsenceNotice): string {
+  return `Write at most 120 words in \`docs/board/summaries/${day}.md\`, answering: are we on the date, what `
     + "changed since yesterday, what must the board decide today. **Do not restate a count the document "
     + "computes** — it goes stale between writing the summary and rendering the edition, which happened "
     + `on the first day.\n\n*Posted automatically at ${reminder ? "07:15" : "07:45"} London by the summary `
-    + "check. It generates no summary text.*" });
-  console.error(`reported on https://github.com/${REPO}/issues/${issue}`);
-  return true;
+    + "check. It generates no summary text.*";
 }
 
 /**
@@ -247,27 +304,37 @@ function nextEditionDay(now = new Date()) {
  * @param given.remote.why what the read said, for the message
  */
 export function reportedVerdict({ localText, remote }: { localText: string | null; remote: { text: string | null; asked: boolean; why: string; }; }): { code: number; message: string; } {
-  if (!remote.asked) {
-    return { code: EXIT.CANNOT_ASK,
-      message: `CANNOT SAY whether the recorded figures are published: ${remote.why}.\n`
-        + `This is INCONCLUSIVE, not clear -- ${REPORTED} carries every number the document quotes that `
-        + "no gate can recompute, and a check that could not read origin/main has not checked any of "
-        + "them." };
-  }
-  if (remote.text === null) {
-    return { code: EXIT.ACT_TONIGHT,
-      message: `${REPORTED} is NOT on origin/main at all, so every figure it carries is unpublished and `
-        + "the edition will print `not reported` for each. Push it." };
-  }
-  if (localText === null) {
-    return { code: EXIT.ACT_TONIGHT,
-      message: `${REPORTED} is on origin/main and absent from your working tree. The edition will render `
-        + `from origin/main regardless; if you meant to delete it, that deletion is not pushed.` };
-  }
+  if (!remote.asked) return unaskedRecordVerdict(remote.why);
+  if (remote.text === null) return notOnMainRecordVerdict();
+  if (localText === null) return missingLocallyRecordVerdict();
   const differences = reportedDifferences(localText, remote.text);
   if (differences.length === 0) {
     return { code: EXIT.WILL_RENDER, message: `recorded figures: ${REPORTED} matches origin/main.` };
   }
+  return differencesRecordVerdict(differences);
+}
+
+function unaskedRecordVerdict(why: string): Verdict {
+  return { code: EXIT.CANNOT_ASK,
+    message: `CANNOT SAY whether the recorded figures are published: ${why}.\n`
+      + `This is INCONCLUSIVE, not clear -- ${REPORTED} carries every number the document quotes that `
+      + "no gate can recompute, and a check that could not read origin/main has not checked any of "
+      + "them." };
+}
+
+function notOnMainRecordVerdict(): Verdict {
+  return { code: EXIT.ACT_TONIGHT,
+    message: `${REPORTED} is NOT on origin/main at all, so every figure it carries is unpublished and `
+      + "the edition will print `not reported` for each. Push it." };
+}
+
+function missingLocallyRecordVerdict(): Verdict {
+  return { code: EXIT.ACT_TONIGHT,
+    message: `${REPORTED} is on origin/main and absent from your working tree. The edition will render `
+      + `from origin/main regardless; if you meant to delete it, that deletion is not pushed.` };
+}
+
+function differencesRecordVerdict(differences: string[]): Verdict {
   return { code: EXIT.ACT_TONIGHT,
     message: `${REPORTED} in your working tree is NOT what the 08:00 edition will read:\n`
       + differences.map((d) => `  ${d}`).join("\n")
@@ -299,14 +366,17 @@ export function reportedDifferences(localText: string, remoteText: string): stri
 function sectionDifferences(local: Record<string, unknown> | null, remote: Record<string, unknown> | null) {
   const out: string[] = [];
   for (const key of [...new Set([...Object.keys(local ?? {}), ...Object.keys(remote ?? {})])]) {
-    const mine = local?.[key];
-    const theirs = remote?.[key];
-    if (Array.isArray(mine) && Array.isArray(theirs)) out.push(...arrayDifferences(key, mine, theirs));
-    else if (mine === undefined) out.push(`${key} — on origin/main, NOT in your tree`);
-    else if (theirs === undefined) out.push(`${key} — in your tree, NOT on origin/main`);
-    else if (canonical(mine) !== canonical(theirs)) out.push(`${key} — differs`);
+    out.push(...keyDifferences(key, local?.[key], remote?.[key]));
   }
   return out;
+}
+
+function keyDifferences(key: string, mine: unknown, theirs: unknown): string[] {
+  if (Array.isArray(mine) && Array.isArray(theirs)) return arrayDifferences(key, mine, theirs);
+  if (mine === undefined) return [`${key} — on origin/main, NOT in your tree`];
+  if (theirs === undefined) return [`${key} — in your tree, NOT on origin/main`];
+  if (canonical(mine) !== canonical(theirs)) return [`${key} — differs`];
+  return [];
 }
 
 function arrayDifferences(section: string, localItems: unknown[], remoteItems: unknown[]) {
@@ -317,6 +387,12 @@ function arrayDifferences(section: string, localItems: unknown[], remoteItems: u
     if (!theirs.has(id)) out.push(`${section}[${id}] — in your tree, NOT on origin/main`);
     else if (canonical(theirs.get(id)) !== canonical(item)) out.push(`${section}[${id}] — differs`);
   }
+  out.push(...entriesOnlyOnOrigin(section, mine, theirs));
+  return out;
+}
+
+function entriesOnlyOnOrigin(section: string, mine: Map<string, unknown>, theirs: Map<string, unknown>): string[] {
+  const out: string[] = [];
   for (const id of theirs.keys()) {
     if (!mine.has(id)) out.push(`${section}[${id}] — on origin/main, NOT in your tree`);
   }
@@ -350,45 +426,55 @@ export function summaryVerdict({ day, present, localText, remote }: {
         day: string; present: boolean; localText: string;
         remote: { text: string | null; asked: boolean; why: string; };
     }): { code: number; message: string; } {
-  if (!remote.asked) {
-    return { code: EXIT.CANNOT_ASK,
-      message: `CANNOT SAY whether the ${day} edition will render: ${remote.why}.\n`
-        + "This is INCONCLUSIVE, not clear. The 08:00 job renders from `origin/main`, so a check that "
-        + "could not read origin/main has not checked anything -- and reporting that as fine is how "
-        + "'verified' comes to mean 'unexamined'. Re-run with a network, or read it by hand:\n"
-        + `  git fetch origin main && git show origin/main:docs/board/summaries/${day}.md` };
-  }
-
+  if (!remote.asked) return unaskedSummaryVerdict(day, remote.why);
   const onMain = remote.text !== null && remote.text.trim().length > 0;
-  if (onMain) {
-    const words = wordsIn((remote.text as string));
-    if (words > SUMMARY_WORDS) {
-      return { code: EXIT.ACT_TONIGHT,
-        message: `The summary for ${day} is ${words} words on origin/main, over the ${SUMMARY_WORDS}-word `
-          + "cap.\nThe 08:00 edition will REFUSE it. Cut it now, while there is somebody awake to." };
-    }
-    if (present && localText.trim() !== (remote.text ?? "").trim()) {
-      return { code: EXIT.ACT_TONIGHT,
-        message: `The ${day} summary on origin/main is NOT the one in your working tree `
-          + `(${wordsIn(localText)} words local, ${words} on origin/main).\n`
-          + "The 08:00 edition renders from origin/main, so it will publish the version you can see with:\n"
-          + `  git show origin/main:docs/board/summaries/${day}.md\n`
-          + "If your edit is the one that should ship, push it. If it is not, this is only a note." };
-    }
-    return { code: EXIT.WILL_RENDER,
-      message: `summary for ${day} is on origin/main, ${words} words. The 08:00 edition will render.` };
-  }
-
-  if (present) {
-    return { code: EXIT.ACT_TONIGHT,
-      message: `The ${day} summary exists in your working tree and NOT on origin/main `
-        + `(${wordsIn(localText)} words, unpushed).\n`
-        + "The 08:00 edition renders from origin/main, so as things stand it will REFUSE and there will "
-        + "be no edition. This is the state where somebody must act tonight: push it.\n"
-        + "Measured 2026-09-06: a push was refused three times for three unrelated reasons and this check "
-        + "went on reporting that the edition would render, because it was reading the local file." };
-  }
+  if (onMain) return summaryOnMainVerdict({ day, present, localText, remote });
+  if (present) return unpushedSummaryVerdict(day, localText);
   return { code: EXIT.ACT_TONIGHT, message: "" };
+}
+
+function unaskedSummaryVerdict(day: string, why: string): Verdict {
+  return { code: EXIT.CANNOT_ASK,
+    message: `CANNOT SAY whether the ${day} edition will render: ${why}.\n`
+      + "This is INCONCLUSIVE, not clear. The 08:00 job renders from `origin/main`, so a check that "
+      + "could not read origin/main has not checked anything -- and reporting that as fine is how "
+      + "'verified' comes to mean 'unexamined'. Re-run with a network, or read it by hand:\n"
+      + `  git fetch origin main && git show origin/main:docs/board/summaries/${day}.md` };
+}
+
+function summaryOnMainVerdict({ day, present, localText, remote }: {
+  day: string; present: boolean; localText: string; remote: RemoteSummary;
+}): Verdict {
+  const words = wordsIn((remote.text as string));
+  if (words > SUMMARY_WORDS) return overlongSummaryVerdict(day, words);
+  if (present && localText.trim() !== (remote.text ?? "").trim()) return mismatchedSummaryVerdict(day, localText, words);
+  return { code: EXIT.WILL_RENDER,
+    message: `summary for ${day} is on origin/main, ${words} words. The 08:00 edition will render.` };
+}
+
+function overlongSummaryVerdict(day: string, words: number): Verdict {
+  return { code: EXIT.ACT_TONIGHT,
+    message: `The summary for ${day} is ${words} words on origin/main, over the ${SUMMARY_WORDS}-word `
+      + "cap.\nThe 08:00 edition will REFUSE it. Cut it now, while there is somebody awake to." };
+}
+
+function mismatchedSummaryVerdict(day: string, localText: string, words: number): Verdict {
+  return { code: EXIT.ACT_TONIGHT,
+    message: `The ${day} summary on origin/main is NOT the one in your working tree `
+      + `(${wordsIn(localText)} words local, ${words} on origin/main).\n`
+      + "The 08:00 edition renders from origin/main, so it will publish the version you can see with:\n"
+      + `  git show origin/main:docs/board/summaries/${day}.md\n`
+      + "If your edit is the one that should ship, push it. If it is not, this is only a note." };
+}
+
+function unpushedSummaryVerdict(day: string, localText: string): Verdict {
+  return { code: EXIT.ACT_TONIGHT,
+    message: `The ${day} summary exists in your working tree and NOT on origin/main `
+      + `(${wordsIn(localText)} words, unpushed).\n`
+      + "The 08:00 edition renders from origin/main, so as things stand it will REFUSE and there will "
+      + "be no edition. This is the state where somebody must act tonight: push it.\n"
+      + "Measured 2026-09-06: a push was refused three times for three unrelated reasons and this check "
+      + "went on reporting that the edition would render, because it was reading the local file." };
 }
 
 /**
@@ -399,21 +485,30 @@ export function summaryVerdict({ day, present, localText, remote }: {
 function dirOnOriginMain(relDir: string): { files: Map<string, string> | null; asked: boolean; why: string; } {
   const fetch = fetchOriginMain();
   if (!fetch.ok) return { files: null, asked: false, why: fetch.why };
+  const files = filesOnOriginMain(relDir);
+  if (files === null) return { files: null, asked: true, why: `no such directory on origin/main (origin/main:${relDir})` };
+  return { files, asked: true, why: "read from origin/main" };
+}
+
+function filesOnOriginMain(relDir: string): Map<string, string> | null {
   try {
-    const listing = execFileSync("git", ["ls-tree", "-r", "--name-only", "origin/main", "--", relDir],
-      { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-    const paths = listing.split("\n").map((line) => line.trim()).filter((line) => line.endsWith(".json"));
-    if (paths.length === 0) {
-      return { files: null, asked: true, why: `no such directory on origin/main (origin/main:${relDir})` };
-    }
-    const files = new Map(paths.map((rel) => [rel,
-      execFileSync("git", ["show", `origin/main:${rel}`],
-        { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] })]));
-    return { files, asked: true, why: "read from origin/main" };
+    const files = readJsonFilesOnOriginMain(relDir);
+    return files.size === 0 ? null : files;
   } catch (error) {
     void error;
-    return { files: null, asked: true, why: `no such directory on origin/main (origin/main:${relDir})` };
+    return null;
   }
+}
+
+function readJsonFilesOnOriginMain(relDir: string): Map<string, string> {
+  const paths = listJsonOnOriginMain(relDir);
+  return new Map(paths.map((rel) => [rel, showOnOriginMain(`origin/main:${rel}`)]));
+}
+
+function listJsonOnOriginMain(relDir: string): string[] {
+  const listing = execFileSync("git", ["ls-tree", "-r", "--name-only", "origin/main", "--", relDir],
+    { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  return listing.split("\n").map((line) => line.trim()).filter((line) => line.endsWith(".json"));
 }
 
 /**

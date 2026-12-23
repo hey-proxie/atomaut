@@ -118,19 +118,18 @@ export type RequestHealthDeps = Readonly<{ latest: () => LatestSnapshot; now?: (
  */
 export function startRequestHealth({ latest, now = Date.now, err = (line) => process.stderr.write(line), watchdog = () => null, every, onWindow }: RequestHealthDeps): Readonly<{ listening: () => void; view: () => RequestHealthView }> {
   const monitor = startLoopMonitor({ every, onWindow });
-  let answering = false;
-  let syncCalls = 0;
-  const ledger = createBlockingLedger({
-    name: "ticket:serve request thread",
-    err,
-    onCall: ({ site, program }) => {
-      if (!answering) return;
-      syncCalls += 1;
-      err(`ERROR request thread: synchronous ${program} at ${site}\n`);
-    },
-  });
-  ledger.install();
-  return { listening: () => { answering = true; }, view: () => requestHealthView(monitor.read(), latest(), now(), syncCalls, watchdog(), callOutcomes.figures()) };
+  const calls = countRequestSpawns(err);
+  return { listening: () => { calls.answering = true; }, view: () => requestHealthView(monitor.read(), latest(), now(), calls.syncCalls, watchdog(), callOutcomes.figures()) };
+}
+
+function countRequestSpawns(err: (line: string) => void): { answering: boolean; syncCalls: number } {
+  const calls = { answering: false, syncCalls: 0 };
+  createBlockingLedger({ name: "ticket:serve request thread", err, onCall: ({ site, program }) => {
+    if (!calls.answering) return;
+    calls.syncCalls += 1;
+    err(`ERROR request thread: synchronous ${program} at ${site}\n`);
+  } }).install();
+  return calls;
 }
 
 /**

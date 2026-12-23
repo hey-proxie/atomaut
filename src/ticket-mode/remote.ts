@@ -125,40 +125,61 @@ type Shared = Readonly<{
  */
 export function createRemotes(connections: readonly SshConnection[], options: Options = {}) {
   const live = new Set<Tunnel>();
+  const flag = closingFlag();
+  const shared = sharedFor(options, live, flag.closing);
+  const byName = new Map(connections.map((connection) => [connection.name, createRemote(connection, shared)]));
+  return remotesFrom(byName, live, flag);
+}
+
+function closingFlag() {
   let closed = false;
-  const shared: Shared = {
+  return { closing: () => closed, markClosed: () => { closed = true; } };
+}
+
+type CloseFlag = ReturnType<typeof closingFlag>;
+
+type Remote = ReturnType<typeof createRemote>;
+
+function sharedFor(options: Options, live: Set<Tunnel>, closing: () => boolean): Shared {
+  return {
     runner: options.runner ?? processRunner(),
     log: options.log ?? ((line: string) => process.stderr.write(`${line}\n`)),
-    schedule: options.schedule ?? ((fn: () => void, ms: number) => { const timer = setTimeout(fn, ms); timer.unref(); return () => clearTimeout(timer); }),
+    schedule: options.schedule ?? scheduleTimer,
     now: options.now ?? Date.now,
     upMs: options.upMs ?? UP_MS,
     live,
-    closing: () => closed,
+    closing,
   };
-  const byName = new Map(connections.map((connection) => [connection.name, createRemote(connection, shared)]));
-  const remote = (name: string) => {
-    const found = byName.get(name);
-    if (found === undefined) throw new Unreachable(`no ssh connection ${name}`);
-    if (closed) throw new Unreachable("the service is closing");
-    return found;
-  };
+}
 
+function scheduleTimer(fn: () => void, ms: number): () => void {
+  const timer = setTimeout(fn, ms);
+  timer.unref();
+  return () => clearTimeout(timer);
+}
+
+function remotesFrom(byName: Map<string, Remote>, live: Set<Tunnel>, flag: CloseFlag) {
   return {
     has: (name: string): boolean => byName.has(name),
-    reach: async (name: string): Promise<Link> => remote(name).reach(),
-    restart: async (name: string, socket: string): Promise<Link> => remote(name).restart(socket),
-    answered(name: string, socket: string): void {
-      byName.get(name)?.answered(socket);
-    },
-    forget(name: string): void {
-      byName.get(name)?.forget();
-    },
-    close(): void {
-      closed = true;
-      for (const tunnel of live) tunnel.stop();
-      for (const each of byName.values()) each.halt();
-    },
+    reach: async (name: string): Promise<Link> => remoteNamed(byName, flag, name).reach(),
+    restart: async (name: string, socket: string): Promise<Link> => remoteNamed(byName, flag, name).restart(socket),
+    answered: (name: string, socket: string): void => byName.get(name)?.answered(socket),
+    forget: (name: string): void => byName.get(name)?.forget(),
+    close: (): void => closeAll(byName, live, flag),
   };
+}
+
+function remoteNamed(byName: Map<string, Remote>, flag: CloseFlag, name: string): Remote {
+  const found = byName.get(name);
+  if (found === undefined) throw new Unreachable(`no ssh connection ${name}`);
+  if (flag.closing()) throw new Unreachable("the service is closing");
+  return found;
+}
+
+function closeAll(byName: Map<string, Remote>, live: Set<Tunnel>, flag: CloseFlag): void {
+  flag.markClosed();
+  for (const tunnel of live) tunnel.stop();
+  for (const each of byName.values()) each.halt();
 }
 
 /**
@@ -270,27 +291,47 @@ export function redact(text: string): string {
  */
 async function open(connection: SshConnection, { runner, upMs, live, closing, kept }: OpenOptions): Promise<{ link: Link; tunnel: Tunnel }> {
   const info = kept ?? await readInfo(connection, runner);
-  const remoteTerminal = terminalPort(info.terminal);
-  const terminalLocal = remoteTerminal === null ? null : await runner.freePort();
+  const terminal = await terminalForward(runner, info.terminal);
   const socket = runner.privateSocket();
-  const tunnel = runner.start(tunnelArgv(connection, socket.path, info.port, remoteTerminal === null || terminalLocal === null ? null : { local: terminalLocal, remote: remoteTerminal }));
+  const tunnel = runner.start(tunnelArgv(connection, socket.path, info.port, terminal));
   live.add(tunnel);
+  const ended = watchExit(tunnel, live, () => socket.remove());
+  if (closing()) tunnel.stop();
+  return awaitListening({ runner, socketPath: socket.path, info, terminalLocal: terminal === null ? null : terminal.local, tunnel, ended, upMs });
+}
+
+async function terminalForward(runner: Runner, terminal: string | null): Promise<Readonly<{ local: number; remote: number }> | null> {
+  const remote = terminalPort(terminal);
+  return remote === null ? null : { local: await runner.freePort(), remote };
+}
+
+function watchExit(tunnel: Tunnel, live: Set<Tunnel>, removeSocket: () => void): { exit: Exit | null } {
   const ended: { exit: Exit | null } = { exit: null };
   void tunnel.exited.then((exit) => {
     ended.exit = exit;
     live.delete(tunnel);
-    socket.remove();
+    removeSocket();
   });
-  if (closing()) tunnel.stop();
-  for (const deadline = Date.now() + upMs; ; await new Promise((done) => setTimeout(done, PROBE_MS))) {
-    const listening = await runner.listening(socket.path);
-    if (ended.exit !== null) throw new Unreachable(redact(ended.exit.stderr) || `ssh exited ${ended.exit.code}`);
-    if (listening) return { link: { ...info, socket: socket.path, terminalLocal }, tunnel };
-    if (Date.now() > deadline) {
-      tunnel.stop();
-      throw new Unreachable(`the tunnel did not open within ${Math.round(upMs / 1000)} seconds`);
-    }
+  return ended;
+}
+
+type Awaiting = Readonly<{ runner: Runner; socketPath: string; info: RemoteInfo; terminalLocal: number | null; tunnel: Tunnel; ended: { exit: Exit | null }; upMs: number }>;
+
+async function awaitListening(awaiting: Awaiting): Promise<{ link: Link; tunnel: Tunnel }> {
+  for (const deadline = Date.now() + awaiting.upMs; ; await new Promise((done) => setTimeout(done, PROBE_MS))) {
+    if (await listeningNow(awaiting, deadline)) return { link: { ...awaiting.info, socket: awaiting.socketPath, terminalLocal: awaiting.terminalLocal }, tunnel: awaiting.tunnel };
   }
+}
+
+async function listeningNow(awaiting: Awaiting, deadline: number): Promise<boolean> {
+  const listening = await awaiting.runner.listening(awaiting.socketPath);
+  if (awaiting.ended.exit !== null) throw new Unreachable(redact(awaiting.ended.exit.stderr) || `ssh exited ${awaiting.ended.exit.code}`);
+  if (listening) return true;
+  if (Date.now() > deadline) {
+    awaiting.tunnel.stop();
+    throw new Unreachable(`the tunnel did not open within ${Math.round(awaiting.upMs / 1000)} seconds`);
+  }
+  return false;
 }
 
 /**
@@ -318,16 +359,19 @@ export function infoArgv(connection: SshConnection): string[] {
  * @param stdout what the remote's `ticket:remote-info` printed
  */
 export function parseRemoteInfo(stdout: string): RemoteInfo {
-  let value: unknown;
-  try {
-    value = JSON.parse(stdout.trim().split("\n").at(-1) ?? "");
-  } catch {
-    throw new Unreachable("atomaut ticket:remote-info there printed something that is not JSON: is that machine's atomaut older than this one?");
-  }
+  const value = jsonOfLastLine(stdout);
   const { port, key, terminal } = (value ?? {}) as Record<string, unknown>;
   if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) throw new Unreachable("atomaut ticket:remote-info there gave no port");
   if (typeof key !== "string" || !KEY_SHAPE.test(key)) throw new Unreachable("atomaut ticket:remote-info there gave no board key");
   return { port: port as number, key, terminal: typeof terminal === "string" && WEB_ADDRESS.test(terminal) ? terminal : null };
+}
+
+function jsonOfLastLine(stdout: string): unknown {
+  try {
+    return JSON.parse(stdout.trim().split("\n").at(-1) ?? "");
+  } catch {
+    throw new Unreachable("atomaut ticket:remote-info there printed something that is not JSON: is that machine's atomaut older than this one?");
+  }
 }
 
 /**
@@ -386,48 +430,68 @@ export type Remotes = ReturnType<typeof createRemotes>;
  * A process that ignores the kill, or one whose child holds the pipes open, still ends the wait.
  */
 export function processRunner(): Runner {
-  const TAIL = 4096;
-  const launch = (argv: readonly string[]) => spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"] });
-  return {
-    run: (argv, timeoutMs) => new Promise((done) => {
-      const child = launch(argv);
-      let stdout = "";
-      let stderr = "";
-      const finish = (exit: Exit & { stdout: string }) => { clearTimeout(timer); done(exit); };
-      child.stdout.on("data", (chunk: Buffer) => { if (stdout.length < INFO_BYTES) stdout += chunk.toString("utf8"); });
-      child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-TAIL); });
-      const timer = setTimeout(() => { child.kill("SIGKILL"); done({ code: null, stdout: "", stderr }); }, timeoutMs);
-      child.on("error", (err) => finish({ code: 127, stdout: "", stderr: err.message }));
-      child.on("close", (code) => finish({ code, stdout, stderr }));
-    }),
-    start(argv) {
-      const child = launch(argv);
-      let stderr = "";
-      child.stdout.resume();
-      child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-TAIL); });
-      const exited = new Promise<Exit>((done) => {
-        child.on("error", (err) => done({ code: 127, stderr: err.message }));
-        child.on("close", (code) => done({ code, stderr }));
-      });
-      return { exited, stop: () => { child.kill("SIGTERM"); } };
-    },
-    freePort: () => new Promise((done, fail) => {
-      const server = createServer();
-      server.on("error", fail);
-      server.listen(0, "127.0.0.1", () => {
-        const { port } = server.address() as { port: number };
-        server.close(() => done(port));
-      });
-    }),
-    privateSocket() {
-      const base = join(tmpdir(), "agent-org-tunnel-XXXXXX", "board.sock").length <= SOCKET_PATH_BYTES ? tmpdir() : "/tmp";
-      const dir = mkdtempSync(join(base, "agent-org-tunnel-"));
-      return { path: join(dir, "board.sock"), remove: () => rmSync(dir, { recursive: true, force: true }) };
-    },
-    listening: (path) => new Promise((done) => {
-      const socket = connect({ path });
-      socket.on("connect", () => { socket.destroy(); done(true); });
-      socket.on("error", () => done(false));
-    }),
-  };
+  return { run: runToEnd, start: startDetached, freePort: freePortOnLoopback, privateSocket: newPrivateSocket, listening: listeningAt };
+}
+
+const STDERR_TAIL_CHARS = 4096;
+
+function runToEnd(argv: readonly string[], timeoutMs: number): Promise<Exit & Readonly<{ stdout: string }>> {
+  return new Promise((done) => watchRun(launch(argv), timeoutMs, done));
+}
+
+function launch(argv: readonly string[]) {
+  return spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"] });
+}
+
+type Child = ReturnType<typeof launch>;
+
+function watchRun(child: Child, timeoutMs: number, done: (exit: Exit & Readonly<{ stdout: string }>) => void): void {
+  let stdout = "";
+  let stderr = "";
+  const finish = (exit: Exit & { stdout: string }) => { clearTimeout(timer); done(exit); };
+  child.stdout.on("data", (chunk: Buffer) => { if (stdout.length < INFO_BYTES) stdout += chunk.toString("utf8"); });
+  child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_TAIL_CHARS); });
+  const timer = setTimeout(() => { child.kill("SIGKILL"); done({ code: null, stdout: "", stderr }); }, timeoutMs);
+  child.on("error", (err) => finish({ code: 127, stdout: "", stderr: err.message }));
+  child.on("close", (code) => finish({ code, stdout, stderr }));
+}
+
+function startDetached(argv: readonly string[]): Readonly<{ exited: Promise<Exit>; stop(): void }> {
+  const child = launch(argv);
+  child.stdout.resume();
+  return { exited: exitOf(child), stop: () => { child.kill("SIGTERM"); } };
+}
+
+function exitOf(child: Child): Promise<Exit> {
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_TAIL_CHARS); });
+  return new Promise<Exit>((done) => {
+    child.on("error", (err) => done({ code: 127, stderr: err.message }));
+    child.on("close", (code) => done({ code, stderr }));
+  });
+}
+
+function freePortOnLoopback(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.on("error", fail);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => done(port));
+    });
+  });
+}
+
+function newPrivateSocket() {
+  const base = join(tmpdir(), "agent-org-tunnel-XXXXXX", "board.sock").length <= SOCKET_PATH_BYTES ? tmpdir() : "/tmp";
+  const dir = mkdtempSync(join(base, "agent-org-tunnel-"));
+  return { path: join(dir, "board.sock"), remove: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+function listeningAt(path: string): Promise<boolean> {
+  return new Promise((done) => {
+    const socket = connect({ path });
+    socket.on("connect", () => { socket.destroy(); done(true); });
+    socket.on("error", () => done(false));
+  });
 }

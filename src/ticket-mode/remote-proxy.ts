@@ -3,9 +3,10 @@ import { request as httpRequest, type ClientRequest, type IncomingMessage, type 
 import { request as httpsRequest } from "node:https";
 import type { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
-import { via, type Connections, type Target } from "./connections.ts";
+import { via, type Connection, type Connections, type Target } from "./connections.ts";
 import type { LastKnown } from "./last-known.ts";
 import { redact, Unreachable } from "./remote.ts";
+import { attempt, attemptAsync } from "../lib/attempt.ts";
 
 /** A call to pass on: its method, its path from `/api` on with any query, and its JSON body, or null. */
 export type ForwardRequest = Readonly<{ method: string; path: string; body: string | null }>;
@@ -48,31 +49,39 @@ const LINK_LOST = /\b(?:ECONNRESET|ECONNREFUSED|ENOENT|EPIPE)\b|socket hang up/;
  * @param given.body the JSON body, or null for none
  */
 export const httpForward: Forward = (target, { method, path, body }) => new Promise((done, fail) => {
-  const options: RequestOptions = { method, headers: forwardHeaders(target, body), timeout: FORWARD_MS };
-  const answered = (response: IncomingMessage) => {
-    const unpacked: Readable = response.headers["content-encoding"] === "gzip" ? response.pipe(createGunzip()) : response;
-    const chunks: Buffer[] = [];
-    let size = 0;
-    unpacked.on("data", (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > ANSWER_BYTES) return void (unpacked.destroy(new Error(`an answer over ${ANSWER_BYTES} bytes`)), response.destroy());
-      chunks.push(chunk);
-    });
-    unpacked.on("end", () => done({ status: response.statusCode ?? 502, body: Buffer.concat(chunks).toString("utf8") }));
-    unpacked.on("error", fail);
-    response.on("error", fail);
-  };
-  let outgoing: ClientRequest;
-  if ("socket" in target.address) {
-    outgoing = httpRequest({ ...options, socketPath: target.address.socket, path }, answered);
-  } else {
-    const url = new URL(`${target.address.origin}${path}`);
-    outgoing = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, options, answered);
-  }
+  const outgoing = requestTo(target, { method, path, body }, (response) => receive(response, done, fail));
   outgoing.on("timeout", () => outgoing.destroy(new Error(`no answer within ${FORWARD_MS / 1000} seconds`)));
   outgoing.on("error", fail);
   outgoing.end(body ?? undefined);
 });
+
+function requestTo(target: Target, { method, path, body }: ForwardRequest, answered: (response: IncomingMessage) => void): ClientRequest {
+  const options: RequestOptions = { method, headers: forwardHeaders(target, body), timeout: FORWARD_MS };
+  if ("socket" in target.address) {
+    return httpRequest({ ...options, socketPath: target.address.socket, path }, answered);
+  }
+  const url = new URL(`${target.address.origin}${path}`);
+  return (url.protocol === "https:" ? httpsRequest : httpRequest)(url, options, answered);
+}
+
+function receive(response: IncomingMessage, done: (answer: ForwardAnswer) => void, fail: (err: unknown) => void): void {
+  const unpacked: Readable = response.headers["content-encoding"] === "gzip" ? response.pipe(createGunzip()) : response;
+  const chunks = keptChunks(unpacked, response);
+  unpacked.on("end", () => done({ status: response.statusCode ?? 502, body: Buffer.concat(chunks).toString("utf8") }));
+  unpacked.on("error", fail);
+  response.on("error", fail);
+}
+
+function keptChunks(unpacked: Readable, response: IncomingMessage): Buffer[] {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  unpacked.on("data", (chunk: Buffer) => {
+    size += chunk.length;
+    if (size > ANSWER_BYTES) return void (unpacked.destroy(new Error(`an answer over ${ANSWER_BYTES} bytes`)), response.destroy());
+    chunks.push(chunk);
+  });
+  return chunks;
+}
 
 /**
  * The headers an instance is sent: its own host, which its DNS-rebinding guard accepts, its key, the encoding it may pack an answer in, and the body's type and length. The browser's cookie, which is the page's session, is never among them: the page never talks to an instance.
@@ -104,55 +113,70 @@ export function forwardHeaders(target: Pick<Target, "host" | "key">, body: strin
 export async function proxy(connections: Connections, name: string, request: ForwardRequest, forward: Forward = httpForward, lastKnown?: LastKnown): Promise<[number, unknown]> {
   const connection = connections.get(name);
   if (connection === undefined) return [404, { error: `no connection ${name}` }];
-  const how = via(connection);
+  const refusal = refusalOf(connection, name, request);
+  if (refusal !== undefined) return refusal;
+  return answerOf({ connections, name, connection, request, forward, lastKnown });
+}
+
+/** A paired browser's call to one of its connections, with what passing it on needs. */
+type Call = Readonly<{ connections: Connections; name: string; connection: Connection; request: ForwardRequest; forward: Forward; lastKnown: LastKnown | undefined }>;
+
+function refusalOf(connection: Connection, name: string, request: ForwardRequest): [number, unknown] | undefined {
   const pathname = request.path.split("?")[0];
   if (!passedOn(request.method, pathname)) return [403, { error: `${request.method} ${pathname} is not passed on to an instance` }];
-  if (SETTINGS_EDITS.has(pathname) && connection.kind !== "local") return [403, { error: `${name}'s settings are not changed from here: its files are edited on that machine, and this connection is ${how}` }];
-  const remembersOf = (): boolean => lastKnown !== undefined && connection.kind === "ssh" && request.method === "GET" && !request.path.includes("?") && !NEVER_KEPT.has(pathname) && !RUN_READ.test(pathname);
-  const remembers = remembersOf();
-  const identity = connection.kind === "ssh" ? connection.ssh : "";
-  const cannotReach = (error: string): [number, unknown] => {
-    const kept = remembers ? lastKnown?.recall(name, identity, request.path) : undefined;
-    return [502, kept === undefined ? { error } : { error, lastKnown: kept }];
-  };
-  const unreachable = (err: unknown) => cannotReach(`cannot reach ${name} ${how}: ${err instanceof Unreachable ? err.message : redact(String(err))}`);
-  const sendFailure = (err: unknown): [number, unknown] => {
-    if (err instanceof Unreachable) return unreachable(err);
-    return cannotReach(`cannot reach ${name}'s instance ${how}: ${redact(String((err as Error)?.message ?? err))}. Is atomaut ticket:serve running there?`);
-  };
-  let reached: Target;
-  try {
-    reached = await connections.reach(name);
-  } catch (err) {
-    return unreachable(err);
-  }
-  let answer: ForwardAnswer;
-  let target: Target;
-  try {
-    ({ answer, target } = await sendOn(connections, name, reached, request, forward));
-  } catch (err) {
-    return sendFailure(err);
-  }
-  connections.answered(name, target);
+  if (SETTINGS_EDITS.has(pathname) && connection.kind !== "local") return [403, { error: `${name}'s settings are not changed from here: its files are edited on that machine, and this connection is ${via(connection)}` }];
+  return undefined;
+}
+
+async function answerOf(call: Call): Promise<[number, unknown]> {
+  const reached = await attemptAsync(() => call.connections.reach(call.name));
+  if (!reached.ok) return unreachable(call, reached.error);
+  const sent = await attemptAsync(() => sendOn(call, reached.value));
+  if (!sent.ok) return sendFailure(call, sent.error);
+  return answeredBy(call, sent.value);
+}
+
+async function answeredBy(call: Call, { answer, target }: { answer: ForwardAnswer; target: Target }): Promise<[number, unknown]> {
+  call.connections.answered(call.name, target);
   if (answer.status === 401) {
-    connections.forget(name);
-    return cannotReach(`cannot reach ${name} ${how}: its instance refused the key, which is read again on the next request`);
+    call.connections.forget(call.name);
+    return cannotReach(call, `cannot reach ${call.name} ${via(call.connection)}: its instance refused the key, which is read again on the next request`);
   }
-  let value: unknown;
-  try {
-    value = JSON.parse(answer.body);
-  } catch {
-    return [502, { error: `${name}'s instance answered with something that is not JSON` }];
-  }
-  const withTerminal = (): unknown => {
-    const isConfigAnswer = pathname === "/api/config" && answer.status === 200 && value !== null && typeof value === "object";
-    if (!isConfigAnswer) return value;
-    const config = value as Record<string, unknown>;
-    return { ...config, terminal: target.terminal(typeof config.terminal === "string" ? config.terminal : null) };
-  };
-  value = withTerminal();
-  if (remembers && answer.status === 200) lastKnown?.remember(name, identity, request.path, value);
+  const parsed = attempt<unknown>(() => JSON.parse(answer.body));
+  if (!parsed.ok) return [502, { error: `${call.name}'s instance answered with something that is not JSON` }];
+  const value = withTerminal({ pathname: call.request.path.split("?")[0], status: answer.status, target, value: parsed.value });
+  if (remembersOf(call) && answer.status === 200) call.lastKnown?.remember(call.name, identityOf(call.connection), call.request.path, value);
   return [answer.status, value];
+}
+
+function unreachable(call: Call, err: unknown): [number, unknown] {
+  return cannotReach(call, `cannot reach ${call.name} ${via(call.connection)}: ${err instanceof Unreachable ? err.message : redact(String(err))}`);
+}
+
+function sendFailure(call: Call, err: unknown): [number, unknown] {
+  if (err instanceof Unreachable) return unreachable(call, err);
+  return cannotReach(call, `cannot reach ${call.name}'s instance ${via(call.connection)}: ${redact(String((err as Error)?.message ?? err))}. Is atomaut ticket:serve running there?`);
+}
+
+function cannotReach(call: Call, error: string): [number, unknown] {
+  const kept = remembersOf(call) ? call.lastKnown?.recall(call.name, identityOf(call.connection), call.request.path) : undefined;
+  return [502, kept === undefined ? { error } : { error, lastKnown: kept }];
+}
+
+function remembersOf(call: Call): boolean {
+  const pathname = call.request.path.split("?")[0];
+  return call.lastKnown !== undefined && call.connection.kind === "ssh" && call.request.method === "GET" && !call.request.path.includes("?") && !NEVER_KEPT.has(pathname) && !RUN_READ.test(pathname);
+}
+
+function identityOf(connection: Connection): string {
+  return connection.kind === "ssh" ? connection.ssh : "";
+}
+
+function withTerminal({ pathname, status, target, value }: { pathname: string; status: number; target: Target; value: unknown }): unknown {
+  const isConfigAnswer = pathname === "/api/config" && status === 200 && value !== null && typeof value === "object";
+  if (!isConfigAnswer) return value;
+  const config = value as Record<string, unknown>;
+  return { ...config, terminal: target.terminal(typeof config.terminal === "string" ? config.terminal : null) };
 }
 
 /**
@@ -160,25 +184,26 @@ export async function proxy(connections: Connections, name: string, request: For
  * is sent once more on the new one; a POST is not, as it may have arrived. THROWS the forward's own error, or `Unreachable` when the tunnel
  * cannot be opened again.
  *
- * @param connections the page's connections, which open a dead tunnel again
- * @param name the connection the call is for
+ * @param call the page's call: its connections, which open a dead tunnel again, its connection name, its request and how it is sent
  * @param target the instance the call is first sent to
- * @param request the call to pass on
- * @param forward how the call is sent to the instance
  */
-async function sendOn(connections: Connections, name: string, target: Target, request: ForwardRequest, forward: Forward): Promise<{ answer: ForwardAnswer; target: Target }> {
+async function sendOn(call: Call, target: Target): Promise<{ answer: ForwardAnswer; target: Target }> {
   try {
-    return { answer: await forward(target, request), target };
+    return { answer: await call.forward(target, call.request), target };
   } catch (err) {
-    if (connections.get(name)?.kind !== "ssh" || !linkLost(err)) throw err;
-    const reopening = connections.restart(name, target);
-    if (request.method !== "GET") {
-      void reopening.catch(() => {});
-      throw err;
-    }
-    const reopened = await reopening;
-    return { answer: await forward(reopened, request), target: reopened };
+    return resendAfterLinkLoss(call, target, err);
   }
+}
+
+async function resendAfterLinkLoss(call: Call, target: Target, err: unknown): Promise<{ answer: ForwardAnswer; target: Target }> {
+  if (call.connections.get(call.name)?.kind !== "ssh" || !linkLost(err)) throw err;
+  const reopening = call.connections.restart(call.name, target);
+  if (call.request.method !== "GET") {
+    void reopening.catch(() => {});
+    throw err;
+  }
+  const reopened = await reopening;
+  return { answer: await call.forward(reopened, call.request), target: reopened };
 }
 
 /**

@@ -18,11 +18,56 @@ import type { Catalog } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import type { Providers } from "./providers.ts";
 import { enableReviewerCommand } from "./concern-states.ts";
-import { gateReviewJudge, type Look, readReviewerMemory, reviewerMemoryPath, reviewPostedAt, reviewWordAt, type ReviewerPort, type ReviewState, startedWords, writeReviewerMemory } from "./reviewer-port.ts";
-import { claimantOf, readTicketSettings } from "./settings.ts";
+import { gateReviewJudge, type Look, readReviewerMemory, type ReviewerMemory, reviewerMemoryPath, reviewPostedAt, reviewWordAt, type ReviewerPort, type ReviewState, startedWords, writeReviewerMemory } from "./reviewer-port.ts";
+import { claimantOf, readTicketSettings, type TicketSettings } from "./settings.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
+
+async function reviewFromShell(): Promise<void> {
+  refuseUnknownFlags(["--head"], { entry: import.meta.url, command: "atomaut ticket:review <pull request url> [--head <sha>]" });
+  const { url, head } = commandArguments(process.argv.slice(2));
+  const { code, out } = await reviewFromSettings({ url, head });
+  (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
+  process.exit(code);
+}
+
+function commandArguments(args: string[]): { url: string; head: string | undefined } {
+  const flag = args.indexOf("--head");
+  const head = flag === -1 ? undefined : args[flag + 1];
+  const url = args.find((arg, i) => !arg.startsWith("--") && (flag === -1 || i !== flag + 1)) ?? "";
+  return { url, head };
+}
+
+async function reviewFromSettings({ url, head }: { url: string; head: string | undefined }): Promise<{ code: number; out: string }> {
+  const settings = readTicketSettings();
+  const path = reviewerMemoryPath(settings.stateDir);
+  const { memory } = readReviewerMemory(path);
+  const active = await activateForReview(settings, memory);
+  const chosen = await reviewerToStart(active, settings.providers, defaultCatalog());
+  if ("refusal" in chosen) return { code: 1, out: chosen.refusal };
+  const read = PULL_URL.test(url) ? await active.codeHost().readReviewState(url) : null;
+  return reviewOnDemand({ url, head, port: chosen.reviewer, readState: () => read, started: memory.started, record: recordStartTo(path, memory) });
+}
+
+async function activateForReview(settings: TicketSettings, memory: ReviewerMemory) {
+  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, tmpBase: privateBase() });
+  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), undefined, ["codeHost", "reviewer"]);
+  activated(active);
+  return active;
+}
+
+function recordStartTo(path: string, memory: ReviewerMemory): OnDemandGiven["record"] {
+  return (label, key, at, unclaimed, look) => {
+    const latest = readReviewerMemory(path).memory;
+    latest.started.add(key);
+    latest.heads.set(label, at);
+    latest.looks.set(key, look);
+    if (unclaimed !== undefined) latest.unclaimed.set(key, unclaimed);
+    for (const [instance, seenAt] of memory.seen) latest.seen.set(instance, Math.max(seenAt, latest.seen.get(instance) ?? seenAt));
+    writeReviewerMemory(path, latest);
+  };
+}
 
 /**
  * The reviewer `ticket:review` starts, loaded, or the refusal that starts none: this machine has no reviewer plugin enabled (the refusal names the command that enables or installs one),
@@ -39,6 +84,13 @@ export async function reviewerToStart(active: Pick<Awaited<ReturnType<typeof act
   return why === null ? { reviewer } : { refusal: `ticket:review: the reviewer does not load on this host: ${why}` };
 }
 
+type OnDemandGiven = {
+  url: string; head?: string; port: ReviewerPort; readState: (url: string) => ReviewState | null;
+  started: ReadonlySet<string>;
+  record: (label: string, key: string, head: string, unclaimed: string | undefined, look: Look) => void;
+  now?: () => number;
+};
+
 /**
  * Start the reviewer for `url` at `head`, or say why not. `head` is the pull request's current head when it is not given. A reviewer is started only for
  * a head with no reviewer and no posted review; a start is passed to `record`, so the pool reads it. PURE but for `port`, `readState`, `record`,
@@ -53,12 +105,7 @@ export async function reviewerToStart(active: Pick<Awaited<ReturnType<typeof act
  * @param given.record records a start in the pool's memory file, so the pool sees it on its next sweep: the seat's label, and the `url@head` key
  * @param given.now the clock a start's look is stamped with
  */
-export async function reviewOnDemand({ url, head, port, readState, started, record, now = Date.now }: {
-  url: string; head?: string; port: ReviewerPort; readState: (url: string) => ReviewState | null;
-  started: ReadonlySet<string>;
-  record: (label: string, key: string, head: string, unclaimed: string | undefined, look: Look) => void;
-  now?: () => number;
-}): Promise<{ code: number; out: string }> {
+export async function reviewOnDemand({ url, head, port, readState, started, record, now = Date.now }: OnDemandGiven): Promise<{ code: number; out: string }> {
   if (!PULL_URL.test(url)) return { code: 2, out: `ticket:review: ${JSON.stringify(url)} is not a pull request address (https://github.com/<owner>/<repo>/pull/<number>)` };
   const state = readState(url);
   const at = head ?? state?.head ?? null;
@@ -66,12 +113,9 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
   const word = state === null ? null : reviewWordAt(state.reviews, at);
   const posted = postedReviewAnswer({ url, state, at, word });
   if (posted !== null) return posted;
-  if (await port.live({ pr: url, head: at })) return { code: 0, out: `ticket:review: a reviewer is already working on ${url} at ${at.slice(0, 8)}` };
-  if (started.has(`${url}@${at}`)) return { code: 0, out: `ticket:review: a reviewer was already started for ${url} at ${at.slice(0, 8)}, so none is started again` };
-  const launched = await port.start({ pr: url, head: at });
-  if ("refusal" in launched) return { code: 1, out: `ticket:review: ${launched.refusal}` };
-  record(launched.label, `${url}@${at}`, at, launched.unclaimed, { at: now(), body: String(state?.view.body ?? "") });
-  return { code: 0, out: `ticket:review: ${startedWords(launched, url, at)}` };
+  const held = await heldAnswer({ url, at, port, started });
+  if (held !== null) return held;
+  return await startAnswer({ url, at, state, port, record, now });
 }
 
 /**
@@ -87,35 +131,19 @@ function postedReviewAnswer({ url, state, at, word }: { url: string; state: Revi
   return { code: 0, out: `ticket:review: already reviewed at ${at.slice(0, 8)}: ${word ?? "dismissed"}, so nothing is started for ${url}` };
 }
 
+async function heldAnswer({ url, at, port, started }: { url: string; at: string; port: ReviewerPort; started: ReadonlySet<string> }): Promise<{ code: number; out: string } | null> {
+  if (await port.live({ pr: url, head: at })) return { code: 0, out: `ticket:review: a reviewer is already working on ${url} at ${at.slice(0, 8)}` };
+  if (started.has(`${url}@${at}`)) return { code: 0, out: `ticket:review: a reviewer was already started for ${url} at ${at.slice(0, 8)}, so none is started again` };
+  return null;
+}
+
+async function startAnswer({ url, at, state, port, record, now }: { url: string; at: string; state: ReviewState | null; port: ReviewerPort; record: OnDemandGiven["record"]; now: () => number }): Promise<{ code: number; out: string }> {
+  const launched = await port.start({ pr: url, head: at });
+  if ("refusal" in launched) return { code: 1, out: `ticket:review: ${launched.refusal}` };
+  record(launched.label, `${url}@${at}`, at, launched.unclaimed, { at: now(), body: String(state?.view.body ?? "") });
+  return { code: 0, out: `ticket:review: ${startedWords(launched, url, at)}` };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--head"], { entry: import.meta.url, command: "atomaut ticket:review <pull request url> [--head <sha>]" });
-  const args = process.argv.slice(2);
-  const flag = args.indexOf("--head");
-  const head = flag === -1 ? undefined : args[flag + 1];
-  const url = args.find((arg, i) => !arg.startsWith("--") && (flag === -1 || i !== flag + 1)) ?? "";
-  const settings = readTicketSettings();
-  const path = reviewerMemoryPath(settings.stateDir);
-  const { memory } = readReviewerMemory(path);
-  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, tmpBase: privateBase() });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), undefined, ["codeHost", "reviewer"]);
-  activated(active);
-  const chosen = await reviewerToStart(active, settings.providers, defaultCatalog());
-  if ("refusal" in chosen) {
-    process.stderr.write(`${chosen.refusal}\n`);
-    process.exit(1);
-  }
-  const port = chosen.reviewer;
-  const codeHost = active.codeHost();
-  const read = PULL_URL.test(url) ? await codeHost.readReviewState(url) : null;
-  const { code, out } = await reviewOnDemand({ url, head, port, readState: () => read, started: memory.started, record: (label, key, at, unclaimed, look) => {
-    const latest = readReviewerMemory(path).memory;
-    latest.started.add(key);
-    latest.heads.set(label, at);
-    latest.looks.set(key, look);
-    if (unclaimed !== undefined) latest.unclaimed.set(key, unclaimed);
-    for (const [instance, seenAt] of memory.seen) latest.seen.set(instance, Math.max(seenAt, latest.seen.get(instance) ?? seenAt));
-    writeReviewerMemory(path, latest);
-  } });
-  (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
-  process.exit(code);
+  await reviewFromShell();
 }

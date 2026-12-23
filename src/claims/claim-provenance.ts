@@ -23,6 +23,9 @@ export type LabelEvent = { event: "labeled" | "unlabeled", label: string, at: st
 export type ClosedRowEvents = { number: number, title: string, closedAt: string, stateReason?: string, events: LabelEvent[] };
 export type Claim = { session: string, from: string, to: string | null };
 
+type ParsedJson = ReturnType<typeof JSON.parse>;
+type Attribution = { verdict: "worker" | "work" | "undeclared"; line: string; };
+
 /**
  * Pure: render one row's claim windows as a sentence, or say plainly that no session ever claimed it.
  * "Nobody claimed this" and "the record is missing" are different states, so they must not produce the identical blank.
@@ -74,17 +77,19 @@ export function claimsFromEvents(events: LabelEvent[]): Claim[] {
   const sorted = [...events].filter((e) => e.label.startsWith(SESSION_PREFIX))
     .sort((a, b) => a.at.localeCompare(b.at));
   const claims: Claim[] = [];
-  for (const { event, label, at } of sorted) {
-    const session = label.slice(SESSION_PREFIX.length);
-    if (event === "labeled") {
-      claims.push({ session, from: at, to: null });
-      continue;
-    }
-    const open = [...claims].reverse().find((c) => c.session === session && c.to === null);
-    if (open) open.to = at;
-    else claims.push({ session, from: "", to: at });
-  }
+  for (const entry of sorted) applyLabelEvent(claims, entry);
   return claims;
+}
+
+function applyLabelEvent(claims: Claim[], { event, label, at }: LabelEvent): void {
+  const session = label.slice(SESSION_PREFIX.length);
+  if (event === "labeled") {
+    claims.push({ session, from: at, to: null });
+    return;
+  }
+  const open = [...claims].reverse().find((c) => c.session === session && c.to === null);
+  if (open) open.to = at;
+  else claims.push({ session, from: "", to: at });
 }
 
 /**
@@ -99,18 +104,28 @@ export function claimsFromEvents(events: LabelEvent[]): Claim[] {
  * @param pr the closing pull request, or null when nothing closed the row
  */
 export function attributionFor(pr: ClosingPr | null): { verdict: "worker" | "work" | "undeclared"; line: string; } {
-  if (pr === null || !pr.merged) {
-    return { verdict: "undeclared", line: "no session ever claimed this row and no merged pull request "
-      + "declared it -- the work landed with nothing recording who did it" };
-  }
-  if (pr.createdAt < ARM_LABELS_FROM) {
-    return { verdict: "work", line: `closed by merged PR #${pr.number} (${pr.headRefName}) -- that names `
-      + `the WORK, not the worker; PRs before ${ARM_LABELS_FROM} carry no session label (#839)` };
-  }
-  if (pr.sessionLabels.length === 0) {
-    return { verdict: "undeclared", line: `closed by merged PR #${pr.number} (${pr.headRefName}), opened `
-      + `after #839 and carrying no session label -- the row was never claimed through row-claim` };
-  }
+  if (pr === null || !pr.merged) return unmergedAttribution();
+  if (pr.createdAt < ARM_LABELS_FROM) return beforeArmAttribution(pr);
+  if (pr.sessionLabels.length === 0) return unlabelledAttribution(pr);
+  return armedAttribution(pr);
+}
+
+function unmergedAttribution(): Attribution {
+  return { verdict: "undeclared", line: "no session ever claimed this row and no merged pull request "
+    + "declared it -- the work landed with nothing recording who did it" };
+}
+
+function beforeArmAttribution(pr: ClosingPr): Attribution {
+  return { verdict: "work", line: `closed by merged PR #${pr.number} (${pr.headRefName}) -- that names `
+    + `the WORK, not the worker; PRs before ${ARM_LABELS_FROM} carry no session label (#839)` };
+}
+
+function unlabelledAttribution(pr: ClosingPr): Attribution {
+  return { verdict: "undeclared", line: `closed by merged PR #${pr.number} (${pr.headRefName}), opened `
+    + `after #839 and carrying no session label -- the row was never claimed through row-claim` };
+}
+
+function armedAttribution(pr: ClosingPr): Attribution {
   return { verdict: "worker", line: `closed by merged PR #${pr.number} `
     + `(${pr.headRefName}), armed with ${pr.sessionLabels.join(", ")}` };
 }
@@ -126,14 +141,16 @@ export type ClosingPr = { number: number, headRefName: string, merged: boolean, 
  * @param deps.run the runner the read goes through
  */
 export function fetchClosingPullRequest(number: number, { run = defaultRun }: { run?: RowsRun; } = {}): ClosingPr | null {
-  let raw: string;
+  return closingPrFromResponse(closingTimelineText(number, run), number);
+}
+
+function closingTimelineText(number: number, run: RowsRun): string {
   try {
-    raw = rows().closingTimelineTextOf({ repo: REPO, number, run });
+    return rows().closingTimelineTextOf({ repo: REPO, number, run });
   } catch (cause) {
     throw new Error(`claim-provenance: could not read #${number}'s closing pull request -- refusing to `
       + `report it as undeclared on a failed read. ${(cause as Error).message}`, { cause });
   }
-  return closingPrFromResponse(raw, number);
 }
 
 /**
@@ -144,32 +161,47 @@ export function fetchClosingPullRequest(number: number, { run = defaultRun }: { 
  * @param number the row's issue number, for the errors
  */
 export function closingPrFromResponse(raw: string, number: number): ClosingPr | null {
-  let parsed: any;
+  const nodes = timelineNodesOf(parseClosingResponse(raw, number), number);
+  const pr = nodes.map((n: ParsedJson) => n?.closer)
+    .filter((c: ParsedJson) => typeof c?.number === "number").pop();
+  if (!pr) return null;
+  refuseWithoutCreatedAt(pr, number);
+  return closingPrRecord(pr);
+}
+
+function parseClosingResponse(raw: string, number: number): ParsedJson {
   try {
-    parsed = JSON.parse(raw);
+    return JSON.parse(raw);
   } catch (cause) {
     throw new Error(`claim-provenance: #${number}'s closing-PR response was not JSON -- refusing to `
       + `guess. First 200 chars: ${raw.slice(0, 200)}`, { cause });
   }
+}
+
+function timelineNodesOf(parsed: ParsedJson, number: number): ParsedJson[] {
   const nodes = parsed?.data?.repository?.issue?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) {
     throw new Error(`claim-provenance: #${number}'s closing-PR response had no timeline -- refusing to `
       + `guess. Got: ${JSON.stringify(parsed ?? null).slice(0, 200)}`);
   }
-  const pr = nodes.map((n: any) => n?.closer)
-    .filter((c: any) => typeof c?.number === "number").pop();
-  if (!pr) return null;
+  return nodes;
+}
+
+function refuseWithoutCreatedAt(pr: ParsedJson, number: number): void {
   if (typeof pr.createdAt !== "string" || pr.createdAt === "") {
     throw new Error(`claim-provenance: #${number}'s closing PR #${pr.number} came back with no createdAt -- `
       + "refusing to guess which side of #839 it was opened on, because read as the earlier side it leaves "
       + "the finding.");
   }
+}
+
+function closingPrRecord(pr: ParsedJson): ClosingPr {
   return {
     number: pr.number,
     headRefName: typeof pr.headRefName === "string" ? pr.headRefName : "an unrecorded branch",
     merged: pr.merged === true,
     createdAt: pr.createdAt,
-    sessionLabels: (pr.labels?.nodes ?? []).map((label: any) => label?.name)
+    sessionLabels: (pr.labels?.nodes ?? []).map((label: ParsedJson) => label?.name)
       .filter((n: unknown) => typeof n === "string" && n.startsWith(SESSION_PREFIX)),
   };
 }
@@ -190,37 +222,40 @@ export const ARM_LABELS_FROM = "2026-09-09T17:11:53Z";
  * @param deps.openIssues the open rows, with their labels, which the log is checked against
  */
 export function fetchClosedRowEvents({ run = defaultRun, openIssues }: { run?: RowsRun; openIssues?: { number: number; labels: string[]; }[]; } = {}): ClosedRowEvents[] {
-  let listRaw: string;
+  const closed = parseClosedRows(closedRowListingText(run), CLOSED_ROW_LIMIT);
+  const byNumber = labelEventsByIssue(parseEventLines(labelEventLogText(run)));
+  if (openIssues) refuseShortLog(openIssues, byNumber);
+  return closed.map(({ number, title, closedAt, stateReason }) =>
+    ({ number, title, closedAt, stateReason, events: byNumber.get(number) ?? [] }));
+}
+
+function closedRowListingText(run: RowsRun): string {
   try {
-    listRaw = rows().closedRowListingTextOf({ repo: REPO, limit: CLOSED_ROW_LIMIT, run });
+    return rows().closedRowListingTextOf({ repo: REPO, limit: CLOSED_ROW_LIMIT, run });
   } catch (cause) {
     throw new Error(`claim-provenance: could not list closed rows from ${REPO} -- refusing to audit a `
       + `population it could not read. ${(cause as Error).message}`, { cause });
   }
-  const closed = parseClosedRows(listRaw, CLOSED_ROW_LIMIT);
+}
 
-  let eventsRaw: string;
+function labelEventLogText(run: RowsRun): string {
   try {
-    eventsRaw = rows().labelEventLogTextOf({ repo: REPO, run });
+    return rows().labelEventLogTextOf({ repo: REPO, run });
   } catch (cause) {
     throw new Error(`claim-provenance: could not read ${REPO}'s issue-event log -- refusing to report `
       + `every closed row as unattributable on a failed read. ${(cause as Error).message}`,
     { cause });
   }
-  const byNumber = labelEventsByIssue(parseEventLines(eventsRaw));
+}
 
-  if (openIssues) {
-    const missing = claimsWithNoEvent(openIssues, byNumber);
-    if (missing.length > 0) {
-      throw new Error(`claim-provenance: ${missing.length} row(s) carry a \`${SESSION_PREFIX}\` label right now `
-        + `whose \`labeled\` event is not in the log read back (${missing.map((n) => `#${n}`).join(", ")}) `
-        + `-- the log is SHORT, so every "unattributable" verdict drawn from it would be wrong. Refusing `
-        + `to report a partial history as a complete one.`);
-    }
+function refuseShortLog(openIssues: { number: number; labels: string[]; }[], byNumber: Map<number, LabelEvent[]>): void {
+  const missing = claimsWithNoEvent(openIssues, byNumber);
+  if (missing.length > 0) {
+    throw new Error(`claim-provenance: ${missing.length} row(s) carry a \`${SESSION_PREFIX}\` label right now `
+      + `whose \`labeled\` event is not in the log read back (${missing.map((n) => `#${n}`).join(", ")}) `
+      + `-- the log is SHORT, so every "unattributable" verdict drawn from it would be wrong. Refusing `
+      + `to report a partial history as a complete one.`);
   }
-
-  return closed.map(({ number, title, closedAt, stateReason }) =>
-    ({ number, title, closedAt, stateReason, events: byNumber.get(number) ?? [] }));
 }
 
 /**
@@ -233,13 +268,15 @@ export function fetchClosedRowEvents({ run = defaultRun, openIssues }: { run?: R
 export function claimsWithNoEvent(openIssues: { number: number; labels: string[]; }[], byNumber: Map<number, LabelEvent[]>): number[] {
   const missing = [];
   for (const { number, labels } of openIssues) {
-    const live = labels.filter((label) => label.startsWith(SESSION_PREFIX));
-    if (live.length === 0) continue;
-    const events = byNumber.get(number) ?? [];
-    const seen = new Set(events.filter((e) => e.event === "labeled").map((e) => e.label));
-    if (live.some((label) => !seen.has(label))) missing.push(number);
+    if (hasUnseenClaim(labels, byNumber.get(number) ?? [])) missing.push(number);
   }
   return missing;
+}
+
+function hasUnseenClaim(labels: string[], events: LabelEvent[]): boolean {
+  const live = labels.filter((label) => label.startsWith(SESSION_PREFIX));
+  const seen = new Set(events.filter((e) => e.event === "labeled").map((e) => e.label));
+  return live.some((label) => !seen.has(label));
 }
 
 /**
@@ -250,13 +287,7 @@ export function claimsWithNoEvent(openIssues: { number: number; labels: string[]
  * @param limit the most rows the listing asked for
  */
 export function parseClosedRows(raw: string, limit: number): { number: number; title: string; closedAt: string; stateReason?: string; }[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (cause) {
-    throw new Error(`claim-provenance: gh's closed-row listing was not JSON -- refusing to guess. `
-      + `First 200 chars: ${raw.slice(0, 200)}`, { cause });
-  }
+  const parsed = parseListingJson(raw);
   if (!Array.isArray(parsed)) {
     throw new Error(`claim-provenance: gh's closed-row listing was not a list -- refusing to guess. `
       + `Got: ${JSON.stringify(parsed).slice(0, 200)}`);
@@ -265,17 +296,28 @@ export function parseClosedRows(raw: string, limit: number): { number: number; t
     throw new Error(`claim-provenance: gh returned exactly the requested limit (${limit}) of closed rows `
       + `-- indistinguishable from a truncated result. Raise CLOSED_ROW_LIMIT.`);
   }
-  return parsed.map((entry: unknown) => {
-    const row = (entry as any);
-    if (typeof row?.number !== "number" || typeof row?.title !== "string" || typeof row?.closedAt !== "string") {
-      throw new Error(`claim-provenance: a closed row is missing number/title/closedAt -- refusing to `
-        + `guess. Got: ${JSON.stringify(entry).slice(0, 200)}`);
-    }
-    return {
-      number: row.number, title: row.title, closedAt: row.closedAt,
-      stateReason: typeof row.stateReason === "string" ? row.stateReason : undefined,
-    };
-  });
+  return parsed.map((entry: unknown) => closedRowFromEntry(entry));
+}
+
+function parseListingJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch (cause) {
+    throw new Error(`claim-provenance: gh's closed-row listing was not JSON -- refusing to guess. `
+      + `First 200 chars: ${raw.slice(0, 200)}`, { cause });
+  }
+}
+
+function closedRowFromEntry(entry: unknown) {
+  const row = (entry as ParsedJson);
+  if (typeof row?.number !== "number" || typeof row?.title !== "string" || typeof row?.closedAt !== "string") {
+    throw new Error(`claim-provenance: a closed row is missing number/title/closedAt -- refusing to `
+      + `guess. Got: ${JSON.stringify(entry).slice(0, 200)}`);
+  }
+  return {
+    number: row.number, title: row.title, closedAt: row.closedAt,
+    stateReason: typeof row.stateReason === "string" ? row.stateReason : undefined,
+  };
 }
 
 /**
@@ -284,19 +326,20 @@ export function parseClosedRows(raw: string, limit: number): { number: number; t
  */
 export function labelEventsByIssue(events: unknown[]): Map<number, LabelEvent[]> {
   const byNumber: Map<number, LabelEvent[]> = new Map();
-  for (const raw of events) {
-    const event = (raw as any);
-    const isMalformedEvent = typeof event?.number !== "number" || typeof event?.label !== "string" || typeof event?.at !== "string"
-      || (event?.event !== "labeled" && event?.event !== "unlabeled");
-    if (isMalformedEvent) {
-      throw new Error(`claim-provenance: a label event is missing its issue, label, kind or time -- `
-        + `refusing to guess. Got: ${JSON.stringify(event).slice(0, 200)}`);
-    }
-    const list = byNumber.get(event.number) ?? [];
-    list.push({ event: event.event, label: event.label, at: event.at });
-    byNumber.set(event.number, list);
-  }
+  for (const raw of events) addLabelEvent(byNumber, (raw as ParsedJson));
   return byNumber;
+}
+
+function addLabelEvent(byNumber: Map<number, LabelEvent[]>, event: ParsedJson): void {
+  const isMalformedEvent = typeof event?.number !== "number" || typeof event?.label !== "string" || typeof event?.at !== "string"
+    || (event?.event !== "labeled" && event?.event !== "unlabeled");
+  if (isMalformedEvent) {
+    throw new Error(`claim-provenance: a label event is missing its issue, label, kind or time -- `
+      + `refusing to guess. Got: ${JSON.stringify(event).slice(0, 200)}`);
+  }
+  const list = byNumber.get(event.number) ?? [];
+  list.push({ event: event.event, label: event.label, at: event.at });
+  byNumber.set(event.number, list);
 }
 
 /**

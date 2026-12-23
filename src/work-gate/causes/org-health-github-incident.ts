@@ -77,24 +77,42 @@ export function startGithubStatus({ url = GITHUB_STATUS_URL, timeoutMs = GITHUB_
   spawnWorker = spawn, nowMs = () => Date.now() }: { url?: string; timeoutMs?: number; file?: string; spawnWorker?: typeof spawn; nowMs?: () => number; } = {}): { settle: () => GithubIncident; } {
   const token = randomUUID();
   const began = nowMs();
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    const worker = spawnWorker(process.execPath, ["-e", GITHUB_STATUS_WORKER, url, String(timeoutMs), file, token], { stdio: "ignore" });
-    worker.on("error", () => {});
-    worker.unref();
-  } catch (err) {
-    return { settle: () => ({ state: "unknown", why: `the worker could not start (${err instanceof Error ? err.message : String(err)})` }) };
-  }
+  const failure = startWorker({ url, timeoutMs, file, token, spawnWorker });
+  if (failure !== null) return { settle: () => ({ state: "unknown", why: `the worker could not start (${failure})` }) };
   return { settle: () => collectGithubStatus({ file, token, deadline: began + timeoutMs + GITHUB_STATUS_GRACE_MS, nowMs }) };
+}
+
+type StatusWorkerStart = { url: string; timeoutMs: number; file: string; token: string; spawnWorker: typeof spawn };
+
+function startWorker(start: StatusWorkerStart): string | null {
+  try {
+    launchWorker(start);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+function launchWorker({ url, timeoutMs, file, token, spawnWorker }: StatusWorkerStart): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const worker = spawnWorker(process.execPath, ["-e", GITHUB_STATUS_WORKER, url, String(timeoutMs), file, token], { stdio: "ignore" });
+  worker.on("error", () => {});
+  worker.unref();
 }
 
 function collectGithubStatus({ file, token, deadline, nowMs }: { file: string; token: string; deadline: number; nowMs: () => number; }): GithubIncident {
   for (;;) {
-    const envelope = readJsonOrNull(file);
-    if (envelope?.token === token) return githubIncidentOf(envelope);
-    if (nowMs() >= deadline) return { state: "unknown", why: "no answer within the bound" };
-    sleepMs(GITHUB_STATUS_POLL_MS);
+    const reading = readOwnAnswerOrWait({ file, token, deadline, nowMs });
+    if (reading !== null) return reading;
   }
+}
+
+function readOwnAnswerOrWait({ file, token, deadline, nowMs }: { file: string; token: string; deadline: number; nowMs: () => number; }): GithubIncident | null {
+  const envelope = readJsonOrNull(file);
+  if (envelope?.token === token) return githubIncidentOf(envelope);
+  if (nowMs() >= deadline) return { state: "unknown", why: "no answer within the bound" };
+  sleepMs(GITHUB_STATUS_POLL_MS);
+  return null;
 }
 
 /**
@@ -105,23 +123,34 @@ function collectGithubStatus({ file, token, deadline, nowMs }: { file: string; t
  */
 export function githubIncidentOf(envelope: { status?: number; body?: string; error?: string; wallMs?: number; } | null | undefined): GithubIncident {
   const wallMs = typeof envelope?.wallMs === "number" ? envelope.wallMs : undefined;
-  const unknown = (why: string): GithubIncident => ({ state: "unknown", why, wallMs });
-  if (!envelope || typeof envelope !== "object") return unknown("no answer");
-  if (envelope.error) return unknown(`the fetch failed (${envelope.error})`);
-  if (envelope.status !== 200) return unknown(`HTTP ${envelope.status}`);
-  let summary: any;
+  if (!envelope || typeof envelope !== "object") return unknownReading("no answer", wallMs);
+  if (envelope.error) return unknownReading(`the fetch failed (${envelope.error})`, wallMs);
+  if (envelope.status !== 200) return unknownReading(`HTTP ${envelope.status}`, wallMs);
+  const summary = summaryOfBody(envelope.body);
+  if (summary === undefined) return unknownReading("the body was not JSON", wallMs);
+  return readingOfComponents(summary, wallMs);
+}
+
+function summaryOfBody(body: string | undefined) {
   try {
-    summary = JSON.parse(String(envelope.body));
+    return JSON.parse(String(body));
   } catch {
-    return unknown("the body was not JSON");
+    return undefined;
   }
+}
+
+function readingOfComponents(summary: any, wallMs: number | undefined): GithubIncident {
   const components = Array.isArray(summary?.components) ? summary.components : [];
   const seen = INCIDENT_COMPONENTS.map((name) => components.find((c: any) => c?.name === name)).filter(Boolean);
-  if (seen.length === 0) return unknown("none of the three components was named");
+  if (seen.length === 0) return unknownReading("none of the three components was named", wallMs);
   const down = seen.filter((c) => COMPONENT_STATUSES.includes(c.status) && c.status !== "operational");
   if (down.length > 0) return { state: "incident", ...incidentNamed(summary, down), components: down.map((c) => ({ name: c.name, status: c.status })), wallMs };
   const unrecognised = seen.filter((c) => !COMPONENT_STATUSES.includes(c.status));
-  return unrecognised.length > 0 ? unknown(`${unrecognised[0].name} reported "${unrecognised[0].status}", a status the gate does not know`) : { state: "clear", wallMs };
+  return unrecognised.length > 0 ? unknownReading(`${unrecognised[0].name} reported "${unrecognised[0].status}", a status the gate does not know`, wallMs) : { state: "clear", wallMs };
+}
+
+function unknownReading(why: string, wallMs: number | undefined): GithubIncident {
+  return { state: "unknown", why, wallMs };
 }
 
 /**
@@ -224,14 +253,18 @@ export function githubIncidentOrder(incident: GithubIncident, held: { subject: s
     cause: "org-health",
     subject: "github-incident",
     discriminator: key,
-    prompt: `GITHUB REPORTS AN INCIDENT: "${incident.name}" (${incident.components.map((c) => `${c.name} ${c.status}`).join(", ")}; githubstatus.com). `
-      + `This is the gate's one signal for it, raised once. WHILE IT STANDS the gate withholds the orders whose failure is a runner start -- a job cancelled with no steps and `
-      + `no runner, a check queued past its bound, a merge-queue ejection whose jobs never got a runner -- so owners are not woken to re-run something that failed to START, `
-      + `which also deepens GitHub's queue. A red that RAN and failed a test still goes out. ${held.length === 0 ? "Nothing is held this tick." : `HELD THIS TICK (${held.length}): `
-      + held.map((h) => `${h.subject} (${h.session}: ${h.why})`).join("; ")}. IT CLEARS ITSELF: the first tick after GitHub reports Actions, API Requests and Git `
-      + "Operations operational delivers each held order to its owner, with no label to lift. Nothing is asked of you unless the incident outlasts the day.",
+    prompt: githubIncidentPrompt({ name: incident.name, components: incident.components, held }),
     causeKey: `ceo/org-health/github-incident/${key}`,
   }];
+}
+
+function githubIncidentPrompt({ name, components, held }: { name: string; components: { name: string; status: string }[]; held: { subject: string; session: string; why: string; }[] }): string {
+  return `GITHUB REPORTS AN INCIDENT: "${name}" (${components.map((c) => `${c.name} ${c.status}`).join(", ")}; githubstatus.com). `
+    + `This is the gate's one signal for it, raised once. WHILE IT STANDS the gate withholds the orders whose failure is a runner start -- a job cancelled with no steps and `
+    + `no runner, a check queued past its bound, a merge-queue ejection whose jobs never got a runner -- so owners are not woken to re-run something that failed to START, `
+    + `which also deepens GitHub's queue. A red that RAN and failed a test still goes out. ${held.length === 0 ? "Nothing is held this tick." : `HELD THIS TICK (${held.length}): `
+    + held.map((h) => `${h.subject} (${h.session}: ${h.why})`).join("; ")}. IT CLEARS ITSELF: the first tick after GitHub reports Actions, API Requests and Git `
+    + "Operations operational delivers each held order to its owner, with no label to lift. Nothing is asked of you unless the incident outlasts the day.";
 }
 
 /**
@@ -251,23 +284,30 @@ export function githubIncidentOrder(incident: GithubIncident, held: { subject: s
 export function holdForGithubIncident(orders: any[], incident: GithubIncident, { prs, required = null, run = defaultRun, nowMs = Date.now() }: { prs: any[]; required?: string[] | null; run?: (args: string[]) => string; nowMs?: number; }): { orders: any[]; held: { subject: string; session: string; why: string; }[]; } {
   if (incident?.state !== "incident") return { orders, held: [] };
   const byRef = new Map(prs.map((pr) => [`pr-${subjectRef(pr.repoKey, pr.number)}`, pr]));
-  const jobs: Map<string, any> = new Map();
+  const job = actionsJobReader(run);
   const ejectionRuns = (repo: string) => orNull(() => rows().mergeGroupRunsOf({ repo, withConclusion: false, run }));
   const jobsOfRun = (repo: string, runId: number) => orNull(() => rows().jobsOfMergeGroupRun({ repo, runId, run }));
-  const job = (url: unknown) => {
+  const reads = { job, ejectionRuns, jobsOfRun };
+  const held: { subject: string; session: string; why: string; }[] = [];
+  const kept = orders.filter((order) => keepUnlessRunnerStart(order, { byRef, required, nowMs, reads, held }));
+  return { orders: kept, held };
+}
+
+function keepUnlessRunnerStart(order: { cause: string; subject: string; session: string; }, { byRef, required, nowMs, reads, held }: { byRef: Map<string, { repo?: string; }>; required: string[] | null; nowMs: number; reads: Pick<Parameters<typeof runnerStartOf>[2], "job" | "ejectionRuns" | "jobsOfRun">; held: { subject: string; session: string; why: string; }[]; }): boolean {
+  const pr = order.cause === "pr-checks-failing" ? byRef.get(order.subject) : undefined;
+  const why = pr === undefined ? null : runnerStartOf(order, pr, { required: pr.repo === undefined ? required : null, nowMs, ...reads });
+  if (why !== null) held.push({ subject: order.subject, session: order.session, why });
+  return why === null;
+}
+
+function actionsJobReader(run: (args: string[]) => string) {
+  const jobs: Map<string, any> = new Map();
+  return (url: unknown) => {
     const found = ACTIONS_JOB_URL.exec(String(url ?? ""));
     if (found === null) return null;
     if (!jobs.has(found[0])) jobs.set(found[0], orNull(() => rows().actionsJobOf({ repo: found[1], jobId: found[2], run })));
     return jobs.get(found[0]);
   };
-  const held: { subject: string; session: string; why: string; }[] = [];
-  const kept = orders.filter((order) => {
-    const pr = order.cause === "pr-checks-failing" ? byRef.get(order.subject) : undefined;
-    const why = pr === undefined ? null : runnerStartOf(order, pr, { required: pr.repo === undefined ? required : null, nowMs, job, ejectionRuns, jobsOfRun });
-    if (why !== null) held.push({ subject: order.subject, session: order.session, why });
-    return why === null;
-  });
-  return { orders: kept, held };
 }
 
 /**
@@ -363,13 +403,19 @@ export function authorFallbackTimes({ host = homeHostConfig(), reviewerDir = REV
     { home: "managers", path: join(host.gh.leads, "gh", "gh-calls.tsv") },
     { home: "reviewer", path: join(reviewerDir, "gh-calls.tsv") },
   ];
+  const ledgers = authorLedgersOf(files, read);
+  if (ledgers === null) return null;
+  const declared = GITHUB_ROLES.filter((role) => roleIdentity(host, role).mode === "github-apps");
+  return accountAuthoringTimes(ledgers, declared);
+}
+
+function authorLedgersOf(files: { home: GithubRole; path: string; }[], read: typeof readFileSync): AuthorLedger[] | null {
   const ledgers: AuthorLedger[] = [];
   for (const { home, path } of files) {
     const unreadable = noteLedger({ home, path, read, ledgers });
     if (unreadable) return null;
   }
-  const declared = GITHUB_ROLES.filter((role) => roleIdentity(host, role).mode === "github-apps");
-  return accountAuthoringTimes(ledgers, declared);
+  return ledgers;
 }
 
 function noteLedger({ home, path, read, ledgers }: { home: GithubRole; path: string; read: typeof readFileSync; ledgers: AuthorLedger[]; }): boolean {
@@ -411,13 +457,25 @@ export function machineryCanaryNow({ unread, unarmed, releaseRuns, suppressions,
   sessionPrOutside?: number[] | null;
   boardTruthOffers?: number | null; now?: number; dir?: string; run?: typeof defaultRun; io?: CanaryIo;
 }): any[] {
+  const options = canaryOptionsSayingProblem();
+  const numbers = unarmedAndStranded(unarmed, stranded);
+  return machineryCanaryTick({ now, dir, options, suppressed: suppressions, io: io ?? realCanaryIo({ fileIncident: incidentFilerOf(run) }),
+    facts: { claimRefusals: readClaimRefusals(), unread, deferredWakes: deferredWakeCount(dir), unarmed: numbers, releaseRuns, ownerless: ownerless ?? null, authorFallbacks: authorFallbacks ?? null, ejectedNetwork: ejectedNetwork ?? null, verdictUndelivered, conflictingIdle, sessionPrOutside, boardTruthOffers } });
+}
+
+function canaryOptionsSayingProblem() {
   const { options, problem } = readCanaryOptions();
   if (problem !== null) process.stderr.write(`machinery-canary: ${problem}; the defaults stand.\n`);
+  return options;
+}
+
+function unarmedAndStranded(unarmed: number[] | UnarmedFacts | null, stranded: number[]): number[] | null {
   const unarmedNumbers = unarmedNumberOf(unarmed);
-  const numbers = unarmedNumbers === null ? null : [...unarmedNumbers, ...stranded];
-  const fileIncident = (title: string, body: string) => rows().fileLabelledRow({ title, label: "incident", body, run });
-  return machineryCanaryTick({ now, dir, options, suppressed: suppressions, io: io ?? realCanaryIo({ fileIncident }),
-    facts: { claimRefusals: readClaimRefusals(), unread, deferredWakes: deferredWakeCount(dir), unarmed: numbers, releaseRuns, ownerless: ownerless ?? null, authorFallbacks: authorFallbacks ?? null, ejectedNetwork: ejectedNetwork ?? null, verdictUndelivered, conflictingIdle, sessionPrOutside, boardTruthOffers } });
+  return unarmedNumbers === null ? null : [...unarmedNumbers, ...stranded];
+}
+
+function incidentFilerOf(run: typeof defaultRun) {
+  return (title: string, body: string) => rows().fileLabelledRow({ title, label: "incident", body, run });
 }
 
 /**

@@ -101,14 +101,16 @@ test("a head the pool already started a reviewer for is not started again, even 
   assert.deepEqual(calls, [`live ${URL}@${HEAD}`], "the start is not asked for");
 });
 
+async function assertPostedReviewSaid(state: string, word: string): Promise<void> {
+  const { fakePort, calls } = port({ label: "never" });
+  const answer = await reviewOnDemand(asked(stateAt(HEAD, [reviewOn(state, HEAD)]), { port: fakePort }));
+  assert.equal(answer.code, 0);
+  assert.match(answer.out, new RegExp(`already reviewed at 3aeaba9b: ${word}`));
+  assert.deepEqual(calls, []);
+}
+
 test("a head with a posted approval or requested changes says which, and starts nothing", async () => {
-  for (const [state, word] of [["APPROVED", "approved"], ["CHANGES_REQUESTED", "changes requested"]]) {
-    const { fakePort, calls } = port({ label: "never" });
-    const answer = await reviewOnDemand(asked(stateAt(HEAD, [reviewOn(state, HEAD)]), { port: fakePort }));
-    assert.equal(answer.code, 0);
-    assert.match(answer.out, new RegExp(`already reviewed at 3aeaba9b: ${word}`));
-    assert.deepEqual(calls, []);
-  }
+  for (const [state, word] of [["APPROVED", "approved"], ["CHANGES_REQUESTED", "changes requested"]]) await assertPostedReviewSaid(state, word);
 });
 
 test("a head that changed after requested changes is not reviewed yet, so it is started", async () => {

@@ -21,11 +21,11 @@ const BAD = "f02ecda0e5a1b2c3d4e5f60718293a4b5c6d7e8f";
 const RUN_URL = "https://github.com/a11ign/agent-org/actions/runs/37066000001";
 const TEST = "stuck-escalation-goes-to-ceo: a trunk-red order at the cap is stuck";
 
-const run = (id: number, conclusion: string | null, createdAt: string, status = conclusion === null ? "in_progress" : "completed") =>
+const run = ({ id, conclusion, createdAt, status = conclusion === null ? "in_progress" : "completed" }: { id: number; conclusion: string | null; createdAt: string; status?: string }) =>
   ({ id, head_sha: id === 1 ? BAD : `${id}`.padEnd(40, "0"), status, conclusion, html_url: id === 1 ? RUN_URL : `https://example.test/${id}`, created_at: createdAt });
 /** The three pushes of 2026-10-02, newest first as GitHub lists them, with the middle one red. */
-const ACTUAL = { workflow_runs: [run(3, "success", "2026-10-02T21:03:33Z"), run(1, "failure", "2026-10-02T20:06:20Z"), run(0, "success", "2026-10-02T20:01:37Z")] };
-const RED_NOW = { workflow_runs: [run(1, "failure", "2026-10-02T20:06:20Z"), run(0, "success", "2026-10-02T20:01:37Z")] };
+const ACTUAL = { workflow_runs: [run({ id: 3, conclusion: "success", createdAt: "2026-10-02T21:03:33Z" }), run({ id: 1, conclusion: "failure", createdAt: "2026-10-02T20:06:20Z" }), run({ id: 0, conclusion: "success", createdAt: "2026-10-02T20:01:37Z" })] };
+const RED_NOW = { workflow_runs: [run({ id: 1, conclusion: "failure", createdAt: "2026-10-02T20:06:20Z" }), run({ id: 0, conclusion: "success", createdAt: "2026-10-02T20:01:37Z" })] };
 /** `gate` is the one job; the log is the `job\tstep\tline` form `gh run view --log-failed` prints. */
 const JOBS = { jobs: [{ id: 9, name: "gate", conclusion: "failure" }] };
 const LOG = `gate\tThe tool's whole suite\t2026-10-02T20:06:19.1Z not ok 7 - ${TEST}\n`;
@@ -67,10 +67,13 @@ function fakeGh(state: { runs: unknown, pulls?: { number: number; title: string;
   ci.jobs = new Noted("jobsOfRun", calls);
   ci.logs = new Noted("failedLogOfRun", calls);
   const pull = (state.pulls ?? PULLS)[0];
-  for (const run of runs) {
+  const answerRunOnFakeHost = (run: { id: number; head_sha: string }) => {
     ci.jobs.set(String(run.id), JOBS.jobs);
     ci.logs.set(String(run.id), LOG);
     tail.queue.originPulls.set(run.head_sha, pull === undefined ? null : { number: pull.number, title: pull.title, labels: pull.labels.map((label) => label.name) });
+  };
+  for (const run of runs) {
+    answerRunOnFakeHost(run);
   }
   substituteCodeHost(host);
   const gh = (): string => { throw new Error("the fake code host acts on its own state: no run is made"); };
@@ -93,15 +96,15 @@ test("CONTROL: the same payload with the newest verdict `success` yields NO orde
 });
 
 test("a cancelled or in-flight newest run is LOOKED THROUGH to the one before it: red stays red, green stays green", () => {
-  const cancelled = run(5, "cancelled", "2026-10-02T21:10:00Z");
-  const inFlight = run(6, null, "2026-10-02T21:11:00Z");
+  const cancelled = run({ id: 5, conclusion: "cancelled", createdAt: "2026-10-02T21:10:00Z" });
+  const inFlight = run({ id: 6, conclusion: null, createdAt: "2026-10-02T21:11:00Z" });
   assert.notEqual(readRed({ workflow_runs: [cancelled, inFlight, ...RED_NOW.workflow_runs] }), null, "red stays red");
   assert.equal(readRed({ workflow_runs: [cancelled, inFlight, ...ACTUAL.workflow_runs] }), null, "green stays green");
   assert.equal(readRed({ workflow_runs: [cancelled, inFlight] }), undefined, "no verdict at all is nothing to say, not a red and not a green (agent-org#674)");
 });
 
 test("the read asks for PUSH and SCHEDULE runs of `ci.yml` on main, in agent-org, and a healthy main costs two runs reads and one jobs read (agent-org#539)", () => {
-  const healthy = fakeGh({ runs: { workflow_runs: [run(3, "success", "2026-10-02T21:03:33Z")] } });
+  const healthy = fakeGh({ runs: { workflow_runs: [run({ id: 3, conclusion: "success", createdAt: "2026-10-02T21:03:33Z" })] } });
   assert.equal(readTrunkRed(healthy.gh, agentOrg), null);
   const runsRead = (event: string) => `trunkRunsOf ${REPO} ci.yml event=${event}`;
   assert.deepEqual(healthy.calls, [runsRead("push"), runsRead("schedule"), "jobsOfRun 3"],
@@ -143,7 +146,7 @@ test("agent-org's order cannot collide with a11ign's, and the stuck breaker cann
 });
 
 test("THE PRIMARY'S READ AND ORDER ARE UNCHANGED: the same calls, and the same prompt byte for byte", () => {
-  const gh = fakeGh({ runs: { workflow_runs: [run(3, "success", "2026-10-02T21:03:33Z")] } });
+  const gh = fakeGh({ runs: { workflow_runs: [run({ id: 3, conclusion: "success", createdAt: "2026-10-02T21:03:33Z" })] } });
   assert.equal(readTrunkRed(gh.gh), null);
   assert.equal(readTrunkRed(gh.gh, PRIMARY_TRUNK), null, "omitted and explicit are one source");
   assert.equal(gh.calls[0], `trunkRunsOf ${PRIMARY_TRUNK.repo} trunk.yml`, "no `event=push`, and `trunk.yml`");

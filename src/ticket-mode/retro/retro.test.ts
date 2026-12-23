@@ -28,6 +28,15 @@ const answered = (reply: unknown): ExecResult => ({ status: 0, stdout: JSON.stri
 
 type Board = { deps: RetroDeps; prompts: string[]; said: string[]; dir: string; at: { now: number } };
 
+async function assertRetroStopsOn(run: OutcomeRecord, broken: string): Promise<void> {
+  const harness = boardWith({ records: [run], runLog: { [run.ticket]: [feedback(run, "a finding")] } });
+  mkdirSync(dirname(retroStatePath(harness.dir)), { recursive: true });
+  writeFileSync(retroStatePath(harness.dir), broken);
+  await assert.rejects(retroSweep(harness.deps)(), (error: Error) => error.message.startsWith(`${retroStatePath(harness.dir)} `), broken);
+  assert.equal(harness.prompts.length, 0, broken);
+  assert.equal(readFileSync(retroStatePath(harness.dir), "utf8"), broken, "not rewritten as today");
+}
+
 /**
  * A state directory holding `records` in its outcome log, and the retro's deps over `runLog`, asking a model that answers `reply` to every prompt.
  * @param given the state the board starts with
@@ -49,7 +58,7 @@ function boardWith({ records = [], runLog = {}, reply = { lessons: [] }, on = tr
   return { deps, prompts, said, dir, at };
 }
 
-const lesson = (id: string, text: string, confirmedDaysAgo: number, runs: readonly string[] = ["A11-90@1"]): Lesson => ({ id, text, runs, since: NOW - 40 * DAY, confirmedAt: NOW - confirmedDaysAgo * DAY });
+const lesson = ({ id, text, confirmedDaysAgo, runs = ["A11-90@1"] }: { id: string; text: string; confirmedDaysAgo: number; runs?: readonly string[] }): Lesson => ({ id, text, runs, since: NOW - 40 * DAY, confirmedAt: NOW - confirmedDaysAgo * DAY });
 
 test("A11-432: a week of agent-org runs in which three reviews flagged a missing changeset gives one lesson about changesets that names those three runs, and at most 15 lessons", async () => {
   const flagged = [runOf(1, 6), runOf(2, 4), runOf(3, 1)];
@@ -75,14 +84,14 @@ test("A11-432: a week of agent-org runs in which three reviews flagged a missing
 
 test("A11-432: a lesson nobody has re-confirmed for 30 days is gone after the daily retro, even with nothing to read; one confirmed 29 days ago stays", async () => {
   const harness = boardWith({});
-  writeLessons(harness.dir, "agent-org", [lesson("old", "an old lesson", 30), lesson("recent", "a recent lesson", 29)]);
+  writeLessons(harness.dir, "agent-org", [lesson({ id: "old", text: "an old lesson", confirmedDaysAgo: 30 }), lesson({ id: "recent", text: "a recent lesson", confirmedDaysAgo: 29 })]);
   await retroSweep(harness.deps)();
   assert.deepEqual(readLessons(harness.dir, "agent-org").map((each) => each.id), ["recent"]);
   assert.equal(harness.prompts.length, 0, "nothing to read asks no model");
 });
 
 test("A11-432: a lesson found again keeps its text, which a person may have edited, gains the new runs and is confirmed now; one found in a single run is no lesson", () => {
-  const existing = [lesson("L1", "Run the changeset check before you push.", 20, ["A11-1@1"])];
+  const existing = [lesson({ id: "L1", text: "Run the changeset check before you push.", confirmedDaysAgo: 20, runs: ["A11-1@1"] })];
   const merged = mergeLessons(existing, [{ id: "L1", text: "reworded by the model", runs: ["A11-2@2", "A11-1@1"] }, { text: "a new one", runs: ["A11-5@5", "A11-6@6"] }], NOW, (n) => `new-${n}`);
   assert.deepEqual(merged.map(({ id, text, runs, confirmedAt }) => ({ id, text, runs, confirmedAt })), [
     { id: "L1", text: "Run the changeset check before you push.", runs: ["A11-1@1", "A11-2@2"], confirmedAt: NOW },
@@ -119,20 +128,13 @@ test("A11-432: the retro runs once a UTC day, and a day whose model run failed i
 
 test("A11-432: a lessons-retro.json that cannot be read, or names no day, stops the retro: no model is asked and the file is left as it is", async () => {
   const run = runOf(1, 1);
-  for (const broken of ["{ half", "{}"]) {
-    const harness = boardWith({ records: [run], runLog: { [run.ticket]: [feedback(run, "a finding")] } });
-    mkdirSync(dirname(retroStatePath(harness.dir)), { recursive: true });
-    writeFileSync(retroStatePath(harness.dir), broken);
-    await assert.rejects(retroSweep(harness.deps)(), (error: Error) => error.message.startsWith(`${retroStatePath(harness.dir)} `), broken);
-    assert.equal(harness.prompts.length, 0, broken);
-    assert.equal(readFileSync(retroStatePath(harness.dir), "utf8"), broken, "not rewritten as today");
-  }
+  for (const broken of ["{ half", "{}"]) await assertRetroStopsOn(run, broken);
 });
 
 test("A11-432: an answer that cannot be read keeps the lessons as they were, and a lessons file that cannot be read is said and left as it is", async () => {
   const run = runOf(1, 1);
   const harness = boardWith({ records: [run], runLog: { [run.ticket]: [feedback(run, "a finding")] }, reply: "no JSON here" });
-  writeLessons(harness.dir, "agent-org", [lesson("L1", "kept", 3)]);
+  writeLessons(harness.dir, "agent-org", [lesson({ id: "L1", text: "kept", confirmedDaysAgo: 3 })]);
   await retroSweep(harness.deps)();
   assert.deepEqual(readLessons(harness.dir, "agent-org").map((each) => each.text), ["kept"]);
 
@@ -203,7 +205,7 @@ test("A11-432: a question the answerer settled is read as a Needs-you cause, sin
 
 test("A11-432: a stray file in the lessons folder whose name is not a repository's stops no repository's retro", async () => {
   const harness = boardWith({});
-  writeLessons(harness.dir, "agent-org", [lesson("old", "an old lesson", 31)]);
+  writeLessons(harness.dir, "agent-org", [lesson({ id: "old", text: "an old lesson", confirmedDaysAgo: 31 })]);
   writeFileSync(`${lessonsDir(harness.dir)}/%zz.json`, "{}");
   await retroSweep(harness.deps)();
   assert.deepEqual(readLessons(harness.dir, "agent-org"), []);
@@ -211,7 +213,7 @@ test("A11-432: a stray file in the lessons folder whose name is not a repository
 });
 
 test("A11-432: a lesson nobody re-confirms is dropped at exactly 30 days", () => {
-  const merged = mergeLessons([{ ...lesson("edge", "edge", 0), confirmedAt: NOW - LESSON_TTL_MS }, { ...lesson("inside", "inside", 0), confirmedAt: NOW - LESSON_TTL_MS + 1 }], [], NOW, () => "x");
+  const merged = mergeLessons([{ ...lesson({ id: "edge", text: "edge", confirmedDaysAgo: 0 }), confirmedAt: NOW - LESSON_TTL_MS }, { ...lesson({ id: "inside", text: "inside", confirmedDaysAgo: 0 }), confirmedAt: NOW - LESSON_TTL_MS + 1 }], [], NOW, () => "x");
   assert.deepEqual(merged.map((each) => each.id), ["inside"]);
 });
 

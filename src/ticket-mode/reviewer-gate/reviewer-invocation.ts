@@ -83,15 +83,18 @@ function codexTrustNote(session: string, err: unknown, read: () => string | null
  * @param dir the clone's path, whose table is looked for
  */
 function codexTrusts(config: string, dir: string): boolean {
-  let inside = false;
-  for (const raw of config.split("\n")) {
-    const line = raw.trim();
-    const header = /^\[projects\.(?:"([^"]*)"|'([^']*)')\]\s*(?:#.*)?$/.exec(line);
-    if (header !== null) inside = (header[1] ?? header[2]) === dir;
-    else if (line.startsWith("[")) inside = false;
-    else if (inside && /^trust_level\s*=\s*["']trusted["']/.test(line)) return true;
+  let table: string | null = null;
+  for (const line of config.split("\n").map((raw) => raw.trim())) {
+    table = tableOf(line, table);
+    if (table === dir && /^trust_level\s*=\s*["']trusted["']/.test(line)) return true;
   }
   return false;
+}
+
+function tableOf(line: string, table: string | null): string | null {
+  const header = /^\[projects\.(?:"([^"]*)"|'([^']*)')\]\s*(?:#.*)?$/.exec(line);
+  if (header !== null) return header[1] ?? header[2] ?? null;
+  return line.startsWith("[") ? null : table;
 }
 
 /** The codex config's text, or `null` when it cannot be read (absent is not the same as unreadable, and a note must not claim the first of the second). */
@@ -220,19 +223,23 @@ export function spawnableReviewer(order: { session: string; cause?: string; caus
     return { refusal: `no reviewer spawn: "${order.session}" is not a reviewer instance for a reviewer cause` };
   }
   const holder = agents.find((a) => a.label === order.session);
-  if (holder !== undefined) {
-    return { refusal: `no reviewer spawn: a workspace labelled "${order.session}" already exists`
-      + `${hasNoAgent(holder) ? ` and holds NO agent (${holder.status}): the teardown closes it after ${REVIEWER_DEAD_AFTER_TICKS} ticks of a COMPLETE listing that shows it so, then the next tick starts a fresh one (#2534)` : ""}` };
-  }
+  if (holder !== undefined) return { refusal: heldRefusal(order.session, holder) };
   const started = registry[order.session];
-  if (started !== undefined) {
-    return { refusal: `no reviewer spawn: "${order.session}" was started at ${new Date(started.spawnedAt).toISOString()} `
-      + "and herdr does not list it now (a partial workspace list, or the instance died) -- not starting a second "
-      + `under the same label; if it died, the teardown clears it after ${REVIEWER_DEAD_AFTER_TICKS} ticks of a COMPLETE `
-      + `listing that lacks it (reviewer-absences says where it stands), or delete its key from ${REVIEWER_REGISTRY_FILE} `
-      + "now; either way the next tick starts a fresh one" };
-  }
+  if (started !== undefined) return { refusal: startedRefusal(order.session, started) };
   return { session: order.session };
+}
+
+function heldRefusal(session: string, holder: { status?: string; }): string {
+  return `no reviewer spawn: a workspace labelled "${session}" already exists`
+    + `${hasNoAgent(holder) ? ` and holds NO agent (${holder.status}): the teardown closes it after ${REVIEWER_DEAD_AFTER_TICKS} ticks of a COMPLETE listing that shows it so, then the next tick starts a fresh one (#2534)` : ""}`;
+}
+
+function startedRefusal(session: string, started: { spawnedAt: number; }): string {
+  return `no reviewer spawn: "${session}" was started at ${new Date(started.spawnedAt).toISOString()} `
+    + "and herdr does not list it now (a partial workspace list, or the instance died) -- not starting a second "
+    + `under the same label; if it died, the teardown clears it after ${REVIEWER_DEAD_AFTER_TICKS} ticks of a COMPLETE `
+    + `listing that lacks it (reviewer-absences says where it stands), or delete its key from ${REVIEWER_REGISTRY_FILE} `
+    + "now; either way the next tick starts a fresh one";
 }
 
 /**

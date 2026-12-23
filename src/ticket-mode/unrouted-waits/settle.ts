@@ -41,6 +41,8 @@ const untoldOf = (record: KindRecord, cases: readonly FiringWait[]): readonly Fi
 /** What settling a kind needs: the sweep's dependencies, where it puts the requests due, and how it says a line once. */
 export type Settling = Readonly<{ deps: WaitSweepDeps; ask: (request: TicketRequest) => void; sayOnce: (line: string) => void }>;
 
+type KindTicket = Readonly<{ kind: WaitKind; record: KindRecord; ticket: string; cases: readonly FiringWait[] }>;
+
 /**
  * The settler of a kind: `settleKind(kind, cases)`. The record is written over the file as it is now, so a request built after the tick that made it has ended changes nothing else. A request records the cases its text names when it is built, and a new generation is not told of the cases the closed one was told of. A case that fires after a ticket closes by a merge the board does not run yet is not a recurrence (see `heldBy`). A comment that fails is not recorded, so the next tick posts it.
  *
@@ -49,76 +51,91 @@ export type Settling = Readonly<{ deps: WaitSweepDeps; ask: (request: TicketRequ
  * @param settling.ask where the requests due are put
  * @param settling.sayOnce how a line is said once
  */
-export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, cases: readonly FiringWait[]) => Promise<void> {
-  const recordOf = (kind: WaitKind): KindRecord => loadWaitsState(deps.statePath).kinds[kind] ?? { generation: 1, reported: [] };
+export function kindSettler(settling: Settling): (kind: WaitKind, cases: readonly FiringWait[]) => Promise<void> {
+  return (kind, cases) => settleKind(settling, kind, cases);
+}
 
-  const setRecord = (kind: WaitKind, record: KindRecord): void => {
-    const current = loadWaitsState(deps.statePath);
-    saveWaitsState(deps.statePath, { ...current, kinds: { ...current.kinds, [kind]: record } });
-  };
-
-  const requestFor = (kind: WaitKind, generation: number, cases: readonly FiringWait[], told: readonly string[] = []): TicketRequest =>
-    waitTicketRequest(waitKey(kind, generation), kind, cases, deps.now, (ids) => { if (recordOf(kind).generation === generation) setRecord(kind, { generation, reported: [...told, ...ids], told }); });
-
-  async function settleKind(kind: WaitKind, cases: readonly FiringWait[]): Promise<void> {
-    const record = recordOf(kind);
-    const entry = loadDependencyState(deps.dependencyPath).tickets[waitKey(kind, record.generation)];
-    if (entry === undefined || entry.state === "failed") {
-      const owed = untoldOf(record, cases);
-      if (owed.length > 0) ask(requestFor(kind, record.generation, owed, record.told));
-    } else if (entry.state === "filed") {
-      let ticket: Ticket | null;
-      try {
-        ticket = await deps.source.read(entry.ticket);
-      } catch (err) {
-        sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${entry.ticket} cannot be read (${firstLine(err)}), so ${KIND_WORDS[kind]} is neither filed nor commented on until the next tick`);
-        return;
-      }
-      if (isOver(ticket)) {
-        await recurAfter(kind, record, entry.ticket, cases);
-      } else {
-        await commentNew(kind, record, entry.ticket, cases);
-      }
-    }
+async function settleKind(settling: Settling, kind: WaitKind, cases: readonly FiringWait[]): Promise<void> {
+  const record = recordOf(settling.deps, kind);
+  const entry = loadDependencyState(settling.deps.dependencyPath).tickets[waitKey(kind, record.generation)];
+  if (entry === undefined || entry.state === "failed") {
+    const owed = untoldOf(record, cases);
+    if (owed.length > 0) settling.ask(requestFor({ deps: settling.deps, kind, generation: record.generation, cases: owed, told: record.told }));
+  } else if (entry.state === "filed") {
+    await settleFiled(settling, { kind, record, ticket: entry.ticket, cases });
   }
+}
 
-  async function recurAfter(kind: WaitKind, record: KindRecord, closed: string, cases: readonly FiringWait[]): Promise<void> {
-    const fresh = cases.filter(({ id }) => !record.reported.includes(id));
-    if (fresh.length === 0) {
-      sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${closed} is closed and was told of every case of ${KIND_WORDS[kind]} that fires now (${cases.map(({ id }) => id).join(", ")}), so no new ticket is filed for them`);
-      return;
-    }
-    const held = await heldBy(deps, closed);
-    if (held !== null) {
-      sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${held}, so no new ticket is filed for ${fresh.map(({ id }) => id).join(", ")} of ${KIND_WORDS[kind]}`);
-      return;
-    }
-    const next = record.generation + 1;
-    setRecord(kind, { generation: next, reported: record.reported, told: record.reported });
-    ask(requestFor(kind, next, fresh, record.reported));
+async function settleFiled(settling: Settling, args: KindTicket): Promise<void> {
+  const read = await readFiledTicket(settling, args);
+  if (read === null) return;
+  if (isOver(read.ticket)) {
+    await recurAfter(settling, args);
+  } else {
+    await commentNew(settling, args);
   }
+}
 
-  async function commentNew(kind: WaitKind, record: KindRecord, ticket: string, cases: readonly FiringWait[]): Promise<void> {
-    const fresh = cases.filter(({ id }) => !record.reported.includes(id));
-    if (fresh.length === 0) return;
-    if (deps.source.comment === undefined) {
-      sayOnce(`${UNROUTED_WAIT_SIGNAL}: this tracker cannot post a comment, so ${ticket} is not told of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
-      return;
-    }
-    let posted: Awaited<ReturnType<typeof postOnTicket>>;
-    try {
-      const guard = { path: missingTicketsPath(dirname(deps.statePath)), now: deps.now, log: deps.log };
-      posted = await postOnTicket(guard, ticket, () => deps.source.comment!(ticket, caseComment(kind, fresh, deps.now())));
-    } catch (err) {
-      deps.log(`${UNROUTED_WAIT_SIGNAL}: the comment on ${ticket} was not posted (${firstLine(err)}), so the next tick posts it again`);
-      return;
-    }
-    setRecord(kind, { ...record, reported: [...record.reported, ...fresh.map(({ id }) => id)] });
-    if (posted !== GONE) deps.log(`${UNROUTED_WAIT_SIGNAL}: told ${ticket} of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
+async function readFiledTicket({ deps, sayOnce }: Settling, { kind, ticket }: KindTicket): Promise<Readonly<{ ticket: Ticket | null }> | null> {
+  try {
+    return { ticket: await deps.source.read(ticket) };
+  } catch (err) {
+    sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${ticket} cannot be read (${firstLine(err)}), so ${KIND_WORDS[kind]} is neither filed nor commented on until the next tick`);
+    return null;
   }
+}
 
+async function recurAfter(settling: Settling, args: KindTicket): Promise<void> {
+  const fresh = args.cases.filter(({ id }) => !args.record.reported.includes(id));
+  if (fresh.length === 0) {
+    settling.sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${args.ticket} is closed and was told of every case of ${KIND_WORDS[args.kind]} that fires now (${args.cases.map(({ id }) => id).join(", ")}), so no new ticket is filed for them`);
+    return;
+  }
+  const held = await heldBy(settling.deps, args.ticket);
+  if (held === null) openGeneration(settling, args, fresh);
+  else settling.sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${held}, so no new ticket is filed for ${fresh.map(({ id }) => id).join(", ")} of ${KIND_WORDS[args.kind]}`);
+}
 
-  return settleKind;
+function openGeneration(settling: Settling, args: KindTicket, fresh: readonly FiringWait[]): void {
+  const next = args.record.generation + 1;
+  setRecord(settling.deps, args.kind, { generation: next, reported: args.record.reported, told: args.record.reported });
+  settling.ask(requestFor({ deps: settling.deps, kind: args.kind, generation: next, cases: fresh, told: args.record.reported }));
+}
+
+async function commentNew({ deps, sayOnce }: Settling, { kind, record, ticket, cases }: KindTicket): Promise<void> {
+  const fresh = cases.filter(({ id }) => !record.reported.includes(id));
+  if (fresh.length === 0) return;
+  if (deps.source.comment === undefined) {
+    sayOnce(`${UNROUTED_WAIT_SIGNAL}: this tracker cannot post a comment, so ${ticket} is not told of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
+    return;
+  }
+  const posted = await postCaseComment(deps, { kind, ticket, fresh });
+  if (posted === null) return;
+  setRecord(deps, kind, { ...record, reported: [...record.reported, ...fresh.map(({ id }) => id)] });
+  if (posted !== GONE) deps.log(`${UNROUTED_WAIT_SIGNAL}: told ${ticket} of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
+}
+
+async function postCaseComment(deps: WaitSweepDeps, args: Readonly<{ kind: WaitKind; ticket: string; fresh: readonly FiringWait[] }>): Promise<Awaited<ReturnType<typeof postOnTicket>> | null> {
+  try {
+    const guard = { path: missingTicketsPath(dirname(deps.statePath)), now: deps.now, log: deps.log };
+    return await postOnTicket(guard, args.ticket, () => deps.source.comment!(args.ticket, caseComment(args.kind, args.fresh, deps.now())));
+  } catch (err) {
+    deps.log(`${UNROUTED_WAIT_SIGNAL}: the comment on ${args.ticket} was not posted (${firstLine(err)}), so the next tick posts it again`);
+    return null;
+  }
+}
+
+function requestFor({ deps, kind, generation, cases, told = [] }: Readonly<{ deps: WaitSweepDeps; kind: WaitKind; generation: number; cases: readonly FiringWait[]; told?: readonly string[] }>): TicketRequest {
+  return waitTicketRequest(waitKey(kind, generation), kind, cases, deps.now, (ids) => { if (recordOf(deps, kind).generation === generation) setRecord(deps, kind, { generation, reported: [...told, ...ids], told }); });
+}
+
+function recordOf(deps: WaitSweepDeps, kind: WaitKind): KindRecord {
+  return loadWaitsState(deps.statePath).kinds[kind] ?? { generation: 1, reported: [] };
+}
+
+function setRecord(deps: WaitSweepDeps, kind: WaitKind, record: KindRecord): void {
+  const current = loadWaitsState(deps.statePath);
+  saveWaitsState(deps.statePath, { ...current, kinds: { ...current.kinds, [kind]: record } });
 }
 
 /**
@@ -130,18 +147,30 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
  * @param closed the key of the ticket that is over
  */
 async function heldBy(deps: WaitSweepDeps, closed: string): Promise<string | null> {
-  const cannotTell = (why: string): string => `whether the board runs ${closed}'s fix cannot be told (${why}), and until it can`;
   if (deps.source.pullStates === undefined) return null;
-  let pulls: Readonly<Record<string, string>>;
-  try {
-    pulls = (await deps.source.pullStates([closed])).get(closed) ?? {};
-  } catch (err) {
-    return cannotTell(`its pull requests cannot be read: ${firstLine(err)}`);
-  }
-  for (const url of Object.keys(pulls).filter((each) => pulls[each] === "merged").sort()) {
-    const running = await deps.fixRunning(url);
-    if (typeof running === "object") return cannotTell(running.unknown);
-    if (running === "not-running") return `${closed} is closed by ${url}, which the version the board runs does not contain yet`;
+  const read = await pullsOf(deps, closed);
+  if ("why" in read) return cannotTell(closed, read.why);
+  for (const url of Object.keys(read.pulls).filter((each) => read.pulls[each] === "merged").sort()) {
+    const held = await fixHoldOf(deps, closed, url);
+    if (held !== null) return held;
   }
   return null;
+}
+
+async function pullsOf(deps: WaitSweepDeps, closed: string): Promise<Readonly<{ pulls: Readonly<Record<string, string>> }> | Readonly<{ why: string }>> {
+  try {
+    return { pulls: (await deps.source.pullStates!([closed])).get(closed) ?? {} };
+  } catch (err) {
+    return { why: `its pull requests cannot be read: ${firstLine(err)}` };
+  }
+}
+
+async function fixHoldOf(deps: WaitSweepDeps, closed: string, url: string): Promise<string | null> {
+  const running = await deps.fixRunning(url);
+  if (typeof running === "object") return cannotTell(closed, running.unknown);
+  return running === "not-running" ? `${closed} is closed by ${url}, which the version the board runs does not contain yet` : null;
+}
+
+function cannotTell(closed: string, why: string): string {
+  return `whether the board runs ${closed}'s fix cannot be told (${why}), and until it can`;
 }

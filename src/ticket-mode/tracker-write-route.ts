@@ -95,8 +95,8 @@ async function unlinkTickets(deps: TrackerWriteDeps, key: string, body: Body): P
   const unchecked = await relationOtherRefusal(source, { key, other }, "nothing was recorded or removed");
   if (unchecked !== null) return unchecked;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
-  return decidedThen(deps, key, { text: `Removed the relation: ${said}: ${(body.reason as string).trim()}`, ...whoOf(body) },
-    () => removeRelation(deps, { key, other, kind }), `did not remove the relation: ${said}`);
+  return decidedThen({ deps, key, decision: { text: `Removed the relation: ${said}: ${(body.reason as string).trim()}`, ...whoOf(body) },
+    act: () => removeRelation(deps, { key, other, kind }), refused: `did not remove the relation: ${said}` });
 }
 
 /** The tracker's answer to the removal of `relation` through `deps`, then, for a `blocks` relation, the board told that `relation.key` no longer blocks `relation.other` (HEY-248), also when the tracker answered `removed: false`. */
@@ -138,7 +138,7 @@ async function linkTickets(deps: TrackerWriteDeps, key: string, body: Body): Pro
   const absent = await relationOtherRefusal(source, { key, other }, "nothing was recorded or linked");
   if (absent !== null) return absent;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
-  return decidedThen(deps, key, { text: `${said}: ${(body.reason as string).trim()}`, ...whoOf(body) }, async () => ({ other, kind, ...(await source.link!(key, other, kind)) }), `did not record that ${said}`);
+  return decidedThen({ deps, key, decision: { text: `${said}: ${(body.reason as string).trim()}`, ...whoOf(body) }, act: async () => ({ other, kind, ...(await source.link!(key, other, kind)) }), refused: `did not record that ${said}` });
 }
 
 /**
@@ -158,16 +158,17 @@ async function refusalIfMissing(source: TicketSource, key: string, then: string)
 /**
  * The decision recorded in `key`'s Decisions, then `act`: what the decision route refused, else what `act` answered, else the tracker's refusal, saying the decision was written.
  * The person's decision is recorded before the write, so when recording it fails nothing acts.
- * @param deps what the routes write through
- * @param key the ticket's key
- * @param decision the Decisions entry to record: its text, and the name it is recorded under
- * @param act the tracker write, made once the decision is recorded
- * @param refused the sentence that says the tracker did not make the write
+ * @param args what the routes write through (deps), the ticket's key, the Decisions entry to record (decision: its text, and the name it is recorded under), the tracker write made once the decision is recorded (act), and the sentence that says the tracker did not make the write (refused)
  */
-async function decidedThen(deps: TrackerWriteDeps, key: string, decision: Readonly<{ text: string; who?: string }>, act: () => Promise<Record<string, unknown>>, refused: string): Promise<Answer> {
+async function decidedThen(args: Readonly<{ deps: TrackerWriteDeps; key: string; decision: Readonly<{ text: string; who?: string }>; act: () => Promise<Record<string, unknown>>; refused: string }>): Promise<Answer> {
+  const { deps, key, decision, act, refused } = args;
   const [status, written] = await recordDecision(deps, key, decision);
   if (status !== 200) return [status, written];
   const { heading } = written as { heading: string };
+  return actedAnswer({ key, heading, act, refused });
+}
+
+async function actedAnswer({ key, heading, act, refused }: Readonly<{ key: string; heading: string; act: () => Promise<Record<string, unknown>>; refused: string }>): Promise<Answer> {
   try {
     return [200, { key, heading, ...(await act()) }];
   } catch (err) {
@@ -202,7 +203,7 @@ async function moveState(deps: TrackerWriteDeps, key: string, body: Body): Promi
   const { source } = deps;
   if (source.setState === undefined) return refuse(400, `this instance's tracker cannot move a ticket to a named state: nothing was recorded or moved on ${key}`);
   const state = (body.state as string).trim();
-  return decidedThen(deps, key, { text: `Moved to ${state}: ${(body.reason as string).trim()}`, ...whoOf(body) }, async () => ({ ...(await source.setState!(key, state)) }), `did not move ${key} to ${state}`);
+  return decidedThen({ deps, key, decision: { text: `Moved to ${state}: ${(body.reason as string).trim()}`, ...whoOf(body) }, act: async () => ({ ...(await source.setState!(key, state)) }), refused: `did not move ${key} to ${state}` });
 }
 
 /**
@@ -224,13 +225,21 @@ async function commentOn(deps: TrackerWriteDeps, key: string, body: Body): Promi
 
 /** The comment `body` posted on `key` through `deps`' tracker, or its refusal. */
 async function postComment(deps: TrackerWriteDeps, key: string, body: string): Promise<Answer> {
+  return (await postRefusal(deps, key, body)) ?? [200, { key }];
+}
+
+async function postRefusal(deps: TrackerWriteDeps, key: string, body: string): Promise<Answer | null> {
   try {
-    await deps.source.comment!(key, body);
-    deps.commented?.(key.toUpperCase());
+    await writeComment(deps, key, body);
+    return null;
   } catch (err) {
     return refuse(502, `the tracker did not post the comment on ${key}: ${firstLine(err)}`);
   }
-  return [200, { key }];
+}
+
+async function writeComment(deps: TrackerWriteDeps, key: string, body: string): Promise<void> {
+  await deps.source.comment!(key, body);
+  deps.commented?.(key.toUpperCase());
 }
 
 /** How far the tracker's clock may be behind the board's when a comment or ticket is dated against it. */

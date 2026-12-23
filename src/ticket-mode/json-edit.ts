@@ -36,17 +36,23 @@ export function spliceJson(text: string, edits: readonly Edit[]): string {
  */
 function applied(root: Record<string, unknown>, edit: Edit): Record<string, unknown> {
   const copy = structuredClone(root);
-  let object: Record<string, unknown> = copy;
+  const holder = holderOf(copy, edit);
+  if (holder === undefined) return copy;
   const { path } = edit;
-  for (const key of path.slice(0, -1)) {
-    if (!(key in object) && "remove" in edit) return copy;
-    if (!(key in object)) object[key] = {};
-    object = object[key] as Record<string, unknown>;
-  }
   const last = path[path.length - 1];
-  if ("remove" in edit) delete object[last];
-  else object[last] = edit.value;
+  if ("remove" in edit) delete holder[last];
+  else holder[last] = edit.value;
   return copy;
+}
+
+function holderOf(copy: Record<string, unknown>, edit: Edit): Record<string, unknown> | undefined {
+  const { path } = edit;
+  let object = copy;
+  for (const key of path.slice(0, -1)) {
+    if ("remove" in edit && !(key in object)) return undefined;
+    object = key in object ? (object[key] as Record<string, unknown>) : (object[key] = {});
+  }
+  return object;
 }
 
 /**
@@ -64,7 +70,7 @@ function editOnce(text: string, edit: Edit): string {
     const member = memberNamed(object, path[depth], path);
     if (member === undefined) {
       refuseListChange(object, path);
-      return "remove" in edit ? text : addMember(text, object, { path: path.slice(depth), value: edit.value }, layout);
+      return "remove" in edit ? text : addMember({ text, object, entry: { path: path.slice(depth), value: edit.value }, layout });
     }
     if (member.value.members === undefined && member.value.items === undefined) throw new Error(`${path.slice(0, depth + 1).join(".")} is not an object, so ${path.join(".")} cannot be set inside it`);
     object = member.value;
@@ -80,7 +86,7 @@ function editOnce(text: string, edit: Edit): string {
     const indent = indentAt(text, member.keyStart);
     return text.slice(0, member.value.start) + renderAt(edit.value, indent, layout) + text.slice(member.value.end);
   }
-  return addMember(text, object, { path: [last], value: edit.value }, layout);
+  return addMember({ text, object, entry: { path: [last], value: edit.value }, layout });
 }
 
 /**
@@ -204,25 +210,29 @@ function renderAt(value: unknown, indent: string, { eol, unit }: Layout): string
 
 /**
  * The text with `entry` added to `object` as a new member at its end: the entry's path is nested under its first key, and its last key holds its value.
- * @param text the JSON text
- * @param object the object the member is added to
- * @param entry the path and value of the member to add
- * @param layout the file's layout
+ * @param insertion what is added
+ * @param insertion.text the JSON text
+ * @param insertion.object the object the member is added to
+ * @param insertion.entry the path and value of the member to add
+ * @param insertion.layout the file's layout
  */
-function addMember(text: string, object: Node, entry: Readonly<{ path: readonly string[]; value: unknown }>, layout: Layout): string {
+function addMember(insertion: { text: string; object: Node; entry: Readonly<{ path: readonly string[]; value: unknown }>; layout: Layout }): string {
+  const { text, object, entry, layout } = insertion;
   const [head, ...rest] = entry.path;
   const held = rest.length === 0 ? entry.value : nest(rest, entry.value);
   const members = object.members ?? [];
-  if (members.length === 0) {
-    const indent = indentAt(text, object.start);
-    const inner = `${layout.eol}${indent + layout.unit}${JSON.stringify(head)}: ${renderAt(held, indent + layout.unit, layout)}${layout.eol}${indent}`;
-    return text.slice(0, object.start + 1) + inner + text.slice(object.end - 1);
-  }
+  if (members.length === 0) return addFirstMember({ text, object, head, held, layout });
   const last = members[members.length - 1];
   const inline = !text.slice(object.start, last.keyStart).includes("\n");
   const indent = indentAt(text, inline ? object.start : last.keyStart);
   const member = `,${inline ? " " : `${layout.eol}${indent}`}${JSON.stringify(head)}: ${renderAt(held, indent, layout)}`;
   return text.slice(0, last.value.end) + member + text.slice(last.value.end);
+}
+
+function addFirstMember({ text, object, head, held, layout }: { text: string; object: Node; head: string; held: unknown; layout: Layout }): string {
+  const indent = indentAt(text, object.start);
+  const inner = `${layout.eol}${indent + layout.unit}${JSON.stringify(head)}: ${renderAt(held, indent + layout.unit, layout)}${layout.eol}${indent}`;
+  return text.slice(0, object.start + 1) + inner + text.slice(object.end - 1);
 }
 
 /**

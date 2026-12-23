@@ -9,7 +9,7 @@ import { toolPinOf } from "../pool-pin.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { dismiss, enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket, TicketSource } from "../source.ts";
 import { isInstalled, mergesIn, type Merge } from "../after-merge/installed.ts";
 import { BACKFILLED, figureOfDescription, readFigure, RELIABILITY_LABEL } from "./figures.ts";
 import { reopenComment, readingsOf } from "./text.ts";
@@ -129,6 +129,10 @@ const sweeping = new WeakSet<PoolContext>();
 export async function syncReliabilityWatches(ctx: PoolContext): Promise<void> {
   if (ctx.deps.healthFigures === undefined || sweeping.has(ctx)) return;
   sweeping.add(ctx);
+  await sweepOnce(ctx);
+}
+
+async function sweepOnce(ctx: PoolContext): Promise<void> {
   const path = reliabilityWatchesPath(ctx.settings.stateDir);
   try {
     const swept = await attemptAsync(() => sweepWatches(ctx, path));
@@ -146,15 +150,17 @@ export async function syncReliabilityWatches(ctx: PoolContext): Promise<void> {
 async function sweepWatches(ctx: PoolContext, path: string): Promise<void> {
   const enrolment = changeWatches(path, (file) => enrolled(file, ctx.store.get(), ctx.now()));
   const completed = await completedAmong(ctx, Object.values(enrolment.watches).filter(({ state }) => state !== "held").map(({ key }) => key));
-  changeWatches(path, (file) => {
-    const watches = Object.fromEntries(Object.entries(file.watches).map(([key, was]) => {
-      const merged = notingFixRelease(ctx, was);
-      const watch = completed?.get(key) === true ? notingHandFix(ctx, merged) : merged;
-      return [key, advance(watch, factsOf(ctx, watch, completed))];
-    }));
-    return JSON.stringify(watches) === JSON.stringify(file.watches) ? file : { watches };
-  });
+  changeWatches(path, (file) => advancedWatches(ctx, file, completed));
   await reopenOwed(ctx, path);
+}
+
+function advancedWatches(ctx: PoolContext, file: WatchesFile, completed: ReadonlyMap<string, boolean> | null): WatchesFile {
+  const watches = Object.fromEntries(Object.entries(file.watches).map(([key, was]) => {
+    const merged = notingFixRelease(ctx, was);
+    const watch = completed?.get(key) === true ? notingHandFix(ctx, merged) : merged;
+    return [key, advance(watch, factsOf(ctx, watch, completed))];
+  }));
+  return JSON.stringify(watches) === JSON.stringify(file.watches) ? file : { watches };
 }
 
 /**
@@ -164,19 +170,20 @@ async function sweepWatches(ctx: PoolContext, path: string): Promise<void> {
  */
 async function reopenOwed(ctx: PoolContext, path: string): Promise<void> {
   for (const { key } of Object.values(loadWatches(path).watches).filter(owesReopen)) {
-    for (const step of stepsOf(ctx)) await doStep(ctx, path, key, step);
+    for (const step of stepsOf(ctx)) await doStep({ path, key, step });
   }
 }
 
 /**
  * Do `step` for `key` if it is owed, recording it when it is done. A step that failed is logged and tried again at the next refresh.
  * The recording keeps a finished step from being done twice.
- * @param ctx the pool the step acts on
- * @param path the watches file the watch is read from and recorded in
- * @param key the key of the watch's ticket
- * @param step the step of the reopen to do
+ * @param job the step to do
+ * @param job.path the watches file the watch is read from and recorded in
+ * @param job.key the key of the watch's ticket
+ * @param job.step the step of the reopen to do
  */
-async function doStep(ctx: PoolContext, path: string, key: string, step: Step): Promise<void> {
+async function doStep(job: { path: string; key: string; step: Step }): Promise<void> {
+  const { path, key, step } = job;
   const watch = loadWatches(path).watches[key];
   if (watch === undefined || !step.owed(watch)) return;
   const done = await attemptAsync(async () => {
@@ -235,6 +242,10 @@ function fixMerges(ctx: PoolContext, watch: Watch): readonly Merge[] {
  */
 function releaseOf(toolRoot: string | undefined): string | null {
   if (toolRoot === undefined) return null;
+  return releaseInFolder(toolRoot);
+}
+
+function releaseInFolder(toolRoot: string): string | null {
   try {
     const { version } = JSON.parse(readFileSync(join(toolRoot, "package.json"), "utf8")) as { version?: unknown };
     return typeof version === "string" ? version : null;
@@ -275,8 +286,12 @@ function notingFixRelease(ctx: PoolContext, watch: Watch): Watch {
 async function completedAmong(ctx: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
   if (keys.length === 0) return new Map();
   if (ctx.source.stateTypes === undefined) return null;
+  return completedRead(ctx, ctx.source, keys);
+}
+
+async function completedRead(ctx: PoolContext, source: TicketSource, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
   try {
-    return new Map([...await within(ctx, "read of the states of the reliability tickets", ctx.source.stateTypes(keys))].map(([key, type]) => [key, type === "completed"]));
+    return new Map([...await within(ctx, "read of the states of the reliability tickets", source.stateTypes!(keys))].map(([key, type]) => [key, type === "completed"]));
   } catch (err) {
     sayOnce("states", `the reliability watches could not read their tickets' states: ${messageOf(err)}`);
     return null;
