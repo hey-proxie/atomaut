@@ -1,21 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the filing runs on the fake code host's rows (A11-160, step 7); the one `run` left answers only the claimed rows' by-label read, which is the blast radius's (another step)
-//
-// #4378 (of #4084): THE PRIMARY MILESTONE HOLDS ADOPTER-FACING ROWS ONLY. `row-file` refuses an ORG row for the milestone whose description carries
-// `Primary: yes`, and `milestoneClockFact` counts only the rows that read as adopter-facing. One rule serves both (`adopterRowKind`): #3820's `rowKind`
-// over the `dora` repositories not declared `adopterFacing: false`.
-//
-// THE FIXTURES ARE REAL ROWS: each `REGION` below is the `## Region` block of the row it names, as read from the tracker on 2026-10-09 (07:00Z, not the
-// 05:00Z the row quotes: #4348 had closed and #4343's body is the one then current). The negative control is the incident, so every one of the six org
-// rows is refused here by its own Region and not by a stand-in. Two of the six (#4344, #4357) and #4369 are the unreadable kind, and a stub that called an
-// unreadable Region "product" would pass the three others and fail those.
-//
-// POSITIVE CONTROLS, NAMED: `packages/cli/` (a), #4356 (b), a different milestone, out of the release, and the same six rows with NO `adopterFacing` key anywhere.
-// Each file case asserts the number of creates (the refusals ZERO), so a refusal is read against a tool that does file.
-//
-// A FINDING THE ROW DID NOT KNOW (case "F"): the live declaration lists no `docs/` path as releasable, so #4356 reads ORG against it. The rule is
-// DORMANT until a `dora` entry names `adopterFacing`, which is why this change cannot raise a false alarm on its own. `ceo` ruled (#4378, 2026-10-09)
-// that #4356 COUNTS, and how: by declaring the ONE path an outside adopter reads (its findings doc) releasable for `a11ign/a11ign`, NOT by widening the
-// lab's `releasablePaths` (that would make every lab script "product" in #3820's share). `NO_KEY` below carries that path, the lab keeps `src/` only.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFiledBy } from "../row-file/issue-body-and-region-checks.ts";
@@ -47,13 +31,13 @@ const DORA_AS_LIVE = [
 const TRACKERS = [{ key: "", repo: "a11ign/a11ign", board: { owner: "a11ign", number: 2 } }];
 const declare = (dora: object[]) => ({ tracker: TRACKERS, code: CODE, dora }) as never;
 
-/** The path an outside adopter reads, which is what lets #4356 count (see "F"). The lab's `releasablePaths` stay `["src/"]`: `ceo` forbade widening them. */
+/** The path an outside adopter reads, so #4356 counts without widening the lab's `releasablePaths`, which would make every lab script count as product. */
 const FINDINGS_DOC = "docs/unfamiliar-ui-findings.md";
-/** No key anywhere: the declaration as it stands today, plus the findings doc as releasable for `a11ign/a11ign` (#4396's declaration). */
+/** The declaration as it stands today, plus the findings doc as releasable for `a11ign/a11ign`, and no `adopterFacing` key anywhere. */
 const NO_KEY = declare(DORA_AS_LIVE.map((entry) => (entry.repo === "a11ign/a11ign" ? { ...entry, releasablePaths: [...entry.releasablePaths, FINDINGS_DOC] } : entry)));
-/** The follow-on's declaration, less the lab: `toolchain` and `control` are the org's own tooling. */
+/** The no-key declaration with `toolchain` and `control` declared not adopter-facing, since they are the org's own tooling. */
 const TOOLING_FALSE = declare((NO_KEY as { dora: { repo: string }[] }).dora.map((entry) => (["a11ign/toolchain", "a11ign/control"].includes(entry.repo) ? { ...entry, adopterFacing: false } : entry)));
-/** ...and the lab declared not adopter-facing too (Done-when 4's call). */
+/** The same declaration with the lab declared not adopter-facing too. */
 const LAB_FALSE = declare((TOOLING_FALSE as { dora: { repo: string }[] }).dora.map((entry) => (entry.repo === "a11ign/lab" ? { ...entry, adopterFacing: false } : entry)));
 
 /** Each row's `## Region` block, verbatim. The line after the fence is part of the block where the row has one. */
@@ -67,14 +51,21 @@ const REGION = {
   4356: "```\ndocs/unfamiliar-ui-findings.md\nlab:scripts/cantell-by-page-shape.mjs\n```\n\nThe script is named so the Acceptance can run it; it is read, not changed. The capture, the sweep and the script run happen on the control plane and the lab; the only tracked file is the doc.\n",
   cli: "```\npackages/cli/src/run.ts\n```\n",
 } as const;
-/** An epic names no file; `row-file` wants the sentence that says so on purpose (#989). Only the CLOCK fixtures use it: an epic is labelled after filing, so `row-file` never sees one. */
+/** An epic names no file, so only the clock fixtures use this sentence: `row-file` never sees an epic. */
 const CONTAINER = "its deliverable is not a commit: the epic is a container for its rows\n";
 const ORG_ROWS = [4343, 4344, 4348, 4357, 4360, 4369] as const;
+/** The rows whose `## Region` names no path, so the adopter check cannot read them. */
 const UNREADABLE_ROWS = [4344, 4357, 4369] as const;
 
 const bodyOf = (region: string) => `## Region\n\n${region}\n## Acceptance\n\n\`\`\`\nnpx tsx --test x\n\`\`\`\n\n## Open-check\n\n\`\`\`\ngh issue view 735 --json state\n\`\`\`\n`;
 
-/** The fake code host that records creates; the primary milestones come through `primaryMilestones`. `titles: null` is a milestone list that cannot be read. */
+/**
+ * The fake code host that records creates; the primary milestones come through `primaryMilestones`.
+ * @param argv the arguments the filing is given
+ * @param declaration the project declaration the adopter check reads
+ * @param options the settings for this filing
+ * @param options.titles the primary milestone titles, or null when the list cannot be read
+ */
 function filing(argv: string[], declaration: never, { titles = [PRIMARY] as string[] | null } = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -89,13 +80,11 @@ function filing(argv: string[], declaration: never, { titles = [PRIMARY] as stri
       filed.body = sent[sent.indexOf("--body") + 1];
       filed.milestone = sent[sent.indexOf("--milestone") + 1] ?? "";
       const number = 5000 + creates;
-      // the read-back asks for the body (Filed-by) and the milestone of the row it just made
       world.rows.set(number, fakeRow(world, number, { body: appendFiledBy(filed.body, SESSION) }));
       world.filing.rowMilestones.set(`${world.repo}#${number}`, filed.milestone);
       return `https://github.com/a11ign/a11ign/issues/${number}`;
     },
-    run: (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""), // #5039: the claimed rows' by-label read -- none held
-    milestones: () => [PRIMARY, "Out of release", "CI reset"], primaryMilestones: () => titles, declaration,
+    run: (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""),    milestones: () => [PRIMARY, "Out of release", "CI reset"], primaryMilestones: () => titles, declaration,
     loadLanesConfig: () => ({ lanes: [] }), ensureLabels: () => {}, fetchBoardStatus: () => "Backlog",
     fetchLabels: () => ({ number: 0, title: "", labels: ["backlog", "lane:any", ...(filed.milestone === "Out of release" ? ["out-of-release"] : [])] }), moveStatus: () => ({ moved: true as const }),
   };
@@ -125,7 +114,6 @@ test("(negative control) #4348 is refused BECAUSE toolchain is declared adopterF
   const refused = filing(intoPrimary(REGION[4348]), TOOLING_FALSE);
   assert.equal(refused.code, 1, refused.stderr);
   assert.match(refused.stderr, /`toolchain:src\/js-to-ts\.ts` lies under a releasable path of a11ign\/toolchain, which is declared `adopterFacing: false`/);
-  // The key absent on toolchain, present on control: the rule is ACTIVE (a key is declared) and still accepts the row.
   const controlOnly = declare((NO_KEY as { dora: { repo: string }[] }).dora.map((entry) => (entry.repo === "a11ign/control" ? { ...entry, adopterFacing: false } : entry)));
   const accepted = filing(intoPrimary(REGION[4348]), controlOnly);
   assert.equal(accepted.code, 0, accepted.stderr);
@@ -182,8 +170,6 @@ test("the primary milestone is read from the DESCRIPTION line, and an unreadable
   assert.equal(primaryMilestoneTitles({ repo }), null);
   assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], bodyOf(REGION[4360]), TRACKERS[0], TOOLING_FALSE as never, { primaryMilestones: () => [PRIMARY], run: () => "" }) !== null, true);
 });
-
-// --- the clock
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-09T09:00:00Z");
@@ -252,8 +238,6 @@ test("(F, ceo's ruling) #4356 counts because the findings doc is releasable, NOT
   assert.equal(read([openRow(4356, REGION[4356], ["ready"])], LAB_FALSE)?.rows.length, 1, "...and the clock counts it");
   for (const number of ORG_ROWS) assert.equal(adopterRowKind(declaredRegionFiles(bodyOf(REGION[number]), { rootFiles: ROOT_FILES }), LAB_FALSE).kind, "org", `#${number} stays org`);
 });
-
-// --- the declaration
 
 const PROJECT = { schema: 1, tracker: TRACKERS, code: [{ key: "", repo: "a11ign/a11ign" }, { key: "toolchain", repo: "a11ign/toolchain" }] };
 const withDora = (extra: object) => JSON.stringify({ ...PROJECT, dora: [{ repo: "a11ign/toolchain", release: { kind: "tag" }, releasablePaths: ["src/"], ...extra }] });

@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- no `gh` or file outside a temp directory is touched; the pull requests are the fake code host's, the acceptance file and the clock are fixtures (a11ign/agent-org#1081; A11-160, step 8)
-// #1081: the daily retrospective's reads walk the merged pull requests only above a per-repository mark, and cache the acceptance files by merge commit, in the state entry.
-//
-// THE POSITIVE CONTROL is the first tick (no state entry): every merged list is read in full, the acceptance file is read once, and the memory is written.
-// THE NEGATIVE CONTROL is the second tick over the SAME fixture: one page per merged list (the top page, which the mark stops), and zero acceptance reads.
-// Removing the cache lookup in `acceptanceOf` turns the negative control red: the second tick then reads the acceptance file again.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,14 +25,26 @@ const DECLARATION: any = { tracker: [{ key: "", repo: TRACKER }], code: [{ key: 
 const NAMING_KEY = `${CODE}|number body headRefName`;
 const INERT_KEY = `${CODE}|number body mergeCommit{oid} files(first:100){nodes{path}}`;
 
-/** A merged pull request of `CODE` that closes row 4001 of the tracker, merged `minutes` ago; `updated` is its last update (the walk's clock), newer after an edit. */
+/**
+ * A merged pull request of `CODE` that closes row 4001 of the tracker, merged `minutes` ago; `updated` is its last update, the walk's clock, and is newer after an edit.
+ * @param number the pull request's number
+ * @param options the pull request's text and times
+ * @param options.minutes how long ago it merged
+ * @param options.body its body, which names the tracker row
+ * @param options.updated how long ago it was last updated
+ */
 const merged = (number: number, { minutes = 60, body = `Closes ${TRACKER}#4001`, updated = minutes }: { minutes?: number; body?: string; updated?: number; } = {}): Merged => ({
   number, body, headRefName: "agent/the-thing-4001", mergedAt: ago(minutes), updatedAt: ago(updated), mergeCommit: { oid: SHA }, files: [{ path: ACCEPTANCE }],
 });
 
 type Merged = { number: number; body: string; headRefName: string; mergedAt: string; updatedAt: string; mergeCommit: { oid: string }; files: { path: string }[] };
 
-/** One tick's reads, as `dailyRetrospective` makes them: the naming read and the idle read's merged list (the second is in the same tick), then the inert read. */
+/**
+ * One tick's reads, as `dailyRetrospective` makes them: the naming read and the idle read's merged list (the second is in the same tick), then the inert read.
+ * @param dir the state directory the memory is read from and kept in
+ * @param gh the fake code host from `forge`, which counts the walks it is asked
+ * @param acceptance the acceptance reader from `acceptanceReads`
+ */
 function tick(dir: string, gh: ReturnType<typeof forge>, acceptance: ReturnType<typeof acceptanceReads>) {
   const memory = readRetroReads(dir);
   resetRetroTally();
@@ -58,9 +66,8 @@ function acceptanceReads() {
 }
 
 /**
- * The fake code host for the tick (A11-160, step 8): `CODE` holds the merged pull requests, which the host answers newest-updated first, as the connection orders them; the tracker holds no row. It counts the walks it is
- * asked: `walks` is the `since` of each merged-list read, so "read in full" is a walk from the start of the look-back and "walked above the mark" is a walk from the mark. How the plugin pages a walk is held beside the
- * operation (`plugins/github/rows/health-rows.test.ts`).
+ * The host answers the merged pull requests newest-updated first, as the connection orders them, and the tracker holds no row. A walk from the start of the look-back is a full read, and a walk from the mark reads only above it.
+ * @param merged the merged pull requests of the code repository
  */
 function forge(merged: Merged[]) {
   const watched = watchedRows(withRepositoryReads(createFakeCodeHost()));

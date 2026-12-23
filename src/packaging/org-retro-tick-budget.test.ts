@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `journalctl` here is a script that exits 1, written into a temp directory and put first on PATH; HOME is a temp directory, so no transcript is read
 /**
  * a11ign/agent-org#1089: THE RETRO READ HAS ITS OWN TICK BUDGET. The DORA read was cut into ticks (#3736), but once it was complete the rest of the read ran in ONE

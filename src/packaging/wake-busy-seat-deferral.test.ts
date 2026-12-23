@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches `gh`: the report is a pure function and the one child process is `finishTick` over injected arguments
 /**
  * #3029: `N order(s) had nowhere to go` SEPARATES AN ORDER WAITING FOR A SEAT'S TURN FROM ONE THAT HAS NO WAY TO ARRIVE.
@@ -77,8 +78,6 @@ test("#3029: no refusals at all is no report", () => {
   assert.deepEqual(refusalReport([], at(0)), { deferred: [], undelivered: [], summary: null });
 });
 
-// --- the age a derived order is given
-
 function inTmp<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "wake-deferral-"));
   try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -105,9 +104,13 @@ test("#3029: a malformed state file is an error, never a quiet reset to age 0 th
   });
 });
 
-// --- the whole tick, as a process: the exit code is part of the claim
-
-/** `finishTick` over the given refusals in a child process (it ends with `process.exit`), against a ledger in `dir`. */
+/**
+ * `finishTick` over the given refusals in a child process (it ends with `process.exit`), against a ledger in `dir`.
+ * @param dir the temporary directory that holds the ledger
+ * @param given the refusals the tick is given
+ * @param given.handedRefused the orders the seat handoff refused
+ * @param given.gateRefused the orders the work gate refused
+ */
 function tick(dir: string, { handedRefused = [] as string[], gateRefused = [] as string[] }) {
   const code = `import { finishTick } from ${JSON.stringify(WAKE)};
     finishTick({ handed: { sent: [], refused: ${JSON.stringify(handedRefused)}, ids: [], busied: new Set() }, sent: [],

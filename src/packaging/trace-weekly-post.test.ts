@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` and `atomaut` are fake executables on a PATH this file builds; the real script runs under bash against them and nothing reaches GitHub or the host
 /**
  * a11ign/a11ign#3627: the weekly token-efficiency post (`plugins/github/host/trace-weekly-post.sh`, `host/trace-weekly.{service,timer}.in`).
@@ -5,6 +6,7 @@
  * The script is run for real, under bash, with a fake `gh` that records every comment it is asked to post and a fake `atomaut` that prints a
  * fixture report. The report lines that matter (`WEEK ...`, the GitHub footer) are COPIED from a real `trace -- --aggregate` run of 2026-10-05, so
  * the parser is tied to the format the tool prints and not to one this file made up.
+ * Never import `host-units.ts` here: that would charge this file `History: full` (work-gate.test.ts, #2174).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,16 +17,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
-// Resolved by path and NOT imported from `host-units.ts`: that import would charge this file `History: full` (work-gate.test.ts, #2174). The tool-form test is in host-units.test.ts for that reason.
 const SHIPPED_DIR = fileURLToPath(new URL("../../host/", import.meta.url));
-// The script runs `gh`, so it is the GitHub plugin's (A11-160, step 9); the clock and the service stay in `host/`.
 const PLUGIN_HOST_DIR = fileURLToPath(new URL("../../plugins/github/host/", import.meta.url));
 const SCRIPT = join(PLUGIN_HOST_DIR, "trace-weekly-post.sh");
-const COMMENT_LIMIT = 65_536; // GitHub's limit on a comment, in characters
+/** GitHub's limit on one comment, in characters. */
+const COMMENT_LIMIT = 65_536;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const CLOCK = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
-
-// --- fixtures
 
 const WEEK_BEFORE = "WEEK 2026-09-21 .. 2026-09-28  complete";
 const WEEK_COMPLETE = "WEEK 2026-09-28 .. 2026-10-05  complete";
@@ -32,7 +31,13 @@ const WEEK_PARTIAL = "WEEK 2026-09-28 .. 2026-10-05  PARTIAL, not compared: GitH
 const WEEK_CURRENT = "WEEK 2026-10-05 .. 2026-10-12  PARTIAL, not compared: the week is not over; GitHub's events are not yet read for 22 of its merged rows";
 const footer = (unread: number) => `GitHub: 150 REST calls (gh api, budget 150); 1214 events read, 1214 new to the store; rows whose GitHub events are not yet read: ${unread}`;
 
-/** A report whose reported week (the one before the last) is `reported`, ending in the footer `unread` names. */
+/**
+ * A report whose reported week (the one before the last) is `reported`, ending in the footer `unread` names.
+ * @param given the report's week, unread count and extra definition lines
+ * @param given.reported the WEEK line of the week reported
+ * @param given.unread the rows whose GitHub events are not yet read, as the footer counts them
+ * @param given.filler definition lines placed before the weeks
+ */
 const report = ({ reported, unread, filler = [] }: { reported: string; unread: number; filler?: string[] }) =>
   ["TRACE --AGGREGATE (a reading at a moment: re-run it, do not quote it)", "", "DEFINITIONS", ...filler, "", WEEK_BEFORE, "", reported, "", WEEK_CURRENT, "", footer(unread), ""].join("\n");
 
@@ -43,13 +48,22 @@ type Setup = {
   declaration?: unknown; reports: string[]; remaining?: string[]; ghFails?: boolean; traceFails?: boolean; env?: Record<string, string>; resource?: string;
 };
 
-/** Runs the real script against fake `gh` and `atomaut`. `reports[n]` is what pass n+1 prints (the last one repeats). */
+/**
+ * Runs the real script against fake `gh` and `atomaut`. `reports[n]` is what pass n+1 prints (the last one repeats).
+ * The script gets this file's own node through a symlink, because the PATH it is given names only system directories and a CI toolcache node is not among them.
+ * @param given the scenario to run
+ * @param given.declaration the project declaration written for the script, or null for no file
+ * @param given.reports the report text each pass prints, in order
+ * @param given.remaining the core pool's remaining calls, one per `gh api` reply, in order
+ * @param given.ghFails true makes every `gh issue` call fail with HTTP 502
+ * @param given.traceFails true makes every `atomaut trace` call exit non-zero
+ * @param given.env extra environment variables for the script
+ * @param given.resource the rate-limit pool the reply names
+ */
 function run({ declaration = DECLARED, reports, remaining = ["4000"], ghFails = false, traceFails = false, env = {}, resource = "core" }: Setup): Run {
   const dir = tmpDir("trace-weekly-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
-  // The script calls a bare `node`, and the PATH below names only system directories: a runner whose node is in a toolcache directory (CI's is) would
-  // find none (`node: command not found`, 9 of these tests failed on agent-org#234). The node running this file is the one the script gets.
   symlinkSync(process.execPath, join(bin, "node"));
   mkdirSync(join(dir, "comments"));
   reports.forEach((text, index) => writeFileSync(join(dir, `report-${index + 1}`), text));
@@ -102,10 +116,11 @@ cat "$f"
   return { status: result.status, stderr: result.stderr, stdout: result.stdout, comments, trace: lines("trace.log"), gh: lines("gh.log"), budget: lines("budget.log") };
 }
 
-/** The text between a comment's fences: what was posted of the report. */
+/**
+ * The text between a comment's fences: what was posted of the report.
+ * @param comment a posted comment, its report fenced with four backticks
+ */
 const fenced = (comment: string) => comment.split("````\n")[1];
-
-// --- the post
 
 test("#3627: the report is posted on the DECLARED repository and issue, under a one-line header naming the week and COMPLETE", () => {
   const result = run({ reports: [report({ reported: WEEK_COMPLETE, unread: 0 })] });
@@ -144,8 +159,6 @@ test("HEY-249: each pass runs under a lease of the host's memory, as one process
   assert.match(result.budget[0]!, /^budget run --name=trace-weekly --single --memory=\d+M -- atomaut trace -- --aggregate /);
 });
 
-// --- the declaration is read, never defaulted
-
 test("#3627: a missing declaration FAILS and posts nothing -- the file, the repository, the issue, and an issue that is not a number", () => {
   const good = [report({ reported: WEEK_COMPLETE, unread: 0 })];
   const cases: Array<[string, unknown, RegExp]> = [
@@ -163,10 +176,8 @@ test("#3627: a missing declaration FAILS and posts nothing -- the file, the repo
   }
 });
 
-// --- size: split, never truncated
-
 test("#3627: a report over the comment limit is SPLIT across comments, every one under the limit, and the parts are the whole report", () => {
-  const filler = Array.from({ length: 2400 }, (_, index) => `- definition ${index}: ${"x".repeat(60)}`); // about 160 KB
+  const filler = Array.from({ length: 2400 }, (_, index) => `- definition ${index}: ${"x".repeat(60)}`);
   const text = report({ reported: WEEK_COMPLETE, unread: 0, filler });
   assert.ok(Buffer.byteLength(text) > 2 * COMMENT_LIMIT, "the fixture really is over the limit, twice");
   const result = run({ reports: [text] });
@@ -177,8 +188,6 @@ test("#3627: a report over the comment limit is SPLIT across comments, every one
   assert.match(result.comments[0].split("\n")[0], new RegExp(`\\(part 1 of ${result.comments.length}\\)$`));
   assert.match(result.comments[1].split("\n")[0], new RegExp(`part 2 of ${result.comments.length}$`));
 });
-
-// --- a failure is a failed unit
 
 test("#3627: every way the report or the post can fail leaves a NON-ZERO status, and a failed run posts nothing it cannot stand behind", () => {
   const good = report({ reported: WEEK_COMPLETE, unread: 0 });
@@ -197,8 +206,6 @@ test("#3627: every way the report or the post can fail leaves a NON-ZERO status,
   }
   assert.equal(run({ reports: [good], traceFails: true }).comments.length, 0, "a trace that failed posts no comment");
 });
-
-// --- the passes
 
 test("#3627: it loops until nothing is unread -- two passes when the first leaves rows, and the header says so", () => {
   const result = run({ reports: [report({ reported: WEEK_PARTIAL, unread: 300 }), report({ reported: WEEK_COMPLETE, unread: 0 })] });
@@ -230,8 +237,6 @@ test("#3627: a pass's budget is the pool's remainder above the reserve, capped a
   const result = run({ reports: [unread, report({ reported: WEEK_PARTIAL, unread: 100 }), report({ reported: WEEK_COMPLETE, unread: 0 })], remaining: ["4000", "1400", "5000"] });
   assert.deepEqual(result.trace.map((line) => /--calls (\d+)$/.exec(line)?.[1]), ["1500", "400", "1500"]);
 });
-
-// --- the clock and the service
 
 test("#3627: the timer fires Mondays at 07:30 London, catches up when asleep, and does NOT start its service at install", () => {
   const timer = CLOCK("trace-weekly.timer.in");

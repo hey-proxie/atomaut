@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a fixture for test fakes of `gh`; it spawns nothing and reaches nothing
-// #5039: THE FAKE'S HALF OF `ticket-port/rows-by-label.ts`. The claim path no longer lists rows with `gh issue list --label`, which `gh` sends as a
-// SEARCH; it reads `repository.issues(labels:)` over `gh api graphql`. A test fake that answered `issue list` must now answer THIS, so the three
-// helpers here are the one place the argv and the answer's shape are written down, and a fake adds two lines instead of learning the query.
-//
-// A fake keeps writing its rows in the shape `gh issue list --json number,labels,body,blockedBy` gave (`labels: [{ name }]`, `blockedBy: { nodes }`):
-// `connectionOf` turns that into the connection's shape, and `readsRowsByLabel` says which label and state a request asked for.
 
 /** One row as a fake writes it: the `gh issue list --json` shape. `labels` may be bare names. */
 export type FakeRow = {
@@ -12,12 +7,20 @@ export type FakeRow = {
   [more: string]: unknown;
 };
 
-/** The GraphQL pool probe's answer: the `X-Ratelimit-*` headers a real response carries, which `poolFromResponse` reads (#1523). */
+/**
+ * The GraphQL pool probe's answer: the `X-Ratelimit-*` headers a real response carries, which `poolFromResponse` reads (#1523).
+ * @param remaining the requests left in the window
+ * @param limit the window's request limit, 5000 by default
+ */
 export function poolProbeAnswer(remaining: number, limit = 5000): string {
   return `HTTP/2 200\nX-Ratelimit-Limit: ${limit}\nX-Ratelimit-Remaining: ${remaining}\nX-Ratelimit-Resource: graphql\n\n{"data":{"viewer":{"login":"x"}}}`;
 }
 
-/** What a `gh api graphql` argv asked of the by-label read, or `null` when it is some other call. */
+/**
+ * What a `gh api graphql` argv asked of the by-label read, or `null` when it is some other call.
+ * The claim path reads `repository.issues(labels:)` over graphql, since `gh issue list --label` is sent as a search.
+ * @param args the arguments of the `gh` call
+ */
 export function readsRowsByLabel(args: readonly string[]): { label: string; state: "OPEN" | "CLOSED"; } | null {
   if (args[0] !== "api" || args[1] !== "graphql") return null;
   const query = args.find((arg) => arg.startsWith("query=")) ?? "";
@@ -26,11 +29,10 @@ export function readsRowsByLabel(args: readonly string[]): { label: string; stat
   return state === undefined || label === undefined ? null : { label, state: state as "OPEN" | "CLOSED" };
 }
 
-// --- #5050: THE GATE'S OTHER TWO LIST READS, in the same two halves
-
 /**
  * What a `gh api graphql` argv asked of the gate's CLOSED ANSWER READ (`closedRowsCarrying` in `work-gate.ts`): the connection it asked of (`issues`, or
  * `pullRequests` for the closed and merged pull requests) and the answer labels it asked for, one alias each. `null` when it is some other call.
+ * @param args the arguments of the `gh` call
  */
 export function readsClosedAnswerRows(args: readonly string[]): { kind: "issues" | "pullRequests"; names: string[]; } | null {
   if (args[0] !== "api" || args[1] !== "graphql") return null;
@@ -46,7 +48,10 @@ export function closedAnswerConnection(rows: readonly FakeRow[]): string {
   return JSON.stringify({ data: { repository: { a0: { nodes: rows.map((row) => ({ ...row, labels: { nodes: (row.labels ?? []).map(named) } })) } } } });
 }
 
-/** Is this argv the gate's read of the newest-UPDATED closed rows (`readRecentlyClosed`)? */
+/**
+ * Is this argv the gate's read of the newest-UPDATED closed rows (`readRecentlyClosed`)?
+ * @param args the arguments of the `gh` call
+ */
 export function readsRecentlyClosed(args: readonly string[]): boolean {
   return args[0] === "api" && args[1] === "graphql" && args.some((arg) => arg.startsWith("query=") && arg.includes("issues(states:CLOSED,first:$first,orderBy:{field:UPDATED_AT"));
 }
@@ -56,11 +61,13 @@ export function recentlyClosedConnection(rows: readonly object[]): string {
   return JSON.stringify({ data: { repository: { issues: { nodes: rows } } } });
 }
 
-// --- #5050: THE ANSWER A SERVER GIVES IS ONLY THE FIELDS THE QUERY SELECTED
-
 /**
  * `connectionOf`, with each node cut to the fields the read SELECTED, as GitHub answers: a connection never returns a field the query did not ask for. A fake that
  * answers whole rows would make a row read for its labels differ from the same row made from the open list, which carries only the fields it was asked.
+ * @param rows the rows the fake holds
+ * @param args the arguments of the `gh` call, whose query names the fields selected
+ * @param options the paging of the answer
+ * @param options.hasNextPage whether the answer has another page
  */
 export function connectionOfSelected(rows: readonly FakeRow[], args: readonly string[], options: { hasNextPage?: boolean; } = {}): string {
   const fields = selectedFieldsOf(args);
@@ -69,7 +76,10 @@ export function connectionOfSelected(rows: readonly FakeRow[], args: readonly st
   return JSON.stringify(answer);
 }
 
-/** The names a by-label read selected of each row (`number labels(first:50){nodes{name}} body` is `number`, `labels`, `body`), or `null` when the argv is not that read. */
+/**
+ * The names a by-label read selected of each row (`number labels(first:50){nodes{name}} body` is `number`, `labels`, `body`), or `null` when the argv is not that read.
+ * @param args the arguments of the `gh` call
+ */
 export function selectedFieldsOf(args: readonly string[]): string[] | null {
   const query = args.find((arg) => arg.startsWith("query=")) ?? "";
   const selection = /pageInfo\{hasNextPage endCursor\} nodes\{(.*)\}\}\}\}$/.exec(query)?.[1];
@@ -98,11 +108,6 @@ export function connectionOf(rows: readonly FakeRow[], { hasNextPage = false }: 
   } } } });
 }
 
-// --- #5076: THE FAKE'S HALF OF `ticket-port/rows-since.ts`
-// A merged or closed list is no longer `gh pr list --search merged:>=T` / `issue list --search closed:...`: it is `repository.pullRequests(states:)` or
-// `repository.issues(states:)`, a connection ordered newest first, paged 100 at a time. A fake writes its rows as it always did (`labels: [{ name }]`,
-// `files: [{ path }]`, `mergeCommit: { oid }`, scalars) and these two say what a request asked and answer it in the connection's shape.
-
 /**
  * The connection's answer for `args` over `rows`, already in the order the read asked (newest first): the page at `after` (a cursor this function made), 100 rows of it,
  * and `hasNextPage` when more follow. Throws when `args` is not a rows-since read, so a fake that routes by it cannot answer another call by accident.
@@ -119,13 +124,20 @@ export function sinceAnswer(args: readonly string[], rows: readonly FakeRow[]): 
   } } } });
 }
 
-/** A fake row's arrays become connections (`{ nodes }`), and a bare label name becomes `{ name }`, as the connection gives them. */
+/**
+ * A fake row's arrays become connections (`{ nodes }`), and a bare label name becomes `{ name }`, as the connection gives them.
+ * @param row the fake row to answer as a connection node
+ */
 function asNodes(row: FakeRow): Record<string, unknown> {
   const named = (item: unknown): unknown => (typeof item === "string" ? { name: item } : item);
   return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Array.isArray(value) ? { nodes: value.map(named) } : value]));
 }
 
-/** What a `gh api graphql` argv asked of a rows-since read, or `null` when it is some other call. `after` is the page cursor, `null` for the first page. */
+/**
+ * What a `gh api graphql` argv asked of a rows-since read, or `null` when it is some other call. `after` is the page cursor, `null` for the first page.
+ * A merged or closed list is read over graphql, `repository.pullRequests(states:)` or `repository.issues(states:)`, not with a `gh` search, so a fake answers it in the connection's shape.
+ * @param args the arguments of the `gh` call
+ */
 export function readsRowsSince(args: readonly string[]): {
   kind: "issues" | "pullRequests"; states: string[]; orderBy: "CREATED_AT" | "UPDATED_AT"; label: string | null; repo: string; after: string | null;
 } | null {

@@ -1,10 +1,10 @@
 /**
- * NOTHING HAS EVER RUN A ROW'S ACCEPTANCE COMMAND -- pipeline unit 2, #353. Every PR body carries an
- * `Acceptance:` line; the only thing that has ever executed it is the author, reporting in prose.
- *
- * Three outcomes, and the tests below exist because they must never collapse into two: RAN (the command
- * actually executed, exit code is the verdict), REFUSED (needs the fleet/lab/runs/, named, never gates),
- * MISSING (no acceptance line at all -- must FAIL, never read as a pass).
+ * The three outcomes RAN, REFUSED and MISSING must never collapse into two.
+ * Requirements come from the import closure, because the opt-in `// requires:` header cannot catch a test whose author did not know it needed a capability.
+ * Test names and fixture strings must not spell a fingerprinted identifier, or the resolver's name followed by `(`, since the closure derivation reads them as code.
+ * Fixtures are written by the tests, except `corpus-settled.mjs`, since a tree file can stop asking the question and turn a test red.
+ * The classifier refuses `npm run mutate` by design, because in a Refutation section its exit 0 means the guard bites.
+ * A script chained through the project's pnpm passthrough is a delegation, so the resolver must follow it, or a project cannot change `test` without turning its own CI red.
  */
 import { after, test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -25,19 +25,20 @@ import { testEach } from "../lib/test-each.ts";
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's project declaration names no fleet, lab or corpus ban and has no packages/ tree: these assert a11ign's own resource list and tracked paths";
 
-// THE PROJECT THE CLASSIFIER READS IS BUILT BELOW, NOT BORROWED (#3233). Every command here is classified against the cwd's
-// `package.json`, its test files and its git index, and this file used to read a11ign's: which test declares `// requires:`, what
-// `board:settle` runs, how many files `test:all` globs. Those are facts about a11ign's tree at whatever commit CI checked out, so
-// the tool's merge queue went red for a change that touched none of them. The tool's behaviour is the subject; a project test that
-// happens to ask the question today is not.
 const THIS_FILE = fileURLToPath(import.meta.url);
 const TOOL_SRC = resolve(THIS_FILE, "..", "..");
 
-// Matches acceptance-commands.ts's own `fingerprint` -- concatenated so the resolver's name never
-// appears contiguously in this file's own source.
+/**
+ * Joins two halves so the resolver's name never appears whole in this file, where acceptance-commands.ts's own fingerprint would match it.
+ * @param a the first half of the name
+ * @param b the second half of the name
+ */
 const spell = (a: string, b: string) => a + b;
 
-/** Runs an acceptance body and captures the one command `run` is handed, as it reached `run`. */
+/**
+ * Runs an acceptance body and captures the one command `run` is handed, as it reached `run`.
+ * @param body the text of the PR body's acceptance section
+ */
 function runCapturing(body: string) {
   let seen = "";
   const report = acceptanceReport(body, (cmd) => { seen = cmd; return 0; });
@@ -51,28 +52,19 @@ function reportCountingRuns(body: string, exitCode: number) {
   return { report, runs };
 }
 
-// A file known to exist, relative to the project root -- where every real invocation of this command runs
-// from. The fixture project holds a stand-in at this path; the one test that must walk THIS file reads THIS_FILE.
+/** A file known to exist, relative to the project root, which is where every real invocation of the command runs from. The fixture project holds a stand-in at this path. */
 const REAL_FILE = "packages/agent-org/src/packaging/acceptance-commands.test.ts";
 
-// The fixture `pre-push-resolve-toward-main.test.ts` stands for: a test that genuinely carries `// requires: history`
-// after a long doc-comment header, so testing against it exercises the actual header mechanism (#510/#497).
+/** A test that really carries `// requires: history` after a long doc-comment header, so the tests that use it exercise the real header mechanism. */
 const HISTORY_FIXTURE = "packages/lab/src/packaging/pre-push-resolve-toward-main.test.ts";
 
 const NO_HISTORY = { history: false, token: false, fleet: false };
 const WITH_HISTORY = { history: true, token: false, fleet: false };
 
-// #621's own worked example: reaches `gh` with NO `// requires:` header at all -- `resolveChromeBinary()`,
-// imported from `packages/agent-org/src/board-document.ts`, is what actually shells out. The header-only mechanism
-// (#510) cannot see this file; the closure-derived one is built specifically because it must.
-//
-// board-style.test.ts (the ORIGINAL worked example, via `collect()` in `packages/agent-org/src/board-data.ts`) retired
-// 2026-09-10 in guard triage 4 of 6 (#906) -- this file has the identical shape (no header, reaches `gh`
-// only through a local import) and survives that row. Values below re-derived directly from
-// `deriveClosureRequirements`/`closureRequirementMessage` against this fixture, not carried over from the
-// old one.
-// A11-160 (step 8): `board-document.ts` no longer spawns `gh` (the code host does), so the module this fixture reaches is a
-// stand-in the test writes (`syntheticBoardDocument`, below), and what is proved is the closure walk, not that file.
+/**
+ * A test with no `// requires:` header that reaches `gh` through a local import, which the header check cannot see and only the closure walk can.
+ * The module it reaches is a stand-in the test writes (`syntheticBoardDocument`), so what is proved is the walk, not that file.
+ */
 const BOARD_STYLE_FIXTURE = "packages/lab/src/packaging/board-document-chrome-resolver.test.ts";
 const NO_TOKEN = { history: true, token: false, fleet: true, corpus: true };
 const WITH_TOKEN = { history: true, token: true, fleet: true, corpus: true };
@@ -136,8 +128,6 @@ function syntheticBoardDocument(): string {
   ].join("\n");
 }
 
-// --- the fixture project (#3233) ---
-
 const SETTLE_SCRIPT = "packages/agent-org/src/settle-closed-rows.ts";
 const GLOB_RUNNER = "node packages/guards/src/assert-glob-not-empty.mjs";
 const FIXTURE_SCRIPTS: Record<string, string> = {
@@ -152,8 +142,7 @@ const FIXTURE_SCRIPTS: Record<string, string> = {
   "board:settle": `node ${SETTLE_SCRIPT}`,
 };
 
-// The populations the scripts above resolve to, by construction: `test` runs `test:ts`, `test:org` is the rest of the packages that
-// hold tests, and the two together are `test:all`. Each file is here because a test below needs it to declare or derive something.
+/** These populations are what the fixture's test scripts resolve to: `test` runs `test:ts`, and `test:org` with `test:ts` is `test:all`. */
 const TS_POPULATION = ["packages/alpha/src/needs-history.test.ts", "packages/alpha/src/reads-corpus.test.ts", "packages/beta/src/plain.test.ts"];
 const ORG_POPULATION = [REAL_FILE, "packages/gamma/src/needs-token.test.ts", "packages/lab/src/dataset-paths.test.ts", BOARD_STYLE_FIXTURE,
   HISTORY_FIXTURE, "packages/lab/src/packaging/lab-fetch-paths.test.ts"];
@@ -189,13 +178,14 @@ function labFixtureFiles(): Record<string, string> {
   };
 }
 
-/** The board: a script that spawns `gh`, and a test that reaches `resolveChromeBinary` in a stand-in for the board's document module that spawns `gh` (`syntheticBoardDocument`). */
+/**
+ * The board: a script that spawns `gh`, and a test that reaches `resolveChromeBinary` in a stand-in for the board's document module that spawns `gh` (`syntheticBoardDocument`).
+ * The test's import is spelled in two halves, because an import written whole inside a string is a real edge to the scanner.
+ */
 function boardFixtureFiles(): Record<string, string> {
   return {
     [BOARD_DOCUMENT]: syntheticBoardDocument(),
     [SETTLE_SCRIPT]: `import { execFileSync } from "node:child_process";\nexecFileSync("${spell("g", "h")}", ["issue", "list"]);\n`,
-    // The import line is spelled in two halves: this file is itself walked (the self-reference test below), and an import written whole
-    // inside a string is a real edge to the scanner.
     [BOARD_STYLE_FIXTURE]: [`import { test } from "node:test";`,
       spell("import { resolveChromeBinary } fr", `om "../../../agent-org/src/board-document.ts";`),
       `test("finds a browser", () => { resolveChromeBinary(); });`, ""].join("\n"),
@@ -209,11 +199,18 @@ function writeProject(root: string, files: Record<string, string>): void {
   }
 }
 
-/** The project is a git checkout, so the readers that ask the index (`git ls-files`) are answered by the fixture too. */
+/**
+ * The project is a git checkout, so the readers that ask the index (`git ls-files`) are answered by the fixture too.
+ * @param root the fixture project's directory
+ */
 function trackInGit(root: string): void {
   for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: root, env: sandboxGitEnv() });
 }
 
+/**
+ * Every command is classified against the cwd's `package.json`, test files and git index, so the project is built here rather than borrowed from a11ign's tree, whose scripts and tests change under it.
+ * The tool's behaviour is the subject, not a project test that happens to ask the question today.
+ */
 const FIXTURE_PROJECT = mkdtempSync(join(tmpdir(), "acceptance-project-"));
 const LAUNCH_DIRECTORY = process.cwd();
 writeProject(FIXTURE_PROJECT, fixtureProjectFiles());
@@ -223,8 +220,6 @@ after(() => {
   process.chdir(LAUNCH_DIRECTORY);
   rmSync(FIXTURE_PROJECT, { recursive: true, force: true });
 });
-
-// --- classifyCommand ---
 
 test("classifyCommand: an ordinary test/build command is runnable", () => {
   assert.deepEqual(classifyCommand("npx tsx --test packages/lab/src/packaging/foo.test.ts"),
@@ -244,7 +239,7 @@ test("classifyCommand: THE #353 RESOURCE BAN -- every fleet/lab pattern is refus
   for (const command of cases) {
     const result = classifyCommand(command);
     assert.equal(result.verdict, "refused", `expected ${command} to be refused`);
-    assert.ok((/** @type {{reason:string}} */(result)).reason.length > 0, `${command} must name a reason`);
+    assert.ok(((result)).reason.length > 0, `${command} must name a reason`);
   }
 });
 
@@ -263,7 +258,6 @@ test("classifyCommand: THE #353 CORPUS BAN -- every runs/-reading gate is refuse
 });
 
 test("classifyCommand: #2473 the check-signals GATE stays refused in every spelling that runs it", () => {
-  // The positive control for the runnable case below: the anchored pattern must still bite the gate.
   for (const command of [
     "npm run check-signals",
     "npm run check-signals -- --require-complete",
@@ -286,7 +280,6 @@ test("classifyCommand: #2473 a test FILE whose name merely begins `check-signals
 });
 
 test("classifyCommand: a command that merely MENTIONS a banned word without the pattern is still runnable", () => {
-  // `worker-fleet` contains "worker" but not the `worker:` script-name shape this bans.
   assert.deepEqual(classifyCommand("npx tsx --test packages/worker-fleet/src/cli-flags.test.ts"),
     { verdict: "runnable" });
 });
@@ -299,7 +292,7 @@ test("classifyCommand: #1860 a genuine corpus-backup invocation is still refused
   ]) {
     const result = classifyCommand(command);
     assert.equal(result.verdict, "refused", `expected ${command} to be refused`);
-    assert.match((/** @type {{reason:string}} */(result)).reason, /corpus backup/);
+    assert.match(((result)).reason, /corpus backup/);
   }
 });
 
@@ -310,8 +303,6 @@ test("classifyCommand: #1860 a test file merely NAMED after corpus-backup is sti
       + "--include packages/lab/src/packaging/corpus-backup.test.ts"),
     { verdict: "runnable" });
 });
-
-// --- extractAcceptanceSection ---
 
 test("extractAcceptanceSection: no Acceptance: line anywhere is MISSING", () => {
   assert.deepEqual(extractAcceptanceSection("Just a PR body with no acceptance section."), { kind: "missing" });
@@ -355,16 +346,12 @@ test("extractAcceptanceSection: fenced code delimiters are stripped, not treated
 });
 
 test("extractAcceptanceSection: comment lines INSIDE A FENCE are skipped, not run as commands", () => {
-  // Unfenced, a `#`-line reads as a markdown heading and ends the section (see the heading test above);
-  // fenced, it is a shell comment annotating the block -- the real shape #331's own issue body used.
   const body = "Acceptance:\n```shell\n# 1. explain what this does\nnpx tsx --test a.test.ts\n# 2. a second note\n```\n";
   assert.deepEqual(extractAcceptanceSection(body), { kind: "commands", commands: ["npx tsx --test a.test.ts"] });
 });
 
 test("extractAcceptanceSection: ACCEPTANCE (follow-up) -- an unfilled HTML-comment template is MISSING, "
   + "never a command", () => {
-  // GitHub's own PR-template convention (`<!-- one command per line -->`) is exactly what a real,
-  // well-meaning template guidance under this header looks like -- and it must never reach `execSync`.
   const body = "Acceptance:\n<!-- one command per line -->";
   assert.deepEqual(extractAcceptanceSection(body), { kind: "missing" });
 });
@@ -406,8 +393,6 @@ test("extractAcceptanceSection: bolded/markdown-emphasised headers are recognise
     { kind: "commands", commands: ['node -e "process.exit(0)"'] });
 });
 
-// --- acceptanceReport: the composed verdict ---
-
 test("acceptanceReport: MISSING -> ok:false, exactly the MISSING line, and `run` is never called", () => {
   let called = false;
   const report = acceptanceReport("no acceptance section here", () => { called = true; return 0; });
@@ -435,11 +420,6 @@ test("acceptanceReport: a command that exits zero passes the report", () => {
 });
 
 test("acceptanceReport: a REFUSED command never calls run(), and does not fail the report on its own", { skip: SKIP_FIXTURE }, () => {
-  // PAIRED WITH A RUNNABLE COMMAND since 2026-09-09. A section in which NOTHING ran now fails on its own,
-  // because 55 of the 145 PRs merged that day reported success having executed no command. This test's
-  // subject is unchanged: a refused command must never EXECUTE, and must not by itself sink a section
-  // that examined something.
-  /** @type {string[]} */
   const called: string[] = [];
   const report = acceptanceReport(
     "Acceptance:\nnpm run fleet:deploy\nnode -e \"process.exit(0)\"\n",
@@ -468,8 +448,6 @@ test("acceptanceReport: multiple runnable commands all pass -> ok:true, one line
   assert.equal(report.lines.length, 2);
 });
 
-// --- testFileArgumentsResolve: the fifth hazard, found on #350 ---
-
 test("testFileArgumentsResolve: a non-tsx command is untouched -- ok:true, never inspects its arguments", () => {
   assert.deepEqual(testFileArgumentsResolve("npm run lint"), { ok: true });
   assert.deepEqual(testFileArgumentsResolve("node -e \"process.exit(0)\""), { ok: true });
@@ -483,10 +461,6 @@ test("testFileArgumentsResolve: THE #350 SHAPE -- a glob matching nothing is cau
   const result = testFileArgumentsResolve(
     'npx tsx --test "packages/lab/src/packaging/nothing-matches-this-*.test.ts"');
   assert.equal(result.ok, false);
-  // #728: NARROWED, not cast. This was `(/** @type {{missing:string[]}} */(result)).missing` -- a
-  // `.mjs`-style inline JSDoc cast in a `.ts` file, which TypeScript ignores entirely, so it was inert
-  // from the day it was written. Widening the return type surfaced it: `tsc` had nothing to disagree
-  // with while the union had one `ok: false` member.
   assert.ok("missing" in result && result.missing.length > 0);
 });
 
@@ -496,13 +470,9 @@ test("testFileArgumentsResolve: a literal missing path is caught the same way as
 });
 
 test("testFileArgumentsResolve: MUTATION TARGET -- one real file mixed with one missing file must still be caught", () => {
-  // This is the exact shape dispatcher measured: `tsx --test` on its own exits 1 with "Could not find" for
-  // a solitary missing file, but MIXED with a real one it exits 0 -- so the check must fail on ANY
-  // unresolved argument, not just when every argument is missing.
   const result = testFileArgumentsResolve(
     `npx tsx --test ${REAL_FILE} packages/lab/src/packaging/does-not-exist.test.ts`);
   assert.equal(result.ok, false);
-  // #728: narrowed rather than cast -- see the note above; the cast here was inert for the same reason.
   assert.ok("missing" in result, "a mixed real/missing line is a FILE failure, not an unparseable one");
   assert.deepEqual(result.missing, ["packages/lab/src/packaging/does-not-exist.test.ts"]);
 });
@@ -518,10 +488,6 @@ test("acceptanceReport: a tsx --test command matching nothing fails the report W
   assert.equal(runs, 0, "a command already known to be bogus must never actually run");
   assert.match(report.lines[0], /matched no file/);
 });
-
-// --- #419: four forms authors keep writing, each measured against the real parser and hit by a real PR ---
-
-// Form 1: a markdown heading is the header too.
 
 test("#419 form 1: `## Acceptance` (bare heading, no colon) is a header, not MISSING", () => {
   const body = "## Acceptance\nnpx tsx --test a.test.ts\n";
@@ -555,8 +521,6 @@ test("#419 MUTATION TARGET (form 1): narrowing the header pattern back to the ba
     "documents the exact regression this row exists to prevent -- the bare-only pattern cannot see a heading");
 });
 
-// Form 2: a backticked command is still the command.
-
 test("#419 form 2: a WHOLE command wrapped in backticks, inline on the header, is unwrapped", () => {
   assert.deepEqual(extractAcceptanceSection("Acceptance: `npx tsx --test a.test.ts`"),
     { kind: "commands", commands: ["npx tsx --test a.test.ts"] });
@@ -586,9 +550,6 @@ test("#419 MUTATION TARGET (form 2): restoring the backtick-blind tokenizer must
     + "happen at extraction, before testFileArgumentsResolve ever sees the command");
 });
 
-// #658: a closing backtick is an end-of-command marker even when it is not the last character on the
-// line, and a bare command's trailing em-dash commentary must never reach argv.
-
 test("#658 THE REAL REGRESSION -- a backticked command followed by prose after the closing backtick "
   + "used to keep the leading backtick attached, reading as a missing executable", () => {
   const body = "Acceptance: `npx tsx --test a.test.ts` — 12/12 passing, was 7";
@@ -611,8 +572,6 @@ test("#658 a backticked command with trailing prose actually RUNS unwrapped, pro
 test("#658 THE MORE EXPENSIVE HALF -- a BARE command with trailing em-dash commentary must never reach "
   + "argv, even though extraction keeps the raw text (heading-title-not-command.test.ts's own contract)", () => {
   const body = "Acceptance: npx tsx --test a.test.ts — 12/12 passing";
-  // Extraction stays literal -- this is the SAME rule heading-title-not-command.test.ts already pins for
-  // a bare "none — nothing to run" command line, so this row's fix must not special-case away from it.
   assert.deepEqual(extractAcceptanceSection(body),
     { kind: "commands", commands: ["npx tsx --test a.test.ts — 12/12 passing"] });
   let seen = null;
@@ -632,16 +591,12 @@ test("#658 a BARE command with trailing prose, naming a REAL file, runs with the
   assert.equal(seen, `npx tsx --test ${REAL_FILE}`,
     "the em-dash and everything after it must never reach argv");
   assert.equal(report.ok, true);
-  // The REPORTED line still shows the ORIGINAL text, em-dash and all -- an author sees exactly what they
-  // wrote, not a silently-edited version, even though a different string was what actually ran.
   assert.match(report.lines[0], /RAN npx tsx --test packages\/agent-org\/src\/packaging\/acceptance-commands\.test\.ts — 12\/12 passing -> pass/);
 });
 
 test("#658 CONTROL: heading-title-not-command.test.ts's own em-dash fixture is unaffected -- a bare "
   + "command line containing an em-dash, with no `Acceptance:`/`Refutation:` header at all, extracts "
   + "with its literal text intact", () => {
-  // Reproduces that file's own fixture shape here too, so a future change to stripTrailingCommentary's
-  // call site cannot silently regress this without a failure in THIS file as well as that one.
   const body = "## Acceptance — a title\n\nnone — nothing to run\n";
   assert.deepEqual(extractAcceptanceSection(body), { kind: "commands", commands: ["none — nothing to run"] });
 });
@@ -662,11 +617,9 @@ test("#658 MUTATION TARGET: restoring the closing-backtick-must-be-last-characte
   const classification = classifyCommand(stillAttached);
   assert.equal(classification.verdict, "prose",
     "the pre-fix tokenizer leaves the leading backtick attached to the executable name");
-  assert.match((/** @type {{reason:string}} */(classification)).reason, /no executable "`npx"/,
+  assert.match(((classification)).reason, /no executable "`npx"/,
     "documents the exact misleading message this row exists to end");
 });
-
-// Form 3: a `\` line continuation is one command, not two.
 
 test("#419 form 3: a two-line continuation joins into ONE command", () => {
   const body = "Acceptance:\nnpx tsx --test \\\n  a.test.ts\n";
@@ -694,22 +647,9 @@ test("#419 MUTATION TARGET (form 3): a line NOT ending in a continuation must ne
   const body = "Acceptance:\nnpx tsx --test a.test.ts\nnpx tsx --test b.test.ts\n";
   const result = extractAcceptanceSection(body);
   assert.equal(result.kind, "commands");
-  assert.equal((/** @type {{commands:string[]}} */(result)).commands.length, 2,
+  assert.equal(((result)).commands.length, 2,
     "documents that joining is conditional on a real trailing backslash, not merely 'the next line exists'");
 });
-
-// --- #2068: an UNCLOSED QUOTE is a continuation too -- the same fact as `\` in another spelling ---
-//
-// The incident: #1989's Acceptance was a four-line `node --input-type=module -e '…'` that runs correctly
-// in any shell. On the runner (PR #2064, run 35832677295) it reached `/bin/bash -c` as four fragments --
-// `unexpected EOF while looking for matching '`, then three lines reported as "not a command" -- so
-// `acceptance` was red and `gate` red behind it on a row whose command was right. Reflowed onto one line
-// with identical semantics it passed. Nothing anywhere said the shape was forbidden.
-//
-// The population these tests have to separate: a line that ends MID-STRING (join it) from a line that
-// merely CONTAINS a quote character (leave it alone). The second is the dangerous half -- joining a
-// balanced line swallows the command after it, and a bare apostrophe in a comment is the shape that
-// tempts a regex into exactly that.
 
 const MULTILINE_FENCE = "## Acceptance\n\n```bash\nnode -e 'const a = 1;\nconsole.log(a);'\n```\n";
 
@@ -763,13 +703,6 @@ test("#2068: the same shape in a BARE (unfenced) block joins, and still stops wh
   assert.deepEqual(extractAcceptanceSection(body),
     { kind: "commands", commands: ["node -e 'const a = 1;\nconsole.log(a);'"] });
 });
-
-// --- #2178: a TRAILING OPERATOR is the third continuation -- `&&`, `||`, `|` and `|&` never end a command ---
-//
-// The incident shape: `npm run build &&` on one line and `npm test` on the next reached bash as two commands.
-// The first is `syntax error: unexpected end of file`; the second runs ALONE and can be green, so the
-// conjunction the author wrote (the second only if the first) asserted nothing. The first fragment also
-// classified `runnable`, so nothing warned at filing time.
 
 const fenced = (...lines: string[]) => `## Acceptance\n\n\`\`\`bash\n${lines.join("\n")}\n\`\`\`\n`;
 
@@ -870,12 +803,6 @@ test("#2068: the quote scanner itself, on the shapes that decide the two halves 
 
 test("#2088: a word starts after any bash METACHARACTER, not after whitespace alone -- `;# don't` is a "
   + "comment to bash, and reading it as an open quote swallowed the NEXT Acceptance command", () => {
-  // Every row here returned `true` before the fix: the scanner walked into the comment text and the
-  // apostrophe in `don't` opened a quote that never closed. Each was RUN through real bash as
-  // `<row>\necho second`, and what settles each one is that bash never complained about an unmatched
-  // quote -- the first five run clean and print `second`, and the last four are syntax errors about
-  // something ELSE (a `(` with no `)`, a redirect with no target), which is only possible if bash had
-  // already eaten the `#` and the apostrophe after it as comment text.
   const cases: [string, boolean][] = [
     ["echo first;# don't", false],
     ["echo first |# don't", false],
@@ -896,25 +823,13 @@ test("#2088 THE CONTROLS, which are not optional: a fix that returns `false` mor
   + "above and breaks the repo -- these are the shapes where `#` is NOT a comment, or where there is no "
   + "comment at all and the quote is genuinely open", () => {
   const cases: [string, boolean][] = [
-    // The green side must stay reachable: these already held before the fix and must still hold.
     ["echo first # don't", false],
     ["# don't", false],
     ["curl http://example.test/page#anchor", false],
-    // A genuinely unclosed quote still JOINS -- the whole reason `endsInsideQuote` exists.
     ["node -e 'const a = 1;", true],
-    // An apostrophe INSIDE a comment is comment text even when the comment opens at a metacharacter:
-    // real bash runs this clean and prints `first`, so widening where a comment may start must not be
-    // hedged into "join anyway when the comment looks unbalanced".
     ["echo first;# oops 'still open", false],
-    // A quote does NOT end a word, so the `#` after one stays inside that word and is not a comment --
-    // which leaves the `'` in `don't` a real opening quote. Real bash agrees: `unexpected EOF while
-    // looking for matching '`.
     ["echo 'a'# don't", true],
     ["echo \"a\"# don't", true],
-    // An ESCAPED metacharacter does not end a word either, so this `#` is text and the `'` opens for
-    // real -- bash says `unexpected EOF` here too. THIS IS THE ROW THAT KILLS THE NEAR-MISS FIX: the
-    // same metacharacter set, looked up against `text[i - 1]` instead of carried, sees a bare `;` here
-    // and calls a comment where bash has none. Measured -- that mutant fails on this row alone.
     ["echo a\\;# don't", true],
   ];
   for (const [text, expected] of cases) {
@@ -928,8 +843,6 @@ test("#2088 END TO END: the swallowed command is the cost -- `;# don't` must lea
   assert.deepEqual(extractAcceptanceSection(body),
     { kind: "commands", commands: ["npm run lint;# don't skip this", "npm run typecheck"] });
 });
-
-// Form 4: a trailing `# comment` on a `tsx --test` line is not a file argument.
 
 test("#419 form 4: a trailing comment on a tsx --test line does not fail the file check", () => {
   assert.deepEqual(testFileArgumentsResolve(`npx tsx --test ${REAL_FILE}  # 2/2, pass`), { ok: true });
@@ -960,12 +873,6 @@ test("#419 MUTATION TARGET (form 4): reverting to tokenizing the RAW command mus
     + "text itself as file arguments -- exactly the defect this row fixes");
 });
 
-// --- #419 FOLLOW-UP, form 5: a blank line after the HEADER is not the terminator, only one after a
-// command is. Markdown convention puts a blank line after every heading, so `## Acceptance` -- the form
-// #419 itself just made acceptable -- combined with that convention landed straight back on MISSING,
-// found live on PR #413. This form is MORE likely after #419's own fix, not less. ---
-
-// The exact shape measured on #413 is `## Acceptance`, a blank line, then the command.
 testEach("#419b form 5: blank lines before the first command are skipped, and one after a command still ends the block", [
   { name: "a markdown heading then a blank line, then the command, is NOT missing", body: "## Acceptance\n\nnpx tsx --test a.test.ts\n" },
   { name: "the BARE header then a blank line is the identical shape and must work too", body: "Acceptance:\n\nnpx tsx --test a.test.ts\n" },
@@ -989,18 +896,11 @@ test("#419b form 5: two commands with a blank line only before the first are bot
 
 test("#419b MUTATION TARGET (form 5): removing the leading-blank skip must reproduce the exact MISSING "
   + "verdict measured live on PR #413", () => {
-  // The naive, pre-fix behaviour: ANY blank line ends the block immediately, including the one that
-  // markdown convention puts straight after a heading.
   const naiveBreakOnAnyBlank = (trimmed: string) => trimmed === "";
   assert.equal(naiveBreakOnAnyBlank(""), true,
     "documents the exact regression this row exists to prevent -- the naive rule cannot distinguish a "
     + "leading blank (before any command) from the real terminator (after one)");
 });
-
-// --- #510: a test file declares `// requires: <capability>`; a command naming it is REFUSED, named, in
-// a job that does not have that capability -- rather than reporting a green RAN that only happened to be
-// true because the test's own `t.skip()` fallback quietly passed. #497 adds the one axis a PR body can
-// change: `History: full` deepens the checkout that declaration asks for. ---
 
 test("#510 testFileRequirements: parses a comma-separated `// requires:` header, trimmed", () => {
   assert.deepEqual(testFileRequirements("// requires: history, token\nrest of file"), ["history", "token"]);
@@ -1045,15 +945,10 @@ test("#510 unmetCommandRequirements: a non-`tsx --test` command is never inspect
 });
 
 test("#510 classifyCommand: the real history fixture is REFUSED, named, when the job has no history", () => {
-  // #621: the CLOSURE-derived check runs first now, and its message names the file by BASENAME (matching
-  // #621's own worked example, "board-document-chrome-resolver.test.ts requires token via
-  // resolveChromeBinary -> board-document.ts:<its gh spawn's line>") -- never the full repo-relative path
-  // `unmetCommandRequirements`'s header-only message used. Both are correct; they answer different
-  // questions ("what does the closure prove" vs. "what file declared it").
   const result = classifyCommand(`npx tsx --test ${HISTORY_FIXTURE}`, { capabilities: NO_HISTORY });
   assert.equal(result.verdict, "refused");
-  assert.match((/** @type {{reason:string}} */(result)).reason, /`history`/);
-  assert.match((/** @type {{reason:string}} */(result)).reason, /pre-push-resolve-toward-main\.test\.ts/);
+  assert.match(((result)).reason, /`history`/);
+  assert.match(((result)).reason, /pre-push-resolve-toward-main\.test\.ts/);
 });
 
 test("#510 classifyCommand: MUTATION TARGET -- the identical command is runnable once history is "
@@ -1075,8 +970,6 @@ test("#510 classifyCommand: a hypothetical `requires: token` is refused the same
     + "in a test is the only way this requirement is ever satisfied");
 });
 
-// --- #497: `History: full` in a PR body ---
-
 test("#497 hasFullHistoryDeclaration: a bare `History: full` line is recognised", () => {
   assert.equal(hasFullHistoryDeclaration("Closes #1\nHistory: full\n"), true);
 });
@@ -1097,12 +990,8 @@ test("#497 jobCapabilities: history follows the body declaration; token/fleet/co
     { history: false, token: false, fleet: false, corpus: false });
 });
 
-// --- #510/#497 integration through `acceptanceReport`, which is what `main()` actually calls ---
-
 test("#510 acceptanceReport: the history fixture is REFUSED (named), not RAN, with no `History: full` "
   + "declared -- and REFUSED never fails the report on its own", () => {
-  // The runnable second command is what keeps this a test about `history` rather than about a section
-  // that examined nothing -- see the EXECUTED NOTHING rule below.
   const body = `Closes #1\nAcceptance:\nnpx tsx --test ${HISTORY_FIXTURE}\nnode -e "process.exit(0)"\n`;
   const report = acceptanceReport(body, () => 0);
   assert.equal(report.ok, true);
@@ -1144,8 +1033,6 @@ test("#497 acceptanceReport: no warning when `History: full` is simply absent", 
   const report = acceptanceReport(body, () => 0);
   assert.ok(!report.lines.some((line) => line.startsWith("WARNING:")));
 });
-
-// --- #540: a second Acceptance:/Refutation: header is DUPLICATE, never silently the first ---
 
 test("#540 THE REAL REGRESSION -- two separate Acceptance: lines used to silently report only the first", () => {
   const body = "Acceptance: npm test\n\ntext\n\nAcceptance: npm run lint";
@@ -1189,8 +1076,6 @@ test("#540 acceptanceReport: a DUPLICATE Acceptance: never runs any command from
 
 test("#540 MUTATION TARGET -- restoring the old single-findIndex behaviour must make the two-section "
   + "fixture pass with ok:true, which is exactly the silent regression this row exists to end", () => {
-  // Reproduces the pre-fix behaviour directly (not by re-implementing extractSection) so this test fails
-  // if the real fix is ever reverted to `lines.findIndex`, without needing to touch acceptance-commands.ts.
   const body = "Acceptance: npm test\n\ntext\n\nAcceptance: npm run lint";
   const lines = body.split(/\r\n|\r|\n/);
   const oldStyleHeaderIndex = lines.findIndex((line) => /^Acceptance:/.test(line));
@@ -1199,13 +1084,6 @@ test("#540 MUTATION TARGET -- restoring the old single-findIndex behaviour must 
   assert.notDeepEqual(currentBehaviour, { kind: "commands", commands: ["npm test"] },
     "the fixed parser must not silently agree with the old single-header read");
 });
-
-// --- #621: a test file's requirements are DERIVED from its import closure, not read off an opt-in
-// header. board-document-chrome-resolver.test.ts has no `// requires:` header at all and reaches `gh`
-// only transitively, through `resolveChromeBinary()` in packages/agent-org/src/board-document.ts -- the fourth instance
-// in two days of exactly this shape (#382), and the whole reason #510's header alone could never catch
-// it: an opt-in declaration cannot catch the file whose author did not know there was something to
-// declare. (Original worked example, board-style.test.ts via `collect()`, retired 2026-09-10 -- #906.) ---
 
 test("#621 deriveClosureRequirements: board-document-chrome-resolver.test.ts reaches `gh` transitively, "
   + "via `resolveChromeBinary`, at the real line `board-document.ts` spawns it on", () => {
@@ -1237,12 +1115,10 @@ test("#621 unmetCommandClosureRequirements: a non-`tsx --test`, non-node-script 
   assert.deepEqual(unmetCommandClosureRequirements("npm run lint", NO_TOKEN), []);
 });
 
-// #2724: `board:settle` (`node packages/agent-org/src/settle-closed-rows.ts`) is the row's OWN worked
-// example -- an operational npm script whose module spawns `gh` directly (`execFileSync("gh", ...)` at its
-// own top level, not through a `.test.ts` entry), which nothing before this row's fix ever asked
-// `classifyCommand` to walk. Using the real script rather than an invented fixture keeps this test honest
-// about the actual defect: a temp-dir fixture cannot be named by a `package.json` script without touching
-// `package.json` itself, and the real instance already exists.
+/**
+ * The real script, not a fixture: a temp-dir fixture cannot be named by a `package.json` script without
+ * editing `package.json` itself. It calls `gh` directly at its own top level, not through a test file.
+ */
 const SPAWNS_GH_SCRIPT = "packages/agent-org/src/settle-closed-rows.ts";
 
 test("#2724 unmetCommandClosureRequirements: `npm run board:settle` is now inspected, naming its own `gh` "
@@ -1261,7 +1137,7 @@ test("#2724 ACCEPTANCE: classifyCommand REFUSES `npm run board:settle` for `toke
   + "for real", () => {
   const result = classifyCommand("npm run board:settle", { capabilities: NO_TOKEN });
   assert.equal(result.verdict, "refused");
-  const reason = (/** @type {{reason:string}} */ (result)).reason;
+  const reason = ((result)).reason;
   assert.match(reason, /`token`/);
   assert.match(reason, /settle-closed-rows\.ts requires token, at settle-closed-rows\.ts:\d+/);
 });
@@ -1277,12 +1153,9 @@ test("#2724: a chain naming the operational script anywhere is still refused (#2
   + "extended to a plain npm script name)", () => {
   const result = classifyCommand("npm run lint && npm run board:settle", { capabilities: NO_TOKEN });
   assert.equal(result.verdict, "refused");
-  assert.match((/** @type {{reason:string}} */ (result)).reason, /settle-closed-rows\.ts/);
+  assert.match(((result)).reason, /settle-closed-rows\.ts/);
 });
 
-// #2724: `singleNodeInvocation` decides which `npm run <script>` bodies resolve to a single file at all --
-// crisp, falsifiable examples on the string itself, rather than leaning on whether some real script happens
-// to spawn `gh` (most do not, so a wrong resolution and a correct one would print the identical `[]`).
 test("#2724 singleNodeInvocation: a bare `node <file>` body resolves to the file", () => {
   assert.equal(singleNodeInvocation("node packages/agent-org/src/settle-closed-rows.ts"),
     "packages/agent-org/src/settle-closed-rows.ts");
@@ -1310,15 +1183,20 @@ test("#2724 singleNodeInvocation: a non-`node` executable resolves to nothing --
   assert.equal(singleNodeInvocation("eslint ."), null);
 });
 
-// #3063: the monorepo runs the tool through its `bin` (`atomaut <command>`, #3068/#3069), not `node <file>`. The
-// bin spawns nothing itself, so a script resolved to it would be charged for nothing: `npm run board:settle` would
-// read `runnable` against a job with no token. The command -> program mapping is the tool's command table
-// (`src/commands.ts`, #3068, not built yet), so these cases hand the resolver a table of THE SHAPE IT READS.
-const TABLE = { "board:settle": "settle-closed-rows.ts", "messaging:listen": "messaging/listen.ts",
+/**
+ * Maps each command to the program it runs. The bin itself spawns nothing, so a script resolved only to
+ * the bin would be charged for nothing: `npm run board:settle` would read `runnable` with no token.
+ */
+const TABLE ={ "board:settle": "settle-closed-rows.ts", "messaging:listen": "messaging/listen.ts",
   "escapes": "../package.json.mjs", "no-file": "notes.txt" };
 const COMMAND_BODY = "atomaut board:settle";
 
-/** Classify `command` from a directory whose `package.json` has the one script `board:settle` = `body`. */
+/**
+ * Classify `command` from a directory whose `package.json` has the one script `board:settle` = `body`.
+ * @param body the script body that `board:settle` is set to in that `package.json`
+ * @param commands the command table the resolver reads, TABLE by default, or null for none
+ * @param command the command line to classify, `npm run board:settle` by default
+ */
 function classifyAgainstScript(body: string, commands: Record<string, string> | null = TABLE,
   command = "npm run board:settle") {
   const project = mkdtempSync(join(tmpdir(), "command-script-"));
@@ -1375,7 +1253,7 @@ test("#3063 ACCEPTANCE: `npm run board:settle` is REFUSED for `token` when the s
   assert.equal(direct.verdict, "refused", "control: the direct form must refuse, or the bin case proves nothing");
   const viaBin = classifyAgainstScript(COMMAND_BODY);
   assert.equal(viaBin.verdict, "refused");
-  assert.match((/** @type {{reason:string}} */ (viaBin)).reason, /settle-closed-rows\.ts requires token/);
+  assert.match(((viaBin)).reason, /settle-closed-rows\.ts requires token/);
 });
 
 test("#3063 a bin script whose command the table does not name stays RUNNABLE, and one whose program spawns "
@@ -1395,7 +1273,7 @@ test("#621 ACCEPTANCE: classifyCommand REFUSES board-document-chrome-resolver.te
     + "derivation");
   const result = classifyCommand(`npx tsx --test ${BOARD_STYLE_FIXTURE}`, { capabilities: NO_TOKEN });
   assert.equal(result.verdict, "refused");
-  const reason = (/** @type {{reason:string}} */ (result)).reason;
+  const reason = ((result)).reason;
   assert.match(reason, /`token`/);
   assert.match(reason,
     new RegExp(`board-document-chrome-resolver\\.test\\.ts requires token via resolveChromeBinary → board-document\\.ts:${boardDocumentSpawnLine()}\\b`));
@@ -1411,9 +1289,6 @@ test("#621 MUTATION direction (the issue's own instruction): WITHOUT the closure
   + "board-document-chrome-resolver.test.ts is classified purely on its (nonexistent) header and RUNS "
   + "against a tokenless job -- reproducing, from a copy of the pre-#621 mechanism, the exact live "
   + "failure #382/#619 measured four times", () => {
-  // Reproduces the OLD, header-only path directly (unmetCommandRequirements, never touching the closure
-  // walk) so this fails if #621's derivation is ever bypassed or deleted, without needing to touch
-  // acceptance-commands.ts itself.
   const preClosureUnmet = unmetCommandRequirements(`npx tsx --test ${BOARD_STYLE_FIXTURE}`, NO_TOKEN);
   assert.deepEqual(preClosureUnmet, [],
     "the header-only mechanism finds NOTHING unmet here -- board-document-chrome-resolver.test.ts "
@@ -1422,11 +1297,6 @@ test("#621 MUTATION direction (the issue's own instruction): WITHOUT the closure
     + "is precisely the defect this row exists to close");
 });
 
-// NOTE ON THIS TEST'S OWN NAME: deliberately does not spell out, verbatim, the three identifiers
-// acceptance-commands.ts's patterns search for -- this file (acceptance-commands.test.ts) is ITSELF
-// walked by the test below, and a test NAME is a string literal, real code, not a comment. Spelling them
-// out here reproduces the exact bug on the very test written to guard against it -- caught live on this
-// row's first run, one level up from where it was already caught inside acceptance-commands.ts.
 test("#621 SELF-REFERENCE REGRESSION: acceptance-commands.ts describes the three fingerprinted "
   + "identifiers (the GitHub token env var, the runs-root override vars, the shallow-checkout flag) in "
   + "its OWN comments and regex literals, and acceptance-commands.test.ts imports it -- the derivation "
@@ -1453,9 +1323,6 @@ test("#621 anyCommandUsesHistory (via acceptanceReport): a closure-derived histo
   + "\"used\" even with no `// requires:` header -- a test that asks the shallow-checkout question (the idiom "
   + "pre-push-resolve-toward-main.test.ts uses) but declares no header; `History: full` naming it must not warn "
   + "as unused", () => {
-  // BUILT BY THE TEST, not borrowed from the tree (#3070): this named `pre-push-stale-base.test.ts`, which #3046
-  // rewrote to stop asking the shallow question, so the fixture stayed on disk and the test went red the day the
-  // project moved. A tree file is a reader that happens to ask today; the classifier's behaviour is the subject.
   const dir = mkdtempSync(join(tmpdir(), "acceptance-history-"));
   try {
     const entry = join(dir, "asks-history.test.mjs");
@@ -1468,11 +1335,12 @@ test("#621 anyCommandUsesHistory (via acceptanceReport): a closure-derived histo
   }
 });
 
-// --- a11ign/a11ign#3103: a project test reaches the tool as `atomaut/src/<module>.mjs`, a bare specifier the relative walk cannot see, so
-// a test whose only route to a reader was through the tool was derived as needing NOTHING. The fixture is built by the test: a reader module under
-// an installed `node_modules/atomaut`, and the same reader beside the test for the relative control. ---
-
-/** A project tree with `reader.mjs` asking the history question, installed as the tool AND sitting beside the entry; returns both entries. */
+/**
+ * A project tree with `reader.mjs` asking the history question, installed as the tool AND sitting beside the entry; returns both entries.
+ * The `atomaut/src/...` import is a bare specifier that the relative walk cannot see, so the reader is installed under node_modules/atomaut and also placed beside the entry.
+ * @param dir the project directory the files are written into
+ * @param importLine writes the entry's import line from the relative path and the bare specifier
+ */
 function toolReachFixture(dir: string, importLine: (relative: string, bare: string) => string): { viaTool: string; viaRelative: string } {
   const reader = `export const q = ["rev-parse", "${spell("--is-shallow-repo", "sitory")}"];\n`;
   mkdirSync(join(dir, "node_modules", "atomaut", "src"), { recursive: true });
@@ -1490,7 +1358,6 @@ test("#3103 deriveClosureRequirements: a reader reached ONLY through `atomaut/sr
   const dir = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
   try {
     const { viaTool, viaRelative } = toolReachFixture(dir, (rel) => `import { q } from "${rel}";\nexport const x = q;\n`);
-    // THE CONTROL: the relative form derives `history`, so the tool form's answer is a comparison and not an absence.
     assert.deepEqual(deriveClosureRequirements(viaRelative).map((h) => h.requirement), ["history"]);
     const hits = deriveClosureRequirements(viaTool);
     assert.deepEqual(hits.map((h) => h.requirement), ["history"]);
@@ -1503,9 +1370,6 @@ test("#3103 deriveClosureRequirements: a reader reached ONLY through `atomaut/sr
 });
 
 test("#3103 deriveClosureRequirements: a RELATIVE entry importing a tool module nobody installed terminates, with nothing derived", () => {
-  // The first version looped forever here: `dirname("sub/x.test.mjs")` reaches `.` and stays, and only a specifier NOT FOUND walks all the way up -- which is every
-  // project test whose tool is not installed beside it, and hung the tool's whole suite in CI. Every test above passed an absolute path or a specifier that
-  // resolved on the first step. Run in a child process with a timeout so a regression is a failure and not a hang.
   const dir = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
   try {
     mkdirSync(join(dir, "sub"));
@@ -1527,7 +1391,6 @@ test("#3103 deriveClosureRequirements: the tool is followed through a dynamic im
     const namespaced = join(dir, "namespaced.test.mjs");
     writeFileSync(namespaced, `import * as reader from "${"atomaut" + "/src/reader.mjs"}";\nexport const x = reader;\n`);
     assert.deepEqual(deriveClosureRequirements(namespaced).map((h) => h.requirement), ["history"]);
-    // Out of scope by design (`installed-tool-imports.ts`'s header): another package's code is not charged to the project.
     mkdirSync(join(dir, "node_modules", "other-pkg"), { recursive: true });
     writeFileSync(join(dir, "node_modules", "other-pkg", "reader.mjs"), `export const q = ["${spell("--is-shallow-repo", "sitory")}"];\n`);
     const other = join(dir, "other.test.mjs");
@@ -1538,29 +1401,14 @@ test("#3103 deriveClosureRequirements: the tool is followed through a dynamic im
   }
 });
 
-// --- #731: `runsRoot` (the corpus-location resolver) means TWO things -- reading evidence, and choosing a
-// writable location -- and the closure walk above could only ask one question of a call to it. #718
-// (git-fixture-cache.mjs, a real file that called it to pick a cache location it creates itself) was the
-// motivating case and was REVERTED as the incident's stopgap while this fix landed -- so it is gone from
-// `main`, and a test naming it as its subject would pass or fail on whether somebody reverted that file,
-// which is exactly what happened here. THE CLASSIFIER'S BEHAVIOUR IS THE SUBJECT; a file that happens to
-// exercise it is not -- so every fixture below is built by the test, not borrowed from the tree, except
-// `corpus-settled.mjs` (kept deliberately: a REAL file whose corpus dependency is real, the boundary that
-// stops this fix becoming "never refuse").
-//
-// NEITHER THIS SECTION NOR ITS FIXTURES SPELL THE RESOLVER'S NAME FOLLOWED BY `(` CONTIGUOUSLY -- this file
-// is itself walked by the #621 self-reference test below, and a call-shaped mention in a test NAME or a
-// fixture STRING LITERAL is real code, not a comment; `stripComments` cannot fix that half. Every mention
-// here either drops the trailing parenthesis (harmless in prose) or is built the same concatenated way
-// `fingerprint()` builds its own patterns in acceptance-commands.ts. ---
-
 const REAL_JOB_CAPABILITIES = jobCapabilities("History: full");
 
 /**
- * A SYNTHETIC git-fixture-cache.mjs-SHAPED writer -- the general case #718 was the specific instance of: a
- * module that calls the corpus-root resolver only to choose a location it creates itself (a real
- * `mkdirSync`, at the declared subdirectory), declares that honestly, and never reads pre-existing
- * evidence there.
+ * A SYNTHETIC writer shaped like git-fixture-cache.mjs: a module that calls the corpus-root resolver only to choose a location it creates itself (a real
+ * `mkdirSync`, at the declared subdirectory), declares that honestly, and never reads pre-existing evidence there.
+ * The resolver means two things, reading evidence and choosing a writable location, and the closure walk could only ask one question of a call to it, so a writer is exempt only when its own code writes there.
+ * @param dir the directory the writer file is written into
+ * @param subdir the subdirectory under runs/ that the writer creates and declares
  */
 function writeSyntheticCacheWriter(dir: string, subdir = "synthetic-cache"): string {
   const fixture = join(dir, "cache-writer.mjs");
@@ -1614,8 +1462,6 @@ test("#731: a file that genuinely reads the corpus is UNAFFECTED -- the fix must
   assert.equal(hits[0].wrongDeclaration, undefined, "no declaration was made here, so none can be wrong");
 });
 
-// A declaration that does not hold is named as WRONG, never silently trusted or overridden, and the refusal points at
-// the bad declaration rather than a generic one. The two cases differ only in what the entry's own code does.
 testEach("#731/#827: a declaration that does not hold is named as WRONG, never silently trusted", [
   {
     name: "#731 `// writes:` claims a write location the file never touches, so it still refuses as corpus",
@@ -1679,18 +1525,12 @@ test("#731 MUTATION: point a write-only corpus-root user's declared write path a
   }
 });
 
-// --- #827: `token` means TWO things too -- a file whose OWN operation needs it, and a file that merely
-// SHARES A MODULE with one that does. `board-markdown.test.ts`/`board-achievement-retirement.test.ts` each
-// import only `document` from `board-document.ts`, render it from a literal fixture, and pass with `gh`
-// stubbed to exit 4 -- but the walk scans the WHOLE FILE's text for every pattern, not the one export a
-// caller actually imports, so reaching `board-document.ts` at all charges every test for its OTHER
-// export (`todaysReleaseExists`, a real `gh release view` spawn) even when that export is never imported.
-//
-// SAME SELF-REFERENCE DISCIPLINE AS THE #731 SECTION ABOVE: this file is walked by its own #621
-// self-reference test (`REAL_FILE`, above), so nothing here spells `execFileSync("gh"` contiguously --
-// every fixture builds it through `spell()`, exactly as the corpus section builds `runsRoot(`. ---
-
-/** Writes the consumer entry the #827 cases derive from: a `// no-token: checkRelease` header, then the given import and call. */
+/**
+ * Writes the consumer entry the no-token cases derive from: a `// no-token: checkRelease` header, then the given import and call.
+ * @param dir the directory the consumer entry is written into
+ * @param importLine the import line the entry carries after its header
+ * @param callLine the call line the entry carries after its import
+ */
 function writeNoTokenConsumer(dir: string, importLine: string, callLine: string): string {
   const entry = join(dir, "consumer.test.mjs");
   writeFileSync(entry, ["// no-token: checkRelease", importLine, callLine].join("\n"));
@@ -1778,28 +1618,6 @@ test("#827: removing every runnable command from a body must still not report su
   assert.equal(report.ok, false, "a whole-suite command naming no file must still fail the job");
 });
 
-// #827's own two REAL fixtures, board-markdown.test.ts and board-achievement-retirement.test.ts, retired
-// 2026-09-10 in guard triage 4 of 6 (#906). No other surviving packaging test imports only a SAFE export
-// of a module that also spawns `gh` elsewhere, so the acceptance test that named them directly (asserting
-// their `// no-token:` declaration was honoured) is removed rather than re-pointed at a fixture that would
-// not reproduce the same shape. The mechanism itself is unaffected and still proven by the REGRESSION and
-// MUTATION tests above, against `writeSyntheticMixedModule` -- this test was the additional, real-world
-// confirmation, and its premise (these two specific files existing) is now false.
-
-// --- #513's OTHER HALF: the command everybody actually types ---
-//
-// `unmetCommandRequirements` and `unmetCommandClosureRequirements` both opened with
-// `if (!/tsx --test/.test(command)) return []`, so the capability gate asked whether a command NAMED a
-// file needing a capability. `npm test` names none and runs them all.
-//
-// Measured 2026-09-09: four PRs red on `acceptance / run` at once, every one for `gh: To use GitHub CLI
-// in a GitHub Actions workflow, set the GH_TOKEN environment variable`, in a job that passes no token BY
-// DESIGN because it runs commands taken from a stranger's PR body. None of the four had touched the code
-// that failed; the check named their authors for a line they never wrote.
-//
-// #513 split `row-claim-live.test.ts` out precisely so a `tsx --test` command naming it could be refused.
-// That half worked. This is the half nobody had.
-
 test("A WHOLE-SUITE COMMAND IS SEEN BY THE CAPABILITY GATE -- `npm test` names no file and runs all of "
   + "them, and asking whether it NAMES one is a question about the adjacent property", () => {
   const caps = { history: false, token: false, fleet: false, corpus: false };
@@ -1830,16 +1648,6 @@ test("CONTROL: a command that merely mentions the word test is not a whole-suite
   assert.equal(classifyCommand("node -e \"process.exit(0)\"", { capabilities: caps }).verdict, "runnable");
 });
 
-/**
- * THE FLOOR. Every assertion above is satisfied by finding FEWER files: an empty population makes the
- * union of requirements empty, a whole-suite command reads as needing nothing, and the gate passes having
- * examined nothing -- the failure this whole mechanism exists to prevent, reintroduced one layer up.
- *
- * `suiteTestFiles` throws rather than returning `[]` for the same reason, and this proves the glob it
- * reads out of `package.json` actually resolves, against the fixture project's tree (#3233). PER SCRIPT since #2153, because the
- * floor is now four populations rather than one, and a floor asserted on only the widest of them would
- * be met by three empty ones.
- */
 test("every suite script's population is real -- a floor, because every check above passes vacuously "
   + "over an empty one", () => {
   const expected: Record<string, string[]> = {
@@ -1856,20 +1664,6 @@ test("every suite script's population is real -- a floor, because every check ab
     + "caught it");
 });
 
-/**
- * #2153 -- THE PREDICATE AND THE POPULATION MUST ANSWER ABOUT THE SAME SCRIPT.
- *
- * `runsTheWholeSuite` said yes to `npm test`/`npm run test:ts` and no to `npm run test:org`/`test:all`,
- * while the population it selected was `test:all`'s glob for all of them. Both halves were wrong at once
- * and in opposite directions: the narrow commands were charged 419 files they never load (and refused for
- * one of them), and the wide commands were not recognised, fell through to `tsxTestFileArgs`, tokenised
- * into three words that are not files, and were handed to the runner having been charged nothing.
- *
- * MEASURED: at the head this landed on, `test:ts` resolved 220 files and `test:all` 641.
- *
- * #3233: the test below also asserted that a11ign's own `package.json` defines each of the four names. That is a fact about a11ign's tree, so it is
- * not asserted here; what the tool owns is what remains -- the list and the pattern built from it agree, and the near misses are not in it.
- */
 test("the four suite script names each resolve to themselves, and the scripts that are not a `.test.ts` glob resolve to nothing", () => {
   assert.equal(SUITE_SCRIPTS.length, 4,
     "four spellings run a whole `.test.ts` suite here, and DROPPING one is the defect this row fixed -- "
@@ -1878,7 +1672,6 @@ test("the four suite script names each resolve to themselves, and the scripts th
     assert.deepEqual(suiteScriptsFor(`npm run ${name}`), [name],
       `\`npm run ${name}\` must resolve to \`${name}\`, or the list and the pattern built from it disagree`);
   }
-  // THE COMPLEMENT, so "every name resolves" is not satisfied by a pattern that resolves everything.
   assert.deepEqual(suiteScriptsFor("npm run test:python"), [],
     "python's population is the pytest tree, not the `.test.ts` glob these callers walk");
   assert.deepEqual(suiteScriptsFor("npm run test:changed"), [],
@@ -1886,7 +1679,6 @@ test("the four suite script names each resolve to themselves, and the scripts th
 });
 
 test("#2896: the whole-suite commands are recognised in pnpm's spelling too, and charged what npm's spelling is", () => {
-  // `docs/row-filing.md` says an acceptance must never be the whole suite, and a project that moved to pnpm writes `pnpm test`.
   for (const name of SUITE_SCRIPTS) {
     assert.deepEqual(suiteScriptsFor(`pnpm run ${name}`), suiteScriptsFor(`npm run ${name}`), `\`pnpm run ${name}\` is the same population as npm's`);
   }
@@ -1897,14 +1689,6 @@ test("#2896: the whole-suite commands are recognised in pnpm's spelling too, and
   assert.deepEqual(suiteScriptsFor("pnpmx test"), [], "and a command that merely ends in pnpm is no pnpm");
 });
 
-/**
- * a11ign/a11ign#3151 -- A DELEGATION THROUGH THE PROJECT'S PNPM PASSTHROUGH IS STILL A DELEGATION.
- *
- * A project whose jobs run `corepack pnpm run <script>` has no `pnpm` on PATH, so a chain such as `pnpm run test:ts && pnpm run
- * test:python` fails at the shell's first word and the project spells it `node scripts/pnpm.mjs run test:ts && ...`. The resolver
- * matched only `pnpm run`, found no glob behind the passthrough and threw, so the project could not change `test` without turning
- * its own CI red (a11ign/a11ign#3141, nine tests).
- */
 test("a script chained through `node scripts/pnpm.mjs run` resolves to the same files as the same chain through `pnpm run`", () => {
   const scriptsPath = join(FIXTURE_PROJECT, "package.json");
   const original = readFileSync(scriptsPath, "utf8");
@@ -1915,7 +1699,6 @@ test("a script chained through `node scripts/pnpm.mjs run` resolves to the same 
     } }));
     assert.deepEqual([...suiteTestFiles("test:chain")].sort(), [...TS_POPULATION].sort(),
       "the passthrough's delegate `test:ts` was not followed, so the chain resolved to a different population or threw");
-    // THE COMPLEMENT: a runner that is not a pnpm passthrough is not followed, so the pattern is not satisfied by matching any `run`.
     assert.throws(() => suiteTestFiles("test:chain-other"), /names no `\*\.test\.ts` glob/);
   } finally {
     writeFileSync(scriptsPath, original);
@@ -1933,8 +1716,6 @@ test("DIRECTION 1 -- `npm test` is charged the files it RUNS, never `test:all`'s
   assert.deepEqual(narrow.filter((f: string) => org.includes(f)), [],
     "not one file `npm test` is charged may be a file only `test:org` runs -- a refusal naming a file "
     + "the command cannot load tells its author to change a command for a reason that is not true");
-  // POSITIVE CONTROL for that emptiness: the org half is real and non-empty, so the intersection above
-  // is empty because the populations are disjoint rather than because one of them is missing.
   assert.ok(org.length > 0 && narrow.length > 0, "both halves must be non-empty for the disjointness to mean anything");
   assert.deepEqual([...narrow, ...org].sort(), [...wide].sort(),
     "`test:ts` and `test:org` partition `test:all` -- if they do not, one of these three globs has moved "
@@ -1954,25 +1735,10 @@ test("DIRECTION 2 -- `npm run test:org` and `npm run test:all` are RECOGNISED an
       + "check naming an author for a line they never wrote");
     assert.match(verdict.reason!, /\.test\.ts/, "the refusal must NAME a file, or it is not followable");
   }
-  // CONTROL: the capabilities decide it, never the command's shape.
   assert.equal(classifyCommand("npm run test:all",
     { capabilities: { history: true, token: true, fleet: true, corpus: true } }).verdict, "runnable");
 });
 
-/**
- * #2207 -- A CHAIN RUNS EVERY SCRIPT IT NAMES, SO IT IS CHARGED EVERY SCRIPT IT NAMES.
- *
- * `suiteScriptsFor` returned the FIRST match from one non-global `exec`, while the pattern's own
- * `(?:^|&&|\|\||;)` alternation exists precisely to recognise a whole-suite call inside a chain. So
- * `npm run test:ts && npm run test:org` -- a command that grammar accepts -- was charged `test:ts`'s
- * population while the shell ran both, and the org half's token requirement was never read: `runnable` in
- * a job with no token, which is the 2026-09-09 failure this whole mechanism exists to prevent, reached
- * from the direction #2153 left open.
- *
- * THE CONTROL IS THE FIRST SCRIPT ON ITS OWN. Under these same capabilities `npm run test:ts` is
- * runnable, so the refusal below is the SECOND script being read rather than a chain being refused for
- * its shape -- an assertion met by refusing every chain would pin nothing.
- */
 test("a CHAINED whole-suite command is charged the UNION of every script it names, not the first", () => {
   const caps = { history: true, token: false, fleet: false, corpus: true };
   const chain = "npm run test:ts && npm run test:org";
@@ -2008,14 +1774,6 @@ test("an unrecognised script name THROWS rather than reading as a population of 
     + "needs nothing`");
 });
 
-/**
- * REFUSED IS NOT GREEN FOR A WHOLE-SUITE COMMAND (ceo, 2026-09-09). "An acceptance job that passes
- * having verified nothing is how `verified` comes to mean `unexamined`."
- *
- * Every OTHER refusal stays `ok: true`, and the distinction is not a nicety: those are a legitimate "not
- * this job's to run" — the author NAMED a file, and this job cannot run that particular one. `npm test`
- * names nothing, so refusing it means the PR has declared no acceptance this job can act on at all.
- */
 test("a whole-suite acceptance line FAILS the job, and the message names the fix rather than the state", () => {
   const caps = { history: false, token: false, fleet: false, corpus: false };
   const report = acceptanceReport("Acceptance: npm test", () => 0, { capabilities: caps });
@@ -2027,12 +1785,6 @@ test("a whole-suite acceptance line FAILS the job, and the message names the fix
 
 test("CONTROL: a refusal of a NAMED file stays a pass -- the author did their part and this job cannot "
   + "run that one file. Failing both would make the two indistinguishable, and they need opposite fixes", () => {
-  // #790/#878: this USED TO name a real production test file (first `queue-table.test.ts`, then
-  // `row-claim-live.test.ts`) as its "a file this job refuses" fixture -- and it broke exactly the way
-  // ceo named: a `// no-token:` declaration landing on that real file (for an unrelated PR) made this
-  // control pass or fail on whether somebody edited it, which is #777's own fixture-fragility shape one
-  // layer over. A SYNTHETIC fixture this test creates and destroys itself cannot break under a future
-  // declaration on anybody else's file, ever.
   const caps = { history: false, token: false, fleet: false, corpus: false };
   const dir = mkdtempSync(join(tmpdir(), "acceptance-control-"));
   try {
@@ -2048,21 +1800,8 @@ test("CONTROL: a refusal of a NAMED file stays a pass -- the author did their pa
   }
 });
 
-// --- A SECTION THAT EXECUTED NOTHING IS NOT A SECTION THAT PASSED ---
-//
-// `evidence:check`'s examined-nothing shape, in the acceptance job. MEASURED 2026-09-09: 55 of the 145
-// PRs merged that day had an acceptance job that executed no command and concluded success. Almost every
-// one was `tsx --test packages/lab/src/packaging/<x>.test.ts` refused for `token` -- the tracker and
-// pipeline tooling, which is exactly the code the rest of the org now relies on.
-//
-// Three of the 55 were found by the PM re-running the declared commands at the merge commit by hand. The
-// shape is generic to the closure walk, not to those three, which is why this is a rule rather than
-// three fixes.
-
 /**
- * A SYNTHETIC file this job refuses, for the three tests below. #1406: they named the real
- * `row-claim-live.test.ts`, which stopped needing a token when its calls became recorded -- and two of the three
- * went on passing with nothing refused, the fixture fragility the CONTROL above already names (#790/#878).
+ * A SYNTHETIC file this job refuses, for the tests below: a real file could stop needing a token, and the tests would then pass with nothing refused.
  */
 function refusedFixture(): { path: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-refused-"));
@@ -2115,18 +1854,6 @@ test("CONTROL: a section with commands that all RUN is untouched, and an empty s
     + "other a declaration this job cannot act on");
 });
 
-/**
- * THE BOUNDARY, and it is #516's rather than a convenience. I wrote this test asserting the opposite
- * first -- "the rule is about a section examining nothing, not about the word Acceptance" -- and the
- * suite refused it, correctly.
- *
- * `Refutation:` is OPTIONAL, and this repo's own rule tells authors to declare `npm run mutate` there,
- * which the classifier refuses BY DESIGN: mutate's exit 0 means the guard BITES, while `Refutation:`
- * reads success as a non-zero exit, so running it would invert the verdict. A rule that failed a section
- * for executing nothing would refuse the body the tree itself asks the author to write.
- *
- * An Acceptance section has no such case: every refusal there is a capability this job lacks.
- */
 test("THE BOUNDARY: a REFUTATION section that executed nothing does NOT fail -- the tree tells authors "
   + "to declare a command it refuses by design there, and refusing their body for obeying it is worse", () => {
   const caps = { history: false, token: false, fleet: false, corpus: false };
@@ -2145,25 +1872,8 @@ test("THE BOUNDARY: a REFUTATION section that executed nothing does NOT fail -- 
 });
 
 /**
- * #967: A MODULE'S TOP LEVEL IS WHAT AN IMPORT EXECUTES, and the closure walk could not tell that from a
- * function body.
- *
- * `dataset-paths.mjs` was charged `corpus` by ANY test that imported it — including one importing
- * `REPO_ROOT` and nothing else. **Three pull requests moved code into new corpus-free modules purely so
- * their acceptance test could run in CI** (#943, #955, #966), which is an import rule shaping the code.
- *
- * MEASURED BEFORE THE FIX, and the first measurement is why the row's own proposed fix was not enough:
- *
- *     constant-only import                       -> corpus @ dataset-paths.mjs:93   (the DEFINITION line)
- *     …after excluding definitions from the regex -> corpus @ dataset-paths.mjs:116  (a real call, in a body)
- *
- * The file calls `runsRoot()` five times — 116, 178, 188, 203, 246 — and every one is inside a function
- * body. Its top level is two constants. So the property needed is structural, not textual, and a pattern
- * cannot express it.
- *
- * THE ENTRY IS SCANNED WHOLE; AN IMPORTED MODULE ONLY AT ITS TOP LEVEL. Those are different questions: the
- * entry is the command about to run, and its `runsRoot()` call inside a `test(...)` callback IS executed by
- * the runner. An import executes only the top level.
+ * Writes each file into a new temporary directory and returns that directory's path.
+ * @param files the file names and their contents, keyed by name
  */
 const tempFixture = (files: Record<string, string>): string => {
   const dir = mkdtempSync(join(tmpdir(), "a11y-967-"));
@@ -2172,22 +1882,13 @@ const tempFixture = (files: Record<string, string>): string => {
 };
 
 /**
- * THE FIXTURE CANNOT NAME ITSELF, and the guards in this very file caught it doing so.
- *
- * A fixture module for these tests has to CONTAIN the identifier the scanner looks for. Written as a plain
- * literal, it lands in `acceptance-commands.test.ts`'s own text — and #621's self-reference tests classify
- * commands that name this file, so every one of them started deriving `corpus` from a string in a fixture
- * and refusing the command. Measured: five previously-passing tests went red, `actual: null` against a
- * command they expect to run.
- *
- * Concatenated, exactly as `fingerprint()` does for the token identifiers in `acceptance-commands.ts`
- * itself. The identifier exists at runtime and never in this file's source.
+ * The corpus reader's name, spelled by concatenation. A literal would land in this file's own text, and the
+ * self-reference tests would then classify every command that names this file as reading the corpus.
  */
 const CORPUS_FN = `runsR${"oot"}`;
 /**
- * The same trick a second time, and it was needed a second time: `corpus-readers-are-guarded.test.ts`
- * scans every file for `datasetRoot(` among its CORPUS_ACCESSOR names, so a fixture spelling that one out
- * made THIS file a corpus-reading candidate the moment it was written.
+ * The second reader's name, spelled by concatenation for the same reason. `corpus-readers-are-guarded.test.ts`
+ * scans every file for this name followed by `(`, so a literal would make this file a corpus-reading candidate.
  */
 const DERIVED_FN = `dataset${"Root"}`;
 
@@ -2208,13 +1909,6 @@ test("#967: importing a module for a CONSTANT is not charged, though the module 
 });
 
 test("#967 THE DEFINITION LINE: a signature is top-level text, so blanking bodies alone was not enough", () => {
-  // `export function <fn>() {` sits at the module top level and matches a call-shaped pattern exactly as a
-  // real call does. Measured: with bodies blanked but signatures kept, a constant-only import was still
-  // charged at `dataset-paths.mjs:93`, the definition. Nothing in a function declaration executes at import
-  // beyond binding a name, so a declaration the importer did not ask for is blanked WHOLE.
-  //
-  // The body here is EMPTY, so the signature is the only occurrence left to match — if this passes with a
-  // body-only rule it would be proving nothing.
   const dir = tempFixture({
     "defines.mjs": `export const SIZE = 1;\nexport function ${CORPUS_FN}() {}\n`,
     "entry.test.ts": 'import { SIZE } from "./defines.mjs";\nvoid SIZE;\n',
@@ -2228,11 +1922,6 @@ test("#967 THE DEFINITION LINE: a signature is top-level text, so blanking bodie
 });
 
 test("#967: importing the READER ITSELF is charged -- calling it is what needs the corpus", () => {
-  // The other side of the same rule, and the one that keeps it honest: an import that names the function
-  // is asking to call it, so its body counts. `corpus-settled.mjs` is the real instance — it imports
-  // `datasetRoot` from `dataset-paths.mjs` and calls it, while its own text names the reader only in a
-  // comment. A rule of "the module's top level, full stop" reported it as needing nothing, and this file's
-  // own #731 boundary test caught that.
   const dir = tempFixture({
     "defines.mjs": `export function ${CORPUS_FN}() { return 1; }\n`,
     "entry.test.ts": `import { ${CORPUS_FN} } from "./defines.mjs";\nvoid ${CORPUS_FN};\n`,
@@ -2262,12 +1951,8 @@ test("#967 BOTH DIRECTIONS: a module whose TOP LEVEL calls it is still charged",
 });
 
 test("#967 BOTH DIRECTIONS: a test that reads the corpus in its OWN text is still refused", () => {
-  // The real files, not a fixture: these two are charged at their own line, never via an import, so the
-  // change cannot have quietly exempted them. This is the row's second acceptance bullet.
   for (const file of ["packages/lab/src/dataset-paths.test.ts",
     "packages/lab/src/packaging/lab-fetch-paths.test.ts"]) {
-    // Repo-relative, exactly as BOARD_STYLE_FIXTURE above is: the walk resolves against the cwd the
-    // suite runs in, which is the repository root.
     const hits = deriveClosureRequirements(file);
     const corpus = hits.find((hit) => hit.requirement === "corpus");
     assert.ok(corpus, `${file} is no longer charged for the corpus, and it genuinely reads it`);
@@ -2277,9 +1962,6 @@ test("#967 BOTH DIRECTIONS: a test that reads the corpus in its OWN text is stil
 });
 
 test("#967: a template literal full of braces does not confuse the scan -- why this parses rather than matches", () => {
-  // The failure a hand-rolled brace matcher fails WITH, and the reason `ts.createSourceFile` earns its
-  // import: unbalanced braces inside a template literal and a regex literal. A matcher that miscounts here
-  // blanks the wrong span, and it fails in the direction that looks like success -- the file reads clean.
   const dir = tempFixture({
     "tricky.mjs": "export const SHAPE = `a { b ${1} c`;\nexport const RE = /[{]/;\n"
       + `export function ${CORPUS_FN}() { return 1; }\n`,
@@ -2292,21 +1974,6 @@ test("#967: a template literal full of braces does not confuse the scan -- why t
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-// --- #1035: `History: full` IS A DECLARATION, NOT A COMMAND, WHEREVER IT SITS ---
-//
-// Found 2026-09-12 while opening #1034. The line is documented as position-independent -- "a bare line,
-// deliberately … needs no section parser" -- and `hasFullHistoryDeclaration` reads it from the WHOLE body.
-// But `commandLinesAfter` took it as a command AND, being followed by a blank line, terminated on the next
-// one, so the fenced block below it was never reached:
-//
-//     INSIDE  the section:  commands = ["History: full"]     <- the prose line, and nothing else
-//     OUTSIDE the section:  commands = ["npx tsx --test …"]
-//
-// The tool then printed "every command above was refused" (true, of a command nobody wrote as one) and
-// "`History: full` is declared, but no named test file declares `// requires: history`" (the named file
-// declares it on line 13). One placement, two messages, neither naming it -- and it cost three checks of
-// things that were already right before I read the parser instead of the message.
 
 const HISTORY_CMD = "npx tsx --test packages/agent-org/src/packaging/acceptance-commands.test.ts";
 
@@ -2336,28 +2003,17 @@ test("#1035: OUTSIDE the section is unchanged -- the documented placement must k
 
 test("#1035: a line that merely MENTIONS history is still a command -- the skip is anchored to the exact "
   + "declaration, not to the word", () => {
-  // The declaration's own pattern is anchored (`^\s*History:\s*full\s*$`), and this asserts the skip
-  // inherits that rather than widening it. A skip that swallowed any line containing "History" would
-  // silently drop a real command, which is the same defect pointed the other way.
   const body = "## Acceptance\n\nnode scripts/x.mjs --History: full-run\n";
   assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands,
     ["node scripts/x.mjs --History: full-run"]);
 });
 
 test("#1035: `History: full` as the ONLY thing in the section is MISSING, not a command", () => {
-  // The honest verdict: an author who wrote a declaration and no command has named no acceptance, and
-  // `missing` is the refusal that says so. Reading it as a command said "every command was refused",
-  // which sends them to look at a command they never wrote.
   assert.equal(extractAcceptanceSection("## Acceptance\n\nHistory: full\n").kind, "missing");
 });
 
 test("#1036: a BOLDED declaration is honoured and does not eat the command -- `commandLinesAfter`'s own "
   + "stop rule six lines below already tolerates the wrapper", () => {
-  // worker-capture's finding on #1035's own fix. `HISTORY_FULL_PATTERN` was strict where
-  // `SECTION_FIELD_NAMES`'s rule three lines away is not (`^(?:\*\*|__)?${name}:(?:\*\*|__)?`), so
-  // `**History: full**` -- a spelling these bodies reach for constantly -- was recognised NOWHERE: the
-  // checkout stayed shallow AND the line became a command that terminated the scan, reproducing the exact
-  // pair of misleading messages in the commit that fixed them.
   for (const decl of ["**History: full**", "__History: full__"]) {
     const body = `## Acceptance\n\n${decl}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
     assert.equal(hasFullHistoryDeclaration(body), true, `${decl} must be honoured`);
@@ -2367,10 +2023,6 @@ test("#1036: a BOLDED declaration is honoured and does not eat the command -- `c
 });
 
 test("#1036: a NEAR-MISS is skipped but NOT honoured -- one refusal, and it names the real problem", () => {
-  // `History: full.` is not the declaration, so the checkout stays shallow and the command is refused for
-  // needing `history` -- which is followable. What it must not also do is become a command and terminate
-  // the scan, because then the only refusal is about a line the author wrote as a declaration, and the
-  // real command never enters the list at all.
   for (const decl of ["History: full.", "History: shallow", "**History: full** — and why"]) {
     const body = `## Acceptance\n\n${decl}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
     assert.equal(hasFullHistoryDeclaration(body), false, `${decl} is not the declaration`);
@@ -2381,22 +2033,11 @@ test("#1036: a NEAR-MISS is skipped but NOT honoured -- one refusal, and it name
 
 test("#1036: the tolerance is for the WRAPPER, never for surrounding text -- a real command mentioning "
   + "History is still a command", () => {
-  // The mutation guard for the widening. An unanchored or word-based skip would swallow this line, which
-  // is the same defect pointed the other way: a check that silently drops a real command.
   const body = "## Acceptance\n\nnode scripts/x.mjs --History: full-run\n";
   assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands,
     ["node scripts/x.mjs --History: full-run"]);
   assert.equal(hasFullHistoryDeclaration(body), false);
 });
-
-// #1116: THE REFUSAL NAMED THE FAULT AND NEVER THE REMEDY.
-//
-// `// no-token:` appeared in this file's messages exactly once — in the branch that fires when you get it
-// WRONG. So an author learned the mechanism existed only by misusing it. Measured on #1009: the author
-// spent the fix moving assertions between files, and the declaration that would have answered it was four
-// hundred lines from the message that refused them.
-//
-// A GUARD MESSAGE MUST BE FOLLOWABLE. This one said what was wrong without saying what to do.
 
 /** The tool's own test that reaches `gh` through `mergeReadiness`: absolute, because the fixture project is the cwd and the tool is not in it. */
 const MERGE_GUARD_TEST = join(TOOL_SRC, "packaging", "merge-guard.test.ts");
@@ -2408,8 +2049,6 @@ test("#1116: a closure refusal names `// no-token:` when that declaration would 
     + "fixture has changed and the rest of this test proves nothing");
   const message = closureRequirementMessage(token);
 
-  // A11-160 (step 5): `mergeReadiness` no longer reaches a `gh` helper of core's (the guard's lookups are the code host's), so the chain ends where the test still reaches `gh`. It ended at the ready-label audit until step 9 moved that audit's reads (the chain now
-  // goes on through `labelsToStrip` to wherever core still reaches `gh`, which moves again as the last callers go): the hops that are asked about here are the first four, and a file at the end.
   assert.match(message, /via mergeReadiness → closingClaimReasons → claimStatus → READY_LABEL → .+\.ts:\d+/, "the chain is still named -- the fault half is kept");
   assert.match(message, /may declare `\/\/ no-token: \w+`/,
     "and the REMEDY is named, with the function to declare. Without this an author learns the mechanism "
@@ -2420,10 +2059,6 @@ test("#1116: a closure refusal names `// no-token:` when that declaration would 
 });
 
 test("#1116: the remedy is NOT offered on a declaration already judged wrong", () => {
-  // worker-judge's pin. `hit.wrongDeclaration` short-circuits, which is right -- telling somebody to add
-  // a declaration they have just been told is wrong is #1059 twice over -- but NOTHING HELD IT, so a
-  // future edit could start doing exactly that. Driven over the shape rather than a real file, because
-  // no tracked file carries a wrong declaration and one planted here would be a fixture of the defect.
   const wrong = { requirement: "token" as const, file: "x.mjs", line: 1, wrongDeclaration: true,
     chain: [MERGE_GUARD_TEST, join(TOOL_SRC, "merge-guard.ts")] };
   const message = closureRequirementMessage(wrong);
@@ -2434,10 +2069,6 @@ test("#1116: the remedy is NOT offered on a declaration already judged wrong", (
 });
 
 test("#1116: the remedy names the DISCRIMINATING condition, not only the mechanical one", () => {
-  // worker-judge's should-fix, and #1009 is the counter-example with an author attached: every input was
-  // injected and `gh` never executed, so "if every input it passes is injected" was SATISFIED and the
-  // declaration would still have been wrong. The mechanical precondition does not discriminate the case
-  // it needs to discriminate.
   const token = deriveClosureRequirements(MERGE_GUARD_TEST)
     .find((h: { requirement: string }) => h.requirement === "token");
   assert.ok(token, "the fixture must still reach `gh`, or this proves nothing");
@@ -2450,25 +2081,11 @@ test("#1116: the remedy names the DISCRIMINATING condition, not only the mechani
 });
 
 test("#1116: the remedy is offered only when it would HOLD — advice a reader cannot follow is worse than none", () => {
-  // #1059's shape: `doctor`'s `next:` line once sent a reader to a script that had just refused them.
-  // The suggestion is checked against the entry's own comment-stripped code before it is made, so a file
-  // that really does call the function is never told to declare that it does not.
   const already = deriveClosureRequirements(join(TOOL_SRC, "wake-orphaned-handoff.test.ts"));
   assert.deepEqual(already, [],
     "this file already declares `// no-token: gh`, so it has no token requirement to be advised about -- "
     + "the control that the advice is not simply appended to everything");
 });
-
-// --- #728: what this cannot parse, it must not make claims about
-//
-// Measured on #727. The acceptance command was
-// `node packages/guards/src/tree-wide-guards.mjs | xargs npx tsx --test`, and the runner reported
-// `fail (matched no file: node, |, xargs)` -- a claim about the filesystem, and a false one. `|` is not
-// a filename at all, and a reader following that message goes looking for missing test files.
-//
-// #419 closed the BACKTICK form and the pipe form was never considered; #727 is the first acceptance
-// command in the repository to contain a pipe. The REFUSAL is correct -- a guard that cannot verify a
-// line must not pass it. What was wrong is what it said.
 
 test("#728: a piped line is REFUSED as unparseable, never reported as missing files", () => {
   const result = testFileArgumentsResolve("node packages/guards/src/tree-wide-guards.mjs | xargs npx tsx --test");
@@ -2478,8 +2095,6 @@ test("#728: a piped line is REFUSED as unparseable, never reported as missing fi
 });
 
 test("#728: the constructs are NAMED, because a message has to be followable", () => {
-  // "it contains a pipe" sends the reader to the right character; "cannot parse" sends them to re-read
-  // the whole line. Each construct relocates the arguments in a different way and each says which.
   const named = (command: string) => {
     const resolution = testFileArgumentsResolve(command);
     return "unparseable" in resolution ? resolution.unparseable : null;
@@ -2493,9 +2108,6 @@ test("#728: the constructs are NAMED, because a message has to be followable", (
 });
 
 test("#728 THE CONTROL: the guard #419 built still discriminates -- this must not pass by refusing less", () => {
-  // A fix that stopped reporting shell words by reporting NOTHING would satisfy the row's first line
-  // and kill the check. These two are the row's own positive control, and they are why its open-check
-  // reads as a measurement rather than a guess.
   const missing = testFileArgumentsResolve("npx tsx --test packages/lab/src/definitely-not-here.test.ts");
   assert.deepEqual(missing, { ok: false, missing: ["packages/lab/src/definitely-not-here.test.ts"] },
     "a genuinely missing file must still be named");
@@ -2504,17 +2116,17 @@ test("#728 THE CONTROL: the guard #419 built still discriminates -- this must no
 });
 
 test("#728: an ordinary command with no relocating construct is untouched", () => {
-  // The list is the constructs that RELOCATE the arguments, not everything unfamiliar. A guard that
-  // refused what it did not recognise would refuse every ordinary command the moment a flag was added.
   assert.deepEqual(testFileArgumentsResolve(`npx tsx --test --test-concurrency=4 ${REAL_FILE}`),
     { ok: true });
   assert.deepEqual(testFileArgumentsResolve("npm run lint"), { ok: true },
     "and a line with no `tsx --test` is never inspected at all");
 });
 
-// --- #1140: a declaration naming a COMMAND is judged by whether the entry spawns it by string ---
-
-/** An entry declaring `// no-token: <name>` whose own code is `lines`, derived in a scratch directory. */
+/**
+ * An entry declaring `// no-token: <name>` whose own code is the given lines, derived in a scratch directory.
+ * @param name the command the declaration names
+ * @param lines the entry's own code, one source line each
+ */
 function deriveDeclaredEntry(name: string, lines: string[]) {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-token-"));
   try {
@@ -2551,8 +2163,6 @@ test("#1140 CONTROL: `// no-token: gh` still HOLDS where gh is only MENTIONED --
   const mentions: [string, string][] = [
     ["prose", `const note = "run ${gh} issue list by hand";`],
     ["identifier", `const ${gh}ost = 1; console.log(${gh}ost);`],
-    // The other command is spelled too: a literal git spawn here reads, to the tree's spawn-classification guards,
-    // as this test file spawning git.
     ["a later argument", `execFileSync("${spell("gi", "t")}", ["log", "--grep", "${gh}"]);`],
     ["a bare string", `console.log("${gh}");`],
   ];
@@ -2560,8 +2170,6 @@ test("#1140 CONTROL: `// no-token: gh` still HOLDS where gh is only MENTIONED --
     assert.deepEqual(deriveDeclaredEntry(gh, [line]), [], `${shape}: \`${line}\` mentions ${gh} and never spawns it`);
   }
 });
-
-// --- #1449: the token CHARGE recognises `execFile`, and the spawns it reads are one list ---
 
 test("#1449 ACCEPTANCE: an undeclared entry that spawns gh through `execFile` is charged token", () => {
   const gh = spell("g", "h");
@@ -2587,18 +2195,18 @@ test("#1449 CONTROL: `execFile` of a DIFFERENT command is not charged", () => {
   }
 });
 
-// --- #1458: the spawn is located by SHAPE, so an edit above it moves the expectation with it ---
-
 /** How many lines the moved control inserts above `publishToDraftRelease`. */
 const PADDING_LINES = 7;
 
-/** A temporary tree holding `board-document-chrome-resolver.test.ts` and a given `board-document.ts`. */
+/**
+ * A temporary tree holding `board-document-chrome-resolver.test.ts` and a given `board-document.ts`.
+ * @param boardDocument the source written to the board document's path in the tree
+ * @param body receives the path of the copied entry test, and its result is returned
+ */
 function withBoardDocumentTree<T>(boardDocument: string, body: (entry: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-1458-"));
   try {
     mkdirSync(join(dir, "scripts"), { recursive: true });
-    // board-document.ts lives in @a11ign/agent-org now, so the sandbox needs that directory too --
-    // BOARD_DOCUMENT below is written into it.
     mkdirSync(join(dir, "packages/agent-org/src"), { recursive: true });
     mkdirSync(join(dir, "packages/lab/src/packaging"), { recursive: true });
     writeFileSync(join(dir, BOARD_DOCUMENT), boardDocument);
@@ -2646,9 +2254,11 @@ test("#1458 CONTROL: the shape lookup finds nothing when the function's spawns a
     "the deriver would report the earlier spawn, which is not publishToDraftRelease's");
 });
 
-// --- #1465: a `// no-token:` line is read, or refused -- never silently ignored ---
-
-/** An entry in a scratch directory whose first lines are `headers`, importing the mixed module's SAFE export. */
+/**
+ * An entry in a scratch directory whose first lines are `headers`, importing the mixed module's SAFE export.
+ * @param headers the entry's first lines, before the import
+ * @param extraCode further lines of the entry, after the call to the safe export
+ */
 function deriveWithHeaders(headers: string[], extraCode: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-1465-"));
   try {
@@ -2663,9 +2273,10 @@ function deriveWithHeaders(headers: string[], extraCode: string[] = []) {
 }
 
 /**
- * A SYNTHETIC board-document.ts-SHAPED module: one file exporting a SAFE function (pure, no `gh`) beside
- * a RISKY one (spawns `gh`) -- the real shape #827 fixes. `riskyFnName` is a parameter, never a shared
- * default, so a mutation test below can be sure it is naming the SAME identifier it declares against.
+ * Writes a module with a SAFE function (pure, no `gh`) beside a RISKY one (spawns `gh`), the shape of board-document.ts.
+ * Reaching a module charges the importer for every export of it, because the walk scans the whole file's text, not only the export the caller imports.
+ * @param dir the directory the module is written into
+ * @param riskyFnName the name of the function that spawns `gh`
  */
 function writeSyntheticMixedModule(dir: string, riskyFnName: string): string {
   const fixture = join(dir, "mixed-module.mjs");
@@ -2770,14 +2381,12 @@ test("HEY-193: the real block-comment headers of ticket-text.test.ts and hook-re
   }
 });
 
-// --- #1636: the closure charge follows what the importer's code REACHES, not every name a module imports ---
-
-/**
- * #1634's shape, SYNTHETIC. `calibrate.mjs` exports a pure function and imports a corpus reader that only its
- * entry-guarded `main()` uses -- as `packages/lab/scripts/calibrate-abstention.mjs` imports `realCorpusRoot` for
- * its own `main()` while `claim-excludes-recompute.test.ts` imports only `floorRows`. `extra` adds exports.
- */
+/** The corpus reader that `calibrate` imports, and only its entry-guarded `main()` calls. */
 const reader = () => `export function readCorpus() { return ${CORPUS_FN}(); }\n`;
+/**
+ * A module that exports a pure function and imports the reader only for its entry-guarded `main()`.
+ * @param extra source for further exports, appended after the pure function
+ */
 const calibrate = (extra = "") => 'import { readCorpus } from "./reader.mjs";\n'
   + "export function pure(rows) { return rows.length; }\n" + extra
   + "function main() { return readCorpus(); }\n"
@@ -2861,29 +2470,13 @@ test("#1636: a module reached by two imports keeps the UNION of what each reache
   }
 });
 
-// --- #2099: `token` IS THE FOURTH CAPABILITY AND A ROW CAN NOW DECLARE IT ---
-//
-// `jobCapabilities()` names four capabilities the acceptance job can lack. A row could declare three:
-// `history` in the body, `fleet` by the template's required dropdown, `corpus` by the template's prose
-// rule. `token` had nothing, so a `gh` Acceptance was either RUN WITHOUT A CREDENTIAL (the bare spelling,
-// classified `runnable`, dying on `set the GH_TOKEN environment variable`) or NEVER RUN AT ALL (the `$ `
-// spelling, classified prose), and nothing said so until `pr-open` -- after a builder had claimed the row
-// and built the change.
-//
-// The tests below pin BOTH DIRECTIONS of each half: the declared spelling and the undeclared one.
-
-// #2084's real Acceptance command, the live correct-row case this row's ruling turned on: a deliberate
-// hand-run `gh` read of branch protection, named per the template's own rule for a command a runner
-// cannot make. Copied from the row's body at 2026-09-23, with the `$ ` prompt removed -- as filed it
-// carries the prompt, which classifies prose and is NOT what this row changes (see the `$ ` test below).
+/** A hand-run `gh` read of branch protection, written without the `$ ` prompt, which would make the line prose. */
 const HAND_RUN_GH = "gh api repos/a11ign/a11ign/branches/main/protection --jq "
   + "'if .required_pull_request_reviews.dismiss_stale_reviews == true then \"ok\" else error(\"no\") end'";
 
 const HAND_RUN_REASON = "whoever holds the admin credential; the acceptance job has none";
 
-// #2118: the pasted run. A `$ `-prefixed command line and what it printed -- the shape a human actually
-// pastes, and deliberately NOT one this parser tries to understand: it is read as text under a heading,
-// which is the whole content of the ruling this row made (see `handRunEvidence`'s own comment).
+/** A pasted run: a `$ `-prefixed command and its output, read as text under a heading and never parsed as a command. */
 const HAND_RUN_OUTPUT = `\`\`\`\n$ ${HAND_RUN_GH}\n"ok"\n\`\`\``;
 
 /** The verdict for the declared hand-run, with no output pasted beneath it. */
@@ -2916,16 +2509,12 @@ test("#2099: a bare `gh` command is REFUSED for `token`, not classified runnable
   const verdict = classifyCommand(HAND_RUN_GH, { capabilities: NO_CAPABILITIES });
   assert.equal(verdict.verdict, "refused");
   assert.match(String(verdict.reason), /needs `token`/);
-  // FOLLOWABLE: the refusal names the way out, per #1116. A message that states the fault without the
-  // remedy is the shape that made an author learn `// no-token:` existed only by misusing it.
   assert.match(String(verdict.reason), /Hand-run:/);
 });
 
 test("#2099 CONTROL: the SAME command against a job that HAS a token is runnable -- the refusal is about this "
   + "job's credential, never about `gh` being unwelcome", () => {
   assert.deepEqual(classifyCommand(HAND_RUN_GH, { capabilities: WITH_TOKEN }), { verdict: "runnable" });
-  // And the default (`FULL_CAPABILITIES`, #510's back-compatibility rule) is unchanged for every caller
-  // that never mentions capabilities.
   assert.deepEqual(classifyCommand(HAND_RUN_GH), { verdict: "runnable" });
 });
 
@@ -2936,8 +2525,6 @@ test("#2099 CONTROL: a command that merely CONTAINS `gh` is not a `gh` command -
     "npx tsx --test packages/lab/src/packaging/gh-something.test.ts",
     "npm run lint -- --rule gh",
   ]) {
-    // `runnable` rather than merely "not refused for token": a weaker assertion would pass if the
-    // command were refused for some OTHER reason, which is the same green for the opposite fact.
     assert.deepEqual(classifyCommand(command, { capabilities: NO_CAPABILITIES }), { verdict: "runnable" },
       `${command} is not a gh invocation`);
   }
@@ -2945,10 +2532,6 @@ test("#2099 CONTROL: a command that merely CONTAINS `gh` is not a `gh` command -
 
 test("#2099: a LEADING ENVIRONMENT ASSIGNMENT does not hide the `gh` behind it -- `firstRealToken`'s own rule, "
   + "and the token variable is the spelling an author reaches for when they know about the credential", () => {
-  // SPELT IN PIECES, for the reason this file's own subject enforces: `CLOSURE_REQUIREMENT_PATTERNS`
-  // charges any file whose text carries the variable's name with requiring `token`, so writing it whole
-  // here would make THIS file undeclarable and refuse the Acceptance command that runs it. Measured: it
-  // did, and took four other tests red with it.
   const verdict = classifyCommand(`${["GH_TO", "KEN"].join("")}=x ${HAND_RUN_GH}`,
     { capabilities: NO_CAPABILITIES });
   assert.equal(verdict.verdict, "refused");
@@ -2959,7 +2542,6 @@ test("#2099: the `$ `-prefixed spelling keeps its EXISTING prose verdict -- that
   + "been written as a command, it needs a different fix, and this row does not change it", () => {
   const verdict = classifyCommand(`$ ${HAND_RUN_GH}`, { capabilities: NO_CAPABILITIES });
   assert.deepEqual(verdict, { verdict: "prose", reason: 'is not a command (no executable "$")' });
-  // ... and at pr-open it still reaches EXECUTED NOTHING, which is correct: nothing verified anything.
   const report = acceptanceReport(acceptanceBody(`$ ${HAND_RUN_GH}`), () => 0);
   assert.equal(report.ok, false);
   assert.ok(report.lines.some((line) => line.includes("EXECUTED NOTHING")), report.lines.join("\n"));
@@ -2979,19 +2561,8 @@ test("#2099: a DECLARED hand-run Acceptance files clean -- the ruling is DECLARE
   assert.equal(handRunAcceptanceReason(acceptanceBody(HAND_RUN_GH, HAND_RUN_REASON), "row-file"), null);
 });
 
-// The `row-file` WIRING -- that `fileRefusalReason` actually calls this rule -- is pinned in
-// `row-file.test.ts` instead, and the reason is this file's own subject: importing `row-file.ts` here
-// puts a `gh` spawn in THIS file's import closure, which charges it `token` and makes the Acceptance
-// command that runs it unrunnable in the acceptance job. Measured: it did, and took four other tests red
-// with it. `row-file.test.ts` carries the `// no-token: gh` declaration that answers it, proved rather
-// than asserted, and is where every other `fileRefusalReason` verdict already lives.
-
 test("#2099: a declared hand-run reports NOT RUN NAMING THE DECLARATION -- never a pass, and never "
   + "EXECUTED NOTHING", () => {
-  // #2118 AMENDED THE BODY, NOT THE CLAIM: this row's subject is still the NOT RUN line and its reason,
-  // and the pasted output is now what keeps the report green (see the `NO HAND-RUN OUTPUT` tests below).
-  // The `ok: true` assertion at the end of this test is the thing #2118 changed the precondition for --
-  // it was true of the bare body when this test was written, and is true of an EVIDENCED one now.
   const report = evidencedHandRunReport();
   const joined = report.lines.join("\n");
   assert.match(joined, /ACCEPTANCE: NOT RUN/);
@@ -3002,7 +2573,6 @@ test("#2099: a declared hand-run reports NOT RUN NAMING THE DECLARATION -- never
 });
 
 test("#2099: a declared hand-run is never reported as a pass -- the report says in its own words that it verified NOTHING", () => {
-  // NEVER A PASS: the report says in its own words that it verified nothing.
   const joined = evidencedHandRunReport().lines.join("\n");
   assert.doesNotMatch(joined, /-> pass/);
   assert.match(joined, /verified NOTHING/);
@@ -3044,17 +2614,6 @@ test("#2099: a declared hand-run BESIDE a command that really runs does not clai
   assert.equal(report.ok, true);
 });
 
-/**
- * REVIEWER-2'S BLOCKER ON #2105, and it is a scope fault rather than a wiring one: `handRun` is read once
- * from the whole body and handed to BOTH sections, so `runOneCommand` honouring it without asking which
- * section it was in let one line convert an unrelated `Refutation:` `gh` command into
- * `NOT RUN ... declared hand-run` -- a POSITIVE claim that a human ran something, attributed to a filer
- * who was never asked about that command. `handRunAcceptanceReason` reads `extractAcceptanceSection`
- * alone, so the declaration only ever spoke for the Acceptance commands.
- *
- * THE MATCHED PAIR IS THE POINT: the same command string, in the same body, under the two headers --
- * honoured under `Acceptance:`, refused for `token` under `Refutation:`.
- */
 test("#2099: a `Refutation:` `gh` line does NOT inherit the Acceptance's `Hand-run:` declaration -- it keeps "
   + "its own REFUSED-for-`token` verdict, and nothing claims a human ran it", () => {
   const body = `Hand-run: ${HAND_RUN_REASON}\n`
@@ -3065,30 +2624,21 @@ test("#2099: a `Refutation:` `gh` line does NOT inherit the Acceptance's `Hand-r
   assert.match(refutation, /REFUTATION: REFUSED/, `the refutation keeps its own verdict: ${refutation}`);
   assert.match(refutation, /needs `token`/);
   assert.doesNotMatch(refutation, /REFUTATION: NOT RUN/);
-  // NOT MERELY THE WORD: the reason a reader acts on must not name a declaration nobody made about this
-  // command, which is the whole content of the fault.
   assert.ok(!refutation.includes(HAND_RUN_REASON), `the declaration is not quoted at it: ${refutation}`);
-  // AND THE REMEDY IS FOLLOWABLE HERE (#1116): the message must not send the author to add a `Hand-run:`
-  // line that this section will ignore -- it says so, and names what does work instead.
   assert.match(refutation, /does NOT cover this line/);
   assert.match(refutation, /move the line to `Acceptance:`/);
-  // The Acceptance half is untouched by the scoping -- it ran, so the section is a real answer.
   assert.match(report.lines.join("\n"), /ACCEPTANCE: RAN/);
   assert.equal(report.ok, true);
 });
 
 test("#2099 CONTROL for the pair above: the SAME command under `Acceptance:` IS honoured -- the difference is "
   + "the header it sits under, never the command", () => {
-  // #2118: the body carries its pasted run, which is what keeps this half green now; the pair's subject
-  // is unchanged -- which HEADER the command sits under, never whether it was evidenced.
   const body = withHandRunOutput(`Hand-run: ${HAND_RUN_REASON}\nAcceptance:\n${HAND_RUN_GH}\n`);
   const report = acceptanceReport(body, () => 0);
   const joined = report.lines.join("\n");
   assert.match(joined, /ACCEPTANCE: NOT RUN/, joined);
   assert.ok(joined.includes(HAND_RUN_REASON), `the declaration IS quoted here: ${joined}`);
   assert.equal(report.ok, true);
-  // The other half of the same pair: UNDECLARED under `Acceptance:`, the remedy offered IS the
-  // declaration, because there it really works.
   const undeclared = acceptanceReport(`Acceptance:\n${HAND_RUN_GH}\n`, () => 0).lines.join("\n");
   assert.match(undeclared, /ACCEPTANCE: REFUSED/);
   assert.match(undeclared, /Run it by hand and declare it/);
@@ -3108,8 +2658,6 @@ test("#2099: `Hand-run:` WITH NO REASON is not a declaration -- a bare flag woul
   + "a red check green, which is why `Closes: none -- <reason>` requires one too", () => {
   assert.equal(handRunDeclaration("Hand-run:"), null);
   assert.equal(handRunDeclaration("Hand-run:   "), null);
-  // ... and it is still not taken as a command (the near-miss rule, #1036): the row gets ONE refusal, and
-  // it is the one that names the actual problem.
   const body = `## Acceptance\n\nHand-run:\n\n\`\`\`\n${HAND_RUN_GH}\n\`\`\`\n`;
   const section = extractAcceptanceSection(body);
   assert.deepEqual(section.kind === "commands" ? section.commands : [], [HAND_RUN_GH]);
@@ -3118,45 +2666,23 @@ test("#2099: `Hand-run:` WITH NO REASON is not a declaration -- a bare flag woul
 
 test("#2105: an EMPTY BOLD declaration is no declaration -- `**Hand-run: **` captured its own closing marker "
   + "as the reason, and the two readers of that body then disagreed about it", () => {
-  // reviewer's blocker on #2105, and the bare spellings above are NOT its control: those never match the
-  // pattern at all, while these DO -- the capture takes the closing `**` and the trailing-marker strip
-  // empties it, so the emptiness has to be tested after normalization rather than inferred from the match.
   for (const spelling of ["**Hand-run: **", "__Hand-run: ____", "**Hand-run:**", "**Hand-run:   **"]) {
     assert.equal(handRunDeclaration(spelling), null, `${spelling} declares nothing and names no one`);
   }
-  // THE CONTROL THAT MUST STILL PASS, differing from the first spelling above in exactly the reason:
-  // the fix must not cost the bold-wrapped declaration the row actually ships.
   assert.equal(handRunDeclaration("**Hand-run: the admin holder**"), "the admin holder");
 
-  // AND THE PROPERTY THAT BROKE IS THE TWO READERS AGREEING, not either verdict alone. Before the fix
-  // `handRunAcceptanceReason` asked `!== null` and filed this body CLEAN while `acceptanceReport` read
-  // the same `""` for truthiness and returned `ok: false` -- the row passed the filing gate that exists
-  // to catch it early and failed the job that costs a rewrite, the exact #879 sequence #2099 ends.
   const empty = `## Acceptance\n\n**Hand-run: **\n\n\`\`\`\n${HAND_RUN_GH}\n\`\`\`\n`;
   assert.match(String(handRunAcceptanceReason(empty, "row-file")), /REFUSING to file/,
     "filing refuses it, because nothing was declared");
-  // The runner RECORDS rather than returning a bare 0: a refusal that spawned the `gh` anyway would
-  // report the same verdict while having made the live call the whole capability gate exists to prevent.
   const spawned: string[] = [];
   const report = acceptanceReport(empty, (cmd) => { spawned.push(cmd); return 0; });
   assert.equal(report.ok, false, "and the job refuses it too -- one story about one body");
   assert.deepEqual(spawned, [], "and it refused BEFORE spawning -- no credential-less `gh` call was made");
-  // THE VERDICT IS THE LINE'S OWN PREFIX, NEVER A SUBSTRING OF THE REPORT. A `doesNotMatch(/NOT RUN/)`
-  // over the joined lines fails here on the REFUSAL'S OWN REMEDY -- which offers "a `Hand-run:` line
-  // makes this line report `NOT RUN` naming your reason" -- so it would read a correct refusal as the
-  // bug. That is the same false read reviewer-2's blocker produced one round earlier in this file, and
-  // it is worth the extra line: what is being asserted is which verdict this command GOT, and only the
-  // prefix says that.
   const verdicts = report.lines.filter((line) => line.startsWith("ACCEPTANCE: "));
   assert.equal(verdicts.some((line) => line.startsWith("ACCEPTANCE: NOT RUN")), false,
     "never NOT RUN: there is no reason to name, which is why it is not a declaration");
   assert.equal(verdicts.some((line) => line.startsWith("ACCEPTANCE: REFUSED")), true);
 
-  // ... and the declared twin, differing in exactly the reason inside the same bold wrapper, is honoured
-  // by BOTH readers -- the positive control for the emptiness assertions above.
-  // #2118: with its pasted run, because the bare form is now refused for the evidence rather than for the
-  // declaration -- and this pair is about the DECLARATION being read, so the other refusal must be out of
-  // the way for the assertion below to be about what it says it is about.
   const declared = withHandRunOutput(
     `## Acceptance\n\n**Hand-run: ${HAND_RUN_REASON}**\n\n\`\`\`\n${HAND_RUN_GH}\n\`\`\`\n`);
   assert.equal(handRunAcceptanceReason(declared, "row-file"), null);
@@ -3181,42 +2707,12 @@ test("#2099: a declaration does NOT invent a credential -- `jobCapabilities` sti
 
 test("#2099: #2084's REAL Acceptance -- the live correct-row case -- files clean, declared or not, because its "
   + "amended command is one this job can actually run", () => {
-  // The row as it stands at 2026-09-23: an rstest command the job runs, plus the `$ `-prefixed hand-run
-  // read named as what remains. A blanket refusal of every `gh` Acceptance would have broken this row.
-  //
-  // #2221: THE FILE IS NOT #2084's ANY MORE, AND THAT IS THE FINDING. That row named
-  // `branch-protection.test.ts`, which declares `// requires: token`; the capability gate never read a
-  // named `rstest --include` command, so a row this job could not honestly run read as one it could. The
-  // gate reads it now and refuses it, so this control uses a file that needs nothing -- the point of the
-  // control is the hand-run split, not which test the command names.
   const real = "## Acceptance\n\n```\nnpx rstest run --config scripts/rstest/rstest.config.ts "
     + `--include ${REAL_FILE}\n\`\`\`\n\n`
     + "**What remains, run by hand and quoted into the PR body:**\n\n```\n$ " + HAND_RUN_GH + "\n```\n";
   assert.equal(handRunAcceptanceReason(real, "row-file"), null);
   assert.equal(handRunAcceptanceReason(`${real}\nHand-run: ${HAND_RUN_REASON}\n`, "row-file"), null);
 });
-
-// #3233: the test that read the row template's `Hand-run:` wording (`.github/ISSUE_TEMPLATE/backlog-row.yml`) is not here any more -- that
-// file is a11ign's, so whether it names the field is a11ign's to assert, not this tool's.
-
-// --- #2118: THE OTHER HALF OF #2099 -- the declaration was required, the OUTPUT was not ---
-//
-// #2105 gave `token` what `fleet` has: a declared field, then verified. Only the declaration half bit.
-// `handRunAcceptanceReason` refused to FILE a `gh` Acceptance with no `Hand-run:` line, and after that
-// NOTHING required the pasted output to exist at all: a body could declare `Hand-run:`, paste nothing,
-// and merge green. Measured on the shipped module at `e1b8b7bc5`, 2026-09-23 -- `acceptanceReport` of a
-// declared-hand-run body with no output anywhere returned `{ ok: true }`.
-//
-// THE ASYMMETRY IS WHY IT MATTERED. `Acceptance: none -- <reason>` claims nothing was run.
-// `Hand-run:` asserts a human DID run something -- a positive claim about work performed, and the only
-// one on this path that nothing checked.
-//
-// THE RULING, in the tests as well as in the code: shape 1 of the two #2118 offered -- a named
-// `## Hand-run output` section that is not empty. Shape 2 (the output matched against the declared
-// command string) is refused because the only half of it checkable here is the COMMAND STRING, and that
-// proxy fails in both directions; `handRunEvidence`'s own comment carries the full argument. So these
-// tests pin what this check DOES prove -- that a human wrote something there -- and, just as explicitly,
-// that its message says what it did not.
 
 test("#2118: a body whose Acceptance is ENTIRELY declared hand-runs and which pastes NO output is REFUSED -- "
   + "`ok: false`, and the NOTHING RAN HERE line it used to stop at is still printed beside it", () => {
@@ -3227,8 +2723,6 @@ test("#2118: a body whose Acceptance is ENTIRELY declared hand-runs and which pa
 });
 
 test("#2118: the refusal of a bare declared hand-run still prints NOTHING RAN HERE and says it verified NOTHING", () => {
-  // THE TRUE STATEMENT STAYS. `NOTHING RAN HERE` is a fact about this job regardless of the evidence, and
-  // dropping it on the refusal path would trade one honest line for another instead of adding one.
   const joined = bareHandRunReport().lines.join("\n");
   assert.match(joined, /NOTHING RAN HERE/);
   assert.match(joined, /verified NOTHING/);
@@ -3247,8 +2741,6 @@ test("#2118 CONTROL -- THE MATCHED PAIR: the SAME body carrying the pasted run i
   assert.doesNotMatch(joined, /NO HAND-RUN OUTPUT/);
   assert.match(joined, /ACCEPTANCE: NOT RUN/, "still NOT RUN: the evidence is a human's, not this job's");
   assert.match(joined, /NOTHING RAN HERE/);
-  // AND THE ACCEPTANCE SECTION ITSELF IS UNTOUCHED BY THE NEW HEADING -- the evidence block must not
-  // become a command, or the check would change what it is checking.
   const section = extractAcceptanceSection(evidenced);
   assert.deepEqual(section.kind === "commands" ? section.commands : [], [HAND_RUN_GH]);
 });
@@ -3258,17 +2750,11 @@ test("#2118: the refusal is FOLLOWABLE (#1116) -- it names the exact heading to 
   const report = acceptanceReport(acceptanceBody(HAND_RUN_GH, HAND_RUN_REASON), () => 0);
   const refusal = report.lines.find((line) => line.startsWith("ACCEPTANCE: NO HAND-RUN OUTPUT"));
   assert.ok(refusal, report.lines.join("\n"));
-  // THE HEADING BY NAME, not "add a section": the author must not have to guess the spelling the parser
-  // accepts, which is the whole of #1116's rule.
   assert.ok(String(refusal).includes("## Hand-run output"), `names the heading: ${refusal}`);
   assert.ok(String(refusal).includes("**Hand-run output:**"), `names the other spelling too: ${refusal}`);
-  // AND IT DOES NOT OVERSTATE ITSELF. #2118's own instruction: "do not ship the stronger-sounding message
-  // for the weaker check". This asserts the message names the limit, not merely that a refusal occurred.
   assert.match(String(refusal), /WHAT THIS CHECKED: that such a section exists and is not empty/);
   assert.match(String(refusal), /WHAT IT DID NOT CHECK: whether that text is this command's output/);
   assert.match(String(refusal), /nothing here can re-run the command and compare/);
-  // The `NOT RUN` line the author meets FIRST carries the same remedy -- a reader who acts on the first
-  // line they understand must not be sent anywhere else.
   const notRun = report.lines.find((line) => line.startsWith("ACCEPTANCE: NOT RUN"));
   assert.ok(String(notRun).includes("## Hand-run output"), `the NOT RUN line names it too: ${notRun}`);
 });
@@ -3282,16 +2768,6 @@ test("#2118: and the FILING refusal says the cost up front -- #879's rule, which
 
 test("#2118 CONTROL, THE ONE THAT DECIDES WHETHER THIS ROW HELPED: #2084's REAL body -- the live "
   + "correct-row case -- is untouched, because something in it actually RAN", () => {
-  // The row as it stands at 2026-09-23, copied in #2099's own test above: an rstest command the job runs,
-  // plus a `$ `-prefixed hand-run read named as what remains. `handRun < commands.length` here -- in fact
-  // `handRun === 0` -- so this row never reaches the new refusal at all, which is the point: #2118 must
-  // not charge a row whose Acceptance this job can execute.
-  //
-  // #2221: THE FILE IS NOT #2084's ANY MORE, AND THAT IS THE FINDING. That row named
-  // `branch-protection.test.ts`, which declares `// requires: token`; the capability gate never read a
-  // named `rstest --include` command, so a row this job could not honestly run read as one it could. The
-  // gate reads it now and refuses it, so this control uses a file that needs nothing -- the point of the
-  // control is the hand-run split, not which test the command names.
   const real = "## Acceptance\n\n```\nnpx rstest run --config scripts/rstest/rstest.config.ts "
     + `--include ${REAL_FILE}\n\`\`\`\n\n`
     + "**What remains, run by hand and quoted into the PR body:**\n\n```\n$ " + HAND_RUN_GH + "\n```\n";
@@ -3302,9 +2778,6 @@ test("#2118 CONTROL, THE ONE THAT DECIDES WHETHER THIS ROW HELPED: #2084's REAL 
 
 test("#2118 CONTROL: #2084's Acceptance reduced to its hand-run half -- the shape this row DOES charge -- is "
   + "refused bare and passes once it carries its pasted run", () => {
-  // The same row, had its amendment not found a command the job can run: a `gh` read of branch protection
-  // and nothing else. THIS is the body #2118 is about, and the pair below is the proof that the ruling
-  // leaves it mergeable rather than stranding it -- #2099's own trade, kept.
   const handRunOnly = acceptanceBody(HAND_RUN_GH, HAND_RUN_REASON);
   assert.equal(handRunDeclaration(handRunOnly), HAND_RUN_REASON, "the declaration is read in this shape");
   assert.equal(acceptanceReport(handRunOnly, () => 0).ok, false, "bare: refused");
@@ -3320,9 +2793,6 @@ test("#2118: A PARTIAL HAND-RUN IS UNTOUCHED, both directions -- `handRun < comm
   assert.equal(bare.ok, true, bare.lines.join("\n"));
   assert.doesNotMatch(bare.lines.join("\n"), /NO HAND-RUN OUTPUT/);
   assert.match(bare.lines.join("\n"), /ACCEPTANCE: RAN/);
-  // THE OTHER DIRECTION, which is what "pinned in both directions" has to mean here: adding the evidence
-  // changes NOTHING about a partial section. If it did, the section's verdict would depend on a field that
-  // is not supposed to speak for it, and the next reader could not tell which fact produced the green.
   const evidenced = acceptanceReport(withHandRunOutput(body), () => 0);
   assert.deepEqual(evidenced.lines, bare.lines);
   assert.equal(evidenced.ok, true);
@@ -3330,9 +2800,6 @@ test("#2118: A PARTIAL HAND-RUN IS UNTOUCHED, both directions -- `handRun < comm
 
 test("#2118: a declared hand-run BESIDE AN UNDECLARED REFUSAL keeps EXECUTED NOTHING and never reports NO "
   + "HAND-RUN OUTPUT -- two different faults must not print the same word", { skip: SKIP_FIXTURE }, () => {
-  // `ran === 0` but `handRun < commands.length`: the fleet line was refused on its own facts and nobody
-  // declared it. The fault is that the section declares nothing this job can run, which is EXECUTED
-  // NOTHING's subject; the evidence rule has no business speaking here, and pasting a run does not help.
   const body = `## Acceptance\n\nHand-run: ${HAND_RUN_REASON}\n\n\`\`\`\n${HAND_RUN_GH}\nnpm run fleet:status\n\`\`\`\n`;
   for (const [label, text] of [["bare", body], ["evidenced", withHandRunOutput(body)]] as const) {
     const report = acceptanceReport(text, () => 0);
@@ -3341,13 +2808,6 @@ test("#2118: a declared hand-run BESIDE AN UNDECLARED REFUSAL keeps EXECUTED NOT
     assert.doesNotMatch(report.lines.join("\n"), /NO HAND-RUN OUTPUT/, label);
   }
 });
-
-// --- #2118: `handRunEvidence` itself -- what counts as pasted, and what only looks like it ---
-//
-// THE POSITIVE CONTROL FOR EVERY `null` BELOW IS THE LINE BESIDE IT: each empty reading is followed by the
-// same body with real text in the same place, returning it. An emptiness assertion whose control the
-// writer cannot point at is this repo's own recorded defect, and these are deliberately paired rather than
-// grouped so the pointing is local.
 
 test("#2118: an EMPTY FENCE under the heading is not evidence -- and the same fence with a line in it is", () => {
   assert.equal(handRunEvidence("## Hand-run output\n\n```\n```\n"), null);
@@ -3372,7 +2832,6 @@ test("#2118: the BOLD/PLAIN spelling is accepted with its content inline -- #103
   + "unrecognised spelling produces a refusal about something the author did not do", () => {
   assert.equal(handRunEvidence('**Hand-run output:** "ok"'), '"ok"');
   assert.equal(handRunEvidence("Hand-run output:\n\"ok\"\n"), '"ok"');
-  // ... and the near-miss that is NOT this field reads as absent rather than as empty evidence.
   assert.equal(handRunEvidence("## Hand run output\n\n\"ok\"\n"), null,
     "a different heading is a different section; this check is not satisfied by any heading");
 });
@@ -3385,15 +2844,9 @@ test("#2118: the section ENDS at the next heading -- text under a later section 
 
 test("#2118: EVERY heading, never the first -- the explicit decision this file's header comment demands, and "
   + "it lands on #527's side rather than #540's", () => {
-  // Two pasted runs are two pasted runs: unlike a second `Acceptance:`, there is no "which one did you
-  // mean" to guess at, so reading both guesses at nothing. An empty FIRST section followed by a real
-  // second one is the case that decides it -- `findIndex` would have read this body as unevidenced.
   const two = "## Hand-run output\n\n```\n```\n\n## Hand-run output\n\n\"ok\"\n";
   assert.ok(handRunEvidence(two), "the second section is read");
   const both = String(handRunEvidence("## Hand-run output\n\n\"first\"\n\n## Hand-run output\n\n\"second\"\n"));
-  // BOTH, IN BODY ORDER -- asserted as an ordering rather than as an exact string, because the blank
-  // lines between them are the author's own formatting and pinning them would make this test about
-  // whitespace instead of about which sections were read.
   assert.ok(both.includes('"first"') && both.includes('"second"'), both);
   assert.ok(both.indexOf('"first"') < both.indexOf('"second"'), both);
 });
@@ -3417,24 +2870,17 @@ test("#2118: no such section at all is `null`, and that is the state this row wa
 
 test("#2118: the evidence is NOT overridable through `deps` -- it is the field that decides whether a "
   + "positive claim about a human's work is believed", () => {
-  // `capabilities` is overridable (a test exercises a job it is not running in); this is not, for the
-  // sharper version of #2099's own reason: a caller able to supply it could report a run as evidenced by
-  // text that is in no body at all.
   const report = acceptanceReport(acceptanceBody(HAND_RUN_GH, HAND_RUN_REASON), () => 0,
     { handRunEvidence: "\"ok\"" } as never);
   assert.equal(report.ok, false, report.lines.join("\n"));
   assert.match(report.lines.join("\n"), /NO HAND-RUN OUTPUT/);
 });
 
-// --- #2221: THE CAPABILITY GATE IS KEYED ON THE FILES A COMMAND NAMES, NOT ON THE RUNNER'S NAME. Both
-// requirement checks opened with "is this `tsx --test` or a whole suite", so `rstest run --include <file>`
-// -- the spelling every row is now required to write -- was charged nothing: the same corpus-requiring
-// file was refused via `npm test` and handed to the runner when named. ---
-
-/** The fixture project's file that reaches the corpus and declares nothing: the shape the row's own probe used, and it exists, so `existsSync` holds. */
+/** The fixture project's file that reaches the corpus and declares nothing; it exists, so the existence check passes. */
 const CORPUS_FILE = "packages/alpha/src/reads-corpus.test.ts";
+/** Its `--config` file is not a test, and charging a command for it would refuse every named row. */
 const RSTEST = "npx rstest run --config scripts/rstest/rstest.config.ts";
-/** Every spelling of "run this one file" that this repo's rows, scripts and CI use. */
+/** Every spelling of "run this one file" that this repo's rows, scripts and CI use. The capability gate reads the files each spelling names, not the runner's name, so every spelling is refused alike. */
 const NAMING_SPELLINGS: Record<string, (file: string) => string> = {
   "rstest --include": (file) => `${RSTEST} --include ${file}`,
   "rstest --include=": (file) => `npx rstest run --include=${file}`,
@@ -3469,8 +2915,6 @@ test("#2221 THE SAME FILE, THE SAME COMMAND, once the job HAS the capability: no
 });
 
 test("#2221: `--config <file>` names a file that exists and is no test -- it is NOT read as one", () => {
-  // A file-shaped argument that is not a test file must not be walked: charging a command for its
-  // runner's own configuration would refuse every named row.
   assert.deepEqual(unmetCommandClosureRequirements(`${RSTEST} --include ${REAL_FILE}`, NO_CAPABILITIES), []);
   assert.deepEqual(unmetCommandRequirements(`${RSTEST} --include ${REAL_FILE}`, NO_CAPABILITIES), []);
 });
@@ -3538,9 +2982,6 @@ test("#2221: a command that names no test file is still never inspected, and one
     "a path that does not exist reads 0 for a reason that is NOT the hole -- the row's own first probe");
 });
 
-// #2305: A PR THAT CHANGES A TEST MUST CARRY A `Mutation:` RECORD, or `Mutation: none -- <reason>`.
-// Positive control for every emptiness below: `TEST_DIFF` names a real test file and `testFilesAmong` is
-// asserted to find it, so "no test in the diff" is never a verdict reached by an empty population.
 const TEST_DIFF = { ok: true as const, files: ["packages/lab/src/packaging/x.test.ts", "README.md"] };
 const SOURCE_DIFF = { ok: true as const, files: ["packages/agent-org/src/x.mjs", "README.md"] };
 
@@ -3601,7 +3042,15 @@ test("#2305: a diff this job could not read is UNCHECKED -- loud, and not a fail
   assert.match(report.line, /^MUTATION: UNCHECKED .*git said: boom/);
 });
 
-/** A base with one commit, a PR branch adding a test, base moving on, then the merge commit `checkout` builds. */
+/**
+ * A base with one commit, a PR branch adding a test, base moving on, then the merge commit `checkout` builds.
+ * The PR body is not an acceptance source, so a caller that needs one has the PR add its file.
+ * @param dir the empty repository the history is built in
+ * @param run runs one git command in dir with these arguments and returns its output
+ * @param commit commits everything staged with this message
+ * @param options the optional settings of the PR
+ * @param options.acceptanceFile the acceptance file the PR adds, when a caller needs one
+ */
 function mergedPullRequest(dir: string, run: (args: string[]) => string, commit: (message: string) => string,
   { acceptanceFile }: { acceptanceFile?: string } = {}) {
   const write = (name: string) => { mkdirSync(dirname(join(dir, name)), { recursive: true }); writeFileSync(join(dir, name), name); };
@@ -3609,7 +3058,7 @@ function mergedPullRequest(dir: string, run: (args: string[]) => string, commit:
   run(["branch", "-M", "main"]);
   run(["checkout", "-q", "-b", "pr"]);
   write("src/x.test.ts"); write("src/x.mjs");
-  if (acceptanceFile) write(acceptanceFile); // agent-org#519: the body is no longer an acceptance source, so a caller that needs one has the PR ADD its file
+  if (acceptanceFile) write(acceptanceFile);
   run(["add", "-A"]); commit("pr work");
   run(["checkout", "-q", "main"]);
   write("base-moved-on.test.ts"); run(["add", "-A"]); commit("base moves on");
@@ -3621,7 +3070,6 @@ test("#2305: the diff is the PR's OWN files -- HEAD^1..HEAD of the merge commit,
   withGitSandbox(({ dir, run, commit }) => {
     mergedPullRequest(dir, run, commit);
     const reading = changedFilesOfThisPullRequest(dir);
-    // `added` is ADR 0044's: the same own-files diff narrowed to additions, which is where the acceptance file is looked for.
     assert.deepEqual(reading, { ok: true, files: ["src/x.mjs", "src/x.test.ts"], added: ["src/x.mjs", "src/x.test.ts"] },
       "base-moved-on.test.ts landed on the base and is not this PR's to answer for");
   });
@@ -3631,7 +3079,7 @@ test("#2305: a HEAD that is not a merge commit is UNREADABLE, never a diff of on
   withGitSandbox(({ dir, run, commit }) => {
     mergedPullRequest(dir, run, commit);
     run(["checkout", "-q", "pr"]);
-    run(["remote", "add", "origin", dir]); // so the deepening fetch succeeds and the merge test is what refuses
+    run(["remote", "add", "origin", dir]);
     const reading = changedFilesOfThisPullRequest(dir);
     assert.equal(reading.ok, false, "a non-merge HEAD is never read as the PR's diff");
     assert.match((reading as { why: string }).why, /not a parent-bearing merge: re-push or update the branch; a rerun reuses it/, "agent-org#1524: the why names the fix, not the state");
@@ -3640,8 +3088,6 @@ test("#2305: a HEAD that is not a merge commit is UNREADABLE, never a diff of on
 
 test("#2305: `main()` is WIRED -- a missing record is PRINTED and exits 0 (a11ign/a11ign#3282), a duplicate exits 1", () => {
   withGitSandbox(({ dir, run, commit }) => {
-    // agent-org#519: the body is no longer an acceptance source. The PR adds `.acceptance/agent~pr.md` (so the diff names it), and each job
-    // writes the text this test means the Acceptance to be (the body it already used) over it in the working tree, which is where the reader reads.
     const acceptanceFile = ".acceptance/agent~pr.md";
     mergedPullRequest(dir, run, commit, { acceptanceFile });
     const job = (body: string) => {
@@ -3663,7 +3109,6 @@ test("#2305: `main()` is WIRED -- a missing record is PRINTED and exits 0 (a11ig
   });
 });
 
-// #2308: a number in a PR body sits under `## Measured`, with its command and what it printed.
 const FENCE = "```";
 const measuredBody = (inside: string) => `Closes #1\n\n## Measured\n\n${FENCE}\n${inside}\n${FENCE}\n\n## What changes\n`;
 
@@ -3730,14 +3175,14 @@ test("#2308: the CLI reads the verdict -- a malformed section exits 1 and prints
   assert.match(good.stdout, /MEASURED: RECORDED/);
 });
 
-// #2192: A `## Region` COPY OF A WRONG ACCEPTANCE PATH VOUCHES FOR IT. Everything is injected -- `exists`,
-// `regionEntries`, `trackedDirs`, `trackedFiles` -- so the rule is checked without the repository it runs in;
-// the last test in the block reads the real tree, because the row's own defect was on a real path.
-
 const TYPO = "packages/agent-org/src/acceptance-commands.test.ts";
 const REAL_TWIN = "packages/agent-org/src/packaging/acceptance-commands.test.ts";
 
-/** A row whose Region and Acceptance BOTH carry `path` -- the copy-paste shape the row is about. */
+/**
+ * A row whose Region and Acceptance both carry `path`.
+ * @param path the file both sections name
+ * @param extra text appended after the Acceptance fence
+ */
 function copiedIntoBoth(path: string, extra = "") {
   return `## Region\n\n${FENCE}\n${path}\n${FENCE}\n\n## Acceptance\n\n${FENCE}bash\nnpx tsx --test ${path}\n${FENCE}\n${extra}`;
 }
@@ -3755,15 +3200,12 @@ test("#2192: an absent path the Region excuses is REFUSED when a tracked file be
 });
 
 test("#2192 NEGATIVE CONTROL: a Region-excused absent path whose basename NO tracked file bears still files", () => {
-  // A fix that refuses every Region-excused absent path passes the positive test above and fails this one.
   const tracked = [REAL_TWIN, "packages/guards/src/unrelated.mjs"];
   assert.equal(acceptancePathsReason(copiedIntoBoth("packages/agent-org/src/brand-new-file.test.ts"), "row-file",
     { ...NOTHING_EXISTS, regionEntries: ["packages/agent-org/src/brand-new-file.test.ts"], trackedFiles: tracked }), null);
 });
 
 test("#2192: the twin is found by BASENAME, never by directory -- a neighbour in the same directory is no twin", () => {
-  // MUTATION TARGET. Match on the absent path's DIRECTORY instead and this control fires while the
-  // different-directory refusal above goes quiet: the misremembered thing is the directory itself.
   const sameDirectoryOtherName = ["packages/agent-org/src/some-other-module.test.ts"];
   assert.equal(acceptancePathsReason(copiedIntoBoth(TYPO), "row-file",
     { ...NOTHING_EXISTS, trackedFiles: sameDirectoryOtherName }), null);
@@ -3809,9 +3251,8 @@ test("#2192: a path that EXISTS is never refused for having a twin", () => {
 });
 
 /**
- * A test file the project tracks right now, and where its basename is NOT spelled at `packages/agent-org/src/`.
- * Found rather than named: the file this test used to name travelled out of the project (#2975, #3094), and a
- * path named here would go stale the next time the project moves a test. The project is the fixture's git checkout (#3233).
+ * A test file the project tracks right now, whose basename is NOT spelled at `packages/agent-org/src/`.
+ * It is found rather than named, since a named path goes stale when the project moves a test.
  */
 function trackedTestFileWithAbsentTypo() {
   const tracked = execFileSync("git", ["ls-files"], { encoding: "utf8", env: sandboxGitEnv() }).split("\n");
@@ -3829,14 +3270,7 @@ test("#2192: on a REAL tree, #2068's own body is refused and names the real test
 });
 
 /**
- * #2175: THE ROW'S OWN ANSWER TO "Does the acceptance need the fleet or the lab?" IS READ, AND ONLY WHEN IT
- * IS UNAMBIGUOUS.
- *
- * The forms below are the ones the filed population uses -- measured 2026-09-25 over the 400 most recent
- * rows (151 carry the section): the template's own three dropdown lines, a bold-led `**No.**`, and the
- * `**Neither.**` / `**Both**` / `The lab only` prose the template does not offer. NAMED, not inferred: the
- * first word decides, from a short list somebody chose, because a reader that guesses at prose is the
- * lane deriver's own defect (#1241) moved one section along.
+ * The answer under this heading is read by its first word, from a short list, because a reader that guesses at prose gives wrong answers.
  */
 const FLEET_HEADING = "## Does the acceptance need the fleet or the lab?\n\n";
 
@@ -3857,8 +3291,6 @@ test("#2175: a leading No/Neither reads as no, and a leading Yes/Both reads as y
 });
 
 test("#2175: anything that is not an unambiguous No or Yes is UNDECLARED, never guessed at", () => {
-  // The positive control for every null below is the previous test: the same reader, over the same
-  // heading, answers `no` and `yes` for the forms that ARE unambiguous.
   const undeclared = [
     "Partly — offline step given above, fleet step named as what remains",
     "The lab only -- `training:generate` touches no worker.",
@@ -3886,11 +3318,11 @@ test("#2175: the answer is read from ITS section only -- a body without the sect
   assert.equal(declaredFleetAnswer(undefined as unknown as string), null, "an absent body is undeclared, never a crash");
 });
 
-// ---- #3026: `cd <dir> && <runner> <file>` -- the directory is a `cd` argument, never a file to read
-
-// The fixtures' directories are throwaway temp directories, not the control plane's checkout, so the command is
-// assembled here rather than written as a literal `cd <dir>` that `control-plane-checkout-is-one-fact.test.ts`
-// reads as a second spelling of the checkout.
+/**
+ * Assembled here, so that no literal `cd <dir>` in this file reads as a second spelling of the checkout.
+ * @param dir the directory the command changes into
+ * @param command the command that runs after it
+ */
 const afterCd = (dir: string, command: string) => ["cd", dir, "&&", command].join(" ");
 
 test("#3026: classifyCommand does not throw on `cd <dir> && tsx --test <file>` -- the `cd` target was read as a "
@@ -3962,7 +3394,7 @@ test("#3026: the `cd` target is an argument to `cd`, never a test file -- even w
 
 test("#3026: the runner's own prefix is no file argument -- `pnpm exec tsx --test <file>` resolves exactly as "
   + "`npx tsx --test <file>` does, and a file that is missing is still reported", () => {
-  const file = new URL(import.meta.url).pathname; // this file: it exists wherever the tool is checked out
+  const file = new URL(import.meta.url).pathname;
   for (const prefix of ["pnpm exec", "npx", "NODE_ENV=test pnpm exec"]) {
     assert.deepEqual(testFileArgumentsResolve(`${prefix} tsx --test ${file}`), { ok: true }, prefix);
     assert.deepEqual(testFileArgumentsResolve(`${prefix} tsx --test ${file} nothing-here.test.ts`),
@@ -3970,12 +3402,13 @@ test("#3026: the runner's own prefix is no file argument -- `pnpm exec tsx --tes
   }
 });
 
-// ---- #3058: a leading `cd <dir> &&` is skipped by the first-token reading, so the TAIL is what is classified ---
-
-// `cd`'s own exit code proves nothing; the command after the `&&` is the thing that runs. Every tail below is
-// classified bare AND behind a `cd`, because "unchanged" is a reading to be made, not an absence to be assumed.
 const knownTools = new Set(["node", "npm", "echo"]);
 const exists = (token: string) => knownTools.has(token);
+/**
+ * The command after the `&&` is the one that runs, since `cd`'s own exit code proves nothing.
+ * @param tail the command after the leading `cd <dir> &&`
+ * @param deps the extra inputs `classifyCommand` takes, such as the job's capabilities
+ */
 const classifyBehindCd = (tail: string, deps: Parameters<typeof classifyCommand>[1] = {}) => ({
   bare: classifyCommand(tail, { commandExists: exists, ...deps }),
   behindCd: classifyCommand(afterCd(tmpdir(), tail), { commandExists: exists, ...deps }),
@@ -4019,25 +3452,19 @@ test("#3058: a prose tail is prose behind a `cd`, and the reason names the TAIL'
 test("#3058: only a LEADING `cd <dir> &&` is skipped -- a mid-line `cd`, a `;`, and a `cd` with no `&&` are unchanged", () => {
   const dir = tmpdir();
   for (const [line, token] of [
-    [`true; cd ${dir}`, "true"], // the first token is `true`, as before: not a `cd` at all
-    [`cd ${dir} ; node --test x.test.ts`, "cd"], // `;` is no `&&`: the line still starts with a builtin
-    [`cd ${dir}`, "cd"], // a `cd` with nothing after it
+    [`true; cd ${dir}`, "true"],
+    [`cd ${dir} ; node --test x.test.ts`, "cd"],
+    [`cd ${dir}`, "cd"],
     [`cd ${dir} || node --test x.test.ts`, "cd"],
   ]) {
     const got = classifyCommand(line, { commandExists: exists });
     assert.equal(got.verdict, "prose", line);
     assert.match(got.verdict === "prose" ? got.reason : "", new RegExp(`\`?"?${token}"?\`?`), line);
   }
-  // The skip is once: a second `cd` is the first token of what remains, which is the unchanged reading.
   const twice = classifyCommand(afterCd(dir, afterCd(dir, "node --test x.test.ts")), { commandExists: exists });
   assert.equal(twice.verdict, "prose");
   assert.match(twice.verdict === "prose" ? twice.reason : "", /"cd"/);
 });
-
-// --- #1327: the corpus pattern named a CALL, and charged it wherever the call's text appeared -- including inside a string literal,
-// where a sentence that merely MENTIONS `runsRoot()` is not a read of anything. Only the call-shaped pattern ignores string content: the
-// two env-var spellings are real reads even when written as a string (`process.env["A11Y_RUNS_ROOT"]`), so their cases below stay charged.
-// The fixtures build the resolver's call through `spell()`, for the same self-reference reason as the #731 section. ---
 
 test("#1327: a file whose ONLY `runsRoot(` is inside a quoted string or a template with no substitution is NOT charged `corpus`", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-strings-"));
@@ -4090,9 +3517,7 @@ test("#1327: a `${ runsRoot() }` substitution inside a template literal is code 
   }
 });
 
-// --- #1340: with no TypeScript parser (a worktree with no `node_modules`) the scan falls back to the full text and charges the #1327 sentence
-// again. The refusal that came from the fallback must say so, and a refusal that did not must not. `createClosureMemo({ parser })` is the seam. ---
-
+/** A run with no parser, where the scan falls back to the whole text and so charges the sentences #1327 exempts. */
 const NO_PARSER = { typescript: null, rejected: "`typescript` with the JS compiler API is a peer dependency of atomaut and none was usable: add it with `pnpm add -D typescript` (5 or 6). Rejected: the project (`/scratch`): Cannot find module 'typescript'" };
 
 test("#1340: a `runsRoot()` sentence in a string, scanned with no parser, is charged `corpus` AND the message names the fallback and why", () => {

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: MAX_ROW_ORDERS_PER_TICK -- #827. Pure: `decide` and `partitionUnclaimed` over in-memory rows, pull requests and an injected roster; nothing here reads GitHub (A11-160 step 6: the readers' tests run on the fake code host's rows).
 /**
  * #1602: THE WORK-GATE SUBTESTS THAT READ A11IGN'S OWN CHECKOUT, NOT THE FIXTURE PROJECT.
@@ -8,7 +9,7 @@
  * or the text of a role brief. Each is moved here whole, byte-for-byte, with the reader named in
  * `docs/project-tree-dependency.md`. Against a11ign's checkout they run; against the fixture each one skips with
  * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner serves the fixture whatever `ATOMAUT_HOST` names (HEY-74,
- * `src/test-host.ts`), so they run only when `ATOMAUT_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76).
+ * `src/test-host.ts`), so they run only when `ATOMAUT_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76). The imports after the tests run nothing on import, so the `no-token` promise holds, and the `beforeEach` clears the process-wide refusal a rate-limit fake would leave behind.
  */
 /**
  * #912: THE TICK IS A SCRIPT, AND THESE ARE THE ANSWERS IT MUST NOT GET WRONG.
@@ -44,8 +45,6 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
-// #5050: the gate remembers a rate-limit refusal for the PROCESS, and a test here fakes one (`rate limited`), so without this every later list read answers `null`
-// with no call made -- a failure far from its cause.
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
 
@@ -64,16 +63,11 @@ const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false : NOT_A1
 test(`the a11ign readers RAN: the checkout ${PROJECT_TREE_ENV} names carries packages/`, { skip: process.env[PROJECT_TREE_ENV] ? false : `${PROJECT_TREE_ENV} is unset: ${NOT_A11IGN}` }, () => {
   assert.ok(trackedTopLevelDirs().includes("packages"), `${PROJECT_TREE_ENV} is set but the checkout it names tracks no packages/: the a11ign readers skipped`);
 });
-// #2182: the SHIPPED reader that decides whether a delivered cause is still live, imported so this file
-// can assert what the membership BUYS rather than only that the name is in the list. `wake.ts` runs
-// nothing on import (its `main()` is behind an `import.meta.url` guard) and these three are pure, so this
-// costs the `no-token` promise at the top of this file nothing.
 import { deliver } from "../wake/fyi-queue.ts";
 import { escalateStuck } from "../wake/merge-queue-wait.ts";
 import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
 
 
-// --- #2296: the `priority` label is READ, and it orders offers without granting a claim ---
 const priorityRow = (n: number, ...extra: string[]) =>
   ({ number: n, labels: [{ name: "ready" }, ...extra.map((e) => ({ name: e }))] });
 const offered = (rows: unknown[], extra = {}) =>
@@ -90,31 +84,16 @@ test("#2296: the label reorders offers and does NOT grant a claim -- a shelved `
   assert.deepEqual(offered([held]), []);
 });
 
-// --- #2293: what the label does NOT override, beyond #2296's shelved and claimed cases ---
 
 
-// #2685: AN OUTAGE THAT FAILS gh/GraphQL CALLS INDEPENDENTLY PER CAUSE MUST NOT DOUBLE-COUNT.
-//
-// `wake.ts`'s `outageOf` already asks whether a causeKey's own addressed SESSION is unavailable
-// (#2256); #2031's pool-exhaustion guard asks about the POOL. Neither asks whether GITHUB ITSELF refused
-// THIS TICK's reads -- so, before this row, two causes stuck for the SAME shared connectivity reason each
-// reach `escalateStuck` on their own and label two DIFFERENT rows `answer:ceo` for what is really one
-// outage. `refusedReadCount`/`sharedReadOutage`/`markOutageReads` are `work-gate.ts`'s half of the fix;
-// `deliver`'s `outaged` (wake.ts) is the other.
 
 
-// --- B4 asked EARLY: a row nobody can claim is not a row to offer (2026-09-18) ---
 
 /**
- * THE TURN THIS REMOVES, MEASURED. All three unclaimed Ready rows (#1452, #1397, #1320) declared
- * `.github/workflows/release.yml`, which open draft #1695 already touched, so `row-claim.ts` refused
- * every one of them on B4. The gate offered all three every two minutes anyway. `ceo` was woken for
- * #1452, ran sixteen shell commands, rediscovered the refusal, posted it on the row, messaged
- * `product-manager` and stopped -- re-deriving a hold a PRIOR `ceo` session had already recorded.
- *
- * The refusal was an intersection of two `--json` field lists the gate's own two calls already pay for.
- * So these tests pin BOTH directions, because both hide: a gate that never shelves restores the wasted
- * turn, and a gate that shelves when it cannot actually tell would starve a queue in silence.
+ * A ready row whose body declares `region` as its one Region file.
+ * @param n the row's number
+ * @param region the file the row's Region names
+ * @param extra the labels the row carries beside `ready`
  */
 const regionRow = (n: number, region: string, extra: string[] = []) =>
   ({ number: n, body: `## Region\n\n- \`${region}\`\n\n## Acceptance\n\nnone\n\n## Open-check\n\nnone\n`,
@@ -139,11 +118,6 @@ test("a row whose Region overlaps an open PR is NOT offered -- B4 would only ref
     "offering it costs a whole session turn to reach the answer this comparison already has");
 });
 
-/**
- * THE POSITIVE CONTROL for every assertion above. A `partitionUnclaimed` that shelved everything would
- * satisfy each "not offered" case perfectly and would recruit nobody, ever -- this file's own header
- * names that shape one level up.
- */
 test("the SAME row IS offered when no open PR touches its Region", () => {
   const orders = decide({ prs: [], readyRows: [regionRow(1452, ".github/workflows/release.yml")],
     prFiles: [prTouching(1695, "packages/lab/src/packaging/something.test.ts")] });
@@ -160,12 +134,6 @@ test("NO REGION is cannot-ask, not no-overlap -- the row is still offered, as ro
     + "rows the claim would grant, and nothing would ever say so");
 });
 
-/**
- * #1419: `gh pr list --json files` returns each PR's first 100 files and never says so. At claim time a
- * list shorter than its own count is a REFUSAL, which is right when the cost of guessing is two sessions
- * in one file. Here it must FAIL OPEN -- one paginated PR would otherwise shelve the entire queue, and
- * the gate would report a starved queue as a quiet one.
- */
 test("a TRUNCATED pull-request file list is dropped from the comparison, never read as an overlap", () => {
   const raw = [{ number: 1695, changedFiles: 113, files: [{ path: ".github/workflows/release.yml" }] }];
   assert.deepEqual(comparablePrFiles(raw), [], "113 changed files, 1 listed -- not comparable");
@@ -176,17 +144,6 @@ test("a TRUNCATED pull-request file list is dropped from the comparison, never r
     + "wake that would have ended in a refusal");
 });
 
-
-// --- #2101: THE GATE SHELVED A ROW BEHIND THE PULL REQUEST THAT WAS THAT ROW'S OWN WORK ---
-//
-// Measured 2026-09-23: #2077 opened 32 seconds after #2076 was filed, one file each side and the same
-// file. The gate compared #2076's Region against every open PR, #2077 included, and shelved #2076 --
-// while #2084 and #2083 waited behind the same file and three engineers were idle. Nobody could claim
-// the row and nobody could finish the PR; `product-manager` closed #2077 by hand after 1h41m.
-//
-// THE SHELVING SIDE IS PINNED BESIDE THE OFFERING SIDE ON PURPOSE. A gate that stops shelving is this
-// row's defect running the other way -- it restores exactly the wasted turn `partitionUnclaimed` exists
-// to remove -- so each assertion below that a row IS offered has a twin asserting a row is NOT.
 
 const prClosingRow = (n: number, closes: number[], ...files: string[]) =>
   ({ number: n, files, changedFiles: files.length, closes });
@@ -220,20 +177,26 @@ test("#2101 the shelving REPORT names the same two, and stops naming the row's o
 });
 
 
-// --- #2493: A HELD PR WAITING ON THE ASKING ROW IS NOT A REASON TO SHELVE IT
-//
-// #2399 was shelved behind #2376, which carried `hold:` on purpose and was WAITING on #2399 -- the wait was a
-// comment. `ceo` (#2400 section 2): exclude only when the PR is held AND every row it closes is `blockedBy` the
-// asking row. The gate must give the verdicts `fileOverlapReason` gives at claim time, or it shelves what the
-// claim would grant. Each "offered" assertion has a "shelved" twin, as in #2101 above.
 
 const HELD_REGION = SHARED_FILE;
 const edgeRow = (n: number, ...blockers: number[]) =>
   ({ number: n, labels: [{ name: "in-progress" }], blockedBy: { nodes: blockers.map((number) => ({ number, state: "OPEN" })) } });
-/** #2376's shape: a HELD pull request on the region, closing `closes`. */
+/**
+ * A held pull request on the region, closing `closes`, as #2376 was.
+ * @param closes the numbers of the rows it closes
+ */
 const heldPrClosing = (closes: number[]) => ({ ...prClosingRow(2376, closes, HELD_REGION), held: true });
-/** The same pull request on the same region with no `hold:` label on it. */
+/**
+ * The same pull request on the same region with no `hold:` label on it.
+ * @param closes the numbers of the rows it closes
+ */
 const unheldPrClosing = (closes: number[]) => ({ ...prClosingRow(2376, closes, HELD_REGION), held: false });
+/**
+ * The rows the gate shelves, by number. It must give the verdicts `fileOverlapReason` gives at claim time, or it shelves what the claim would grant.
+ * @param row the ready row being offered
+ * @param prFiles the open pull requests and the files each one changes
+ * @param openRows the open rows, which say what a held pull request waits on
+ */
 const shelved = (row: unknown, prFiles: { number: number; files: string[]; changedFiles: number }[], openRows: unknown[]) =>
   partitionUnclaimed([row], prFiles, { openRows }).blocked.map((b: { number: number }) => b.number);
 
@@ -267,10 +230,8 @@ test("#2493 a held PR closing NOTHING, or closing TWO rows with one edge missing
 });
 
 
-/** #2493 done-when 5: the ready audit's line lives in the role brief, pinned so deleting it is red. */
 test("#2493: product-manager's brief says `SOLE HOLDER IS A HELD PR`, and what to read next, in ONE bullet", { skip: SKIP_FIXTURE }, () => {
   const brief = readFileSync(join(HOME_CHECKOUT, ".agent-org/roles/product-manager.md"), "utf8");
-  // THE BULLET, SLICED: a whole-file `includes` is satisfied by any second copy of the phrase elsewhere.
   const start = brief.indexOf("- **A ready audit that names a B4 holder");
   assert.ok(start >= 0, "the bullet is gone");
   const bullet = brief.slice(start, brief.indexOf("\n- **", start + 1));
@@ -300,102 +261,14 @@ test("the empty-shelf order says WHY the pool is empty, and BLOCKED is not the s
 });
 
 
-// --- draining: finish what is in flight, take on nothing new (2026-09-18) ---
 
 
-/**
- * THE PARTITION MUST BE TOTAL, and this is the assertion that makes adding a cause a DECISION. A new
- * cause that nobody classifies defaults to surviving a drain -- so a future `claim-abandoned-row` would
- * quietly start new work inside a transfer window and nothing would say so. Spelling the other half out
- * means this test fails the moment `CAUSES` grows, and the author has to answer which kind it is.
- */
 test("every cause is classified as START or FINISH -- a new one cannot default into a window", { skip: SKIP_FIXTURE }, () => {
   const finish = CAUSES.filter((c: string) => !START_CAUSES.includes(c)).sort();
   assert.deepEqual([...START_CAUSES].sort(),
     ["blocked-unexaminable", "epic-finished", "epic-unfiled", "fleet-batch-due",
       "lane-backlog-unpromoted", "org-stalled", "ready-queue-empty", "ready-row-unclaimed",
       "unclaimed-blocker-cleared"]);
-  // #2139: `unclaimed-blocker-cleared` is START, and it is `blocker-cleared`'s own argument read the
-  // other way. The partition turns on whether the row is work in flight, and the ONLY difference between
-  // the two causes is the claim -- which is exactly where that line falls. Nobody holds this row, so
-  // promoting it is the org TAKING ON work, and a window is for landing what is already begun.
-  // #1969: `pr-green-unarmed` is FINISH. A drain stops the org TAKING ON work and must not stop it
-  // finishing what is in flight -- and a green, unheld, unarmed pull request is the most finished work
-  // there is. Withholding it during a window would strand exactly the PRs the window is waiting to land.
-  // #2110: `claimed-row-amended` is FINISH, and a drain is where withholding it would cost most -- a
-  // window exists to LAND what is in flight, and a constraint that goes unread during one is a build
-  // finished against a rule nobody applied.
-  // #2031: `row-branch-unshipped` is FINISH, and a drain is where withholding it would cost MOST rather
-  // than least. Step 2 of #63's history-purge runbook force-pushes a rewritten history, and every
-  // unlanded branch on `origin` at that moment is stranded by it -- a window exists so the org can find
-  // out what is still in flight before that happens. It also starts no work: the work already exists.
-  // #2174: `host-units-stale` is FINISH, and a drain is the window where withholding it would cost MOST.
-  // A drain does not stop the org running -- the work tick that EMITS this cause is itself one of the
-  // units that can go stale, and step 2 of #63's history-purge runbook force-pushes a rewritten history
-  // to the very checkout a unit's `WorkingDirectory=` names. It also starts no work by the partition's
-  // own definition: its subject is a machine that is already wrong, not a row anybody has yet to pick up,
-  // and the action is minutes rather than a build.
-  // #2356: `trunk-red` is FINISH, and a drain is a window where withholding it costs most. A red `main` is
-  // the branch every in-flight pull request lands on, so a window waiting to land them is waiting on the
-  // fix; and it takes on nothing new -- the work is repairing what was already merged.
-  // #2209: `pr-merge-conflict` is FINISH, for `pr-review-blocked`'s argument: a green, unheld pull request
-  // that cannot merge is finished work that cannot land, and a window waits on exactly those.
-  // #2365: `verdict-comment-unreviewed` is FINISH: its subject is a green, unheld pull request whose verdict
-  // exists and cannot merge, which is finished work a window is waiting to land.
-  // #2401: `reviewer-auth-failed` is FINISH: a reviewer that cannot authenticate is the reason in-flight pull
-  // requests cannot land, and a window waiting to land them is waiting on the login. It starts no work.
-  // #2163: `disk-headroom-low` is FINISH: it starts no work, and a drain is precisely when nobody is looking, so a full
-  // disk that a window silenced would be found by the first session to fail with ENOSPC, which is the outage it exists for.
-  // #2084: `pr-review-blocked` is FINISH, and it is `pr-green-unarmed`'s own argument one surface over.
-  // A pull request that is green, unheld and refused by GitHub's `reviewDecision` is finished work that
-  // cannot land -- it is the most in-flight thing there is, and it takes on nothing. Withholding it during
-  // a window would strand precisely the pull requests the window is waiting to land, which is the failure
-  // `START_CAUSES` was split out to prevent.
-  // #2416: `awaiting-evidence-stale` is FINISH: its subject is a pull request already open and waiting on a run,
-  // which a window that is landing in-flight work cares about, and it takes on nothing new.
-  // #2470: `claim-stalled` is FINISH, and an ACTION cause (in `JUDGMENT_CAUSES` neither): its subject is a row a session already
-  // holds, which a drain exists to land, and a release only returns the row to a pool that a drain already withholds.
-  // #2075: `row-off-board` is FINISH, and a JUDGMENT cause. Boarding a row takes on no work -- the row is already filed, and
-  // what is wrong is that the chairman's view cannot see it -- and rows are still filed during a drain.
-  // #1959: `pr-codeowner-review-missing` is FINISH, `pr-review-blocked`'s own argument one surface over: a
-  // pull request CODEOWNERS assigns to `ceo` with no approval from `ceo` is finished work that cannot land
-  // once #1756's flip turns the gap into a hard merge block, and a drain is the window where leaving it
-  // unreviewed would cost most. It starts no work: the pull request already exists.
-  // #2691: `row-call-count-signal` is FINISH, and a JUDGMENT cause. Its subject is a row a session already
-  // holds -- the plainest case of work in flight there is -- and reading the signal starts no new work:
-  // `product-manager` deciding to split, or not, is a judgment over a row that already exists.
-  // #2711: `answer-label-unexplained` is FINISH, and an ACTION cause (in `JUDGMENT_CAUSES` neither):
-  // `claim-stalled`'s own argument -- its subject is a row a session already holds, which a drain exists to
-  // land, and the two remedies (post the question, remove the label) start no new work.
-  // #2791: `ready-row-incomplete` is FINISH, and a JUDGMENT cause. It starts no work -- it asks `product-manager` to
-  // AMEND a row so a later claim can succeed, which a window has no reason to hold back.
-  // #2729: `lab-job-finished` is FINISH, and a JUDGMENT cause. Its subject is a row a session already holds and the
-  // result of a job that session already dispatched -- the plainest work in flight there is -- and it starts nothing:
-  // it replaces the holder polling `lab:status`. A window that withheld it would leave the holder to poll again.
-  // #2781: `primary-stale` is FINISH, and an ACTION cause: it starts no work, it tells `ceo` the gate is running from old code, and
-  // a drain is when withholding it would cost most (the drain window ends in a force-push to this very checkout).
-  // #2823: `closes-unresolved-repo-wide` is FINISH, and a JUDGMENT cause. Its subject is pull requests already open whose
-  // declared rows GitHub will not close, which the post-merge closer covers -- it starts no work, it names a fault to a reader.
-  // #2848: `repeating-log-line` and `backlog-aged-unpromoted` are FINISH, and JUDGMENT causes. Neither starts work: one names a fault
-  // in the tick's own journal and the other asks `product-manager` to decide about a row already filed, and a drain is when
-  // nobody reads the journal.
-  // #2938: `org-retrospective` is FINISH too. It starts no work -- it asks `ceo` to LOOK at how the org is doing, and a drain is when
-  // that is most worth doing, so a window must not withhold it.
-  // #2845: `ready-row-unclaimable` is FINISH too. It starts no work -- it asks `product-manager` to unstick a row the claim keeps
-  // refusing -- and a drain is when a stuck row most needs to be seen, since the pool's engineers are withheld anyway.
-  // #3567: `tick-overran` is FINISH, and a JUDGMENT cause. It starts no work -- it tells `ceo` that a tick was KILLED (agent-org#1208: a slow one is recorded on a
-  // standing row and wakes nobody) -- and a drain is when nobody is looking at the tick, so a window must not withhold the one signal that says the tick is the
-  // thing that stopped.
-  // #2936: `org-health` is FINISH, and a JUDGMENT cause. It starts no work -- it tells `ceo` that nothing is landing, a red PR is unattended, a row
-  // is refused or the primary is stale -- and a drain is exactly when an org that is not landing anything should be told.
-  // #636: `ready-rows-untiered` is FINISH too. It starts no work -- it asks `product-manager` to put a tier decision on rows already ready -- and a drain is
-  // when a stock of undecided rows should still be swept, since nothing is claiming them anyway.
-  // #3632: `answer-given` is FINISH, and a JUDGMENT cause. Its subject is a row the asking session already holds, and it starts no work: it tells the claimant
-  // its question was answered, once, which a drain exists to land -- and a drain is when the answerer's reply most needs to reach the asker.
-  // #4970: `hold-holder-idle` is FINISH, and an ACTION cause. It starts no work -- it wakes the session that holds an approved pull request, then asks the seat that
-  // decides about it -- and a drain is when a held pull request most needs releasing, since nothing else is landing.
-  // agent-org#1060: `row-closed-under-open-half` is FINISH, and a JUDGMENT cause. It starts no work -- it asks `product-manager` to reopen a row another half's merge
-  // closed while this half is still open -- and it has its own cause so `ready-row-unclaimable` keeps the one meaning, a refused claim.
   assert.deepEqual(finish, ["answer-given", "answer-label-unexplained", "answer-owed", "awaiting-evidence-stale", "backlog-aged-unpromoted", "blocker-cleared", "chairman-answered", "chairman-blocked",
     "claim-stalled", "claimed-row-amended", "closes-unresolved-repo-wide", "disk-headroom-low", "draft-awaiting-verdict", "draft-convinced-not-ready", "hold-holder-idle", "host-units-stale",
     "lab-job-finished", "org-health", "org-retrospective", "pr-approval-not-counted", "pr-checks-failing", "pr-codeowner-review-missing", "pr-green-unarmed", "pr-merge-conflict", "pr-review-blocked", "primary-stale", "ready-row-incomplete", "ready-row-unclaimable", "ready-rows-untiered", "repeating-log-line", "reviewer-auth-failed",
@@ -407,17 +280,11 @@ test("every cause is classified as START or FINISH -- a new one cannot default i
 });
 
 
-// --- the dead man's switch: a cause that fires on the ABSENCE of causes (2026-09-19) ---
 
 
 /**
- * ONLY A CHECK THAT CAN HOLD THE PULL REQUEST COUNTS AS RED.
- *
- * MEASURED 2026-09-19: `main`'s branch protection requires exactly one check, `required_status_checks:
- * ["gate"]`, and `gate` is an aggregator whose `needs` names the nine jobs that matter. `sweep` lives in
- * `auto-arm.yml` and is in nobody's `needs` -- it went red on #1750 at 14:34Z, the gate woke
- * `worker-capture` to "fix the cause on that branch", and #1750 MERGED FOUR MINUTES LATER at 14:38:46Z.
- * The check was genuinely red; the wake could never have been useful.
+ * The check runs of a pull request, from `[name, conclusion]` pairs, as GitHub's rollup reports them.
+ * @param entries the check runs to build, each a name and its conclusion
  */
 const rollupOf = (entries: [string, string][]) => entries.map(([name, conclusion]) => ({
   __typename: "CheckRun", name, status: "COMPLETED", conclusion,
@@ -425,8 +292,6 @@ const rollupOf = (entries: [string, string][]) => entries.map(([name, conclusion
 
 
 test("a red check that CAN block the merge still wakes its session", { skip: SKIP_FIXTURE }, () => {
-  // THE POSITIVE CONTROL. #1650 is why `failingChecksOrder` exists: a `changeset` failure sat unattended
-  // while its own session was idle. Narrowing what counts as red must not reopen that.
   const pr = { number: 1650, isDraft: false, isCrossRepository: false, headRefOid: "deadbeefcafe0000", author: { login: "x" },
     labels: [{ name: "session:worker-capture" }], comments: [],
     statusCheckRollup: rollupOf([["gate", "FAILURE"], ["sweep", "SUCCESS"]]) };
@@ -449,9 +314,6 @@ test("#2538 the pr-checks-failing order keeps its (a)/(b)/(c) triage and drops t
 });
 
 test("an UNREADABLE required set counts every check, exactly as before it existed", { skip: SKIP_FIXTURE }, () => {
-  // `null` is "could not be read", NOT "nothing is required". Conflating them would make the gate go
-  // permanently silent on red PRs the first time an API read failed -- trading a wasted turn for the
-  // failure this whole function was written to stop.
   const pr = { number: 1750, isDraft: false, isCrossRepository: false, headRefOid: "7a9d8340aaaaaaaa", author: { login: "x" },
     labels: [{ name: "session:worker-capture" }], comments: [],
     statusCheckRollup: rollupOf([["gate", "SUCCESS"], ["sweep", "FAILURE"]]) };
@@ -464,9 +326,8 @@ test("an UNREADABLE required set counts every check, exactly as before it existe
 
 
 /**
- * #1916: a superseded run's CANCELLED check is NO VERDICT while the replacement still runs (#1007's ruling).
- * The fixture is #1924's head `c0864658`, 2026-09-22: the required `gate` exists ONLY in the cancelled run
- * 35717172571, and the live run 35717174536's `ts / run` is still in progress.
+ * A pull request whose required `gate` was CANCELLED by a superseding run; a cancelled check gives no verdict while that run is still going.
+ * @param live the replacement run's check fields, such as its status and conclusion
  */
 const cancelledGateWhile = (live: Record<string, unknown>) => ({ number: 1924, isDraft: false,
   headRefOid: "c0864658aaaaaaaa", author: { login: "x" }, labels: [{ name: "session:worker-capture" }],
@@ -479,8 +340,6 @@ const cancelledGateWhile = (live: Record<string, unknown>) => ({ number: 1924, i
 
 
 test("a CANCELLED required check with nothing else running is still red and still reaches its author", { skip: SKIP_FIXTURE }, () => {
-  // THE POSITIVE CONTROL, and #1605's caveat: a cancelled `gate` that is genuinely the last word held a PR
-  // BLOCKED. Without this, a predicate that ignored CANCELLED altogether would pass the test above.
   const settled = cancelledGateWhile({ status: "COMPLETED", conclusion: "SUCCESS" });
   const [order] = decide({ prs: [settled], readyRows: [], required: ["gate"] }) as { cause: string,
     session: string }[];
@@ -489,13 +348,13 @@ test("a CANCELLED required check with nothing else running is still red and stil
 });
 
 
-/**
- * #2400: A HOLD IS AN ANSWER. #2376 carried `hold:product-manager` on purpose; the hold turned `deliberateRefusals`
- * red and `gate` with it, and the gate ordered `product-manager` to fix a cause it had itself placed -- 35 times,
- * then `needs:chairman`. The fixture is that PR's shape: no `session:` label and nobody else to name, so (#2941) the order would go to `ceo` -- and a hold
- * by ANY session is the answer for a PR nobody owns, which is what keeps #2376 quiet now that `product-manager` is not the addressee.
- */
+/** The checks a held pull request shows: a deliberate refusal and the gate fail, and `ts / run` passes. */
 const HELD_RED = [["deliberateRefusals", "FAILURE"], ["gate", "FAILURE"], ["ts / run", "SUCCESS"]] as [string, string][];
+/**
+ * A draft pull request with `labels`, showing `checks`. A hold on a pull request nobody owns answers its red checks, so no order goes out while it stands.
+ * @param labels the label names the pull request carries, holds included
+ * @param checks the check runs as `[name, conclusion]` pairs
+ */
 const heldPr = (labels: string[], checks: [string, string][] = HELD_RED) => ({ number: 2376, isDraft: true,
   headRefOid: "b7fd42fe00000000", author: { login: "x" }, labels: labels.map((name) => ({ name })), comments: [],
   statusCheckRollup: rollupOf(checks) });
@@ -505,7 +364,6 @@ const failingOrders = (pr: unknown, required: string[] | null) =>
 
 
 test("the same two red jobs WITHOUT the hold still order -- the null is the exemption, not an empty rollup", { skip: SKIP_FIXTURE }, () => {
-  // THE POSITIVE CONTROL (clause 4), and also "the hold is removed": the order comes back on the next tick.
   for (const required of [["gate"], null]) {
     const [order, ...rest] = failingOrders(heldPr([]), required);
     assert.equal(rest.length, 0);
@@ -528,33 +386,23 @@ test("a THIRD red job ends the exemption, so a real failure under a hold still r
 });
 
 test("ANY session's hold answers a PR red only from it, the owner's too -- #2993 narrows #2400's clause 1", { skip: SKIP_FIXTURE }, () => {
-  // #2400 clause 1 ("a hold by anyone else is not an answer from the session being asked") was written for a hold the ADDRESSEE placed.
-  // For a hold the addressee is the SUBJECT of, the order asks "fix your build" and nothing in the build is broken (#2990, five orders).
   assert.deepEqual(failingOrders(heldPr(["hold:ceo"]), ["gate"]), [], "unowned and held by ceo, who is the last answer");
   assert.deepEqual(failingOrders(heldPr(["hold:worker-9"]), ["gate"]), [], "unowned and held by somebody: that is the answer");
   const labelled = (labels: string[], checks: [string, string][] = HELD_RED) => heldPr(["session:worker-5", ...labels], checks);
   const real: [string, string][] = [["deliberateRefusals", "FAILURE"], ["gate", "FAILURE"], ["ts / run", "FAILURE"]];
   for (const required of [["gate"], null]) {
     const where = `required=${JSON.stringify(required)}`;
-    // (1) a foreign hold, owner worker-5: no order
     assert.deepEqual(failingOrders(labelled(["hold:ceo"]), required), [], `(1) worker-5's PR held by ceo ${where}`);
     assert.deepEqual(failingOrders(labelled(["hold:product-manager"]), required), [], `(1) held by product-manager ${where}`);
     assert.deepEqual(failingOrders(labelled(["hold:worker-5"]), required), [], `worker-5 holding its own PR ${where}`);
     assert.deepEqual(failingOrders(labelled(["hold:ceo", "hold:worker-5"]), required), [], `two holders ${where}`);
-    // (2) a third red job under the same foreign hold still reaches the owner
     const [order, ...rest] = failingOrders(labelled(["hold:ceo"], real), required);
     assert.equal(rest.length, 0);
     assert.equal(order?.session, "worker-5", `(2) a real ts / run failure under a foreign hold ${where}`);
-    // (3) the hold removed, same two red jobs: the null above is the exemption, not an empty rollup
     assert.equal(failingOrders(labelled([]), required)[0]?.session, "worker-5", `(3) no hold ${where}`);
   }
 });
 
-/**
- * #2935: A ROW-ROUTED ORDER IS QUIET UNDER A HOLD. #2882 addressed an unlabelled red PR to the session holding its row (`rowOwner`), so
- * the hold of the session it went to before that change stopped matching and #2883 was re-ordered every tick. Since #2993 no hold has to
- * match anybody: the exemption still ends with either key (a third red job, or the hold removed).
- */
 test("a rowOwner-routed PR under any hold generates no order; a third red job or no hold brings it back -- #2935/#2993", { skip: SKIP_FIXTURE }, () => {
   const routed = (labels: string[], checks: [string, string][] = HELD_RED) =>
     ({ ...heldPr(labels, checks), rowOwner: { session: "worker-2879", row: 2879, source: "closes" } });
@@ -590,10 +438,6 @@ function escalationHost(): () => string[] {
 }
 const noGhRun = (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); };
 
-/**
- * Clauses 3 and 5: the escalation is read off what `deliver` is HANDED, so an order never emitted cannot reach the
- * breaker at all. The wake half is driven with the ledger already at the cap, which is #2376's state.
- */
 test("a held PR at the cap stops appearing in stuck, and a real failure under the same hold still escalates -- #2400", { skip: SKIP_FIXTURE }, () => {
   const at = (checkNames: [string, string][], labels = ["hold:product-manager"]) => {
     const orders = failingOrders(heldPr(labels, checkNames), ["gate"]);
@@ -631,26 +475,9 @@ test("a PR held by SOMEBODY ELSE at the cap is not stuck and gets no needs:chair
 });
 
 
-/**
- * THE BOUNDED-WINDOW INVARIANT, GUARDED -- the hole `reviewer` found in #1769 and could not post.
- *
- * #1769 narrowed "red" to the required checks and called `newestPerName` at the read site to satisfy
- * `local/bounded-window-reads`. `reviewer` then MUTATED that call away -- passing the raw rollup -- and
- * ALL 65 TESTS STAYED GREEN. The lint rule caught it at authoring time; nothing caught it at test time,
- * so a future edit that dropped the narrowing would ship silently.
- *
- * WHAT THE REGRESSION WOULD DO: `statusCheckRollup` UNIONS superseded runs, so a check that failed at
- * 10:00 and succeeded at 11:00 appears TWICE. Read raw, the old FAILURE makes a green pull request look
- * red and the gate wakes its session to "fix the cause on that branch" -- exactly the wasted prompt
- * #1769 exists to stop, arriving through the fix for it. `merge-queue.ts` had this defect until #634.
- *
- * The verdict never reached the PR: #1769 merged while the review was running, and `reviewer` correctly
- * refused to comment on a closed pull request. It was relayed by the chairman instead.
- */
 test("a SUPERSEDED red run does not wake anyone -- the newest run per name is what counts", { skip: SKIP_FIXTURE }, () => {
   const twice = { number: 1, isDraft: false, isCrossRepository: false, headRefOid: "abc12345aaaaaaaa", author: { login: "x" },
     labels: [{ name: "session:worker-capture" }],
-    // A verdict at head, so the only order this fixture can produce is the red one (#2176).
     comments: [{ body: "Review of #1 at `abc12345`, by `reviewer`: convinced." }],
     statusCheckRollup: [
       { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "FAILURE",
@@ -661,8 +488,6 @@ test("a SUPERSEDED red run does not wake anyone -- the newest run per name is wh
   assert.deepEqual(decide({ prs: [twice], readyRows: [], required: ["gate"] }), [],
     "the 11:00 SUCCESS supersedes the 10:00 FAILURE -- reading the union reports a green PR as red");
 
-  // AND THE POSITIVE CONTROL, or the assertion above passes for a version that reports nothing at all:
-  // reverse the times and the newest run IS the failure, which must still wake its session.
   const newestIsRed = { ...twice, statusCheckRollup: [
     { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "SUCCESS",
       completedAt: "2026-09-19T10:00:00Z" },
@@ -675,22 +500,9 @@ test("a SUPERSEDED red run does not wake anyone -- the newest run per name is wh
 });
 
 
-// --- #1941: the fleet batch was a state question wearing a clock
-//
-// #1830 built a 01:00 UTC timer for the nightly fleet-gated batch. The cadence was inherited, not
-// chosen: #914 recorded what a PERSON did late at night, and automating the remembering automated the
-// hour with it. Measured 2026-09-22 when the chairman asked why everything waited for 1am -- the firing
-// costs 2.2s of CPU and 5s of wall clock, performs no capture, and made the fleet wait up to
-// twenty-three hours for a question worth asking the moment a row became gated.
-//
-// `agent-practices.md` already forbade it: "a cron is right for something that must happen at a
-// WALL-CLOCK time regardless of state; it is never right for 'has anything changed yet'."
 
 
 test("#1941: the retired timer's units are gone from the shipped host set", { skip: SKIP_FIXTURE }, () => {
-  // The clock is the thing being removed; leaving the unit in `packages/agent-org/host/` would let
-  // `host:install` put it straight back, and the org would have both a timer and a gate cause firing the
-  // same batch at two different cadences.
   const units = shippedUnits();
   assert.ok(!units.some((u: string) => u.startsWith("a11ign-fleet-gated-nightly")),
     `a11ign-fleet-gated-nightly.* must not ship any more -- found ${units.join(", ")}`);
@@ -698,19 +510,17 @@ test("#1941: the retired timer's units are gone from the shipped host set", { sk
 });
 
 
-// --- #2176: the review question is asked of every green pull request, and keyed on the AUTHORED head
 
 
-// The same identities for every `decide` here, so no test reads the host to learn who the org declares: the logins the drafts below are
-// written by. An explicit `identities:` still wins, which is how the #1311 tests pin their own.
+/**
+ * The logins the drafts below are written by, given to every `decide` here so no test reads the host to learn who the org declares.
+ * An explicit `identities:` still wins.
+ */
 const TEST_IDENTITIES = { exact: ["a11ign-ai-workers", "worker-judge", "worker-1", "worker-tooling"], pattern: [] };
 const decide = (args: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...args });
 
 
-// ---- #2823: THE REPO-WIDE CLOSES CONDITION IS A GATE CAUSE ----
 
 
-// THE SWEEP that used to sit here (every refusal that names a session) moved to `refusal-sweep.test.ts` (#2940): this file's
-// import closure needs `history`, which the acceptance job lacks, so a test command naming it is refused.
 
 

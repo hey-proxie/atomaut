@@ -1,45 +1,8 @@
-// no-token: gh -- every `gh` spawn named or fixtured below is a STRING inside a fixture or a comment, never
-// a real invocation: this file reads `hosts.yml` fixtures and walks the local import closure with its own
-// small copy of `host-units.ts`'s `ghSpawnReachedFrom` (see that function's own header for why this file
-// keeps its own rather than importing it), and makes no network call and starts no `gh` process.
-//
-// #1984: "32 scripts spawn gh and none can say which account they are about to act as."
-//
-// THIS FILE COVERS BOTH HALVES OF THE ROW. First, `declaredGhAccount` itself (done-when 1): every branch
-// `packages/agent-org/plugins/github/wrapper/gh` -- the routing wrapper installed as `~/.local/bin/gh` -- takes, read off the
-// SAME three facts (an explicit `GH_CONFIG_DIR`, `HERDR_WORKSPACE_ID` against `host.json`'s leads list, and
-// the human fallback), never a restated conclusion. Second, done-when 3's guard: the population, and a
-// scope decision this row has to make explicitly rather than leave implicit.
-//
-// **THE SCOPE DECISION (read this before touching the population test below):** the row's Region is five
-// files -- `gh-identity.ts`, `api-pool.ts`, `work-gate.ts`, this file and `work-gate.test.ts` -- and does
-// NOT include any of the ~30 files that actually spawn `gh` today (`board-data.ts`, `pr-open.ts`,
-// `wake.ts`, and so on). Editing them would be OUT OF REGION (`.agent-org/roles/engineer.md`:
-// "a finding outside your row's Region goes to the row or the owner, never into your diff"), and there is
-// no shared `gh`-spawning helper today for the seam to reach through in one edit -- each of those files
-// defines its OWN local `const gh = (args) => execFileSync("gh", args, ...)`. So "a guard... that makes
-// reaching it non-optional" cannot mean "every population member imports `gh-identity.ts`" without either
-// violating the Region or landing dozens of unreviewed, untested edits in one sitting -- and "never land a
-// red test to prove a point" (the same role brief) forbids shipping a guard that is red on arrival because
-// the population it just discovered has not been wired yet.
-//
-// **What this guard actually asserts instead:** the population is real and non-empty (the POSITIVE
-// CONTROL an emptiness assertion always needs -- `guards-and-assertions.md`), split by the ENVIRONMENT each
-// entry point runs in (the row's own instruction: "decides membership by the environment the entry point
-// actually runs in"). Two environments are ALREADY governed by narrower checks and are named rather than
-// silently dropped: a `packages/cli/src/action/` file runs as a GitHub Actions step, where `GH_TOKEN`
-// decides and `gh-token-jobs.test.ts` already requires it; anything under `packages/control/` or
-// `packages/lab/` is the fleet or the corpus, owned by their own nested `CLAUDE.md` and out of an
-// engineer's reach by the resource ban. What is LEFT -- "agent-host": the interactive, session-run scripts
-// #1974's own excerpt named as the wider half of this class -- is where `declaredGhAccount` is the only
-// answer there is, and the guard's REAL assertion is that the seam actually WORKS for the conditions those
-// scripts run under, checked LIVE against this host's real `host.json` and real `gh` config directories,
-// not a fixture (`docs/operational-lessons.md`'s "run new gate code live once" lesson). If either config
-// directory ever loses its `hosts.yml`, THIS test goes red -- which is the guard's whole job: it fails when
-// the population's answer stops being answerable, not when a file has not yet been individually wired.
-// Wiring each of the ~30 files to name the account on ITS OWN error path (question 1's "report on the
-// refusal path" answer, already done for `work-gate.ts`'s `CANNOT ASK`) is real, sizeable follow-up work
-// this row does not attempt, and is reported as such rather than claimed done.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- every `gh` spawn named or fixtured below is a STRING inside a fixture or a comment, never a real invocation: this file reads `hosts.yml` fixtures and walks the local import closure with its own small copy of `host-units.ts`'s `ghSpawnReachedFrom` (see that function's own header for why this file keeps its own rather than importing it), and makes no network call and starts no `gh` process.
+/**
+ * The live guard checks the seam for the agent-host environment, not every gh-spawning file, because each of those files defines its own local gh helper and none can be wired in one edit. host.json is read for real because it is checked in and the same on every machine, while the gh config directories are faked because they exist only on the agent host. The explicit-directory test compares the whole source string, because the random temp directory name can contain the fixture's workspace id. homeHostConfig memoises its read for the life of the process, so its refusal is provoked in a subprocess, and the file must name a primary project that exists because project-config.ts reads that first.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -62,6 +25,9 @@ const REPO = HOME_CHECKOUT;
  * A workers/leads-style PARENT directory: `declaredGhAccount` appends `/gh` itself when routing by
  * `HERDR_WORKSPACE_ID` (matching `host.json`'s `gh.workers`/`gh.leads`, which name the PARENT, and the
  * wrapper's own `$WORKERS_DIR/gh` / `$LEADS_DIR/gh`). Returns the PARENT, for `host.gh.workers`/`.leads`.
+ * @param root the temporary directory the test owns
+ * @param name the parent directory's name under root
+ * @param login the account the config directory's hosts.yml names
  */
 function routedConfigParent(root: string, name: string, login: string): string {
   const parent = join(root, name);
@@ -73,6 +39,8 @@ function routedConfigParent(root: string, name: string, login: string): string {
  * A config directory on disk, with a real `hosts.yml` -- `declaredGhAccount`'s default `read` reads real
  * files. `dir` IS the config directory itself: for an explicit `GH_CONFIG_DIR` and for the human fallback
  * (`join(home, ".config/gh")`), that value is what `declaredGhAccount` reads directly.
+ * @param dir the config directory to create
+ * @param login the account the hosts.yml names
  */
 function configDir(dir: string, login: string): string {
   mkdirSync(dir, { recursive: true });
@@ -80,7 +48,10 @@ function configDir(dir: string, login: string): string {
   return dir;
 }
 
-/** A `hosts.yml` shaped exactly like `gh auth login` writes one, with an obviously-fake token. */
+/**
+ * A `hosts.yml` shaped exactly like `gh auth login` writes one, with an obviously-fake token.
+ * @param login the account name the file names
+ */
 function hostsYaml(login: string): string {
   return [
     "github.com:",
@@ -114,16 +85,9 @@ test("#1984: declaredGhAccount reads an explicit GH_CONFIG_DIR off its OWN hosts
     const dir = configDir(join(root, "explicit"), "a-declared-login");
     const account = declaredGhAccount({ env: { GH_CONFIG_DIR: dir, HERDR_WORKSPACE_ID: "w6" }, host: FAKE_HOST(root) });
     assert.equal(account.login, "a-declared-login");
-    // The WHOLE string, never a substring of it: `source` embeds `dir`, a `mkdtempSync` path whose random
-    // suffix contains the fixture's workspace id `w6` about once in 770 runs (#3234), so "does not include w6"
-    // was red by luck of the temp name. Equality with what the explicit branch builds, and not the HERDR
-    // branch's wording, is the same claim -- "wins BEFORE HERDR_WORKSPACE_ID is ever consulted, the
-    // wrapper's own `-z` check" -- with no dependency on the path's characters.
     assert.equal(account.source, `declared via GH_CONFIG_DIR=${dir}`);
     assert.doesNotMatch(account.source, /HERDR_WORKSPACE_ID/);
 
-    // NEVER THE OAUTH TOKEN. The fixture's token is deliberately distinctive; this asserts the whole
-    // returned shape, not just `login`, never contains it.
     assert.ok(!JSON.stringify(account).includes("FAKE_TOKEN_FOR_TEST_DO_NOT_USE"),
       "the credential beside `user:` in hosts.yml must never reach a diagnostic value");
   } finally {
@@ -135,7 +99,6 @@ test("#1984: an empty GH_CONFIG_DIR is unset to the wrapper, and so it is here",
   const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
   try {
     const leads = routedConfigParent(root, "leads", "a11ign-ai-leads");
-    // `[ -z "$GH_CONFIG_DIR" ]` is true for an EMPTY value exactly as it is for an absent one.
     const account = declaredGhAccount({ env: { GH_CONFIG_DIR: "", HERDR_WORKSPACE_ID: "w6" },
       host: { ...FAKE_HOST(root), gh: { ...FAKE_HOST(root).gh, leads } } });
     assert.equal(account.login, "a11ign-ai-leads");
@@ -157,11 +120,6 @@ test("#1984: GH_CONFIG_DIR naming a directory with no readable hosts.yml is UNKN
 });
 
 test("#1984: a hosts.yml naming ANOTHER host before github.com never reports that host's login (reviewer-2692)", () => {
-  // THE FIX: `reviewer-2692` found the first version of `loginInConfigDir` took the first `user:` line
-  // ANYWHERE in the file, so `gh auth login --hostname <enterprise>` -- which appends a SECOND top-level
-  // block to the SAME hosts.yml -- could have its login read as though it were the github.com account.
-  // The fixture below is that exact shape: a non-github host's block, with its OWN `user:` line, sitting
-  // BEFORE github.com's in the file.
   const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
   try {
     const dir = join(root, "explicit");
@@ -234,7 +192,6 @@ test("#1984: HERDR_WORKSPACE_ID on the leads list routes to the leads config, ev
 test("#1984: a workspace routed to a config that is not installed is UNKNOWN -- the wrapper REFUSES, it never falls back to the human account", () => {
   const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
   try {
-    // NEITHER directory exists: this is `workers/gh` or `leads/gh` before `gh auth login` has ever run there.
     const host = FAKE_HOST(root);
     const account = declaredGhAccount({ env: { HERDR_WORKSPACE_ID: "an-agent-workspace" }, host });
     assert.equal(account.login, null);
@@ -250,7 +207,6 @@ test("#1984: a workspace routed to a config that is not installed is UNKNOWN -- 
 test("#3665: with neither variable set, the wrapper REFUSES (#3642), so the account is UNKNOWN even when a human config exists", () => {
   const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
   try {
-    // THE CONTROL: a readable human login is exactly what the old reading returned. The refusal must outrank it.
     configDir(join(root, ".config/gh"), "a-human-login");
     const account = declaredGhAccount({ env: {}, host: FAKE_HOST(root) });
     assert.equal(account.login, null, "naming the human here would name an account for a call the wrapper will not make");
@@ -263,8 +219,6 @@ test("#3665: with neither variable set, the wrapper REFUSES (#3642), so the acco
 });
 
 test("#1984: with neither variable set and no human config either, declaredGhAccount is UNKNOWN, never a guess", () => {
-  // THE CASE #1967's OWN SHIPPED PARAGRAPH GOT WRONG ("this host has exactly one gh identity configured"):
-  // a fresh checkout, or a CI runner where GH_TOKEN decides and this question simply does not apply.
   const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
   try {
     const account = declaredGhAccount({ env: {}, host: FAKE_HOST(root) });
@@ -277,13 +231,6 @@ test("#1984: with neither variable set and no human config either, declaredGhAcc
 });
 
 test("#1984: an unreadable host declaration degrades to UNKNOWN rather than crashing the caller", () => {
-  // ISOLATED IN A SUBPROCESS, DELIBERATELY: `homeHostConfig()` memoises its read for the LIFE OF THE
-  // PROCESS, so provoking its refusal in-process would either race whichever test runs first here or
-  // poison every later test in this worker with a cached failure. `ATOMAUT_HOST` naming a file the host reader refuses is the
-  // one way to make the REAL default path (no `host` override) refuse, which is what `work-gate.ts`'s own call site
-  // (`declaredGhAccount()`, no arguments) actually exercises in production. The file must still name a primary project that
-  // exists (#2873): `project-config.ts` reads that first, and a path with no file at all is refused THERE, at import, before
-  // this module is reached -- covered by `standalone-candidate.test.ts`.
   const script = `
     import(${JSON.stringify(new URL("../gh-identity.ts", import.meta.url).href)}).then((m) => {
       const account = m.declaredGhAccount({ env: {} });
@@ -293,7 +240,6 @@ test("#1984: an unreadable host declaration degrades to UNKNOWN rather than cras
   const dir = mkdtempSync(join(tmpdir(), "gh-identity-bad-host-"));
   try {
     const hostFile = join(dir, "host.json");
-    // A primary the project reader accepts and none of the fields (`home`, `gh`, ...) the host reader requires.
     writeFileSync(hostFile, JSON.stringify({ schema: 1, primary: "a11ign", projects: [{ id: "a11ign", checkout: REPO }] }));
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
       encoding: "utf8",
@@ -308,8 +254,6 @@ test("#1984: an unreadable host declaration degrades to UNKNOWN rather than cras
   }
 });
 
-// --- done-when 3: THE POPULATION, AND THE LIVE GUARD
-
 const SPAWN = 'import { execFileSync } from "node:child_process";\nexecFileSync("gh", ["api", "user"]);\n';
 
 /** The fixture's population, read through the same walk the live tree would use; `fixtureRepo` is removed after. */
@@ -323,11 +267,7 @@ function fixturePopulation() {
 }
 
 /**
- * A tiny git repository whose gh-spawning population is KNOWN, so the walk is tested against an answer and
- * not against the size of whichever tree runs the suite (#3234): the old floor of 20 read `HOME_CHECKOUT`,
- * which is a11ign's tree here and went red (`only 7 file(s)`) when `packages/agent-org` left that monorepo.
- * Each file is one case the walk must get right: a direct spawn in each environment, a spawn reached only
- * through an import, and the two that must NOT count -- a spawn that exists only in a comment, and no spawn.
+ * A tiny git repository whose gh-spawning population is known, so the walk is tested against an answer and not against the size of whichever tree runs the suite.
  */
 function fixtureRepo(): string {
   const root = mkdtempSync(join(tmpdir(), "gh-population-"));
@@ -352,7 +292,10 @@ function fixtureRepo(): string {
   return root;
 }
 
-/** Every file `root` tracks that reaches a `gh` spawn, with WHERE it reaches one and WHICH environment it runs in. */
+/**
+ * Every file `root` tracks that reaches a `gh` spawn, with WHERE it reaches one and WHICH environment it runs in.
+ * @param root the git repository to walk
+ */
 function ghSpawningScripts(root: string): { file: string; via: string; environment: ReturnType<typeof environmentOf> }[] {
   return trackedSourceFiles(root)
     .map((file) => ({ file, hit: ghSpawnReachedFromLocally(join(root, file)) }))
@@ -360,14 +303,20 @@ function ghSpawningScripts(root: string): { file: string; via: string; environme
     .map(({ file, hit }) => ({ file, via: relative(root, hit), environment: environmentOf(file) }));
 }
 
-/** Every non-test `.mjs`/`.ts` `root` tracks -- never a glob that could silently match nothing. */
+/**
+ * Every non-test `.mjs`/`.ts` `root` tracks, never a glob that could silently match nothing.
+ * @param root the git repository to list
+ */
 function trackedSourceFiles(root: string): string[] {
   return execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", env: sandboxGitEnv() })
     .split("\n")
     .filter((f) => f !== "" && (f.endsWith(".mjs") || f.endsWith(".ts")) && !f.includes(".test."));
 }
 
-/** The environment an entry point runs in, decided by where it lives -- see this file's header for why. */
+/**
+ * The environment an entry point runs in, decided by where it lives. An action step decides by GH_TOKEN and gh-token-jobs.test.ts covers it; control and lab are the fleet and the corpus, owned by their own nested CLAUDE.md.
+ * @param file a tracked path, relative to the repository root
+ */
 function environmentOf(file: string): "github-actions" | "control-plane" | "lab" | "agent-host" {
   if (file.startsWith("packages/cli/src/action/")) return "github-actions";
   if (file.startsWith("packages/control/")) return "control-plane";
@@ -376,17 +325,9 @@ function environmentOf(file: string): "github-actions" | "control-plane" | "lab"
 }
 
 /**
- * The file whose `gh` spawn `entry` reaches through its local import closure, or `null`. A SMALL LOCAL
- * WALKER, deliberately, rather than importing `host-units.ts`'s own `ghSpawnReachedFrom`: that module
- * also contains the `--is-shallow-repository` check `deriveClosureRequirements` reads as a `history`
- * requirement (#2174's own pinned population), and importing it here would tax this file with a full-clone
- * requirement it does not otherwise need -- `gh-token-jobs.test.ts` keeps the identical small walker for
- * the same reason, rather than reaching for the shared one. COMMENTS ARE STRIPPED FIRST, unlike that
- * file's own version: this walk runs over the WHOLE tree rather than one CI job's named test globs, and a
- * prose example inside a docstring (`execFileSync("gh", ...)`, which this very file's header contains) is
- * exactly the false positive `host-units.ts`'s own `ghSpawnReachedFrom` guards against for the same reason.
- * @param entry @param {Set<string>} [seen]
- * @returns
+ * The file whose `gh` spawn `entry` reaches through its local import closure, or `null`. It walks its own small copy rather than `host-units.ts`'s, because importing that would add a full-clone requirement this file does not need. Comments are stripped first, so a prose example of a spawn inside a docstring is not a hit.
+ * @param entry the file to start the walk from
+ * @param seen the files already visited, so an import cycle ends
  */
 function ghSpawnReachedFromLocally(entry: string, seen = new Set<string>()): string | null {
   if (seen.has(entry) || !existsSync(entry)) return null;
@@ -401,8 +342,6 @@ function ghSpawnReachedFromLocally(entry: string, seen = new Set<string>()): str
 
 test("#1984: the gh-spawning population is real -- a walk that matched nothing must FAIL, not pass vacuously", () => {
   const population = fixturePopulation();
-  // The EXACT set, which is the positive control the old floor was standing in for: a walk that has broken
-  // finds fewer (or more -- the comment and the test file are the negative controls) and says which.
   assert.deepEqual(population.map((p) => p.file).sort(), [
     "packages/cli/src/action/post-comment.ts",
     "packages/control/src/corpus-release.ts",
@@ -423,16 +362,6 @@ test("#1984: the gh-spawning population is real -- a walk that matched nothing m
 });
 
 test("#1984: declaredGhAccount resolves BOTH agent-host routing branches from this host's own leads list", () => {
-  // THE REAL `.agent-org/host.json`, WITH A FAKE `read` -- and that split is deliberate, not a shortcut.
-  // `host.json` is checked into the repository, so its `gh.leadsWorkspaces` list is the SAME fact on every
-  // machine that runs this suite (a developer checkout, CI, the agent host); reading it for real is what
-  // makes the leads/workers CLASSIFICATION below a fact about the tree rather than a fixture's opinion.
-  // The `workers`/`leads` gh CONFIG DIRECTORIES are a different kind of fact: host operational state that
-  // exists only on the machine `~/.local/bin/gh` actually runs on, and asserting on the REAL filesystem
-  // here was tried and measured WRONG -- it went red on GitHub's own runner, which has no
-  // `/home/agent/workers/gh` at all, exactly as a developer's laptop or a fresh clone would not. A CI-run
-  // unit test must hold on every machine it runs on, so the directory's PRESENCE is faked here; that this
-  // host's real directories are in fact populated is MEASURED, not asserted -- see the row's own PR body.
   const agentHost = fixturePopulation().filter((p) => p.environment === "agent-host");
   assert.ok(agentHost.length > 0, "positive control: see the population test above");
 
@@ -457,21 +386,17 @@ test("#1984: declaredGhAccount resolves BOTH agent-host routing branches from th
   }
 });
 
-// --- #3642: THE WRAPPER REFUSES A CALL THAT NAMES NO ACCOUNT
-//
-// THE WRAPPER IS RUN, NOT READ (`host-units.test.ts` does the same for its own cases): a stub `gh-real` sits behind it and a marker file
-// is the POSITIVE CONTROL for "reached gh-real", since a wrapper that refused and a wrapper that ran a stub printing nothing look alike.
-// The wrapper text is rendered with a regex rather than through `host-units.ts` (which needs the project's git history), as
-// `gh-call-ledger.test.ts` does; every path a placeholder stands for is overridden by an environment variable below.
-
+/** The wrapper text, rendered with a regex because host-units.ts needs the project's git history. */
 const WRAPPER_FILE = (() => {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
   const rendered = join(tmpDirForFile("gh-refuse-render-"), "gh");
   writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
-const STUB_STATUS = 7; // a status nothing else here returns, so it can only have come from the stub
+/** A status nothing else here returns, so it can only have come from the stub. */
+const STUB_STATUS = 7;
 
+/** The wrapper runs with an environment built from nothing, never from process.env, because the test runner may itself run in a workspace or under a config dir. */
 function wrapperSandbox() {
   const root = mkdtempSync(join(tmpdir(), "gh-refuse-"));
   const marker = join(root, "reached");
@@ -482,7 +407,6 @@ function wrapperSandbox() {
   const leadsDir = join(root, "leads");
   for (const dir of [workersDir, leadsDir]) configDir(join(dir, "gh"), "a-bot");
   writeFileSync(join(leadsDir, "workspaces.txt"), "w6\n");
-  // The environment is built from NOTHING, never from `process.env`: the test runner may itself run in a workspace or under a config dir.
   const run = (env: Record<string, string>) => {
     const result = spawnSync("sh", [WRAPPER_FILE, "api", "user"], { encoding: "utf8", env: {
       PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: workersDir, A11Y_LEADS_DIR: leadsDir, A11Y_GH_LEDGER: ledger, ...env } });

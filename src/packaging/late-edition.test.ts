@@ -1,18 +1,6 @@
 /**
- * #607: a late morning produced NO document rather than a late one.
- *
- * The 9 September edition posted its comment at 07:11:53Z and refused the PDF — two capability claims
- * were past the freshness bar. Both authors re-affirmed inside the window, at 07:32:17Z and 07:34:13Z,
- * and the merge did not land before the render window closed at 07:59:59Z. `republish` could not rescue
- * it: by #507's design it is permitted only when today's release already exists, because a republish must
- * replace a document the board HAS and must never create one they should not have yet — and no release
- * existed, because rendering is the step that creates it.
- *
- * **Two guards, each correct alone, composing into a state with no exit.**
- *
- * THE MUTATION IS FOUR-DIRECTIONAL AND THAT IS THE POINT. Remove each condition in turn and the refusal
- * it guards must disappear. A suite asserting only the happy path passes with every guard inverted —
- * which is exactly how two correct guards came to compose into a wall without anyone noticing.
+ * The refusal reported is the first one the reader must fix: a later one would send them to widen a window when nobody wrote the paragraph.
+ * An edition lookup that fails refuses rather than rendering.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +11,7 @@ import {
 import { foundByChairman } from "../found-by-chairman.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 
-/** #1604: the renderer reads `packages/cli/package.json` for a11ign's CLI version (docs/project-tree-dependency.md, row 1604), which the fixture project does not have, so this subtest skips there. */
+/** The renderer reads `packages/cli/package.json` for a11ign's CLI version, which the fixture project does not have, so the subtest skips there. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "document() reads packages/cli/package.json, a11ign's CLI version, which the fixture project does not have";
 
@@ -33,8 +21,6 @@ const ok = {
   editionExists: false,
   londonNow: "08:25",
 };
-
-// --- the happy path, and the header it produces ---
 
 test("a summary written at 08:05, no release, 08:25 London: it renders", () => {
   assert.equal(lateEditionRefusal(ok), null);
@@ -52,16 +38,12 @@ test("the document says of ITSELF that it is late, in its own header", { skip: S
     "an ordinary render must carry no such header, or the header stops being read");
 });
 
-// --- MUTATION 1: the summary must exist ---
-
 test("MUTATION 1: with no summary it refuses, and does not report it as a timing problem", () => {
   const refusal = lateEditionRefusal({ ...ok, summary: null })!;
   assert.match(refusal, /no summary for today/);
   assert.doesNotMatch(refusal, /cut-off/,
     "a missing summary reported as 'too late' has somebody widening a window over a paragraph nobody wrote");
 });
-
-// --- MUTATION 2: it must SAY when it was written, and that must be after 07:30 ---
 
 test("MUTATION 2a: a summary that states no time refuses, naming the line it needs", () => {
   const refusal = lateEditionRefusal({ ...ok, stated: null })!;
@@ -82,16 +64,12 @@ test("MUTATION 2c: 07:30 exactly is inside the normal window; 07:31 is not", () 
   assert.equal(minutesOfDay("07:30"), LATE_EDITION_EARLIEST);
 });
 
-// --- MUTATION 3: no edition may exist yet (#1290: the edition is a Discussion, not a release) ---
-
 test("MUTATION 3: with today's edition present it refuses and NAMES republish", () => {
   const refusal = lateEditionRefusal({ ...ok, editionExists: true })!;
   assert.match(refusal, /already exists/);
   assert.match(refusal, /`republish`/,
     "the two paths are disjoint on purpose — one creates, one replaces — so the refusal must hand over");
 });
-
-// --- MUTATION 4: before noon ---
 
 test("MUTATION 4: at 12:00 London it refuses; at 11:59 it renders", () => {
   assert.equal(lateEditionRefusal({ ...ok, londonNow: "11:59" }), null);
@@ -105,17 +83,11 @@ test("an unreadable London time refuses rather than guessing", () => {
   assert.match(lateEditionRefusal({ ...ok, londonNow: "eight" })!, /could not read the London time/);
 });
 
-// --- the order of the refusals ---
-
 test("the refusals are ordered so each sends the reader somewhere DIFFERENT", () => {
-  // All four wrong at once. The one reported is the first the reader must fix, and reporting a later one
-  // would send them to widen a window when the real problem is that nobody wrote the paragraph.
   const refusal = lateEditionRefusal({ summary: null, stated: null, editionExists: true,
     londonNow: "23:00" })!;
   assert.match(refusal, /no summary for today/);
 });
-
-// --- minutesOfDay ---
 
 test("minutesOfDay parses HH:MM and refuses anything else", () => {
   assert.equal(minutesOfDay("00:00"), 0);
@@ -124,5 +96,3 @@ test("minutesOfDay parses HH:MM and refuses anything else", () => {
     assert.equal(minutesOfDay(bad as never), null, `${bad} is not a time`);
   }
 });
-
-// --- the edition lookup fails CLOSED: see board-discussion.test.ts, where `todaysEditionExists` lives ---

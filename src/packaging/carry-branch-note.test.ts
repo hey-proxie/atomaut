@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the git calls are an injected `run` that spawns nothing, and what the note asks of GitHub is the fake code host's (A11-160, step 9)
 /**
  * #1477 AND #656: A CARRY TELLS THE PULL REQUEST'S OWNER, AND A NOTE THAT FAILS AFTER THE PUSH LANDED IS A SAID EXIT 3, NEVER A 1. `carry-branch.test.ts` carries a real held branch through real git; this file holds what the carry
@@ -51,7 +52,11 @@ test("a code host that cannot be reached at all is the same said reason: the run
   assert.match(note.commented ? "" : note.reason, /^could not look up the open PR for agent\/held-branch-test -- .*implements rows/);
 });
 
-/** `carryMain` over a `run` that answers every git call and spawns none, in a work directory the test owns. */
+/**
+ * `carryMain` over a `run` that answers every git call and spawns none, in a work directory the test owns.
+ * @param over the overrides for the carry
+ * @param over.run the git runner, which answers each call
+ */
 function carry(over: { run?: (cmd: string, args: string[]) => string } = {}) {
   const out: string[] = [];
   const err: string[] = [];

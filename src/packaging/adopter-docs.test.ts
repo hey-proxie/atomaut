@@ -1,12 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `row-file` and `dora.ts` reach `gh` only through the stubs this file injects; nothing here runs a real one
-//
-// a11ign/a11ign#4084: A `dora` ENTRY'S `adopterDocs` COUNT AS ADOPTER-FACING FOR THE PRIMARY MILESTONE, AND FOR NOTHING ELSE.
-//
-// The primary milestone holds adopter-facing rows only (#4378), and the three documents the chairman's outcomes edit (`README.md`, `RELEASE.md`, `docs/try-it.md`) lie under no `releasablePaths`
-// entry, so `row-file` refused the rows that edit them. `ceo` ruled that `releasablePaths` is NOT widened (it also decides which pull request owes a version, so every README edit would owe a
-// changeset): the answer is a second list, read by `adopterRowKind` and by no one else. The cases below pin both halves, each beside its positive control:
-//   - what it DOES: the Region is `org` without the key (CONTROL) and `adopter` with it, through `adopterRowKind`, `primaryMilestoneRefusal` and `milestoneClockFact`;
-//   - what it must NOT: the releasable-change decision (`isShipped`, and `isReleasable` through `measureRepository`) and the 60% share (`productRegionsOf`) answer the same with and without it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -25,9 +18,17 @@ const CODE = [
   { key: "a11ign", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "lab", repo: "a11ign/lab" }, { key: "toolchain", repo: "a11ign/toolchain" },
 ];
 const TRACKERS = [{ key: "", repo: "a11ign/a11ign", board: { owner: "a11ign", number: 2 } }];
+/**
+ * The documents `adopterDocs` names in these cases. They lie under no releasablePaths entry, and that stays so: releasablePaths also decides which pull request owes a version, so widening it would make every README edit owe a changeset.
+ */
 const DOCS = ["README.md", "RELEASE.md", "docs/try-it.md"];
 
-/** The declaration as it stands (`a11ign/a11ign` releases `packages/cli/`; the tooling repositories declare `adopterFacing: false`, which is what makes the milestone rule ACTIVE), with `adopterDocs` on the named repository or none. */
+/**
+ * The declaration as it stands: `a11ign/a11ign` releases `packages/cli/`, and the tooling repositories declare `adopterFacing: false`, which is what makes the milestone rule active.
+ * `adopterDocs` goes on the named repository, or on none. It builds declarations by hand, past the parser, so it can name a tooling repository that the parser refuses.
+ * @param adopterDocs the list to declare, or none to declare no list
+ * @param on the repository whose entry gets the list
+ */
 const declared = (adopterDocs?: string[], on = "a11ign/a11ign"): Any => ({
   tracker: TRACKERS, code: CODE,
   dora: [
@@ -37,8 +38,11 @@ const declared = (adopterDocs?: string[], on = "a11ign/a11ign"): Any => ({
     { repo: "a11ign/toolchain", releasablePaths: ["src/"], adopterFacing: false },
   ].map((entry) => (adopterDocs !== undefined && entry.repo === on ? { ...entry, adopterDocs } : entry)),
 });
-/** A project.json text with ONE `dora` entry, for the parser. */
 const PROJECT = { schema: 1, tracker: TRACKERS, code: [{ key: "", repo: "a11ign/a11ign" }, { key: "lab", repo: "a11ign/lab" }] };
+/**
+ * A project.json text with ONE `dora` entry, for the parser.
+ * @param entry the fields laid over that one entry
+ */
 const withDora = (entry: object) => JSON.stringify({ ...PROJECT, dora: [{ repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], ...entry }] });
 
 const WITHOUT = declared();
@@ -66,7 +70,7 @@ test("ONE entry under adopterDocs is enough, and the key is the repository's: a 
 });
 
 test("the same Region under an adopterFacing: false repository stays org, and declaring adopterDocs on that entry is refused", () => {
-  const onTooling = declared(["README.md"], "a11ign/lab"); // built by hand, past the parser
+  const onTooling = declared(["README.md"], "a11ign/lab");
   assert.deepEqual(adopterRowKind(["lab:README.md"], onTooling).kind, "org", "the list on a tooling repository is not read");
   assert.match(String(adopterRowKind(["lab:README.md"], onTooling).because), /lies under no releasable path of an adopter-facing repository|adopterFacing: false/);
   assert.equal(adopterRowKind(["atomaut:README.md"], declared(["README.md"], "a11ign/agent-org")).kind, "org", "the tool's own entry is no adopter's either");

@@ -1,6 +1,9 @@
 /**
  * `primary:update` is the ONE sanctioned way to move the primary checkout (#126), which makes it the only
  * place a rebuild can live and be reached every time.
+ * A worktree's cross-package import resolves to the primary's `dist`, so a fast-forward without a build leaves every worktree on stale output.
+ * `primary:update` runs as `ExecStartPre=-` under systemd, so a failed update is otherwise invisible.
+ * The argv text checks exist because two copies of one fact are the defect, and no behavioural test can see the difference between one constant and two identical ones.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,23 +25,6 @@ const buildablePrimary = (root: string) => {
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { build: "true" } }));
 };
 
-/**
- * MOVING THE PRIMARY MOVES EVERY WORKTREE'S `dist`, AND NOTHING ELSE DOES.
- *
- * Every linked worktree shares the primary's `node_modules`, so a cross-package import from any of them
- * resolves to THE PRIMARY'S `dist` — CLAUDE.md states it, and `docs/operational-lessons.md` records the
- * afternoon spent finding that "resolves to dist" does not say whose. So a fast-forward advances the
- * SOURCE nine worktrees compile against while leaving the COMPILED OUTPUT wherever it last was.
- *
- * Measured 2026-09-09: the orchestrator's DOCS-ONLY push was refused by the pre-push hook on a module
- * `main` has and the primary's `dist` did not. A docs change, refused by a resolution failure, in a
- * worktree that had never been anything but current — and nothing in the message could point at the
- * primary, because the primary was not what they had touched.
- *
- * The build belongs IN the update rather than beside it: anything a human has to remember is something
- * that does not happen, and `primary:update` is already the one sanctioned way to move this checkout
- * (#126), which makes it the only place this can live and be reached every time.
- */
 test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and dist must follow", () => {
   const calls: string[][] = [];
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-build-"));
@@ -48,11 +34,6 @@ test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and d
     updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; }, (cwd) => built.push(cwd));
     assert.deepEqual(built, [root], "the build runs, once, in the primary");
     const order = calls.map((c) => c[0]);
-    // The second `rev-parse` is `moveLocalMain` reading `refs/heads/main`; this stub returns the same sha
-    // for everything, so it finds the branch already at the target and stops there. The order that
-    // matters is unchanged: the build runs AFTER the checkout.
-    // The verbs come from the SAME list `primary-checkout-guard.test.ts` asserts in full -- see
-    // `update-primary-argv.ts` for why that is one constant rather than two.
     assert.deepEqual(order, [...UPDATE_PRIMARY_VERBS],
       "and it runs AFTER the checkout -- building the tree you are about to move is building the wrong tree");
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -76,8 +57,6 @@ test("#749 a FAILED build throws, naming what it means, and does NOT roll the ch
 });
 
 test("#749 MUTATION TARGET: without the build call the source moves and dist does not, silently", () => {
-  // The pre-#749 shape, written out: fetch, checkout, rev-parse, return. Nothing announces that every
-  // worktree is now compiling against a dist one or more commits behind its own source.
   const calls: string[][] = [];
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-mutation-"));
   try {
@@ -89,18 +68,11 @@ test("#749 MUTATION TARGET: without the build call the source moves and dist doe
 });
 
 
-// THE LOCAL `main` BRANCH IS SHARED BY EVERY WORKTREE, AND NOTHING MOVED IT.
-//
-// The primary is detached at `origin/main` deliberately — that is what makes it read-only except
-// fast-forward. But `main` is a branch in the same `.git`, checked out nowhere. Measured 2026-09-09: it
-// sat at `11d77ade` from 07 Sep while `origin/main` was `cb9dfbce`, **1405 commits behind**, and all 76
-// worktrees resolve that one ref.
-//
-// A range against bare `main` therefore answers a two-day-old question, and the answer looks exactly
-// like an answer: `rev-list --count main..<branch>` reported 502 where `origin/main..<branch>` reported
-// 1, and a session called a one-commit `wip` branch an old divergent rewrite on the strength of it.
-
-/** Drives `updatePrimary` with a scripted `run`, recording every argv. */
+/**
+ * Drives `updatePrimary` with a scripted `run`, recording every argv.
+ * The local `main` is one ref that every worktree resolves, and the primary is detached at `origin/main`, so nothing else keeps it current: a range against bare `main` answers about a commit that may be days old.
+ * @param reply the answer to each git argv, given its arguments
+ */
 function driveUpdate(reply: (args: string[]) => string) {
   const calls: string[][] = [];
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-main-"));
@@ -145,15 +117,6 @@ test("CONTROL: a `main` already at the target writes nothing -- no ref update, n
   assert.equal(calls.some((c) => c[0] === "merge-base"), false);
 });
 
-/**
- * THE COPY MUST NOT COME BACK. Both argv assertions now read `update-primary-argv.ts`; nothing stops a
- * future edit from inlining the list again, and inlining it is exactly what produced the merge-blocking
- * red on 2026-09-09 — one file updated, the other found by CI.
- *
- * So this asserts on the SOURCE of both test files: neither may contain the argv literal itself. It is a
- * text check because that is what the defect is — two copies of one fact — and no behavioural test can
- * see the difference between one constant and two identical ones.
- */
 test("neither argv assertion carries its own copy of the list -- the fact is stated once", () => {
   const here = (name: string) =>
     readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
@@ -169,16 +132,6 @@ test("neither argv assertion carries its own copy of the list -- the fact is sta
 });
 
 
-// #1384: A MERGE THAT MOVES THE LOCKFILE MUST INSTALL, OR EVERY WORKTREE'S PUSH FAILS.
-//
-// Every linked worktree resolves the primary's `node_modules`. Measured 2026-09-13: #1380 (`8fe2db08`)
-// added `@rstest/core` as a root devDependency, `primary:update` moved the primary to the new lockfile and
-// rebuilt, nothing installed, and every push from the host failed its pre-push typecheck with TS2307 from
-// 18:46Z until `ceo` installed by hand.
-//
-// The expected file name is written as a literal throughout, never imported from the script: a constant
-// read from the source it checks would pass with the wrong name in both places.
-
 type Asked = { range: string[]; pathspec: string[] };
 
 /**
@@ -186,6 +139,10 @@ type Asked = { range: string[]; pathspec: string[] };
  * and the shared `main` is already at `new222`. The changed-paths helper answers `changedAnswer`. Records
  * every git argv, every question put to the helper and every npm argv, and returns what was thrown rather
  * than throwing it.
+ * Every linked worktree resolves the primary's `node_modules`, so a move that changes the lockfile must install before it builds.
+ * The expected file name is a literal in the tests, never imported from the script, since a name read from the source it checks would pass with the wrong name in both places.
+ * @param changedAnswer the paths the changed-files helper reports for the move
+ * @param npm the answer to each npm argv, which may throw
  */
 function driveMove(changedAnswer: string[], npm: (args: string[]) => void = () => {}) {
   const git: string[][] = [];
@@ -301,12 +258,6 @@ test("#1384 lockfileMoved through the REAL changed-files helper: the root lockfi
   });
 });
 
-// --- #2781: a dirty primary is a SIGNAL
-//
-// `a11ign-work-tick.service` runs `primary:update` as `ExecStartPre=-`, so a failed update is invisible to systemd. On
-// 2026-09-28T12:01Z a tracked edit in the primary began refusing every checkout and the gate ran 22 hours on old code.
-// These drive REAL repositories: an origin, a clone that is the "primary" (its `.git` is a directory), and the exact scenario.
-
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
@@ -421,7 +372,11 @@ test("#2781 done-when 3: the `-` on ExecStartPre may stay ONLY while the gate re
 const SHA = "abc123";
 const STAMP = join(".git", "primary-build-stamp.json");
 
-/** A primary checkout holding one built package (`packages/cli/dist`), unless `dist: false`. */
+/**
+ * A primary checkout holding one built package (`packages/cli/dist`), unless `dist: false`.
+ * @param given the options
+ * @param given.dist whether the built package's output is written, true by default
+ */
 function primaryWithDist({ dist = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-skip-"));
   buildablePrimary(root);
@@ -432,7 +387,13 @@ function primaryWithDist({ dist = true } = {}) {
   return root;
 }
 
-/** One tick of `primary:update` at `root`, returning how many builds it ran and how many it was asked for. */
+/**
+ * One tick of `primary:update` at `root`, returning how many builds it ran and how many it was asked for.
+ * @param root the primary checkout to tick
+ * @param given the options
+ * @param given.before the sha HEAD was at before the move
+ * @param given.failBuild whether the build throws
+ */
 function tick(root: string, { before = SHA, failBuild = false } = {}) {
   let builds = 0;
   const attempt = () => {

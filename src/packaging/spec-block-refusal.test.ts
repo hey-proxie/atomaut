@@ -1,11 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #1015: `row-file` REFUSES A BUILD ROW WHOSE `spec` BLOCK IS MISSING A REQUIRED FIELD OR HAS AN EMPTY ONE (a11ign#5109's structured format, validation half).
-//
-// EVERY REFUSAL CASE GOES THROUGH `fileRefusalReason` (what `createIssue` calls) with the flag passed, so a rule that is right and not wired in is red here.
-// POSITIVE CONTROLS, NAMED: `COMPLETE` is the non-empty population every refusal is a one-field mutation of, and the "optional fields absent" case is the
-// negative control (a block with only the four required fields passes). The hand parser is compared with `yaml` on every block below, which is what makes it a
-// reading of YAML and not a second dialect (`yaml` is a devDependency, so the rule itself cannot import it).
+/**
+ * The hand parser must read YAML and not a second dialect, so every block below is compared with `yaml`: the rule cannot import it, as `yaml` is a devDependency.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "yaml";
@@ -36,6 +33,10 @@ out_of_scope:
   - the Ready-time lint (a11ign#5117)
 `;
 const withSpec = (block: string) => `${ROW}\n\`\`\`spec\n${block}\`\`\`\n`;
+/**
+ * Every refusal case goes through `fileRefusalReason` with the flag on, so a rule that is right but not wired in fails here.
+ * @param block the spec block's YAML, without its fence
+ */
 const refusal = (block: string) => fileRefusalReason(withSpec(block), { specBlock: true });
 /** `COMPLETE` with the top-level field `name` (and its indented lines) cut out. */
 const without = (name: string) => COMPLETE.replace(new RegExp(`^${name}:.*\\n(?:[ ]+.*\\n)*`, "m"), "");

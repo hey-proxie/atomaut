@@ -1,28 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches a real `gh`, and NOTHING here needs the network: the package is committed and tagged in a scratch git repository and
-// installed from its `file://` URL, `typescript` is a fixture package installed from a directory, and `pnpm` runs `--offline`.
-
 /**
- * #3068: THE TOOL INSTALLS AS A GIT DEPENDENCY AND SERVES THE REPOSITORY IT IS RUN IN.
- *
- * (a) The package is committed and tagged `v0.1.0` in a scratch repository and INSTALLED THROUGH `pnpm add -D` as a git dependency
- *     (`git+file://...#semver:^0.1.0`; measured 2026-10-02 on pnpm 10.34.5: pnpm resolves `#semver:` against a `file://` URL, so no `#v0.1.0`
- *     fallback is needed) into an empty project that has its own `typescript` and a `.agent-org/project.json`. A command then runs from there
- *     with no `NODE_PATH` and no `ATOMAUT_HOST`, and `typescript` resolves to the PROJECT's.
- * (b) The same installed tool, run from a directory with no declaration, REFUSES naming `.agent-org/project.json` and the directory it looked
- *     in. It is the positive control for (a): the refusal exists, so the pass is not vacuous.
- * One table says which LAYOUT answers what (monorepo, the tool's own checkout, installed), and `$ATOMAUT_HOST` wins in all three.
- * The installed directory is read for what a project gets: `src/bin.ts`, `host/`, `LICENSE`, and no test file.
- *
- * #4389: THE PINNED COPY DOES NOT RUN IN PLACE, AND (a)-(c) RUN IT FROM OUTSIDE `node_modules`. Node 24 strips types from a `.ts` and refuses to under
- * `node_modules` (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`, measured on 24.21.0), and a git dependency is installed there as raw source. So the first
- * test below pins that refusal, which is also the positive control for the rest: the same package, copied to a directory that is no `node_modules`, runs.
- * That copy is the shipped mechanism's shape (the host's `atomaut` launcher and `ATOMAUT_TOOL` run the tool from a checkout), not a loader.
- *
- * THE PROBE COMMAND IS `worktrees:prune`, NOT `row-file --help` (the row's wording): `row-file` refuses without `--session=`, and every program
- * refuses `--help` as an unknown flag on purpose (`lib/cli-flags.ts`: "an ignored flag runs the default and reports success"), so no command
- * answers `--help` with exit 0. `worktrees:prune` is a dry run that imports `project-config.ts`, so it exits 0 exactly when the project resolved.
+ * Nothing here reaches a real `gh` or the network: the package is installed from a scratch repository, `typescript` from a fixture directory, and `pnpm` runs `--offline`.
+ * The probe is `worktrees:prune`, a dry run that imports `project-config.ts`, so it exits 0 exactly when the project resolved; no command answers `--help` with exit 0, since every program refuses unknown flags on purpose.
+ * `row-file` is not the probe because it refuses without `--session=`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -89,7 +70,12 @@ function cleanEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/** An empty project, with or without its own `typescript`, that has `atomaut` installed from the tagged repository. */
+/**
+ * An empty project, with or without its own `typescript`, that has `atomaut` installed from the tagged repository.
+ * The install uses a `#semver:` range, since pnpm resolves that against a `file://` URL, so no `#v0.1.0` fallback is needed.
+ * @param given the install's options
+ * @param given.withTypescript whether the project gets its own `typescript` before `atomaut` is added
+ */
 function installedProject({ withTypescript }: { withTypescript: boolean }) {
   const project = projectRepository();
   writeOverridingManifest(project);
@@ -99,7 +85,7 @@ function installedProject({ withTypescript }: { withTypescript: boolean }) {
 }
 
 /**
- * The tool declares runtime dependencies (`@hey-proxie/toolchain`, a11ign/agent-org#522, and the others `installedRuntimeOverrides` names) and `pnpm` runs `--offline`, so each is resolved from the one this checkout
+ * The tool declares runtime dependencies (`@hey-proxie/toolchain` and the others `installedRuntimeOverrides` names) and `pnpm` runs `--offline`, so each is resolved from the one this checkout
  * has installed, by an override, and not from a registry mirror this machine may not hold. The overrides are in `pnpm-workspace.yaml`, which pnpm 10 (CI's pin) and pnpm 12 (the host's) both read:
  * pnpm 12 no longer reads `package.json`'s `pnpm` field, so there the overrides would be ignored and the install would only pass from a warm store.
  * @param project the scratch project directory the manifest and workspace file are written into
@@ -113,7 +99,7 @@ function pnpm(cwd: string, ...args: string[]) {
   return spawnSync("pnpm", [...args], { cwd, encoding: "utf8", env: cleanEnv(), timeout: PNPM_TIMEOUT_MS });
 }
 
-/** A `typescript` package that is a version and the members the resolver requires (#3729), so "which one did the tool read" has an answer no real compiler could give. */
+/** A `typescript` package that is a version and the members the resolver requires, so "which one did the tool read" has an answer no real compiler could give. */
 function fixtureTypescript(): string {
   const dir = scratch();
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "typescript", version: FIXTURE_TYPESCRIPT, main: "index.js" }));
@@ -121,10 +107,12 @@ function fixtureTypescript(): string {
   return dir;
 }
 
-/** The package as a project would get it: its files at a commit tagged `v0.1.0`, in a scratch repository a `file://` URL names. */
+/**
+ * The package as a project would get it: its files at a commit tagged `v0.1.0`, in a scratch repository a `file://` URL names.
+ * `plugins` is copied when it exists, since the registry reads the bundled plugins from the checkout and a release tag holds them.
+ */
 function taggedTool(): string {
   const repository = scratch();
-  // `plugins` is copied when it exists: the registry reads the bundled atomaut plugins from the checkout (A11-158), and a release tag holds them.
   const bundled = existsSync(join(TOOL_ROOT, "plugins")) ? ["plugins"] : [];
   for (const entry of ["package.json", "README.md", "docs/guide", "LICENSE", "src", "host", ...bundled]) cpSync(join(TOOL_ROOT, entry), join(repository, entry), { recursive: true });
   git(repository, "init", "-q", "-b", "main");
@@ -143,24 +131,32 @@ function projectRepository(): string {
   return dir;
 }
 
-/** `project-config.ts` resolves its checkout when it is IMPORTED, so a tree with no project cannot import it: seed a host for the import alone.
- * It is done BEFORE any test is registered: a top-level `await` after a `test(` lets the first tests finish, and `test.after` delete the seeded host, mid-import. */
 if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") {
   const seeded = projectRepository();
   const hostFile = join(scratch(), "host.json");
   writeFileSync(hostFile, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout: seeded }] }));
   process.env[HOST_ENV] = hostFile;
 }
+/**
+ * `project-config.ts` resolves its checkout when it is imported, so a tree with no project cannot import it; the host seeded above is for this import alone.
+ * The seeding must stay above any `test(` call: a top-level `await` after one lets the first tests finish, and `test.after` deletes the seeded host mid-import.
+ */
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project-config.ts");
 
 const installed = installedProject({ withTypescript: true });
 const toolDir = (project: string) => join(project, "node_modules", "atomaut");
 
-/** The installed package copied to a directory that is no `node_modules`: the one place Node 24 will strip its types, and where the tool is run from (#4389). */
+/**
+ * The installed package copied to a directory that is no `node_modules`, and run from there.
+ * Node 24 refuses to strip types under `node_modules`, where a git dependency is installed as raw source.
+ * Only the package is copied, not the project's `node_modules` its dependency sits in, so `linkToolchain` links that dependency in.
+ * The copy stands in for how the host runs the tool, from a checkout, and is not a loader.
+ * @param project the project the package is installed in
+ */
 function outsideNodeModules(project: string): string {
   const copy = join(scratch(), "atomaut");
   cpSync(realpathSync(toolDir(project)), copy, { recursive: true });
-  linkToolchain(copy); // the package alone is copied, not the project's `node_modules` its dependency sits in (a11ign/agent-org#522)
+  linkToolchain(copy);
   return copy;
 }
 const standaloneCopy = installed.added.status === 0 ? outsideNodeModules(installed.project) : "";
@@ -241,8 +237,6 @@ test("what a project gets: src/bin.ts, host/, LICENSE, README.md, the guide page
   assert.ok(existsSync(join(dir, "src")) && readdirSync(join(dir, "src")).length > MIN_INSTALLED_SRC_ENTRIES, "the installed src/ is nearly empty: the positive control for the line above");
 });
 
-// ---- the layout table
-
 /** A host file whose primary project is `checkout`. */
 function hostNaming(checkout: string): string {
   const hostFile = join(scratch(), "host.json");
@@ -267,7 +261,6 @@ const UNSET_TABLE = [
   { layout: "installed (node_modules/.pnpm/.../atomaut/src), run in the project", toolDir: installedTool, cwd: installed.project, answers: installed.project },
   { layout: "installed, run in a subdirectory of the project", toolDir: installedTool, cwd: join(installed.project, "docs"), answers: installed.project },
   { layout: "installed, run in a repository that declares another project", toolDir: installedTool, cwd: monorepo, answers: monorepo },
-  // #3532: the installed layout's rule given to the standalone layout, so `atomaut <cmd>` serves the repository it is run in.
   { layout: "standalone (the tool's own checkout), run in a repository that declares a project", toolDir: standaloneTool, cwd: standaloneProject, answers: standaloneProject },
   { layout: "standalone, run in a subdirectory of a repository that declares a project", toolDir: standaloneTool, cwd: join(standaloneProject, "docs", "deep"), answers: standaloneProject },
 ] as const;
@@ -322,9 +315,10 @@ for (const [layout, tool, cwd] of [
   });
 }
 
-// ---- where `typescript` is looked for
-
-/** `resolve-typescript.ts` copied into a scratch tool tree (so its own `node_modules` is the one this test lays out), and imported. */
+/**
+ * `resolve-typescript.ts` copied into a scratch tool tree (so its own `node_modules` is the one this test lays out), and imported.
+ * @param toolTree the scratch tool tree the resolver is copied into
+ */
 async function resolverIn(toolTree: string) {
   mkdirSync(join(toolTree, "lib"), { recursive: true });
   cpSync(join(TOOL_ROOT, "src", "lib", "resolve-typescript.ts"), join(toolTree, "lib", "resolve-typescript.ts"));
@@ -332,7 +326,10 @@ async function resolverIn(toolTree: string) {
   return module.resolveTypescript as (where?: { from?: string }) => { version: string };
 }
 
-/** A directory whose `node_modules/typescript` is a package that is only `version`. */
+/**
+ * A directory whose `node_modules/typescript` is a package that is only `version`.
+ * @param version the version the fake `typescript` package reports
+ */
 function directoryHolding(version: string): string {
   const dir = scratch();
   const home = join(dir, "node_modules", "typescript");

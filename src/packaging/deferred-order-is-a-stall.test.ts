@@ -1,13 +1,6 @@
+/** The bound is written out as 15 minutes in this file, never as the constant, since a test built from the constant would move with it. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches `gh`: the signal is a pure reading, the waker's record is a file in a temp directory, and every clock is passed in
-/**
- * #3448: AN ORDER THAT WAITS ON A BUSY SESSION FOR OVER A QUARTER OF AN HOUR IS A STALL, AND `ceo` IS TOLD.
- *
- * #3406 held a green, approved draft for forty minutes behind a busy `orchestrator`, `prompt:session` to `ceo` reported a queue three deep with the oldest
- * 28 minutes old, and the only thing that said so was the chairman reading the pull request. The bound was an hour. THE BOUND IS WRITTEN OUT AS 15 MINUTES
- * IN THIS FILE, never as the constant, for `wake-busy-seat-deferral.test.ts`'s reason: a test built from the constant moves with it.
- *
- * Every "no signal" has its "signal" twin one minute apart (14 and 16), and each negative that is not about age differs from the positive in one field.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

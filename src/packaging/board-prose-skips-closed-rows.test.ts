@@ -1,12 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the audit reaches `gh` only through the code host's rows; every read in this file is the fake code host
-// THE DAY'S BOARD EDITION LABELLED `answer:<route>` ON ROWS ALREADY CLOSED (agent-org#573, 2026-10-09). `commentsToJudge` judged the comments of every row `readProseFacts` returned, and that
-// read is `state=all`, so a row closed hours ago was judged like an open one: 23 of 24 flagged rows were CLOSED, 21 went to `product-manager` as `answer-owed` orders at once, and
-// `order-deferred-too-long` tripped on the first of them. A closed row's comment is not judged now; an OPEN row's is judged exactly as before.
-//
-// POSITIVE CONTROL for each skip: the identical comment on an OPEN row raises the finding, so the skip is not the audit being silent. A row with no `state` field is judged as before.
-//
-// A11-160, STEP 8: THE DAY'S READ IS THE CODE HOST'S ROWS (`orgCommentsSinceOf`, `issuesSinceOf`, `labeledEventsOfRow`), so the cases that read it seed the fake code host's world: a row with the comment an org account posted, and
-// the state the issues read gives it. The REST paths and `--jq` filters those reads send are the plugin's (`plugins/github/rows/board-rows.test.ts`).
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { PROSE_QUESTIONS, proseAudit, readProseFacts } from "../board-truth-audit.ts";
@@ -28,9 +21,10 @@ const NO_FIELD = "**ceo, reading 1 of 1 on #4568.** The page scanned clean.";
 
 const comment = (body: string) => ({ body, createdAt: new Date(AT).toISOString(), author: { login: AUTHOR }, url: "https://github.com/a11ign/a11ign/issues/4568#issuecomment-1" });
 /**
- * @param input @returns {string[]} the questions `proseAudit` raised for one comment on #4568, whose state is the one given (none when omitted)
- * @param input.body the string
- * @param input.state the string
+ * @param input the row a comment is on, with the comment's body and the row's state
+ * @param input.body the comment's text
+ * @param input.state the row's state, `OPEN` or `CLOSED`, or omitted when the row has none
+ * @returns the questions `proseAudit` raised for one comment on #4568
  */
 const raised = ({ body, state }: { body: string; state?: string }) => {
   const row = { number: 4568, labels: [], comments: [comment(body)], ...(state === undefined ? {} : { state }) };
@@ -53,8 +47,10 @@ test("a row with no `state` field is judged as before, so a caller that does not
 });
 
 /**
- * The fake code host holding what `readProseFacts` reads: a comment an org account posted on each row of `comments`, and the issues of the day `issues` lists (each with the state it has). A row with a comment that `issues`
- * does not list was last updated before the day, so the issues read does not hold it. `calls` is every operation of the rows that was called, with the request.
+ * The fake code host holding what `readProseFacts` reads: a comment an org account posted on each row of `comments`, and the issues of the day `issues` lists (each with the state it has). A row with a comment that `issues` does not list was last updated before the day, so the issues read does not hold it. `calls` is every operation of the rows that was called, with the request. readProseFacts reads rows of every state, so without the issues list a row closed hours ago would be judged like an open one.
+ * @param given the posted comments and the day's listed issues
+ * @param given.comments the comments to post, each with the number of its row and its body
+ * @param given.issues the issues the day's read lists, each with its number and state
  */
 const day = ({ comments, issues }: { comments: { number: number; body: string }[]; issues: { number: number; state: "open" | "closed" }[] }) => {
   const host = createFakeCodeHost();

@@ -1,10 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `wake.ts`, whose default readers spawn `gh`; nothing here calls one, and the only process run is a `pnpm` shim on a scratch PATH (#3386)
 /**
  * #3386: A KEYED CLONE'S `node_modules` GOES STALE ON A DEPENDENCY CHANGE, AND #3264'S REMEDY CANNOT BE CARRIED OUT OVER IT.
- *
- * Measured 2026-10-04 on `a11ign/screenreader-worker#10`/`#11`/`#12`: `reviewer-screenreader-worker-10` was `UNDELIVERED` for 3 h because the clone's one
- * install predated `#8`, which added `eslint`, `typescript` and five more. The remedy #3264 printed, `mv <tree>/node_modules <clone>/node_modules`, moves
- * the tree's directory INTO a `node_modules` that is already there, so the repair it names leaves every declared package where nothing looks.
  *
  *   (1) the INSTALL   a declared package the clone lacks is installed into the REVIEW TREE (private to one review, removed with it), the clone is not
  *                     written, and the tree is handed on -- no refusal, no reviewer lost
@@ -13,7 +10,9 @@
  *
  * THE FAILING CONTROL (3a) is a run against the OLD code, recorded on the row: the old refusal for this fixture printed `mv`, and the first test below RUNS
  * that `mv` on the same shape and finds the nesting, so no later assertion can pass on a fixture where the old text was right.
- * POSITIVE CONTROLS ARE IN THIS FILE, each next to the assertion it serves (`.claude/rules/guards-and-assertions.md`).
+ * The import of `wake.ts` below must stay after `ATOMAUT_HOST` is set, because it takes its project from that variable at import.
+ * The printed remedy is safe to run twice: a second run does not nest the packages.
+ * An install that exits 0 but leaves a declared package out is refused like a failed one, never linked as a partial tree.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +22,6 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// `wake.ts` takes its project from `$ATOMAUT_HOST` AT IMPORT (#3233), so a recorded host is set FIRST and the tool imported after it.
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-keyed-stale-deps-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -37,7 +35,12 @@ const { linkKeyedDependencies } = await import("../wake/reviewer-tokens-and-chec
 const DECLARED = { eslint: "9.0.0", tsx: "4.0.0" };
 let made = 0;
 
-/** A tree declaring `eslint` and `tsx`, and a clone whose `node_modules` holds `tsx` only (with a file in it, so a clobbered clone is visible) and no manifest. */
+/**
+ * A tree declaring `eslint` and `tsx`, and a clone whose `node_modules` holds `tsx` only (with a file in it, so a clobbered clone is visible) and no manifest.
+ * @param options what the tree and the clone hold
+ * @param options.lockfile whether the tree has a pnpm lockfile, which makes its install frozen
+ * @param options.cloneManifest whether the clone has a package.json of its own
+ */
 function stale({ lockfile = false, cloneManifest = false } = {}) {
   const root = join(SCRATCH, `case-${made++}`);
   const tree = join(root, "tree");
@@ -51,7 +54,10 @@ function stale({ lockfile = false, cloneManifest = false } = {}) {
   return { root, tree, clone };
 }
 
-/** What `pnpm install` leaves: every package the cwd's manifest declares at `node_modules/<name>`, in pnpm's real shape (a store entry and a link to it). */
+/**
+ * What `pnpm install` leaves: every package the cwd's manifest declares at `node_modules/<name>`, in pnpm's real shape (a store entry and a link to it).
+ * @param cwd the directory whose package.json is installed into
+ */
 function installDeclared(cwd: string) {
   const manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
   for (const name of Object.keys({ ...manifest.devDependencies, ...manifest.dependencies })) {
@@ -61,7 +67,10 @@ function installDeclared(cwd: string) {
   }
 }
 
-/** A `pnpm` on `PATH` that logs `<cwd> <argv>` and either installs what the manifest declares or exits 1 with `stderr`. Returns the dir to prepend and the log. */
+/**
+ * A `pnpm` on `PATH` that logs `<cwd> <argv>` and either installs what the manifest declares or exits 1 with `stderr`. Returns the dir to prepend and the log.
+ * @param fails the stderr the shim fails with, or null to install what the manifest declares
+ */
 function pnpmShim(fails: string | null) {
   const dir = join(SCRATCH, `shim-${made++}`);
   mkdirSync(dir);
@@ -81,11 +90,15 @@ for (const name of Object.keys({ ...m.devDependencies, ...m.dependencies })) {
   return { dir, calls: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []) };
 }
 
-/** Run `body` with `dir` first on `PATH`, so the default install (the real `execFileSync("pnpm")`) reaches the shim. */
+/**
+ * Run `body` with `dir` first on `PATH`, so the default install (the real `execFileSync("pnpm")`) reaches the shim. `npm_execpath` is deleted because `pnpm run` sets it, and `pnpmCliInvocation` would then run that pnpm and not the shim.
+ * @param dir the directory of the shim, put first on PATH
+ * @param body the code to run while the shim is on PATH
+ */
 function withPath<T>(dir: string, body: () => T): T {
   const before = { PATH: process.env.PATH, npm_execpath: process.env.npm_execpath };
   process.env.PATH = `${dir}${delimiter}${before.PATH}`;
-  delete process.env.npm_execpath; // set when `pnpm run` started this process, and then `pnpmCliInvocation` would run THAT pnpm and not the shim
+  delete process.env.npm_execpath;
   try {
     return body();
   } finally {
@@ -94,7 +107,10 @@ function withPath<T>(dir: string, body: () => T): T {
   }
 }
 
-/** The commands a refusal prints: its backticked spans that begin a shell line (`cd ...`, `rm ...`), in order. */
+/**
+ * The commands a refusal prints: its backticked spans that begin a shell line (`cd ...`, `rm ...`), in order.
+ * @param reason the refusal text the install step produced
+ */
 const printedCommands = (reason: string) => [...reason.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((c) => /^(cd|rm) /.test(c));
 
 test("(3a) FAILING CONTROL: the old remedy, `mv` over a clone that has a `node_modules`, nests the tree's and leaves `eslint` missing", () => {
@@ -147,10 +163,8 @@ test("(3c) the install FAILING is a refusal that names the failure and the hand 
   assert.match(reason, /failed \(ERR_PNPM_FETCH_404  registry says no\)/, "the first line of the failure, not the command we sent");
   assert.match(reason, /lacks `eslint`, which .*package\.json declares/, "and what is missing");
   assert.ok(!existsSync(join(tree, "node_modules")), "nothing was linked into the tree");
-  // An install that exits 0 and still leaves a declared package out is the same refusal, not a tree that cannot run.
   const partial = String(linkKeyedDependencies({ path: tree, repoRoot: clone, install: () => { mkdirSync(join(tree, "node_modules", "tsx"), { recursive: true }); } }));
   assert.match(partial, /finished without `eslint`;/);
-  // CONTROL: the same call with an install that supplies everything is not refused, so both refusals above are the install's doing.
   assert.equal(linkKeyedDependencies({ path: tree, repoRoot: clone, install: ({ cwd }) => installDeclared(cwd) }), null);
 });
 
@@ -174,7 +188,6 @@ test("(2) the printed remedy, RUN over a clone that already has a `node_modules`
   assert.ok(!existsSync(join(clone, "node_modules", "node_modules")), "and nothing is nested");
   assert.ok(!existsSync(join(clone, "node_modules", "tsx", "kept")), "(the clone's old `node_modules` was replaced, which is the remedy and not a loss: it is derived)");
   assert.ok(existsSync(join(tree, "node_modules", "eslint")), "the tree under review keeps its own");
-  // The remedy is idempotent: an operator who runs it twice, or a tick that races one, does not nest on the second run.
   execFileSync("sh", ["-c", commands[1]]);
   assert.ok(!existsSync(join(clone, "node_modules", "node_modules")));
 });

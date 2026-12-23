@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the labels `escalateStuck` puts on rows are written to the fake code host's rows (A11-160, step 7), and `deliver` is handed a `run` that throws; nothing imported reaches `gh`
 /**
  * #2636: A STUCK ROW IS `ceo`'S TO UNSTICK, NOT THE CHAIRMAN'S. `escalateStuck` labelled every cause that six deliveries
@@ -26,13 +27,22 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
-/** The `run` the tick is handed: the rows are the fake's, so nothing may reach it. */
+/**
+ * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
+ *
+ * @param args the command the tick tried to run, named in the error
+ */
 const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every write; nothing may run ${args.join(" ")}`); };
 
 /** The rows the stuck keys of these tests name, which the fake holds open and unlabelled. */
 const ROWS = [1234, 1837, 2372, 2376];
 
-/** One escalation over a fake code host holding the rows above, with every label it put on a row recorded as `[number, label]`. */
+/**
+ * One escalation over a fake code host holding the rows above, with every label it put on a row recorded as `[number, label]`.
+ *
+ * @param stuck the stuck keys the tick reports, each naming its row
+ * @param memory the keys already escalated, and whether ceo cannot answer
+ */
 function escalate(stuck: string[], memory: Parameters<typeof escalateStuck>[3] = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
@@ -96,11 +106,6 @@ test("a red main nobody fixes escalates its merged pull request to ceo, through 
   assert.deepEqual(calls, [[2372, "answer:ceo"]]);
 });
 
-/**
- * THE READER SIDE (done-when 5). What `escalateStuck` writes is fed to what `answerOrders` reads, so a label the
- * reader could not see would fail here rather than reach nobody. A pull request has the shape `readPrs` returns
- * (`isDraft`, `headRefOid`, `labels`); an issue the shape `readOpenRows` returns.
- */
 test("an escalation label on an open PR, or an open row, reaches ceo as an answer-owed order", () => {
   const [[, label]] = escalate(["worker-9/verdict-not-convinced/pr-2376/deadbeef: delivered 6 times"]).calls;
   const pr: Labelled = { number: 2376, isDraft: false, headRefOid: "deadbeef", labels: [{ name: label }] };

@@ -1,29 +1,8 @@
 /**
- * THE PRIMARY CHECKOUT IS READ-ONLY EXCEPT FAST-FORWARD — issue #126, ruled by `ceo` in messages, twice,
- * after three real incidents in one night: a worktree left parked on a branch, `lab:collect-promotion`
- * committing there because nothing marked the boundary between producing an artefact and committing it,
- * and a failed `cd` into a deleted merge worktree silently falling back here. None was carelessness — the
- * rule was known and written in a role file, and it broke anyway three times because nothing could REFUSE.
- * A ruling that lives only in messages is not a rule; this file is what proves the instrument that
- * replaces it actually works.
- *
- * DRIVES THE REAL, UNMODIFIED SCRIPTS, exactly like `pre-commit-hook.test.ts` — never a reimplementation
- * of either hook's logic in TypeScript, for the identical reason that file's own header gives: a second
- * copy of a decision drifts from the first, and this hook genuinely still governs every commit and
- * checkout in the shared checkout while these tests run.
- *
- * IDENTITY IS AN EXPLICIT LOCAL-CONFIG MARK, and this header used to say `.git` being a real directory.
- *
- * That was #198: a real `.git` directory is true of every ordinary CLONE, so `core.hooksPath` carried
- * `post-checkout` to the lab with a `git pull` and every `lab:job -e ref=<branch>` began failing —
- * `run-job.yml` detaches at the ref you asked for, which is how every job runs at a branch. The predicate
- * is correct for `prune-worktrees.ts`'s question (within one repo, primary worktree or linked one?) and
- * answers nothing about WHICH MACHINE this is.
- *
- * So the sandbox now MARKS itself (`git config --local a11y.primaryCheckout true`), which is what a real
- * primary carries and what a clone cannot acquire. `markPrimary` below is that one line, and the test
- * directly beneath the marked ones asserts the other direction: an UNMARKED sandbox — the lab's exact
- * shape, real `.git` directory and all — is left alone.
+ * The tests run the real `pre-commit` and `post-checkout` scripts, never a copy of their decisions, since a copy drifts from the original and the real hook governs every commit in the shared checkout.
+ * The run and the build are injected, so these tests never make a real network fetch or run a real build.
+ * The shared local `main` must move with `origin/main`, or `rev-list main..<branch>` answers from a stale branch in every worktree.
+ * The expected calls are owned by `update-primary-argv.ts`, not written here.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -42,7 +21,11 @@ const POST_CHECKOUT = join(HOME_CHECKOUT, "scripts/git-hooks/post-checkout");
 
 type Verdict = { status: number; stderr: string };
 
-/** A marked primary whose one commit is `origin/main`: the arrange each post-checkout test starts from. Returns that commit. */
+/**
+ * A marked primary whose one commit is `origin/main`: the arrange each post-checkout test starts from. Returns that commit.
+ *
+ * @param sandbox the repository to arrange
+ */
 function markedPrimaryAtMain(sandbox: GitSandbox): string {
   sandbox.commit("init", ["--allow-empty"]);
   markPrimary(sandbox);
@@ -52,21 +35,21 @@ function markedPrimaryAtMain(sandbox: GitSandbox): string {
 }
 
 /**
- * Runs the real `pre-commit` script, unmodified, against a commit staged in `sandbox`. `spawnSync`, not
- * `execFileSync`: the latter discards stderr entirely on a SUCCESSFUL run, and the override case needs to
- * assert the reason was printed even when the hook exits 0.
- */
-/**
  * Mark a sandbox as the fleet-driving checkout, the way `npm run primary:mark -- --set` does.
+ * The mark is local config (`.git/config`), which a clone cannot acquire: a real `.git` directory is true of every ordinary clone, so it cannot tell the primary apart.
  *
- * LOCAL config, i.e. `.git/config`, which is not cloned and not pulled — that is the whole property the
- * fix for #198 rests on, and using the real key here rather than a test double is what makes these tests
- * exercise the same decision production makes.
+ * @param sandbox the repository to mark
  */
 function markPrimary(sandbox: GitSandbox): void {
   sandbox.run(["config", "--local", "a11y.primaryCheckout", "true"]);
 }
 
+/**
+ * Runs the real `pre-commit` script, unmodified, against a commit staged in `sandbox`. `spawnSync`, not `execFileSync`: the latter discards stderr entirely on a successful run, and the override case needs to assert the reason was printed even when the hook exits 0.
+ *
+ * @param sandbox the repository to commit in
+ * @param env the environment overrides for the hook
+ */
 function runPreCommit(sandbox: GitSandbox, env: Record<string, string> = {}): Verdict {
   writeFileSync(join(sandbox.dir, "f.txt"), "content\n");
   sandbox.run(["add", "f.txt"]);
@@ -77,11 +60,14 @@ function runPreCommit(sandbox: GitSandbox, env: Record<string, string> = {}): Ve
 }
 
 /**
- * Runs the real `post-checkout` script, unmodified, with git's own three positional arguments — never
- * through `core.hooksPath`, because git treats a nonzero exit from THIS hook as a warning and still
- * reports the checkout that already happened as a success (post-checkout cannot veto), which would hide
- * the hook's own stderr behind whatever `git checkout` itself printed. Direct invocation is what
- * `pre-commit-hook.test.ts` already does for the identical reason.
+ * Runs the real `post-checkout` script, unmodified, with git's own three positional arguments, never through `core.hooksPath`: git treats a nonzero exit from this hook as a warning and still reports the checkout as a success, which would hide the hook's own stderr.
+ *
+ * @param sandbox the repository the checkout happened in
+ * @param args the hook's three positional arguments, and any environment overrides
+ * @param args.prevHead the HEAD before the checkout
+ * @param args.newHead the HEAD after the checkout
+ * @param args.isBranchCheckout "1" for a branch checkout, "0" for a file checkout
+ * @param args.env the environment overrides for the hook
  */
 function runPostCheckout(sandbox: GitSandbox, args: {
   prevHead: string; newHead: string; isBranchCheckout: "0" | "1"; env?: Record<string, string>;
@@ -92,18 +78,26 @@ function runPostCheckout(sandbox: GitSandbox, args: {
   return { status: result.status ?? 1, stderr: result.stderr ?? "" };
 }
 
-/** `git symbolic-ref --short -q HEAD` exits 1 (quietly) when HEAD is detached — that is success, not a
- *  thrown error, so this reads it the way the hook script itself does (`|| true`). */
+/**
+ * `git symbolic-ref --short -q HEAD` exits 1 (quietly) when HEAD is detached — that is success, not a thrown error, so this reads it the way the hook script itself does (`|| true`).
+ *
+ * @param sandbox the repository to read
+ */
 function currentBranch(sandbox: GitSandbox): string {
   const result = spawnSync("git", ["symbolic-ref", "--short", "-q", "HEAD"],
     { cwd: sandbox.dir, encoding: "utf8", env: sandboxGitEnv() });
   return (result.stdout ?? "").trim();
 }
 
-/** A linked worktree off `sandbox`, on its own branch — torn down by the caller. */
+/**
+ * A linked worktree off `sandbox`, on its own branch — torn down by the caller. The directory is removed first, because `git worktree add` must create the directory itself.
+ *
+ * @param sandbox the repository to branch from
+ * @param branch the new branch the worktree is on
+ */
 function addWorktree(sandbox: GitSandbox, branch: string): string {
   const dir = realpathSync(tmpDir("a11y-git-sandbox-wt-"));
-  rmSync(dir, { recursive: true, force: true }); // `git worktree add` must create the directory itself
+  rmSync(dir, { recursive: true, force: true });
   sandbox.run(["worktree", "add", "-b", branch, dir]);
   return dir;
 }
@@ -139,7 +133,7 @@ test("pre-commit does NOT fire in a linked worktree (.git is a file there)", () 
       assert.doesNotThrow(() => execFileSync("bash", [PRE_COMMIT], { cwd: wt, encoding: "utf8", env: sandboxGitEnv() }),
         "the hook must exit 0 and never reach the primary-only refusal");
     } finally {
-      sandbox.run(["worktree", "remove", "--force", wt]).toString(); // ignore result; cleanup only
+      sandbox.run(["worktree", "remove", "--force", wt]).toString();
     }
   });
 });
@@ -148,7 +142,6 @@ test("post-checkout SELF-CORRECTS a branch landing in the primary, back to detac
   withGitSandbox((sandbox) => {
     const mainSha = markedPrimaryAtMain(sandbox);
     sandbox.run(["checkout", "--detach", mainSha]);
-    // The checkout git would already have performed by the time it invokes the hook:
     sandbox.run(["checkout", "-b", "stray-branch"]);
 
     const result = runPostCheckout(sandbox, { prevHead: mainSha, newHead: mainSha, isBranchCheckout: "1" });
@@ -205,7 +198,7 @@ test("post-checkout ALLOWS the override, and PRINTS the reason rather than corre
 test("post-checkout ignores a FILE-level checkout — flag 0 never moves HEAD and is not its business", () => {
   withGitSandbox((sandbox) => {
     const mainSha = markedPrimaryAtMain(sandbox);
-    sandbox.run(["checkout", "-b", "some-branch"]); // deliberately left on a branch
+    sandbox.run(["checkout", "-b", "some-branch"]);
     const result = runPostCheckout(sandbox, { prevHead: mainSha, newHead: mainSha, isBranchCheckout: "0" });
     assert.equal(result.status, 0, `expected silence on a file checkout, got: ${result.stderr}`);
     assert.equal(sandbox.run(["symbolic-ref", "--short", "-q", "HEAD"]).trim(), "some-branch",
@@ -220,7 +213,6 @@ test("post-checkout does NOT fire in a linked worktree (.git is a file there)", 
     try {
       execFileSync("bash", [POST_CHECKOUT, mainSha, mainSha, "1"],
         { cwd: wt, encoding: "utf8", env: sandboxGitEnv() });
-      // No throw, and the worktree must still be on its own branch — the hook must never have acted.
       const branch = execFileSync("git", ["symbolic-ref", "--short", "-q", "HEAD"],
         { cwd: wt, encoding: "utf8", env: sandboxGitEnv() }).trim();
       assert.equal(branch, "wt-branch");
@@ -235,18 +227,12 @@ test("post-checkout is silent before any fetch has ever populated origin/main", 
     sandbox.commit("init", ["--allow-empty"]);
     markPrimary(sandbox);
     const sha = sandbox.run(["rev-parse", "HEAD"]).trim();
-    sandbox.run(["checkout", "-b", "no-origin-yet"]); // no refs/remotes/origin/main exists at all
+    sandbox.run(["checkout", "-b", "no-origin-yet"]);
     const result = runPostCheckout(sandbox, { prevHead: sha, newHead: sha, isBranchCheckout: "1" });
     assert.equal(result.status, 0, `nothing to enforce against yet; expected silence, got: ${result.stderr}`);
   });
 });
 
-/**
- * `packages/agent-org/src/update-primary.ts` — "the ONE npm script updates the primary: fetch, then detach at
- * origin/main. Nothing else" (issue #126's acceptance, verbatim). Tested through its injectable `run`
- * seam, the same shape `install-git-hooks.mjs`'s `installHooks` already uses, so this never needs a real
- * network fetch to prove the two calls happen, in order, and nothing else does.
- */
 test("updatePrimary refuses outside the primary (a linked worktree)", () => {
   withGitSandbox((sandbox) => {
     sandbox.commit("init", ["--allow-empty"]);
@@ -263,24 +249,10 @@ test("updatePrimary refuses outside the primary (a linked worktree)", () => {
 test("updatePrimary in the primary calls fetch, then checkout --detach origin/main, then moves the "
   + "shared local `main` -- and nothing else", () => {
   withGitSandbox((sandbox) => {
-    // Injected run(), never a real fetch: `updatePrimary` must not need a network to be proven correct.
-    // The BUILD is injected for the same reason (#749 added it after the checkout) -- and this test's
-    // subject is unchanged by that: it pins the GIT calls, and a build is not one.
-    //
-    // THE FOURTH CALL IS `moveLocalMain` READING `refs/heads/main`, and it stops there because this
-    // stub answers every `rev-parse` with the same sha -- the branch is already at the target, so
-    // nothing is written. The DIVERGED and BEHIND paths are driven in `update-primary.test.ts`; what
-    // this list pins is that no OTHER command crept in.
-    //
-    // The local `main` branch is shared by every worktree and nothing had ever moved it: measured
-    // 2026-09-09 at 1405 commits behind `origin/main`, so `rev-list main..<branch>` had been answering
-    // a two-day-old question in all 76 of them.
     const calls: string[][] = [];
     const run = (args: string[]) => { calls.push(args); return "abc123\n"; };
     const sha = updatePrimary(sandbox.dir, run, () => {});
     assert.equal(sha, "abc123");
-    // THE LIST IS OWNED BY `update-primary-argv.ts`, not written here. It was written in two files, and
-    // when `moveLocalMain` added a fourth call the other one was updated and this was found by CI.
     assert.deepEqual(calls, UPDATE_PRIMARY_ARGV.map((argv) => [...argv]),
       "fetch, read HEAD, detach at origin/main, read the result, then ask where the shared `main` is -- "
       + "nothing else (HEAD did not move, so no lockfile diff is asked)");
@@ -288,27 +260,14 @@ test("updatePrimary in the primary calls fetch, then checkout --detach origin/ma
 });
 
 test("neither hook fires in an UNMARKED clone — the lab's exact shape, and #198", () => {
-  // `withGitSandbox`'s repository is a plain `git init`: a real `.git` DIRECTORY, which is what the old
-  // predicate keyed on and what every ordinary clone has. Without the mark it must be left entirely alone.
-  //
-  // This is the case that broke the lab. `core.hooksPath` is committed, so `post-checkout` arrived there
-  // with a `git pull`, and `run-job.yml` detaches at the ref you asked for — which is how every job runs
-  // at a branch. Every `lab:job -e ref=<branch>` failed; `-e ref=main` still worked, so it presented as
-  // "branches are broken" rather than as a hook.
   withGitSandbox((sandbox) => {
     sandbox.commit("init", ["--allow-empty"]);
-    // deliberately NOT marked
     const commit = runPreCommit(sandbox);
     assert.equal(commit.status, 0,
       `an unmarked clone must be free to commit; the lab and every colleague's checkout is one. ${commit.stderr}`);
     sandbox.commit("second", ["--allow-empty"]);
     const head = sandbox.run(["rev-parse", "HEAD"]).trim();
     const before = sandbox.run(["rev-parse", "HEAD~1"]).trim();
-    // The REAL parameter names. The first version of this test passed `{previous, next, branchCheckout}`,
-    // which `runPostCheckout` ignores — so `isBranchCheckout` was undefined, the hook saw "0", exited 0 on
-    // its very first line, and the assertion passed having exercised NOTHING. Lint and the unit run were
-    // both green; `tsc` caught it. A test written against a shape you did not verify, in the test for the
-    // guard that had just been fixed for the same class of mistake.
     const checkout = runPostCheckout(sandbox, { prevHead: before, newHead: head, isBranchCheckout: "1" });
     assert.equal(checkout.status, 0,
       `an unmarked clone must be free to detach at any ref; that is how every lab job runs. ${checkout.stderr}`);

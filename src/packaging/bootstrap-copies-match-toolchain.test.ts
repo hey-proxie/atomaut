@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads two package manifests and runs pairs of pure helpers, one of them over a throwaway local git repository; no network, no GitHub.
 /**
  * agent-org#715: THE TICK KEEPS SEVEN OF THE TOOLCHAIN'S HELPERS AS COPIES, AND THIS IS THE CHECK THAT SAYS WHEN ONE DRIFTED.
@@ -72,7 +73,11 @@ function declaredRange(): string {
   return range;
 }
 
-/** `version` against an exact, `^` or `~` range, the three forms this manifest has used; any other form is refused rather than guessed. */
+/**
+ * Whether `version` satisfies `range`: an exact version, or a `^` or `~` range, the three forms this manifest has used. Any other form is refused rather than guessed.
+ * @param version the installed version
+ * @param range the range package.json declares
+ */
 function satisfies(version: string, range: string): boolean {
   const { operator, want } = declaredRangeOf(range);
   const have = parseVersion(version);
@@ -125,12 +130,13 @@ const VERSION = INSTALLED?.version ?? "NOT INSTALLED";
  * rather than the copy under test, so the fixture does not rest on the file it checks, and `git-spawn-classification.test.ts` classifies the spawn.
  * Imported only once the install satisfies the declared range, because an older toolchain has no `lib/git-env` and a static import would end the
  * file at load instead of letting the version test say why.
+ * An undeclared or unreadable range is not satisfied, so the version test reports it with its own message.
  */
 const GIT_ENV = INSTALLED !== null && (() => {
   try {
     return satisfies(INSTALLED.version, declaredRange());
   } catch {
-    return false; // an undeclared or unreadable range is the version test's to report, with its own message
+    return false;
   }
 })()
   ? await import("@hey-proxie/toolchain/lib/git-env")
@@ -138,7 +144,12 @@ const GIT_ENV = INSTALLED !== null && (() => {
 
 const call = (module: Module, name: string, ...args: unknown[]) => (module[name] as (...a: unknown[]) => unknown)(...args);
 
-/** Runs `run` with `process.env` (and `process.argv` when given) replaced, and puts them back. */
+/**
+ * Runs `run` with `process.env` (and `process.argv` when given) replaced, and puts them back.
+ * @param setup the settings the run uses
+ * @param setup.env the environment the run sees
+ * @param run the code to run under it
+ */
 function inProcess<T>(setup: { env: Record<string, string> }, run: () => T): T {
   const saved = process.env;
   process.env = { ...setup.env };
@@ -149,7 +160,14 @@ function inProcess<T>(setup: { env: Record<string, string> }, run: () => T): T {
   }
 }
 
-/** `refuseUnknownFlags` exits the process on refusal: capture the exit code and stderr instead of dying. */
+/**
+ * `refuseUnknownFlags` exits the process on refusal: capture the exit code and stderr instead of dying.
+ * @param module the toolchain module that holds `refuseUnknownFlags`
+ * @param known the flags the command accepts
+ * @param argv the arguments the command was run with
+ * @param options the call's settings
+ * @param options.entryMatches whether the running script counts as the entry point
+ */
 function refusal(module: Module, known: string[], argv: string[], { entryMatches }: { entryMatches: boolean }) {
   const realExit = process.exit;
   const realError = console.error;
@@ -176,7 +194,10 @@ test.after(() => { for (const dir of tidy) rmSync(dir, { recursive: true, force:
 let context: Context | undefined;
 const fixtures = (): Context => (context ??= makeContext());
 
-/** Everything the probes read, built once: the same files are handed to both sides, so a path in an answer is the same path. */
+/**
+ * Everything the probes read, built once: the same files are handed to both sides, so a path in an answer is the same path.
+ * The extensionless imports are found only through the extension candidates, tried as `.ts`, then `.mjs`, then `.js`.
+ */
 function makeContext() {
   const dir = scratch("fixture");
   const bin = join(dir, "bin");
@@ -194,7 +215,6 @@ function makeContext() {
     'import { b } from "./b.ts";', 'import c from "./c";', 'export * from "./d.mjs";', 'const e = await import("./e.js");', 'import "./sub";',
     'import { x as y, z } from "./b.ts";', 'import * as ns from "./c";', 'import d2, { q } from "./d.mjs";', 'import { gone } from "./missing.ts";',
     'import fs from "node:fs";', '// import { fake } from "./b.ts";', '/* import ghost from "./c"; */',
-    // extensionless, so only the extension candidates can find them: `.ts`, then `.mjs`, then `.js`, in that order
     'import { fromMjs } from "./only-mjs";', 'import { fromJs } from "./only-js";', 'import { both } from "./ts-and-mjs";', 'import { jsAndMjs } from "./mjs-and-js";',
   ].join("\n"));
   put(join(imports, "after-glob.ts"), AFTER_GLOB_LINES.join("\n"));
@@ -347,7 +367,6 @@ const PROBE_TABLES: Record<string, () => Probes> = {
       changedFiles: [
         run(["origin/main...HEAD"]), run(["origin/main", "HEAD"]), run(["HEAD~1", "HEAD"]), run(["HEAD~1", "HEAD"], { pathspec: ["packages"] }),
         run(["HEAD~1", "HEAD"], { pathspec: ["scripts", "tools"] }), run(["HEAD", "HEAD"]), run(["HEAD~1", "HEAD"], { pathspec: [] }),
-        // a repository that is not there throws before git writes anything, so the error path is compared without a `fatal:` line in the run's output
         (m, ctx) => call(m, "changedFiles", ["HEAD~1", "HEAD"], { repoRoot: join(ctx.dir, "no-such-repository") }),
       ],
     };
@@ -420,7 +439,13 @@ const PROBE_TABLES: Record<string, () => Probes> = {
   },
 };
 
-/** Every way `copy` differs from `reference`: the exported names, then each probe's outcome. Empty means no drift. */
+/**
+ * Every way `copy` differs from `reference`: the exported names, then each probe's outcome. Empty means no drift.
+ * @param reference the toolchain's module, the answer the copy must match
+ * @param copy the copy under test
+ * @param probes the probes run on both modules
+ * @param ctx the fixtures the probes read
+ */
 function compare(reference: Module, copy: Module, probes: Probes, ctx: Context): string[] {
   const differences: string[] = [];
   const left = Object.keys(reference).sort();
@@ -540,7 +565,6 @@ for (const stem of STEMS.filter((name) => name in PROBE_TABLES)) {
     const probes = PROBE_TABLES[stem]();
     const reference = await toolchainModule(stem);
     const commented = await alteredCopy(stem, (text) => `${text}\n// a comment only, not drift\n`);
-    // read against the unaltered copy's own answer, not against `[]`: a copy that has really drifted is the stem's test to report, and only that one
     assert.deepEqual(compare(reference, commented, probes, fixtures()), compare(reference, await copyModule(stem), probes, fixtures()),
       "a copy that differs only in a comment must read exactly as the unaltered copy does");
     const extended = await alteredCopy(stem, (text) => `${text}\nexport const driftedExport = 1;\n`);
@@ -581,8 +605,7 @@ test("the fixtures are observable: the comparisons do not pass on two silent or 
 
   const closure = await toolchainModule("local-import-closure");
   assert.deepEqual((call(closure, "localImports", join(ctx.imports, "a.ts")) as string[]).map((file) => relative(ctx.imports, file)),
-    ["b.ts", "c.ts", "d.mjs", "e.js", "sub", "b.ts", "c.ts", "d.mjs", "only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "mjs-and-js.mjs"]); // `./sub` is the directory itself: the same on both sides, which is what is compared
-  assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "a.ts"), join(ctx.imports, "only-mjs.mjs")), ["fromMjs"]);
+    ["b.ts", "c.ts", "d.mjs", "e.js", "sub", "b.ts", "c.ts", "d.mjs", "only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "mjs-and-js.mjs"]);  assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "a.ts"), join(ctx.imports, "only-mjs.mjs")), ["fromMjs"]);
   assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "a.ts"), join(ctx.imports, "b.ts")), ["b", "y", "z"]);
   assert.deepEqual((call(closure, "localImports", join(ctx.imports, "after-glob.ts")) as string[]).map((file) => relative(ctx.imports, file)), ["b.ts"]);
   assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "after-glob.ts"), join(ctx.imports, "b.ts")), ["b"]);

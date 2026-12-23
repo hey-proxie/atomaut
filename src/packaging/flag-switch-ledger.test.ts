@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ledger reads files and a throwaway local git repository, and `orgHealthNow` is handed fake readers for everything else; nothing reaches `gh`, the fleet or the network
 /**
  * agent-org#1135: A FLAG THE CODE SHIPS OFF AND A11IGN NEVER SET IS COUNTED BY THE TICK.
@@ -22,6 +23,9 @@
  *       SILENT, MEASURED: a first version had `orgHealthTick` read the ledger itself when given none (as it does the copies), and 25 tests in 8 other files failed on the extra order.
  *   (8) agent-org#1372: THE OTHER TRACKERS. A canary-homed flag the home rows do not name is cleared by a `ready` or `in-progress` row in another declared tracker; the other trackers
  *       are asked only for such a flag, and a refused list is UNKNOWN. break: read the home rows only -- the first case goes red (no other list is asked, and the flag is counted).
+ *
+ * The dynamic import of the tool comes after ATOMAUT_HOST is set, so the acceptance run's ATOMAUT_HOST is never read.
+ * The thrown message of the refused read is not a rate-limit text, because a rate-limit refusal is remembered for the whole tick.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,8 +38,6 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health-fleet-build-fact.test.ts`'s rule): the host file is set FIRST and the tool imported AFTER it, dynamically, so
-// the Acceptance's `ATOMAUT_HOST` (a11y-witness's live declaration) is never what a test below reads; every ledger read gets its own roots.
 const SCRATCH = mkdtempSync(join(tmpdir(), "flag-switch-ledger-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -126,7 +128,10 @@ test("(2) FLAGS_WITH_ANOTHER_HOME is exactly the flags `machinery:flag` switches
 const TOOL = tree("tool", { "src/m.ts": 'export const HAIKU_BRIEF_FLAG = "workers.haikuBrief";\nexport const AUTO_UNPARK_FLAG = "rows.autoUnpark";\nexport const CHAIN_WAIT_FLAG = "queue.chainWaitWake";\n' });
 const merge = (flag: { key: string; }) => ({ mergedAt: flag.key === "rows.autoUnpark" ? "2026-10-12T08:01:58+00:00" : "2026-10-11T18:46:01+00:00", pr: flag.key === "rows.autoUnpark" ? 1118 : 1022 });
 const NOW = Date.parse("2026-10-13T12:00:00Z");
-/** agent-org#1324: a canary state that carries EVERY canary-homed flag, off, so the canary half counts none; the existing cases below are about the declarations. */
+/**
+ * A canary state that carries every canary-homed flag, off, so the canary half counts none.
+ * @param names the canary-homed flag keys it carries, all of them by default
+ */
 function canaryDecided(names: readonly string[] = Object.keys(FLAGS_WITH_ANOTHER_HOME)): CanaryState {
   return names.reduce((state, name) => withMachineryFlag(state, { name, on: false }), emptyCanaryState());
 }
@@ -239,7 +244,11 @@ test("(5) the class is declared in the suppression table, as a digest: it has a 
 
 type Order = { subject: string; session: string; prompt: string; causeKey: string; };
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-/** One gate tick with every other read stubbed; `readFlagSwitches` is left OUT of the options when it is not given, which is a caller that does not ask. */
+/**
+ * One gate tick with every other read stubbed.
+ * @param readFlagSwitches the flag-switch reader, left out of the options when the caller does not ask
+ * @param now the instant the tick reads at
+ */
 function gateTick(readFlagSwitches?: () => unknown, now = Date.parse("2026-10-12T09:30:00Z")) {
   const said: string[] = [];
   const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,
@@ -267,14 +276,22 @@ test("(6) WIRING: the gate's call site hands `orgHealthNow` the real reader, so 
   assert.match(gate, /import \{ readFlagSwitchesFor \} from "\.\/flag-switch-ledger\.ts"/);
 });
 
-// agent-org#1324: THE CANARY HALF. A flag whose home is the canary state is counted by its absence from `machinery-canary.json` two hours after its merge, not by a declaration.
 const PACING_TREE = tree("canary", { "src/g.ts": 'export const PACING_FLAG = "gate.graphqlPacing";\n' });
 const pacingMergedHoursAgo = (hours: number | null) => () => ({ mergedAt: hours === null ? null : new Date(NOW - hours * 3_600_000).toISOString(), pr: 1240 });
 type Row = { title: string; body: string; labels: { name: string; }[]; };
 const named = (labels: string[], title = "switch row", body = ""): Row => ({ title, body, labels: labels.map((name) => ({ name })) });
-/** The count of canary findings a case reads, and a throw when the read was unknown (every case that counts expects a read). */
+/**
+ * The count of canary findings a case reads, and a throw when the read was unknown (every case that counts expects a read).
+ * @param args the state, open rows and merge age the case gives
+ */
 const absent = (args: Parameters<typeof canaryLedger>[0]) => { const answer = canaryLedger(args); if ("unknown" in answer) throw new Error(answer.unknown); return answer.canaryAbsent?.length; };
-/** The gate's canary half on the one shipped canary-homed flag, `gate.graphqlPacing`, with the state, the open rows and the merge age the case gives. */
+/**
+ * The gate's canary half on the one shipped canary-homed flag, `gate.graphqlPacing`. A flag homed in the canary state is counted by its absence from machinery-canary.json two hours after its merge, not by a declaration.
+ * @param given the state, the open rows and the merge age the case gives
+ * @param given.state the canary state read, or an unknown when the file could not be read
+ * @param given.openRows the open rows of the home tracker, or null when they were not read
+ * @param given.hours the hours since the flag's merge, or null when git did not say
+ */
 function canaryLedger({ state = emptyCanaryState(), openRows = [] as Row[] | null, hours = 3 }: { state?: CanaryState | { unknown: string; }; openRows?: Row[] | null; hours?: number | null; } = {}) {
   return readFlagLedger({ toolRoot: PACING_TREE, ...project(`canary-${hours}`, { "project.json": "{}", "host.json": "{}" }), canary: () => state, openRows, now: NOW, merge: pacingMergedHoursAgo(hours) });
 }
@@ -284,7 +301,11 @@ function project(label: string, files: Record<string, string>) {
   return { projectRoot: root, hostPath: join(root, "host", "host.json") };
 }
 
-/** Writes `files` (path to text) under a fresh directory and returns it. */
+/**
+ * Writes `files` (path to text) under a fresh directory and returns it.
+ * @param label the start of the fresh directory's name
+ * @param files the text of each file, by its path under the directory
+ */
 function tree(label: string, files: Record<string, string>): string {
   const root = mkdtempSync(join(SCRATCH, `${label}-`));
   for (const [path, text] of Object.entries(files)) {
@@ -356,15 +377,23 @@ test("(7) agent-org#1324: an unreadable canary state is UNKNOWN, a missing one i
   assert.deepEqual(canaryAbsentFlags({ shipped: [], state: emptyCanaryState(), openRows: null, now: NOW, merge: pacingMergedHoursAgo(3) }), [], "CONTROL: no shipped flag, nothing to read");
 });
 
-// agent-org#1372: A SWITCH ROW FOR CODE THAT LIVES IN ANOTHER TRACKER IS FILED THERE, so the owed rows of every declared tracker are read before a flag is counted absent.
 const OTHER_TRACKER = project("other-tracker", { "project.json": JSON.stringify({ tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }] }), "host.json": "{}" });
-/** The gate's canary half on `gate.graphqlPacing` with the other trackers' lists the case gives, and the home rows it was given. */
+/**
+ * The gate's canary half on `gate.graphqlPacing` with the other trackers' lists the case gives. A switch row for code in another tracker is filed there, so the owed rows of every declared tracker are read before a flag is counted absent.
+ * @param lists the rows each `repo label` pair holds, or a refusal for it
+ * @param given the home rows and the merge age the case gives
+ * @param given.openRows the open rows of the home tracker, or null when they were not read
+ * @param given.hours the hours since the flag's merge
+ */
 function otherLedger(lists: Record<string, Row[] | { refused: string; }>, { openRows = [] as Row[] | null, hours = 3 } = {}) {
   const { asked, listOwed } = otherLists(lists);
   const answer = readFlagLedger({ toolRoot: PACING_TREE, ...OTHER_TRACKER, canary: () => emptyCanaryState(), openRows, now: NOW, merge: pacingMergedHoursAgo(hours), listOwed });
   return { answer, asked };
 }
-/** A fake `gh` list: the rows a `repo label` pair holds, `{ refused }` for a refused list. A pair the case does not name holds no rows. Records every pair asked for. */
+/**
+ * A fake `gh` list: the rows a `repo label` pair holds, `{ refused }` for a refused list. A pair the case does not name holds no rows. Records every pair asked for.
+ * @param lists the rows or the refusal of each pair the case names
+ */
 function otherLists(lists: Record<string, Row[] | { refused: string; }>) {
   const asked: string[] = [];
   const listOwed = (repo: string, label: string) => {
@@ -374,7 +403,10 @@ function otherLists(lists: Record<string, Row[] | { refused: string; }>) {
   };
   return { asked, listOwed };
 }
-/** The canary-absent count of a read that must not be unknown; an unknown answer fails the assertion. */
+/**
+ * The canary-absent count of a read that must not be unknown; an unknown answer fails the assertion.
+ * @param answer the read to count, as readFlagLedger gave it
+ */
 function absentCount(answer: ReturnType<typeof readFlagLedger>): number {
   assert.ok(!("unknown" in answer), `the read is made: ${JSON.stringify(answer)}`);
   const absent = answer.canaryAbsent;
@@ -415,7 +447,6 @@ test("a refused owed-rows read names its cause (agent-org#1700): the unknown car
 
 test("liveOwedRows converts the thrown error to its first line through the real read (agent-org#1700): a refused read is `{ refused }`, and an answered read is its rows", () => {
   const cause = "Could not resolve to a Repository with the name 'a11ign/agent-org'.";
-  // NOT a rate-limit text: a limit refusal is remembered for the whole tick (`readUnlessRefused`) and would refuse every later read in this file.
   const refusedRun = () => { throw new Error(`${cause}\nthe second line names nothing the tick needs`); };
   assert.deepEqual(ledger.liveOwedRows("a11ign/agent-org", "ready", refusedRun), { refused: cause }, "a refused read names the first line of the thrown error, and only that");
   const answeredRun = () => JSON.stringify({ data: { repository: { issues: { nodes: [{ title: "t", body: "b", labels: { nodes: [{ name: "ready" }] } }], pageInfo: { hasNextPage: false } } } } });

@@ -1,9 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the probes are the fake code host's (A11-160, step 9); nothing here reaches GitHub or any account's config.
-//
-// #4148: THE TICK ASKS GITHUB "DID ANYTHING CHANGE?" ONCE PER REPOSITORY, THROUGH REST WITH AN ETAG (a 304 costs no point), AND MOVES A GENERATION THE WRAPPER'S CACHE READS. A probe
-// that cannot say is a CHANGE (fail towards reading), a repository with no Actions is a steady state and not one, and the tag is sent WITHOUT its `W/` (measured: the prefixed one came
-// back 200 and cost a point). THE POSITIVE CONTROL for "unchanged" is the same refresh with a 200 in the stub's place, which moves the generation.
 
+/**
+ * The dynamic import of `work-tick.ts` must stay after `ATOMAUT_HOST` is set, because that module resolves the checkout it serves when imported.
+ * The tag is sent without its `W/` prefix, because the prefixed one came back 200 and cost a point.
+ */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +17,6 @@ import type { ProbeReading } from "../plugins/contracts/code-host-rows-readouts.
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { HandedVars } from "../handed-env.test.support.ts";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE: see `org-health-auto-off-refusal.test.ts`. `work-tick.ts` resolves the checkout it serves when it is imported.
 const SCRATCH = tmpDirForFile("tick-snapshot-project-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
@@ -31,14 +31,20 @@ const T0 = Date.parse("2026-10-08T15:00:00Z");
 const SEC = 1000;
 const REPO = "a11ign/agent-org";
 const [ISSUES, RUNS] = probePaths(REPO);
-/** What a probe answers: a 200 with this tag (`W/` already taken off, as the code host reads it), a 304, or something else. */
+/**
+ * What a probe answers: a 200 with this tag (`W/` already taken off, as the code host reads it), a 304, or something else.
+ * @param tag the entity tag a 200 answer carries, without its `W/` prefix
+ */
 const ok = (tag: string): ProbeReading => ({ status: 200, etag: `"${tag}"`, facts: undefined });
 const notModified: ProbeReading = { status: 304, etag: '"x"', facts: undefined };
 const unreadable = (status: number | null): ProbeReading => ({ status, etag: null, facts: undefined });
 
 afterEach(() => forgetActivation());
 
-/** The fake code host (installed as the active one) answering each probed path from a table; a path the table does not name is silence, as a `gh` that printed nothing. `asks` is what each probe sent as its held tag. */
+/**
+ * The fake code host (installed as the active one) answering each probed path from a table; a path the table does not name is silence, as a `gh` that printed nothing. `asks` is what each probe sent as its held tag.
+ * @param answers the reading each probed path gives, keyed by path
+ */
 const host = (answers: Record<string, ProbeReading>) => {
   const fake = createFakeCodeHost();
   const probes = fake.rowsWorld.tail.readouts;
@@ -48,7 +54,6 @@ const host = (answers: Record<string, ProbeReading>) => {
   return { asks: probes.probeAsks, probes: probes.probes };
 };
 
-// WHAT IS SENT (`api -i`, then the held tag as `If-None-Match`, `absent` never) and HOW THE `-i` BLOCK IS READ are the plugin's: `plugins/github/rows/readouts-rows.test.ts`. Here is what the tick DECIDES from a probe's reading.
 test("#4148: a probe sends the held tag and reads 304 as unchanged, 200 with a new tag as changed, and anything else as changed", () => {
   const send = (held: string | undefined, answer: ProbeReading) => {
     const fake = host({ [ISSUES]: answer });

@@ -1,5 +1,5 @@
-// no-token: gh -- the verdicts are pure and driven with recorded rollups, the ejection reads run on the fake code host's rows (A11-160, step 6); the script is only spawned to show it refuses
-// before any gh call (an unknown flag, no GITHUB_REPOSITORY). #1623's route (a), product-manager 15:05Z.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the verdicts are pure and driven with recorded rollups, the ejection reads run on the fake code host's rows (A11-160, step 6); the script is only spawned to show it refuses before any gh call (an unknown flag, no GITHUB_REPOSITORY). #1623's route (a), product-manager 15:05Z.
 /**
  * #361: AN ARMED, GREEN, CONFLICTING PR SITS FOREVER, AND NOTHING SAYS WHY.
  *
@@ -7,6 +7,8 @@
  * `git merge-tree --write-tree --name-only` invocation with an injectable runner so the parsing is tested
  * against real, captured output rather than a guessed shape. See queue-stalled.ts's own header for the
  * incident (#232/#281, 12.5 PR-hours invisible) and why `mergeable` is not the instrument.
+ * The verdict reads through `newestConclusion`, which normalises gh's two spellings of a conclusion, so the predicates here must accept both.
+ * The captured merge-tree output is never re-typed by hand, so the fixture cannot drift from what git emits.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,16 +20,6 @@ import {
   behindByCount, supersedingGateVerdict, supersededLine, examinePr,
   neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../queue-stalled.ts";
 import { newestConclusion } from "../newest-check-run.ts";
-
-// #1100: THIS FILE'S SUBJECT HAS A SECOND VOCABULARY, and it arrived through a shared function.
-//
-// `newestConclusion` lives in `newest-check-run.ts` and normalises `gh`'s two spellings of the same
-// verdict -- `SUCCESS` on `statusCheckRollup`, `success` on the REST check-runs API -- at its own edge.
-// **That changed what THIS file reads**, and its three comparisons still spelled `"SUCCESS"`, so every
-// green armed pull request reported "has not concluded SUCCESS".
-//
-// A fix applied at one call site when the behaviour reaches several: this repository's most expensive
-// recurring shape, and the fix for a vocabulary split walked straight into it.
 
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { queueEjectionOf, ejectionQueryArgs, armedFromApi } from "../pr-armed-state.ts";
@@ -42,15 +34,7 @@ afterEach(() => forgetActivation());
 
 const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../queue-stalled.ts");
 
-// --- stalledVerdict: the pure decision ---
-
 test("#1100: BOTH of gh's spellings reach the same verdict, in this file's predicates too", () => {
-  // The regression was invisible to this suite because its fixtures are written in `statusCheckRollup`'s
-  // vocabulary and the pure functions were compared against a literal in that same vocabulary -- the
-  // agreement was between two copies of one spelling, not between the function and its real input.
-  //
-  // Driven in both, asserted on the WHOLE verdict rather than on `.stalled`, so a code or reason that
-  // diverged by spelling would fail here rather than read as agreement.
   for (const [upper, lower] of [["SUCCESS", "success"], ["FAILURE", "failure"], ["CANCELLED", "cancelled"]]) {
     assert.deepEqual(
       stalledVerdict({ armed: true, gateConclusion: upper, conflict: false, ageMs: 9e8 }),
@@ -58,7 +42,6 @@ test("#1100: BOTH of gh's spellings reach the same verdict, in this file's predi
       `stalledVerdict must not care which API spelled \`${upper}\``);
   }
 
-  // AND THE ONE THAT BROKE: a green armed PR must read as green through the real reader.
   const rollup = [{ name: "gate", conclusion: "SUCCESS", completedAt: "2026-09-12T12:00:00Z" }];
   const found = stalledVerdict({
     armed: true, gateConclusion: newestConclusion(rollup, "gate"), conflict: true, ageMs: 9e8,
@@ -121,8 +104,6 @@ test("stalledVerdict: a custom thresholdMs is honoured, not the default silently
   assert.equal(verdict.stalled, true);
 });
 
-// --- mergeTreeConflict: real `git merge-tree` output, captured and replayed ---
-
 test("mergeTreeConflict: a clean merge (exit 0, one tree-oid line) reports no conflict, no files", () => {
   const result = mergeTreeConflict("origin/main", "deadbeef",
     () => ({ status: 0, stdout: "dcbad582aeafecc9ed419818ab5cebf4c56247de\n" }));
@@ -131,9 +112,6 @@ test("mergeTreeConflict: a clean merge (exit 0, one tree-oid line) reports no co
 
 test("mergeTreeConflict: MUTATION TARGET -- real captured conflict output (PR #232's own shape) names "
   + "every conflicting file and none of the trailer noise", () => {
-  // Captured verbatim from `git merge-tree --write-tree --name-only origin/main <head>` against a real
-  // conflicting PR, 2026-09-07 -- never re-typed by hand, so this fixture cannot silently drift from what
-  // git actually emits.
   const stdout = [
     "43bb45c033083196df4059b2d6b668f60c140698",
     "packages/agent-org/src/board-data.ts",
@@ -179,8 +157,6 @@ test("mergeTreeConflict: runs the REAL git binary against real objects in this r
   assert.equal(result.conflict, false);
 });
 
-// --- behindByCount: the real commit-count git does not expose via the API ---
-
 test("behindByCount: zero when base and head are the same object", () => {
   const behind = behindByCount("origin/main", "origin/main", (args) => {
     try {
@@ -203,8 +179,6 @@ test("behindByCount: a failed git call reports 0, never a negative or NaN count"
   const behind = behindByCount("origin/main", "deadbeef", () => ({ status: 128, stdout: "" }));
   assert.equal(behind, 0);
 });
-
-// --- neverScheduledVerdict: #1810, a PR GitHub never scheduled a run for ---
 
 test("neverScheduledVerdict: ACCEPTANCE -- open, not draft, past the threshold, zero check runs -- flagged", () => {
   const verdict = neverScheduledVerdict({
@@ -260,15 +234,13 @@ test("neverScheduledLine: names every flagged PR", () => {
   assert.match(line, /1810/);
 });
 
-// Fake shas with an injected `runGit` (examinePr's third, optional argument), never real commit objects. The acceptance job's
-// own `fetch-depth: 1` checkout is exactly ONE commit: a real, historical sha picked for its committer
-// date (as this suite used to) is unreachable there even though it is present in any full clone, so it
-// passed under a reviewer's or an author's own full checkout and failed in CI (#1814's own red run) the
-// moment `headCommittedAt`'s `git log` came back empty and `examinePr` silently read the unfetched head as
-// age zero. Injecting the date removes the dependency on checkout depth entirely.
-const OLD_HEAD = "a".repeat(40); // fake sha -- see HEAD_COMMITTED_AT below for its committer date
+const OLD_HEAD = "a".repeat(40);
 const FRESH_HEAD = "b".repeat(40);
 const FORCE_PUSHED_HEAD = "c".repeat(40);
+/**
+ * The shas are fake and the committer dates are injected, never read from real commit objects: the acceptance job's `fetch-depth: 1` checkout holds one commit, so a real historical sha is unreachable there.
+ * An unreachable head reads as age zero, so the date is injected rather than fetched.
+ */
 const HEAD_COMMITTED_AT = {
   [OLD_HEAD]: "2026-09-20T19:01:50Z",
   [FRESH_HEAD]: "2026-09-20T19:31:00Z",
@@ -282,7 +254,7 @@ const fakeHeadGit = (args: string[]) => {
 
 test("examinePr: #1810's own shape -- open, not armed, not draft, old head, zero check runs -- named by "
   + "number, independent of the armed/green precondition every other check in this file requires", () => {
-  const now = Date.parse("2026-09-20T19:10:00Z"); // 8m10s after OLD_HEAD's own commit -- past the 5m floor
+  const now = Date.parse("2026-09-20T19:10:00Z");
   const result = examinePr({
     number: 1810, headRefOid: OLD_HEAD, autoMergeRequest: null,
     statusCheckRollup: [], isDraft: false,
@@ -293,7 +265,7 @@ test("examinePr: #1810's own shape -- open, not armed, not draft, old head, zero
 });
 
 test("examinePr: a fresh head (seconds old, no runs yet) is not flagged by the never-scheduled check", () => {
-  const now = Date.parse("2026-09-20T19:31:05Z"); // 5s after FRESH_HEAD's own commit
+  const now = Date.parse("2026-09-20T19:31:05Z");
   const result = examinePr({
     number: 1900, headRefOid: FRESH_HEAD, autoMergeRequest: null,
     statusCheckRollup: [], isDraft: false,
@@ -308,7 +280,7 @@ test("#1814 REGRESSION: an old pull request whose head was just force-pushed -- 
   + "`statusCheckRollup` on a force-push/synchronize while `createdAt` never moves, so the old code's "
   + "`prAgeMs` (from `createdAt`) could already be past the 5-minute floor before GitHub had scheduled "
   + "anything for the fresh head. Only the head commit's own committer date may drive this verdict.", () => {
-  const now = Date.parse("2026-09-20T20:06:05Z"); // 8s after FORCE_PUSHED_HEAD's own commit
+  const now = Date.parse("2026-09-20T20:06:05Z");
   const result = examinePr({
     number: 1814, headRefOid: FORCE_PUSHED_HEAD, autoMergeRequest: null,
     statusCheckRollup: [], isDraft: false,
@@ -334,8 +306,6 @@ test("examinePr: an old, empty-rollup draft is never flagged", () => {
   assert.equal(result.neverScheduled, undefined);
 });
 
-// --- headCommittedAt: #1814, the head commit's own committer date, never `pr.createdAt` ---
-
 test("headCommittedAt: reads the committer date from a real, injected git log", () => {
   assert.equal(headCommittedAt("deadbeef", () => ({ status: 0, stdout: "2026-09-20T20:05:57+01:00\n" })),
     "2026-09-20T20:05:57+01:00");
@@ -352,8 +322,6 @@ test("headCommittedAt: empty stdout on a successful exit is also `null`, not an 
 });
 
 
-// --- the CLI, guarded like every other argv-reading script here ---
-
 test("queue-stalled.ts refuses an unknown flag rather than silently ignoring it", () => {
   const err = thrownBy(() => execFileSync("node", [SCRIPT, "--bogus"], { encoding: "utf8", stdio: "pipe" }));
   assert.ok(err, "an unknown flag must exit non-zero, not silently run the default");
@@ -369,8 +337,6 @@ test("queue-stalled.ts refuses to run without GITHUB_REPOSITORY -- CANNOT ASK, n
   assert.equal(err.status, 2);
   assert.match(String(err.stderr), /GITHUB_REPOSITORY is unset/);
 });
-
-// --- #1623: an armed PR held by a superseding gate that did not succeed ---
 
 /**
  * #1617's two `gate` entries at head `84f684dd`, as `statusCheckRollup` returned them (GraphQL, read 2026-09-14 by
@@ -398,9 +364,12 @@ const PR_1605_GATES = [
     completedAt: "2026-09-14T14:26:21Z", workflowName: "ci",
     detailsUrl: "https://github.com/a11ign/a11ign/actions/runs/34855153052/job/104014192412" },
 ];
-/** The same entries with no run id -- what completion-time ordering alone sees. */
+/**
+ * The same entries with no run id -- what completion-time ordering alone sees.
+ * @param runs the gate runs, each with the link to its run
+ */
 const withoutRunIds = (runs: { detailsUrl?: string }[]) => runs.map(({ detailsUrl, ...rest }) => {
-  void detailsUrl; // dropped on purpose: what completion-time ordering alone sees
+  void detailsUrl;
   return rest;
 });
 
@@ -487,11 +456,6 @@ test("#1623, #1631's review: the report's per-PR examination does not name an un
   }
 });
 
-// #3019: A PR THE QUEUE EJECTED FOR A RED QUEUE RUN IS NOT "UNARMED".
-//
-// The fixture is `a11ign/agent-org#16`'s real timeline, read 2026-10-02 from `timelineItems(last:10, ...)`: five commits, then
-// ADDED 13:01:28Z, REMOVED failed_checks 13:03:59Z, ADDED 13:09:38Z, REMOVED failed_checks 13:15:05Z, `mergeQueueEntry` null.
-
 const commit = (committedDate: string) => ({ __typename: "PullRequestCommit", commit: { committedDate } });
 const added = (createdAt: string) => ({ __typename: "AddedToMergeQueueEvent", createdAt });
 const removed = (createdAt: string, reason: string) => ({ __typename: "RemovedFromMergeQueueEvent", createdAt, reason });
@@ -513,7 +477,6 @@ test("#3019 done-when 1: a PR whose newest queue event is a failed_checks remova
 
 test("#3019 done-when 3, THE CONTROL: the same fixture with the events deleted is NOT ejected, so the branch is reachable and not vacuous", () => {
   assert.deepEqual(queueEjectionOf(NEVER_QUEUED_16), { ejected: false, removedAt: null });
-  // End to end through the reader: the pair splits, one each way.
   const answers: Record<string, unknown> = { "16": EJECTED_16, "17": NEVER_QUEUED_16 };
   const run = fakeGh(answers);
   const split = readEjections([16, 17], run);
@@ -589,6 +552,9 @@ test("#3019 the query names the three things the reading depends on", () => {
 /**
  * The three reads an ejection costs. The merge_group runs and the failed run's log are the fake code host's (`runs: "throw"` refuses the runs); the timeline is the one read core still parses itself,
  * whose arguments the code host builds, so the returned `run` answers `timelines` for them.
+ * @param timelines the timeline answer for each pull request number, keyed by the number as a string
+ * @param options how the merge_group runs are read
+ * @param options.runs `throw` refuses the merge_group runs, `ok` answers them
  */
 function fakeGh(timelines: Record<string, unknown>, { runs = "ok" }: { runs?: "ok" | "throw" } = {}) {
   const host = createFakeCodeHost();

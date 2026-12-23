@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` and `withPrOwners` over in-memory rows and pull requests; the stamp reader is handed a stubbed `git` and a stubbed stamp file, so nothing here reaches `gh`, `git` or the network
 /**
  * #2941: A RED PULL REQUEST HAS AN OWNER BY A TOTAL FUNCTION. #2912 routed an unlabelled red PR to the session its closed row
@@ -32,14 +33,18 @@ const NOT_CONVINCED = [{ author: { login: "reviewer-2880" }, createdAt: "2026-10
 const row = (number: number, ...labels: string[]) => ({ number, labels: labels.map((name) => ({ name })) });
 const claimed = (number: number, session: string) => row(number, "in-progress", `session:${session}`);
 
-/** The rows every cell shares: who is LIVE is a fact about the org, not about a cell, so it does not vary across the grid. */
+/**
+ * The rows every cell shares: who is LIVE is a fact about the org, not about a cell, so it does not vary across the grid, and live means holding a claim (`isLiveSession` is not asked at gate load, #2174).
+ * Rows 11 and 12 are the rows a PR may close, held by two sessions so that closing both is a split; row 14 is the one a `-14` suffix names, held, and row 15 the one a `-15` suffix names, released because its label outlived `in-progress`.
+ * Rows 210, 310 and 7 are the sessions a head ref, a worktree stamp and a PR's label can name; the label's own session wins whether it is live or not.
+ */
 const ROWS = [
-  claimed(11, "worker-11"), claimed(12, "worker-12"), // the rows a PR may close; two sessions, so closing both is a split
-  claimed(14, "worker-14"), // the row a `-14` branch suffix names, held
-  row(15, "session:worker-15"), // the row a `-15` suffix names, RELEASED: the label outlived `in-progress`
-  claimed(210, "worker-21"), // a live session a head ref can name
-  claimed(310, "worker-31"), // a live session that can have stamped a worktree
-  claimed(7, "worker-7"), // the label cell's own session, live or not it wins
+  claimed(11, "worker-11"), claimed(12, "worker-12"),
+  claimed(14, "worker-14"),
+  row(15, "session:worker-15"),
+  claimed(210, "worker-21"),
+  claimed(310, "worker-31"),
+  claimed(7, "worker-7"),
 ];
 
 const prOf = (head: string, over: Fixture = {}) => ({
@@ -48,7 +53,8 @@ const prOf = (head: string, over: Fixture = {}) => ({
 });
 
 const LABELS = { none: [], own: ["session:worker-7"], ended: ["session:worker-8"] } as const;
-const CLOSING = { none: [], live: [11], split: [11, 12], closed: [13] } as const; // 13 is in no open row: its claim is gone
+/** The rows a PR closes: `closed` names row 13, which is in no open row, so its claim is gone. */
+const CLOSING = { none: [], live: [11], split: [11, 12], closed: [13] } as const;
 const BRANCHES = {
   plain: "agent/some-slug", suffixLive: "agent/some-slug-14", suffixReleased: "agent/some-slug-15",
   sessionLive: "agent/worker-21", sessionRetired: "agent/worker-99",
@@ -68,6 +74,12 @@ const ENDED = { agents: () => [] as string[], ended: () => new Map([["worker-8",
  * The declared order, written out. A split is a question, so it skips the two row rungs and the order goes on below them. A DEAD label is no label
  * (#3093). #4644, #4808: every row the PR names is held by NOBODY -- closed (`13`) or open and unclaimed (`15`, whose `session:` label outlived its
  * `in-progress`) -- makes the dead owner's PR `product-manager`'s, below every rung that can name a live session.
+ *
+ * @param cell the grid cell whose owner is wanted
+ * @param cell.label the PR's label: none, its own live session, or an ended one
+ * @param cell.closing which rows the PR closes: none, one held row, two held rows, or a closed row
+ * @param cell.branch the branch name's shape: plain, a suffix naming a held or a released row, or a live or retired session
+ * @param cell.stamp the worktree stamp: none, a live session, or a retired one
  */
 function expectedOwner({ label, closing, branch, stamp }: Cell): string {
   if (label === "own") return "worker-7";
@@ -85,6 +97,11 @@ function expectedOwner({ label, closing, branch, stamp }: Cell): string {
  * row by its closing reference or branch, and nobody holds it. A split names two HELD rows, so it is nobody's to flag. A plain branch names none, and
  * a PR that closes none with a plain branch is the no-row shape: with a dead label it is product-manager's (#5115), with no label it is still `ceo`
  * (the no-label shape names no row, so nothing says whose it is). (A branch ending in `14` names a HELD row, which answers before this is asked.)
+ *
+ * @param cell the grid cell to judge
+ * @param cell.label the PR's label: none, its own live session, or an ended one
+ * @param cell.closing which rows the PR closes: none, one held row, two held rows, or a closed row
+ * @param cell.branch the branch name's shape: plain, a suffix naming a held or a released row, or a live or retired session
  */
 function deadOwnersPr({ label, closing, branch }: Pick<Cell, "label" | "closing" | "branch">): boolean {
   if (label === "own" || closing === "split" || closing === "live") return false;
@@ -96,7 +113,12 @@ const pullRequestFor = (cell: Cell, over: Fixture = {}) => prOf(BRANCHES[cell.br
   closingIssuesReferences: CLOSING[cell.closing].map((number) => ({ number })), ...over,
 });
 
-/** The orders a tick builds for this PR, through the SAME wiring `main` uses (`withPrOwners`). */
+/**
+ * The orders a tick builds for this PR, through the SAME wiring `main` uses (`withPrOwners`).
+ *
+ * @param pr the pull request as the tick reads it, with its labels and closing references
+ * @param stamp the session that stamped the PR's worktree, or null when none did
+ */
 function ordersFor(pr: Fixture, stamp: string | null = null): Order[] {
   return decide({ prs: withPrOwners([pr], ROWS, () => stamp, ENDED), readyRows: [], openRows: ROWS });
 }
@@ -132,7 +154,6 @@ test("the grid: ownerOfPr names a session for EVERY cell, product-manager only f
     assert.equal(order.causeKey.startsWith(`${order.session}/pr-checks-failing/`), true, `${where}: the dedupe key moves with the session`);
     reached.add(order.session);
   }
-  // THE POSITIVE CONTROL OF THE EMPTINESS ABOVE: every rung's session was actually answered by some cell.
   assert.deepEqual([...reached].sort(), ["ceo", "product-manager", "worker-11", "worker-14", "worker-21", "worker-31", "worker-7"]);
 });
 
@@ -146,8 +167,6 @@ test("the same grid for the NOT CONVINCED order: it has an owner in every cell t
 });
 
 test("each rung SERVES a cell of its own: strip the rungs one at a time and the owner moves down the order", () => {
-  // THE MUTATION, EXPRESSED IN THE FIXTURE. Removing a rung from `ownerOfPr` leaves the cell it served on the NEXT rung's
-  // answer, which is the step this walks; the same walk is what goes red when a rung is deleted from the code (recorded on #2941).
   const everything = prOf("agent/worker-21-14", {
     labels: [{ name: "session:worker-7" }], closingIssuesReferences: [{ number: 11 }],
   });
@@ -175,8 +194,6 @@ test("the last rung is `ceo` and says WHICH PR, WHICH check and HOW LONG: the PR
 });
 
 test("a live session HOLDING NO CLAIM is not named by its branch or its stamp: the limit #2912 kept, and the PR falls to ceo", () => {
-  // `isLiveSession` is not asked at gate load (#2174), so live means "holds a claim". Both rungs honour the same test.
-  // #5201: `agent/worker-99` ends in 99, which `rowsNamedBy` reads as a row; no open row holds it, so the label-less PR is owner-gone, not named by worker-99.
   assert.equal(ordersFor(prOf("agent/worker-99"))[0].session, "product-manager");
   assert.equal(ordersFor(prOf("agent/some-slug"), "worker-98")[0].session, "ceo");
 });

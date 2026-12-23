@@ -14,13 +14,10 @@ import assert from "node:assert/strict";
 
 import { isConformanceGate, reported, worstVerdict } from "../board-data.ts";
 
-// #929: THIS GUARD READS ONLY `docs`, so a diff that cannot reach it need not run this file.
-// Undeclared means unbounded, which is why the selector runs 173 always-run guards on every pull
-// request. The declaration is ENFORCED rather than trusted: `declareWalkScope` observes what this
-// file actually reads and fails it here if anything lands outside the scope -- so a scope that is
-// too narrow is loud, never a guard that silently stopped running.
-// #2616: `.agent-org` IS IN THE SCOPE because importing `repo-identity.mjs` now reads the project's declaration, `.agent-org/project.json`;
-// the read is real, so a change to it correctly reaches this file.
+/**
+ * This guard reads only `docs` and `.agent-org` (read by `repo-identity.mjs`), so a diff that cannot reach them need not run it.
+ * `declareWalkScope` fails the file when it reads outside the scope, so a scope that is too narrow is loud, and an undeclared one would run on every pull request.
+ */
 export const WALK_SCOPE = ["docs", ".agent-org"];
 await declareWalkScope(import.meta.url);
 
@@ -29,10 +26,6 @@ const SKIP_NO_GATE = reported().gates.length > 0 ? false
   : "the checkout's board record holds no gate (the acceptance fixture's is empty by design: its gates/ holds only .gitkeep), so the appendix slot has nothing to hold";
 
 test("#429, ON THE TRACKED RECORD: the appendix slot holds a conformance gate that carries a verdict, or nothing", { skip: SKIP_NO_GATE }, () => {
-  // Not a fixture. On `origin/main` before this fix the slot read the newest entry of ANY kind, which on
-  // 2026-09-11 was `#659 step 1 -- replay of the three captures...`, an operational note with no verdict
-  // line at all. The board's "Most recent automated check result" was a diagnostic, while the 2026-09-07
-  // `rules-real-pages` FAIL sat three entries down. The property is stated so it survives new entries.
   const { latestGate, gates } = reported();
   assert.ok(gates.length > 0, "no gate recorded, so this asserts over nothing");
   if (latestGate === null) {

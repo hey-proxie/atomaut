@@ -1,13 +1,17 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; nothing here reaches gh or a real session
-// THE CLEAR THAT THE DOCUMENTED PATH SKIPPED.
-//
-// `wake.ts` clears a session before every order the gate delivers -- 690k -> 37k input tokens on a real
-// session. But `agent-practices.md` told the AUTHOR of a draft to prompt the parity reviewer with a raw
-// `herdr --session org agent prompt`, which never passes through `wake.ts` and therefore never clears.
-//
-// MEASURED 2026-09-19 on a real `reviewer` transcript: six reviews in one unbroken session -- #1765,
-// #1767, #1769, #1771, #1775, #1777 -- of which only #1765 arrived through the gate. 2.29M cached input
-// tokens carried, at least one auto-compact. Five of the six prompts were the documented path.
+/**
+ * The deep-queue refusal exists because one session reads every row, claim and close-out and is never between tasks, and delivering faster would clear work in progress.
+ * A declared decision is never refused at any depth, because a ruling or stop-the-line gets more urgent in a deep queue, not less.
+ * A refused clear still sends the prompt, because an expensive session is strictly better than an undelivered order.
+ * An unreadable queue is reported rather than thrown, because a thrown read would turn a queued order into a crash that sends its author back to retrying.
+ * `null` from the roster means herdr did not answer, not that no session exists, so typing blind would hide the real cause.
+ * The autonomy-footer scan is recursive because a module split into a directory of its own keeps its files under that directory.
+ * A caller scripting this command must tell send-it-again from the-gate-has-it, so exit 1 is the only code that means somebody has to act.
+ * A typo for an unknown session is never queued, because a queue delivers with nobody watching and the author is still at the terminal to fix it.
+ * The depth note exists because a queued order's confirmation says nothing about whether anyone will read it; a session's first order gets none, as one author, one reviewer and one draft needs no note.
+ * Both sides of the refusal threshold are pinned, because an off-by-one would refuse the ninth report anybody sends.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, existsSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
@@ -22,8 +26,18 @@ import { handoffOrder } from "../wake/session-endings.ts";
 import { addressed } from "../wake/fyi-queue.ts";
 
 import { readLoadedRules } from "./rules-files.ts";
-/** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
+/**
+ * A test that is not about the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay.
+ */
 const noSettle = () => {};
+/**
+ * `wake.ts` clears a session before every order it delivers, and a raw `agent prompt` skips that clear, so every order goes through this function.
+ *
+ * @param run the function that sends one herdr call and returns its output
+ * @param label the session to clear and prompt
+ * @param text the order's text
+ * @param options the sender of the order, and any other settings
+ */
 const clearThenPrompt: typeof settlingClearThenPrompt = (run, label, text, options) =>
   settlingClearThenPrompt(run, label, text, { ...options, sleep: noSettle });
 
@@ -36,6 +50,8 @@ const agents = [{ label: "reviewer", status: "idle" }, { label: "reviewer-2", st
  *
  * `queueOrLose` reports on stderr by design -- it is a CLI's refusal path -- and a test that let it
  * through would bury the suite's own output in the very messages it is asserting about.
+ *
+ * @param body the code to run while stderr is captured
  */
 function withStderr<T>(body: () => T): { value: T; err: string } {
   const original = process.stderr.write.bind(process.stderr);
@@ -50,7 +66,11 @@ function withStderr<T>(body: () => T): { value: T; err: string } {
   }
 }
 
-/** A real directory, removed afterwards whatever `body` does. */
+/**
+ * A real directory, removed afterwards whatever `body` does.
+ *
+ * @param body the code to run inside the directory, given its path
+ */
 function inTempDir(body: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "prompt-session-"));
   try {
@@ -66,8 +86,6 @@ test("only a session between tasks may be prompted", () => {
 });
 
 test("a WORKING session is refused, because a prompt types into a live turn", () => {
-  // This is `wake`'s rule, applied to the path that bypassed `wake`. `agent prompt` submits text into a
-  // terminal; sending to an agent mid-turn interleaves with whatever it is doing.
   assert.match(String(promptable("reviewer-2", agents)), /is working.*idle or done/s);
   assert.match(String(promptable("worker-judge", agents)), /is blocked/,
     "blocked is herdr's own refusal, not a state that becomes promptable by being typed at");
@@ -79,8 +97,6 @@ test("an unknown session names what herdr does know, rather than failing blind",
 });
 
 test("a refused agent read is refused, never treated as an empty roster", () => {
-  // `null` is "could not ask", which is not "there are no sessions". Typing blind is the failure this
-  // avoids -- an empty list would otherwise read as "no such session" and hide the real cause.
   assert.match(String(promptable("reviewer", null)), /could not ask herdr/);
 });
 
@@ -96,9 +112,6 @@ test("THE CLEAR COMES FIRST, and the order of the two calls is the whole point",
 });
 
 test("a refused CLEAR still delivers the prompt, and says so", () => {
-  // `clearContext`'s own rule, inherited deliberately: expensive is strictly better than undelivered.
-  // A session whose clear failed still gets its order -- on a bloated context, reported rather than
-  // swallowed.
   let sent = false;
   const run = (args: string[]) => {
     if (args.includes("/clear")) throw new Error("no socket");
@@ -119,21 +132,8 @@ test("a refused PROMPT is reported, never reported as delivered", () => {
 });
 
 test("the exit codes distinguish a LOST order from a QUEUED one", () => {
-  // A caller scripting this needs to tell "send it again" from "the gate has it". `2` kept its number
-  // and changed its meaning (#1966): it was `NOT_WAKEABLE`, which ended the order, and is now `QUEUED`,
-  // which defers it. `1` is the only code that means somebody has to do something.
   assert.deepEqual(EXIT, { OK: 0, REFUSED: 1, QUEUED: 2 });
 });
-
-// THE REFUSAL PATH IS A WRITE (#1966).
-//
-// Measured 2026-09-22 filing draft #1963: `npm run prompt:session -- reviewer` refused three times in
-// 4m37s -- `"reviewer" is working` -- and the order existed nowhere but the author's terminal. The rule
-// in `.claude/rules/agent-practices.md` says to run it once; running it once left a draft nobody had
-// been told about, while the author believed they had told someone.
-//
-// So these do not assert a message. They assert that the FILE THE NEXT TICK READS has the order in it:
-// a `prompt-session.ts` that goes back to printing `NOT PROMPTED` and exiting fails every one.
 
 test("A REFUSED PROMPT IS WRITTEN TO THE QUEUE, and the file is the one wake reads", () => {
   inTempDir((dir) => {
@@ -144,9 +144,6 @@ test("A REFUSED PROMPT IS WRITTEN TO THE QUEUE, and the file is the one wake rea
     }));
 
     assert.equal(value, EXIT.QUEUED, "a busy session is a deferral, not a failure");
-    // THE POSITIVE CONTROL for every `deepEqual(..., [])` below: this is the population being non-empty.
-    // It is also the whole assertion the row asks for -- the order is on disk, in a file this process
-    // did not previously have a directory for.
     const queued = readHandoffs(path);
     assert.equal(queued.length, 1, "the order the author wrote is in the queue");
     assert.equal(queued[0].session, "reviewer");
@@ -160,9 +157,6 @@ test("A REFUSED PROMPT IS WRITTEN TO THE QUEUE, and the file is the one wake rea
 });
 
 test("the same order queued twice is ONE order, not two prompts for one draft", () => {
-  // An author who runs the command again because the first printed a refusal must not cause the reviewer
-  // to be cleared and prompted twice. `handoffId` is derived from the target and the text for exactly
-  // this, and `readHandoffs` collapses on it.
   inTempDir((dir) => {
     const path = join(dir, "q");
     const send = () => withStderr(() => queueOrLose({
@@ -175,9 +169,6 @@ test("the same order queued twice is ONE order, not two prompts for one draft", 
 });
 
 test("a session the org does not know is NOT queued -- nothing would ever deliver it", () => {
-  // The queue's whole value is that it delivers with nobody watching, which is why a typo must never
-  // reach it: `"reviewr"` is not a session that will be free later. The author is still at the terminal
-  // and can fix it in one second; two hours from now nobody is.
   inTempDir((dir) => {
     const path = join(dir, "q");
     const { value, err } = withStderr(() => queueOrLose({
@@ -191,7 +182,6 @@ test("a session the org does not know is NOT queued -- nothing would ever delive
 });
 
 test("a queue that cannot be written says the order is LOST, and exits so", () => {
-  // The one case where the order really does end here. Silence would be the original defect exactly.
   inTempDir((dir) => {
     const blocker = join(dir, "blocked");
     writeFileSync(blocker, "not a directory");
@@ -213,18 +203,9 @@ test("a failed ROSTER READ queues, because 'could not ask' is not 'no such sessi
   assert.equal(queueable("reviewr", agents), false, "a name herdr does know it does not have");
 });
 
-// WHAT THE AUTHOR IS TOLD ABOUT THE QUEUE THEY JUST JOINED (#2102).
-//
-// `QUEUED <id>` is true and says nothing about whether anyone will ever read it. On 2026-09-23 that line
-// was printed to fifty-seven successive authors, each correctly told their order was held, none told it
-// was fifty-seventh in a queue whose oldest entry had waited ten hours -- among them a `ceo` ruling and a
-// STOP-THE-LINE. The tick reports the backlog to the org; this reports it to the only person who can
-// still choose to put the thing on the row instead.
-
 test("A DEEP QUEUE IS SAID TO THE AUTHOR, with the count and the oldest wait", () => {
   inTempDir((dir) => {
     const path = join(dir, "q");
-    // Nine earlier orders for the same target, the oldest ten hours old: the 2026-09-23 shape, smaller.
     const now = Date.now();
     writeFileSync(path, Array.from({ length: 9 }, (_, index) => JSON.stringify({
       id: `handoff/product-manager/${index}`, session: "product-manager", prompt: `report ${index}`,
@@ -246,8 +227,6 @@ test("A DEEP QUEUE IS SAID TO THE AUTHOR, with the count and the oldest wait", (
 });
 
 test("THE CONTROL: the FIRST order for a session gets no depth note", () => {
-  // Without this, the note prints on every queued order and is noise on the case #1966 was built for --
-  // one author, one reviewer, one draft, delivered on the next tick.
   inTempDir((dir) => {
     const path = join(dir, "q");
     const { err } = withStderr(() => queueOrLose({
@@ -261,9 +240,6 @@ test("THE CONTROL: the FIRST order for a session gets no depth note", () => {
 });
 
 test("a queue that cannot be read back is a DIAGNOSTIC, never a lost order", () => {
-  // The order is on disk by the time this runs, so the exit code is settled -- and `readHandoffs` throws
-  // on a malformed line by design. Letting that throw would turn a queued order into a crash and send
-  // the author back to retrying, which is the one thing this command tells them not to do.
   assert.match(queueDepthNote("reviewer", "/dev/null/nope/q"), /could not read/);
   assert.match(queueDepthNote("reviewer", "/dev/null/nope/q"), /Your order is written; this note is not/);
   inTempDir((dir) => {
@@ -274,20 +250,14 @@ test("a queue that cannot be read back is a DIAGNOSTIC, never a lost order", () 
   });
 });
 
-// A REPORT THAT NEEDS NO DECISION IS A ROW WRITE, NOT AN ORDER (#2167).
-//
-// Read on the agent host 2026-09-23T15:03Z: 60 pending orders, 55 of them for `product-manager`, the
-// oldest about eight hours old, and every other session at 2 or fewer. That is not a `wake` defect --
-// delivery clears its target first, so delivering faster wipes work in progress (#912/#1966) -- it is a
-// routing consequence, because `ceo`'s 2026-09-14 rule makes one session the first reader for rows,
-// claims, completions and close-outs, and that session is the one that is never between tasks.
-//
-// #2102 already told the author what they were joining, AND THE QUEUE STILL REACHED 60. A note at the
-// end of a command that has already succeeded is advice; this moves the same fact in front of the write,
-// where it decides. BOTH DIRECTIONS ARE PINNED BELOW, and the second is not a formality: without it this
-// is a mute button on the one inbox that must never be muted.
-
-/** A queue of `count` orders for `session`, the oldest `oldestHours` old. The 2026-09-23 shape, resized. */
+/**
+ * A queue of `count` orders for `session`, the oldest `oldestHours` old.
+ *
+ * @param path the file the orders are written to
+ * @param session the session every order is for
+ * @param count how many orders are written
+ * @param oldestHours the age of the oldest order, in hours
+ */
 function queueOf(path: string, session: string, count: number, oldestHours: number): void {
   const now = Date.now();
   writeFileSync(path, Array.from({ length: count }, (_unused, index) => JSON.stringify({
@@ -311,16 +281,12 @@ test("AT THE THRESHOLD the order is REFUSED, and the refusal names depth, oldest
     assert.match(err, /oldest has waited 8\.0h/, "the OLDEST PENDING AGE, as the row asks");
     assert.match(err, /WRITE IT ON THE ROW/, "the REMEDY, as the row asks");
     assert.match(err, /--needs-decision/, "and the declaration that gets past it");
-    // IT NEVER QUEUES BEHIND THE PILE IT IS REFUSING TO JOIN. The row says so in those words, and this
-    // is the assertion: the file it was refused for is exactly as deep as it was.
     assert.equal(readHandoffs(path).length, DEEP_QUEUE, "the refused order was NOT appended");
     assert.equal(readHandoffs(path).some((h) => h.prompt.includes("2158")), false);
   });
 });
 
 test("AND THE REFUSAL DOES NOT SWALLOW THE REPORT -- the text comes back, because stdin holds no copy", () => {
-  // `main` reads the order from stdin by default, so a refusal that printed only the depth would destroy
-  // the only copy of a report an author had piped in. The row's own words: it never silently drops.
   inTempDir((dir) => {
     const path = join(dir, "q");
     queueOf(path, "product-manager", DEEP_QUEUE + 5, 3);
@@ -334,8 +300,6 @@ test("AND THE REFUSAL DOES NOT SWALLOW THE REPORT -- the text comes back, becaus
 });
 
 test("THE SECOND DIRECTION: an order DECLARING a decision still queues at the same depth", () => {
-  // WITHOUT THIS TEST THIS CHANGE IS A MUTE BUTTON. A ruling, a stop-the-line, a question whose answer
-  // changes what somebody does next are the orders a deep queue makes MORE urgent, not less.
   inTempDir((dir) => {
     const path = join(dir, "q");
     queueOf(path, "product-manager", DEEP_QUEUE, 8);
@@ -355,8 +319,6 @@ test("THE SECOND DIRECTION: an order DECLARING a decision still queues at the sa
 });
 
 test("ONE ORDER BELOW THE THRESHOLD still queues, so the boundary is pinned on both sides", () => {
-  // The refusal fires at DEEP_QUEUE, not near it. An off-by-one here is the difference between a rule
-  // and a rule that also refuses the ninth report anybody ever sends.
   inTempDir((dir) => {
     const path = join(dir, "q");
     queueOf(path, "product-manager", DEEP_QUEUE - 1, 8);
@@ -372,9 +334,6 @@ test("ONE ORDER BELOW THE THRESHOLD still queues, so the boundary is pinned on b
 });
 
 test("the threshold decision is PURE, and it is the measurement that picked 10", () => {
-  // Pinned as a function of the two inputs, away from the filesystem, so the boundary is readable. 10 is
-  // the row's starting point and this file is where it is pinned: every other session's queue on
-  // 2026-09-23 was 2 or fewer, and the stalled one was 55.
   assert.equal(DEEP_QUEUE, 10);
   const order = { label: "product-manager", text: "report", decision: false };
   const at = (waiting: number) => ({ session: "product-manager", waiting, oldestMs: 8 * 3_600_000, stale: waiting });
@@ -388,9 +347,6 @@ test("the threshold decision is PURE, and it is the measurement that picked 10",
 });
 
 test("A DEPTH THAT CANNOT BE READ NEVER REFUSES -- 'could not ask' is not 'too deep'", () => {
-  // The same judgement `queueable(label, null)` makes one refusal earlier: an order is not destroyed
-  // because a file could not be parsed. `queueDepth` hands the failure back rather than throwing, and
-  // this is the assertion that the refusal path treats it as no-depth.
   inTempDir((dir) => {
     const path = join(dir, "q");
     writeFileSync(path, '{"session":"product-manager"}\n');
@@ -400,7 +356,6 @@ test("A DEPTH THAT CANNOT BE READ NEVER REFUSES -- 'could not ask' is not 'too d
     assert.equal(deepQueueRefusal(mine, { label: "product-manager", text: "r", decision: false }), null,
       "an unmeasurable queue must not refuse an order");
   });
-  // AND THE CONTROL: a queue that CAN be read reports a depth, so the line above is not vacuous.
   inTempDir((dir) => {
     const path = join(dir, "q");
     queueOf(path, "product-manager", 3, 1);
@@ -411,8 +366,6 @@ test("A DEPTH THAT CANNOT BE READ NEVER REFUSES -- 'could not ask' is not 'too d
 });
 
 test("the flag the rules file tells an author to type is the flag this command accepts", () => {
-  // A refusal that names a flag `refuseUnknownFlags` would reject is a refusal nobody can act on -- the
-  // same shape as a refusal quoting a rule nobody wrote, which is why the row asks for both halves.
   assert.equal(NEEDS_DECISION_FLAG, "--needs-decision");
   const source = readFileSync(
     new URL("../prompt-session.ts", import.meta.url), "utf8");
@@ -426,8 +379,6 @@ test("the flag the rules file tells an author to type is the flag this command a
 });
 
 test("the loaded rules are the host project's, and an absent or empty rule set is refused rather than read as \"\"", () => {
-  // The positive control for the two assertions above and for worker-profile.test.ts's PRACTICES: a reader that
-  // returned "" for a missing directory would fail them with a message about wording, and pass any "does not say".
   assert.ok(readLoadedRules().length > 0, "the host project's rules directory is found and not empty");
   inTempDir((dir) => {
     assert.throws(() => readLoadedRules(dir), /no rules files under/, "an empty directory is refused");
@@ -435,16 +386,17 @@ test("the loaded rules are the host project's, and an absent or empty rule set i
   });
 });
 
-// THE CLEARED SESSION WAKES KNOWING WHO IT IS AND WHO ASKED (#2344).
-//
-// `prompt:session` clears its target and used to type the sender's raw text at it, so `ceo`, cleared at
-// 2026-09-24T12:22:50Z, woke nameless. The wake path wraps every order in `addressed`; this path now
-// does too, through the same function.
-
 const workspaces = [{ workspace_id: "w3", label: "worker-5" }, { workspace_id: "w1", label: "ceo" },
   { workspace_id: "w7", label: "" }];
 
-/** What the cleared session was actually typed, as its FIRST (and only) prompt after the clear. */
+/**
+ * What the cleared session was actually typed, as its FIRST (and only) prompt after the clear.
+ * A clear wipes the session's context, so this one message is all it knows of who it is and who asked.
+ *
+ * @param label the session that is cleared and prompted
+ * @param text the order's text
+ * @param sender the name of the session that asked, or null when it is unknown
+ */
 function firstMessage(label: string, text: string, sender: string | null): string {
   const prompts: string[] = [];
   const run = (args: string[]) => {
@@ -473,7 +425,6 @@ test("THE TEXT IS `addressed`'s OWN OUTPUT -- the one function, compared, not a 
 test("there is ONE copy of the autonomy footer in the atomaut sources (with its positive control)", () => {
   const sentence = "ENDING YOUR TURN WITH A QUESTION IS THE SAME AS STOPPING";
   const dir = new URL("../", import.meta.url);
-  // Recursive: a module split into a directory of its own (`wake.ts` and `wake/`) keeps its files under that directory.
   const holders = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !/\.test\.(mjs|ts)$/.test(f))
     .filter((f) => readFileSync(new URL(f, dir), "utf8").includes(sentence));
   assert.deepEqual(holders, ["ticket-mode/seat-prompt/delivered-text.ts"],

@@ -1,9 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or the real `gh`. The tick under test runs from a temporary `src/` whose `work-gate.ts` and `wake.ts` are stubs,
-// with the PATH pointed at one directory holding a `gh` STUB that records what it was asked and whether the completion file already existed when it
-// was (a child process runs the GitHub plugin, so what it is asked is the plugin's own argument list; the unit-level cases below run on the fake code host's rows, A11-160 step 9).
-// ERASABLE TYPESCRIPT ONLY: node strips the types itself, so no enum, namespace or parameter property here.
+
+/**
+ * Nothing here may reach the network or the real `gh`: the tick runs from a temporary `src/`, with PATH pointing at one directory holding a `gh` stub.
+ * Node strips the types itself, so no enum, namespace or parameter property may be used in this file.
+ */
 
 /**
  * a11ign/a11ign#3880: the gate's last COMPLETION is written to one GitHub object (the Actions variable `GATE_LAST_TICK`), so the control plane (#3851)
@@ -31,10 +32,11 @@ afterEach(() => forgetActivation());
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");
-// #4080: the variable is written to EVERY declared tracker and the standing comment to the FIRST alone, so what a tick writes follows the project's declaration:
-// one tracker was two writes, a second tracker (a11ign/agent-org, declared at the pin) makes it three. The expectations below are derived from the declaration.
 const TRACKERS = homeProjectDeclaration().tracker.map((tracker) => tracker.repo);
 const TRACKER = TRACKERS[0];
+/**
+ * Every declared tracker gets its variable written, and the standing comment goes to the first tracker alone, so the write count follows the project's declaration.
+ */
 const WRITES = TRACKERS.length + 1;
 const GATE_THROWS = 'throw new Error("gate blew up");\n';
 
@@ -42,13 +44,23 @@ type Call = { argv: string[]; completionExisted: boolean };
 type Fails = false | "all" | "comment";
 type Tick = { gate: string; wakeExit?: number; ghFails?: Fails; recordIsADirectory?: boolean; tickSource?: (original: string) => string };
 
+/**
+ * The temporary `src/` needs its own package.json: without it tsx reads a loose .ts as CommonJS, and a .mjs fails on its top-level await.
+ * The child takes no GH_CONFIG_DIR: with one, the tick's snapshot refresh makes its own read-only gh probes and writes under that account's config, and this test counts the tick's writes.
+ * @param given the tick to run
+ * @param given.gate the source of the stub work-gate.ts
+ * @param given.wakeExit the exit code of the stub wake.ts
+ * @param given.ghFails which gh calls the stub refuses
+ * @param given.recordIsADirectory whether the completion path is made a directory
+ * @param given.tickSource edits the source of work-tick.ts before it runs
+ */
 function runTick({ gate, wakeExit = 0, ghFails = false as Fails, recordIsADirectory = false, tickSource = (original) => original }: Tick) {
   const dir = mkdtempSync(join(tmpdir(), "tick-heartbeat-"));
   try {
     const src = join(dir, "src");
     const bin = join(dir, "bin");
     mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}'); // tsx reads a loose .ts as CommonJS without it, and a .mjs it reaches then fails on its top-level await
+    writeFileSync(join(src, "package.json"), '{"type":"module"}');
     mkdirSync(bin);
     const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
     for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
@@ -65,7 +77,6 @@ function runTick({ gate, wakeExit = 0, ghFails = false as Fails, recordIsADirect
     writeFileSync(join(bin, "gh"), ghStub(log, record, ghFails));
     chmodSync(join(bin, "gh"), 0o755);
     const ran = spawnSync(process.execPath, [`--import=${PRELOAD}`, join(src, "work-tick.ts"), `--ledger=${ledger}`], {
-      // (#4148) NO GH_CONFIG_DIR: with one the tick's snapshot refresh makes its own (read-only) `gh` probes and writes under that account's config, and this test counts the tick's WRITES.
       encoding: "utf8", cwd: dir, env: { ...process.env, PATH: bin, GH_CONFIG_DIR: "" },
     });
     const calls: Call[] = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
@@ -75,7 +86,12 @@ function runTick({ gate, wakeExit = 0, ghFails = false as Fails, recordIsADirect
   }
 }
 
-/** The `gh` stub: a node script (the shebang is the absolute `node`, since the PATH holds only this directory) that logs one JSON line per call. */
+/**
+ * The `gh` stub: a node script (the shebang is the absolute `node`, since the PATH holds only this directory) that logs one JSON line per call.
+ * @param log the file each call is logged to
+ * @param completion the completion file, logged as existing or not at each call
+ * @param fails which calls the stub refuses: false for none, "all", or "comment" for the comment write only
+ */
 function ghStub(log: string, completion: string, fails: Fails) {
   return `#!${process.execPath}\n`
     + `const fs = require("node:fs");\n`

@@ -1,24 +1,16 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git runs in disposable repositories `withGitSandbox` builds and the installed units are files in a temp directory; nothing reaches the network, `gh` or a clock.
-//
-// a11ign/a11ign#4392: A MERGE THAT RENAMES A PROGRAM AN INSTALLED UNIT RUNS MUST NOT STOP THE TICK, WHICH IS THE ONLY THING THAT WAKES THE INSTALLER.
-//
-// On 2026-10-09 agent-org#435 renamed `work-tick.mjs` and `update-tool.mjs`; `update-tool` moved the tool's checkout under the installed `a11ign-work-tick.service`, which still
-// named them, and the tick crashed (exit 70) -- while the order to run `host:install` was the tick's to deliver. These cases build that situation with REAL git (a fake answers any argv),
-// a tool checkout that is a clone at the old release, and installed units as files:
-//
-//   (1) the incident: the move is HELD, the unit keeps its program, and the gate's order names the unit as `host-install-pending`
-//   (2) positive control: a release that renames nothing a unit runs advances as before and raises nothing
-//   (3) after the install (the holders name programs the release has) the held checkout advances
-//   (4) the launcher is in the class: a rename of the file it `exec`s holds the move on its own
-//   (5) what is NOT lost: a program already absent, an untracked `node_modules` loader, a file outside the checkout
+/**
+ * The cases run real git, because a fake answers any argv, and the `host-units-project.ts` import comes first: it makes a fixture project the tool's, so this runs from a bare clone with no `ATOMAUT_HOST`.
+ * Do not import `host-units.ts` here: it reaches `git log --all`, and a test file importing it joins the `history` population that `work-gate.test.ts` ratchets.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { PROJECT_ROOT } from "./host-units-project.ts"; // FIRST: makes a fixture project the tool's, so this runs from a bare clone with no `ATOMAUT_HOST` (#3233).
-// NOT `host-units.ts`: it reaches `git log --all`, and a test file importing it joins the `history` population (`work-gate.test.ts`'s ratchet). The question is asked in `update-tool.ts` for that reason too.
+import { PROJECT_ROOT } from "./host-units-project.ts";
 import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../update-tool.ts";
 import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
@@ -50,7 +42,11 @@ const write = (path: string, text: string) => {
   writeFileSync(path, text);
 };
 
-/** The unit text as `toolForm` renders it for the tick: the tool's checkout is its working directory and the programs are relative to it. */
+/**
+ * The unit text as `toolForm` renders it for the tick: the tool's checkout is its working directory and the programs are relative to it.
+ * @param tool the tool's checkout directory
+ * @param tick the program the tick runs, relative to the checkout
+ */
 const unitNaming = (tool: string, tick: string) => [
   "[Service]",
   `WorkingDirectory=${tool}`,
@@ -63,8 +59,10 @@ const unitNaming = (tool: string, tick: string) => [
 const launcherNaming = (tool: string, bin: string) => `#!/bin/sh\n# exec src/ghost.mjs is only a comment\nexec node "${tool}/${bin}" "$@"\n`;
 
 /**
- * An upstream with release v1.0.0 (every program under its old name) and v1.0.1 made by `release`, the tool checkout cloned BEFORE the tags as the host's was and fetched the way
- * `updateTool` does, then detached at v1.0.0. Installed units and the launcher name the OLD programs, as they did at 06:05Z.
+ * An upstream with release v1.0.0 (every program under its old name) and v1.0.1 made by `release`, the tool checkout cloned before the tags and fetched the way
+ * `updateTool` does, then detached at v1.0.0. Installed units and the launcher name the old programs.
+ * @param release makes the release under test in the upstream
+ * @param fn runs one case with the host it is given
  */
 function withHost(release: (sandbox: GitSandbox) => void, fn: (host: Host) => void) {
   withGitSandbox((sandbox) => {
@@ -95,14 +93,21 @@ function withHost(release: (sandbox: GitSandbox) => void, fn: (host: Host) => vo
   });
 }
 
-/** The renames #435 made, and #4389 will make to the launcher's target: `.mjs` to `.ts`. */
+/**
+ * The renames a release makes to the tick's programs: `.mjs` to `.ts`.
+ * @param given the sandbox the release is made in
+ * @param given.run the git runner of that sandbox
+ */
 const renameTickPrograms = ({ run }: GitSandbox) => {
   for (const file of ["work-tick", "update-tool", "update-primary"]) run(["mv", join("src", `${file}.mjs`), join("src", `${file}.ts`)]);
 };
 
 const renameBin = ({ run }: GitSandbox) => run(["mv", "src/bin.mjs", "src/bin.ts"]);
 
-/** What `host-units.ts` adds to `hostUnitDrift` (and the gate reads from `--json`), for the tool and the units this case laid out. */
+/**
+ * What `host-units.ts` adds to `hostUnitDrift` (and the gate reads from `--json`), for the tool and the units this case laid out.
+ * @param host the tool, the installed units and the launcher of one case
+ */
 const findingsOf = (host: Host) => installPendingFindings({
   tool: host.tool, toolVersion: "latest", binDir: host.binDir, prefix: PREFIX, installedDir: host.installedDir, run: host.git,
 });

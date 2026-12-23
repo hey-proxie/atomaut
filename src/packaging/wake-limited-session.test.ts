@@ -1,18 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- drives `deliver`, `escalateStuck` and the tick through an injected `run` and a PATH stub for `herdr`; PATH holds nothing else, so the tick's default GitHub reader cannot be reached (and its absence is what the escalation assertions read)
-/**
- * #2256: a session OUT OF ALLOWANCE cannot answer, so a prompt sent to it is not a delivery.
- *
- * Overnight 2026-09-23/24 every `claude` session answered every prompt with
- * `You've hit your weekly limit · resets 8am (Europe/London)`. The ledger counted each send, eleven causes reached
- * six, and two rows were labelled `needs:chairman` for an outage. The fixtures below carry that sentence as the
- * transcript wrote it (both measured forms), and the tick is run as a process, because a seam is what a deleted call
- * goes around.
- *
- * POSITIVE CONTROLS, named because "nothing was recorded / nothing was escalated" passes on an empty run:
- *   the same six deliveries to a HEALTHY session DO reach the cap ("SIX DELIVERIES ... HEALTHY"), the same
- *   escalation for a healthy session DOES go to gh ("... a healthy session's stuck cause"), and the tick DOES wake
- *   a healthy session and write its ledger line ("THE TICK ... a healthy").
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, chmodSync, existsSync, appendFileSync } from "node:fs";
@@ -46,21 +33,21 @@ const HOUR = 3_600_000;
 const SESSION = "5f0c8e3a-1b2d-4c6e-9a7f-0123456789ab";
 const OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 
-// --- fixtures
-
 const say = (role: "assistant" | "user", text: string, at: number, extra: object = {}) => JSON.stringify(
   { type: role, timestamp: new Date(at).toISOString(), message: { role, content: role === "user" ? text : [{ type: "text", text }] }, ...extra });
 
-/** `herdr agent get` for one session, as the real CLI shapes it. */
+/**
+ * `herdr agent get` for one session, as the real CLI shapes it.
+ * @param label the session's name in the pane
+ * @param over fields that replace the defaults of the agent
+ */
 const agentGet = (label: string, over: object = {}) => JSON.stringify({ result: { agent: {
   agent: "claude", agent_session: { kind: "id", value: SESSION }, agent_status: "idle", name: label, ...over } } });
 
-const WRITTEN = Date.parse("2026-09-23T21:58:11.993Z"); // the measured line's own timestamp
+const WRITTEN = Date.parse("2026-09-23T21:58:11.993Z");
 const SHORT = "You've hit your weekly limit · resets 8am (Europe/London)";
-const RESETS = Date.parse("2026-09-24T07:00:00Z");       // 8am BST, the next one after WRITTEN
+const RESETS = Date.parse("2026-09-24T07:00:00Z");
 const at = (iso: string) => Date.parse(iso);
-
-// --- the reset time
 
 test("limitResetAt reads BOTH measured forms to the instant the allowance returns", () => {
   assert.equal(limitResetAt(SHORT, WRITTEN), RESETS, "short form, written at 22:58 London: the NEXT 8am");
@@ -82,8 +69,6 @@ test("limitResetAt says null for what is not a reading, and never a wrong instan
   assert.equal(limitResetAt("You've hit your weekly limit · resets 8am (Mars/Olympus)", WRITTEN), null, "a zone the host does not know");
 });
 
-// --- the state of a session
-
 function allowance(lines: string[], now: number, over: { get?: string | Error; id?: string } = {}) {
   return scratch((dir) => {
     const home = homeWith(dir, lines, over.id);
@@ -93,7 +78,12 @@ function allowance(lines: string[], now: number, over: { get?: string | Error; i
   });
 }
 
-/** A home directory whose `.claude/projects/<dir>/<id>.jsonl` holds these lines. */
+/**
+ * A home directory whose `.claude/projects/<dir>/<id>.jsonl` holds these lines.
+ * @param dir the scratch directory that becomes the home
+ * @param lines the transcript lines, one entry each
+ * @param id the session id that names the transcript file
+ */
 function homeWith(dir: string, lines: string[], id = SESSION) {
   const project = join(dir, ".claude", "projects", "-home-agent-repos-a11y-witness");
   mkdirSync(project, { recursive: true });
@@ -165,8 +155,6 @@ test("CANNOT TELL is never CLEAR: herdr, the id and the JSON that fail are `unkn
     "and `unknown` reaches the deliverer as today's behaviour, not as a refusal");
 });
 
-// --- delivery
-
 const CAUSE = "worker-capture/verdict-not-convinced/pr-2253/a308b8b6";
 const orderTo = (session: string, causeKey = CAUSE) => ({ session, causeKey, prompt: "PR #2253 has a Region line to correct" });
 
@@ -174,6 +162,10 @@ const orderTo = (session: string, causeKey = CAUSE) => ({ session, causeKey, pro
  * Six ticks of the outage: the same cause offered, its counts re-read from the ledger each time. A standing seat is
  * `/clear`ed and then waits five real seconds for it to settle, so the deliveries that SUCCEED go to a per-row
  * instance (`worker-2500`), which is not cleared; the refused ones are refused before any of that.
+ * @param dir the scratch directory that holds the ledger
+ * @param home the home directory the transcripts are read from
+ * @param now the clock, in epoch milliseconds
+ * @param seat the session label the order is offered to
  */
 function outage(dir: string, home: string, now: number, seat = "worker-capture") {
   const ledger = join(dir, "wake-ledger");
@@ -200,7 +192,11 @@ function herdrRun(states: Record<string, string>) {
   return { run, calls, prompts: () => calls.filter((c) => c.includes("prompt") && !c.includes("/clear")) };
 }
 
-/** #3549: a transcript under `$HOME/.claude/projects` that says `label`'s last turn read more than the compact threshold. */
+/**
+ * A transcript under `$HOME/.claude/projects` that says `label`'s last turn read more than the compact threshold.
+ * @param dir the home directory the transcript is written under
+ * @param label the session whose last turn is recorded
+ */
 function overThresholdHome(dir: string, label: string): string {
   const projects = join(dir, ".claude", "projects", "p");
   mkdirSync(projects, { recursive: true });
@@ -291,11 +287,12 @@ test("an AUTHORED order to a limited session stays queued, and lands once the se
   assert.equal(landed.ids.length, 1, "POSITIVE CONTROL: after the reset the same order is carried");
 }));
 
-// --- the escalation
-
 afterEach(() => forgetActivation());
 
-/** A fake code host that holds the stuck row, installed as the active one: the escalation's label lands on the world's row, and `run` is the executor's, which the fake never starts. */
+/**
+ * A fake code host that holds the stuck row, installed as the active one: the escalation's label lands on the world's row, and `run` is the executor's, which the fake never starts.
+ * @param numbers the row numbers the fake host holds
+ */
 function hostHolding(...numbers: number[]) {
   const host = createFakeCodeHost();
   for (const number of numbers) host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number));
@@ -337,12 +334,16 @@ test("a stuck cause addressed to the POOL is not asked about", () => {
   assert.deepEqual(world.rows.get(1433)!.labels, ["answer:ceo"], "and the row carries the label");
 });
 
-// --- THE TICK ITSELF, RUN AS A PROCESS
-
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
 
-/** One real tick over one named order. `seed` lines are written to the ledger first (epoch ms, key). */
+/**
+ * One real tick over one named order. `seed` lines are written to the ledger first (epoch ms, key).
+ * The tick runs as a process, because a seam is what a deleted call goes around.
+ * The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch dir with none beside it.
+ * @param transcript the lines of the session's transcript
+ * @param seed the ledger entries written before the tick, each epoch milliseconds and a cause key
+ */
 function tick(transcript: string[], seed: Array<[number, string]> = []) {
   return scratch((dir) => {
     stubHerdr(dir);
@@ -351,17 +352,19 @@ function tick(transcript: string[], seed: Array<[number, string]> = []) {
     if (seed.length > 0) writeFileSync(ledger, seed.map(([t, k]) => `${t}\t${k}\n`).join(""));
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: `${JSON.stringify(orderTo("worker-capture"))}\n`, encoding: "utf8",
-      // The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch dir with none beside it.
       env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), [SETTLE_TEST_CLOCK_ENV]: "0" } });
     const prompts = existsSync(join(dir, "prompts")) ? readFileSync(join(dir, "prompts"), "utf8") : "";
     return { ...ran, ledger: existsSync(ledger) ? readFileSync(ledger, "utf8") : "", prompts };
   });
 }
 
-/** `herdr` on a PATH that holds nothing else: lists `worker-capture` idle, answers `agent get`, logs every prompt. */
+/**
+ * `herdr` on a PATH that holds nothing else: lists `worker-capture` idle, answers `agent get`, logs every prompt.
+ * The script uses `printf`, a shell builtin, because `cat` is not on a PATH that holds only this directory.
+ * @param dir the scratch directory that holds the stub and receives the prompt log
+ */
 function stubHerdr(dir: string) {
   const list = JSON.stringify({ result: { workspaces: [{ label: "worker-capture", agent_status: "idle" }] } });
-  // `printf` is a shell builtin; `cat` is not on a PATH that holds only this directory.
   writeFileSync(join(dir, "herdr"), "#!/bin/sh\ncase \"$*\" in\n"
     + `  *'workspace list') printf '%s' '${list}' ;;\n`
     + `  *'agent get'*) printf '%s' '${agentGet("worker-capture")}' ;;\n`
@@ -370,7 +373,7 @@ function stubHerdr(dir: string) {
   chmodSync(join(dir, "herdr"), STUB_MODE);
 }
 
-// The dated form, three days ahead: a reset that is in the future whatever hour the suite runs at.
+/** A reset three days ahead, so that it is in the future whatever hour the suite runs at. */
 const AHEAD = new Date(Date.now() + 3 * 24 * HOUR);
 const AHEAD_LINE = `You've hit your weekly limit · resets ${AHEAD.toLocaleString("en-US", { month: "short", timeZone: "Europe/London" })} `
   + `${AHEAD.toLocaleString("en-US", { day: "numeric", timeZone: "Europe/London" })}, 8am (Europe/London)`;

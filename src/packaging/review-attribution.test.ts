@@ -27,10 +27,7 @@
  * spells `targetUrl`, and a `StatusContext` node carries NO `name` -- which is why `newestPerName`
  * skips it and an attribution status cannot disturb the gate's read of the checks.
  */
-// NO CAPABILITY DECLARATION, AND NONE IS NEEDED -- checked rather than assumed: `testFileRequirements`
-// on this file returns `[]`, because nothing here spawns `gh`. The only `gh` in the fixture is a FAKE
-// shell shim `fakeGh` writes into a temporary directory that goes first on `PATH`, so the door script
-// under test reaches the shim and never the real client; and the module under test spawns nothing at all.
+/** This file spawns no `gh` and declares no capability: the only `gh` is the fake shim `fakeGh` writes first on `PATH`, and the module under test spawns nothing. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -43,7 +40,7 @@ import {
 } from "../review/review-attribution.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
-// The tool's OWN script (this file sits in src/packaging), not the project's copy of it.
+/** The tool's own door script, not the project's copy of it. */
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 
 /** A review on #2105, whose owner is `reviewer-2105` (#2401); `reviewer-2` posted it under the old odd/even rule. */
@@ -62,28 +59,31 @@ const REVIEW_2105_REFUSAL = {
   user: { login: "a11ign-bot" },
 };
 
-/** REST `commits/{sha}/statuses`: `target_url`, measured. */
+/**
+ * REST `commits/{sha}/statuses`: `target_url`, measured. It carries no time, so an unstamped record cannot show that it predates the rule.
+ * @param session the reviewing session's name
+ * @param targetUrl the review's html_url the status points at
+ */
 const restStatus = (session: string, targetUrl: string) =>
   ({ context: attributionContext(session), state: "success", target_url: targetUrl });
 
-/** GraphQL `statusCheckRollup.contexts.nodes`: `targetUrl`, no `name`, measured. */
+/**
+ * GraphQL `statusCheckRollup.contexts.nodes`: `targetUrl`, no `name`, measured. Its stamp predates the per-PR rule, so read by today's rule it would accuse a reviewer of obeying the rule then in force.
+ * @param session the reviewing session's name
+ * @param targetUrl the review's html_url the status points at
+ */
 const rollupStatus = (session: string, targetUrl: string) =>
   ({ __typename: "StatusContext", context: attributionContext(session), state: "SUCCESS",
      targetUrl, createdAt: "2026-09-23T12:40:51Z" });
-
-// --- the parity rule itself
 
 test("#2401: the owner of PR n is `reviewer-<n>` for every n, and the odd/even split is gone", () => {
   assert.deepEqual([1, 2, 3, 4].map(parityOwner), ["reviewer-1", "reviewer-2", "reviewer-3", "reviewer-4"]);
   assert.equal(parityOwner(2105), "reviewer-2105");
   assert.equal(parityOwner(2398), "reviewer-2398");
   assert.equal(parityOwner("2127"), "reviewer-2127", "a string number is the same pull request");
-  // THE MUTANT THIS PINS: any two consecutive pull requests sharing an owner is the parity split again.
   assert.notEqual(parityOwner(2105), parityOwner(2106));
   assert.notEqual(parityOwner(2105), parityOwner(2107), "odd/odd must not collapse to `reviewer`");
 });
-
-// --- the three the row asks for
 
 test("#2127 (1): a review by the pull request's OWN instance reads as correct", () => {
   const statuses = [restStatus("reviewer-2105", REVIEW_2105_REFUSAL.html_url)];
@@ -95,7 +95,6 @@ test("#2127 (2) POSITIVE CONTROL: another pull request's instance reviewing #210
   const statuses = [restStatus("reviewer-2126", REVIEW_2105_APPROVAL.html_url)];
   assert.equal(reviewingSession(REVIEW_2105_APPROVAL, statuses), "reviewer-2126");
   assert.equal(parityOfReview({ prNumber: 2105, review: REVIEW_2105_APPROVAL, statuses }), PARITY.violation);
-  // And the commit-level question a counter asks, with its own positive control one test down.
   assert.deepEqual(parityViolationsOnCommit({ prNumber: 2105, statuses }), ["reviewer-2126"]);
 });
 
@@ -112,13 +111,6 @@ test("#2127 (3): two reviews with the SAME `user.login` and different sessions c
   assert.equal(parityOfReview({ prNumber: 2105, review: REVIEW_2105_APPROVAL, statuses }), PARITY.violation);
   assert.equal(parityOfReview({ prNumber: 2105, review: REVIEW_2105_REFUSAL, statuses }), PARITY.correct);
 });
-
-// --- #2401: HISTORY STAYS VALID
-//
-// `rollupStatus` is stamped 2026-09-23, the day before the per-PR path, and #2105's real reviews were
-// written by `reviewer-2`, a standing pane. Read by today's rule that is a violation on an odd pull request,
-// and reading it so would make every merged pull request's record accuse a reviewer of obeying the rule
-// then in force. `restStatus` carries NO time, and an unstamped record cannot show it predates anything.
 
 test("#2401: a retired standing reviewer's status stamped BEFORE the cutover is history, not a violation", () => {
   const statuses = [rollupStatus("reviewer-2", REVIEW_2105_APPROVAL.html_url),
@@ -146,8 +138,6 @@ test("#2401: `reviewer-2` IS the owner of PR 2, so its status there is correct i
   const statuses = [restStatus("reviewer-2", review.html_url)];
   assert.equal(parityOfReview({ prNumber: 2, review, statuses }), PARITY.correct);
 });
-
-// --- what the reader refuses to guess
 
 test("#2127: a commit with only the OWNER's attributions reports no violation -- the empty "
   + "answer whose positive control is the test above", () => {
@@ -187,9 +177,14 @@ test("#2127: a status that is not an attribution is not read as one", () => {
     "an unrostered name is still a fact about who reviewed");
 });
 
-// --- the door: the one place the identity still exists
-
-/** `cwd` is a path under the run's own temp dir, made if absent; the default is a directory no reviewer tree could be. */
+/**
+ * `cwd` is a path under the run's own temp dir, made if absent; the default is a directory no reviewer tree could be. A name is derived only from `reviews/reviewer-<n>` for this pull request's own number, never from a prefix of it, a longer name, or a tree outside `reviews/`.
+ * @param session the session the tick gave the pane, or null for none
+ * @param tsvLine the review as `gh api ... --jq @tsv` returns it
+ * @param options the run's settings
+ * @param options.failStatus whether the attribution status write fails
+ * @param options.cwd the directory the door runs in; a restored pane may lose its session, so the door derives the name from this directory
+ */
 function runDoor(session: string | null, tsvLine: string, options: { failStatus?: boolean; cwd?: string } = {}) {
   const dir = tmpDir("pr-review-verdict-");
   const cwd = join(dir, options.cwd ?? "elsewhere");
@@ -209,24 +204,23 @@ function runDoor(session: string | null, tsvLine: string, options: { failStatus?
 }
 
 /**
- * A `gh` on `PATH` that records its argv and answers the reads the door makes. `reviewsJson` is what
- * `gh api .../reviews --jq ...` prints -- the door asks for a tab-separated `[html_url, commit_id, body]`.
+ * A `gh` on `PATH` that records its argv and answers the reads the door makes. `tsvLine` is the line `gh api ... --jq ...` prints for the reviews read: the door asks for a tab-separated `[html_url, commit_id, body]`.
+ * The answer goes in a file, because a backtick inside a double-quoted shell literal would be command substitution and mangle the body.
+ * A multi-line body must stay one log line, so a newline is logged as a return sign.
+ * @param bin the directory the shim is written into, which goes first on `PATH`
+ * @param tsvLine the review line the shim answers the reviews read with
+ * @param given the status settings
+ * @param given.failStatus whether the attribution status write fails
  */
 function fakeGh(bin: string, tsvLine: string, { failStatus = false } = {}) {
   mkdirSync(bin, { recursive: true });
   const log = join(bin, "calls.log");
-  // THE ANSWER GOES IN A FILE AND THE SHIM `cat`s IT. A verdict line carries backticks, and a backtick
-  // inside a double-quoted shell literal is command substitution -- the first draft of this fixture
-  // silently handed the door a MANGLED body, which it then correctly refused to attribute. A fixture
-  // that makes the subject take its own refusal path proves nothing about the path being tested.
   const answer = join(bin, "reviews.tsv");
   writeFileSync(answer, `${tsvLine}\n`);
   writeFileSync(join(bin, "gh"), [
     "#!/usr/bin/env bash",
-    // A multi-line review body must stay ONE log line, so a newline is logged as `\u23ce` (#3030).
     `a="$*"; printf '%s\\n' "\${a//$'\\n'/\u23ce}" >> ${JSON.stringify(log)}`,
     `if [[ "$1" == "api" && "$2" == --method ]]; then exit ${failStatus ? 1 : 0}; fi`,
-    // The door reads the pull request and its standing reviews BEFORE it posts (a11ign#3050): the head, and no review yet.
     `if [[ "$*" == *"/pulls/2105 "* ]]; then printf 'e1b8b7bc0000000000000000000000000000abcd\\tmain\\n'; exit 0; fi`,
     `if [[ "$*" == *"select("* ]]; then exit 0; fi`,
     `if [[ "$1" == "api" ]]; then cat ${JSON.stringify(answer)}; fi`,
@@ -236,6 +230,7 @@ function fakeGh(bin: string, tsvLine: string, { failStatus = false } = {}) {
   return log;
 }
 
+/** The review as `gh api ... --jq @tsv` returns it: the whole body, with newlines spelled `\n`. */
 const TSV = "https://github.com/a11ign/a11ign/pull/2105#pullrequestreview-5290399999\t"
   + "e1b8b7bc0000000000000000000000000000abcd\t"
   + "**Review of #2105 at `e1b8b7bc`, by reviewer: not convinced — the blocker.**\\n\\nAcceptance: npm test — 3/0";
@@ -254,11 +249,6 @@ test("#2127: the door posts the review AND a `review/<session>` status pointing 
     "ALWAYS success: this records who reviewed, never whether the review passed");
 });
 
-// --- #3030: ONE WRITE PER VERDICT
-//
-// #3020's verdict was a 63-character review and then a 505-character comment, so the chairman saw two reviews for one
-// head. `TSV` above is the review as `gh api ... --jq @tsv` returns it: the WHOLE body, newlines spelled `\n`.
-
 test("#3030 (1): the door posts the verdict file's WHOLE text as the review body, and posts no comment", () => {
   const { result, calls, whole } = runDoor("reviewer", TSV);
   assert.equal(result.status, 0, result.stderr);
@@ -274,7 +264,6 @@ test("#3030 (1): the door posts the verdict file's WHOLE text as the review body
 test("#3030 (1): the attribution read-back proves the newest review is ours by equality over the WHOLE body", () => {
   const { calls } = runDoor("reviewer", TSV);
   assert.ok(statusOf(calls), "a multi-line body must still match its own `@tsv` read-back, or nothing is attributed");
-  // The old first-line-only echo is now a DIFFERENT body, so it is somebody else's review and is not attributed.
   const firstLineOnly = "https://github.com/a11ign/a11ign/pull/2105#pullrequestreview-5290399999\te1b8b7bc00\t"
     + "**Review of #2105 at `e1b8b7bc`, by reviewer: not convinced — the blocker.**";
   const { result, calls: other } = runDoor("reviewer", firstLineOnly);
@@ -311,12 +300,6 @@ test("#2127: with no session declared the review STILL POSTS, and the door says 
   assert.match(result.stderr, /A11Y_REVIEWER_SESSION/);
 });
 
-// --- #2528: THE NAME, DERIVED AT THE DOOR WHEN A RESTORED PANE HAS NONE
-//
-// `herdr.service` restarted at 12:01:57Z on 2026-09-25 and `reviewer-2485`'s `codex resume` began at 12:01:58Z without the
-// `--env` the tick gave the original, so its verdicts carried no `review/reviewer-<n>` status. Every case below unsets
-// `A11Y_REVIEWER_SESSION` and varies only WHERE the door runs. Before this change every one of them printed UNATTRIBUTED.
-
 const statusOf = (calls: string[]) => calls.find((c) => c.includes("statuses/"));
 
 test("#2528 (1): unset, run in `reviews/reviewer-<n>` for THIS pull request -> attributed to it, and stderr says how", () => {
@@ -336,11 +319,11 @@ test("#2528 (1): a SUBDIRECTORY of that tree derives the same name -- the pane m
 
 test("#2528 (1): NOT derivable -> the #2127 behaviour is unchanged: posts, no status, UNATTRIBUTED", () => {
   for (const cwd of [
-    "elsewhere",                       // no reviewer tree at all
-    "reviews/reviewer-2126",           // ANOTHER pull request's instance must not sign for #2105
-    "reviews/reviewer-21050",          // a prefix of the number is not the number
-    "work/reviewer-2105",              // the name without the `reviews` root is a guess
-    "reviews/reviewer-2105-old/x",     // and so is a longer name
+    "elsewhere",
+    "reviews/reviewer-2126",
+    "reviews/reviewer-21050",
+    "work/reviewer-2105",
+    "reviews/reviewer-2105-old/x",
   ]) {
     const { result, calls } = runDoor(null, TSV, { cwd });
     assert.equal(result.status, 0, `${cwd}: ${result.stderr}`);
@@ -391,8 +374,6 @@ test("#2127: a failed status write is reported and still does not fail the verdi
   assert.equal(result.status, 0);
   assert.match(result.stderr, /could not record the attribution status/);
 });
-
-// --- one spelling, across a language boundary
 
 test("#2127: the door's context prefix IS `attributionContext`'s -- the writer is shell and the reader "
   + "is JavaScript, so nothing but this comparison can keep them in step", () => {

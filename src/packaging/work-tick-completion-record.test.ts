@@ -1,14 +1,13 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`. The tick under test runs from a temporary `src/` whose `work-gate.ts` and `wake.ts` are stubs,
-// with the PATH pointed at an empty directory, so no `herdr` is found and no order can reach a session. ERASABLE TYPESCRIPT ONLY: node strips the
-// types itself (`--experimental-strip-types` on node 22 before 22.18's default), so there is no enum, namespace or parameter property here.
 
 /**
  * #3040: `incident:gate-crash` CANNOT SEE A TICK THAT CRASHED, because the unit's last-run time moves on a crashed tick.
  *
  * On 2026-10-02 the work-tick unit ran 63 ticks that each died at import (15:23Z to about 17:40Z) and `InactiveEnterTimestamp` advanced on every one
  * exactly as on a good tick. The tick therefore writes a record of its own, and ONLY when it reaches the end of `main()`; the incident reads that.
+ * Nothing here reaches the network, a real gh or a real herdr, and no order can reach a session.
+ * ERASABLE TYPESCRIPT ONLY: node strips the types itself, so there is no enum, namespace or parameter property here.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,13 +30,19 @@ type Tick = { gate: string; wake?: string; tickPrefix?: string; recordIsADirecto
 /**
  * A tool checkout of one file's worth: the real `work-tick.ts` COPIED (it finds its children beside itself), every other entry of `src/` linked, and
  * `work-gate.ts` and `wake.ts` written as stubs. The tick runs under the preload, as the unit runs it. Returns what the record held when the tick ended.
+ * The package.json marks it as ESM, and GH_CONFIG_DIR is empty so the tick probes no GitHub account.
+ * @param given the tick to run and the variations it is run with
+ * @param given.gate the source of `work-gate.ts`
+ * @param given.wake the code the stub `wake.ts` runs when started directly
+ * @param given.tickPrefix code written before the tick's own source, to make it throw at import
+ * @param given.recordIsADirectory whether the record's path is a directory, so it cannot be written
  */
 function runTick({ gate, wake = "process.exit(0);", tickPrefix = "", recordIsADirectory = false }: Tick) {
   const dir = mkdtempSync(join(tmpdir(), "tick-record-"));
   try {
     const src = join(dir, "src");
     mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}'); // tsx reads a loose .ts as CommonJS without it, and a .mjs it reaches then fails on its top-level await
+    writeFileSync(join(src, "package.json"), '{"type":"module"}');
     const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
     for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
     writeFileSync(join(src, "work-tick.ts"), tickPrefix + readFileSync(join(SRC, "work-tick.ts"), "utf8"));
@@ -52,8 +57,7 @@ function runTick({ gate, wake = "process.exit(0);", tickPrefix = "", recordIsADi
     if (recordIsADirectory) mkdirSync(record);
     const before = Date.now();
     const ran = spawnSync(process.execPath, [`--import=${PRELOAD}`, join(src, "work-tick.ts"), `--ledger=${ledger}`], {
-      encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" }, // (#4148) none: a tick given an account directory probes GitHub and writes a read-cache under it; these tests must do neither
-
+      encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
     });
     const after = Date.now();
     const written = !recordIsADirectory && existsSync(record) ? readCompletion(record) : null;
@@ -96,7 +100,6 @@ test("#3040: a tick that CRASHES writes NO record -- the gate throwing, wake thr
   const wake = runTick({ gate: "process.exit(1);", wake: 'throw new Error("wake blew up");' });
   assert.equal(wake.ran.status, EXIT.CRASH, wake.ran.stderr);
   assert.equal(wake.record, null);
-  // The 2026-10-02 shape: the throw is at IMPORT, before main() exists.
   const atImport = runTick({ gate: "process.exit(0);", tickPrefix: 'throw new Error("ENOENT: open /home/agent/.agent-org/project.json");\n' });
   assert.equal(atImport.ran.status, EXIT.CRASH, atImport.ran.stderr);
   assert.equal(atImport.record, null);

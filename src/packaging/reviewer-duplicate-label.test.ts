@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `wake.ts` spawns `gh` and `herdr`; every call here goes through an injected `run`, `prState` or `removeCheckout`
 /**
  * #3482: TWO HERDR WORKSPACES UNDER ONE REVIEWER LABEL ARE BOTH ENDED, AND THE DUPLICATE IS SEEN WHILE THE PULL REQUEST IS OPEN.
@@ -18,13 +19,23 @@ const T0 = 1_790_298_923_494;
 type Workspace = { label: string; status: string; id: string };
 type Line = Record<string, unknown>;
 
-/** The listing as herdr prints it, and the tick's view of it (`agents`) -- one entry per workspace, labels repeated. */
+/**
+ * The listing as herdr prints it, and the tick's view of it (`agents`) -- one entry per workspace, labels repeated.
+ * @param held the workspaces under the label, one entry each
+ */
 const listing = (...held: Workspace[]) => ({
   agents: held.map(({ label, status }) => ({ label, status })),
   json: JSON.stringify({ result: { workspaces: held.map((w) => ({ label: w.label, agent_status: w.status, workspace_id: w.id })) } }),
 });
 
-/** One teardown pass; `prState` says whether the pull request is open, `failing` names ids whose close throws. */
+/**
+ * One teardown pass; `prState` says whether the pull request is open, `failing` names ids whose close throws.
+ * @param held the workspaces the listing shows under the label
+ * @param over the pass's options
+ * @param over.prState whether the pull request is open or closed
+ * @param over.failing ids whose close throws
+ * @param over.registry the registry to start from
+ */
 function pass(held: Workspace[], over: { prState?: string; failing?: string[]; registry?: Record<string, object> } = {}) {
   const { agents, json } = listing(...held);
   const closed: string[] = [];
@@ -46,6 +57,11 @@ function pass(held: Workspace[], over: { prState?: string; failing?: string[]; r
 }
 
 const idle = (id: string): Workspace => ({ label: LABEL, status: "idle", id });
+/**
+ * A workspace with no agent. Its status `unknown` is not in WAKEABLE, so listed first it hides the reviewer's between-turns state.
+ * An agentless duplicate must not count toward the dead-after ticks.
+ * @param id the workspace id
+ */
 const bare = (id: string): Workspace => ({ label: LABEL, status: "unknown", id });
 
 test("#3482 (positive control): two workspaces under one label, a merged pull request -- BOTH are closed, one ledger line, the key goes", () => {
@@ -59,7 +75,6 @@ test("#3482 (positive control): two workspaces under one label, a merged pull re
 });
 
 test("#3482: the real shape -- an idle reviewer beside an AGENTLESS duplicate -- is ended too, and the duplicate does not stop it", () => {
-  // `unknown` is not in WAKEABLE, so judged by the FIRST holder (w16N, listed first) the instance was never "between turns".
   const { got, closed } = pass([bare("w16N"), idle("w16B")]);
   assert.deepEqual(closed.sort(), ["w16B", "w16N"]);
   assert.deepEqual(got.ended, [LABEL]);
@@ -92,7 +107,7 @@ test("#3482 (2): an agentless duplicate beside an agent-holding workspace, PR op
   const held = [bare("w16N"), idle("w16B")];
   let registry: Record<string, object> = { [LABEL]: { spawnedAt: T0 } };
   const seen: Line[] = [];
-  for (let tick = 0; tick < 5; tick++) { // more than REVIEWER_DEAD_AFTER_TICKS: the duplicate must not run the count
+  for (let tick = 0; tick < 5; tick++) {
     const got = pass(held, { prState: "open", registry });
     registry = got.got.registry;
     seen.push(...got.absences);

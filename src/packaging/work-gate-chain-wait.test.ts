@@ -1,12 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches `gh`; the pull requests are fixtures and the state directory is a temp one
 /**
- * a11ign#5126: A HOLDER WAITING ON A PULL REQUEST THAT IS ITSELF BLOCKED IS WOKEN WITH THE CHOICE AFTER 30 MINUTES; A SECOND PERIOD GOES TO ORCHESTRATOR.
- *
- * THE SHAPE, 2026-10-11: #1016 (worker-5117) waited for #1014 to merge, "then rebase once"; #1014 had changes requested and a red `suite`, so #1016 sat DIRTY behind a change nobody was working.
- * #5009's detector names a CYCLE. This is a CHAIN, with nothing circular in it, and each hop was correct, so nothing moved and nothing cleared it.
- *
- * Every case is reached through `chainWaitOrders`, the call the tick makes (flag, state file, clock and all); the pure halves have their own cases where a rule is worth stating alone.
- * The row's named case is the first test: the #1016 -> #1014 shape wakes #1016's holder after 30 minutes, once, and the second period escalates.
+ * A chain of waits with nothing circular in it is not a cycle, so the cycle detector never names it and nothing moves it.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,11 +20,13 @@ const TICK = 5 * MINUTE;
 const ON = withMachineryFlag(emptyCanaryState(), { name: CHAIN_WAIT_FLAG, on: true });
 const OFF = emptyCanaryState();
 
-// --- the world: pull requests as `readPrs` hands them over
-
 type Pr = Record<string, unknown>;
 
-/** A pull request that is not blocked: approved, no conflict, green. */
+/**
+ * A pull request that is not blocked: approved, no conflict, green.
+ * @param number the pull request's number
+ * @param extra the fields that override a clean pull request
+ */
 const clean = (number: number, extra: Pr = {}): Pr => ({
   number, labels: [], body: "", comments: [], reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE",
   statusCheckRollup: [{ name: "suite", conclusion: "SUCCESS", completedAt: "2026-10-11T17:00:00Z" }], ...extra,
@@ -40,13 +37,15 @@ const BLOCKED_1014 = clean(1014, { reviewDecision: "CHANGES_REQUESTED", statusCh
 /** #1016 as it stood: held by `worker-5117`, waiting for #1014 to merge, conflicting behind it. */
 const HOLDER_1016 = clean(1016, { labels: [{ name: "session:worker-5117" }], body: "Waiting-for: merged #1014\n", mergeStateStatus: "DIRTY", mergeable: "CONFLICTING", reviewDecision: "" });
 
+/**
+ * Every directory a case makes, removed at teardown; the suite's private TMPDIR is checked empty then, so a directory a case made read-only is made writable first.
+ */
 const made: string[] = [];
 const dir = () => {
   const path = mkdtempSync(join(tmpdir(), "chain-wait-"));
   made.push(path);
   return path;
 };
-/** The suite's private TMPDIR is checked empty at teardown, so what was made is removed, and a directory a case made read-only is made writable first. */
 after(() => {
   for (const path of made) {
     chmodSync(path, 0o700);
@@ -54,14 +53,31 @@ after(() => {
   }
 });
 
-/** Ticks every five minutes from 0 to `through` inclusive; returns each tick's orders by minute. */
+/**
+ * Ticks every five minutes from 0 to `through` inclusive; returns each tick's orders by minute.
+ * @param options the world and the clock to tick through
+ * @param options.prs the pull requests as `readPrs` hands them over
+ * @param options.stateDir the directory the chain-wait record is kept in
+ * @param options.through the last minute to tick at, inclusive
+ * @param options.rows the rows the gate lists, if any
+ * @param options.from the first minute to tick at
+ * @param options.state the canary state, with the chain-wait flag on by default
+ */
 function run({ prs, stateDir, through, rows = [], from = 0, state = ON }: { prs: Pr[]; stateDir: string; through: number; rows?: Pr[]; from?: number; state?: typeof ON }) {
   const byMinute: Record<number, ReturnType<typeof tick>["orders"]> = {};
   for (let minutes = from; minutes <= through; minutes += TICK / MINUTE) byMinute[minutes] = tick({ prs, rows, stateDir, minutes, state }).orders;
   return byMinute;
 }
 
-/** One tick of the real entry point, `minutes` after the first. Lines the gate printed are collected. */
+/**
+ * One tick of the real entry point, `minutes` after the first. Lines the gate printed are collected.
+ * @param options the world and the clock for one tick
+ * @param options.prs the pull requests as `readPrs` hands them over
+ * @param options.rows the rows the gate lists, if any
+ * @param options.stateDir the directory the chain-wait record is kept in
+ * @param options.minutes the minutes after the first tick
+ * @param options.state the canary state, with the chain-wait flag on by default
+ */
 function tick({ prs, rows = [], stateDir, minutes, state = ON }: { prs: Pr[]; rows?: Pr[]; stateDir: string; minutes: number; state?: ReturnType<typeof emptyCanaryState> }) {
   const lines: string[] = [];
   const orders = chainWaitOrders({ prs, rows, stateDir, state, now: T0 + minutes * MINUTE, log: (line) => lines.push(line) });
@@ -69,8 +85,6 @@ function tick({ prs, rows = [], stateDir, minutes, state = ON }: { prs: Pr[]; ro
 }
 
 const ordersOf = (byMinute: Record<number, ReturnType<typeof tick>["orders"]>) => Object.entries(byMinute).flatMap(([minute, orders]) => orders.map((order) => ({ minute: Number(minute), order })));
-
-// --- the named case
 
 test("the #1016 -> #1014 chain wakes #1016's holder after 30 minutes, once, and a second period escalates to orchestrator (a11ign/a11ign#5126)", () => {
   const stateDir = dir();
@@ -100,8 +114,6 @@ test("nothing is sent before the period has run: every tick of the first thirty 
   const written = JSON.parse(readFileSync(join(stateDir, CHAIN_WAIT_FILE), "utf8"));
   assert.equal(Object.keys(written.episodes).length, 1, "the clock IS running: the chain is on record, so the silence is the period and not a miss");
 });
-
-// --- what is and is not a chain
 
 test("a blocked pull request is one that changes were requested on, that conflicts, or that is red; one still running its checks is not", () => {
   assert.equal(blockedReasonOf(BLOCKED_1014), "a reviewer requested changes");
@@ -170,8 +182,6 @@ test("the order's subject is the established `pr-<ref>` spelling: `pr-1014` for 
   assert.doesNotMatch(String(keyed[0].order.subject), /pr--|a11ign/, "the display name's `#` and `/` are not slugged into the subject");
 });
 
-// --- the moves
-
 test("a holder no session is known for goes straight to the escalation, because nobody could take the choice", () => {
   const nobody = clean(1016, { body: "Waiting-for: merged #1014\n" });
   const sent = ordersOf(run({ prs: [BLOCKED_1014, nobody], stateDir: dir(), through: 90 }));
@@ -211,8 +221,6 @@ test("the wake's discriminator carries the episode's start, so two chains of the
   assert.equal(woken.moves[0].since, T0);
 });
 
-// --- the flag, and the record
-
 test("flag OFF is today's gate: no order, and nothing read or written", () => {
   const stateDir = dir();
   assert.deepEqual(ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, through: 90, state: OFF })), []);
@@ -228,7 +236,7 @@ test("a record that cannot be written sends NO order, and says so: a wake whose 
   const file = join(stateDir, CHAIN_WAIT_FILE);
   const episode = { since: T0, woke: null, escalated: false };
   writeFileSync(file, JSON.stringify({ at: T0 + 25 * MINUTE, episodes: { "worker-5117->#1014": episode } }));
-  chmodSync(stateDir, 0o500); // the record is written to `<file>.tmp` and renamed, so the directory is what must refuse
+  chmodSync(stateDir, 0o500);
   const result = tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, minutes: 30 });
   assert.deepEqual(result.orders, [], "the thirty minutes HAVE run, so the order was owed, and is withheld because it could not be remembered");
   assert.match(result.lines.join(""), /the record was not kept/);

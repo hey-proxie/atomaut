@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` or file outside a temp directory is touched; the merged pull requests are the fake code host's, the acceptance files and the clock are fixtures, and every other `gh` is a script that exits 1 (agent-org#1092; A11-160, step 8)
 /**
  * a11ign/agent-org#1092: THE RETRO'S MEMORY IS WRITTEN AS IT IS READ. The memory was written only after a class had finished, so a class the gate SIGTERMed kept nothing and the
@@ -53,7 +54,10 @@ const FIXTURE = Array.from({ length: FILES }, (_, i) => merged(i + 1));
 
 afterEach(() => forgetActivation());
 
-/** The memory the state entry holds after a run, as the next tick reads it. */
+/**
+ * The memory the state entry holds after a run, as the next tick reads it.
+ * @param dir the state directory the run wrote
+ */
 const keptContents = (dir: string) => Object.keys(JSON.parse(readFileSync(join(dir, orgRetro.RETRO_READS_FILE), "utf8")).contents);
 
 test("THE CONTROL: a read that never fails reads each of the forty files once, and a second run reads none", () => {
@@ -90,6 +94,12 @@ test("THE CUT: a read that dies on the 21st file keeps the twenty it read, and t
 /**
  * One gate tick of the daily retrospective with the inert read's acceptance files as the class that spends the clock: `costMs` on the fake clock for each file read. `readRetroClasses`
  * is given the inert read directly, so the other classes are the real ones, refused as the tool says.
+ * @param stateDir the state directory the tick reads and writes
+ * @param now the time of the tick
+ * @param timing the fake clock and what each file read costs on it
+ * @param timing.clock the clock the tick's budget is read from
+ * @param timing.costMs the milliseconds each acceptance file read advances the clock by
+ * @param readFile the acceptance reader the inert read calls
  */
 function tickWith(stateDir: string, now: number, { clock, costMs }: { clock: FakeClock; costMs: number }, readFile: ReturnType<typeof acceptanceFile>["readFile"]) {
   forge();
