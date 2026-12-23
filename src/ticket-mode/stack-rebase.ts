@@ -101,9 +101,12 @@ export function writeStackBase(path: string, base: StackBaseFile): void {
  */
 export function readStackBase(path: string): StackBaseFile | null {
   if (!existsSync(path)) return null;
+  return parsedStackBase(path);
+}
+
+function parsedStackBase(path: string): StackBaseFile | null {
   try {
-    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-    const { repo, branch, sha } = (value ?? {}) as Record<string, unknown>;
+    const { repo, branch, sha } = (JSON.parse(readFileSync(path, "utf8")) ?? {}) as Record<string, unknown>;
     return typeof repo === "string" && typeof branch === "string" && typeof sha === "string" ? { repo, branch, sha } : null;
   } catch {
     return null;
@@ -160,32 +163,60 @@ export type MergeResult = Readonly<{ ok: true; from: string; to: string; moved: 
 export async function mergeBaseIn({ git, worktree, own, base }: {
   git: Git; worktree: string; own: string; base: Pick<StackBaseRecord, "branch" | "sha">;
 }): Promise<MergeResult> {
-  try {
-    await git(worktree, ["fetch", "--quiet", "origin", base.branch]);
-  } catch (err) {
-    return { ok: false, reason: `could not fetch ${base.branch}: ${firstLine(err)}` };
-  }
+  const fetchError = await fetchFailure(git, worktree, base.branch);
+  if (fetchError !== null) return { ok: false, reason: fetchError };
   const to = (await git(worktree, ["rev-parse", `origin/${base.branch}`])).trim();
   await catchUp(git, worktree, own);
   const before = (await git(worktree, ["rev-parse", "HEAD"])).trim();
+  const unmerged = await mergeOrFailure(git, worktree, base.branch);
+  if (unmerged !== null) return unmerged;
+  return pushedResult({ git, worktree, own, base, to, before });
+}
+
+async function fetchFailure(git: Git, worktree: string, branch: string): Promise<string | null> {
+  try {
+    await git(worktree, ["fetch", "--quiet", "origin", branch]);
+    return null;
+  } catch (err) {
+    return `could not fetch ${branch}: ${firstLine(err)}`;
+  }
+}
+
+async function mergeOrFailure(git: Git, worktree: string, branch: string): Promise<MergeResult | null> {
   const committer = (await git(worktree, ["log", "-1", "--format=%cn%n%ce", "HEAD"])).split("\n");
   const identity = ["-c", `user.name=${committer[0]}`, "-c", `user.email=${committer[1]}`];
   try {
-    await git(worktree, [...identity, "merge", "--no-edit", `origin/${base.branch}`]);
+    await git(worktree, [...identity, "merge", "--no-edit", `origin/${branch}`]);
+    return null;
   } catch (err) {
-    const files = (await git(worktree, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "")).trim().split("\n").filter((file) => file !== "");
-    await git(worktree, ["merge", "--abort"]).catch(() => undefined);
-    return files.length > 0 ? { ok: false, reason: `conflicted in ${files.join(", ")}`, conflict: files } : { ok: false, reason: `could not be merged: ${firstLine(err)}` };
+    return unmergedResult(git, worktree, err);
   }
+}
+
+async function unmergedResult(git: Git, worktree: string, err: unknown): Promise<MergeResult> {
+  const files = (await git(worktree, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "")).trim().split("\n").filter((file) => file !== "");
+  await git(worktree, ["merge", "--abort"]).catch(() => undefined);
+  return files.length > 0 ? { ok: false, reason: `conflicted in ${files.join(", ")}`, conflict: files } : { ok: false, reason: `could not be merged: ${firstLine(err)}` };
+}
+
+async function pushedResult(request: Readonly<{ git: Git; worktree: string; own: string; base: Pick<StackBaseRecord, "branch" | "sha">; to: string; before: string }>): Promise<MergeResult> {
+  const { git, worktree, own, base, to, before } = request;
   const merged = (await git(worktree, ["rev-parse", "HEAD"])).trim();
   if (merged === before) return { ok: true, from: base.sha, to, moved: false };
+  const refused = await pushOrRefusal({ git, worktree, own, before });
+  if (refused !== null) return refused;
+  return { ok: true, from: base.sha, to, moved: true, pushed: { from: before, to: merged } };
+}
+
+async function pushOrRefusal(request: Readonly<{ git: Git; worktree: string; own: string; before: string }>): Promise<MergeResult | null> {
+  const { git, worktree, own, before } = request;
   try {
     await git(worktree, ["push", "origin", `HEAD:${own}`]);
+    return null;
   } catch (err) {
     await git(worktree, ["reset", "--hard", before]).catch(() => undefined);
     return { ok: false, reason: `was refused by the remote: ${firstLine(err)}` };
   }
-  return { ok: true, from: base.sha, to, moved: true, pushed: { from: before, to: merged } };
 }
 
 /**
@@ -196,13 +227,17 @@ export async function mergeBaseIn({ git, worktree, own, base }: {
  */
 async function catchUp(git: Git, worktree: string, own: string): Promise<void> {
   try {
-    await git(worktree, ["fetch", "--quiet", "origin", own]);
-    await git(worktree, ["merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"]);
-    await git(worktree, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"]);
+    await fastForwardOwn(git, worktree, own);
   } catch {
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Not pushed yet, diverged, or unreadable: the merge goes on from the worktree's own head.
   }
+}
+
+async function fastForwardOwn(git: Git, worktree: string, own: string): Promise<void> {
+  await git(worktree, ["fetch", "--quiet", "origin", own]);
+  await git(worktree, ["merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"]);
+  await git(worktree, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"]);
 }
 
 /**
