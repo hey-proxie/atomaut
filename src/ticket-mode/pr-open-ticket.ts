@@ -11,6 +11,7 @@ import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingA
 import { declaredRegionFiles, splitRegionEntry } from "../region-paths.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
+import { afterMergeRunsOf, type AfterMergeRun } from "./after-merge/body-part.ts";
 import { pathsAsRegion } from "./overlap.ts";
 import { refuse, ticketClosesReport } from "./ticket-references.ts";
 import type { TicketSettings } from "./settings.ts";
@@ -55,6 +56,8 @@ export type TicketContext = Readonly<{
    * Absent is off, and nothing is checked.
    */
   localReview?: Readonly<{ record: LocalReviewRecord | null }>;
+  /** The ticket's After-merge lines and who runs each, which the body must name (HEY-343). Absent is none. */
+  afterMerge?: readonly AfterMergeRun[];
 }>;
 
 /** The environment a ticket-mode run is started with, as the pool sets it. */
@@ -95,6 +98,7 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
   const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-"));
   let regionText: string;
   let regionFrom: string;
+  let afterMerge: AfterMergeRun[];
   try {
     const files = await tracker.download(ticket, dir);
     const plans = files.filter((file) => plan !== null && new RegExp(plan).test(titleOf(file)));
@@ -102,6 +106,7 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
     const derived = texts.map(pathsAsRegion).filter((region) => region !== null);
     regionText = [...derived, ticket.description, ...texts].join("\n\n");
     regionFrom = derived.length > 0 ? "the plan's `## Paths`" : "the ticket's `## Region`";
+    afterMerge = afterMergeRunsOf(ticket.description, texts);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -120,6 +125,7 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
     hasChangesets: tree !== null && exists(join(tree, ".changeset", "config.json")),
     keywords: tracker.keywords ?? DEFAULT_KEYWORDS,
     ...localReview,
+    afterMerge,
   };
 }
 

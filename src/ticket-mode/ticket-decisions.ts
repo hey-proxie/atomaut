@@ -2,7 +2,8 @@
 /** A heading of level 2 to 4 whose text starts with `Decisions` or `Behaviour`: the group is the hashes, which give its level. */
 const DECISION_HEADING = /^(#{2,4})\s+(?:decisions|behaviou?r)\b/i;
 const ANY_HEADING = /^(#{1,6})\s/;
-const FENCE = /^\s*(```|~~~)/;
+/** A code fence's opening or closing line: the group is its marker. */
+export const FENCE = /^\s*(```|~~~)/;
 const DECISIONS_HEADING = /^#{2,4}\s+decisions\s*(?:\(.*\))?\s*$/i;
 const CHAIRMAN_DECISION = /chairman['’]s decision|the chairman decided|decided by the chairman/i;
 
@@ -47,7 +48,7 @@ export function withoutDecisions(description: string): string {
 }
 
 /** The numbers from `from` up to, not including, `to`. PURE. */
-const span = (from: number, to: number): number[] => Array.from({ length: to - from }, (_, offset) => from + offset);
+export const span = (from: number, to: number): number[] => Array.from({ length: to - from }, (_, offset) => from + offset);
 
 /**
  * The index past the last line of the section whose heading is at `from`: the next heading of its own level or a higher one, outside a fence. PURE.

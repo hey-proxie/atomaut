@@ -37,6 +37,7 @@ import { QUEUED_EXIT, attachFollowUps } from "./gh-ledger/retry-queue.ts";
 import { claimedBranchReport, lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "./closes-mismatch-check.ts";
 import { STANDARD_MACHINERY_SIGNALS } from "./org-health/fleet-build-readings.ts";
 import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "./ticket-mode/pr-open-ticket.ts";
+import { withAfterMergePart } from "./ticket-mode/after-merge/body-part.ts";
 import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
 
 export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from "./pr-open-region.ts";
@@ -294,7 +295,12 @@ export function main(argv: string[] = process.argv.slice(2),
     err(invocation.refusal);
     return EXIT_USAGE;
   }
-  const { mode, body, rest, crossRepo } = invocation;
+  const named = namingAfterMerge(invocation, ticket);
+  if ("refusal" in named) {
+    err(`${named.refusal}\n`);
+    return EXIT_NOTHING_SENT;
+  }
+  const { mode, body, rest, crossRepo } = named;
   const headRefused = headRefusals({ mode, rest, body, git, crossRepo, branchHead, prHead, login, lanes, ticket, owner });
   if (headRefused) {
     err(`${headRefused}\n`);
@@ -306,9 +312,26 @@ export function main(argv: string[] = process.argv.slice(2),
   if (beforeBody !== null) return beforeBody;
   const acceptance = acceptanceStep({ mode, body, rest, git, runAcceptance, readFile, rowLabels, ticket, out, err });
   if (acceptance !== null) return acceptance;
-  const unverified = verifyStampStep(mode, rest, body, { verifyStamp, out, err });
+  const unverified = verifyStampStep(mode, invocation.rest, invocation.body, { verifyStamp, out, err });
   if (unverified !== null) return unverified;
   return ownerStampedSend({ mode, rest, body, ticket, owner, rowLabels, labelExists, run, git, runMutation, out, err });
+}
+
+/**
+ * The invocation with every After-merge line of a ticket run's ticket named in its body (HEY-343), before any check, so each reads the body that is sent. A changed body is sent as `--body`, and the
+ * worker's file is not rewritten; an unchanged one leaves the args as they were.
+ * The verify stamp alone is read against the body as given: it holds the hash of the body the worker verified, and the part added here is in no file the worker could verify.
+ * @param invocation the invocation as given
+ * @param ticket the ticket run's context, absent outside one
+ */
+function namingAfterMerge<T extends { body: string; rest: string[] }>(invocation: T, ticket: TicketContext | undefined): T | { refusal: string } {
+  if (ticket?.afterMerge === undefined) return invocation;
+  const sent = withAfterMergePart(invocation.body, ticket.afterMerge, ticket.keywords);
+  if ("refusal" in sent) return sent;
+  if (sent.body === invocation.body) return invocation;
+  const isBodyFlag = (arg: string | undefined) => arg === "--body" || arg === "--body-file";
+  const kept = invocation.rest.filter((arg, at) => !isBodyFlag(arg) && !isBodyFlag(invocation.rest[at - 1]));
+  return { ...invocation, body: sent.body, rest: [...kept, "--body", sent.body] };
 }
 
 /** The readers the invocation is asked of: git, the row body, the project's code, and the branch head. */
