@@ -8,9 +8,9 @@ export type DeliveredStep = Readonly<{ step: number; prs: readonly string[] }>;
 /** The step a pull request is judged against. `part` is set when that is not the step its `Partial:` line names, and `merged` holds the steps already delivered, left out when there are none. */
 export type JudgedStep = PlanStep & Readonly<{ part?: true; merged?: readonly DeliveredStep[] }>;
 
-/** The steps of `record` that pull requests other than `url` delivered. An `open` record is a step only stacked on, not merged, and this pull request's own record must not make its own step count as delivered. */
+/** The steps of `record` that pull requests other than `url` delivered. An `open` record is a step only stacked on, not merged; a `counted` one is the board's guess at a step no `Partial:` line named; and this pull request's own record must not make its own step count as delivered. */
 const deliveredBy = (record: readonly MergedStep[], url: string): DeliveredStep[] =>
-  record.filter(({ open, prs }) => open !== true && !prs.includes(url)).map(({ step, prs }) => ({ step, prs }));
+  record.filter(({ open, counted, prs }) => open !== true && counted !== true && !prs.includes(url)).map(({ step, prs }) => ({ step, prs }));
 
 /**
  * The step the pull request at `url`, whose description is `body`, is judged against, given the run's `record` of steps. Null for a body with no `Partial:` line, which finishes its ticket and is held to the whole of it, and for one whose lines

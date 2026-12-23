@@ -53,3 +53,7 @@ test("HEY-323: an open record and this pull request's own record are not merged 
 test("HEY-323: with every step merged the line's own step is kept, never one past the plan", () => {
   assert.deepEqual(judgedStepOf(partial(3), merged(1, 2, 3, 4), URL), { step: 3, of: 4, merged: delivered(1, 2, 3, 4) });
 });
+
+test("HEY-323: a step the board only counted, since no Partial: line named it, is not a merged step", () => {
+  assert.deepEqual(judgedStepOf(partial(1), [{ step: 1, of: 4, prs: [pull(1)], counted: true }], URL), { step: 1, of: 4 });
+});
