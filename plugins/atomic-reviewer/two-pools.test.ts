@@ -46,12 +46,12 @@ function twoPoolsOf(root: string) {
 
 /**
  * One fake GitHub for every pool: a pull request on `REPO` at `HEAD` with green checks, as the code host holds it (the fake), and the statuses on each head, which its claim operations read and write.
- * A status is written at the clock's time, and read back among the entries under the claim's context, except by the first `hide` reads after it, as GitHub answers a read made a moment after a write (HEY-337). `refuse` makes the write of a status fail as
+ * A status is written at the clock's time, and read back among the entries under the claim's context, except by the first `hideForReads` reads after it, as GitHub answers a read made a moment after a write (HEY-337). `refuse` makes the write of a status fail as
  * GitHub's 403 does for an App with no "Commit statuses" permission (A11-172); `rival` puts a second pull request first in the sweep, at head `OTHER_HEAD`, with a live claim of `RIVAL`.
  */
 function githubOf(clock: { now: number }, { rival = false }: { rival?: boolean } = {}) {
-  const statuses: { id: number; sha: string; context: string; created_at: string; description: string; hiddenFrom?: number }[] = [];
-  const state = { refuse: null as string | null, hide: 0, writes: [] as string[] };
+  const statuses: { id: number; sha: string; context: string; created_at: string; description: string; hiddenReads?: number }[] = [];
+  const state = { refuse: null as string | null, hideForReads: 0, writes: [] as string[] };
   const host = createFakeCodeHost();
   if (rival) {
     host.seedPull(REPO, 8, { head: OTHER_HEAD, settled: true, trust: "inside" });
@@ -60,14 +60,14 @@ function githubOf(clock: { now: number }, { rival = false }: { rival?: boolean }
   host.seedPull(REPO, 7, { head: HEAD, settled: true, trust: "inside" });
   host.readReviewClaims = async (_repository, head) => {
     const listed = statuses.filter((status) => status.sha === head && status.context === "agent-org/review");
-    const entries = listed.filter((status) => !status.hiddenFrom).map((status) => ({ id: status.id, description: status.description, created: Date.parse(status.created_at) }));
-    for (const status of listed) if (status.hiddenFrom) status.hiddenFrom -= 1;
+    const entries = listed.filter((status) => !status.hiddenReads).map((status) => ({ id: status.id, description: status.description, created: Date.parse(status.created_at) }));
+    for (const status of listed) if (status.hiddenReads) status.hiddenReads -= 1;
     return { entries };
   };
   host.writeReviewClaim = async ({ head, description }) => {
     state.writes.push(`${head}: ${description}`);
     if (state.refuse !== null) return `gh: ${state.refuse} (HTTP 403)`;
-    statuses.push({ id: statuses.length + 1, sha: head, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description, hiddenFrom: state.hide });
+    statuses.push({ id: statuses.length + 1, sha: head, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description, hiddenReads: state.hideForReads });
     return null;
   };
   for (const other of ["a11ign/control", "a11ign/plugin", "a11ign/nbl-ui-netbox"]) host.seedRepository(other);
@@ -159,7 +159,7 @@ async function laggingPoolOf({ hide }: { hide: number }) {
   await loadReviewerGate();
   const clock = { now: Date.UTC(2026, 11, 23, 9) };
   const github = githubOf(clock);
-  github.state.hide = hide;
+  github.state.hideForReads = hide;
   const spawns: string[] = [];
   const waited: number[] = [];
   const pool = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, waited, root: tmpDir("review-claim-lagging-") });
@@ -195,8 +195,8 @@ test("HEY-337: a claim that never shows starts none, is released and logged, and
   assert.deepEqual(waited, [500, 1_000, 2_000, 2_000]);
   assert.match(github.statuses.at(-1)!.description, /^released by pool-a at /);
   assert.ok(lines.some((line) => line.includes("the claim was not on the head after it was written, read back 5 times")), lines.join(""));
-  github.state.hide = 0;
-  for (const written of github.statuses) written.hiddenFrom = 0;
+  github.state.hideForReads = 0;
+  for (const written of github.statuses) written.hiddenReads = 0;
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, ["reviewer-7"]);
 });
