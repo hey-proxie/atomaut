@@ -9,13 +9,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { SCHEMA } from "./config-schema.ts";
-import { HOST_FILE_ENV, claimantOf, defaultInstance, instanceIdOf, parseTicketSettings, plansInBatches, readTicketSettings, TicketSettingsRefusal } from "./settings.ts";
-import { mkdtempSync, rmSync } from "node:fs";
-import type { Catalog } from "../plugins/manifest.ts";
-import { buildCatalog } from "../plugins/registry.ts";
-import { tmpdir } from "node:os";
-
-const clones = { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platform": "/repos/nbl-ui-platform", "platform-monorepo": "/repos/platform-monorepo" };
+import { defaultInstance, parseTicketSettings, plansInBatches, TicketSettingsRefusal } from "./settings.ts";
+import { clones } from "./settings-fixture.ts";
 
 test("only `clones` is required, every repository in it is offered, and every other setting has a default", () => {
   const settings = parseTicketSettings({ clones }, "/home/me");
@@ -150,25 +145,6 @@ test("a planner that names {keys} plans the tickets queued together in one run, 
   assert.equal(plansInBatches(null), false, "a machine with no planner plans nothing, together or alone");
 });
 
-test("a planner is refused without the ticket and folder it is given, without a plan pattern, and with an empty state", () => {
-  const plan = "-plan-[^/]*\\.md$";
-  const refused = (tickets: Record<string, unknown>) => {
-    try {
-      parseTicketSettings({ clones, tickets }, "/home/me");
-    } catch (err) {
-      assert.ok(err instanceof TicketSettingsRefusal);
-      return `${err.field}: ${err.message}`;
-    }
-    return "accepted";
-  };
-  assert.match(refused({ plan, planner: { run: "plan {key}" } }), /^tickets\.planner: .*naming \{key\} or \{keys\}, and \{dir\}/);
-  assert.match(refused({ plan, planner: { run: "plan {keys}" } }), /^tickets\.planner: /, "a batch planner needs the folder too");
-  assert.match(refused({ plan, planner: { run: "plan into {dir}" } }), /^tickets\.planner: /, "and a planner names what it plans");
-  assert.match(refused({ plan, planner: "plan {key} into {dir}" }), /^tickets\.planner: /);
-  assert.match(refused({ planner: { run: "plan {key} into {dir}" } }), /^tickets\.planner: .*needs tickets\.plan/);
-  assert.match(refused({ plan, planner: { run: "plan {key} into {dir}", state: "" } }), /^tickets\.planner\.state: /);
-});
-
 test("a machine names the state a ticket moves to as a worker starts it, and an empty name is refused", () => {
   assert.equal(parseTicketSettings({ clones, tickets: { workingState: "In Progress" } }, "/home/me").workingState, "In Progress");
   assert.equal(parseTicketSettings({ clones }, "/home/me").workingState, null, "none by default, so no ticket is moved");
@@ -228,36 +204,12 @@ test("a machine can capture the board for its workers only where both Chromium b
   assert.equal(parseTicketSettings({ clones, tickets: { capture: false } }).capture, false);
 });
 
-test("a capture value that is not true or false is refused by name", () => {
-  for (const capture of ["true", 1]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { capture } }, "/home/me"), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.capture", String(capture));
-  }
-});
-
 test("a machine opens its pull requests as drafts unless it says otherwise, and starts no reviewer unless it names one", () => {
   assert.equal(parseTicketSettings({ clones, tickets: { drafts: false } }).drafts, false);
   assert.equal(parseTicketSettings({ clones, tickets: { drafts: true } }).drafts, true);
   assert.equal(parseTicketSettings({ clones }).drafts, true);
   assert.equal(parseTicketSettings({ clones, tickets: { reviewer: "atomic" } }).reviewer, "atomic");
   assert.equal(parseTicketSettings({ clones }).reviewer, null);
-});
-
-test("a drafts or reviewer value of the wrong shape is refused by its name", () => {
-  const field = (tickets: Record<string, unknown>) => {
-    try {
-      parseTicketSettings({ clones, tickets }, "/home/me");
-    } catch (err) {
-      assert.ok(err instanceof TicketSettingsRefusal);
-      return err.field;
-    }
-    return "accepted";
-  };
-  assert.equal(field({ designTools: "true" }), "tickets.designTools");
-  assert.equal(field({ designTools: 1 }), "tickets.designTools");
-  assert.equal(field({ drafts: "false" }), "tickets.drafts");
-  assert.equal(field({ drafts: 0 }), "tickets.drafts");
-  assert.equal(field({ reviewer: "codex" }), "tickets.reviewer");
-  assert.equal(field({ reviewer: true }), "tickets.reviewer");
 });
 
 test("A11-86: the pre-PR review skill is named by its name or plugin:name, is null when absent, and any other shape is refused by name", () => {
@@ -267,79 +219,13 @@ test("A11-86: the pre-PR review skill is named by its name or plugin:name, is nu
   const field = (prReview: unknown) => {
     try {
       parseTicketSettings({ clones, tickets: { prReview } }, "/home/me");
+      return "accepted";
     } catch (err) {
       assert.ok(err instanceof TicketSettingsRefusal);
       return err.field;
     }
-    return "accepted";
   };
   for (const refused of ["", 3, "a b", "a:b:c", ":review", "a11ign:"]) assert.equal(field(refused), "tickets.prReview", JSON.stringify(refused));
-});
-
-test("a bad field is refused by its name", () => {
-  const field = (host: unknown) => {
-    try {
-      parseTicketSettings(host, "/home/me");
-    } catch (err) {
-      assert.ok(err instanceof TicketSettingsRefusal);
-      return err.field;
-    }
-    return "accepted";
-  };
-  assert.equal(field({}), "clones", "no repositories to offer");
-  assert.equal(field({ clones: {} }), "clones");
-  assert.equal(field({ clones: { netbox: "relative/path" } }), "clones.netbox");
-  assert.equal(field({ clones, tickets: { max: 0 } }), "tickets.max");
-  assert.equal(field({ clones, tickets: { max: 2.5 } }), "tickets.max");
-  for (const stallMinutes of [0, -5, 1.5, "30", null]) assert.equal(field({ clones, tickets: { stallMinutes } }), "tickets.stallMinutes", JSON.stringify(stallMinutes));
-  for (const overlapReserveMinutes of [0, -5, 1.5, "30", null]) assert.equal(field({ clones, tickets: { overlapReserveMinutes } }), "tickets.overlapReserveMinutes", JSON.stringify(overlapReserveMinutes));
-  assert.equal(field({ clones, tickets: { herdrSession: "has space" } }), "tickets.herdrSession");
-  assert.equal(field({ clones, tickets: { instance: "has space" } }), "tickets.instance");
-  assert.equal(field({ clones, tickets: { instance: "x".repeat(41) } }), "tickets.instance", "a name longer than 40 characters");
-  assert.equal(field({ clones, tickets: { instance: 7 } }), "tickets.instance");
-  const refusals: [Record<string, unknown>, string, string?][] = [
-    [{ brief: "notes.md" }, "tickets.brief", "a relative path"],
-    [{ review: "review.md" }, "tickets.review", "a relative path"],
-    [{ plugins: ["nbl-ui"] }, "tickets.plugins", "a plugin with no marketplace"],
-    [{ plugins: "nbl-ui@applied-ai" }, "tickets.plugins", "one plugin, not a list"],
-    [{ deny: { pattern: "x", reason: "y" } }, "tickets.deny", "one rule, not a list"],
-    [{ deny: [{ pattern: "x" }] }, "tickets.deny[0]", "a rule with no reason"],
-    [{ deny: [{ pattern: "x", reason: "y" }, { pattern: "(", reason: "y" }] }, "tickets.deny[1].pattern", "not a regular expression"],
-    [{ linearKey: { path: "rel" } }, "tickets.linearKey.path", "a relative key file: refused at save, as before the key moved into its plugin"],
-    [{ providers: { tracker: { provider: "linear", key: { path: "rel" } } } }, "tickets.providers.tracker.key.path", "the same, in the tracker's block"],
-    [{ terminal: "127.0.0.1:7318/?pane={pane}" }, "tickets.terminal", "not a web address"],
-    [{ terminal: "http://127.0.0.1:7318/" }, "tickets.terminal", "names no run, so every link is the same"],
-    [{ terminal: ["http://x/{pane}"] }, "tickets.terminal", "not a string"],
-    [{ connectors: "^mcp__x" }, "tickets.connectors", "one pattern, not a list"],
-  ];
-  for (const [tickets, expected, reason] of refusals) assert.equal(field({ clones, tickets }), expected, reason);
-  assert.equal(field({ clones, tickets: { connectors: ["Linear"] } }), "tickets.connectors[0]", "not anchored at the tool's name");
-  assert.equal(field({ clones, tickets: { connectors: ["^mcp__x", "^mcp__("] } }), "tickets.connectors[1]", "not a regular expression");
-  assert.equal(field({ clones, tickets: { plan: "-plan-(" } }), "tickets.plan", "not a regular expression");
-  assert.equal(field({ clones, tickets: { plan: "" } }), "tickets.plan", "empty, which every name matches");
-  assert.equal(field({ clones, tickets: { plan: ["-plan-"] } }), "tickets.plan", "not a string");
-  assert.equal(field({ clones, tickets: [] }), "tickets");
-  assert.equal(field({ clones }), "accepted", "POSITIVE CONTROL: a valid file is not refused");
-});
-
-test("with $ATOMAUT_HOST unset or empty, the host file is ~/.atomaut/host.json", () => {
-  const home = "/home/me";
-  for (const env of [{}, { [HOST_FILE_ENV]: "" }]) {
-    const seen: string[] = [];
-    const read = readTicketSettings(env, (path) => { seen.push(path); return JSON.stringify({ clones }); }, home);
-    assert.deepEqual(seen, [join(home, ".atomaut", "host.json")], JSON.stringify(env));
-    assert.equal(Object.keys(read.clones).length, 3);
-  }
-  assert.throws(() => readTicketSettings({}, () => { throw new Error("ENOENT"); }, home), (err: TicketSettingsRefusal) => err.field === HOST_FILE_ENV && /\.atomaut\/host\.json, which cannot be read/.test(err.message));
-});
-
-test("a set $ATOMAUT_HOST is the file it names, and an unreadable one is refused by name and never falls back to ~/.atomaut", () => {
-  const seen: string[] = [];
-  assert.throws(() => readTicketSettings({ [HOST_FILE_ENV]: "/nope" }, (path) => { seen.push(path); throw new Error("ENOENT"); }, "/home/me"), /cannot be read/);
-  assert.deepEqual(seen, ["/nope"]);
-  assert.throws(() => readTicketSettings({ [HOST_FILE_ENV]: "/h" }, () => "{not json"), /not valid JSON/);
-  const read = readTicketSettings({ [HOST_FILE_ENV]: "/h" }, () => JSON.stringify({ clones, projects: [], primary: "x", gh: {} }));
-  assert.equal(Object.keys(read.clones).length, 3, "the org's own host keys sit beside `clones` and are ignored");
 });
 
 test("A11-69: the Pick view lists the key's own tickets unless tickets.pick names a team, by its key, or a project, by its name", () => {
@@ -347,13 +233,6 @@ test("A11-69: the Pick view lists the key's own tickets unless tickets.pick name
   assert.equal(parseTicketSettings({ clones, tickets: { pick: "assigned" } }).pick, "assigned");
   assert.deepEqual(parseTicketSettings({ clones, tickets: { pick: { team: "a11" } } }).pick, { team: "A11" }, "a team key is upper-cased, as Linear stores it");
   assert.deepEqual(parseTicketSettings({ clones, tickets: { pick: { project: " Witness GA " } } }).pick, { project: "Witness GA" });
-});
-
-test("A11-69: a tickets.pick of any other shape is refused by its name", () => {
-  for (const pick of ["all", "", 3, null, [], {}, { team: "" }, { team: "A-11" }, { project: "  " }, { team: "A11", project: "Witness" }, { team: "A11", extra: true }, { assigned: true }]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { pick } }),
-      (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.pick" && /must be "assigned", \{ "team"/.test(err.message), JSON.stringify(pick));
-  }
 });
 
 test("A11-556: a machine names how long a queued run waits on overlap before it holds a reservation, 30 minutes by default", () => {
@@ -383,40 +262,10 @@ test("A11-552: tickets.stallTimeoutHours defaults to 3 hours for a run and for a
   assert.deepEqual(parseTicketSettings({ clones, tickets: { stallTimeoutHours: { run: 1.5, pull: 12 } } }, "/home/me").stallTimeoutHours, { run: 1.5, pull: 12 }, "a fraction of an hour is a number of hours");
 });
 
-test("A11-552: tickets.stallTimeoutHours refuses 0, a negative number, a value that is not a number, and a shape that is no { run, pull }, each by its name", () => {
-  const refusedAt = (stallTimeoutHours: unknown): string | null => {
-    try {
-      parseTicketSettings({ clones, tickets: { stallTimeoutHours } }, "/home/me");
-      return null;
-    } catch (err) {
-      return err instanceof TicketSettingsRefusal ? err.field : String(err);
-    }
-  };
-  for (const bad of [0, -1, "3", null, Number.NaN, Number.POSITIVE_INFINITY, true]) {
-    assert.equal(refusedAt({ run: bad }), "tickets.stallTimeoutHours.run", `run: ${String(bad)}`);
-    assert.equal(refusedAt({ pull: bad }), "tickets.stallTimeoutHours.pull", `pull: ${String(bad)}`);
-  }
-  for (const shape of [3, "3", null, [], { runs: 3 }, { run: 3, other: 1 }]) assert.equal(refusedAt(shape), "tickets.stallTimeoutHours", JSON.stringify(shape));
-});
-
 test("A11-554: tickets.filing defaults to 6 hours and 10 tickets a day, and each is set on its own", () => {
   assert.deepEqual(parseTicketSettings({ clones }, "/home/me").filing, { afterHours: 6, dailyCap: 10 });
   assert.deepEqual(parseTicketSettings({ clones, tickets: { filing: { afterHours: 1.5 } } }, "/home/me").filing, { afterHours: 1.5, dailyCap: 10 }, "a fraction of an hour is a number of hours");
   assert.deepEqual(parseTicketSettings({ clones, tickets: { filing: { dailyCap: 0 } } }, "/home/me").filing, { afterHours: 6, dailyCap: 0 }, "0 is the cap that files nothing");
-});
-
-test("A11-554: tickets.filing refuses 0 hours, a cap that is no whole number of 0 or more, and a shape that is no { afterHours, dailyCap }, each by its name", () => {
-  const refusedAt = (filing: unknown): string | null => {
-    try {
-      parseTicketSettings({ clones, tickets: { filing } }, "/home/me");
-      return null;
-    } catch (err) {
-      return err instanceof TicketSettingsRefusal ? err.field : String(err);
-    }
-  };
-  for (const bad of [0, -1, "6", null, Number.NaN, Number.POSITIVE_INFINITY, true]) assert.equal(refusedAt({ afterHours: bad }), "tickets.filing.afterHours", `afterHours: ${String(bad)}`);
-  for (const bad of [-1, 1.5, "10", null, Number.NaN, true]) assert.equal(refusedAt({ dailyCap: bad }), "tickets.filing.dailyCap", `dailyCap: ${String(bad)}`);
-  for (const shape of [6, "6", null, [], { hours: 6 }, { afterHours: 6, other: 1 }]) assert.equal(refusedAt(shape), "tickets.filing", JSON.stringify(shape));
 });
 
 test("A11-559: tickets.idleFill defaults to on and 10 runs a day, and each is set on its own", () => {
@@ -425,42 +274,11 @@ test("A11-559: tickets.idleFill defaults to on and 10 runs a day, and each is se
   assert.deepEqual(parseTicketSettings({ clones, tickets: { idleFill: { perDay: 3 } } }, "/home/me").idleFill, { enabled: true, perDay: 3 });
 });
 
-test("A11-559: tickets.idleFill refuses a perDay of 0 or 1.5, an enabled of \"yes\", and a shape that is no { enabled, perDay }, each by its name", () => {
-  const refusedAt = (idleFill: unknown): string | null => {
-    try {
-      parseTicketSettings({ clones, tickets: { idleFill } }, "/home/me");
-      return null;
-    } catch (err) {
-      return err instanceof TicketSettingsRefusal ? err.field : String(err);
-    }
-  };
-  for (const bad of [0, -1, 1.5, "10", null, Number.NaN, true]) assert.equal(refusedAt({ perDay: bad }), "tickets.idleFill.perDay", `perDay: ${String(bad)}`);
-  for (const bad of ["yes", 1, null, "true"]) assert.equal(refusedAt({ enabled: bad }), "tickets.idleFill.enabled", `enabled: ${String(bad)}`);
-  for (const shape of [10, "on", null, [], { cap: 10 }, { perDay: 10, other: 1 }]) assert.equal(refusedAt(shape), "tickets.idleFill", JSON.stringify(shape));
-});
-
 test("A11-555: tickets.operator defaults to on, 24 runs a day, 8 actions a run, haiku and 50 cents, and each is set on its own", () => {
   assert.deepEqual(parseTicketSettings({ clones }, "/home/me").operator, { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
   assert.deepEqual(parseTicketSettings({ clones, tickets: { operator: { enabled: false } } }, "/home/me").operator, { enabled: false, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
   assert.deepEqual(parseTicketSettings({ clones, tickets: { operator: { runsPerDay: 0, actionsPerRun: 3, model: "sonnet", maxBudgetUsd: 1.25 } } }, "/home/me").operator,
     { enabled: true, runsPerDay: 0, actionsPerRun: 3, model: "sonnet", maxBudgetUsd: 1.25 }, "0 runs a day is the cap that runs none");
-});
-
-test("A11-555: tickets.operator refuses a value of the wrong kind, and a shape that is no operator object, each by its name", () => {
-  const refusedAt = (operator: unknown): string | null => {
-    try {
-      parseTicketSettings({ clones, tickets: { operator } }, "/home/me");
-      return null;
-    } catch (err) {
-      return err instanceof TicketSettingsRefusal ? err.field : String(err);
-    }
-  };
-  for (const bad of ["yes", 1, null]) assert.equal(refusedAt({ enabled: bad }), "tickets.operator.enabled", `enabled: ${JSON.stringify(bad)}`);
-  for (const bad of [-1, 1.5, "24", null, Number.NaN]) assert.equal(refusedAt({ runsPerDay: bad }), "tickets.operator.runsPerDay", `runsPerDay: ${String(bad)}`);
-  for (const bad of [0, -1, 2.5, "8", null]) assert.equal(refusedAt({ actionsPerRun: bad }), "tickets.operator.actionsPerRun", `actionsPerRun: ${String(bad)}`);
-  for (const bad of ["", "two words", "--help", 5, null]) assert.equal(refusedAt({ model: bad }), "tickets.operator.model", `model: ${JSON.stringify(bad)}`);
-  for (const bad of [0, -0.5, "0.5", null, Number.NaN]) assert.equal(refusedAt({ maxBudgetUsd: bad }), "tickets.operator.maxBudgetUsd", `maxBudgetUsd: ${String(bad)}`);
-  for (const shape of [true, "on", null, [], { budget: 1 }, { enabled: true, other: 1 }, { constructor: 1 }, { toString: 1 }]) assert.equal(refusedAt(shape), "tickets.operator", JSON.stringify(shape));
 });
 
 test("A11-90: a machine names how many hours auto-update may wait on a live run, 2 by default, and a whole number of 1 or more is accepted", () => {
@@ -494,19 +312,6 @@ test("tickets.serve is absent by default, and \"tailscale\" names the exposure t
   assert.deepEqual(exposure({ serve: "tailscale", servePorts: { terminal: 8444 } }).settings.tailnetPorts, { value: { terminal: 8444 }, at: "tickets.servePorts" });
 });
 
-test("a serve setting that is not valid is refused by name: another value, ports without serve, a port that is not a port, and two equal ports", () => {
-  const refuses = (tickets: Record<string, unknown>, field: string) => assert.throws(() => parseTicketSettings({ clones, tickets }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === field);
-  refuses({ serve: "funnel" }, "tickets.serve");
-  refuses({ serve: true }, "tickets.serve");
-  refuses({ servePorts: { ui: 9443 } }, "tickets.servePorts");
-  refuses({ serve: "tailscale", servePorts: "9443" }, "tickets.servePorts");
-  refuses({ serve: "tailscale", servePorts: { ui: 9443, other: 1 } }, "tickets.servePorts");
-  refuses({ serve: "tailscale", servePorts: { ui: 0 } }, "tickets.servePorts.ui");
-  refuses({ serve: "tailscale", servePorts: { terminal: 65536 } }, "tickets.servePorts.terminal");
-  refuses({ serve: "tailscale", servePorts: { ui: 9443.5 } }, "tickets.servePorts.ui");
-  refuses({ serve: "tailscale", servePorts: { ui: 9443, terminal: 9443 } }, "tickets.servePorts");
-  assert.throws(() => parseTicketSettings({ clones, tickets: { serve: "tailscale", servePorts: { ui: 0 } } }), /`tickets\.servePorts\.ui` in the host file must be a port from 1 to 65535, not 0/);
-});
 test("a machine names how a new ticket is written from a person's request: the writer's instruction, on opus at high effort unless it says otherwise", () => {
   const run = "Run the a11ign:create-ticket skill for this request: {request}. Write each draft under {dir}/drafts.";
   assert.deepEqual(parseTicketSettings({ clones, tickets: { writer: { run } } }).writer, { run, model: "opus", effort: "high" });
@@ -547,125 +352,6 @@ test("tickets.preflight: absent is none, and each command carries its name, its 
   assert.deepEqual(parsed, [{ name: "login", run: "check-login", timeoutSeconds: 120 }, { name: "disk", run: "df -h /", timeoutSeconds: 15 }]);
 });
 
-test("tickets.preflight: anything else is refused by name and place", () => {
-  const clones = { "nbl-ui-netbox": "/r/netbox" };
-  const refused = (preflight: unknown) => { try { parseTicketSettings({ clones, tickets: { preflight } }, "/home/me"); return null; } catch (err) { return (err as Error).message; } };
-  assert.match(refused("check-login") ?? "", /tickets\.preflight/);
-  assert.match(refused([{ run: "x" }]) ?? "", /tickets\.preflight\[0\]\.name/);
-  assert.match(refused([{ name: "x" }]) ?? "", /tickets\.preflight\[0\]\.run/);
-  assert.match(refused([{ name: "x", run: "  " }]) ?? "", /tickets\.preflight\[0\]\.run/);
-  assert.match(refused([{ name: "x", run: "y", timeoutSeconds: 0 }]) ?? "", /timeoutSeconds/);
-  assert.match(refused([{ name: "x", run: "y", timeoutSeconds: 601 }]) ?? "", /timeoutSeconds/);
-  assert.match(refused([{ name: "x", run: "y", timeoutSeconds: 1.5 }]) ?? "", /timeoutSeconds/);
-  assert.match(refused([{ name: "x", run: "a" }, { name: "x", run: "b" }]) ?? "", /tickets\.preflight\[1\]\.name.*twice/);
-  assert.match(refused(["just a string"]) ?? "", /tickets\.preflight\[0\]/);
-});
-
-test("A11-149: tickets.instance names this instance, and defaults to the machine's host name with the characters a claim may not hold made hyphens", () => {
-  assert.equal(parseTicketSettings({ clones, tickets: { instance: "work.mac_1-a" } }, "/home/me").instance, "work.mac_1-a");
-  assert.equal(parseTicketSettings({ clones }, "/home/me", "Anna's MacBook Pro").instance, "Anna-s-MacBook-Pro");
-  assert.equal(parseTicketSettings({ clones }, "/home/me", "x".repeat(60)).instance.length, 40, "a host name is cut to 40 characters");
-  assert.equal(parseTicketSettings({ clones }, "/home/me", "").instance, "machine", "a machine with no host name is named machine");
-});
-
-test("A11-149: an install keeps one eight-character id in its state directory, and two state directories are two installs", () => {
-  const first = mkdtempSync(join(tmpdir(), "instance-id-"));
-  const second = mkdtempSync(join(tmpdir(), "instance-id-"));
-  try {
-    const id = instanceIdOf(first);
-    assert.match(id, /^[0-9a-f]{8}$/);
-    assert.equal(instanceIdOf(first), id, "the same install reads the same id again");
-    assert.notEqual(instanceIdOf(second), id, "another install has its own");
-    const settings = parseTicketSettings({ clones, stateDir: first, tickets: { instance: "MacBook" } }, "/home/me");
-    assert.equal(claimantOf(settings), `MacBook.${id}`, "the claimant is the name and the id");
-  } finally {
-    rmSync(first, { recursive: true, force: true });
-    rmSync(second, { recursive: true, force: true });
-  }
-});
-
-const PUBLISH_RUN = "post {prs} into {dir}";
-
-test("A11-158: disabling the publisher gives the board no publisher, and enabling gives back the one the file kept", () => {
-  const settingsOf = (publish: Record<string, unknown>) => parseTicketSettings({ clones, tickets: { providers: { publish } } });
-  assert.deepEqual(settingsOf({ provider: "slack", run: PUBLISH_RUN, connectors: ["^mcp__slack__send"] }).publish, { run: PUBLISH_RUN, model: "haiku", effort: "low", connectors: ["^mcp__slack__send"] });
-  assert.equal(settingsOf({ provider: "slack", run: PUBLISH_RUN, enabled: false }).publish, null);
-  assert.deepEqual(settingsOf({ provider: "slack", run: PUBLISH_RUN, enabled: true }).publish?.run, PUBLISH_RUN);
-});
-
-test("publishWhen is the publisher block's `when` when it holds one, else ready-to-merge, under any provider, none and a disabled one included", () => {
-  const whenOf = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets }).publishWhen;
-  assert.equal(whenOf({}), "ready-to-merge", "no block: today's behaviour");
-  assert.equal(whenOf({ providers: { publish: { provider: "slack", run: PUBLISH_RUN } } }), "ready-to-merge", "a publisher with no `when`");
-  assert.equal(whenOf({ publish: { run: PUBLISH_RUN } }), "ready-to-merge", "the old tickets.publish");
-  assert.equal(whenOf({ providers: { publish: { provider: "slack", run: PUBLISH_RUN, when: "awaiting-review" } } }), "awaiting-review");
-  assert.equal(whenOf({ providers: { publish: { provider: "slack", run: PUBLISH_RUN, when: "ready-to-merge" } } }), "ready-to-merge");
-  assert.equal(whenOf({ providers: { publish: { provider: "slack", run: PUBLISH_RUN, enabled: false, when: "awaiting-review" } } }), "awaiting-review", "a disabled publisher keeps it");
-  assert.equal(whenOf({ providers: { publish: { provider: "none", when: "awaiting-review" } } }), "awaiting-review", "`when` is valid under none");
-});
-
-test("a publisher `when` that is not ready-to-merge or awaiting-review is refused by name, whichever provider the block names", () => {
-  for (const publish of [{ provider: "slack", run: PUBLISH_RUN, when: "always" }, { provider: "none", when: true }]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { publish } } }), (error: unknown) => error instanceof TicketSettingsRefusal
-      && error.field === "tickets.providers.publish.when" && /must be one of "ready-to-merge", "awaiting-review", not /.test(error.message), publish.provider);
-  }
-});
-
-test("A11-158: a disabled publisher whose run is not one is still refused by name, so `enable` never restores a refused file", () => {
-  assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { publish: { provider: "slack", run: "post", enabled: false } } } }),
-    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.publish.run");
-});
-
-test("A11-158: disabling the reviewer starts none, and disabling the tailscale exposure serves the board on loopback only", () => {
-  assert.equal(parseTicketSettings({ clones, tickets: { providers: { reviewer: { provider: "atomic" } } } }).reviewer, "atomic");
-  assert.equal(parseTicketSettings({ clones, tickets: { providers: { reviewer: { provider: "atomic", enabled: false } } } }).reviewer, null);
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { providers: { exposure: { provider: "tailscale" } } } }).providers.blocks.exposure.enabled, true);
-  assert.equal(parseTicketSettings({ clones, tickets: { providers: { exposure: { provider: "tailscale", enabled: false } } } }).providers.blocks.exposure.enabled, false);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { exposure: { provider: "tailscale", enabled: false, tailnetPorts: { ui: 9443, terminal: 9443 } } } } }),
-    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.exposure.tailnetPorts", "a disabled exposure's ports are still validated");
-});
-
-test("A11-158: disabling the only tracker or code host refuses the host file at start, by name", () => {
-  assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { tracker: { provider: "linear", enabled: false } } } }),
-    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.tracker.enabled" && /linear is the only tracker/.test(err.message));
-  assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { codeHost: { provider: "github", enabled: false } } } }),
-    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.codeHost.enabled" && /github is the only code host/.test(err.message));
-});
-
-test("A11-158: a plugin of an unsupported contract major is refused at start, by the catalog the reader is given", () => {
-  const catalog = buildCatalog({ root: "/none", files: { directories: () => [], text: () => null, isFile: () => false } });
-  const unread: Catalog = { ...catalog, plugins: catalog.plugins.map((plugin) => (plugin.name === "fake-tracker" ? { ...plugin, contract: "2.0" } : plugin)) };
-  assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { tracker: { provider: "fake-tracker" } } } }, "/home/me", "machine", unread),
-    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.tracker.provider" && /plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x/.test(err.message));
-});
-
-test("A11-162: tailnetPorts are refused where they were: after the fields before them, so two bad values still name the same one first", () => {
-  const bad = { stallMinutes: 0, serve: "tailscale", servePorts: { ui: 9443, terminal: 9443 } };
-  assert.throws(() => parseTicketSettings({ clones, tickets: bad }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.stallMinutes");
-  assert.throws(() => parseTicketSettings({ clones, tickets: { ...bad, stallMinutes: 30 } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.servePorts");
-});
-
-test("A11-161: reviewerRequired is the block's `required` when it holds one, else true when the block or the old tickets.reviewer names a reviewer plugin (enabled or not), else false: no host file is migrated", () => {
-  const settingsOf = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets });
-  const read = (tickets: Record<string, unknown>) => { const settings = settingsOf(tickets); return [settings.reviewer, settings.reviewerRequired]; };
-  assert.deepEqual(read({}), [null, false], "no block: the work instance, where people review");
-  assert.deepEqual(read({ reviewer: "atomic" }), ["atomic", true], "the old key names the reviewer: the personal instance, as the live host file has it");
-  assert.deepEqual(read({ providers: { reviewer: { provider: "atomic" } } }), ["atomic", true]);
-  assert.deepEqual(read({ providers: { reviewer: { provider: "atomic", enabled: false } } }), [null, true], "switched off, a machine that names a reviewer still requires one");
-  assert.deepEqual(read({ providers: { reviewer: { provider: "none" } } }), [null, false]);
-  assert.deepEqual(read({ providers: { reviewer: { provider: "none", required: true } } }), [null, true], "`required` is valid under none, and decides");
-  assert.deepEqual(read({ providers: { reviewer: { provider: "atomic", required: false } } }), ["atomic", false], "and it overrides the default under a plugin");
-  assert.deepEqual(read({ providers: { reviewer: { provider: "atomic", enabled: false, required: false } } }), [null, false]);
-  assert.deepEqual(read({ reviewer: "atomic", providers: { reviewer: { provider: "atomic", required: false } } }), ["atomic", false], "the block's value wins over the alias's default");
-});
-
-test("A11-161: a `required` that is not true or false is refused by name, whichever provider the block names", () => {
-  for (const provider of ["atomic", "none"]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { reviewer: { provider, required: "yes" } } } }), (error: unknown) => error instanceof TicketSettingsRefusal
-      && error.field === "tickets.providers.reviewer.required" && /must be true or false, not "yes"/.test(error.message), provider);
-  }
-});
-
 test("A11-431: a machine names the tokens one worker eval run may spend, 300 million by default, and a cap that is not a whole number of 1 or more is refused by name", () => {
   assert.equal(parseTicketSettings({ clones }, "/home/me").evalTokenCap, 300_000_000);
   assert.equal(parseTicketSettings({ clones, tickets: { evalTokenCap: 5_000_000 } }, "/home/me").evalTokenCap, 5_000_000);
@@ -686,12 +372,4 @@ test("HEY-122: tickets.ciHoldPublic is true or false, off by default", () => {
   assert.equal(parseTicketSettings({ clones }).ciHoldPublic, false);
   assert.equal(parseTicketSettings({ clones, tickets: { ciHoldPublic: true } }).ciHoldPublic, true);
   for (const refused of [1, "true", null]) assert.throws(() => parseTicketSettings({ clones, tickets: { ciHoldPublic: refused } }), /tickets\.ciHoldPublic.*must be true or false/, String(refused));
-});
-
-test("HEY-123: a port past 65535, which `listen` would throw on at every start, is refused by its field, so the start is not restarted", () => {
-  const clones = { app: "/repo/app" };
-  for (const [field, tickets] of [["port", { port: 65_536 }], ["uiPort", { uiPort: 70_000 }]] as const) {
-    assert.throws(() => parseTicketSettings({ clones, tickets }), new RegExp(`tickets\\.${field}\` in the host file must be a port from 1 to 65535`));
-  }
-  assert.equal(parseTicketSettings({ clones, tickets: { uiPort: 65_535 } }).uiPort, 65_535);
 });
