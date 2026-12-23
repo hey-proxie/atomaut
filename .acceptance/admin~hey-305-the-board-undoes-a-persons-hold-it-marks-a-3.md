@@ -4,5 +4,5 @@ A decision or feedback round dropped because its pull request merged is listed a
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/dropped-rounds/detect.test.ts src/ticket-mode/pool-round-pulls.test.ts src/ticket-mode/pool-settled-drop.test.ts src/mcp/attention/lanes.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/dropped-rounds/detect.test.ts src/ticket-mode/dropped-rounds/watch.test.ts src/ticket-mode/pool-round-pulls.test.ts src/ticket-mode/pool-settled-drop.test.ts src/mcp/attention/lanes.test.ts
 ```

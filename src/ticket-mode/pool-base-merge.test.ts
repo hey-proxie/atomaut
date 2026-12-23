@@ -281,18 +281,6 @@ test("A11-286: a finished run that starts a round for new review feedback is not
   assert.equal(entry().feedback, [`${URL} conflicts with its base branch main.`, `New review feedback on ${URL}, the newest from carol.`].join("\n"));
 });
 
-test("HEY-305: the watch marks a round for a conflict alone as nobody's word, and one that answers review feedback not", async () => {
-  const stateOnlyOf = async (pull: FakePull["feedback"]) => {
-    const { host, sweep, fixture } = world({ queue: finishedOnPull(), pull });
-    host.branchUpdates.answers.set(URL, { kind: "conflict" });
-    await sweep();
-    await sweep();
-    return logOf(fixture.store.get(), KEY).flatMap((event) => (event.kind === "round" ? [event.stateOnly ?? false] : []));
-  };
-  assert.deepEqual(await stateOnlyOf({ conflicting: true, feedbackAt: NOW, authors: ["carol"] }), [false]);
-  assert.deepEqual(await stateOnlyOf({ conflicting: true }), [true]);
-});
-
 test("A11-286: a behind pull request held red on main is not updated, and a parked run's own pull request waits for its wake, not for a worker", async () => {
   const held = world({ queue: (head) => replace(finishedOnPull(), KEY, (e) => ({ ...e, checkHeads: { [URL]: { head, step: "not-ours" } } })), pull: { behind: true } });
   await held.sweep();
