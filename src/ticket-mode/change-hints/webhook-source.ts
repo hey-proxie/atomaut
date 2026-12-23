@@ -4,6 +4,7 @@
  *
  * A RECEIVER THAT IS DOWN CHANGES NO TIMER: the source says so once, and the board polls as it does on any host. Deliveries it stored before it went down are still read, since a hint does no harm.
  */
+import type { QueueLine } from "../../event-receiver.ts";
 import { HEARTBEAT_MAX_AGE_SECONDS, readHeartbeatAgeSeconds } from "../../event-heartbeat.ts";
 import { parseEvent } from "../../event-queue.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
@@ -55,7 +56,7 @@ async function oneLook(deps: WebhookSourceDeps, memory: Memory, report: Report):
 }
 
 /**
- * Reports the hints of the lines not read yet, then moves the cursor past them.
+ * Reports the hints of the lines not read yet, then moves the cursor past them. A delivery's id is remembered only once its hint is taken, so a report that fails is made again.
  * @param deps the source's files, clock and log
  * @param memory what the source remembers
  * @param report who takes the hints
@@ -63,26 +64,24 @@ async function oneLook(deps: WebhookSourceDeps, memory: Memory, report: Report):
 async function takeNew(deps: WebhookSourceDeps, memory: Memory, report: Report): Promise<void> {
   await noteHeartbeat(deps, memory);
   const tail = await readTail(deps);
-  const hints = hintsOf(deps, memory, tail.lines);
+  const fresh = unseenOf(deps, memory, tail.lines);
+  const hints = [...fresh.values()].flatMap((delivery) => hintOf(delivery) ?? []);
   if (hints.length > 0) report(hints);
+  for (const id of fresh.keys()) remember(memory.seen, id);
   await tail.commit();
 }
 
 /**
- * The hints of the stored `lines`, each delivery once. A line that is not a delivery is counted, said and passed over.
+ * The deliveries of the stored `lines` not hinted yet, each id once. A line that is not a delivery is counted, said and passed over.
  * @param deps the source's log
  * @param memory the delivery ids already hinted
  * @param lines the stored lines
  */
-function hintsOf(deps: WebhookSourceDeps, memory: Memory, lines: readonly string[]): ChangeHint[] {
+function unseenOf(deps: WebhookSourceDeps, memory: Memory, lines: readonly string[]): ReadonlyMap<string, QueueLine> {
   const deliveries = lines.map(parseEvent);
-  const unreadable = deliveries.filter((delivery) => delivery === null).length;
-  if (unreadable > 0) deps.log(`change hints: stored lines that are no delivery, passed over: ${unreadable}`);
-  return deliveries.flatMap((delivery) => {
-    if (delivery === null || memory.seen.has(delivery.deliveryId)) return [];
-    remember(memory.seen, delivery.deliveryId);
-    return hintOf(delivery) ?? [];
-  });
+  const read = deliveries.filter((delivery) => delivery !== null);
+  if (read.length < deliveries.length) deps.log(`change hints: stored lines that are no delivery, passed over: ${deliveries.length - read.length}`);
+  return new Map(read.filter(({ deliveryId }) => !memory.seen.has(deliveryId)).map((delivery) => [delivery.deliveryId, delivery]));
 }
 
 /**

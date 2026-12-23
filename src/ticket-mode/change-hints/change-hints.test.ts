@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { recordPullStates } from "../queue/queue-transitions.ts";
@@ -13,6 +13,7 @@ import { hintedBoard, line, settled, T0 } from "./fixture.ts";
 import { hintOf } from "./hint.ts";
 import { readRequests, READ_WINDOW_MS, type HeldPull } from "./read-requests.ts";
 import { changeHintSourceOf } from "./start.ts";
+import { webhookSource } from "./webhook-source.ts";
 
 const MERGED = { state: "merged" as const, ended: { mergedAt: "2026-12-23T09:59:00Z", mergeCommit: "c".repeat(40) } };
 
@@ -47,6 +48,24 @@ test("HEY-287: a delivery stored twice reads its pull request once, even when th
   await board.deliver({});
   assert.equal(board.reads("readReviewState"), 1);
 });
+
+test("HEY-287: hints that could not be taken are reported again by the next look", async () => {
+  const { paths, append } = sourceFiles();
+  const source = webhookSource({ ...paths, now: () => T0, log: () => undefined, every: () => () => undefined });
+  const taken: number[] = [];
+  await source.look(() => undefined);
+  append(line());
+  await source.look(() => { throw new Error("the queue of runs could not be read"); });
+  await source.look((hints) => taken.push(hints.length));
+  assert.deepEqual(taken, [1]);
+});
+
+/** A queue and a cursor in a folder of their own, and `append`, which stores a delivery. */
+function sourceFiles() {
+  const folder = tmpDir("change-hints-source-");
+  const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "cursor") };
+  return { paths, append: (delivery: ReturnType<typeof line>): void => appendFileSync(paths.queuePath, `${JSON.stringify(delivery)}\n`) };
+}
 
 test("HEY-287: a delivery that never arrives is caught by the next poll", async () => {
   const board = await hintedBoard();
