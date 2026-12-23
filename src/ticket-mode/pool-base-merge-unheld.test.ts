@@ -10,6 +10,7 @@ import { recordOpenedPull } from "./opened-record.ts";
 import { BEHIND_LINE, KEY, linesOf, LONE, LONE_REPOSITORY, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
 import type { PoolContext } from "./pool-context.ts";
+import { wokenPassFinished } from "./pool-settled-fixture.ts";
 import { find } from "./queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting } from "./queue/queue-transitions.ts";
 import { logged } from "./stack-sweep-fixture.ts";
@@ -56,6 +57,7 @@ test("HEY-31: a ticket that comes to hold a pull request whose conflict was said
   fixture.store.set(nextStepQueued(KEY, LONE, NOW));
   await sweep();
   assert.deepEqual(find(fixture.store.get(), KEY)!.review, [{ repo: "auth-capture-check", url: LONE }]);
+  await wokenPassFinished();
 });
 
 test("HEY-31: a pull request a ticket holds under the repository's name before a transfer is left to the ticket", async () => {
