@@ -9,14 +9,13 @@
  * ends the caller. A caller still running at `MAX_HOLD_MS` is ended by that shell (HEY-147).
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 import {
   CONFLICT_EXIT, END_GRACE_MS, insideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span,
-  SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments,
+  startedAs, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments,
 } from "./suite-slots.ts";
 
 const MAX_NICE = 19;
@@ -263,4 +262,4 @@ function logText(path: string): string {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) process.exit(await main(process.argv.slice(2)));
+if (startedAs(import.meta.url)) process.exit(await main(process.argv.slice(2)));

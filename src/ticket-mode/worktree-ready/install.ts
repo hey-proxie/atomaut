@@ -16,10 +16,11 @@ import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 export const INSTALL_BUDGET_MS = 90_000;
 
 const INSTALL = ["install", "--frozen-lockfile"] as const;
-/** pnpm 11 and later fail an install that leaves an unapproved build script unrun, with the packages in place. No script runs either way; this only takes the failure away. */
+/** pnpm 11 and later fail an install that leaves an unapproved build script unrun, with the packages in place. That dependency's script runs in neither case; this only takes the failure away. */
 const UNBUILT_IS_NO_FAILURE = "--config.strict-dep-builds=false";
 const UNBUILT = /Ignored build scripts|awaiting approval/;
 const OUTPUT_LIMIT = 64 * 1024;
+const ENDING_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 type PnpmChild = ChildProcessByStdio<null, Readable, Readable>;
 
@@ -44,7 +45,7 @@ export async function installDependencies(worktree: string, { run = runPnpm, bud
     .catch((error: unknown) => ({ ok: false, output: messageOf(error) }));
   const offline = await attempt([...INSTALL, UNBUILT_IS_NO_FAILURE, "--offline"]);
   const last = offline.ok || Date.now() >= deadline ? offline : await attempt([...INSTALL, UNBUILT_IS_NO_FAILURE]);
-  return last.ok ? installedLine(last.output) : `dependencies not installed: ${firstError(last.output)}. Run pnpm ${INSTALL.join(" ")} there.`;
+  return last.ok ? installedLine(last.output) : `dependencies not installed: ${firstError(last.output)}. Run pnpm ${[...INSTALL, UNBUILT_IS_NO_FAILURE].join(" ")} there.`;
 }
 
 /** The line for an install that passed, which says when `output` shows that a build script was not run. PURE. */
@@ -69,7 +70,21 @@ function firstError(output: string): string {
 export async function runPnpm(args: string[], cwd: string, timeoutMs: number): Promise<PnpmResult> {
   const invocation = pnpmCliInvocation(args);
   const child = spawn(invocation.command, invocation.args, { cwd, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
-  return resultOf(child, timeoutMs);
+  return endedWithThisProcess(child, resultOf(child, timeoutMs));
+}
+
+/** `result`, and until it is there, a signal that ends this process ends the run of `child` too: its group is its own, so the signal does not reach it, and nothing else would time it. */
+function endedWithThisProcess(child: PnpmChild, result: Promise<PnpmResult>): Promise<PnpmResult> {
+  const stop = (signal: NodeJS.Signals): void => {
+    endRun(child);
+    ignoreSignals();
+    process.kill(process.pid, signal);
+  };
+  const ignoreSignals = (): void => {
+    for (const signal of ENDING_SIGNALS) process.off(signal, stop);
+  };
+  for (const signal of ENDING_SIGNALS) process.on(signal, stop);
+  return result.finally(ignoreSignals);
 }
 
 /** How `child` ends: by itself, or killed with its group after `timeoutMs`. */

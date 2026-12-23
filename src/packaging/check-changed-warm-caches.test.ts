@@ -8,12 +8,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { main } from "../../scripts/check-changed.ts";
 import { eslintEntryOf, lintCacheFile, lintCacheKey, runKeyedEslint } from "../../scripts/lint-cache.ts";
-import { publishCaches, seedCaches, TSC_CACHE } from "../../scripts/warm-caches.ts";
+import { KEPT_LINT_SEEDS, publishCaches, seedCaches, TSC_CACHE } from "../../scripts/warm-caches.ts";
 import { gitOutput } from "../lib/check-stamp.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
@@ -115,20 +115,22 @@ test("a seed that cannot be written is one line, and publishing does not throw",
   assert.match(said[0], /^check:changed: no typecheck cache seed: /);
 });
 
-test("publishing the lint cache of new inputs removes the seed of the old ones, and a worktree takes no seed of another key", () => {
-  const project = clone({ "package.json": "{}", "pnpm-lock.yaml": "one\n" });
-  const publish = (): string => {
+test("the lint seeds of the newest keys are kept, another run's half-written one is left, and a worktree takes no seed of another key", () => {
+  const project = clone({ "package.json": "{}", "pnpm-lock.yaml": "0\n" });
+  const seeds = join(project.main, SEEDS);
+  const publish = (version: number): string => {
+    write(project.main, { "pnpm-lock.yaml": `${version}\n` });
     const key = lintCacheKey(project.main);
     write(project.main, { [join("node_modules", ".cache", "eslint", key, "results")]: "[]" });
     publishCaches(project.main, { typecheck: false, wholeTreeLint: true }, () => {});
-    return key;
+    utimesSync(join(seeds, `eslint-${key}`), version, version);
+    return `eslint-${key}`;
   };
-  publish();
-  write(project.main, { "pnpm-lock.yaml": "two\n" });
-  const newest = publish();
-  assert.deepEqual(readdirSync(join(project.main, SEEDS)), [`eslint-${newest}`]);
+  write(seeds, { "eslint-0123.99.tmp": "half" });
+  const published = Array.from({ length: KEPT_LINT_SEEDS + 2 }, (_, version) => publish(version + 1));
+  assert.deepEqual(readdirSync(seeds).sort(), ["eslint-0123.99.tmp", ...published.slice(-KEPT_LINT_SEEDS)].sort());
   const linked = project.worktree();
-  write(linked, { "pnpm-lock.yaml": "three\n" });
+  write(linked, { "pnpm-lock.yaml": "another\n" });
   seedCaches(linked, () => {});
   assert.equal(existsSync(lintCacheFile(linked, lintCacheKey(linked))), false);
 });

@@ -2,8 +2,8 @@
 // no-token: gh -- real git and pnpm in repositories this file builds in temporary directories; the one dependency is a folder of the fixture, so nothing reaches a registry
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
@@ -17,7 +17,7 @@ const MANIFEST = { name: "fixture", type: "module", dependencies: { dep: "file:.
 
 const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-/** A machine whose `repo-a` holds a package with one dependency, a folder of its own, and a lockfile. `manifest` is what is committed after the lockfile was made. */
+/** A machine whose `repo-a` holds a package with one dependency, a folder of its own, and a lockfile. `manifest` is what is committed after the lockfile was made, and `scripts` are the dependency's. */
 function machine(manifest: object = MANIFEST, scripts: Record<string, string> = {}) {
   const scratch = realpathSync(tmpDir("worktree-ready-"));
   const remote = join(scratch, "remote");
@@ -75,7 +75,7 @@ test("a failed install leaves a worktree, exits 0 and says why", { timeout: PNPM
   const { settings, path, env } = machine({ ...MANIFEST, dependencies: { ...MANIFEST.dependencies, other: "file:./dep" } });
   const made = await main(["repo-a"], env, { settings: () => settings });
   assert.equal(made.code, 0, made.out);
-  assert.match(made.out, /\ndependencies not installed: .*ERR_PNPM_OUTDATED_LOCKFILE.*\. Run pnpm install --frozen-lockfile there\.$/);
+  assert.match(made.out, /\ndependencies not installed: .*ERR_PNPM_OUTDATED_LOCKFILE.*\. Run pnpm install --frozen-lockfile --config\.strict-dep-builds=false there\.$/);
   assert.ok(existsSync(join(path, "check.js")));
 });
 
@@ -112,9 +112,40 @@ test("the store is tried first, the registry only when it fails, and both inside
 test("a pnpm that cannot be started is a line, not a throw", async () => {
   const { worktree } = stubbed([]);
   const line = await installDependencies(worktree, { run: () => Promise.reject(new Error("could not find pnpm")) });
-  assert.equal(line, "dependencies not installed: could not find pnpm. Run pnpm install --frozen-lockfile there.");
+  assert.equal(line, "dependencies not installed: could not find pnpm. Run pnpm install --frozen-lockfile --config.strict-dep-builds=false there.");
 });
 
 test("a repository with no root pnpm-lock.yaml is left alone, and nothing is said", async () => {
   assert.equal(await installDependencies(tmpDir("worktree-ready-none-"), { run: () => Promise.reject(new Error("must not run")) }), null);
+});
+
+const alive = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+async function until(holds: () => boolean): Promise<void> {
+  const stop = Date.now() + 10_000;
+  while (!holds()) {
+    assert.ok(Date.now() < stop, "timed out");
+    await new Promise((done) => setTimeout(done, 10));
+  }
+}
+
+test("a signal that ends the command ends the pnpm it started", { timeout: PNPM_TIMEOUT_MS }, async () => {
+  const dir = tmpDir("worktree-ready-signal-");
+  const pidFile = join(dir, "pid");
+  write(dir, {
+    "pnpm.cjs": `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
+    "run.mjs": `import { runPnpm } from ${JSON.stringify(new URL("./install.ts", import.meta.url).href)};\nawait runPnpm([], ${JSON.stringify(dir)}, 30000);\n`,
+  });
+  const command = spawn(process.execPath, [join(dir, "run.mjs")], { env: { ...process.env, npm_execpath: join(dir, "pnpm.cjs") }, stdio: "ignore" });
+  await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8") !== "");
+  const pnpm = Number(readFileSync(pidFile, "utf8"));
+  command.kill("SIGTERM");
+  await until(() => !alive(pnpm));
+  assert.equal(alive(pnpm), false);
 });

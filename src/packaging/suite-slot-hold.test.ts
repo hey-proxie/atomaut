@@ -389,6 +389,11 @@ describe("every acquire is recorded, and `report` reads it", () => {
     const through = (script: string, ...args: string[]) => spawnSync(process.execPath, [join(link, "src", script), ...args], { env: env(dir), encoding: "utf8" });
     assert.match(through("suite-slot-hold.ts", "report", "--hours", "1").stdout, /slotted runs: 0\nmost slots held at one moment: 0\n/);
     assert.match(through("suite-slots.ts").stderr, /usage:/);
+    const imported = (script: string): number | null => {
+      const code = `await import(${JSON.stringify(pathToFileURL(join(REPO, "src", script)).href)});`;
+      return spawnSync(process.execPath, ["--input-type=module", "-e", code, "no-such-file"], { env: env(dir) }).status;
+    };
+    assert.deepEqual(["suite-slot-hold.ts", "suite-slots.ts"].map(imported), [0, 0], "an argv[1] that is no file starts no command line and throws nothing");
   });
 });
 

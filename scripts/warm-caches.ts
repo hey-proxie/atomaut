@@ -6,7 +6,7 @@
  * The seed never stops a check: whatever cannot be read or written is one line, and the run goes on.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { lintCacheFile, lintCacheKey } from "./lint-cache.ts";
@@ -16,6 +16,10 @@ export const TSC_CACHE = join("node_modules", ".cache", "tsc", "typecheck.tsbuil
 const SEED_DIRECTORY = join("node_modules", ".cache", "check-seed");
 const TSC_SEED = "typecheck.tsbuildinfo";
 const LINT_SEED_PREFIX = "eslint-";
+/** A lint seed is named by its key alone, so a half-written one, which ends in `.tmp`, is no seed. */
+const LINT_SEED = /^eslint-[0-9a-f]+$/;
+/** How many lint seeds are kept: a branch that changes a lint input publishes under a key of its own, and must not take the seed of the others with it. */
+export const KEPT_LINT_SEEDS = 5;
 
 type Say = (line: string) => void;
 
@@ -58,15 +62,19 @@ export function publishCaches(root: string, passed: Passed, say: Say = console.l
   if (passed.wholeTreeLint) attempt("lint", say, () => publishLint(root));
 }
 
-/** Publish the ESLint cache of the checkout at `root` under its key, led by the line that names the checkout whose absolute paths it holds. The seed of any other key is removed. */
+/** Publish the ESLint cache of the checkout at `root` under its key, led by the line that names the checkout whose absolute paths it holds. */
 function publishLint(root: string): void {
   const key = lintCacheKey(root);
   const directory = seedDirectory(root);
-  const name = `${LINT_SEED_PREFIX}${key}`;
-  writeWhole(join(directory, name), `${realpathSync(root)}\n${readFileSync(lintCacheFile(root, key), "utf8")}`);
-  for (const entry of readdirSync(directory)) {
-    if (entry.startsWith(LINT_SEED_PREFIX) && entry !== name) rmSync(join(directory, entry), { force: true });
-  }
+  writeWhole(join(directory, `${LINT_SEED_PREFIX}${key}`), `${realpathSync(root)}\n${readFileSync(lintCacheFile(root, key), "utf8")}`);
+  removeOldLintSeeds(directory);
+}
+
+/** Remove every lint seed in `directory` but the {@link KEPT_LINT_SEEDS} published last. */
+function removeOldLintSeeds(directory: string): void {
+  const writtenAt = (name: string): number => statSync(join(directory, name), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  const seeds = readdirSync(directory).filter((name) => LINT_SEED.test(name)).sort((a, b) => writtenAt(b) - writtenAt(a));
+  for (const old of seeds.slice(KEPT_LINT_SEEDS)) rmSync(join(directory, old), { force: true });
 }
 
 /** The cache in the lint `seed` with the publisher's root rewritten to `root` in every path it holds as a whole string. PURE. */
