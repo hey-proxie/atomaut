@@ -6,8 +6,10 @@
  * The file is an array of at most {@link MAX_FINDINGS} objects, `{ "title": "<one line>", "description": "<markdown: what, where, evidence>", "existing": "<KEY>" | null, "escalation": "<id>" | null }`. A worker searches the open
  * tickets first and names the one that already covers a defect in `existing`; it names the escalation list's item in `escalation` when the defect is in one of its areas, since the board does not judge free text.
  *
- * Two fields are optional (HEY-265). `severity` is one of {@link SEVERITIES}, which the board files by. `step`, `{ "after": "<pull request URL>", "needs": "merged" | "installed" }`, says that the finding asks for a step that may happen by
- * itself, and the board drops it once it has. A bad one of either is said and read as not given: dropping the finding for it would lose a defect to a typo.
+ * `repository` (HEY-318) is the repository the fault is in, as `owner/name` or a clone key of this board, which may not be the one the worker works in: the board files the finding where that repository's board is.
+ *
+ * `repository` is optional, and so are two more fields (HEY-265). `severity` is one of {@link SEVERITIES}, which the board files by. `step`, `{ "after": "<pull request URL>", "needs": "merged" | "installed" }`, says that the finding asks for a step that may happen by
+ * itself, and the board drops it once it has. A bad one of any of them is said and read as not given: dropping the finding for it would lose a defect to a typo.
  *
  * THE FILE IS A RUN'S, SO IT IS READ STRICTLY. A file that cannot be read as an array is skipped whole and said; a finding that breaks a limit is dropped and said; the rest are read. Nothing in it is run or fetched.
  */
@@ -34,11 +36,14 @@ export const FILE_BYTES = 200_000;
 /** The shape of a ticket's key: the team's letters or digits, a hyphen and a number. */
 const KEY = /^[A-Za-z0-9]+-\d+$/;
 
+/** The shape of a repository: `owner/name`, or a clone key. */
+const REPOSITORY = /^[\w.-]+(\/[\w.-]+)?$/;
+
 /** What a finding waits on: the pull request at `after` to be merged, or to be in the installed release. */
 export type Step = Readonly<{ after: string; needs: "merged" | "installed" }>;
 
 /** One finding as the board files it. */
-export type Finding = Readonly<{ title: string; description: string; existing: string | null; escalation: string | null; severity?: Severity; step?: Step }>;
+export type Finding = Readonly<{ title: string; description: string; existing: string | null; escalation: string | null; severity?: Severity; step?: Step; repository?: string }>;
 
 /** What a read of one run's file found: its findings, a line for each thing it had to skip or drop, and `unread` when there is a file that could not be read at all. */
 export type FoundRead = Readonly<{ findings: readonly Finding[]; skipped: readonly string[]; unread?: true }>;
@@ -173,11 +178,11 @@ function readOne(entry: unknown, key: string, number: number): EntryRead {
  * The optional marks of an entry that can be read, and why each other one cannot. PURE.
  * @param fields the entry's fields
  */
-function marksOf(fields: Readonly<Record<string, unknown>>): Readonly<{ read: Pick<Finding, "severity" | "step">; unread: readonly string[] }> {
-  const { severity = null, step = null } = fields;
+function marksOf(fields: Readonly<Record<string, unknown>>): Readonly<{ read: Pick<Finding, "severity" | "step" | "repository">; unread: readonly string[] }> {
+  const { severity = null, step = null, repository = null } = fields;
   return {
-    read: { ...(isSeverity(severity) ? { severity } : {}), ...(isStep(step) ? { step: { after: step.after, needs: step.needs } } : {}) },
-    unread: [...(severity === null || isSeverity(severity) ? [] : [`has a severity that is not one of ${SEVERITIES.join(", ")}`]), ...(step === null || isStep(step) ? [] : ["has a step that is not { after: a pull request's address, needs: merged or installed }"])],
+    read: { ...(isSeverity(severity) ? { severity } : {}), ...(isStep(step) ? { step: { after: step.after, needs: step.needs } } : {}), ...(isRepository(repository) ? { repository } : {}) },
+    unread: [...(severity === null || isSeverity(severity) ? [] : [`has a severity that is not one of ${SEVERITIES.join(", ")}`]), ...(step === null || isStep(step) ? [] : ["has a step that is not { after: a pull request's address, needs: merged or installed }"]), ...(repository === null || isRepository(repository) ? [] : ["has a repository that is not an owner/name or a clone key"])],
   };
 }
 
@@ -190,6 +195,12 @@ function isStep(value: unknown): value is Step {
   const { after, needs } = value as Record<string, unknown>;
   return typeof after === "string" && repositorySlugOf(after) !== null && (needs === "merged" || needs === "installed");
 }
+
+/**
+ * Whether `value` can name a repository. PURE.
+ * @param value the field
+ */
+const isRepository = (value: unknown): value is string => typeof value === "string" && REPOSITORY.test(value);
 
 /**
  * Why `entry` is not a finding of the run `key`, or null when it is one. PURE.

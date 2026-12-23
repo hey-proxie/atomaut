@@ -24,3 +24,11 @@ test("HEY-265: a bad severity or step is said, and the finding is read as not ma
   assert.match(skipped[0], /^finding 1 of HEY-1 has a severity that is not one of defect, silent-failure, follow-up, docs: read as not marked$/);
   assert.match(skipped[1], /has a step that is not/);
 });
+
+test("HEY-318: the repository a finding is about is read as owner/name or clone key, and any other shape is said and read as not given", () => {
+  assert.equal(read({ repository: "hey-proxie/atomaut" }).findings[0].repository, "hey-proxie/atomaut");
+  assert.equal(read({ repository: "agent-org" }).findings[0].repository, "agent-org");
+  const { findings, skipped } = read({ repository: "https://github.com/hey-proxie/atomaut" });
+  assert.deepEqual(findings, [{ title: "a defect", description: "d", existing: null, escalation: null }]);
+  assert.deepEqual(skipped, ["finding 1 of HEY-1 has a repository that is not an owner/name or a clone key: read as not marked"]);
+});

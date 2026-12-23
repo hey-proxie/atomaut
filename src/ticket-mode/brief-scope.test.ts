@@ -59,3 +59,8 @@ test("HEY-302: the scope rule says a known gap against the acceptance is fixed o
   assert.match(SCOPE_RULE, /In a round whose outcomes include no `working`, end `needs-human`/);
   assert.match(SCOPE_RULE, /nor is an After-merge line or one no branch can meet before merge\. A behaviour you could not check live is not a gap either/);
 });
+
+test("HEY-318: a worker is asked to say which repository each finding is in", () => {
+  assert.match(SCOPE_RULE, /"repository": "<owner\/name>" \}/);
+  assert.match(SCOPE_RULE, /Always give `repository`: the repository the fault is in, which may not be the one you work in/);
+});

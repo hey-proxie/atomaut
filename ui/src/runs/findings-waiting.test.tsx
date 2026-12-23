@@ -45,7 +45,7 @@ describe("the held filings list", () => {
     await pageOn(standWith(view([MOVED])));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Held filings" })).not.toBeNull());
     expect(within(region()).getAllByRole("heading").map(textOf)).toEqual(["Findings waiting"]);
-    expect(rowTexts()[1]).toBe("a defect in a moved repositorysent to the board that owns its repository · found by HEY-138's worker");
+    expect(rowTexts()[1]).toBe("a defect in a moved repositoryfor another board: its repository is not one of this board's · found by HEY-138's worker");
   });
 
   it("draws nothing for a filing a person has released, and nothing at all when none is held", async () => {

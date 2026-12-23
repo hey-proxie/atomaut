@@ -421,10 +421,10 @@ function resolve(filings: readonly HeldEntry[], named: unknown, unknown: Unheld[
 const stopsInNumber = (entry: HeldEntry, prefix: string): boolean => entry.runKey === null && /\d$/.test(prefix) && /^\d/.test(entry.id.slice(prefix.length));
 
 /**
- * The sentence that refuses a filing sent to another board.
- * @param entry the moved filing
+ * The sentence that refuses a filing about another board's repository.
+ * @param entry the filing held as `moved`
  */
-const movedRefusal = (entry: HeldEntry): string => `${entry.id} was sent to the board that owns its repository: it is not filed on this board, so dismiss it once that board has it`;
+const movedRefusal = (entry: HeldEntry): string => `${entry.id} belongs to another board's repository and is not filed here, so dismiss it once that board has it`;
 
 /**
  * The group of `id`: its own when it is not held, else its group among `held`.
