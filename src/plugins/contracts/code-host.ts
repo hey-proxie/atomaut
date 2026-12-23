@@ -610,7 +610,7 @@ export interface CodeHost extends CodeHostPort {
    */
   readUsualDurations?(detailsUrl: string): Promise<readonly number[] | null>;
   /**
-   * Cancels the runs the addresses name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused one (its own first line, after it tried them all), or null once it took them all: the runs may still be going for a while after. An address that names no
+   * Cancels the runs the addresses in `detailsUrls` name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused one (its own first line, after it tried them all), or null once it took them all: the runs may still be going for a while after. An address that names no
    * run is left out (contract 4.17). A host without it is read as one that cannot, and the board then stops nothing.
    */
   cancelRuns?(detailsUrls: readonly string[]): Promise<string | null>;
