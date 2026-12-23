@@ -16,6 +16,8 @@ const ENDS_A_WORD = /[ \t\r\n;&|()<>]/;
 /** What a backslash escapes between double quotes and in a heredoc body; before any other character it stays. */
 const ESCAPABLE = /[$`"\\\n]/;
 const ANSI_ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r" };
+/** The target of `>&2` or `>&-`, which is no file. */
+const DESCRIPTOR_TARGET = /^(?:\d+|-)$/;
 /** The digit of `2>&1`, which names a file descriptor and is no argument. */
 const DESCRIPTOR = /(?:^|[ \t\n;&|(])\d$/;
 /** How deep a substitution is still read as a script of its own. Deeper, its parentheses cut it into commands, and reading it cannot exhaust the stack. */
@@ -99,6 +101,7 @@ class Reader {
   }
 
   private processInput(command: ShellCommand): void {
+    if (this.text[this.at] === ">") command.unfollowed.push("output into a process");
     this.at += 2;
     command.substituted.push(this.enclosed());
   }
@@ -138,6 +141,13 @@ class Reader {
     const target = this.word(builder.command);
     if (operator === "<<<") builder.command.hereStrings.push(target.value);
     else if (operator === "<<" || operator === "<<-") builder.awaitHeredoc({ ...target, indented: operator === "<<-" });
+    else this.fileRedirection(builder.command, operator, target.value);
+  }
+
+  /** The file `target` that `command` reads or writes by `operator`; `<>` does both, and `>&2` neither. */
+  private fileRedirection(command: ShellCommand, operator: string, target: string): void {
+    if (operator.startsWith("<")) command.reads.push(target);
+    if (operator.includes(">") && !(operator.endsWith("&") && DESCRIPTOR_TARGET.test(target))) command.writes.push(target);
   }
 
   private operator(): string {
@@ -253,8 +263,14 @@ class Reader {
     if (this.text.startsWith("$[", from) && this.bracketArithmetic(command)) return this.text.slice(from, this.at);
     if (this.text.startsWith("$(", from) && this.level < MAX_NESTING) command.substituted.push(this.dollarScript());
     else if (this.text[from] === "`") command.substituted.push(new Reader(this.backquoted(), this.level + 1).script());
-    else return null;
+    else return this.tooDeep(command);
     return this.text.slice(from, this.at);
+  }
+
+  /** Null, marking `command` when a substitution starts here that is nested too deeply to be read. */
+  private tooDeep(command: ShellCommand): null {
+    if (this.text.startsWith("$(", this.at)) command.unfollowed.push("a substitution nested too deeply");
+    return null;
   }
 
   private bracketArithmetic(command: ShellCommand): boolean {

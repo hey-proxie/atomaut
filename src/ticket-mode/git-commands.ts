@@ -3,7 +3,8 @@
  *
  * Every gate reads what the shell would run, so none holds a command that only mentions a call, such as a search for one or a message about one. {@link commandsRun} serves the pull request gates and
  * the planning refusals, {@link gitSubcommands} the commit reading and {@link pushesOf} the `check:changed` gate; they share one reader, so a quoted `git` word or a heredoc handed to a shell is found
- * by all. A script is read where a shell or a program that runs what it is given would get it. Code in another language (`node -e`, `python -c`) is not read.
+ * by all. A script is read where a shell or a program that runs what it is given would get it. Code in another language (`node -e`, `python -c`) is not read:
+ * `unread-commands.ts` says when a command holds such text.
  *
  * @module
  */
@@ -27,7 +28,12 @@ const PR_OPEN = /^(?:\S*\/)?pr:open$/;
 type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: string; args: readonly string[]; moves: readonly string[]; remote: boolean }>;
 
 /** Where a script runs: the directory changes before it, which a `cd` in it adds to, and whether that is another machine. */
-type Scope = { moves: string[]; remote: boolean; mayRead: () => boolean };
+type Scope = { moves: string[]; remote: boolean; mayRead: () => boolean; follower: Follower };
+
+/** What is told as the reader goes: each command it comes to, with those before it in its pipe, each text it reads as a script, and that it gave up on one. */
+export type Follower = Readonly<{ command: (command: ShellCommand, upstream: () => readonly ShellCommand[]) => void; script: (text: string) => void; gaveUp: () => void }>;
+
+const UNFOLLOWED: Follower = { command: () => {}, script: () => {}, gaveUp: () => {} };
 
 /** How many handed-on scripts of one command are read: scripts nested in one another are read over and over, more times with each level, and no real command comes near this. */
 const MAX_HANDED_SCRIPTS = 500;
@@ -40,7 +46,7 @@ export type Push = Readonly<{ directory: string | undefined; afterCommit: boolea
  * matched against one cannot match inside what the call was given. Text that only names a command, in a quoted phrase or a heredoc body no shell reads, is not a call. PURE.
  */
 export function commandsRun(command: string): string[] {
-  return callsOf(command).map(({ program, subcommand }) => `${program} ${subcommand}`);
+  return callsOf(command).map(named);
 }
 
 /** The git subcommand each `git` the shell would run in `command` runs, after git's own options, a script handed to `bash -c` or `eval` included. A word only searched for, as in `git grep commit`, is not one. PURE. */
@@ -61,7 +67,12 @@ export function pushesOf(command: string, cwd: string | undefined): Push[] {
   });
 }
 
-const callsOf = (command: string): Call[] => callsIn(parseShell(command), { moves: [], remote: false, mayRead: budgetOf(MAX_HANDED_SCRIPTS) });
+const callsOf = (command: string, follower = UNFOLLOWED): Call[] => callsIn(parseShell(command), { moves: [], remote: false, mayRead: budgetOf(MAX_HANDED_SCRIPTS), follower });
+
+/** {@link commandsRun} of `command`, telling `follower` what the reader comes to on the way. */
+export const followCommands = (command: string, follower: Follower): string[] => callsOf(command, follower).map(named);
+
+const named = ({ program, subcommand }: Call): string => `${program} ${subcommand}`;
 
 /** A function that answers true `size` times, and false from then on. */
 function budgetOf(size: number): () => boolean {
@@ -76,18 +87,46 @@ function callsIn(script: ShellScript, outer: Scope): Call[] {
   const scopes: Scope[] = [copyOf(outer)];
   const readerAt = pipedReaderAt(script);
   const reader = script[readerAt] as ShellCommand | undefined;
-  return script.flatMap((step, at) => callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined }));
+  return script.flatMap((step, at) => callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) }));
 }
 
-const copyOf = ({ moves, remote, mayRead }: Scope): Scope => ({ moves: [...moves], remote, mayRead });
+/** The words that end a compound command, whose whole output a pipe after it carries. */
+const CLOSERS: ReadonlySet<string> = new Set(["}", "done", "fi", "esac"]);
+
+/** The commands whose output reaches the one at `at` of `script` through pipes: all before it, once one of them is a compound command. */
+function upstreamOf(script: ShellScript, at: number): readonly ShellCommand[] {
+  return (script[at] as ShellCommand).piped === true ? writersBefore(script, at) : [];
+}
+
+/** The commands of `script` whose output is piped to the step at `at`, gathered in one pass back from it: a long pipeline is gathered for each of its commands. */
+function writersBefore(script: ShellScript, at: number): readonly ShellCommand[] {
+  const found: ShellCommand[] = [];
+  let before = at - 1;
+  while (before >= 0 && !endsCompound(script[before])) before = gather(script, before, found);
+  return [...commandsIn(script.slice(0, before + 1)), ...found.reverse()];
+}
+
+const endsCompound = (step: ShellScript[number]): boolean => step === ")" || (typeof step !== "string" && CLOSERS.has(step.words[0]));
+
+/** Add the step at `at` of `script` to `found`, and give the place of the one piped into it, or -1 when none is. */
+function gather(script: ShellScript, at: number, found: ShellCommand[]): number {
+  const step = script[at];
+  if (typeof step === "string") return at - 1;
+  found.push(step);
+  return step.piped === true ? at - 1 : -1;
+}
+
+const commandsIn = (script: ShellScript): ShellCommand[] => script.filter((step): step is ShellCommand => typeof step !== "string");
+
+const copyOf = (scope: Scope): Scope => ({ ...scope, moves: [...scope.moves] });
 
 /** Where a step of a script stands: the scopes it is in, and the shell further down a pipe that may read what it writes. */
-type Place = Readonly<{ scopes: Scope[]; reader: ShellCommand | undefined }>;
+type Place = Readonly<{ scopes: Scope[]; reader: ShellCommand | undefined; upstream: () => readonly ShellCommand[] }>;
 
 /** The calls of one `step` of a script at `place`, which may open or leave a scope. */
 function callsOfStep(step: ShellScript[number], place: Place): Call[] {
   const { scopes } = place;
-  if (step !== "(" && step !== ")") return callsOfCommand(step, scopes[scopes.length - 1], place.reader);
+  if (step !== "(" && step !== ")") return callsOfCommand(step, scopes[scopes.length - 1], place);
   if (step === "(") scopes.push(copyOf(scopes[scopes.length - 1]));
   else closeScope(scopes);
   return [];
@@ -98,9 +137,10 @@ function closeScope(scopes: Scope[]): void {
   if (scopes.length > 1) scopes.pop();
 }
 
-/** The calls of one `command` under `scope`: what it substitutes, then what it runs itself or hands on to be run, then what its input, or `reader` down its pipe, gives a shell to run. */
-function callsOfCommand(command: ShellCommand, scope: Scope, reader: ShellCommand | undefined): Call[] {
+/** The calls of one `command` under `scope`: what it substitutes, then what it runs itself or hands on to be run, then what its input, or `reader` down its pipe, gives a shell to run. `upstream` is what reaches it through pipes. */
+function callsOfCommand(command: ShellCommand, scope: Scope, { reader, upstream }: Place): Call[] {
   const substituted = command.substituted.flatMap((script) => callsIn(script, scope));
+  scope.follower.command(command, upstream);
   const handed = handedScripts(command.words);
   const own = handed.length > 0 ? callsGiven(handed, scope) : ownCalls(command.words, scope);
   return [...substituted, ...own, ...callsGiven(fedScripts(command, reader), scope)];
@@ -108,8 +148,14 @@ function callsOfCommand(command: ShellCommand, scope: Scope, reader: ShellComman
 
 /** The calls of the scripts `given` to be run under `scope`. */
 function callsGiven(given: readonly Given[], scope: Scope): Call[] {
-  const { moves, mayRead } = scope;
-  return given.flatMap(({ text, remote }) => (mayRead() ? callsIn(parseShell(text), { moves, remote: scope.remote || remote, mayRead }) : []));
+  return given.flatMap(({ text, remote }) => {
+    if (!scope.mayRead()) {
+      scope.follower.gaveUp();
+      return [];
+    }
+    scope.follower.script(text);
+    return callsIn(parseShell(text), { ...scope, remote: scope.remote || remote });
+  });
 }
 
 /** The calls the `words` of a command name themselves, adding to `scope` the directory it moves to for the commands after it. */

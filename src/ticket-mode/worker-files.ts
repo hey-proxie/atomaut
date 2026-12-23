@@ -234,11 +234,11 @@ export const ORDER_FILE = "order.json";
 
 /**
  * What a planning run may not do, beside the machine's own refusals: it reads the repositories and changes none. The git and `gh pr` rules are matched against the calls a command runs, so a search
- * that names one is a read.
+ * that names one is a read. A command the reader cannot follow is matched as text as well (`unread-commands.ts`).
  */
 export const PLANNING_DENY: readonly DenyRule[] = Object.freeze([
   // git's subcommand, after any -C/-c/--option: a word only searched for, as in `git grep add`, is not one.
-  { pattern: "\\bgit(?:\\s+-[Cc]\\s+\\S+|\\s+--?[\\w-]+(?:=\\S+)?)*\\s+(?:commit|push|checkout|switch|worktree|add|reset|restore|stash|merge|rebase|cherry-pick|am|apply|rm|mv|clean|tag)\\b",
+  { pattern: "\\bgit(?:\\s+-[Cc]\\s+\\S+|\\s+-[\\w-]+(?:=\\S+)?)*\\s+(?:commit|push|checkout|switch|worktree|add|reset|restore|stash|merge|rebase|cherry-pick|am|apply|rm|mv|clean|tag)\\b",
     reason: "a planning run changes no repository: it reads them, and writes its plan's files and nothing else", readsCalls: true },
   { pattern: "\\bgh\\s+pr\\s+(?:create|edit|ready|merge|close|comment|review)\\b", reason: "a planning run opens and changes no pull request: a worker does, once the plan is attached", readsCalls: true },
   { pattern: "ticket:worktree", reason: "a planning run makes no worktree: it reads the repositories as they are" },
