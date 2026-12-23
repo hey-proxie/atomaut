@@ -40,7 +40,7 @@ microphone is switched on on purpose. The log is `~/.atomaut/logs/listener.log`.
 
 - **It is restarted if it crashes**, ten seconds after, and **not if it refuses**: a setting it will not accept, a second listener already running, or no GitHub account declared. The log says why it ended, and it stays
   stopped until the next `atomaut start listener`.
-- **It waits for Whisper and Kokoro** (`com.voicemode.whisper` and `com.voicemode.kokoro`), for up to 60 s, before it opens the microphone. After 60 s it ends, and launchd starts it again.
+- **It waits for Whisper and Kokoro** (`com.voicemode.whisper` and `com.voicemode.kokoro`), before it opens the microphone, and keeps waiting for as long as one is down: it asks every 2 s for the first minute and then every 30 s, and the log says once which server does not answer, and once that both answer again. It does not end, so whatever else the listener does goes on. It reads its settings when it starts, so restart it after you change `sttUrl`, `ttsUrl` or `speak`.
 - **`atomaut stop listener`** is the hard mute: the agent is stopped and disabled, the microphone is closed, and it does not return at login until you run `atomaut start listener` again.
 - **It shows that it is listening** twice. While `ffmpeg` records, macOS shows its orange microphone indicator in the menu bar. And each time the service starts (at login, after a crash or an update) and first hears the microphone, it plays the `Bottle` sound, the one that
   means listening and asleep until it hears "hey Claude". `"earcons": false` silences the sound, and not the indicator.

@@ -13,7 +13,7 @@ import { fakeClaude } from "./fake-claude.ts";
 import { Front, PASS, SELF } from "./front.ts";
 import { create, createVoiceProvider, frontOf, onboardSteps, pair, voiceMatchFor } from "./index.ts";
 import { writeVoiceprint } from "./voiceprint.ts";
-import { readMicrophoneState } from "./microphone-state.ts";
+import { readMicrophoneState, recordMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
 import { WAKE_PHRASES } from "./send.ts";
 import { LEAD_IN_MS } from "./tts.ts";
@@ -171,6 +171,38 @@ test("HEY-71: it opens no microphone until Whisper and Kokoro answer, and then i
   isUp = true;
   await world.microphone();
   await world.stop();
+});
+
+test("HEY-296: a listener still waiting for its servers ends when its release is replaced, with the microphone never opened", async () => {
+  const processes = new FakeProcesses();
+  const provider = createVoiceProvider({
+    settings: voiceSettings({}), fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch, processes, findProgram: () => null,
+    stateDir: freshStateDir(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
+  });
+  let isReplaced = false;
+  const done = provider.listen?.({
+    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: () => ({ action: "drop", reason: "" }) },
+    offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: async () => { await realSleep(1); isReplaced = true; }, signal: new AbortController().signal,
+    onForward: () => {}, endWhenQuiet: () => isReplaced,
+  });
+  await done;
+  assert.deepEqual(processes.started, []);
+});
+
+test("HEY-296: a listener waiting for its servers drops what an earlier one recorded of the microphone, which doctor would read as its own", async () => {
+  const stateDir = freshStateDir();
+  recordMicrophoneState(join(stateDir, "voice"), { state: "hearing", binary: "/opt/node", pid: 1, at: new Date(0).toISOString() });
+  const provider = createVoiceProvider({
+    settings: voiceSettings({}), fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch, processes: new FakeProcesses(), findProgram: () => null,
+    stateDir, temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
+  });
+  const controller = new AbortController();
+  const done = provider.listen?.({
+    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: () => ({ action: "drop", reason: "" }) },
+    offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: async () => { controller.abort(); }, signal: controller.signal, onForward: () => {},
+  });
+  await done;
+  assert.equal(readMicrophoneState(join(stateDir, "voice"), (path) => readFileSync(path, "utf8")), null);
 });
 
 test("HEY-71: with speak off the listener does not wait for Kokoro, which it is never asked", async () => {

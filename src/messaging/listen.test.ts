@@ -28,6 +28,10 @@ const { RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE } = await import("./release-wa
 const { createConverse, notReached } = await import("./converse.ts");
 const { createInbound } = await import("./inbound.ts");
 const { createLedger, readLedgerLines } = await import("./ledger.ts");
+const { defaultLedgerPath } = await import("./state.ts");
+const { createVoiceProvider } = await import("../../plugins/voice/index.ts");
+const { voiceSettings } = await import("../../plugins/voice/settings.ts");
+const { realProcesses } = await import("../../plugins/voice/seams.ts");
 const { createFakeProvider } = await import("./fake-provider.ts");
 const { createIntentHandler } = await import("./intent.ts");
 const { checkMessage } = await import("./record.ts");
@@ -720,6 +724,31 @@ describe("HEY-70: a provider with an identity and no chairman file", () => {
     assert.deepEqual(forwarded.map(({ text, from, chatId }) => [text, from, chatId]), [["what is ready?", "voice:room", ROOM_CHAIRMAN.chatId]]);
     assert.equal(readFileSync(join(state, "offset.json"), "utf8"), telegramOffset, "Telegram asked for updates from a voice event id would never be given one again");
     assert.equal(existsSync(join(state, "offset-voice.json")), true);
+  });
+
+  test("HEY-296: with both speech servers down for an hour the listener keeps running, and a notice that was not sent is still tried again", { timeout: 20_000 }, async () => {
+    const { home, root, restorePath } = voiceInstallation();
+    const ledger = createLedger({ path: defaultLedgerPath(home), now: Date.now });
+    const inbound = createInbound({ ledger, chairman: CHAIRMAN });
+    await assert.rejects(tellingWhenUndelivered({ ledger, send: async () => { throw new Error("no speech"); }, converse: queueWillNotLoad })(mint(inbound, messageUpdate(90, "hello"))), /could not be told/);
+    const tries = () => ledger.read().filter((line) => line.origin === "converse-notice").length;
+    const fetch = (async () => { throw new TypeError("fetch failed"); }) as typeof globalThis.fetch;
+    let clock = 0;
+    const controller = new AbortController();
+    const lines: string[] = [];
+    const sleep = async (ms: number) => {
+      clock += ms;
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      if (clock > 3_600_000 && tries() > 0) controller.abort();
+    };
+    const provider = createVoiceProvider({
+      settings: voiceSettings({}), fetch, processes: realProcesses, findProgram: () => null, stateDir: join(home, "voice-state"), temporaryDirectory: scratch,
+      now: () => clock, sleep, log: (line) => lines.push(line), program: { binary: process.execPath, pid: process.pid },
+    });
+    const deps = { root, home, env, github, fetch, sleep, provider, signal: controller.signal, err: (line: string) => lines.push(line) };
+    const code = await main(deps).finally(restorePath);
+    assert.equal(code, EXIT.ok, lines.join("\n"));
+    assert.equal(tries(), 1, "the retry at the listener's start");
   });
 
   test("a voice listener whose release `current` no longer names ends at its first quiet moment with a failure, so launchd starts it on the new one, and clears its note", { timeout: 20_000 }, async () => {
