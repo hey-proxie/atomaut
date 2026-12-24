@@ -177,7 +177,7 @@ function conflictingOf({ pr, armed, now, runGit }: { pr: QueuedPr; armed: boolea
  *
  * A DRAFT IS NEVER FLAGGED, REGARDLESS OF AGE. Not because CI skips drafts (`ci.yml`'s `pull_request`
  * trigger carries no draft filter, so one ordinarily still runs) but because a draft is a PR its own
- * author has not yet asked anyone -- human or workflow -- to look at; `merge-queue.ts`'s own
+ * author has not yet asked anyone -- human or workflow -- to look at; `plugins/github/merge-flow/merge-queue.ts`'s own
  * `pr.isDraft` short-circuit reads the same population the same way.
  *
  * `checkRunCount > 0` clears this predicate NO MATTER THE CONCLUSION -- a run that failed, is still

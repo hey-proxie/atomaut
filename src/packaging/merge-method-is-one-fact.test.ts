@@ -19,7 +19,7 @@
  * having changed nothing." Arming has the same asymmetry in the other direction, and the same remedy.
  *
  * AND `grep '"--merge"' packages/lab/**\/*.test.ts` LOOKS LIKE COVERAGE AND IS NOT. Every hit is in
- * `merge-queue.test.ts` and every one is about `merge-queue.ts`'s OWN `--merge=<n>` PR-selector flag
+ * `plugins/github/merge-flow/merge-queue.test.ts` and every one is about `plugins/github/merge-flow/merge-queue.ts`'s OWN `--merge=<n>` PR-selector flag
  * (#178) -- the same six characters naming an unrelated thing. A count of the adjacent thing, in the
  * search you would run to check whether this guard was needed.
  *

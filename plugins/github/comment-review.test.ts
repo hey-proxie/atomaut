@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import type { ReviewCommentMatcher } from "../../src/plugins/contracts/review-comments.ts";
-import { readPullFeedback } from "./pull-feedback.ts";
-import { snapshotsHolding } from "./pull-snapshot-fixture.ts";
+import { readPullFeedback } from "./pulls/pull-feedback.ts";
+import { snapshotsHolding } from "./pulls/pull-snapshot-fixture.ts";
 
 const REPOSITORY = "example/app";
 const URL = `https://github.com/${REPOSITORY}/pull/806`;
