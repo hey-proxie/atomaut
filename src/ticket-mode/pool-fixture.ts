@@ -13,7 +13,7 @@ import { parseTicketSettings } from "./settings.ts";
 import type { Ticket, TicketSource } from "./source.ts";
 import type { DrainStore } from "./pool-drain.ts";
 import { createCallLedger, type CallLedger } from "./call-outcomes.ts";
-import { fakeHerdr } from "./fake-herdr.ts";
+import { fakeHerdr } from "./herdr-events/fake-herdr.ts";
 
 export { fakeHerdr };
 
