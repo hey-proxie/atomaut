@@ -9,7 +9,7 @@
 import { messageOf, log } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { checksOf, cancelledGateRuns, headIsBusy } from "../pool-cancelled-gate.ts";
-import { cancelledStep, type CancelledTries } from "../pr-state-machine.ts";
+import { cancelledStep, type CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 import { cancelledRerunWords, type CancelledRerun } from "../board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { CodeHost, PullFeedback } from "../../plugins/contracts/code-host.ts";

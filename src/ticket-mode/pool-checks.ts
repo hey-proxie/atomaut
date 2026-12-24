@@ -1,7 +1,7 @@
 // @ts-check
 import type { FailingCheck, PullFeedback } from "../plugins/contracts/code-host.ts";
 import type { Flake } from "./flakes.ts";
-import { callsUnrelated, saysUnrelated } from "./failure-words.ts";
+import { callsUnrelated, saysUnrelated } from "./pr-state-machine/failure-words.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { type CheckHead } from "./board-view/view-types-and-filters.ts";
@@ -11,7 +11,7 @@ import { type PoolContext } from "./pool-context.ts";
 import { answerOverrun, type WatchedPull } from "./overrun/answer-overrun.ts";
 import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "./overrun/overrun-step.ts";
 import { NO_RERUN_ADVICE } from "./overrun/overrun-words.ts";
-import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
+import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "./pr-state-machine/pr-state-machine.ts";
 import { QUOTED_LINES, readCheck } from "./pool-checks/check-log-reading.ts";
 import { askUpdate, checksToAnswer, updateHeld, updateOnFix } from "./pool-checks/held-pull-update.ts";
 import { notOursAnswer } from "./pool-checks/held-check-owners.ts";

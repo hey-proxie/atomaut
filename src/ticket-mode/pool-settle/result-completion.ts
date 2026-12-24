@@ -13,7 +13,7 @@ import { clearPartial } from "../queue/queue-next-step.ts";
 import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type PullState } from "../source.ts";
-import { settleStep } from "../pr-state-machine.ts";
+import { settleStep } from "../pr-state-machine/pr-state-machine.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { refuseOnce, end } from "./run-end.ts";
 

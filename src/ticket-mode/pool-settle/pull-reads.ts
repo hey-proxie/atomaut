@@ -3,7 +3,7 @@
 /** How the board reads the heads, approvals and files of a run's open pull requests from GitHub's read of them. */
 import { type PullHead } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { reviewAtHead } from "../pr-state-machine.ts";
+import { reviewAtHead } from "../pr-state-machine/pr-state-machine.ts";
 
 /**
  * Whether a head the reviewer's approval was carried to (A11-482, `reviewerMemory.carried`) reads as approved: it has no verdict of its own, and GitHub's review decision still counts the approval (approved, or none required). A decision that

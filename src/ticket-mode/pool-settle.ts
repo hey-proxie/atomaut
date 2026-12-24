@@ -38,7 +38,7 @@ export { recordReplacedRound } from "./pool-settle/round-records.ts";
 export { end, restoreStranded, restoreWorkingState, close } from "./pool-settle/run-end.ts";
 export { NOT_COMPLETED_NOTE } from "./pool-settle/result-completion.ts";
 export { resettleRefusedPlans } from "./pool-settle/parked-plans.ts";
-export { reviewAtHead } from "./pr-state-machine.ts";
+export { reviewAtHead } from "./pr-state-machine/pr-state-machine.ts";
 
 /**
  * A run wrote its outcome: `working` is recorded as its note and the run carries on, a planning run's plan is attached, a `done` completes its ticket,

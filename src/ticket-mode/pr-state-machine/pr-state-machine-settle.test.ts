@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { settleStep, type SettleStep } from "./pr-state-machine.ts";
-import { reviewAtHead } from "./pool-settle.ts";
-import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
-import type { PullState } from "./source.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { reviewAtHead } from "../pool-settle.ts";
+import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import type { PullState } from "../source.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 
 const SEQUENCES = 400;
 const EVENTS_PER_SEQUENCE = 40;

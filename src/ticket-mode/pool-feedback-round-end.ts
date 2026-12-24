@@ -8,7 +8,7 @@ import { blockTextOf } from "./pool-deciding.ts";
 import { readEach } from "./pool-reads.ts";
 import { reviewerLooksAgain } from "./pool-reviewers.ts";
 import { log, messageOf } from "./pool-state.ts";
-import { reviewAtHead } from "./pr-state-machine.ts";
+import { reviewAtHead } from "./pr-state-machine/pr-state-machine.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { Finding } from "./queue/queue-finding-rounds.ts";
 import { readFeedbackOf } from "./read-feedback.ts";

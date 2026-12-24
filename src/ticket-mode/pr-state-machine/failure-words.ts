@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { ReadCheck } from "./pool-checks.ts";
+import type { ReadCheck } from "../pool-checks.ts";
 
 /** The most characters of the name of a test or step in the flake log. */
 const TEST_CHARS = 160;

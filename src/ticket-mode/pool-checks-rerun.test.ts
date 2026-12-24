@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answerChecks, type ReadCheck } from "./pool-checks.ts";
-import { callsUnrelated, failedTestOf, saysUnrelated } from "./failure-words.ts";
+import { callsUnrelated, failedTestOf, saysUnrelated } from "./pr-state-machine/failure-words.ts";
 import { type Flake, flakesView } from "./flakes.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";

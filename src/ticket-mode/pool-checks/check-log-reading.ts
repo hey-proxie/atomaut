@@ -8,7 +8,7 @@ import { rerunOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
-import { type ReadCheck } from "../pr-state-machine.ts";
+import { type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
 
 /** The most error lines a round's brief quotes from the logs of all the checks that failed at a head, and the most characters of each: a brief names the failure, it is not the log. */
 export const QUOTED_LINES = 40;

@@ -4,11 +4,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cancelledStep, checkStep, MAX_CANCELLED_RERUNS, RED_RERUNS_PER_HEAD, takenRerun, type CancelledTries, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
-import type { CheckHead } from "./board-view/view-types-and-filters.ts";
+import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 
 const MINUTE = 60_000;
-const TICKET_MODE = fileURLToPath(new URL("./", import.meta.url));
-const MODULE_FOLDER = fileURLToPath(new URL("./pr-state-machine/", import.meta.url));
+const TICKET_MODE = fileURLToPath(new URL("../", import.meta.url));
+const MODULE_FOLDER = fileURLToPath(new URL("./", import.meta.url));
 const ORIGINAL_FILE = fileURLToPath(new URL("./pr-state-machine.ts", import.meta.url));
 const IMPORT_FROM = /\b(?:import|export)\b[^;"]*?\bfrom\s*"([^"]+)"|^\s*import\s*"([^"]+)"/gmu;
 const CHECK = "suite";
@@ -298,10 +298,10 @@ test("A11-437: the transition functions read no file, network or clock: the modu
   assertTransitionsWithClockBanned();
 });
 
-const TRANSITION_IMPORTS = ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./failure-words.ts", "./board-view/pull-settled.ts", "./source.ts", "../lib/without-keys.ts"];
+const TRANSITION_IMPORTS = ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./pool-checks.ts", "./board-view/pull-settled.ts", "./source.ts", "../lib/without-keys.ts"];
 
 function transitionFiles(): string[] {
-  const modules = readdirSync(MODULE_FOLDER).filter((name) => name.endsWith(".ts")).sort().map((name) => join(MODULE_FOLDER, name));
+  const modules = readdirSync(MODULE_FOLDER).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort().map((name) => join(MODULE_FOLDER, name));
   return [ORIGINAL_FILE, ...modules];
 }
 

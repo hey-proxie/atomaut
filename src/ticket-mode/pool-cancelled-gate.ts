@@ -8,7 +8,7 @@ import { log, update } from "./pool-state.ts";
 import { replace, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason, type RunEvent } from "./queue/run-log.ts";
 import { type CancelledRerun, type CancelledStop, MAX_CANCELLED_RUNS, cancelledRerunWords } from "./board-view/cancelled-rerun-words.ts";
-import { cancelledStep, MAX_REFUSALS, type CancelledTries } from "./pr-state-machine.ts";
+import { cancelledStep, MAX_REFUSALS, type CancelledTries } from "./pr-state-machine/pr-state-machine.ts";
 
 export { MAX_CANCELLED_RUNS, MAX_REFUSALS };
 

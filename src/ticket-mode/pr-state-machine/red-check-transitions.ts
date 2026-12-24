@@ -5,7 +5,7 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { FlakeCandidate, RerunRecord } from "../board-view/check-rerun-record.ts";
-import { failedTestOf } from "../failure-words.ts";
+import { failedTestOf } from "./failure-words.ts";
 
 /**
  * A failing check with what its job's log says of it: the lines to quote, and why it is the infrastructure's and not the code's, when it is. `refusals` are the log's lines that say the check refused

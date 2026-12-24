@@ -12,7 +12,7 @@ import { readFlakes, flakesPath } from "../flakes.ts";
 import { finishedWith } from "../kept-pulls-fixture.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { wokenPassFinished } from "../pool-settled-fixture.ts";
-import { MAX_REFUSALS } from "../pr-state-machine.ts";
+import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 afterEach(wokenPassFinished);

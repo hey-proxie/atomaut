@@ -9,7 +9,7 @@ import type { FailingCheck, PullFeedback, RunningCheck } from "../../plugins/con
 import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-rerun-record.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { checkNames, type CheckStep, MAX_REFUSALS, runIdOf, shortHead } from "../pr-state-machine.ts";
+import { checkNames, type CheckStep, MAX_REFUSALS, runIdOf, shortHead } from "../pr-state-machine/pr-state-machine.ts";
 
 const MINUTE_MS = 60_000;
 
