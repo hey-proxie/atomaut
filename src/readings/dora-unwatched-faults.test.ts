@@ -5,6 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fixOf } from "../dora/github-readers.ts";
 import { cloneReader } from "../dora/clone-ancestry.ts";
 import { linearHistory, memoryClone, type MemoryCloneState } from "../dora/clone-git-memory.ts";
 import { deploymentFrequency } from "../dora/metric-measures.ts";
@@ -80,4 +81,11 @@ test("a draft release and a name reservation are no releases", () => {
   const npm = { ...REPOSITORY, release: { kind: "npm" as const, package: "@a11ign/frequent" } };
   const document = { versions: { "0.0.0-reserved.0": {}, "1.0.0": { gitHead: sha(1) } }, time: { "1.0.0": SINCE } };
   assert.deepEqual(npmReleasesFrom({ document, repository: npm as Any, since: SINCE, commits: { commitOf: () => null, attestedCommit: () => null } }).map(({ id }) => id), ["1.0.0"]);
+});
+
+test("a pull request of another repository that closed a regression row is no fix, though this repository has one of the same number", () => {
+  const mergeOf = (_repo: string, number: number) => ({ mergeCommit: { oid: sha(number) }, mergedAt: SINCE });
+  const closedBy = (name: string, number: number) => ({ number, repository: { name, owner: { login: "a11ign" } } });
+  assert.deepEqual(fixOf(REPOSITORY.repo, [closedBy("elsewhere", 7)], mergeOf), { fixCommit: null, fixMergedAt: null });
+  assert.deepEqual(fixOf(REPOSITORY.repo, [closedBy("elsewhere", 7), closedBy("frequent", 8)], mergeOf), { fixCommit: sha(8), fixMergedAt: SINCE }, "control: this repository's own is the fix");
 });
