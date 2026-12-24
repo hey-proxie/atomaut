@@ -42,10 +42,10 @@ type Finished = Base & Readonly<{ prs?: readonly (readonly [string, number])[]; 
  * A run waiting for a worker slot.
  * @param key the ticket's key
  * @param title the ticket's title
- * @param queuedAgo how long ago the run was queued, in milliseconds
- * @param more the other fields of the run
+ * @param options how long ago the run was queued, and the other fields of the run
+ * @param options.queuedAgo how long ago the run was queued, in milliseconds
  */
-export const queuedRun = (key: string, title: string, queuedAgo = 3 * MINUTE, more: RunFields = {}): RunFields =>
+export const queuedRun = (key: string, title: string, { queuedAgo = 3 * MINUTE, ...more }: RunFields & Readonly<{ queuedAgo?: number }> = {}): RunFields =>
   ({ ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "queued", model: "sonnet", effort: "high", queuedAt: Date.now() - queuedAgo, ...more });
 
 /**

@@ -19,171 +19,15 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { testEach } from "./lib/test-each.ts";
+import type { PruneReport } from "./prune-worktrees.ts";
+import { sandboxGitEnv } from "./lib/git-env.ts";
+import { ACTIVITY_WINDOW_MS, BASE, OPEN, PRUNE_CLI, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, formatDryRunReport, formatAppliedReport, git, intentToAddTree, pruneWorktrees, realRun, salvageRefs, sha, stampWorktree, tree, type Primary } from "./prune-worktrees-fixture.ts";
 
-const BASE = realpathSync(mkdtempSync(join(tmpdir(), "prune-commits-only-")));
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 
-/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`prune-tmp-janitor.test.ts`'s). */
-const DECLARATION = {
-  schema: 1,
-  tracker: [{ key: "", repo: "acme/widgets", board: { owner: "acme", number: 1 } }],
-  code: [{ key: "", repo: "acme/widgets" }],
-  units: { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] },
-  vocabulary: {
-    labels: { backlog: "backlog", needsChairman: "needs:chairman", outOfRelease: "out-of-release", blocked: "blocked" },
-    prefixes: { lane: "lane:", session: "session:", answer: "answer:" },
-    milestones: { roadToVersionOne: "Road to one", outOfRelease: "Out of release" },
-    lanesFile: "lanes.json",
-    templateFields: { acceptance: "Acceptance", closes: "Closes", fleet: "Fleet" },
-    fleetQuestion: "Does it need the fleet?",
-    resources: [],
-  },
-};
-
-/** A host file naming that project, made here so no run of this file depends on the layout it sits in or on a variable the caller exported. */
-const HOST = (() => {
-  const project = join(BASE, "project");
-  mkdirSync(join(project, ".agent-org"), { recursive: true });
-  writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify(DECLARATION));
-  const host = join(BASE, "host.json");
-  writeFileSync(host, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout: project }] }));
-  return host;
-})();
-if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
-const { pruneWorktrees, formatAppliedReport, formatDryRunReport, ACTIVITY_WINDOW_MS, SALVAGE_REF_PREFIX } = await import("./prune-worktrees.ts");
-const { stampWorktree } = await import("./worktree-owner.ts");
-const { REMOVAL_LOG_ENV } = await import("./worktree-removal.ts");
-const { sandboxGitEnv } = await import("./lib/git-env.ts");
-
-process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
-
-const PRUNE_CLI = fileURLToPath(new URL("./prune-worktrees.ts", import.meta.url));
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
-const NOBODY_CLAIMS = () => ({ refused: false as const });
-const OPEN = () => ({ closed: false as const, reason: "row is open, so the stamp is not stale (stub)" });
-const UNWRITABLE_LOG = () => { throw new Error("ENOSPC (simulated)"); };
-
-/** Every fixture was built moments ago, so "past the ten-minute command window (#220)" is a `now` that far ahead, standing in for time passing. */
-const QUIET = () => Date.now() + ACTIVITY_WINDOW_MS + 60_000;
-const REMOVE_BY_REF = { removeByRef: true, claim: NOBODY_CLAIMS, rowsClosed: OPEN, pause: () => {} };
-
-type Primary = { root: string, tip: string };
-let counter = 0;
-
-/**
- * The same, with one commit `origin/main` lacks: tracked-clean, unmerged, on a branch that stays.
- * @param primary the primary checkout the tree is added to
- * @param name the tree's directory name, which also names its branch
- */
-function committedTree(primary: Primary, name: string) {
-  const path = tree(primary, name);
-  writeFileSync(join(path, "work.txt"), `real work in ${name}\n`);
-  git(path, "add", "work.txt");
-  git(path, "commit", "-q", "-m", "not on origin/main");
-  return path;
-}
-
-/**
- * A tree on its own branch `agent/<name>`, cut from main's tip.
- * @param primary the primary checkout the tree is added to
- * @param name the tree's directory name, which also names its branch
- */
-function tree(primary: Primary, name: string) {
-  const path = join(primary.root, name);
-  git(primary.root, "worktree", "add", "--quiet", "-b", `agent/${name}`, path, primary.tip);
-  return path;
-}
-
-const salvageRefs = (primary: Primary) =>
-  git(primary.root, "for-each-ref", "--format=%(refname) %(objectname)", SALVAGE_REF_PREFIX).split("\n").filter((line) => line !== "").map((line) => line.split(" "));
-const sha = (cwd: string, rev: string) => git(cwd, "rev-parse", "--verify", rev).trim();
-/**
- * `git` as `pruneWorktrees` runs it, so a test can make exactly one command fail.
- * @param cmd the program to run
- * @param args its arguments
- * @param opts how it is run
- * @param opts.cwd the directory it runs in
- */
-const realRun = (cmd: string, args: string[], opts: { cwd: string }) => execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
-
-test("#4620 COMMITS: a tracked-clean tree with commits on a surviving branch is removed, and the branch still resolves to the same sha", () => {
-  const primary = buildPrimary();
-  const path = committedTree(primary, "wt-commits-a");
-  const head = sha(path, "HEAD");
-  const report = pruneWorktrees(primary.root, { now: QUIET(), ...REMOVE_BY_REF });
-  assert.deepEqual(report.removed.map((r) => r.path), [path]);
-  assert.deepEqual(report.dirty, []);
-  assert.ok(!existsSync(path), "the directory is gone");
-  assert.equal(sha(primary.root, "refs/heads/agent/wt-commits-a"), head, "and the work is still a ref, at the same sha");
-  assert.equal(git(primary.root, "show", `${head}:work.txt`), "real work in wt-commits-a\n");
-  assert.deepEqual(salvageRefs(primary), [], "nothing was salvaged: there was nothing uncommitted");
-  assert.match(formatAppliedReport(report), /its commits stay on branch agent\/wt-commits-a at /);
-});
-
-test("#4620 COMMITS CONTROL 1/3: the same tree stays DIRTY when the caller did not ask for removal by ref (today's reading)", () => {
-  const primary = buildPrimary();
-  const path = committedTree(primary, "wt-commits-b");
-  const report = pruneWorktrees(primary.root, { now: QUIET(), claim: NOBODY_CLAIMS, rowsClosed: OPEN });
-  assert.deepEqual(report.dirty.map((r) => r.path), [path]);
-  assert.deepEqual(report.removed, []);
-  assert.ok(existsSync(path));
-});
-
-test("#4620 COMMITS CONTROL 2/3: the same tree on a branch whose ref is MISSING stays DIRTY, and nothing is written", () => {
-  const primary = buildPrimary();
-  const path = committedTree(primary, "wt-commits-c");
-  git(primary.root, "update-ref", "-d", "refs/heads/agent/wt-commits-c");
-  const report = pruneWorktrees(primary.root, { now: QUIET(), ...REMOVE_BY_REF });
-  assert.deepEqual(report.removed, [], "a tree whose commits no ref names is not removed");
-  assert.ok(existsSync(path), "the directory stands");
-  assert.deepEqual(report.dirty.map((r) => r.path), [path]);
-  assert.match(report.dirty[0].reason ?? "", /HEAD does not resolve to a commit/);
-  assert.deepEqual(salvageRefs(primary), []);
-});
-
-testEach("#4620 COMMITS CONTROL 2b/3: a branch ref that reads back as a DIFFERENT commit than HEAD is not the work's ref either", [
-  {
-    name: "branch ref reads back as another commit",
-    arrange: () => {
-      const primary = buildPrimary();
-      return { primary, path: committedTree(primary, "wt-commits-e") };
-    },
-    run: (primary: Primary) => (cmd: string, args: string[], opts: { cwd: string }) =>
-      args[0] === "rev-parse" && args.includes("refs/heads/agent/wt-commits-e^{commit}") ? `${primary.tip}\n` : realRun(cmd, args, opts),
-    reason: /refs\/heads\/agent\/wt-commits-e reads [0-9a-f]{12}, not HEAD [0-9a-f]{12}/,
-  },
-  {
-    name: "salvage ref reads back as another commit",
-    arrange: () => editedTree("wt-edit-c", "one\nanother edit\n"),
-    run: (primary: Primary) => (cmd: string, args: string[], opts: { cwd: string }) => {
-      if (args[0] === "rev-parse" && args.some((a) => a.startsWith(SALVAGE_REF_PREFIX))) return `${primary.tip}\n`;
-      return realRun(cmd, args, opts);
-    },
-    reason: /reads back as .*, not /,
-  },
-], (scenario) => {
-  const { primary, path } = scenario.arrange();
-  const report = pruneWorktrees(primary.root, { now: QUIET(), ...REMOVE_BY_REF, run: scenario.run(primary) });
-  assert.deepEqual(report.removed, []);
-  assert.ok(existsSync(path));
-  assert.match(report.dirty[0].reason ?? "", scenario.reason);
-});
-
-test("#4620 COMMITS CONTROL 3/3: a DETACHED tree whose commits no ref holds stays DIRTY (only its edits are pinned, never its history)", () => {
-  const primary = buildPrimary();
-  const path = committedTree(primary, "wt-commits-d");
-  git(path, "checkout", "--quiet", "--detach");
-  git(primary.root, "branch", "-D", "agent/wt-commits-d");
-  const report = pruneWorktrees(primary.root, { now: QUIET(), ...REMOVE_BY_REF });
-  assert.deepEqual(report.removed, []);
-  assert.ok(existsSync(path));
-  assert.match(report.dirty[0].reason ?? "", /detached at .* and no ref holds it/);
-});
 
 test("#4620 SALVAGE: a tree with a tracked edit is removed only after refs/salvage/* holds a commit whose diff contains the edit", () => {
   const primary = buildPrimary();
@@ -264,51 +108,6 @@ testEach("a failed `git stash create` names git's stderr in the reason, not only
   scenario.check(reason);
 });
 
-/**
- * A tree with a tracked edit and `count` intent-to-add entries (`git add -N`) under `pkg/`, which `git stash create` cannot carry.
- * @param primary the primary checkout the tree is added to
- * @param name the tree's directory name, which also names its branch
- * @param count how many intent-to-add entries the tree holds
- */
-function intentToAddTree(primary: Primary, name: string, count: number) {
-  const path = tree(primary, name);
-  writeFileSync(join(path, "app.txt"), "one\nan edit\n");
-  const paths = Array.from({ length: count }, (_, i) => `pkg/ita-${i + 1}.txt`);
-  mkdirSync(join(path, "pkg"));
-  for (const p of paths) writeFileSync(join(path, p), "not yet added\n");
-  git(path, "add", "-N", ...paths);
-  return { path, paths };
-}
-
-test("#4620 INTENT-TO-ADD: a tree holding `git add -N` entries is refused before any ref is written, naming the first entries and a count", () => {
-  const primary = buildPrimary();
-  const { path } = intentToAddTree(primary, "wt-ita-a", 5);
-  const report = pruneWorktrees(primary.root, { now: QUIET(), ...REMOVE_BY_REF });
-  assert.deepEqual(report.removed, []);
-  assert.ok(existsSync(path), "the tree stands");
-  assert.equal(readFileSync(join(path, "app.txt"), "utf8"), "one\nan edit\n", "with its edit");
-  assert.deepEqual(salvageRefs(primary), [], "no ref for a tree that is refused");
-  assert.deepEqual(report.dirty.map((r) => r.path), [path]);
-  const reason = report.dirty[0].reason ?? "";
-  assert.match(reason, /holds 5 intent-to-add entries \(pkg\/ita-1\.txt, pkg\/ita-2\.txt, pkg\/ita-3\.txt and 2 more\)/, reason);
-  assert.ok(!reason.includes("pkg/ita-4.txt"), "only the first few are named");
-});
-
-test("#4620 INTENT-TO-ADD CONTROL 2/2: a `git stash create` that DOES print a commit still refuses, and writes no ref for a detached head", () => {
-  const primary = buildPrimary();
-  const path = intentToAddTree(primary, "wt-ita-c", 1).path;
-  git(path, "checkout", "--quiet", "--detach");
-  const run = (cmd: string, args: string[], opts: { cwd: string }) => {
-    if (args.includes("stash")) return `${sha(path, "HEAD")}\n`;
-    return realRun(cmd, args, opts);
-  };
-  const report = pruneWorktrees(primary.root, { now: QUIET(), ...REMOVE_BY_REF, run });
-  assert.deepEqual(report.removed, []);
-  assert.ok(existsSync(path), "the tree stands");
-  assert.deepEqual(salvageRefs(primary), [], "neither the head nor the edit is pinned for a refused tree");
-  assert.match(report.dirty[0].reason ?? "", /holds 1 intent-to-add entry \(pkg\/ita-1\.txt\)/);
-});
-
 test("#4620 SAME NAME: three dirty trees under different parents that share one basename are each salvaged to a ref of their own", () => {
   const primary = buildPrimary();
   const trees = ["a", "b", "c"].map((parent) => {
@@ -321,12 +120,14 @@ test("#4620 SAME NAME: three dirty trees under different parents that share one 
   assert.deepEqual(report.removed.map((r) => r.path).sort(), trees.map((t) => t.path).sort());
   const refs = salvageRefs(primary).map(([ref]) => ref);
   assert.equal(new Set(refs).size, 3, `three distinct salvage refs, got ${refs.join(", ")}`);
-  for (const { path, parent } of trees) {
-    const [ref] = report.removed.find((r) => r.path === path)?.salvaged ?? [];
-    assert.ok(ref !== undefined, `${path} names a salvage ref`);
-    assert.equal(git(primary.root, "show", `${ref}:app.txt`), `one\nedit under ${parent}\n`, `${ref} carries ${parent}'s edit and no other tree's`);
-  }
+  for (const { path, parent } of trees) assertSalvagedEditOf(primary, report, { path, parent });
 });
+
+function assertSalvagedEditOf(primary: Primary, report: PruneReport, { path, parent }: { path: string, parent: string }) {
+  const [ref] = report.removed.find((r) => r.path === path)?.salvaged ?? [];
+  assert.ok(ref !== undefined, `${path} names a salvage ref`);
+  assert.equal(git(primary.root, "show", `${ref}:app.txt`), `one\nedit under ${parent}\n`, `${ref} carries ${parent}'s edit and no other tree's`);
+}
 
 test("#4620 SALVAGE CONTROL 3/4: untracked WORK is never salvaged -- the tree stays DIRTY before any ref is written", () => {
   const { primary, path } = editedTree("wt-edit-d", "one\nan edit\n");
@@ -383,31 +184,6 @@ test("#4620 DETACHED: a detached tree with a tracked edit has its HEAD and its e
   assert.match(git(primary.root, "diff", `${pinnedEdit![1]}^`, pinnedEdit![1]), /\+edit on a detached head/);
   assert.equal(report.removed[0].salvaged?.length, 2);
 });
-
-/** A fresh primary checkout with one tree under `name`, whose app.txt holds `content`: the edit the salvage cases pin. */
-function editedTree(name: string, content: string) {
-  const primary = buildPrimary();
-  const path = tree(primary, name);
-  writeFileSync(join(path, "app.txt"), content);
-  return { primary, path };
-}
-
-/** A primary with `origin/main` at its one commit, a tracked file to edit, and the real `.gitignore`'s rules so a stamp does not read dirty. */
-function buildPrimary(): Primary {
-  counter += 1;
-  const root = join(BASE, `primary-${counter}`);
-  mkdirSync(root);
-  git(root, "init", "--quiet", "-b", "main");
-  git(root, "config", "user.email", "t@example.invalid");
-  git(root, "config", "user.name", "Fixture");
-  writeFileSync(join(root, ".gitignore"), "node_modules\n.a11y-owner\n");
-  writeFileSync(join(root, "app.txt"), "one\n");
-  git(root, "add", ".gitignore", "app.txt");
-  git(root, "commit", "-q", "-m", "base");
-  const tip = git(root, "rev-parse", "HEAD").trim();
-  git(root, "update-ref", "refs/remotes/origin/main", tip);
-  return { root, tip };
-}
 
 test("#4620 A REMOVAL GIT REFUSES leaves the tree DIRTY and its work in the ref -- the run goes on, and the next run finds a clean tree", () => {
   const { primary, path } = editedTree("wt-edit-f", "one\nstill here\n");

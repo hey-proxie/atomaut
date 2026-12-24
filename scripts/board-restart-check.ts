@@ -141,6 +141,14 @@ function expectThat<T>(label: string, got: T, holds: (value: T) => boolean): voi
  * @param uiPort the port the board page listens on
  */
 async function startBoard(dir: string, port: number, uiPort: number): Promise<Readonly<{ ui: ChildProcess; hostPath: string }>> {
+  const hostPath = writeThrowawayFiles(dir, port, uiPort);
+  const env = { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${join(dir, "stub")}${delimiter}${process.env.PATH ?? ""}` };
+  const ui = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:ui", "--no-open"], { env, stdio: "ignore" });
+  await waitForBoard(uiPort);
+  return { ui, hostPath };
+}
+
+function writeThrowawayFiles(dir: string, port: number, uiPort: number): string {
   const stateDir = join(dir, "state");
   mkdirSync(join(stateDir, "tickets"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
@@ -150,11 +158,12 @@ async function startBoard(dir: string, port: number, uiPort: number): Promise<Re
   writeFileSync(join(stateDir, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
   writeFileSync(join(dir, "stub", "herdr"), HERDR_STUB);
   chmodSync(join(dir, "stub", "herdr"), 0o755);
-  const env = { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${join(dir, "stub")}${delimiter}${process.env.PATH ?? ""}` };
-  const ui = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:ui", "--no-open"], { env, stdio: "ignore" });
+  return hostPath;
+}
+
+async function waitForBoard(uiPort: number): Promise<void> {
   const until = Date.now() + BOARD_WAIT_MS;
   while (Date.now() < until && !(await fetch(`http://127.0.0.1:${uiPort}/`).then(() => true, () => false))) await sleep(100);
-  return { ui, hostPath };
 }
 
 /**
@@ -163,18 +172,22 @@ async function startBoard(dir: string, port: number, uiPort: number): Promise<Re
  * @param pane the pane the run is on, read again at each answer
  */
 function instanceAnswering(pane: () => string): Server {
-  const entry = () => ({ ticket: { key: "T-1", title: "a run", url: "" }, repos: [], model: "opus", effort: "high", queuedAt: 1, phase: "running", startedAt: 3, workspace: pane().split(":")[0], pane: pane() });
-  const answers: Record<string, () => unknown> = {
-    "/api/config": () => ({ models: ["opus"], efforts: ["high"], max: 3, terminal: TERMINAL, choice: { model: "opus", effort: "high" } }),
-    "/api/queue": () => ({ entries: [entry()], max: 3, paused: true, pulls: {} }),
-    "/api/tickets": () => [],
-    "/api/parents": () => [],
-  };
+  const answers = instanceAnswers(pane);
   return createServer((request, response) => {
     const answer = answers[request.url ?? ""];
     response.writeHead(answer === undefined ? 404 : 200, { "Content-Type": "application/json" });
     response.end(JSON.stringify(answer === undefined ? { error: `no route ${request.url}` } : answer()));
   });
+}
+
+function instanceAnswers(pane: () => string): Record<string, () => unknown> {
+  const entry = () => ({ ticket: { key: "T-1", title: "a run", url: "" }, repos: [], model: "opus", effort: "high", queuedAt: 1, phase: "running", startedAt: 3, workspace: pane().split(":")[0], pane: pane() });
+  return {
+    "/api/config": () => ({ models: ["opus"], efforts: ["high"], max: 3, terminal: TERMINAL, choice: { model: "opus", effort: "high" } }),
+    "/api/queue": () => ({ entries: [entry()], max: 3, paused: true, pulls: {} }),
+    "/api/tickets": () => [],
+    "/api/parents": () => [],
+  };
 }
 
 /** A free port on 127.0.0.1, found by binding port 0 and letting it go. */

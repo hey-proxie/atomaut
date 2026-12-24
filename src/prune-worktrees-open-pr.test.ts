@@ -260,16 +260,53 @@ test(`${OPEN_PR_HOLD_FLAG}: ON only when the canary state says so; absent or unr
   const bad = join(BASE, "state-bad");
   mkdirSync(bad);
   writeFileSync(join(bad, "machinery-canary.json"), "{ not json");
-  const stderr: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  (process.stderr as { write: unknown }).write = (chunk: string) => { stderr.push(String(chunk)); return true; };
-  try {
-    assert.equal(await openPrHoldOn(bad), false);
-  } finally {
-    (process.stderr as { write: unknown }).write = write;
-  }
-  assert.match(stderr.join(""), new RegExp(`${OPEN_PR_HOLD_FLAG}: machinery-canary\\.json is unreadable`));
+  const { result, stderr } = await withStderrCaptured(() => openPrHoldOn(bad));
+  assert.equal(result, false);
+  assert.match(stderr, new RegExp(`${OPEN_PR_HOLD_FLAG}: machinery-canary\\.json is unreadable`));
 });
+
+/**
+ * Runs `run` with what it writes to stderr kept rather than printed, and gives back its result with that text.
+ * @param run the work whose stderr is kept
+ */
+async function withStderrCaptured<T>(run: () => Promise<T>): Promise<{ result: T; stderr: string }> {
+  const lines: string[] = [];
+  const restore = captureStderrInto(lines);
+  try {
+    return { result: await run(), stderr: lines.join("") };
+  } finally {
+    restore();
+  }
+}
+
+function captureStderrInto(lines: string[]): () => void {
+  const write = process.stderr.write.bind(process.stderr);
+  (process.stderr as { write: unknown }).write = (chunk: string) => { lines.push(String(chunk)); return true; };
+  return () => {
+    (process.stderr as { write: unknown }).write = write;
+  };
+}
+
+test("the flag read agrees with org-health's parseCanaryState + machineryFlagOn on every shape, and reads the same file name", async () => {
+  const { CANARY_STATE_FILE } = await import("./org-health/claim-and-tick-readings.ts");
+  const texts: (string | null)[] = [
+    null, "", "null", "{ not json", "{}", '{"flags":{}}', '{"flags":{},"samples":[]}',
+    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":true}},"samples":[],"memo":{}}`,
+    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":false}},"samples":[],"memo":{}}`,
+    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":"true"}},"samples":[]}`,
+  ];
+  await withStderrCaptured(async () => {
+    for (const [textIndex, text] of texts.entries()) await assertFlagReadAgrees(textIndex, text, CANARY_STATE_FILE);
+  });
+});
+
+async function assertFlagReadAgrees(textIndex: number, text: string | null, canaryFile: string): Promise<void> {
+  const dir = join(BASE, `parity-${textIndex}`);
+  mkdirSync(dir);
+  writeCanary(dir, canaryFile, text);
+  const reference = await referenceOf(text);
+  assert.equal(await openPrHoldOn(dir), reference, `shape ${textIndex}: ${JSON.stringify(text)}`);
+}
 
 function writeCanary(dir: string, canaryFile: string, text: string | null): void {
   if (text !== null) writeFileSync(join(dir, canaryFile), text);
@@ -287,27 +324,3 @@ async function referenceOf(text: string | null): Promise<boolean> {
     return false;
   }
 }
-
-test("the flag read agrees with org-health's parseCanaryState + machineryFlagOn on every shape, and reads the same file name", async () => {
-  const { CANARY_STATE_FILE } = await import("./org-health/claim-and-tick-readings.ts");
-  const texts: (string | null)[] = [
-    null, "", "null", "{ not json", "{}", '{"flags":{}}', '{"flags":{},"samples":[]}',
-    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":true}},"samples":[],"memo":{}}`,
-    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":false}},"samples":[],"memo":{}}`,
-    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":"true"}},"samples":[]}`,
-  ];
-  const stderr: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  (process.stderr as { write: unknown }).write = (chunk: string) => { stderr.push(String(chunk)); return true; };
-  try {
-    for (const [textIndex, text] of texts.entries()) {
-      const dir = join(BASE, `parity-${textIndex}`);
-      mkdirSync(dir);
-      writeCanary(dir, CANARY_STATE_FILE, text);
-      const reference = await referenceOf(text);
-      assert.equal(await openPrHoldOn(dir), reference, `shape ${textIndex}: ${JSON.stringify(text)}`);
-    }
-  } finally {
-    (process.stderr as { write: unknown }).write = write;
-  }
-});

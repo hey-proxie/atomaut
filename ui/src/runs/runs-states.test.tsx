@@ -24,7 +24,7 @@ describe("wait cycles (A11-272)", () => {
   const FILES = ["lab:middleware/runtime/main.py"];
   const cycle = () => [
     working({ key: "A11-231", title: "parked", startedAgo: MINUTE, paths: FILES, working: { reason: "waits", at: Date.now(), waiting: true, waits: [{ kind: "ticket", key: "A11-229" }], waitText: "Waiting on ticket A11-229 (In Progress)" } }),
-    queuedRun("A11-229", "held", MINUTE, { paths: FILES }),
+    queuedRun("A11-229", "held", { queuedAgo: MINUTE, paths: FILES }),
   ];
 
   it("draws one banner for the cycle, naming it, and the cards say Waiting and name the cycle", async () => {
@@ -39,7 +39,7 @@ describe("wait cycles (A11-272)", () => {
   });
 
   it("draws no banner when no ticket waits on another", async () => {
-    await pageOn(runsStand({ runs: [working({ key: "A11-1", title: "at work", startedAgo: MINUTE }), queuedRun("A11-2", "q", MINUTE)] }));
+    await pageOn(runsStand({ runs: [working({ key: "A11-1", title: "at work", startedAgo: MINUTE }), queuedRun("A11-2", "q", { queuedAgo: MINUTE })] }));
     await screen.findByText("at work");
     expect(document.querySelector(".status-banner")).toBeNull();
   });
@@ -52,7 +52,7 @@ describe("long waits (A11-298)", () => {
   it("draws one banner for a queued run that has waited more than two hours on the same ticket, naming what it waits on and whether that ticket can move", async () => {
     await pageOn(runsStand({ runs: [
       working({ key: "A11-232", title: "holds", startedAgo: 5 * HOURS, paths: FILES }),
-      queuedRun("A11-229", "waits", 5 * HOURS, { paths: FILES, waitSince: { on: "A11-232", since: Date.now() - 31 * HOURS - 20 * MINUTE } }),
+      queuedRun("A11-229", "waits", { queuedAgo: 5 * HOURS, paths: FILES, waitSince: { on: "A11-232", since: Date.now() - 31 * HOURS - 20 * MINUTE } }),
     ] }));
     await screen.findByText("waits");
     const banners = [...document.querySelectorAll(".status-banner")].map(textOf);
@@ -62,7 +62,7 @@ describe("long waits (A11-298)", () => {
   it("draws none for a wait of under two hours", async () => {
     await pageOn(runsStand({ runs: [
       working({ key: "A11-232", title: "holds", startedAgo: HOURS, paths: FILES }),
-      queuedRun("A11-229", "waits", HOURS, { paths: FILES, waitSince: { on: "A11-232", since: Date.now() - HOURS } }),
+      queuedRun("A11-229", "waits", { queuedAgo: HOURS, paths: FILES, waitSince: { on: "A11-232", since: Date.now() - HOURS } }),
     ] }));
     await screen.findByText("waits");
     expect(document.querySelector(".status-banner")).toBeNull();

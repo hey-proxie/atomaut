@@ -195,7 +195,7 @@ function SkillPicker({ job, plugin, text, chosen, id }: Readonly<{ job: SkillJob
   const { answer, controls, changes } = usePage();
   const provided = skillOptions(job, plugin);
   const options = chosen === null || provided.includes(chosen) ? provided : [chosen, ...provided];
-  const pick = (skill: string) => changes.change([skillChange(job, text, plugin, skill)], claudeSaid.skill(job, skill), answer.bases["host.json"]);
+  const pick = (skill: string) => changes.change([skillChange(job, text, { plugin, skill })], claudeSaid.skill(job, skill), answer.bases["host.json"]);
   return (
     <select id={id} className="settings-select" value={chosen ?? ""} disabled={!controls || changes.busy} onChange={(event) => pick(event.target.value)}>
       {chosen === null ? <option value="">Not set</option> : null}

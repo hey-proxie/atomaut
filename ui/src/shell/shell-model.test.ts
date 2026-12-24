@@ -140,12 +140,12 @@ describe("contextParentsOf", () => {
   const epic = ticket({ key: "A11-9" });
 
   it("is every ticket outside the scope, then the parents the instance names", () => {
-    expect(contextParentsOf([mine, theirs], [epic], config(), "you").map((t) => t.key)).toEqual(["A11-2", "A11-9"]);
+    expect(contextParentsOf([mine, theirs], [epic], { config: config(), scope: "you" }).map((t) => t.key)).toEqual(["A11-2", "A11-9"]);
   });
 
   it("is the named parents only on an instance with no scope to be outside of", () => {
-    expect(contextParentsOf([mine, theirs], [epic], { pickDefault: "you" } as ConfigView, "you").map((t) => t.key)).toEqual(["A11-9"]);
-    expect(contextParentsOf([mine, theirs], [], null, "you")).toEqual([]);
+    expect(contextParentsOf([mine, theirs], [epic], { config: { pickDefault: "you" } as ConfigView, scope: "you" }).map((t) => t.key)).toEqual(["A11-9"]);
+    expect(contextParentsOf([mine, theirs], [], { config: null, scope: "you" })).toEqual([]);
   });
 });
 

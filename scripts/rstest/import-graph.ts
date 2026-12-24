@@ -114,15 +114,15 @@ function candidatePaths(fromFile: string, specifier: string): string[] {
  * A file that names a path in prose is reached, and the files that import IT are reached only when the name is a path something reads.
  * @param importers the reversed graph, from {@link buildImporterMap}
  * @param sources the files whose text is searched for names
- * @param changed the repo-relative paths that changed
- * @param options the optional settings
- * @param options.followNamers whether a file that names a changed path is followed to its importers, every name by default
+ * @param given the repo-relative paths that changed, and the optional settings
+ * @param given.changed the repo-relative paths that changed
+ * @param given.followNamers whether a file that names a changed path is followed to its importers, every name by default
  */
-export function filesReaching(importers: ImporterMap, sources: readonly SourceText[], changed: readonly string[], options: { followNamers?: (changed: string) => boolean } = {}): Map<string, Reach> {
+export function filesReaching(importers: ImporterMap, sources: readonly SourceText[], { changed, followNamers }: { changed: readonly string[]; followNamers?: (changed: string) => boolean }): Map<string, Reach> {
   const reached = new Map<string, Reach>();
-  for (const seed of changed) walkImporters(importers, seed, importers.get(seed) ?? [], reached, "imports");
+  for (const seed of changed) walkImporters(importers, { seed, firstHop: importers.get(seed) ?? [], reached, kind: "imports" });
   for (const seed of changed) {
-    noteNamingSeed({ seed, sources, importers, reached, followNamers: options.followNamers });
+    noteNamingSeed({ seed, sources, importers, reached, followNamers });
   }
   return reached;
 }
@@ -139,7 +139,7 @@ export function filesReaching(importers: ImporterMap, sources: readonly SourceTe
 function noteNamingSeed({ seed, sources, importers, reached, followNamers }: { seed: string; sources: readonly SourceText[]; importers: ImporterMap; reached: Map<string, Reach>; followNamers?: (changed: string) => boolean; }): void {
   const naming = sourcesNaming(sources, seed).filter((path) => !reached.has(path));
   if (followNamers?.(seed) ?? true) {
-    for (const path of naming) walkImporters(importers, seed, [path], reached, "names");
+    for (const path of naming) walkImporters(importers, { seed, firstHop: [path], reached, kind: "names" });
   } else {
     for (const path of naming) reached.set(path, { changed: seed, via: [seed], kind: "names" });
   }
@@ -149,12 +149,13 @@ function noteNamingSeed({ seed, sources, importers, reached, followNamers }: { s
  * Walk the importers breadth-first from `seed`, recording for each file reached the chain that reached it.
  * The walk goes at any depth: one that stopped at the first hop would select only a leaf's direct importers, and miss every test that reaches the leaf through a helper.
  * @param importers the reversed graph
- * @param seed the changed path the walk starts from
- * @param firstHop the files the walk starts with, the seed's direct importers or its namers
- * @param reached the files reached so far, added to here
- * @param kind whether the walk follows imports or names
+ * @param given the changed path the walk starts from, the files it starts with, and the state it shares
+ * @param given.seed the changed path the walk starts from
+ * @param given.firstHop the files the walk starts with, the seed's direct importers or its namers
+ * @param given.reached the files reached so far, added to here
+ * @param given.kind whether the walk follows imports or names
  */
-function walkImporters(importers: ImporterMap, seed: string, firstHop: readonly string[], reached: Map<string, Reach>, kind: Reach["kind"]): void {
+function walkImporters(importers: ImporterMap, { seed, firstHop, reached, kind }: { seed: string; firstHop: readonly string[]; reached: Map<string, Reach>; kind: Reach["kind"] }): void {
   let frontier: Hop[] = firstHop.map((file) => ({ file, via: [seed] }));
   while (frontier.length > 0) frontier = frontier.flatMap((hop) => visit(importers, hop, { reached, changed: seed, kind }));
 }

@@ -94,6 +94,8 @@ const describeReach = (reach: Reach): string => {
   return rest.length === 0 ? `imports ${reach.changed} (changed)` : `imports ${reach.changed} (changed) through ${reach.via.slice(0, -1).join(" -> ")}`;
 };
 
+type SelectionInput = { changed: readonly string[]; testFiles: readonly string[]; importers: ImporterMap; sources: readonly SourceText[]; declarations?: Declarations };
+
 /**
  * Select the tests that cover `changed` (repo-relative paths, deleted ones included). `testFiles` is every test file in the suite; a test that is itself in `changed`
  * is selected whatever it imports. With `oldTexts` (and the checkout's `root`) a changed module is followed by the declarations that differ (`declaration-graph.ts`); without, as a whole file.
@@ -105,38 +107,61 @@ const describeReach = (reach: Reach): string => {
  * @param args.sources the text of each source file in the checkout
  * @param args.declarations the declarations to compare with, when a changed module is followed by declaration
  */
-export function selectTests(args: { changed: readonly string[]; testFiles: readonly string[]; importers: ImporterMap; sources: readonly SourceText[]; declarations?: Declarations }): TestSelection {
-  const { changed, testFiles, importers, sources, declarations } = args;
-  const fallbacks = changed.flatMap((path) => {
+export function selectTests(args: SelectionInput): TestSelection {
+  const fallbacks = fallbacksAmong(args.changed);
+  if (fallbacks.length > 0) return { kind: "fallback", fallbacks };
+  const followed = followChange(args);
+  const tests = reachedTests(args, followed);
+  addTreeReaders(tests, args, followed);
+  return judgeCoverage(args, followed, tests);
+}
+
+function fallbacksAmong(changed: readonly string[]): Fallback[] {
+  return changed.flatMap((path) => {
     const why = fallbackReasonFor(path);
     return why === null ? [] : [{ path, why }];
   });
-  if (fallbacks.length > 0) return { kind: "fallback", fallbacks };
+}
 
-  const suite = new Set(testFiles);
+/** What the change reaches, by import or name, and by declaration. */
+type Followed = Readonly<{ reached: ReturnType<typeof filesReaching>; byDeclaration: Map<string, Origin> }>;
+
+function followChange({ changed, importers, sources, declarations }: SelectionInput): Followed {
   const follow = { followNamers: (path: string) => !isNotReadByRootSuite(path) };
   const seeds = declarationSeeds(changed, sources, declarations);
   const builders = builtUsers(sources, unitsOfSource);
   const whole = withBuiltImporters(importers, builders);
-  const reached = filesReaching(whole, sources, changed.filter((path) => !seeds.has(path)), follow);
+  const reached = filesReaching(whole, sources, { changed: changed.filter((path) => !seeds.has(path)), ...follow });
   const byDeclaration = declarations === undefined ? new Map<string, Origin>() : filesReachingDeclarations({ root: declarations.root, sources, importers, builders, seeds });
+  return { reached, byDeclaration };
+}
+
+function reachedTests({ changed, testFiles }: SelectionInput, { reached, byDeclaration }: Followed): SelectedTest[] {
+  const suite = new Set(testFiles);
   const tests: SelectedTest[] = changed.filter((path) => suite.has(path)).map((file) => ({ file, why: "changed itself" }));
   const chosen = new Set(tests.map((test) => test.file));
   for (const file of testFiles) {
     const why = whyReached(reached.get(file), byDeclaration.get(file));
     if (why !== undefined && !chosen.has(file)) tests.push({ file, why });
   }
+  return tests;
+}
+
+function addTreeReaders(tests: SelectedTest[], { changed, testFiles, importers, sources }: SelectionInput, { reached, byDeclaration }: Followed): void {
   const treeContent = changed.filter((path) => TREE_CONTENT_FILE.test(path) && isUnder(path, OPAQUE_ROOTS));
-  if (treeContent.length > 0) {
-    const touched = [...changed, ...reached.keys(), ...byDeclaration.keys()];
-    addReaders(tests, treeReaders({ testFiles, importers, sources, touched, treeContent }));
-  }
+  if (treeContent.length === 0) return;
+  const touched = [...changed, ...reached.keys(), ...byDeclaration.keys()];
+  addReaders(tests, treeReaders({ testFiles, importers, sources, touched, treeContent }));
+}
+
+function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDeclaration }: Followed, tests: SelectedTest[]): TestSelection {
   const reachedFrom = new Set([...reached.values()].map((reach) => reach.changed));
   const opaque = changed.filter((path) => isOpaqueData(path) && !reachedFrom.has(path));
   if (opaque.length > 0) {
     return { kind: "fallback", fallbacks: opaque.map((path) => ({ path, why: "no test imports or names it, and it is data the suite may read by a path it builds" })) };
   }
   for (const origin of byDeclaration.values()) reachedFrom.add(origin.changed);
+  const suite = new Set(testFiles);
   const unreached = changed.filter((path) => !suite.has(path) && !reachedFrom.has(path));
   return { kind: "selected", tests: tests.sort((a, b) => a.file.localeCompare(b.file)), unreached };
 }
