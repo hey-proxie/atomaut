@@ -142,6 +142,16 @@ test("3. host:install's door step leaves a byte-identical, executable door at th
   });
 });
 
+test("3. the changed lines the door step prints leave out what a secret is set to", () => {
+  inTemporaryBin((reviewerBin) => {
+    const printed: string[] = [];
+    plant(reviewerBin, "GH_TOKEN=made-up-value\n");
+    reviewerDoorInstall({ ...NO_HOST, reviewerBin, out: (line: string) => printed.push(line) });
+    assert.match(printed.join(""), /: - GH_TOKEN=<not logged>/);
+    assert.doesNotMatch(printed.filter((line) => line.startsWith("  ")).join(""), /made-up-value/);
+  });
+});
+
 test("3. the door step is part of `host:install`, not just exported", () => {
   const main = moduleSource("host-units.ts").split("\n");
   const at = main.findIndex((line) => line.trim() === "reviewerDoorInstall();");
