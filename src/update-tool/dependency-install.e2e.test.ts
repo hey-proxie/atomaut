@@ -7,9 +7,9 @@
 import "../packaging/host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { installDependencies, updateTool } from "../update-tool.ts";
 import { realWorld } from "../install/update/release-world-real.ts";
 
@@ -25,14 +25,17 @@ function put(file: string, text: string): void {
   writeFileSync(file, text);
 }
 
-/** Run `body` on a host that is removed afterwards. */
+/** Hands each test a copy of one host, whose paths are its own. */
+const hostTool = copiedRepository("update-tool-install-", toolBelow);
+
+/** Run `body` on a host of its own. */
 function withHost(body: (host: Host) => void): void {
-  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-install-")));
-  try { body(hostBelow(scratch)); } finally { rmSync(scratch, { recursive: true, force: true }); }
+  const tool = hostTool();
+  body({ tool, git: realWorld().gitIn(tool) });
 }
 
 /** A checkout at v1.0.0 holding its dependency, below `scratch`, whose origin has cut v1.0.1 with a newer one. */
-function hostBelow(scratch: string): Host {
+function toolBelow(scratch: string): string {
   const [upstream, tool] = [join(scratch, "upstream"), join(scratch, "tool")];
   mkdirSync(upstream);
   realWorld().init(upstream);
@@ -41,7 +44,7 @@ function hostBelow(scratch: string): Host {
   realWorld().clone(upstream, tool);
   install(tool, "1.0.0");
   cut(upstream, "v1.0.1", "2.0.0");
-  return { tool, git: realWorld().gitIn(tool) };
+  return tool;
 }
 
 /** Cut the release `tag` of the repository `upstream`, which declares `dep` at `version`. */
