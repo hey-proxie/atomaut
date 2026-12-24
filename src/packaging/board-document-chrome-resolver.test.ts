@@ -96,7 +96,8 @@ test("main()'s PDF path actually CALLS resolveChromeBinary(), rather than hardco
   const chromeAssignment = code.match(/\bchrome\s*=\s*([^;]+);/);
   assert.ok(chromeAssignment, "no `chrome = ...` assignment found in board-document.ts -- the call site "
     + "moved or was renamed, and this scan needs updating rather than silently examining nothing");
-  assert.match(chromeAssignment[1], /resolveChromeBinary\(\)/,
+  assert.match(chromeAssignment[1], /^chromeOrRefuse\(\)$/,
     `the call site assigns \`chrome = ${chromeAssignment[1].trim()}\`, not the resolver's return value -- `
       + "this is issue #280's exact defect: a hardcoded path bypassing the cross-platform search");
+  assert.match(code, /function chromeOrRefuse\(\): string \{\s*try \{\s*return resolveChromeBinary\(\);/, "and `chromeOrRefuse` answers what the resolver found");
 });

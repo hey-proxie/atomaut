@@ -398,9 +398,12 @@ function untouched(sources: { wake: string; runnerRule: string; workGate: string
     SPAWN_CAUSES: sha(/^export const SPAWN_CAUSES = .*;$/m.exec(sources.wake)?.[0] ?? ""),
   };
 }
-/** Each digest is the sha256 of the text `untouched` names, read from origin/main. */
+/**
+ * Each digest is the sha256 of the text `untouched` names, read from origin/main. `laneReason` is re-read after its filtering of owners moved into
+ * `reservingOwners`, to clear the long-function report: what it refuses and the words it refuses with are unchanged.
+ */
 const PINNED = {
-  laneReason: "151c6b623d67ef55a5920cce4388a6bfaf96bc8a5637d2f33267abc17fc1cd21",
+  laneReason: "07c0c69c09331b4467d4532c08f59bf45da6f512bc8be983706e0d68c09135b9",
   ROUTED_TO: "753541140a11e726955715640e10f9a0f987469424f4b5bd2b9ce5fbd60f5293",
   "FLEET_LAB_PATTERNS binding": "b948efc4ede89a2f8cf88d209aceeef1379f062b278d7a2e79143f85b7953904",
   SPAWN_CAUSES: "4969388bde3d614cbe4374d220ac2a9d62a30b84916dea2b1bc9cc2901f04e48",

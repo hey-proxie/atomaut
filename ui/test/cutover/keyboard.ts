@@ -28,32 +28,60 @@ async function tabUntilRound(page: Page, within: string, stops: Stop[]): Promise
 /** Presses Tab once on `page` and reads where the focus went: the stop it made, `"left"` for no element, or `"round"` for an element already stopped on or the start of `within`. */
 async function pressTab(page: Page, within: string): Promise<Stop | "left" | "round"> {
   await page.keyboard.press("Tab");
-  return page.evaluate(readStop, within);
+  const focused = await page.evaluate(readFocused, within);
+  return typeof focused === "string" ? focused : { name: nameOf(focused), ringed: ringed(focused) };
+}
+
+/** What the page says of the element that took the focus: what it could be called, what it is, and how its focus ring is drawn. */
+type Focused = Readonly<{
+  words: string; tag: string; type: string | undefined; id: string; className: string;
+  focusVisible: boolean; outlineStyle: string; outlineWidth: string; boxShadow: string;
+}>;
+
+/**
+ * Reads where the focus went after one Tab: the element it stopped on, `"left"` for no element, or `"round"` for an element already stopped on or the start of `within`.
+ * It runs in the page, so it reads only the page's own globals and calls nothing outside itself.
+ * @param scope where the walk starts and ends: a selector, or `"body"` for the whole page
+ * @returns the element, `"left"`, or `"round"`
+ */
+function readFocused(scope: string): Focused | "left" | "round" {
+  const element = document.activeElement as (HTMLElement & Partial<HTMLInputElement>) | null;
+  if (element === null || element === document.body || element === document.documentElement) return "left" as const;
+  const isStart = scope !== "body" && element === document.querySelector(scope);
+  if (isStart || element.dataset.kbSeen !== undefined) return "round" as const;
+  element.dataset.kbSeen = "1";
+  const { outlineStyle, outlineWidth, boxShadow } = getComputedStyle(element);
+  return {
+    words: element.getAttribute("aria-label") ?? element.labels?.[0]?.textContent ?? element.textContent ?? element.getAttribute("title") ?? element.tagName,
+    tag: element.tagName, type: element.type, id: element.id, className: String(element.className), focusVisible: element.matches(":focus-visible"), outlineStyle, outlineWidth, boxShadow,
+  };
 }
 
 /**
- * Reads where the focus went after one Tab: the stop it made, `"left"` for no element, or `"round"` for an element already stopped on or the start of `within`.
- * It runs in the page, so it reads only the page's own globals.
  * An element with no words is named by what it is, so a failure says which.
- * @param scope where the walk starts and ends: a selector, or `"body"` for the whole page
- * @returns the stop, `"left"`, or `"round"`
+ * @param focused the element that took the focus
+ * @param focused.words what it is labelled or says
+ * @param focused.tag its tag name
+ * @param focused.type its `type`, when it has one
+ * @param focused.id its id, or empty
+ * @param focused.className its classes, or empty
  */
-function readStop(scope: string): Stop | "left" | "round" {
-  const nameOf = (element: HTMLElement): string => {
-    const words = (element.getAttribute("aria-label") ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? element.getAttribute("title") ?? element.tagName).trim().replace(/\s+/g, " ").slice(0, 60);
-    return words !== "" ? words : `<${element.tagName.toLowerCase()}${(element as HTMLInputElement).type ? ` type=${(element as HTMLInputElement).type}` : ""}${element.id ? ` id=${element.id}` : ""}${element.className ? ` class=${element.className}` : ""}>`;
-  };
-  const ringed = (element: HTMLElement): boolean => {
-    const style = getComputedStyle(element);
-    const outlined = style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
-    return element.matches(":focus-visible") && (outlined || style.boxShadow !== "none");
-  };
-  const element = document.activeElement as HTMLElement | null;
-  if (element === null || element === document.body || element === document.documentElement) return "left" as const;
-  if (scope !== "body" && element === document.querySelector(scope)) return "round" as const;
-  if (element.dataset.kbSeen !== undefined) return "round" as const;
-  element.dataset.kbSeen = "1";
-  return { name: nameOf(element), ringed: ringed(element) };
+function nameOf({ words, tag, type, id, className }: Focused): string {
+  const said = words.trim().replace(/\s+/g, " ").slice(0, 60);
+  return said !== "" ? said : `<${tag.toLowerCase()}${type ? ` type=${type}` : ""}${id ? ` id=${id}` : ""}${className ? ` class=${className}` : ""}>`;
+}
+
+/**
+ * Whether the element showed a focus ring: an outline or a shadow, while focus was visible.
+ * @param focused the element that took the focus
+ * @param focused.focusVisible whether it matched `:focus-visible`
+ * @param focused.outlineStyle its outline's style
+ * @param focused.outlineWidth its outline's width
+ * @param focused.boxShadow its shadow
+ */
+function ringed({ focusVisible, outlineStyle, outlineWidth, boxShadow }: Focused): boolean {
+  const outlined = outlineStyle !== "none" && Number.parseFloat(outlineWidth) > 0;
+  return focusVisible && (outlined || boxShadow !== "none");
 }
 
 /**

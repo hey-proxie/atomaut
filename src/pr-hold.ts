@@ -201,48 +201,74 @@ function writeLabel(pr: HeldPr, session: string, how: "add" | "remove") {
  * that had just been told it succeeded.
  * Read before the disarm, since afterwards armed and unarmed look the same; that read decides what the release puts back, not whether to disarm.
  *
- * @param hold the hold's inputs
- * @param hold.pr the pull request to hold
- * @param hold.session the session taking the hold
- * @param hold.holders the sessions that already hold it
- * @param hold.steal the boolean
- * @param hold.until `until` is what the hold waits for (#2996), `null` for no stated reason
+ * @param take the hold's inputs
+ * @param take.pr the pull request to hold
+ * @param take.session the session taking the hold
+ * @param take.holders the sessions that already hold it
+ * @param take.steal whether `--steal` was passed
+ * @param take.until what the hold waits for (#2996), `null` for no stated reason
  * @returns the exit code
  */
-function takeHold({ pr, session, holders, steal, until }: { pr: HeldPr; session: string; holders: string[]; steal: boolean; until: string | null; }): number {
+function takeHold(take: Take): number {
+  const { pr, session, holders, steal } = take;
   const decision = holdDecision({ holders, session, steal });
   process.stdout.write(`${mention(pr)}: ${decision.message}\n`);
   if (!decision.act) return decision.code;
-  const partial = displaceThenTake(pr, session, decision.displaces);
-  if (partial !== null) {
-    process.stderr.write(partial);
-    return EXIT.DISPLACED_NOT_HELD;
-  }
+  return writeHold(take, decision.displaces) ?? disarmUnderHold(take, decision.displaces);
+}
+
+type Take = { pr: HeldPr; session: string; holders: string[]; steal: boolean; until: string | null };
+
+/**
+ * The labels and the reason's marker, each proved to have landed.
+ *
+ * @param take the hold's inputs
+ * @param take.pr the pull request to hold
+ * @param take.session the session taking the hold
+ * @param take.until what the hold waits for, or `null`
+ * @param displaces the sessions whose holds are removed first
+ * @returns the exit code of the write that failed, or `null` when the hold is on the PR
+ */
+function writeHold({ pr, session, until }: Take, displaces: string[]): number | null {
+  const partial = displaceThenTake(pr, session, displaces);
+  if (partial !== null) return refuseHold(partial, EXIT.DISPLACED_NOT_HELD);
   const landed = holdLanded(pr, session);
-  if (landed !== null) {
-    process.stderr.write(landed);
-    return EXIT.CANNOT_ASK;
-  }
-  if (!writeUntilMarker(pr, session, until)) {
-    process.stderr.write(`${mention(pr)}: HELD, but the hold's reason did not land as a comment, so the gate reads it as a hold with NO reason. `
-      + "Post a `Waiting-for:` line on the PR by hand, or release and take it again.\n");
-    return EXIT.CANNOT_ASK;
-  }
+  if (landed !== null) return refuseHold(landed, EXIT.CANNOT_ASK);
+  if (writeUntilMarker(pr, session, until)) return null;
+  return refuseHold(`${mention(pr)}: HELD, but the hold's reason did not land as a comment, so the gate reads it as a hold with NO reason. `
+    + "Post a `Waiting-for:` line on the PR by hand, or release and take it again.\n", EXIT.CANNOT_ASK);
+}
+
+function refuseHold(message: string, code: number): number {
+  process.stderr.write(message);
+  return code;
+}
+
+/**
+ * Disarms the PR under a hold that is already written, and marks it so the release re-arms it.
+ *
+ * @param take the hold's inputs
+ * @param take.pr the held pull request
+ * @param take.session the session that holds it
+ * @param displaces the sessions whose holds were removed
+ * @returns the exit code
+ */
+function disarmUnderHold({ pr, session }: Take, displaces: string[]): number {
   const wasArmed = (readAutoMerge(pr)?.autoMergeRequest ?? null) !== null;
   const disarm = disarmAutoMerge(pr);
   if (wasArmed && disarm.disarmed && !markForRearm(pr)) {
-    process.stderr.write(`${mention(pr)}: HELD AND DISARMED, but could not mark it \`${REARM_LABEL}\`.\n`
+    return refuseHold(`${mention(pr)}: HELD AND DISARMED, but could not mark it \`${REARM_LABEL}\`.\n`
       + "  `pnpm run pr:release` will therefore leave this PR UNARMED, and nothing on the PR will say so.\n"
       + `  Add the label by hand (\`gh pr edit ${pr.number} ${aimedFlags(pr)}--add-label ${REARM_LABEL}\`, creating it first `
-      + "if it does not exist), or re-arm by hand after releasing.\n");
-    return EXIT.CANNOT_ASK;
+      + "if it does not exist), or re-arm by hand after releasing.\n", EXIT.CANNOT_ASK);
   }
-  if (!disarm.disarmed) {
-    process.stderr.write(`${mention(pr)}: ${disarm.reason}\n`);
-    return EXIT.CANNOT_ASK;
-  }
-  process.stdout.write(`${mention(pr)} is now held by ${session}${decision.displaces.length
-    ? `, and ${decision.displaces.join(", ")} no longer holds it` : ""}. ${disarm.reason}`
+  if (!disarm.disarmed) return refuseHold(`${mention(pr)}: ${disarm.reason}\n`, EXIT.CANNOT_ASK);
+  return announceHeld({ pr, session, displaces, wasArmed, reason: disarm.reason });
+}
+
+function announceHeld({ pr, session, displaces, wasArmed, reason }: { pr: HeldPr; session: string; displaces: string[]; wasArmed: boolean; reason: string }): number {
+  process.stdout.write(`${mention(pr)} is now held by ${session}${displaces.length
+    ? `, and ${displaces.join(", ")} no longer holds it` : ""}. ${reason}`
     + `${wasArmed ? `, and it WAS armed — labelled \`${REARM_LABEL}\` so the release puts it back`
       : ", and it was not armed, so a release will leave it that way"}.\n`);
   return EXIT.DONE;
