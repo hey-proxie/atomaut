@@ -124,10 +124,9 @@ const listed = (costs: readonly Cost[]): string => costs.map(({ path, wireBytes,
 function assertPageDraws(page: PageName, costs: readonly Cost[]): void {
   assert.deepEqual(costs.map(({ path, status, requests }) => `${path} ${status} in ${requests}`), costs.map(({ path }) => `${path} 200 in 1`), `${page} reads, and the requests each took`);
   const wireBytes = sum(costs, "wireBytes");
-  const jsonBytes = sum(costs, "jsonBytes");
   const ceiling = PAGE_READS[page];
-  assert.ok(jsonBytes < ceiling.jsonBytes, `${page}: ${jsonBytes} bytes of JSON, over ${ceiling.jsonBytes}: ${listed(costs)}`);
-  assert.ok(wireBytes < ceiling.wireBytes, `${page}: ${wireBytes} bytes on the wire, over ${ceiling.wireBytes}: ${listed(costs)}`);
+  const over = [{ of: "JSON", bytes: sum(costs, "jsonBytes"), most: ceiling.jsonBytes }, { of: "the wire", bytes: wireBytes, most: ceiling.wireBytes }].filter(({ bytes, most }) => bytes >= most);
+  assert.deepEqual(over.map(({ of, bytes, most }) => `${bytes} bytes of ${of}, over ${most}`), [], `${page}: ${listed(costs)}`);
   const time = drawTime(roundsOf(page, key), wireBytes);
   assert.ok(time.total < DRAW_BUDGET_MS,
     `${page}: a first load takes ${Math.round(time.total)} ms, over ${DRAW_BUDGET_MS} ms: tunnel ${time.tunnel} + round trips ${time.roundTrips} + tracker ${time.tracker} + transfer ${Math.round(time.transfer)}`);
