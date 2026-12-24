@@ -1,5 +1,5 @@
 // @ts-check
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { type AnswersFile, loadAnswers, sessionAnswersPath, unansweredRuns, waitingRuns } from "./session-answers.ts";
 
 /**

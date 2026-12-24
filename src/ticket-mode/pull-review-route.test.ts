@@ -15,7 +15,7 @@ import { askedBoard, blockedBoard, board, copyMoved, HEAD, NAMED, NAMES, type Sa
 import { pullRoute } from "./pull-route.ts";
 import { QUIET_MS } from "./reviewer-stall/decide.ts";
 import { REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port.ts";
-import { sessionAnswersPath } from "./session-answers.ts";
+import { sessionAnswersPath } from "./session-asks/session-answers.ts";
 
 /**
  * Moves the pull request on while its reviewer is retired.

@@ -1,8 +1,8 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Json } from "./local-http.ts";
-import type { Entry, Queue, WorkingNote } from "./queue/queue-entries-and-outcomes.ts";
+import type { Json } from "../local-http.ts";
+import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 
 /** The file the answers are kept in: beside the queue, in the board's tickets directory. */

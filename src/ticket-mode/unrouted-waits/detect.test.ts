@@ -11,8 +11,8 @@ import { verdictNote } from "../board-view/pull-status-and-notes.ts";
 import { holderMove } from "../board-view/long-waits.ts";
 import { enqueue, type Entry, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { blockedLine } from "../review-blocks/block.ts";
-import { unansweredRuns } from "../session-answers.ts";
-import { waitingRunAsks } from "../session-asks.ts";
+import { unansweredRuns } from "../session-asks/session-answers.ts";
+import { waitingRunAsks } from "../session-asks/session-asks.ts";
 import type { Ticket } from "../source.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 
