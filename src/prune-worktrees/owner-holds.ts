@@ -4,7 +4,7 @@
 import type { WorktreeEntry } from "../lib/worktree-git.ts";
 import { worktreeOwner } from "../worktree-owner.ts";
 import { recentGitActivity } from "./git-activity.ts";
-import { defaultRun } from "./git-runner.ts";
+import { defaultRun } from "../lib/worktree-git.ts";
 import { CLOSED_ROW_RELEASE_AGE_MS } from "./prune-limits.ts";
 import type { PruneContext } from "./prune-types.ts";
 

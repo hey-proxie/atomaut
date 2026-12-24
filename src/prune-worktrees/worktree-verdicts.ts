@@ -3,7 +3,7 @@
  */
 import { cleanliness, detachedMergeStatus, mergeStatus, type WorktreeEntry } from "../lib/worktree-git.ts";
 import { recentGitActivity } from "./git-activity.ts";
-import { defaultRun } from "./git-runner.ts";
+import { defaultRun } from "../lib/worktree-git.ts";
 import type { WorktreeAssessment } from "./prune-types.ts";
 
 /**

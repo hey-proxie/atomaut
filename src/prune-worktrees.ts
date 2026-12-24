@@ -15,7 +15,7 @@ import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktre
 import type { OpenPulls, PruneContext, PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
 import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";
 import { recoveryFor, recoveryNote } from "./prune-worktrees/dirty-recovery.ts";
-import { defaultRun } from "./prune-worktrees/git-runner.ts";
+import { defaultRun } from "./lib/worktree-git.ts";
 import { heldUnlessReleased, mainLineCommits } from "./prune-worktrees/owner-holds.ts";
 import { listOpenPulls, openPrHold } from "./prune-worktrees/open-pr-holds.ts";
 import { claimThenRemove } from "./prune-worktrees/removal-and-log.ts";

@@ -3,7 +3,7 @@
  */
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import { defaultRun } from "./git-runner.ts";
+import { defaultRun } from "../lib/worktree-git.ts";
 import type { Recovery } from "./prune-types.ts";
 
 /**
