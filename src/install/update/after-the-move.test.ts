@@ -13,7 +13,7 @@ import { stubServices, updateFixture } from "../update-fixture.ts";
 import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep.ts";
 import { unitFor, type RunResult } from "../service.ts";
 import { herdrConfigDir } from "../terminal.ts";
-import { addRelease } from "../terminal-release-fixture.ts";
+import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { statusText } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 import { migrateInstall } from "../tool-migrate.ts";
 import { parseHistory, recordHostCheck } from "../host-check-history.ts";

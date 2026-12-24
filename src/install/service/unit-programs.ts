@@ -7,7 +7,7 @@ import { stableNode } from "./listener-service.ts";
 import { agentOrgHome, hostFilePath, hostGhConfigDir, type Env } from "../paths.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { herdrConfigDir, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
-import { missingSourceBuild, pluginRelease, stagedReleaseDir, type PluginRelease } from "../terminal-release.ts";
+import { missingSourceBuild, pluginRelease, stagedReleaseDir, type PluginRelease } from "../terminal-holder/terminal-release.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../tool-versions.ts";
 import { herdrSessionOfHost, hostJson } from "./host-file-reads.ts";
 import type { Program, ServiceDeps, ServiceName, UpdateChannel } from "./service-types.ts";

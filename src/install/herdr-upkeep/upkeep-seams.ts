@@ -5,7 +5,7 @@ import type { HerdrNewest, HerdrRun, PluginActionRun } from "../herdr/herdr-prog
 import type { HerdrStatus, HerdrStatusFile } from "../herdr/herdr-status.ts";
 import type { HerdrIntegration } from "../herdr-upkeep.ts";
 import type { ServiceState } from "../service.ts";
-import type { PluginFiles } from "../terminal-release.ts";
+import type { PluginFiles } from "../terminal-holder/terminal-release.ts";
 
 export type HerdrUpkeepDeps = Readonly<{
   herdr: HerdrRun;

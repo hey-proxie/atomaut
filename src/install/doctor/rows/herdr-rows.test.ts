@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HerdrStatusFile } from "../../herdr-upkeep.ts";
 import { report } from "../report.ts";
-import { releaseLink } from "../../terminal-release-fixture.ts";
+import { releaseLink } from "../../terminal-holder/terminal-release-fixture.ts";
 
 const MOVE = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
 const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)))["herdr scope"];

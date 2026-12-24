@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBun } from "../install/bun.ts";
-import { isWholeRelease, pluginRelease, stagedReleaseDir, type PluginRelease } from "../install/terminal-release.ts";
+import { isWholeRelease, pluginRelease, stagedReleaseDir, type PluginRelease } from "../install/terminal-holder/terminal-release.ts";
 import { readOrNull } from "../install/paths.ts";
 import { servicePath } from "../install/service.ts";
 import { herdrConfigDir, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
