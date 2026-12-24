@@ -239,6 +239,12 @@ test("HEY-369: when the body was last edited is read, null for never, and left o
   assert.equal(Object.hasOwn(await read(undefined) ?? {}, "bodyEditedAt"), false);
 });
 
+test("HEY-369: a pull request from a fork is marked, and one of the repository's own is not", async () => {
+  const read = async (pull: Record<string, unknown>) => await readPullFeedback(URL, "me", { snapshots: answering(pull).run });
+  assert.equal((await read({ ...pullWith(), isCrossRepository: true }))?.fromFork, true);
+  assert.equal(Object.hasOwn(await read({ ...pullWith(), isCrossRepository: false }) ?? {}, "fromFork"), false);
+});
+
 test("A11-291: `armed` says whether auto-merge is on for the pull request, and is left out when the answer does not carry the field", async () => {
   const armedOf = async (autoMergeRequest: { enabledAt: string } | null | undefined) => (await readPullFeedback(URL, "worker-bot", { snapshots: answering(pullWith({ autoMergeRequest })).run }));
   assert.equal((await armedOf({ enabledAt: at(5) }))?.armed, true, "auto-merge is enabled");

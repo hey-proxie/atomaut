@@ -87,6 +87,8 @@ export type PullFeedback = Readonly<{
   cancelled?: readonly FailingCheck[];
   /** When the pull request's body was last edited (contract 5.2, HEY-369), or null when it never was. Absent when the host does not say, which is not the same as null. */
   bodyEditedAt?: number | null;
+  /** Present and true for a pull request whose branch is in another repository, a fork (contract 5.2, HEY-369). */
+  fromFork?: boolean;
   /** The pull request's body (contract 1.13), where a `Blocked-by:` line names the ticket that owns what it is waiting on. Absent when the host does not say. */
   body?: string;
   /** What the merge queue did to it since its head last moved (contract 1.21). Absent when the host does not say, which is not the same as no removals. */

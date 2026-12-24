@@ -32,12 +32,12 @@ export const boardSignalsPath = (stateDir: string): string => join(stateDir, "bo
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isSignal = (value: unknown): value is BoardSignal => isPlainObject(value) && BOARD_SIGNAL_KINDS.includes(value.kind as BoardSignalKind) && (value.key === null || typeof value.key === "string")
+const isSignal = (value: unknown): value is BoardSignal => isPlainObject(value) && typeof value.kind === "string" && (value.key === null || typeof value.key === "string")
   && typeof value.reason === "string" && (value.since === null || typeof value.since === "number") && typeof value.act === "string" && (value.target === undefined || typeof value.target === "string");
 
 /**
  * Whether `value` is what {@link setSignals} writes: each known source a list of signals. A source this version does not know (one a newer release wrote, before a roll back) is left unread rather than refused: refused,
- * it would stop every source's signals being read or written until the file was deleted (A11-542).
+ * it would stop every source's signals being read or written until the file was deleted (A11-542). A kind it does not know is read for the same reason (HEY-369), and is listed as watching.
  */
 const isSignalsFile = (value: unknown): value is BoardSignalsFile => isPlainObject(value)
   && BOARD_SIGNAL_SOURCES.every((source) => value[source] === undefined || (Array.isArray(value[source]) && value[source].every(isSignal)));

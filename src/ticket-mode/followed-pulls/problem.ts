@@ -54,7 +54,8 @@ export function bodyActOf(read: FollowedRead, causes: string, url: string): Pick
   if (body.state === "other" || causes !== redWords(read)) return {};
   if (body.state === "waiting") return { act: "nothing to do: it comes back under needs you if the rerun fails or does not start", isWaiting: true };
   if (body.state === "not-rerun") return { act: `rerun_checks(pull: "${url}")` };
-  return { act: `add to the description: ${body.checks.map(({ add }) => add).join("; ")}; the failed checks then rerun by themselves, with no commit` };
+  const then = body.isFromFork === true ? `then rerun_checks(pull: "${url}"), since a pull request from a fork is not rerun by itself` : "the failed checks then rerun by themselves, with no commit";
+  return { act: `add to the description: ${body.checks.map(({ add }) => add).join("; ")}; ${then}` };
 }
 
 /** The words for the newest review at `state`'s head that takes a side, when it asks for changes; else null. */

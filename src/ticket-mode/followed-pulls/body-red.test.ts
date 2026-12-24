@@ -84,6 +84,18 @@ test("HEY-369: edited with another red check needs you, with the usual words and
   assert.ok(item.act.startsWith("push a fix"), item.act);
 });
 
+test("HEY-369: a fork's pull request is told to rerun its checks, before an edit and after it, and is never only watched", async () => {
+  const run = await redOn(checks[1]!, null);
+  run.pull.feedback = { ...run.pull.feedback, fromFork: true };
+  await run.sweep();
+  assert.ok(only(run.items()).act.includes(`then rerun_checks(pull: "${run.url}"), since a pull request from a fork is not rerun by itself;`), only(run.items()).act);
+  run.pull.feedback = { ...run.pull.feedback, bodyEditedAt: EDITED };
+  await run.sweep();
+  const edited = only(run.items());
+  assert.equal(laneOf(edited), "needs-you");
+  assert.ok(edited.act.startsWith(`rerun_checks(pull: "${run.url}");`), edited.act);
+});
+
 test("HEY-369: a repository with no list of body checks is handled as before", async () => {
   const run = await followBoard({ settled: false });
   run.pull.feedback = redFeedback(run.repo, ["test-titles", "gate"], EDITED);

@@ -13,13 +13,13 @@ import type { BodyCheck, BodyChecks } from "./list.ts";
 export const BODY_RERUN_START_MS = 5 * 60_000;
 
 /** What the red checks of a head are, with the body `checks` that are to be named. */
-export type BodyRed = Readonly<{ state: "other" }> | Readonly<{ state: "unedited" | "waiting" | "not-rerun"; checks: readonly BodyCheck[] }>;
+export type BodyRed = Readonly<{ state: "other" }> | Readonly<{ state: "unedited" | "waiting" | "not-rerun"; checks: readonly BodyCheck[]; isFromFork?: true }>;
 
 /** The red that is not the description's to mend. */
 export const OTHER_RED: BodyRed = { state: "other" };
 
 /** What {@link bodyRedOf} decides from: the list, the pull request's feedback, the run its failed checks are of, and the time (ms). */
-export type BodyFacts = Readonly<{ list: BodyChecks; feedback: Pick<PullFeedback, "failures" | "bodyEditedAt">; run: CiRun; now: number }>;
+export type BodyFacts = Readonly<{ list: BodyChecks; feedback: Pick<PullFeedback, "failures" | "failedAt" | "bodyEditedAt" | "fromFork">; run: CiRun; now: number }>;
 
 /**
  * The one workflow run all of `failures` are jobs of, or null when there are none, one names no run, or they are of several.
@@ -52,7 +52,14 @@ export function bodyRedOf(facts: BodyFacts): BodyRed {
   const jobs = bodyJobsOf(list, run.jobList ?? []);
   if (jobs === null) return OTHER_RED;
   if (jobs.length === 0) return isRerunUnderWay(facts) ? { state: "waiting", checks: [] } : OTHER_RED;
-  return editedRedOf(facts, jobs, feedback.bodyEditedAt);
+  const red = editedRedOf(facts, jobs, feedback.bodyEditedAt);
+  return feedback.fromFork === true ? ofFork(red) : red;
+}
+
+/** The `red` of a pull request from a fork, which `pr-body-edit.yml` does not rerun: once edited there is no rerun to wait for. */
+function ofFork(red: BodyRed): BodyRed {
+  if (red.state === "other") return red;
+  return { ...red, state: red.state === "waiting" ? "not-rerun" : red.state, isFromFork: true };
 }
 
 /** The failed jobs of `jobs` that are checks of `list`, its followers left out, or null when a failed one is neither. */
@@ -69,10 +76,17 @@ function bodyJobsOf(list: BodyChecks, jobs: readonly CiJob[]): readonly BodyJob[
 const isCheckOf = ({ job, step }: BodyCheck, failed: CiJob): boolean =>
   failed.name === job && (step === undefined || (failed.failedSteps ?? []).some((name) => name.startsWith(step)));
 
-/** Whether only a follower of `list` is red in `feedback`, after an edit, on a `run` that has not completed: its red is the earlier attempt's, and the rerun of the body checks is under way. */
+/**
+ * Whether only a follower of `list` is red in `feedback`, the description was edited, and the `run` has not completed with a rerun of listed jobs alone: its red is the earlier attempt's, and the rerun of the body checks is under way. The jobs of
+ * the rerun are those still to run and those that ended after that red; the ones an attempt carries over keep their earlier end.
+ */
 function isRerunUnderWay({ list, feedback, run }: BodyFacts): boolean {
   const isFollowerAlone = feedback.failures.length > 0 && feedback.failures.every(({ name }) => list.follows.includes(name));
-  return isFollowerAlone && run.status !== "completed" && typeof feedback.bodyEditedAt === "number";
+  const { failedAt, bodyEditedAt } = feedback;
+  const isUntold = typeof bodyEditedAt !== "number" || failedAt === null;
+  if (!isFollowerAlone || run.status === "completed" || isUntold) return false;
+  const reran = (run.jobList ?? []).filter((job) => job.status !== "completed" || (timeOf(job.completedAt) ?? 0) > failedAt);
+  return reran.every(({ name }) => list.follows.includes(name) || list.checks.some(({ job }) => job === name));
 }
 
 /** How the failed body `jobs` of the `run` stand against the last edit, made at `editedAt` (null for never), at the time `now`. */

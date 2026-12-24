@@ -13,10 +13,13 @@ const iso = (time: string) => `2026-12-24T${time}Z`;
 const at = (time: string) => Date.parse(iso(time));
 const EDITED = at("20:34:21");
 const RUN_END = at("20:40:31");
+const GATE_RED = RUN_END;
 
 /** A job named `name` that failed at `time`, with the steps that failed, `failedSteps`; or one still queued when `time` is null. */
 const job = (name: string, time: string | null, failedSteps: readonly string[] = []): CiJob =>
   ({ name, status: time === null ? "queued" : "completed", conclusion: time === null ? null : "failure", queuedAt: null, completedAt: time === null ? null : iso(time), failedSteps });
+/** A job named `name` that passed at `time`. */
+const passed = (name: string, time: string): CiJob => ({ ...job(name, time), conclusion: "success" });
 const TITLES = job("test-titles", "20:34:03");
 const GATE = job("gate", "20:40:31");
 const runOf = (jobList: readonly CiJob[], status: CiRun["status"] = "completed"): CiRun => ({ status, conclusion: status === "completed" ? "failure" : null, url: "u", name: "ci", jobs: null, jobList });
@@ -25,7 +28,7 @@ const failure = (name: string, run = 51662316765) => ({ name, detailsUrl: `https
 type Asked = { names?: readonly string[]; jobs?: readonly CiJob[]; status?: CiRun["status"]; editedAt?: number | null; now?: number };
 
 const redOf = ({ names = ["test-titles", "gate"], jobs = [TITLES, GATE], status, editedAt = EDITED, now = RUN_END + 7000 }: Asked = {}): BodyRed =>
-  bodyRedOf({ list, feedback: { failures: names.map((name) => failure(name)), bodyEditedAt: editedAt }, run: runOf(jobs, status), now });
+  bodyRedOf({ list, feedback: { failures: names.map((name) => failure(name)), failedAt: GATE_RED, bodyEditedAt: editedAt }, run: runOf(jobs, status), now });
 const stateOf = (asked?: Asked) => redOf(asked).state;
 const namedIn = (red: BodyRed) => (red.state === "other" ? [] : red.checks.map((check) => check.job));
 
@@ -68,6 +71,14 @@ test("HEY-369: a rerun under way with the old `gate` still red is waiting, and a
   assert.equal(stateOf({ names: ["gate"], jobs: [GATE] }), "other", "the run has completed");
 });
 
+test("HEY-369: a rerun of a job the list does not name is another red, however long ago the description was edited", () => {
+  const carried = passed("lint", "20:36:00");
+  const rerunning = (suite: CiJob) => stateOf({ names: ["gate"], jobs: [carried, suite, job("gate", null)], status: "in_progress" });
+  assert.equal(rerunning(job("suite (2)", null)), "other", "still to run");
+  assert.equal(rerunning(passed("suite (2)", "20:45:00")), "other", "ended since the red `gate`");
+  assert.equal(rerunning(passed("test-titles", "20:41:30")), "waiting", "a listed one, beside jobs carried over");
+});
+
 test("HEY-369: with no rerun started within the limit of the run's end it is not-rerun, on both sides of the limit", () => {
   assert.equal(stateOf({ now: RUN_END + BODY_RERUN_START_MS - 1 }), "waiting");
   assert.equal(stateOf({ now: RUN_END + BODY_RERUN_START_MS }), "not-rerun");
@@ -82,7 +93,7 @@ test("HEY-369: an edit made long after the run ended has the limit from the edit
 test("HEY-369: a fact the host does not give is another red, never nothing to do", () => {
   assert.equal(stateOf({ jobs: [{ ...TITLES, completedAt: undefined }, GATE] }), "other");
   assert.equal(stateOf({ names: ["suite (1)"], jobs: [{ ...job("suite (1)", "20:34:03"), failedSteps: undefined }] }), "other");
-  assert.equal(bodyRedOf({ list, feedback: { failures: [failure("test-titles")] }, run: runOf([TITLES]), now: RUN_END }).state, "other", "no edit time told");
+  assert.equal(bodyRedOf({ list, feedback: { failures: [failure("test-titles")], failedAt: RUN_END }, run: runOf([TITLES]), now: RUN_END }).state, "other", "no edit time told");
 });
 
 test("HEY-369: a text that is no list is read as none", () => {
