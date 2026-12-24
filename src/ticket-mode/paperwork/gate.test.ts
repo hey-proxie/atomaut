@@ -16,6 +16,7 @@ import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer } from "./command-read.ts";
+import { loadSendBacks } from "./send-backs.ts";
 
 const HEAD = "a".repeat(40);
 const START = 100 * 60_000;
@@ -51,6 +52,7 @@ test("a followed pull request with a miss gets no reviewer and is listed for a p
   run.clock.ms += UNMENDED_MS;
   const [item] = run.signals();
   assert.ok(item.reason.includes("its paperwork is incomplete") && item.reason.includes(LINE), item.reason);
+  assert.ok(!item.reason.includes("acceptance"), item.reason);
   assert.match(item.act, /the review starts by itself after the edit/);
   edit(run);
   await run.look();
@@ -76,6 +78,14 @@ test("a re-review of a new head with a miss starts no reviewer", async () => {
   run.clock.ms += 60_000;
   await run.look();
   assert.equal(run.reviewer.started.length, 1);
+});
+
+test("a review that asks for changes and a head held back are recorded by kind, on a pull request no run holds too", async () => {
+  const run = await board({ held: false });
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "c".repeat(40), at: START, body: "Review\nSend-back: paperwork" }];
+  await run.look();
+  await run.look();
+  assert.deepEqual(loadSendBacks(run.fixture.settings.stateDir).map(({ kind }) => kind), ["paperwork", "held"]);
 });
 
 test("facts that cannot be read hold nothing back, and the log says so", async () => {

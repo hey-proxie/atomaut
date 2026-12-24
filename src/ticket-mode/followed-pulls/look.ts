@@ -22,6 +22,7 @@ import { onlyApprovalRed } from "../pool-reviewers/pool-approval-coverage.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers/pool-reviewers.ts";
+import { recordSendBacks } from "../paperwork/gate.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
@@ -76,6 +77,7 @@ async function lookAt(ctx: PoolContext, pull: FollowedPull): Promise<void> {
   if (feedback.state !== "open") return endFollowing(ctx, pull.url, `it is ${feedback.state}`);
   const state = await ctx.codeHost.readReviewState(pull.url);
   if (state === null || ctx.reviewer === undefined) return;
+  recordSendBacks(ctx, pull.url, state.reviews);
   if (feedback.head !== null && feedback.head !== state.head) return;
   await lookAtHead(ctx, pull, { state, feedback, isApprovalRed: await onlyApprovalRed(ctx, state) });
 }

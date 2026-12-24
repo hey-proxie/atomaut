@@ -51,12 +51,13 @@ function signalsOf(ctx: PoolContext): BoardSignal[] {
 
 /** Why the `blocked` review of a pull request held by the run of `ticket` (null for none) is the session's at `now`, or null while the worker is to mend it. PURE. */
 function unmendedWords(blocked: Blocked, { ticket, now }: Readonly<{ ticket: string | null; now: number }>): string | null {
-  const { fault, at, asked } = blocked;
+  const { fault, at, asked, misses } = blocked;
+  const subject = misses === undefined ? "acceptance" : "paperwork";
   if (fault === "environment") return "the checkout, its sandbox or the host is at fault";
-  if (ticket === null) return "its acceptance is at fault, and no run holds the pull request";
+  if (ticket === null) return `its ${subject} is at fault, and no run holds the pull request`;
   if (now - (asked ?? at) < UNMENDED_MS) return null;
   const minutes = UNMENDED_MS / MS_PER_MINUTE;
-  return asked === undefined ? `its acceptance is at fault, and no worker could be asked in ${minutes} min` : `its acceptance is at fault, and the commit is the same ${minutes} min after the worker was asked`;
+  return asked === undefined ? `its ${subject} is at fault, and no worker could be asked in ${minutes} min` : `its ${subject} is at fault, and the commit is the same ${minutes} min after the worker was asked`;
 }
 
 /** The signal for the `blocked` review of `pull`, which is the session's for `why`. PURE. */
