@@ -4,5 +4,5 @@ Acceptance:
 ```bash
 set -euo pipefail
 npm run typecheck
-A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/shadow-reads.test.ts src/packaging/verdict-valid-while-patch-unchanged.test.ts src/plugins/fakes/tracker.test.ts src/plugins/fakes/code-host.test.ts
+A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/typecheck-refuses-compiled-syntax.test.ts src/packaging/shadow-reads.test.ts src/packaging/verdict-valid-while-patch-unchanged.test.ts src/plugins/fakes/tracker.test.ts src/plugins/fakes/code-host.test.ts
 ```
