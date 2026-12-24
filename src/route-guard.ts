@@ -204,7 +204,11 @@ export async function deliveryFromHost(now: number, checkout?: string): Promise<
   return hostCheckout === TICKET_ONLY_CHECKOUT ? cannot(TICKET_HOST_NO_TRACKER_TO_POST) : projectDelivery(now, hostCheckout);
 }
 
-// COPIED FROM `decision-confidence-post.ts`'s `messengerDelivery` and `deliveryFromHost`, for the reason `postThroughMessenger` is.
+/**
+ * Copied from `decision-confidence-post.ts`: its `messengerDelivery` and `deliveryFromHost` are copied here because that file does not export `messengerDelivery` and is outside this row's Region.
+ * @param now the time the delivery is decided at
+ * @param checkout the host checkout whose messaging config is read
+ */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
   const config = await readConfigOrCannot(checkout);
   const { trackerRepo, defaultLedgerPath } = await import("./messaging/state.ts");
@@ -284,8 +288,14 @@ export async function postRouteGuard({ text, providerDeclared, delivery, now }: 
   return postThroughMessenger({ delivery, key: `${POST_KIND}:route-guard:${day}`, text, now });
 }
 
-// COPIED FROM `decision-confidence-post.ts` (a11ign/a11ign#4755): its `postThroughMessenger` and `postToTracker` are not exported and that file is outside this row's Region. The only changes are the key,
-/** The changes are the key, the marker and that the text is handed in: `delivery`, `key`, `text` and `now` are that file's arguments, passed through. When that file exports them, delete these two. */
+/**
+ * Copied from `decision-confidence-post.ts`: its `postThroughMessenger` and `postToTracker` are not exported there, and that file is outside this row's Region. The only changes are the key, the marker and that the text is handed in; when that file exports them, import them and delete this copy.
+ * @param input the object of the call; its fields follow
+ * @param input.delivery the messenger delivery the post goes through
+ * @param input.key the ledger key of this post
+ * @param input.text the text of the post
+ * @param input.now the time the post is made at
+ */
 async function postThroughMessenger({ delivery, key, text, now }: { delivery: Extract<Delivery, { via: "messenger" }>; key: string; text: string; now: number }): Promise<PostResult> {
   const { provider, ledger, config = CONFIDENCE_CONFIG } = delivery;
   const messenger = createMessenger({ provider, ledger, now: () => now, config });

@@ -52,49 +52,6 @@
       "count": 1
     }
   },
-  "src/lib/changed-files.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 40
-    }
-  },
-  "src/lib/cli-flags.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 58
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/lib/git-env.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 26
-    }
-  },
-  "src/lib/local-import-closure.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 56
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/lib/npm-cli-executable.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 39
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 8
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lib/walk-scope.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 117
@@ -107,14 +64,6 @@
     },
     "max-lines-per-function": {
       "count": 6
-    }
-  },
-  "src/lib/worktree-resolution.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 33
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/plugins/fakes/doctor-seam.ts": {
@@ -135,11 +84,6 @@
   "src/pr-hold.ts": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/route-guard.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 2
     }
   },
   "src/row-claim/runner-rule.ts": {
