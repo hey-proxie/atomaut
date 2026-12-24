@@ -36,20 +36,23 @@ export function atTime<T>(at: number, make: () => T): T {
 }
 
 export type Opened = Readonly<{ page: Page; context: BrowserContext }>;
+/** What to open: a path of the site at an address, in a frame of a size. */
+export type Visit = Readonly<{ origin: string; route: string; size: Size }>;
 type OpenOptions = Options & Readonly<{ touch?: boolean; ready?: (page: Page) => Promise<unknown> }>;
 
 /**
- * Opens `route` at `size` over the responsive stand, with the clock frozen, motion reduced and a touch screen at tablet and phone widths, once the page has drawn what it read. The Tickets list
+ * Opens `route` of the site at `origin` at `size` over the responsive stand, with the clock frozen, motion reduced and a touch screen at tablet and phone widths, once the page has drawn what it read. The Tickets list
  * opens on Backlog, as the boards draw it.
  * @param browser the browser the page is opened in
- * @param origin the address of the running site
- * @param route the page's path, such as `/tickets`
- * @param size the frame's width and height
+ * @param visit what to open
+ * @param visit.origin the address of the running site
+ * @param visit.route the page's path, such as `/tickets`
+ * @param visit.size the frame's width and height
  * @param settings the touch and ready settings, and the rest the stand is given
  * @param settings.touch whether the screen takes touch, on at tablet and phone widths by default
  * @param settings.ready what the page waits for before it is measured, by default its level-one heading
  */
-export async function openAt(browser: Browser, origin: string, route: string, size: Size, { touch = size.width <= TABLET.width, ready, ...options }: OpenOptions = {}): Promise<Opened> {
+export async function openAt(browser: Browser, { origin, route, size }: Visit, { touch = size.width <= TABLET.width, ready, ...options }: OpenOptions = {}): Promise<Opened> {
   const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-GB" });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
   await atFrozenTime(() => serveResponsive(context, route, options));
@@ -89,29 +92,67 @@ export const CONTROLS = ".tabs a, button, select, input";
 /**
  * Every control under `scope` that is drawn, hit-tested `REACH` px above and below its centre once it is scrolled to the middle of the screen: each point must land on the control, inside it, or on
  * its own label. @returns the controls that miss, each named with where its taps landed.
+ * The page is sent the source of the functions below, so the whole check is one step in the page and nothing redraws between its parts.
  * @param page the page to check
  * @param scope the selector of the part of the page to check, the whole body by default
  */
 export function hitProblems(page: Page, scope = "body"): Promise<string[]> {
-  return page.evaluate(({ scope: root, selector, reach }) => {
-    const nameOf = (element: Element) => `${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 40)}"`;
-    const reaches = (control: Element, hit: Element | null): boolean => {
-      if (hit === null) return false;
-      if (hit === control || control.contains(hit)) return true;
-      const label = hit.closest("label");
-      return label !== null && (label.control === control || label.contains(control));
-    };
-    const controls = [...document.querySelectorAll(`${root} :is(${selector})`)].filter((element) => element.checkVisibility() && element.getBoundingClientRect().width > 0 && (element as HTMLInputElement).type !== "hidden");
-    const missesOf = (control: Element): string[] => {
-      control.scrollIntoView({ block: "center", inline: "center" });
-      const box = control.getBoundingClientRect();
-      const [centerX, centerY] = [box.left + box.width / 2, box.top + box.height / 2];
-      const [above, below] = [document.elementFromPoint(centerX, centerY - reach), document.elementFromPoint(centerX, centerY + reach)];
-      if (reaches(control, above) && reaches(control, below)) return [];
-      return [`${nameOf(control)} (${Math.round(box.height)}px): above ${above === null ? "nothing" : nameOf(above)}, below ${below === null ? "nothing" : nameOf(below)}`];
-    };
-    const problems = controls.flatMap((control) => missesOf(control));
-    window.scrollTo(0, 0);
-    return problems;
-  }, { scope, selector: CONTROLS, reach: REACH });
+  const helpers = [nameOf, reaches, isTappable, missesOf].map(String).join("\n");
+  const given = JSON.stringify({ target: `${scope} :is(${CONTROLS})`, reach: REACH });
+  return page.evaluate<string[]>(`(() => { ${helpers}\n return (${String(missedIn)})(${given}); })()`);
+}
+
+/**
+ * Runs in the page.
+ * @param given what to check
+ * @param given.target the selector of the controls
+ * @param given.reach how far above and below a centre a tap must land
+ */
+function missedIn({ target, reach }: { target: string; reach: number }): string[] {
+  const controls = [...document.querySelectorAll(target)].filter(isTappable);
+  const problems = controls.flatMap((control) => missesOf(control, reach));
+  window.scrollTo(0, 0);
+  return problems;
+}
+
+/**
+ * Runs in the page.
+ * @param element the control that may be drawn and takes a tap
+ */
+function isTappable(element: Element): boolean {
+  return element.checkVisibility() && element.getBoundingClientRect().width > 0 && (element as HTMLInputElement).type !== "hidden";
+}
+
+/**
+ * Runs in the page, and scrolls `control` to the middle of the screen.
+ * @param control the control to tap
+ * @param reach how far above and below its centre a tap must land
+ */
+function missesOf(control: Element, reach: number): string[] {
+  control.scrollIntoView({ block: "center", inline: "center" });
+  const box = control.getBoundingClientRect();
+  const [centerX, centerY] = [box.left + box.width / 2, box.top + box.height / 2];
+  const [above, below] = [document.elementFromPoint(centerX, centerY - reach), document.elementFromPoint(centerX, centerY + reach)];
+  if (reaches(control, above) && reaches(control, below)) return [];
+  return [`${nameOf(control)} (${Math.round(box.height)}px): above ${above === null ? "nothing" : nameOf(above)}, below ${below === null ? "nothing" : nameOf(below)}`];
+}
+
+/**
+ * Runs in the page.
+ * @param control the control being tapped
+ * @param hit what the tap landed on
+ */
+function reaches(control: Element, hit: Element | null): boolean {
+  if (hit === null) return false;
+  if (hit === control || control.contains(hit)) return true;
+  const label = hit.closest("label");
+  return label !== null && (label.control === control || label.contains(control));
+}
+
+/**
+ * Runs in the page.
+ * @param element the element to name in a problem
+ */
+function nameOf(element: Element): string {
+  return `${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 40)}"`;
 }

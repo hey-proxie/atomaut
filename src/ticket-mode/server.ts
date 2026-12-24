@@ -3,53 +3,23 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:serve -- ticket mode's instance on 127.0.0.1: the queue, the pool of workers and their API, with no page. `ticket:ui` is the page
 import { realpathSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
 import { availableParallelism, constants, loadavg } from "node:os";
-import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { attempt } from "../lib/attempt.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { boardKey, boardKeyPath } from "./board-key.ts";
-import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
 import { startsReviewers } from "./pool.ts";
-import { gateReviewJudge, loadReviewerGate, warmOrigins } from "./reviewer-port.ts";
-import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
-import { defaultHerdr } from "./pool-herdr.ts";
-import { log } from "./pool-state.ts";
-import { type RunChoice } from "./queue/queue-entries-and-outcomes.ts";
+import { loadReviewerGate, warmOrigins } from "./reviewer-port.ts";
 import { claimantOf, readTicketSettings, type TicketSettings } from "./settings.ts";
-import { liveServeCheck } from "./pool-exposure.ts";
-import { hostFileReadable } from "./host-file-check.ts";
-import { liveHostAlertReads } from "./host-alerts.ts";
-import { liveMemorySeams } from "./host-memory/reading.ts";
 import { readChoice } from "./read-routes.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
-import { liveAutoUpdateSeams } from "./auto-update-watch/reads.ts";
-import { liveUnitsDownSeams } from "./units-down/live.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";
-import type { HostView } from "./host-pressure/admission.ts";
-import type { Sample } from "./host-pressure/sample.ts";
-import { heldLoad, type PressureState } from "./host-pressure/state.ts";
-import { fleetWatch } from "./host-pressure/fleet-drivers.ts";
-import { Relief } from "./host-pressure/relief.ts";
-import { liveProcessReads, signalProcess } from "./host-pressure/run-processes.ts";
-import { PressureWatch } from "./host-pressure/watch.ts";
 import { liveIgnoreSeams, writeSearchIgnores } from "./search-ignore.ts";
-import type { KeySource } from "./host-pressure/run-keys.ts";
-import { Jobserver, unitOfProcess } from "./jobserver/service.ts";
-import { type PressureRead, pressureRead } from "./host-route.ts";
-import { privateBase } from "../private-tmp.ts";
-import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
-import { liveProcessSeams, liveScopeSeams } from "./run-scope/live.ts";
 import { ciDaysPath } from "./ci-spend/ledger.ts";
 import { ciLedgerSweep } from "./ci-spend/ledger-sweep.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./clone-install/sweep.ts";
 import { boardDependencySweep } from "./dependency-updates/board.ts";
 import { idleBlockerSweep } from "./idle-blockers.ts";
 import { idleFillSweep } from "./idle-fill/sweep.ts";
-import { liveClaudeLoginReads } from "./claude-login.ts";
 import { fileLedger } from "./idle-fill/ledger.ts";
 import { setSignals } from "./board-signals/store.ts";
 import { askClaude, retroSweep } from "./retro/retro-job.ts";
@@ -66,13 +36,12 @@ import { sourceBook, type SourceBook } from "./change-hints/source-book.ts";
 import { declaredRepositories } from "./change-hints/declared.ts";
 import { startExitCode } from "./start-exit.ts";
 import { historySweep } from "./queue-store/history.ts";
-import { flushAtExit } from "./queue-store/store.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
 import { agentOrgVersionDefault } from "./plugin-contract.ts";
-import { servedFigures } from "./reliability/served.ts";
 import type { BoardDeps } from "./server/board-types.ts";
 import { createBoard } from "./server/create-board.ts";
+import { type Instance, makeInstance } from "./server/instance.ts";
 import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
 import { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 
@@ -90,86 +59,146 @@ const TICK_MS = 30_000;
 /**
  * It still takes `--no-open`, so a script that passes it keeps working.
  * The load is made first, so every synchronous spawn from start-up on is in `/api/health`'s ledger.
- * The reviewer gate loads before the pool is made, because the pool reads it (`reviewer-port.ts`).
- * The reviewer's `load()` returns its refusal rather than throwing it, since the pool asks it why it cannot start here.
- * The reliability watches read the figures `/api/health` serves, and their reader is pointed at the board only once the board is made, as the pool is made inside it.
- * A queue change before the request thread starts is in its first snapshot, which is why `thread?.queueChanged()` is optional.
- * The request thread kills the checks it started before the instance ends, as its own exit handlers do not run when this thread exits.
- * The runs still starting are waited for first, since an instance that ends while a run's agent is not open leaves herdr nothing to list. A second signal stops at once.
  * The HTTP server runs on the request thread, so the pool's synchronous calls hold no request.
  */
 async function serve(): Promise<void> {
   refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:serve" });
   const load = new BoardLoad(liveUsageSeams());
   const health = startHealth("ticket:serve", load);
+  const settings = await settingsAtStart();
+  const instance = await makeInstance(settings, { load, health });
+  await instance.jobserver.start();
+  stopOnSignals(instance);
+  await openSession(instance.board.pool);
+  await startServing(instance);
+}
+
+/** The settings, with what must be done before the pool is made: the reviewer gate loads first, because the pool reads it (`reviewer-port.ts`). */
+async function settingsAtStart(): Promise<TicketSettings> {
   const settings = readTicketSettings();
   writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
   if (startsReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
   await checkGhWrapperAtStart();
-  const reviewerHeads = new Map<string, string>();
-  const reviewerSeen = new Map<string, number>();
-  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: defaultHerdr, clones: settings.clones, instance: claimantOf(settings), heads: reviewerHeads, seen: reviewerSeen, tmpBase: privateBase() });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing, recordCalls: true }) });
-  activated(active);
-  const source = active.tracker();
-  const codeHost = active.codeHost();
-  const publisher = active.publisher() ?? undefined;
-  const reviewer = active.reviewer() ?? undefined;
-  if (reviewer !== undefined && startsReviewers(settings)) await reviewer.load();
-  const key = boardKey(boardKeyPath(settings.stateDir));
-  const dir = join(settings.stateDir, "tickets");
-  const paths = { queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json") };
-  let thread: ReturnType<typeof startBoardThread> | null = null;
-  const served = servedFigures();
-  const savedChoice = (): RunChoice => { const { model, effort } = readChoice(paths.choicePath); return { model, effort }; };
-  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, { keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load });
-  const hostView = (): HostView => jobserver.hostView();
-  const pressure = (): PressureRead => pressureRead({ ...hostView(), share: load.view().share, held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
-  const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView, boardLoad: () => load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
-      load: () => heldLoad({ load: loadavg()[0]!, cores: availableParallelism() }, hostView().state),
-      healthFigures: served.read, runChoice: savedChoice } };
-  const board = createBoard(boardDeps);
-  flushAtExit(board.store, log);
-  served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);
-  await jobserver.start();
+  return settings;
+}
+
+/**
+ * A second signal stops at once.
+ *
+ * @param instance the instance the signals stop
+ */
+function stopOnSignals(instance: Instance): void {
+  const { live } = instance;
   let stopping = false;
-  let stopHints = (): void => undefined;
-  process.on("exit", () => stopHints());
-  const endNow = (signal: "SIGINT" | "SIGTERM" | "SIGHUP"): Promise<void> => Promise.all([thread?.stop(), jobserver.close()]).then(() => {}).finally(() => process.exit(128 + constants.signals[signal]));
+  process.on("exit", () => live.stopHints());
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => {
-      if (stopping) return void endNow(signal);
+      if (stopping) return void endNow(instance, signal);
       stopping = true;
-      stopHints();
-      board.pool.endStarts?.();
-      void untilNoneStarting({ starting: () => startingRunCount(board.store.get()) })
-        .then((left) => { if (left > 0) process.stderr.write(`ticket:serve: ${left} run${left === 1 ? " was" : "s were"} still starting after ${STARTS_WAIT_MS / 1000} s, so the instance stops anyway\n`); })
-        .then(() => board.pool.settleCloses?.(CLOSES_WAIT_MS))
-        .finally(() => endNow(signal));
+      void startsSettled(instance).finally(() => endNow(instance, signal));
     });
   }
-  await board.pool.ensureSession();
-  await board.pool.reconcile();
-  health.counting(() => codeHost.readCallCounts?.() ?? null);
+}
+
+/**
+ * The request thread kills the checks it started before the instance ends, as its own exit handlers do not run when this thread exits.
+ *
+ * @param instance the instance to end
+ * @param instance.live what holds the request thread
+ * @param instance.jobserver the jobserver to close
+ * @param signal the signal the exit code is made from
+ */
+function endNow({ live, jobserver }: Instance, signal: "SIGINT" | "SIGTERM" | "SIGHUP"): Promise<void> {
+  return Promise.all([live.thread?.stop(), jobserver.close()]).then(() => {}).finally(() => process.exit(128 + constants.signals[signal]));
+}
+
+/**
+ * The runs still starting are waited for first, since an instance that ends while a run's agent is not open leaves herdr nothing to list.
+ *
+ * @param instance the instance that stops
+ * @param instance.board the board whose starts are ended and whose closes settle
+ * @param instance.live what stops the change hints
+ */
+function startsSettled({ board, live }: Instance): Promise<unknown> {
+  live.stopHints();
+  board.pool.endStarts?.();
+  return untilNoneStarting({ starting: () => startingRunCount(board.store.get()) })
+    .then((left) => { if (left > 0) process.stderr.write(`ticket:serve: ${left} run${left === 1 ? " was" : "s were"} still starting after ${STARTS_WAIT_MS / 1000} s, so the instance stops anyway\n`); })
+    .then(() => board.pool.settleCloses?.(CLOSES_WAIT_MS));
+}
+
+async function openSession(pool: Instance["board"]["pool"]): Promise<void> {
+  await pool.ensureSession();
+  await pool.reconcile();
+}
+
+/**
+ * Starts the request thread, which listens, then the timers and, beside them, the change hints.
+ *
+ * @param instance the instance that starts serving
+ */
+async function startServing(instance: Instance): Promise<void> {
+  const { settings, health, board, boardDeps, live } = instance;
+  health.counting(() => boardDeps.codeHost.readCallCounts?.() ?? null);
   const sources = sourceBookOf(settings);
-  thread = startBoardThread({ board, health: health.view, terminal: settings.terminal, budgetWaits: () => jobserver.waiting(), eventSources: sources.rows,
-    data: { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() },
+  live.thread = startRequestThread(instance, sources);
+  startTimers(board, boardDeps);
+  live.stopHints = await startHintsBesideTimers(board.pool, settings.stateDir, sources);
+}
+
+function startRequestThread({ settings, health, board, boardDeps, jobserver }: Instance, sources: SourceBook): ReturnType<typeof startBoardThread> {
+  return startBoardThread({
+    board, health: health.view, terminal: settings.terminal, budgetWaits: () => jobserver.waiting(), eventSources: sources.rows,
+    data: threadData(settings, boardDeps),
     start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
     listening: (port) => {
       board.resumeWrites();
-      process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: atomaut ticket:ui\n`
-        + `  watch the workers: herdr session attach ${settings.herdrSession}\n  worktrees under ${settings.worktreeRoot}\n`);
-    } });
+      announceListening(port, settings);
+    },
+  });
+}
+
+function threadData(settings: TicketSettings, { key, queuePath, choicePath }: BoardDeps): Parameters<typeof startBoardThread>[0]["data"] {
+  const paths = { queuePath, choicePath };
+  return { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() };
+}
+
+function announceListening(port: number, { herdrSession, worktreeRoot }: TicketSettings): void {
+  process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: atomaut ticket:ui\n`
+    + `  watch the workers: herdr session attach ${herdrSession}\n  worktrees under ${worktreeRoot}\n`);
+}
+
+function startTimers(board: ReturnType<typeof createBoard>, deps: BoardDeps): void {
   setInterval(() => { void board.pool.tick(); }, intervalMs(process.env, "TICK_MS", TICK_MS));
   void board.pool.refreshTracker();
   setInterval(() => { void board.pool.refreshTracker(); }, intervalMs(process.env, "TRACKER_MS", TRACKER_MS));
-  const unroutedWaits = unroutedWaitsOf(board, boardDeps);
-  startFeedbackSweeps(board.pool, (run, ms) => { setInterval(run, intervalMs(process.env, ms === REVIEW_START_MS ? "REVIEW_START_MS" : ms === CLONE_INSTALL_MS ? "CLONE_INSTALL_MS" : "FEEDBACK_MS", ms)); }, { dependencyUpdates: dependencyUpdatesOf(board, boardDeps, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, boardDeps), idleFill: idleFillOf(board, boardDeps), retro: retroOf(board, boardDeps), operator: operatorOf(boardDeps),
-    ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: boardDeps.now ?? Date.now }),
-    history: historySweep({ store: board.store, ledgerPath: ciDaysPath(settings.stateDir), now: boardDeps.now ?? Date.now }),
-    cloneInstall: cloneInstallSweep({ clones: () => settings.clones }) });
-  stopHints = await startHintsBesideTimers(board.pool, settings.stateDir, sources);
+  startSweeps(board, deps);
+}
+
+function startSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps): void {
+  const unroutedWaits = unroutedWaitsOf(board, deps);
+  startFeedbackSweeps(board.pool, scheduleSweep, { ...ticketSweeps(board, deps, unroutedWaits), ...recordSweeps(board, deps) });
+}
+
+function scheduleSweep(run: () => void, ms: number): void {
+  const override = ms === REVIEW_START_MS ? "REVIEW_START_MS" : ms === CLONE_INSTALL_MS ? "CLONE_INSTALL_MS" : "FEEDBACK_MS";
+  setInterval(run, intervalMs(process.env, override, ms));
+}
+
+function ticketSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, unroutedWaits: WaitSweep) {
+  return {
+    dependencyUpdates: dependencyUpdatesOf(board, deps, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, deps),
+    idleFill: idleFillOf(board, deps), retro: retroOf(board, deps), operator: operatorOf(deps),
+  };
+}
+
+function recordSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps) {
+  const { settings } = deps;
+  return {
+    ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: deps.now ?? Date.now }),
+    history: historySweep({ store: board.store, ledgerPath: ciDaysPath(settings.stateDir), now: deps.now ?? Date.now }),
+    cloneInstall: cloneInstallSweep({ clones: () => settings.clones }),
+  };
 }
 
 /**
@@ -195,68 +224,6 @@ async function startHintsBesideTimers(pool: ReturnType<typeof createBoard>["pool
   const reads = pool.hintedReads?.();
   if (reads === undefined) return () => undefined;
   return startChangeHints({ env: process.env, stateDir, reads, book, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
-}
-
-/**
- * The instance's jobserver and the pressure guard it hands each look to (HEY-143), for the state at `stateDir`. `board` gives the board once it is made, and `keys` what runs are named by.
- *
- * @param stateDir the board's state directory
- * @param board the board, once it is made
- * @param named what runs are named by, and where the fleet client's argv is read
- * @param named.keys what runs are named by
- * @param named.load the board's own load, which says what of the host's stalls the board causes itself (HEY-274)
- * @param named.fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
- */
-function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
-  const log = (line: string): void => void process.stderr.write(`ticket:serve: ${line}\n`);
-  const relief = new Relief({ stateDir, log, sliceDir: liveMemorySeams().sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
-    phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
-    fleet: fleetWatch({ processes: liveProcessReads(liveMemorySeams().sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
-  const watch = pressureWatchOf({ stateDir, log, relief, board });
-  const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
-    own: () => named.load.look(),
-    onSample: (sample, state) => afterLook({ relief, watch, load: named.load }, sample, state) });
-  return { jobserver, relief };
-}
-
-/** What each look at the host is handed to: the board's load, which keeps the stalls it caused, and the two guards. */
-type LookedOn = Readonly<{ relief: Relief; watch: PressureWatch; load: BoardLoad }>;
-
-/** Hand a look at the host, `sample` judged `state`, to each of `parts`. */
-async function afterLook(parts: LookedOn, sample: Sample, state: PressureState | null): Promise<void> {
-  const setAside = state?.setAside ?? [];
-  parts.load.noteSetAside(setAside, sample.at);
-  await parts.relief.onSample(sample, state);
-  await parts.watch.onSample(sample, setAside);
-}
-
-/**
- * The pressure watch (HEY-159) over the instance's seams: the board's held starts, the runs' processes as `/proc` shows them, and the signals to send to one.
- *
- * @param parts what the watch is made from
- * @param parts.stateDir the board's state directory, where its signals are written
- * @param parts.log where the watch says what it did
- * @param parts.relief the relief, which says which runs are frozen
- * @param parts.board the board, once it is made
- */
-function pressureWatchOf({ stateDir, log, relief, board }: Readonly<{ stateDir: string; log: (line: string) => void; relief: Relief; board: () => ReturnType<typeof createBoard> }>): PressureWatch {
-  return new PressureWatch({
-    stateDir, log, ...liveProcessReads(liveMemorySeams().sliceDir), signal: signalProcess,
-    held: () => heldStarts(board),
-    frozen: () => relief.frozen().map(({ unit }) => unit),
-    stopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
-    tell: (unit, text) => void board().pool.tellRun?.(unit, text),
-  });
-}
-
-/**
- * How many starts wait on the host, or none before the board is made.
- *
- * @param board the board, once it is made
- */
-function heldStarts(board: () => ReturnType<typeof createBoard>): number {
-  const read = attempt(() => board().pool.heldForFit?.().length ?? 0);
-  return read.ok ? read.value : 0;
 }
 
 /**

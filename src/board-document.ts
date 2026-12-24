@@ -241,16 +241,20 @@ function writeTempHtml(stamped: string, stem: string) {
  * @param pdf the PDF file to write
  */
 function renderPdfWithChrome(html: string, pdf: string) {
-  let chrome;
+  const chrome = chromeOrRefuse();
+  console.error(`Using ${chrome}`);
+  execFileSync(chrome, ["--headless", "--disable-gpu", "--no-pdf-header-footer",
+    `--print-to-pdf=${pdf}`, `file://${html}`], { stdio: "pipe" });
+}
+
+/** The Chrome to render with; when there is none, says why and ends the process with exit 2. */
+function chromeOrRefuse(): string {
   try {
-    chrome = resolveChromeBinary();
+    return resolveChromeBinary();
   } catch (e) {
     console.error(`REFUSING to render: ${(e as { message?: string }).message}`);
     process.exit(2);
   }
-  console.error(`Using ${chrome}`);
-  execFileSync(chrome, ["--headless", "--disable-gpu", "--no-pdf-header-footer",
-    `--print-to-pdf=${pdf}`, `file://${html}`], { stdio: "pipe" });
 }
 
 /**
