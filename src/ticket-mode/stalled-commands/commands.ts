@@ -49,10 +49,8 @@ export function commandsOf(processes: readonly Linked[]): Command[] {
     return task === null || isSlotWatcher(each.process) || taskOf(parent?.links ?? []) === task ? [] : [{ task, root: each }];
   });
   const unknown = unknownIn(processes, byPid);
-  return [...groupBy(roots, ({ task }) => task)].map(([task, own]) => {
-    const command = commandOf(task, own.map(({ root }) => root), children);
-    return { ...command, unknown: unknown(command.tree) };
-  });
+  const found = [...groupBy(roots, ({ task }) => task)].map(([task, own]) => commandOf(task, own.map(({ root }) => root), children));
+  return found.map((command) => ({ ...command, unknown: unknown(command.tree) }));
 }
 
 /** Whether a command's tree holds what the board may not know, among `processes`, which `byPid` finds: an unread process in the tree or above one of it, or an unread one anywhere whose parent is not known. */
