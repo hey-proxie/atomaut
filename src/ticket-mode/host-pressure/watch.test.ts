@@ -35,7 +35,7 @@ const pane = (unit: string, first: number, reader: Partial<RunProcess> = {}): Ru
  */
 function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProcess>): RunProcess {
   const budget = made.budget === true;
-  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, scope: budget ? `${made.unit}-cmd-1.scope` : `${made.unit}-1.scope`, budget, ...made };
+  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, reapedTicks: 0, scope: budget ? `${made.unit}-cmd-1.scope` : `${made.unit}-1.scope`, budget, ...made };
 }
 
 /**

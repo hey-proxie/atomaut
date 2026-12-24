@@ -10,7 +10,7 @@ import { hostDiskBytes } from "./host-disk.ts";
 import { liveProcSeams, parseIo, parseStat, readRunProcesses, startTimeOf } from "./run-processes.ts";
 
 /**
- * A `/proc/<pid>/stat` line: the name `comm`, the parent, utime 7 and stime 3 ticks, and the start time. Fields 4 to 52 are filled so the counting from the closing parenthesis is checked.
+ * A `/proc/<pid>/stat` line: the name `comm`, the parent, utime 7 and stime 3 ticks, cutime 4 and cstime 1, and the start time. Fields 4 to 52 are filled so the counting from the closing parenthesis is checked.
  *
  * @param process the process: its `pid`, its `comm` name, its `ppid` and its `started` time
  * @param process.pid the pid
@@ -24,6 +24,8 @@ const statLine = ({ pid, comm, ppid, started }: Readonly<{ pid: number; comm: st
   fields[1] = String(ppid);
   fields[11] = "7";
   fields[12] = "3";
+  fields[13] = "4";
+  fields[14] = "1";
   fields[19] = String(started);
   return `${pid} (${comm}) ${fields.join(" ")}\n`;
 };
@@ -54,7 +56,7 @@ function fixture() {
 }
 
 test("HEY-159: a stat line with spaces and parentheses in the command's name is counted from its last closing parenthesis", () => {
-  assert.deepEqual(parseStat(statLine({ pid: 12, comm: "my (odd) prog", ppid: 10, started: 5200 })), { comm: "my (odd) prog", ppid: 10, cpuTicks: 10, started: 5200 });
+  assert.deepEqual(parseStat(statLine({ pid: 12, comm: "my (odd) prog", ppid: 10, started: 5200 })), { comm: "my (odd) prog", ppid: 10, cpuTicks: 10, reapedTicks: 5, started: 5200 });
   assert.equal(parseStat("garbage"), null);
   assert.equal(parseStat("1 (x) S"), null);
 });
@@ -69,8 +71,8 @@ test("HEY-159: the processes of each run's scopes are read, nested cgroups inclu
   const found = await readRunProcesses(seams, slice, ["agent-org-run-HEY_1-100.scope", "agent-org-run-HEY_1-cmd-1700.scope", "agent-org-run-HEY_2-200.scope"]);
   const byPid = new Map(found.map((each) => [each.pid, each]));
   assert.deepEqual([...byPid.keys()].sort((a, b) => a - b), [10, 12, 40, 50], "pid 11 ended before it was read, and 'not-a-pid' is no pid");
-  assert.deepEqual(byPid.get(12), { pid: 12, ppid: 10, started: 5200, command: "ugrep -rli foresay .", argv: ["ugrep", "-rli", "foresay", "."], diskBytes: 1_000_500, readBytes: 1_000_000, cpuTicks: 10, scope: "agent-org-run-HEY_1-100.scope", unit: "agent-org-run-HEY_1", budget: false });
-  assert.deepEqual(byPid.get(40), { pid: 40, ppid: 10, started: 6000, command: "dd", argv: [], diskBytes: 7, readBytes: 7, cpuTicks: 10, scope: "agent-org-run-HEY_1-cmd-1700.scope", unit: "agent-org-run-HEY_1", budget: true });
+  assert.deepEqual(byPid.get(12), { pid: 12, ppid: 10, started: 5200, command: "ugrep -rli foresay .", argv: ["ugrep", "-rli", "foresay", "."], diskBytes: 1_000_500, readBytes: 1_000_000, cpuTicks: 10, reapedTicks: 5, scope: "agent-org-run-HEY_1-100.scope", unit: "agent-org-run-HEY_1", budget: false });
+  assert.deepEqual(byPid.get(40), { pid: 40, ppid: 10, started: 6000, command: "dd", argv: [], diskBytes: 7, readBytes: 7, cpuTicks: 10, reapedTicks: 5, scope: "agent-org-run-HEY_1-cmd-1700.scope", unit: "agent-org-run-HEY_1", budget: true });
   assert.equal(byPid.get(50)!.command, "sleep", "with no cmdline the name stands in");
   assert.equal(byPid.get(50)!.unit, "agent-org-run-HEY_2");
 });
