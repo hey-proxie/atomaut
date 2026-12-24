@@ -2,12 +2,12 @@
 // no-token: none -- every operation is handed a stub `run` that records the argument list (or pages); nothing here spawns `gh` or reaches the network
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { connectionOf, readsRowsByLabel } from "../../../src/packaging/rows-by-label-fixtures.ts";
-import { createRows } from "./index.ts";
+import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { connectionOf, readsRowsByLabel } from "../../../../src/packaging/rows-by-label-fixtures.ts";
+import { createRows } from "../index.ts";
 import { changedFilesPageOf, fileSharedFailureRow, jobFailedStepOf, jobLogTextOf, jobOfCheckUrl, openPullBehindBy, pullMergedAtOf, recentRunsOf, redCheckOf, updatePullBranch } from "./class-ci-reads.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const SHA = "abcdef12".padEnd(40, "0");

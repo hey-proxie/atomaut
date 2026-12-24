@@ -8,9 +8,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { AnsweringRun } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import { commentBodyOf, commentOnCheckoutRowByInput, postMarkedIssueComment } from "./class-comment-ops.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 const A_COMMENT = JSON.stringify({ id: 42, body: "the original text" });
 const A_404 = JSON.stringify({ message: "Not Found", documentation_url: "https://docs.github.com/rest" });

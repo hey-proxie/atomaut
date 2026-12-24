@@ -48,7 +48,7 @@ import { commentOnRowByInput, conditionalGetOf, traceRows } from "./trace-rows.t
 import { pullworkRowsOf } from "./pulls/pullwork-rows.ts";
 import { auditRowsOf } from "./audit-rows.ts";
 import { closingRowsOf } from "./closing-rows.ts";
-import { classesRowsOf } from "./classes-rows.ts";
+import { classesRowsOf } from "./classes/classes-rows.ts";
 import { queueRowsOf } from "./gate/queue-rows.ts";
 import { readoutsRowsOf } from "./readouts-rows.ts";
 import { plumbingRowsOf } from "./plumbing-rows.ts";
