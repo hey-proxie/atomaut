@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * library: what a run that waits for a slot says while it waits, and the record it keeps for the board to read (HEY-244). `src/suite-slots.ts` (a command run in a slot) and `src/suite-slot-hold.ts` (the calling
+ * library: what a run that waits for a slot says while it waits, and the record it keeps for the board to read (HEY-244). `src/suite-slots/suite-slots.ts` (a command run in a slot) and `src/suite-slots/suite-slot-hold.ts` (the calling
  * process) both report their wait this way, and `suite-slots.ts` re-exports it.
  */
 import { readFileSync } from "node:fs";

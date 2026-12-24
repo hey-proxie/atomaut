@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { startedAs } from "../src/suite-slots.ts";
+import { startedAs } from "../src/suite-slots/suite-slots.ts";
 
 /** Whether the module at `metaUrl` is the script node was started on. */
 export const isEntryScript = startedAs;

@@ -33,7 +33,7 @@
  * **A RUNNER IS NOT THIS HOST.** With `CI` set the command runs as it is: no slot and no renice.
  *
  * THE TWO ENTRY POINTS: `pnpm run verify` (the project's `scripts/verify.mjs` calls {@link runUnderSlot} on ITSELF, so the whole run takes one slot however many steps it runs beside each
- * other), and the full atomaut suite, `node src/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slot-hold.ts`, HEY-55).
+ * other), and the full atomaut suite, `node src/suite-slots/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slots/suite-slot-hold.ts`, HEY-55).
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
@@ -45,8 +45,8 @@ import { EndOnSignal } from "./suite-slot-end.ts";
 import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import { type WaitReport, waitReport } from "./suite-slot-wait-report.ts";
 import { labelWithTicket, lockFileOf, recordRun, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
-import { endAtCeiling } from "./suite-slots/hold-ceiling.ts";
-export { overrunMessage, watchArguments, WATCH_SCRIPT, type Watched } from "./suite-slots/hold-ceiling.ts";
+import { endAtCeiling } from "./hold-ceiling.ts";
+export { overrunMessage, watchArguments, WATCH_SCRIPT, type Watched } from "./hold-ceiling.ts";
 
 /** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
 export const SLOT_COUNT = 2;
@@ -125,8 +125,8 @@ const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** The full atomaut suite, as CI's `gate` runs it: every test file, one `node --test`. */
 export const SUITE_COMMAND = Object.freeze({ command: process.execPath, args: ["--test", "src/**/*.test.ts"], cwd: TOOL_ROOT });
 
-const USAGE = "usage: node src/suite-slots.ts suite                     (the full atomaut suite, in a slot)\n"
-  + "       node src/suite-slots.ts run [--label=<text>] -- <command> [args...]   (any full run, in a slot)\n";
+const USAGE = "usage: node src/suite-slots/suite-slots.ts suite                     (the full atomaut suite, in a slot)\n"
+  + "       node src/suite-slots/suite-slots.ts run [--label=<text>] -- <command> [args...]   (any full run, in a slot)\n";
 
 /** @param argv @returns {Promise<number>} the exit code */
 export async function main(argv: string[]): Promise<number> {

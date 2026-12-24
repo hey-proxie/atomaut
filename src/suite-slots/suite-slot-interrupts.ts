@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * library: the signals that end a slot run (HEY-244), as the process that runs it is sent them. `src/suite-slots.ts` imports it.
+ * library: the signals that end a slot run (HEY-244), as the process that runs it is sent them. `src/suite-slots/suite-slots.ts` imports it.
  */
 
 /** The signals that end a run: an interrupt, a termination and a hangup. */

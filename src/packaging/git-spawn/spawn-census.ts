@@ -159,7 +159,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/compile-cache/nodes-in-use.ts": "`askVersion` runs `<path> --version` only on a path whose basename is `node`: a PATH or install directory joined with it, an ExecStart word of that name, or a `/proc/<pid>/exe` link that points at one; never git",
   "src/host-kernel.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value before the spawn; the other argv literals are systemctl",
   "src/host-pnpm.ts": "the command is a PATH entry joined with \"pnpm\", so its basename is always pnpm",
-  "src/suite-slot-hold.ts": "`ionice` is the PATH entry `requiredTools` found by that name, and the other spawn is the literal /bin/sh; never git",
+  "src/suite-slots/suite-slot-hold.ts": "`ionice` is the PATH entry `requiredTools` found by that name, and the other spawn is the literal /bin/sh; never git",
   "src/plugins/real-seams.ts": "`realExec` (moved out of `active.ts` in A11-160) runs the program a bundled plugin asks for through its deps: the Linear plugin's `security` (the Keychain) and `claude` (its MCP); never git",
   "src/install/programs/plugin-install.ts": "`runProgram` is called only with the literals \"claude\" (plugin marketplace and install) and \"gh\" (repo view): every deps.run call in plugin-install.ts names one of them",
   "src/install/service/command-runs.ts": "the seam's default is only called with the literals launchctl, systemctl, systemd-analyze or tailscale",
@@ -199,7 +199,7 @@ export const COMMAND_SUPPLIED_BY_OPERATOR: Record<string, string> = {
   "src/codex-drift.ts": "the daemon program is the path codex app-server daemon reports for its own managed binary, run as reported; it is codex's own output, not a git spawn",
   "src/ticket-mode/fleet-boxes/read.ts": "the fleet client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default), run with `status --json`; scrubbing GIT_* from it would change the client's own environment",
   "src/ticket-mode/wait-on/wait-read.ts": "the fleet job service's client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default); scrubbing GIT_* from it would change the client's own environment",
-  "src/suite-slots.ts": "the `run -- <command>` argv is the command the operator types after `--`; scrubbing it would change the operator's own environment",
+  "src/suite-slots/suite-slots.ts": "the `run -- <command>` argv is the command the operator types after `--`; scrubbing it would change the operator's own environment",
 };
 
 /** The spawning capability a file must import before it can spawn anything, whatever the callee is named. */

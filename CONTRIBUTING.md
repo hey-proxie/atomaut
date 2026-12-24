@@ -39,7 +39,7 @@ npm run typecheck # the whole program
 - ESLint with `@hey-proxie/clean-code-lint` over `src/`, `scripts/`, `plugins/` and `ui/`. What the tree already broke is in `eslint-suppressions.json`, **which only shrinks**: new code passes every rule. Fix a rule's reports, then run `npx eslint --prune-suppressions src scripts plugins ui` to drop the entries they leave.
 - **A test starts a program, or makes a git repository, only through a shared helper** (`copiedRepository`, `fixtureGit`, `runNode`). The test files that still do it themselves are in `test-spawns.baseline.json`, **which only shrinks**: take a file off in the pull request that converts it.
 - **A test file starts at most 50 programs.** GitHub's `suite` counts them as the tests run. A file that started more when the limit came in is held in `spawn-limits.baseline.json` at that number (plus `SPAWN_MARGIN_PERCENT`, `src/test-spawn-limit.ts`), **which only shrinks**. To see your own count, run `ATOMAUT_SPAWN_LIMIT=1 pnpm exec rstest run --config scripts/rstest/rstest.config.ts <test files>` and read `.rstest/spawn-counts.json`.
-- **Suite slots**: the host runs two test suites at a time, and every run that loads a test config holds one of the two until it ends. `node src/suite-slot-hold.ts report` says who holds them.
+- **Suite slots**: the host runs two test suites at a time, and every run that loads a test config holds one of the two until it ends. `node src/suite-slots/suite-slot-hold.ts report` says who holds them.
 
 ## Landing a change
 

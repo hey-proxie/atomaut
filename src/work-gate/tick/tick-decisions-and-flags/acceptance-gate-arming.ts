@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { readJsonObject } from "../../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../../claims/claim-stall.ts";
 import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../../pr-orders/pr-gate-readings.ts";
-import { allSlotsHeld } from "../../../suite-slot-hold.ts";
+import { allSlotsHeld } from "../../../suite-slots/suite-slot-hold.ts";
 import { treeWideGuardFilesIn, runTreeWideGuards, outsideGuardsOn, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/tree-wide-guard-org-side.ts";
 import { outsideOwnedPathsOn, ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../../owned-path-signoff.ts";
 import { readFileSync } from "node:fs";

@@ -1,7 +1,7 @@
 /**
- * command: `node src/suite-slot-hold.ts low -- <command>` runs a typecheck behind the board, `node src/suite-slot-hold.ts report [--hours <n>]` reads who held the suite slots
+ * command: `node src/suite-slots/suite-slot-hold.ts low -- <command>` runs a typecheck behind the board, `node src/suite-slots/suite-slot-hold.ts report [--hours <n>]` reads who held the suite slots
  *
- * EVERY TEST RUN TAKES A SLOT FROM ITS OWN CONFIG (HEY-55). `runUnderSlot` (`src/suite-slots.ts`) holds a slot for a command it starts, so only the callers that used it were
+ * EVERY TEST RUN TAKES A SLOT FROM ITS OWN CONFIG (HEY-55). `runUnderSlot` (`src/suite-slots/suite-slots.ts`) holds a slot for a command it starts, so only the callers that used it were
  * limited, and a bare `rstest run` was not. Every suite loads one of the two rstest configs, whoever starts it, so they call `holdSuiteSlot`, which holds a slot for the process
  * that is already running.
  *
@@ -23,8 +23,8 @@ const MAX_NICE = 19;
 const MS_PER_HOUR = 3_600_000;
 const DEFAULT_REPORT_HOURS = 24;
 const NOT_LINUX = "suite-slots: not on Linux, so no host suite slot is taken (A11-513)\n";
-const USAGE = "usage: node src/suite-slot-hold.ts low -- <command> [args...]   (at low priority, in no slot)\n"
-  + "       node src/suite-slot-hold.ts report [--hours <n>]         (who held the slots)\n";
+const USAGE = "usage: node src/suite-slots/suite-slot-hold.ts low -- <command> [args...]   (at low priority, in no slot)\n"
+  + "       node src/suite-slots/suite-slot-hold.ts report [--hours <n>]         (who held the slots)\n";
 
 /**
  * As `sh`: take `flock` on fd 9, record the CALLER as the holder, say "held" on fd 3, then stay until the caller is gone ({@link WATCH_SCRIPT}). Positional: lock file, flock, then

@@ -11,8 +11,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { holdersIn, startTimeOf, waitersIn, WAITING_PREFIX } from "../suite-slot-record.ts";
-import { runUnderSlot, SLOT_ENV, SLOT_DIR_ENV, waitReport } from "../suite-slots.ts";
+import { holdersIn, startTimeOf, waitersIn, WAITING_PREFIX } from "../suite-slots/suite-slot-record.ts";
+import { runUnderSlot, SLOT_ENV, SLOT_DIR_ENV, waitReport } from "../suite-slots/suite-slots.ts";
 
 const scratch = tmpDirForFile("suite-waiting-");
 const started: ChildProcess[] = [];

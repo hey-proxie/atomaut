@@ -3,9 +3,9 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
-import { signalEach } from "../suite-slot-end.ts";
-import { OVERRUNS_LOG, descendantsOf, recordOverrun } from "../suite-slot-record.ts";
-import { span } from "../suite-slot-wait-report.ts";
+import { signalEach } from "./suite-slot-end.ts";
+import { OVERRUNS_LOG, descendantsOf, recordOverrun } from "./suite-slot-record.ts";
+import { span } from "./suite-slot-wait-report.ts";
 
 const MS_PER_SECOND = 1000;
 

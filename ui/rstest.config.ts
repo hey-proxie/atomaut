@@ -1,7 +1,7 @@
 /** The `pages` project drives the built site, so it refuses to start before `pnpm ui:build`. */
 import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
-import { holdSuiteSlot } from "../src/suite-slot-hold.ts";
+import { holdSuiteSlot } from "../src/suite-slots/suite-slot-hold.ts";
 import { runLimitReporters } from "./test/run-limit/run-limit.ts";
 
 const root = fileURLToPath(new URL("./", import.meta.url));

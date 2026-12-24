@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * library: what ends a command that runs in a suite slot when the process that started it is signalled (HEY-244). `src/suite-slots.ts` imports it.
+ * library: what ends a command that runs in a suite slot when the process that started it is signalled (HEY-244). `src/suite-slots/suite-slots.ts` imports it.
  *
  * ON 2026-12-21 A SIGTERM TO A SLOT RUN'S WRAPPER FREED THE SLOT AND ORPHANED THE WORK. The wrapper passed the signal to its command and nothing else, so what the command had started (rstest, lint, typecheck, for
  * `check:changed`) went on running under `systemd --user`, outside the slot limit. The descendants are listed BEFORE the first signal is sent, because an orphan can no longer be found from the command.

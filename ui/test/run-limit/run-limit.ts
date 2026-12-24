@@ -4,7 +4,7 @@
  * EACH TEST HAS A LIMIT, AND THEIR SUM HAD NONE: a run in which almost every page test waited out its own 30 seconds took 28 minutes, and nothing said what the pages waited for.
  */
 import type { Reporter, TestCaseInfo, TestFileInfo, TestFileResult, TestResult } from "@rstest/core";
-import { descendantsOf } from "../../../src/suite-slot-record.ts";
+import { descendantsOf } from "../../../src/suite-slots/suite-slot-record.ts";
 import { RunProgress, spanOf } from "./run-progress.ts";
 
 /** About three times what the step takes on `main` (a median of 183 s), and far enough under the `ui` job's own limit that the summary is in the log after a slow setup too (`src/ci-job-limits.test.ts`). */
@@ -12,7 +12,7 @@ const CI_LIMIT_MS = 600_000;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** The limit's reporter, when `env` is CI's or sets `UI_TEST_LIMIT_MS`. A local run has none: it shares the host at low priority, and `MAX_HOLD_MS` (`src/suite-slots.ts`) ends it. */
+/** The limit's reporter, when `env` is CI's or sets `UI_TEST_LIMIT_MS`. A local run has none: it shares the host at low priority, and `MAX_HOLD_MS` (`src/suite-slots/suite-slots.ts`) ends it. */
 export function runLimitReporters(env: Env): Reporter[] {
   const limitMs = limitOf(env);
   return limitMs === null ? [] : [new RunLimitReporter(limitMs)];

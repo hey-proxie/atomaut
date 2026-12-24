@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { changesetPackageProblems } from "../src/lib/changeset-packages.ts";
 import { type CheckedRun, settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
-import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots.ts";
-import { labelWithTicket } from "../src/suite-slot-record.ts";
+import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
+import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
 import { describeRun, failedStages, recordRun, runStages, type Stage, type StagedRun } from "./check-stages.ts";
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
 import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
@@ -47,7 +47,7 @@ async function entry(argv: readonly string[], root: string): Promise<number> {
 /**
  * THE WHOLE RUN TAKES ONE OF THE HOST'S SUITE SLOTS, AT `nice -n 15 ionice -c 3` (A11-513), AS a11ign's `verify` DOES (#3536). Every ticket run calls this, and nothing limited how many ran
  * at once: on 2026-12-05 three suites and two typechecks ran together on the 16-core host, its load stood near 30 for over 25 minutes, and the board started nothing. The run re-starts ITSELF
- * under the slot (`src/suite-slots.ts`), so lint, typecheck and tests are all inside it, and the child, which has `ATOMAUT_SUITE_SLOT` set, does the work. A plan run (`--plan`) runs nothing
+ * under the slot (`src/suite-slots/suite-slots.ts`), so lint, typecheck and tests are all inside it, and the child, which has `ATOMAUT_SUITE_SLOT` set, does the work. A plan run (`--plan`) runs nothing
  * and takes no slot; a runner (`CI` set) is not this host, and `runUnderSlot` runs it as it is. Off Linux there is no host to share (`flock` and `ionice` are Linux's), so a contributor's
  * machine runs without a slot and says so. A slot is needed for these `argv` on this `platform` unless `env` shows the run is already inside one.
  */

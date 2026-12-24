@@ -2,7 +2,7 @@
  * HEY-77: a test that runs a program the machine lacks skips and names it, and on CI it fails instead. A host without the program, where the runner has it, was
  * red on tests that CI passed, and a worker there could not tell its own failures from those.
  */
-import { findOnPath } from "../suite-slots.ts";
+import { findOnPath } from "../suite-slots/suite-slots.ts";
 
 /**
  * The `skip` option of a test that runs `name`: `false` when it is on `PATH`, else the reason, which names it and `why` the test needs it.

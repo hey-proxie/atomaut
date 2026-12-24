@@ -1,5 +1,5 @@
 /**
- * library: what is read and written about the runs that hold a suite slot (`src/suite-slots.ts` takes one for a command, `src/suite-slot-hold.ts` for the calling process).
+ * library: what is read and written about the runs that hold a suite slot (`src/suite-slots/suite-slots.ts` takes one for a command, `src/suite-slots/suite-slot-hold.ts` for the calling process).
  * It imports neither, so both can import it.
  *
  * A PROCESS'S `/proc/<pid>/environ` IS WHAT IT WAS STARTED WITH. A process that took a slot for itself sets `SLOT_ENV` afterwards, which that file never shows, so it is known
