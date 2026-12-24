@@ -22,7 +22,7 @@ export const REVIEW_CALL_MS = 3 * 60_000;
 
 export const PULL_SCHEMA = { type: "string", description: "the pull request: its address (https://github.com/owner/repo/pull/5740), owner/repo#5740, or repo#5740 for a repository the board works in" } as const;
 
-const FAILURES_SCHEMA = { type: "boolean", description: "true adds, for each red check of the head, the failing tests, the first and last lines of each error, the ::error lines, or the last lines before the step failed, read from its job's log (about 2,000 characters a check; longer with detail: true)" } as const;
+const FAILURES_SCHEMA = { type: "boolean", description: "true adds, for the first eight red checks of the head (the rest are named), the failing tests, the first and last lines of each error, the ::error lines, or the last lines before the step failed, read from its job's log (about 2,000 characters a check; longer with detail: true)" } as const;
 
 /** How long `pr` with `failures` waits for the board, which reads each red check's log. */
 const FAILURES_CALL_MS = 90_000;
@@ -55,7 +55,7 @@ export function pullTools(deps: PullToolDeps): Tool[] {
 function pullReadTool(deps: PullToolDeps): Tool {
   return actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, failures: FAILURES_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
     description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
-      + "and the newest open pull requests of its repository that change the same files. failures: true says why each red check failed. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args));
+      + "and the newest open pull requests of its repository that change the same files. failures: true says why the red checks failed. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args));
 }
 
 function reviewTool(deps: PullToolDeps): Tool {

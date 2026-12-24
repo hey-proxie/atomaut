@@ -1,4 +1,4 @@
-`ticket` answers several tickets in one call, one line each, and `pr` with `failures: true` says why each red check of a pull request's head failed.
+`ticket` answers several tickets in one call, one line each, and `pr` with `failures: true` says why the first eight red checks of a pull request's head failed, from their jobs' logs. It names every further red check with a note that its log was not read, and a cancelled check or an unreadable log the same way.
 
 Acceptance:
 ```bash
