@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
-import { CONFLICT_LINE, briefText, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "../worker-files.ts";
+import { CONFLICT_LINE, briefText, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "./worker-files.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { ticket, clones, reviewed, review, PR_REVIEW, briefWith, REVIEWED_PR } from "./brief-fixture.ts";
 

@@ -8,7 +8,7 @@ import { herdrName } from "./pool.ts";
 import { ticketDir, ticketFolder } from "./ticket-source/ticket-paths.ts";
 import { loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
 import { repositoriesOfTicket, sameCheckouts, splitOpened } from "./pool-opened-repos.ts";
-import { OPENED_FILE } from "./worker-files.ts";
+import { OPENED_FILE } from "./worker-files/worker-files.ts";
 
 const NAME = herdrName("NBF-1");
 const FIXTURE = { repo: "x/nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };

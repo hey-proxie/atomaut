@@ -3,7 +3,7 @@
 import { type Entry, type Outcome, type ProposedEdit, type WorkingOutcome, type WrittenOutcome } from "./queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
 import { forgetRun, isPlanning, log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "./pool-state.ts";
-import { OUTCOME_FILE, PLAN_DIR } from "./worker-files.ts";
+import { OUTCOME_FILE, PLAN_DIR } from "./worker-files/worker-files.ts";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { noteWorking } from "./queue/queue-transitions.ts";
 import { outcomeWritten } from "./pool-outcome.ts";

@@ -7,7 +7,7 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { CREATED_FILE, UNREAD_CREATION_LINE, createdLine, type CreatedTicket } from "../run-filing/writer.ts";
 import { firstLine } from "./refusal.ts";
-import { WRITER_FILE } from "../worker-files.ts";
+import { WRITER_FILE } from "../worker-files/worker-files.ts";
 
 /**
  * What each tracker plugin of the registry declares a new-ticket run files with (`TrackerWriting`, tracker contract 1.1): read from the plugins' manifests and not from their

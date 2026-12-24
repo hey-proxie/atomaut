@@ -11,7 +11,7 @@ import { log, messageOf as errorOf, runPlace, sameRun, update } from "./pool-sta
 import { type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { recordAutoAnswer } from "./queue/queue-answer.ts";
 import type { Ticket } from "./ticket-source/source.ts";
-import { OUTCOME_FILE } from "./worker-files.ts";
+import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 
 type HeldRun = Readonly<{ ctx: PoolContext; entry: Entry; outcome: Extract<Outcome, { kind: "needs-human" }>; park: (entry: Entry) => void; place: RunPlace }>;
 

@@ -25,7 +25,7 @@ import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { stampedPlan } from "../plan-stamp.ts";
 import { learnsLine } from "../board-view/ticket-change.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE } from "../worker-files.ts";
+import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
 import { blockedByMerged, ANNOUNCEMENT_PULL, plannedWithFindings, PLAN_BODY, NAMES_PULL, PLAN_NAME, followed, FINDINGS, FIT, T09, queuedBehind, freeTheSlot, attachStamped, FIT_AND_REPLAY, editedBehind } from "./plan-and-ci-fixture.test.support.ts";
 import { blocks, setup, PLANNER, BATCH_PLANNER, World, BATCH, put, settled, captureStderr } from "./run-setup-fixture.test.support.ts";
 import { sentBackWords, endWith } from "./tracker-and-writer-fixture.test.support.ts";

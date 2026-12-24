@@ -7,7 +7,7 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull } from "./opened-record.ts";
-import { OPENED_FILE } from "./worker-files.ts";
+import { OPENED_FILE } from "./worker-files/worker-files.ts";
 
 const LAB = { repo: "a11ign/lab", url: "https://github.com/a11ign/lab/pull/159" };
 const TOOLCHAIN = { repo: "a11ign/toolchain", url: "https://github.com/a11ign/toolchain/pull/60" };

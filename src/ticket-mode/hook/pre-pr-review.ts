@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { COMMIT_SUBCOMMANDS, gitSubcommands } from "../shell-reading/git-commands.ts";
 import { mayRun, readCommand, type Held } from "../shell-reading/unread-commands.ts";
-import { PR_REVIEW_FILE, PR_REVIEW_LOG_FILE } from "../worker-files.ts";
+import { PR_REVIEW_FILE, PR_REVIEW_LOG_FILE } from "../worker-files/worker-files.ts";
 import { ALLOW, firstLine, refuse, type HookResult, type Refusal } from "./refusal.ts";
 import { FILE_TOOLS } from "./tool-verdicts.ts";
 

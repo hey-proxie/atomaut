@@ -19,7 +19,7 @@ import { logOf } from "./queue/run-log.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Git } from "./worktree-ready/worktree.ts";
-import { BRIEF_FILE } from "./worker-files.ts";
+import { BRIEF_FILE } from "./worker-files/worker-files.ts";
 import { SweepGate } from "./operator/sweep-gate.ts";
 
 const KEY = "NBF-1";

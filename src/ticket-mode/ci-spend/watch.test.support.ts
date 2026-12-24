@@ -10,7 +10,7 @@ import type { PoolDeps } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { BRIEF_FILE } from "../worker-files.ts";
+import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 export const KEY = "NBF-1";

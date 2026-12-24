@@ -12,7 +12,7 @@ import { type PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { updateRefusal } from "../merge-holds/person.ts";
-import { conflictLine } from "../worker-files.ts";
+import { conflictLine } from "../worker-files/worker-files.ts";
 
 /**
  * The card's note for checks held as red on main, with the ticket that owns each when one is named, or the board's fix ticket for it (A11-428). PURE.

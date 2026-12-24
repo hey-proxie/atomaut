@@ -19,7 +19,7 @@ import { type PoolContext, type PoolDeps } from "./pool-context.ts";
 import { hasPlan } from "./board-view/view-types-and-filters.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "./worker-files.ts";
+import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "./worker-files/worker-files.ts";
 import { publishRetryable, retryIdOf, retryPublish, retryWriter, writerRetryable } from "./outside-calls/failed-retry.ts";
 import { noteFiled } from "./tracker-upkeep/sweep.ts";
 import { errorLine } from "./failure-alerts/error-line.ts";

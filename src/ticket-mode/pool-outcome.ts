@@ -1,7 +1,7 @@
 // @ts-check
 import { type WrittenOutcome } from "./queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "./worker-files.ts";
+import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { isStale, rereadOutcome } from "./ticket-source/outcome.ts";
 import { escalationReason } from "./escalation.ts";

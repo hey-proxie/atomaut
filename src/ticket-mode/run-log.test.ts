@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { OUTCOME_FILE } from "./worker-files.ts";
+import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { dismiss, enqueue, remove, retry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, checkRound, feedbackRound, finish, markRunning, markStarting, observe, planDone, publishDone, recordPullStates, respond, MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";

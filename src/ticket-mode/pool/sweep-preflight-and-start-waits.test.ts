@@ -22,7 +22,7 @@ import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { DECISIONS_FILE } from "../run-filing/writer.ts";
-import { WRITER_FILE } from "../worker-files.ts";
+import { WRITER_FILE } from "../worker-files/worker-files.ts";
 import { ghFor, feedbackPull, readyPrRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { withBlockerOn, planTracker, endWith, sentBackWords, leaveOutcome, writerSettled, trackerOf, writing, WRITER } from "./tracker-and-writer-fixture.test.support.ts";
 import { approvedPr, setup, PLANNER, settled, agentIs } from "./run-setup-fixture.test.support.ts";

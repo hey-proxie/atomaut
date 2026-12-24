@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict, toolVerdict } from "../hook.ts";
-import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files.ts";
+import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { lineForm } from "../blocker-findings-check.ts";
 import { outcomeWritten } from "../pool-outcome.ts";
 import { bash } from "./tool-call-fixture.ts";

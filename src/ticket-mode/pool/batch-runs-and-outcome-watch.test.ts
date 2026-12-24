@@ -26,7 +26,7 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { STALE_OUTCOME_FILE, STOP_ACTIVE_FILE } from "../worker-files.ts";
+import { STALE_OUTCOME_FILE, STOP_ACTIVE_FILE } from "../worker-files/worker-files.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { put, endedOn, source, agentIs, setup, BATCH_PLANNER, BATCH, PLANNER, ticket, spendFreshPlanner, TRUST, settled, plannedBatch, ORDERED } from "./run-setup-fixture.test.support.ts";
 import { stopDuringStart } from "./herdr-stand-in-fixture.test.support.ts";

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
-import { briefText, reviewBriefText } from "../worker-files.ts";
+import { briefText, reviewBriefText } from "./worker-files.ts";
 import type { Blocker } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { ticket, clones, reviewed, PR_REVIEW, briefWith, READ } from "./brief-fixture.ts";

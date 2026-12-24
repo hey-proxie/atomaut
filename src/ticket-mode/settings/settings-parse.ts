@@ -11,7 +11,7 @@ import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
 import { isActive, PROVIDER_BLOCKS, resolveProviders, type BlockReport, type Providers } from "../providers/providers.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
-import { defaultBinDir } from "../worker-files.ts";
+import { defaultBinDir } from "../worker-files/worker-files.ts";
 import { instanceOf } from "./instance-identity.ts";
 import { designToolsOf, autoAnswerOf, captureOf, draftsOf, fixRedMainOf, lessonsOf, localReviewOf, prReviewOf, pickOf, readinessOf } from "./feature-readers.ts";
 import { portsOf, refuseUnservablePorts } from "./ports.ts";

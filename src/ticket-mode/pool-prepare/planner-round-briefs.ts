@@ -16,7 +16,7 @@ import { waitEndsIn } from "../board-view/waits-on.ts";
 import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { type PoolContext } from "../pool-context.ts";
-import { BRIEF_FILE, PLAN_DIR } from "../worker-files.ts";
+import { BRIEF_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 
 /**
  * The brief of the planner's round for a stand-off (A11-290): the plan's files are downloaded again first, so the planner reads the plan as the tracker holds it, and its own plan folder is made empty for the amended files it may write. A download the tracker refuses is

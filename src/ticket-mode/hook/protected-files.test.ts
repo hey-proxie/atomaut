@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { main, protectedFiles, resolveWritePath, toolVerdict } from "../hook.ts";
-import { PROTECTED_FILE } from "../worker-files.ts";
+import { PROTECTED_FILE } from "../worker-files/worker-files.ts";
 
 const HOME_BIN = join(homedir(), ".local", "bin");
 /**

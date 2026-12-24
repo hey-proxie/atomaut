@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
-import { briefText, workerFlags } from "../ticket-mode/worker-files.ts";
+import { briefText, workerFlags } from "../ticket-mode/worker-files/worker-files.ts";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { lessonsDir, lessonsPath, writeLessons, type Lesson } from "../ticket-mode/retro/lessons-store.ts";

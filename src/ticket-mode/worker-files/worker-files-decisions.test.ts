@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { batchPlanBriefText, briefText, planBriefText, reviewBriefText, talkPrompt } from "./worker-files.ts";
-import { RELAY_DECISION, TICKET_DECISIONS } from "./brief-text/brief-decisions.ts";
-import type { Ticket } from "./ticket-source/source.ts";
+import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 const ticket = { key: "NBF-1270", title: "Refresh Data gives no feedback", description: "Clicking does nothing visible.\n\n## Decisions (the chairman, 2026-10-25)\n\n* **Answer:** Keep it.", url: "https://linear.app/x/issue/NBF-1270",
   branch: "nbf-1270-refresh", status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 3 } as Ticket;

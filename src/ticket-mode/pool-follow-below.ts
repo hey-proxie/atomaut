@@ -16,7 +16,7 @@ import { log } from "./pool-state.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { ConflictAt, ConflictOn } from "./queue/queue-conflict-rounds.ts";
 import { numberOf, type ConflictRound } from "./stack-restack.ts";
-import { conflictLine } from "./worker-files.ts";
+import { conflictLine } from "./worker-files/worker-files.ts";
 
 /** The feedback is read for its state and its head, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";

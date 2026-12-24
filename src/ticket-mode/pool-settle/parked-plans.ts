@@ -4,7 +4,7 @@
 import { type Entry, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
 import { forgetRun, isPlanning, log, messageOf, runPlace, update } from "../pool-state.ts";
-import { OUTCOME_FILE, PLAN_DIR } from "../worker-files.ts";
+import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { type Move } from "../after-merge-move.ts";

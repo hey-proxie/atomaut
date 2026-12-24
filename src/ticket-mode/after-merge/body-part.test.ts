@@ -16,7 +16,7 @@ import { POST_MERGE_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { readTicketContext, type TicketContext } from "../pr-open-ticket.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
-import { briefText } from "../worker-files.ts";
+import { briefText } from "../worker-files/worker-files.ts";
 import { AFTER_MERGE_BRIEF_RULE } from "./body-part.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

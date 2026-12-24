@@ -12,7 +12,7 @@ import { clearRunDir, writeBoardRunFiles } from "../pool-prepare.ts";
 import { messageOf, publishPlace, update, writerPlace } from "../pool-state.ts";
 import { toolPinOf } from "../pool-pin.ts";
 import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-board-runs.ts";
-import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, WRITER_FILE, workerFlags, writerBriefText, writerPrompt, writerTools } from "../worker-files.ts";
+import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, WRITER_FILE, workerFlags, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
 import { trackerWritingOf } from "../../plugins/registry.ts";
 import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
 import { type TicketWriterMode } from "../queue/writer-modes.ts";

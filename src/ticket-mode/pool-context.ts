@@ -3,7 +3,7 @@
 import { createGate, shellPreflight } from "./preflight.ts";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { type HookCommand } from "./worker-files.ts";
+import { type HookCommand } from "./worker-files/worker-files.ts";
 import { type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { type TicketSettings, HOST_FILE_ENV, plansInBatches } from "./settings/settings.ts";
 import { type TicketSource } from "./ticket-source/source.ts";

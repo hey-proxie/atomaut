@@ -9,7 +9,7 @@ import { type OtherTicketFolder } from "../board-view/other-ticket-folder.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type ClaimsMiss, type HeldClaim, claimsRetryAsk, folderClaimMisses, otherTicketFolders, parseClaimsGiven, planClaimPaths, siblingClaims } from "../path-claims.ts";
-import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, ORDER_FILE, OUTCOME_FILE, QUESTION_FILE, STALE_OUTCOME_FILE } from "../worker-files.ts";
+import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, ORDER_FILE, OUTCOME_FILE, QUESTION_FILE, STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { firstLine, refuse, type HookResult } from "./refusal.ts";
 import type { OutcomeRead, StopIo } from "./stop-types.ts";
 

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { BRIEF_FILE } from "./worker-files.ts";
+import { BRIEF_FILE } from "./worker-files/worker-files.ts";
 import { reasonOf, resumeLine } from "./board-view/run-reason.ts";
 import { clockOf } from "./board-view/update-banner.ts";
 import { agentTargetAsync, IDLE_RESUME_MS, readRestart, RESUME_PROMPT, resumePrompt, sendToAgentAsync, type RestartReads } from "./pool-resume.ts";

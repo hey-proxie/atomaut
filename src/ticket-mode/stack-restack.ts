@@ -1,7 +1,7 @@
 // @ts-check
 import type { StackMergeFacts } from "../plugins/contracts/code-host.ts";
 import { SCAFFOLD_DIRS } from "../host/scaffold-dirs.ts";
-import { conflictLine } from "./worker-files.ts";
+import { conflictLine } from "./worker-files/worker-files.ts";
 
 /** The member below that merged, as the board reads it: its ticket, its pull request's address, and that pull request's state as the code host says it now (`OPEN`, `MERGED`, `CLOSED`, or null when it could not say). */
 export type RestackBelow = Readonly<{ key: string; url: string; state: string | null }>;

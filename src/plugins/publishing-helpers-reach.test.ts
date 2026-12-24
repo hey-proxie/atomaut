@@ -16,7 +16,7 @@ const HELPERS = "src/plugins/publishing-helpers.ts";
 /** The leaf the helpers must reach instead. It is the control: a walk that read nothing would otherwise pass. */
 const PROTOCOL = "src/ticket-mode/brief-text/publish-protocol.ts";
 /** The two modules the publish protocol once sat in, and that no plugin helper may reach again. */
-const POOL_SIDE = ["src/ticket-mode/worker-files.ts", "src/ticket-mode/pool-outcome.ts"] as const;
+const POOL_SIDE = ["src/ticket-mode/worker-files/worker-files.ts", "src/ticket-mode/pool-outcome.ts"] as const;
 
 /** The repo-relative files that `path` imports at run time. A file with no source on disk imports nothing. */
 const importsOf = (path: string): string[] => loadSources(ROOT, [path]).flatMap((source) => readImportsOf(ROOT, source));

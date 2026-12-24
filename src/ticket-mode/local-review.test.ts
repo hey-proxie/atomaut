@@ -14,7 +14,7 @@ import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
 import { parseTicketSettings, TicketSettingsRefusal } from "./settings/settings.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { BRIEF_FILE } from "./worker-files.ts";
+import { BRIEF_FILE } from "./worker-files/worker-files.ts";
 import { SCHEMA } from "./config-schema/config-schema.ts";
 
 const HEAD = "c0ffee12".padEnd(40, "0");

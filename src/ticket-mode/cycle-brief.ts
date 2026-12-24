@@ -6,7 +6,7 @@ import { CYCLE_DECISION_FILE } from "./cycle-files.ts";
 import { ESCALATION_RULE } from "./escalation.ts";
 import { outcomeExamples } from "./ticket-source/outcome.ts";
 import type { CycleEdge } from "./queue/queue-cycle.ts";
-import { OUTCOME_FILE } from "./worker-files.ts";
+import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 
 /** What the planner reads of a wait cycle: the board's sentence for it, its blocker relations, and each of its tickets as the board holds them. */
 export type CycleFacts = Readonly<{ sentence: string; edges: readonly CycleEdge[]; tickets: readonly Ticket[] }>;

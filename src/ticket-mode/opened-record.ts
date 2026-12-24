@@ -2,7 +2,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { OPENED_FILE } from "./worker-files.ts";
+import { OPENED_FILE } from "./worker-files/worker-files.ts";
 
 /**
  * A pull request a run opened: its repository (`owner/name`) and its address. A run that wrote `working` has no outcome that lists its pull requests, so this record is the board's only list of them.

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HeldClaim } from "./path-claims.ts";
-import { batchPlanBriefText, planBriefText } from "./worker-files.ts";
+import { batchPlanBriefText, planBriefText } from "./worker-files/worker-files.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 
 const ticket = { key: "A11-200", title: "Atomaut Settings", description: "The Settings page.", url: "https://linear.app/x/issue/A11-200",

@@ -12,7 +12,7 @@ import { nextStarts } from "./queue-store/queue.ts";
 import { dropSettledOverlapStacks } from "./queue/queue-overlap-stack.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { regionClaimsOf } from "./region-claims.ts";
-import { briefText } from "./worker-files.ts";
+import { briefText } from "./worker-files/worker-files.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 
 const REPO = "agent-org";

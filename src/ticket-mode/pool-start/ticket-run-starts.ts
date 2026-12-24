@@ -17,7 +17,7 @@ import { withoutSettled } from "../pool-settled-drop.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { endCrashed } from "../pool-crash-retry.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
-import { firstPrompt, OUTCOME_FILE, reviewPrompt, STALE_OUTCOME_FILE, STOP_COUNT_FILE, talkPrompt, workerFlags } from "../worker-files.ts";
+import { firstPrompt, OUTCOME_FILE, reviewPrompt, STALE_OUTCOME_FILE, STOP_COUNT_FILE, talkPrompt, workerFlags } from "../worker-files/worker-files.ts";
 import { runEnvOf } from "../run-env.ts";
 import { withRunTmpMade } from "../run-isolation.ts";
 import { toolPinOf } from "../pool-pin.ts";

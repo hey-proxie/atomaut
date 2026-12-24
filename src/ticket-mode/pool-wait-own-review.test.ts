@@ -13,7 +13,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { OPENED_FILE } from "./worker-files.ts";
+import { OPENED_FILE } from "./worker-files/worker-files.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

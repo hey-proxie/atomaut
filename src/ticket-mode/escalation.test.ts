@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, OFF_LIST_PREFIX, SESSION_WAIT_SENTENCE, escalationItem, escalationList, escalationReason, offListRefusal, questionEscalation, questionText } from "./escalation.ts";
-import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "./worker-files.ts";
+import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "./worker-files/worker-files.ts";
 import { OUTCOME_EXAMPLES, checkOutcome } from "./ticket-source/outcome.ts";
 import { planDecisionWords } from "../../plugins/atomic-reviewer/prompt.ts";
 import { WORKER_NOTES } from "../install/host/house-notes.ts";

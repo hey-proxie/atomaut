@@ -14,7 +14,7 @@ import { afterMergeLines } from "../brief-text/done-when.ts";
 import { withMoves } from "../after-merge-move.ts";
 import { namesLine, seedChecks } from "./checks.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING, AFTER_MERGE_CHECKS_RULE, afterMergeChecksRefusal, plannedChecks, plannedChecksLeniently } from "./plan-section.ts";
-import { batchPlanBriefText, planBriefText } from "../worker-files.ts";
+import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
 
 const OWNERLESS = "The next major arrives as a ticket.";
 const OWNED = "Chairman session: the next stacked step merges with no person.";

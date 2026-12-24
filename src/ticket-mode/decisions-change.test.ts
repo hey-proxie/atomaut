@@ -10,7 +10,7 @@ import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 import { ticketReadOf } from "./ticket-source/ticket-read.ts";
-import { reviewBriefText } from "./worker-files.ts";
+import { reviewBriefText } from "./worker-files/worker-files.ts";
 
 const BEFORE = "Rework the merge flow.\n\n## Done-when\n\n- it merges\n\n## Decisions (the chairman, 2026-10-24)\n\n- Keep the ruleset.\n";
 const NEW_LINE = "- Private repositories get a merge bot, not a ruleset.";

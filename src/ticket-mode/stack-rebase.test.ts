@@ -13,7 +13,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { defaultGit, type Git } from "./worktree-ready/worktree.ts";
 import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
-import { conflictsIn } from "./worker-files.ts";
+import { conflictsIn } from "./worker-files/worker-files.ts";
 
 /**
  * Real git with every `GIT_*` scrubbed, synchronous for the test's own setup.

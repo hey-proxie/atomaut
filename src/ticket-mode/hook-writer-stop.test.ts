@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { OUTCOME_KINDS } from "./ticket-source/outcome.ts";
-import { WRITER_FILE } from "./worker-files.ts";
+import { WRITER_FILE } from "./worker-files/worker-files.ts";
 
 function assertRefusedAsWriterOutcome(outcome: { kind: string }): void {
   const verdict = stopVerdict(runWith(outcome, { writer: true }));

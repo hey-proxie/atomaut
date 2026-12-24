@@ -5,7 +5,7 @@ import { missedAgain, missedByLook, publishPlace, update } from "../pool-state.t
 import { type RunPlace } from "../pool-paths.ts";
 import { observePublish } from "../queue/queue-transitions.ts";
 import { join } from "node:path";
-import { OUTCOME_FILE } from "../worker-files.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { publishResult } from "../pool-outcome.ts";
 import { type PublishRun } from "../queue/queue-entries-and-outcomes.ts";

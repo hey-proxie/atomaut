@@ -9,7 +9,7 @@ import { attachmentProblem } from "../run-filing/tickets.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import type { Wait } from "../wait-on/wait-types.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
-import { STALE_OUTCOME_FILE, WORKING_STOP_FILE, WRITER_FILE } from "../worker-files.ts";
+import { STALE_OUTCOME_FILE, WORKING_STOP_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 import { ALLOW, type HookResult } from "./refusal.ts";
 import { cycleStop, standoffStop } from "./decision-stops.ts";
 import { offListStop } from "./escalation-stops.ts";

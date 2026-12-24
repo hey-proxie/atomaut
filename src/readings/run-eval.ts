@@ -34,7 +34,7 @@ import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArgs, type Hos
 import { type SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import { latestOutcomes, readOutcomes } from "../ticket-mode/outcomes/outcome-record.ts";
 import { type Ticket } from "../ticket-mode/ticket-source/source.ts";
-import { BRIEF_FILE, type ParentTicket } from "../ticket-mode/worker-files.ts";
+import { BRIEF_FILE, type ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
 import { firstLine, refuse, twoRuns, type TwoRuns } from "../run-eval/command-line.ts";
 import { askedRun, type StoreOptions } from "../run-eval/asked-run.ts";
 import { report, type Scores, type TicketResult } from "../run-eval/score-table.ts";

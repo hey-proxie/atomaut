@@ -4,7 +4,7 @@
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
 import { messageOf } from "../pool-state.ts";
-import { FINDINGS_RETRIED_FILE } from "../worker-files.ts";
+import { FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { findingsMiss, findingsRefusal, retriedUrls } from "../blocker-findings-check.ts";
 import { accountRefusal, type KeptClosedWork } from "../brief-text/closed-work-account.ts";

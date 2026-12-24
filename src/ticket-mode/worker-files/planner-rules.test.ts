@@ -5,7 +5,7 @@ import { ESCALATION_RULE } from "../escalation.ts";
 import { MOVE_RULE } from "../after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { BLOCKED_BY_RULE } from "../plan-blockers.ts";
-import { batchPlanBriefText, briefText, planBriefText, publishBriefText } from "../worker-files.ts";
+import { batchPlanBriefText, briefText, planBriefText, publishBriefText } from "./worker-files.ts";
 import { ticket, clones } from "./brief-fixture.ts";
 
 test("A11-275: both planner briefs tell the planner to move a Before-merge line that needs a release, a person's machine or anything unreachable to After merge, and the worker's brief does not", () => {

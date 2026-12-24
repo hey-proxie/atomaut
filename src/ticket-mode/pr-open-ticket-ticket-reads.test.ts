@@ -11,7 +11,7 @@ import { parseTicketSettings } from "./settings/settings.ts";
 import { type Ticket, type TicketSource } from "./ticket-source/source.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";
-import { READY_FILE } from "./worker-files.ts";
+import { READY_FILE } from "./worker-files/worker-files.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

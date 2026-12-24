@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { heldCommand, main, toolVerdict } from "./hook.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { defaultBinDir, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files.ts";
+import { defaultBinDir, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files/worker-files.ts";
 
 /** A run on a machine with `tickets.drafts: false`: {@link runDir} with the board's mark of it. */
 function readyDir(): string {

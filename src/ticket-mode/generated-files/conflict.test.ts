@@ -6,7 +6,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { answerQueue } from "../pool-merge-queue.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictFeedback } from "../stack-rebase.ts";
-import { conflictsIn } from "../worker-files.ts";
+import { conflictsIn } from "../worker-files/worker-files.ts";
 import type { Generated } from "./declared.ts";
 import { readGenerated } from "./read.ts";
 

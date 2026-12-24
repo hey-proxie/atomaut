@@ -9,7 +9,7 @@ import { logUnreadBlock } from "../pool-blocked-read.ts";
 import { retellDeclined, untoldDecline } from "../pool-decline.ts";
 import { trustDefectLine } from "../trust-defect.ts";
 import { join } from "node:path";
-import { OUTCOME_FILE } from "../worker-files.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { readFileSync } from "node:fs";
 import { outcomeWritten, parseOutcome } from "../pool-outcome.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

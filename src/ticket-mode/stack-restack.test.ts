@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isRestackedNote, isRestackNote, isRestackProblemNote, restackedAfter, restackFeedback, restackNote, restackStep, type RestackBelow } from "./stack-restack.ts";
-import { CONFLICT_LINE } from "./worker-files.ts";
+import { CONFLICT_LINE } from "./worker-files/worker-files.ts";
 
 const PULL = "https://github.com/a11ign/announcement-emulator/pull/14";
 const MERGED_BELOW = "https://github.com/a11ign/announcement-emulator/pull/13";

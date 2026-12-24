@@ -9,7 +9,7 @@ import { CAP_DECISION_FILE } from "./cap-files.ts";
 import { MAX_CAP_PLANS } from "./queue/queue-cap.ts";
 import { ESCALATION_RULE } from "./escalation.ts";
 import { outcomeExamples } from "./ticket-source/outcome.ts";
-import { OUTCOME_FILE } from "./worker-files.ts";
+import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 
 /** What the planner reads of the run's rounds and its open blockers, as the board holds them. */
 export type CapFacts = Readonly<{ rounds: readonly string[]; blockers: readonly string[]; asked: number }>;

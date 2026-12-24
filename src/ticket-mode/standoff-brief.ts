@@ -8,7 +8,7 @@ import { readLine } from "./brief-text/brief-ticket-text.ts";
 import { ESCALATION_RULE } from "./escalation.ts";
 import { outcomeExamples } from "./ticket-source/outcome.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
-import { OUTCOME_FILE } from "./worker-files.ts";
+import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 
 /** What the brief says of an amendment: how the amended plan is written and attached, or, on a machine whose tracker takes no plans (`takesPlans` false), that none can be amended and the decision is upheld or overridden instead (A11-553). The amended plan is copied from `pathsDir` into `planDir`. PURE. */
 const amendText = ({ takesPlans, pathsDir, planDir }: Readonly<{ takesPlans: boolean; pathsDir: string; planDir: string }>): string =>

@@ -11,7 +11,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, closedWorkOf, closedWorkText, type KeptClosedWork } from "./closed-work-account.ts";
 import { CLOSED_PULLS_DIR, type ClosedWorkRecord } from "./closed-work.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { batchPlanBriefText, briefText, planBriefText } from "../worker-files.ts";
+import { batchPlanBriefText, briefText, planBriefText } from "../worker-files/worker-files.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 

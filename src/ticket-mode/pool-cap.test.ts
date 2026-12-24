@@ -9,7 +9,7 @@ import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "./cap-files.ts";
 import { NO_AMENDED_PLAN } from "./cap-brief.ts";
-import { PLAN_DIR } from "./worker-files.ts";
+import { PLAN_DIR } from "./worker-files/worker-files.ts";
 import { herdrName } from "./pool-herdr.ts";
 import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { WAIT_LIMIT_MS } from "./pool-cap.ts";

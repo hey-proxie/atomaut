@@ -1,7 +1,7 @@
 /** What a planner is given about its tickets: the batch's tickets, their blockers and what those found, a re-plan, the ticket text as read, and the repositories not cloned yet. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { batchPlanBriefText, planBriefText } from "../worker-files.ts";
+import { batchPlanBriefText, planBriefText } from "./worker-files.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { diffText } from "../brief-text/brief-ticket-text.ts";

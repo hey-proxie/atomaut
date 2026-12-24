@@ -16,7 +16,7 @@ import { refuse, ticketClosesReport } from "./ticket-source/ticket-references.ts
 import type { TicketSettings } from "./settings/settings.ts";
 import { DEFAULT_KEYWORDS, type Keywords, type Ticket, type TicketSource } from "./ticket-source/source.ts";
 import { ticketDir, ticketFolder } from "./ticket-source/ticket-paths.ts";
-import { READY_FILE } from "./worker-files.ts";
+import { READY_FILE } from "./worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews, type LocalReviewRecord } from "./local-review-record.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";

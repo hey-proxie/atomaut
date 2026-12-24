@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIVE_CHECK_RULE, PLANNER_SCOPE_RULE, SCOPE_RULE } from "./brief-scope.ts";
-import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "../worker-files.ts";
+import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "../worker-files/worker-files.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 
 const ticket = { key: "A11-1", title: "The view is slow", description: "Make it fast.", url: "https://linear.app/x/issue/A11-1", branch: "a11-1", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 1 } as Ticket;

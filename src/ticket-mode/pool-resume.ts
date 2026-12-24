@@ -30,7 +30,7 @@ import { log, runMembers, runPlace, updateEach } from "./pool-state.ts";
 import { end } from "./pool-settle.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";
 import { untoldDecline } from "./pool-decline.ts";
-import { OUTCOME_FILE } from "./worker-files.ts";
+import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { replace, type Entry, type Queue, type ResumeNote } from "./queue/queue-entries-and-outcomes.ts";
 import { paneShowsBackground } from "./background-work.ts";
 import { transcriptBackground } from "./transcript-background.ts";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { reasonOf } from "./board-view/run-reason.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
-import { reviewBriefText } from "./worker-files.ts";
+import { reviewBriefText } from "./worker-files/worker-files.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 
 const PR = "https://github.com/a11ign/control/pull/132";

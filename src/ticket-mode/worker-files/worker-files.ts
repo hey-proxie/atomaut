@@ -1,32 +1,32 @@
 // @ts-check
-import { trackerRenamedTools } from "../plugins/registry.ts";
-import { PUBLISHED_FILE } from "../plugins/contracts/publisher.ts";
-import { boardFiledBriefText } from "./run-filing/brief.ts";
-import { OUTCOME_FILE } from "./ticket-source/outcome.ts";
-import { grillBriefText } from "./worker-files/grill-brief.ts";
-import { writerRunText, type WriterBriefInputs } from "./worker-files/writer-brief-text.ts";
+import { trackerRenamedTools } from "../../plugins/registry.ts";
+import { PUBLISHED_FILE } from "../../plugins/contracts/publisher.ts";
+import { boardFiledBriefText } from "../run-filing/brief.ts";
+import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
+import { grillBriefText } from "./grill-brief.ts";
+import { writerRunText, type WriterBriefInputs } from "./writer-brief-text.ts";
 
 /** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. It is defined in `outcome.ts`, which reads it. */
 export { OUTCOME_FILE };
 /** What a publish run writes beside its outcome file: the messages it posted, as `{ "links": ["<message url>", ...] }`. The publisher contract names it (A11-158). */
 export { PUBLISHED_FILE };
 /** A publish run's brief. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */
-export { publishBriefText } from "./brief-text/publish-protocol.ts";
-export { PLAN_DIR, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, BRIEF_FILE, STOP_COUNT_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, WORKING_STOP_FILE, DENY_FILE, CONNECTORS_FILE, PROTECTED_FILE, REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, TALK_FILE, WAITING_FILE, ASKED_FILE, READY_FILE, OPENED_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, QUESTION_FILE, ORDER_FILE } from "./worker-files/run-file-names.ts";
-export { PROTECTED_PROGRAMS, defaultBinDir, protectedPaths, workerSettings, workerFlags } from "./worker-files/worker-settings.ts";
-export type { HookCommand } from "./worker-files/worker-settings.ts";
-export { writerPrompt, talkPrompt, firstPrompt, reviewPrompt } from "./worker-files/run-prompts.ts";
-export type { RoundCause } from "./worker-files/run-prompts.ts";
-export { writerTools, requestQuoted, formText } from "./worker-files/writer-brief-text.ts";
-export { conflictLine, CONFLICT_LINE, conflictsIn } from "./worker-files/review-rounds.ts";
-export { reviewBriefText } from "./worker-files/review-brief.ts";
-export { UNMEETABLE_FINDING } from "./worker-files/review-brief-rules.ts";
-export { PLAN_DEVIATION } from "./worker-files/worker-brief-rules.ts";
-export { PLANNING_DENY, planBriefText, batchPlanBriefText } from "./worker-files/plan-brief.ts";
-export type { BatchTicket } from "./worker-files/plan-brief.ts";
-export { reposText, releasedWaitText } from "./worker-files/brief-sections.ts";
-export type { ParentTicket } from "./worker-files/brief-sections.ts";
-export { briefText } from "./worker-files/work-brief.ts";
+export { publishBriefText } from "../brief-text/publish-protocol.ts";
+export { PLAN_DIR, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, BRIEF_FILE, STOP_COUNT_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, WORKING_STOP_FILE, DENY_FILE, CONNECTORS_FILE, PROTECTED_FILE, REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, TALK_FILE, WAITING_FILE, ASKED_FILE, READY_FILE, OPENED_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, QUESTION_FILE, ORDER_FILE } from "./run-file-names.ts";
+export { PROTECTED_PROGRAMS, defaultBinDir, protectedPaths, workerSettings, workerFlags } from "./worker-settings.ts";
+export type { HookCommand } from "./worker-settings.ts";
+export { writerPrompt, talkPrompt, firstPrompt, reviewPrompt } from "./run-prompts.ts";
+export type { RoundCause } from "./run-prompts.ts";
+export { writerTools, requestQuoted, formText } from "./writer-brief-text.ts";
+export { conflictLine, CONFLICT_LINE, conflictsIn } from "./review-rounds.ts";
+export { reviewBriefText } from "./review-brief.ts";
+export { UNMEETABLE_FINDING } from "./review-brief-rules.ts";
+export { PLAN_DEVIATION } from "./worker-brief-rules.ts";
+export { PLANNING_DENY, planBriefText, batchPlanBriefText } from "./plan-brief.ts";
+export type { BatchTicket } from "./plan-brief.ts";
+export { reposText, releasedWaitText } from "./brief-sections.ts";
+export type { ParentTicket } from "./brief-sections.ts";
+export { briefText } from "./work-brief.ts";
 
 /**
  * A new-ticket run's brief (A11-94, A11-124, A11-135): the instruction the machine configures, with the person's request, the folder and the board's mode

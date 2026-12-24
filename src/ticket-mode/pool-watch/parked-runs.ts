@@ -7,7 +7,7 @@ import { settle } from "../pool-settle.ts";
 import { markResumed, unpark } from "../queue/queue-transitions.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
 import { join } from "node:path";
-import { OUTCOME_FILE, STOP_COUNT_FILE } from "../worker-files.ts";
+import { OUTCOME_FILE, STOP_COUNT_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { markOutcomeStale, parseOutcome } from "../pool-outcome.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";

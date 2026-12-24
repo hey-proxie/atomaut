@@ -107,7 +107,7 @@ An entry may add `"test": "<shell command>"`, the check its tree is held to. Wit
 ## What happens to each ticket
 
 1. **A throwaway clone at the base sha.** A bare `origin.git` in the ticket's folder holds the base sha's history and nothing after it, so the merged answer is not in the clone. The history is fetched from the host's checkout when it holds the sha, else from GitHub (read-only).
-2. **The current brief.** The brief is `briefText` from `src/ticket-mode/worker-files.ts`, as the board would write it today. It has the host's notes, plugins, draft choice, pre-PR review skill, the lessons of the ticket's repository while `tickets.lessons` is on, and the tracker's keywords. The ticket, its parent and their attachments are read from the tracker (read-only). Only these differ from a real run:
+2. **The current brief.** The brief is `briefText` from `src/ticket-mode/worker-files/worker-files.ts`, as the board would write it today. It has the host's notes, plugins, draft choice, pre-PR review skill, the lessons of the ticket's repository while `tickets.lessons` is on, and the tracker's keywords. The ticket, its parent and their attachments are read from the tracker (read-only). Only these differ from a real run:
    - the worktree and pull-request commands are local stand-ins, and the pull-request stand-in records the body without checking it as `pr:open` would;
    - no connector is listed, and no design tool or screenshot is offered;
    - the ticket's comments are left out, because comments read after the merge name the merged pull request, which is the answer;

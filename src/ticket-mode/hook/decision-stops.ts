@@ -11,7 +11,7 @@ import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../cycle-files.ts";
 import { parseCycleDecision, parseCycleMark, relationsWords } from "../cycle-decision.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { escalationList } from "../escalation.ts";
-import { PLAN_DIR } from "../worker-files.ts";
+import { PLAN_DIR } from "../worker-files/worker-files.ts";
 import { firstLine } from "./refusal.ts";
 import type { Judgment, OutcomeRead, StopIo } from "./stop-types.ts";
 

@@ -3,7 +3,7 @@
  */
 import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { STOP_ACTIVE_FILE, WAITING_FILE } from "../worker-files.ts";
+import { STOP_ACTIVE_FILE, WAITING_FILE } from "../worker-files/worker-files.ts";
 import { ALLOW, refuse, type HookResult } from "./refusal.ts";
 import { allowedStopVerdict, currentOutcome, interactiveWriter, questionAsked, stopJudgment } from "./stop-judgment.ts";
 import { MAX_STOP_REFUSALS, type OutcomeRead, type StopIo, type StopRun } from "./stop-types.ts";

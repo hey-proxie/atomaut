@@ -12,7 +12,7 @@ import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "./board-view/listed-pulls.ts";
 import { requeuesOnLoss } from "./queue/queue-readopt.ts";
-import { BRIEF_FILE, OPENED_FILE, READY_FILE } from "./worker-files.ts";
+import { BRIEF_FILE, OPENED_FILE, READY_FILE } from "./worker-files/worker-files.ts";
 import { replacedLine } from "./outside-calls/fallback-once.ts";
 import { logOf } from "./queue/run-log.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";

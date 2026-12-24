@@ -24,7 +24,7 @@ import { recordStackBase } from "../queue/queue-transitions.ts";
 import { talk } from "../queue/talk.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
-import { STALE_OUTCOME_FILE } from "../worker-files.ts";
+import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { draftOfNbf1, endWith, approvalAt, reviewOn } from "./tracker-and-writer-fixture.test.support.ts";
 import { agentIs, approvedPr, startedRun, source } from "./run-setup-fixture.test.support.ts";
 import { feedbackPull, ghFor, stackedRun, FINISHED_WATCHED, PULL, readyRun } from "./pull-and-reviewer-fixture.test.support.ts";

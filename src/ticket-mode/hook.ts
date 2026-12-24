@@ -18,7 +18,7 @@ import { isBoardMcpTool } from "../mcp/tool-names.ts";
 import { judgedName, standsFor } from "../plugins/renamed-tools.ts";
 import { trackerRenamedTools } from "../plugins/registry.ts";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
-import { OPENED_FILE, OUTCOME_FILE, READY_FILE, STOP_ACTIVE_FILE, STOP_COUNT_FILE, WRITER_FILE } from "./worker-files.ts";
+import { OPENED_FILE, OUTCOME_FILE, READY_FILE, STOP_ACTIVE_FILE, STOP_COUNT_FILE, WRITER_FILE } from "./worker-files/worker-files.ts";
 import { BASH_REFUSALS, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_KEY_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, HOST_INSTALL_REFUSAL, KEY_READERS, boardFileWriteRefusal, namesKeyFile, protectedWriteRefusal } from "./hook/bash-refusals.ts";
 import { GH_OPEN, reviewedVerdict } from "./hook/pre-pr-review.ts";
 import { ownReadyRefusal, readyRefusal } from "./hook/ready-refusals.ts";

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterMergeLines } from "./brief-text/done-when.ts";
 import type { Move } from "./after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "./after-merge/plan-section.ts";
-import { OUTCOME_FILE } from "./worker-files.ts";
+import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { log, runMembers, runPlace, sameRun, updateEach } from "./pool-state.ts";
