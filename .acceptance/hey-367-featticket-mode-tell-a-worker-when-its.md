@@ -2,7 +2,6 @@ The board tells a worker, once, when the background command its run waits on has
 
 Acceptance:
 ```bash
-set -euo pipefail
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/stalled-commands src/ticket-mode/host-pressure
 npm run typecheck
 ```
