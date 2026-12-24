@@ -21,6 +21,7 @@ import { kernelReading, type KernelReading } from "./host-kernel/kernel-release-
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./host/hang-settings.ts";
+import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 
 export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./host/hang-settings.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/update/reboot-drain.ts";
@@ -307,6 +308,7 @@ function valueOf(flags: string[], name: string): string | undefined {
  */
 function realRun(argv: string[]): string {
   const [command, ...args] = argv;
+  assertServiceManagerAllowed(command, args);
   return execFileSync(command, args, { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
 }
 

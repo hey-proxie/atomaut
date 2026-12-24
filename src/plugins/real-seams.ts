@@ -7,6 +7,7 @@ import { basename } from "node:path";
 import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import { blankRepositoryIn, blankRepositoryRefusal } from "./blank-repository.ts";
+import { refuseServiceManager } from "./service-manager-under-tests.ts";
 import type { ExecOptions, ExecResult, HostPlaceReading, ProbeRequest } from "./manifest.ts";
 
 /** How long a program may run when its caller names no limit: a Keychain prompt a person is reading, or a marketplace add, takes minutes. */
@@ -57,7 +58,7 @@ function refuseBlankRepository(file: string, args: readonly string[], options: E
 function execOnce(file: string, args: readonly string[], options: ExecOptions): ExecResult {
   const timeout = options.timeoutMs ?? DEFAULT_EXEC_MS;
   const env = envOf(options);
-  const refused = refuseUnderTests(file, env);
+  const refused = refuseUnderTests(file, env, args);
   if (refused !== null) return notStarted(refused);
   const result = options.inherit === true
     ? spawnSync(file, [...args], { stdio: "inherit", encoding: "utf8", env, ...(options.cwd === undefined ? {} : { cwd: options.cwd }) })
@@ -82,10 +83,14 @@ function envOf(options: ExecOptions): NodeJS.ProcessEnv {
  * unless the test opted in. The run root and not the base is the marker, because a base may be set in any shell, where `atomaut doctor` must still read the machine's real serves.
  * The plugin imports only core's types, so it cannot tell this call from a test's stand-in, and the refusal sits here, before anything is spawned.
  * @param file the program to run
+ *
+ * `launchctl` and `systemctl` have a rule of their own, on their arguments (`service-manager-under-tests.ts`, HEY-373).
  * @param env the environment it would run in
+ * @param args its arguments
  */
-export function refuseUnderTests(file: string, env: Readonly<Record<string, string | undefined>>): string | null {
-  if (basename(file) !== "tailscale" || !env[RUN_ROOT_ENV] || env[TAILSCALE_OPT_IN_ENV] === "1") return null;
+export function refuseUnderTests(file: string, env: Readonly<Record<string, string | undefined>>, args: readonly string[] = []): string | null {
+  if (basename(file) !== "tailscale") return refuseServiceManager(file, args, env);
+  if (!env[RUN_ROOT_ENV] || env[TAILSCALE_OPT_IN_ENV] === "1") return null;
   return TAILSCALE_UNDER_TESTS;
 }
 
@@ -112,7 +117,7 @@ export async function realExecAsync(file: string, args: readonly string[], optio
  */
 function execAsyncOnce(file: string, args: readonly string[], options: ExecOptions): Promise<ExecResult> {
   const env = envOf(options);
-  const refused = refuseUnderTests(file, env);
+  const refused = refuseUnderTests(file, env, args);
   if (refused !== null) return Promise.resolve(notStarted(refused));
   return new Promise((done) => {
     const child = execFile(file, [...args], execAsyncOptionsOf(options, env), (error, stdout, stderr) => done(execAsyncAnswer({ file, error, stdout, stderr })));

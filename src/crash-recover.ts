@@ -22,6 +22,7 @@ import { pathToFileURL } from "node:url";
 import { recordFailures } from "./failures/failure-ledger.ts";
 import { herdrRun } from "./agents/herdr-agents.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
 import { importLaunchModules, launchFlags, type LaunchModules } from "./crash-recover/launch-flags.ts";
 import { planPaneActions, resumeCommand, type HerdrAgent, type LaunchProfile, type PaneAction } from "./crash-recover/pane-plan.ts";
@@ -221,6 +222,7 @@ function tracedProfiles(stateDir: string): Map<string, LaunchProfile> {
 }
 
 function resetFailedUnits(): void {
+  assertServiceManagerAllowed("systemctl", ["--user", "reset-failed"]);
   execFileSync("systemctl", ["--user", "reset-failed"], { timeout: 30_000 });
 }
 

@@ -27,9 +27,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { delimiter, join, relative } from "node:path";
 import { RUN_ROOT_ENV } from "./private-tmp.ts";
+import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "./test-run-markers.ts";
 
-/** The directory of the run's guard: it holds the shim (`gh`), the ledger and the empty config directory. The shim's directory is first on `PATH` while this names it. */
-export const TEST_GH_GUARD_ENV = "ATOMAUT_TEST_GH_GUARD";
+export { TEST_GH_GUARD_ENV };
 /** The variables `gh` takes a credential from. The run carries none of them. */
 export const GH_CREDENTIAL_ENV = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"] as const;
 
@@ -115,7 +115,7 @@ export function hasRunGh(env: NodeJS.ProcessEnv): boolean {
  * `env[TEST_GH_GUARD_ENV]`, and take the token variables out of `env`.
  */
 export function layRunGh(env: NodeJS.ProcessEnv): LaidGuard {
-  const dir = mkdtempSync(join(tmpdir(), "agent-org-test-gh-"));
+  const dir = mkdtempSync(join(tmpdir(), GH_GUARD_DIR_PREFIX));
   const remove = () => rmSync(dir, { recursive: true, force: true });
   removingOnThrow(remove, () => writeGuardFiles(dir));
   Object.assign(env, { PATH: [dir, ...pathEntries(env)].join(delimiter), [TEST_GH_GUARD_ENV]: dir });
