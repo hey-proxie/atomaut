@@ -85,7 +85,8 @@ const RECORDERS: Recorders = {
 
 /** The 16-bit samples in `bytes`, copied so they are aligned. */
 function samplesOf(bytes: Buffer): Int16Array {
-  return new Int16Array(new Uint8Array(bytes).buffer, 0, Math.floor(bytes.length / 2));
+  const copied = new Uint8Array(bytes);
+  return new Int16Array(copied.buffer, copied.byteOffset, Math.floor(copied.byteLength / 2));
 }
 
 /** The value after `flag` in `args`, if it is there. */

@@ -29,6 +29,8 @@ const HAIKU_MAX_SCORE = 3;
 /** The score a row is at most when it is Haiku's on size alone (#4902). */
 const HAIKU_SMALL_SCORE = 2;
 const MEDIUM_SCORE = 3;
+/** The scores whose probability the reading shows, each once when two are equal. */
+const SHOWN_SCORES: readonly number[] = [HAIKU_MAX_SCORE, MEDIUM_SCORE];
 /** Haiku/high on SIZE: P(score <= {@link HAIKU_SMALL_SCORE}) of at least this (#4902). */
 export const HAIKU_MIN_P_SMALL = 0.6;
 /** Haiku/high on CONTAINMENT: P(score <= {@link HAIKU_MAX_SCORE}) of at least this... */
@@ -283,7 +285,7 @@ function readingLines(answers: Record<string, Answer>): string[] {
   const { mechanical, subsystems, debugging, score } = readingsOf(answers);
   const yes = (name: "mechanical" | "subsystems" | "debugging", p: number | null): string => `P(${name}=yes)=${p === null ? `not given (${whyUnread(answers[name])})` : showProbability(p)}`;
   const levels = (upTo: number): string => `P(score<=${upTo})=${score === null ? `not given (${whyUnread(answers.score)})` : showProbability(scoreAtMost(score, upTo))}`;
-  return [yes("mechanical", mechanical), yes("subsystems", subsystems), yes("debugging", debugging), ...[...new Set([HAIKU_MAX_SCORE, MEDIUM_SCORE])].map(levels)];
+  return [yes("mechanical", mechanical), yes("subsystems", subsystems), yes("debugging", debugging), ...[...new Set(SHOWN_SCORES)].map(levels)];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await windowReportMain(process.argv.slice(2));

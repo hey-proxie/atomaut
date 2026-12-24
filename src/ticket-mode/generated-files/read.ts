@@ -59,7 +59,7 @@ function keptFor(ctx: PoolContext): Map<string, Kept> {
 
 /** The repositories the queued and live runs of the pool `ctx` work in, and those of the runs with a pull request still open. */
 const reposAtWork = (ctx: PoolContext): Set<string> =>
-  new Set(ctx.store.get().entries.filter((entry) => entry.phase !== "finished" || openPulls(entry).length > 0).flatMap((entry) => [repoOf(entry), ...(entry.repos ?? []), ...openPulls(entry).map(({ repo }) => repo)]).filter((repo): repo is string => typeof repo === "string"));
+  new Set(ctx.store.get().entries.flatMap((entry) => (entry.phase === "finished" && openPulls(entry).length === 0 ? [] : [repoOf(entry), ...(entry.repos ?? []), ...openPulls(entry).map(({ repo }) => repo)])).filter((repo): repo is string => typeof repo === "string"));
 
 /** What the declaration of `repo` says in the clone the pool `ctx` has of it: its files, or null, with the reason said, when it could not be read or was refused. */
 async function readOne(ctx: PoolContext, repo: string): Promise<readonly Generated[] | null> {

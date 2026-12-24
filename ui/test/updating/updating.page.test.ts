@@ -59,8 +59,10 @@ function instance(update: object) {
   const base = ticketsBoardStand();
   const answers = base.instances!.personal;
   const live = { ...answers };
-  Object.defineProperty(live, "queue", { enumerable: true, get: () => ({ ...answers.queue, update: link.update() }) });
-  Object.defineProperty(live, "queueFails", { enumerable: true, get: () => (link.down() ? { status: 503, error: "service unavailable" } : undefined) });
+  Object.defineProperties(live, {
+    queue: { enumerable: true, get: () => ({ ...answers.queue, update: link.update() }) },
+    queueFails: { enumerable: true, get: () => (link.down() ? { status: 503, error: "service unavailable" } : undefined) },
+  });
   return { link, stand: { ...base, instances: { personal: live } } satisfies Stand };
 }
 
