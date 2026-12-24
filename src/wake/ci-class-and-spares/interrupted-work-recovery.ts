@@ -280,8 +280,7 @@ const systemctlShow = (args: string[]) => execFileSync("systemctl", args, { enco
  * @param given.queuePath the handoff queue
  */
 function actOnKilledWork({ found, now, ledgerPath, queuePath }: { found: ReturnType<typeof recoverableWork>; now: number; ledgerPath: string; queuePath: string; }): string[] {
-  const lines = [];
-  for (const killed of (found.killed as any[])) lines.push(actOnKilled({ killed, now, ledgerPath, queuePath }));
+  const lines = (found.killed as any[]).map((killed) => actOnKilled({ killed, now, ledgerPath, queuePath }));
   for (const label of found.interrupted) lines.push(resumeInterrupted({ label, now, queuePath }));
   for (const label of found.thrashed) lines.push(escalateThrashed({ label, now, queuePath }));
   return lines;

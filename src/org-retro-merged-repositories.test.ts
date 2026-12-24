@@ -4,7 +4,6 @@
  * The fake code host's merged list is read newest-updated first.
  */
 import { afterEach, test } from "node:test";
-import { } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import * as windowPatterns from "./org-retro/retro-window-and-journal-patterns.ts";

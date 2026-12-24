@@ -80,7 +80,7 @@ function cleanedName(lowered: string, rule: NameRule): string {
   let name = lowered.replace(new RegExp(`[^${rule.chars}]`, "g"), "-");
   if (rule.tidy === true) name = name.replace(/-{2,}/g, "-").replace(/^-|-$/g, "") || "repo";
   if (rule.startsWithLetter === true && !/^[a-z]/.test(name)) name = `x-${name}`;
-  if (!rule.trailingNumber && TRAILING_NUMBER.test(name)) name = `${name}-repo`;
+  if (!rule.trailingNumber && TRAILING_NUMBER.test(name)) name += "-repo";
   return name;
 }
 

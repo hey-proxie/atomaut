@@ -317,7 +317,8 @@ function postAnswer(answers: InstanceAnswers, route: string, request: Readonly<{
  * @param query the query of the tickets read, with its scope and cursor
  */
 function pageAnswer(answers: InstanceAnswers, query: URLSearchParams): { status: number; body: string } | null {
-  const listed = query.has("project") ? `project:${query.get("project") ?? ""}` : query.get("assignee");
+  const project = query.get("project");
+  const listed = project === null ? query.get("assignee") : `project:${project}`;
   if (listed !== null && answers.pagesFail !== undefined) return json({ error: answers.pagesFail.error }, answers.pagesFail.status);
   const pages = answers.pages?.[listed ?? ""];
   if (pages === undefined) return null;

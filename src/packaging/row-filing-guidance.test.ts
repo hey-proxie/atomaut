@@ -134,7 +134,7 @@ testEachWith({ title: "#1163: `out-of-release` is stated as answering ONE questi
 } });
 
 test("#1163: `out-of-release` keeps the collapsed phrase in the raw file too, so the collapse is not a weakening", { skip: SKIP_FIXTURE }, () => {
-  assert.ok(/does not mean\s+unimportant/.test(guidance()) === true,
+  assert.ok(/does not mean\s+unimportant/.test(guidance()),
     "sanity: the phrase really is in the raw file too, so the collapse above is convenience and not a "
     + "weakening -- if this ever fails the assertions above are passing on a normalisation artefact");
 });

@@ -171,7 +171,8 @@ function writeRepoState(read: RepoRead, ctx: WriteContext): { repo: string; entr
   const keep = ctx.viaEvents && (!due || unfiled);
   const kept = keep ? held.tags : Object.fromEntries(probes.flatMap((p) => (p.etag === undefined ? [] : [[p.path, p.etag]])));
   const keptFacts = keep ? held.facts : Object.fromEntries(probes.flatMap((probe): [string, Facts][] => { const facts = probe.facts ?? (probe.etag === probe.held ? probe.heldFacts : undefined); return probe.etag === undefined || facts === undefined ? [] : [[probe.path, facts]]; }));
-  const bumpedAt = unfiled ? held.bumpedAt : changed || due ? ctx.nowS : held.bumpedAt;
+  const isBumped = !unfiled && (changed || due);
+  const bumpedAt = isBumped ? ctx.nowS : held.bumpedAt;
   for (const slug of repo === ctx.homeRepo ? [slugOf(repo), slugOf("")] : [slugOf(repo)]) writeWhole(join(ctx.root, "gen", slug), `${counter} ${ctx.nowS}\n`);
   return { repo, entry: { tags: kept, bumpedAt, facts: keptFacts, factsReadAt: keep ? readAt : ctx.nowS }, line: lineOf(read, ctx, counter) };
 }

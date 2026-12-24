@@ -9,7 +9,7 @@ export const READS_AT_ONCE = 4;
  * @param limit the most reads in flight at one time
  */
 export async function readEach<T, R>(items: readonly T[], read: (item: T, at: number) => Promise<R>, limit: number = READS_AT_ONCE): Promise<R[]> {
-  const answers = new Array<R>(items.length);
+  const answers: R[] = [];
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < items.length) {

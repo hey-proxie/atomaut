@@ -72,10 +72,7 @@ function commentMarkers(comments: { body?: string; id?: string; }[]): ReturnType
 }
 
 function bodyMarkers(row: Parameters<typeof amendmentsOn>[0]): ReturnType<typeof amendmentsOn> {
-  const markers = [];
-  for (const line of constraintLines(row?.body ?? "")) {
-    markers.push({ kind: "body", id: digestOf(line), says: `the row body's \`${line}\`` });
-  }
+  const markers = Array.from(constraintLines(row?.body ?? ""), (line) => ({ kind: "body", id: digestOf(line), says: `the row body's \`${line}\`` }));
   return markers;
 }
 

@@ -84,7 +84,7 @@ test("one storm is one signal and a storm with another cause is another", () => 
 
 test("it says when the storm began: the refusal that made it eleven", () => {
   const reading = claimRefusalStormReading({ now: NOW, refusals: refusals(11, STALE) });
-  assert.equal(reading.firstTrippedAt, NOW - 0 * MINUTE, "refusals sit at NOW-10 ... NOW; the eleventh in time order is NOW");
+  assert.equal(reading.firstTrippedAt, NOW, "refusals sit at NOW-10 ... NOW; the eleventh in time order is NOW");
 });
 
 test("a ledger that could not be read is an UNKNOWN, never a clear", () => {
