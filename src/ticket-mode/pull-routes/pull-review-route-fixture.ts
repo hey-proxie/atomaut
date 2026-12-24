@@ -1,16 +1,16 @@
 // @ts-check
 /** module: the board the tests of a person's review ask share (HEY-5): a pool over the in-memory code host and reviewer, with the finished run NBF-1 holding pull request 11, and the states of its review they start from */
 import assert from "node:assert/strict";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { APP_LOGIN, reviewerPostsAs } from "./pool-standoff-fixture.ts";
-import type { PoolDeps } from "./pool.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { APP_LOGIN, reviewerPostsAs } from "../pool-standoff-fixture.ts";
+import type { PoolDeps } from "../pool.ts";
 import { pullRoute } from "./pull-route.ts";
-import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { ticketTextRead } from "./queue/queue-held-text.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins } from "./reviewer-port/reviewer-port.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { ticketTextRead } from "../queue/queue-held-text.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 
 export type Said = Readonly<{ said?: string; error?: string }>;
 

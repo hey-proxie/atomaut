@@ -5,8 +5,8 @@
  * A bad body, or a repository whose owner is none of the board's repositories' owners, is a 400, a board whose pool follows nothing a 501, and the pool's refusals keep their status. The ticket hook refuses both paths to every run
  * (`BOARD_PULL_ROUTE_REFUSAL`).
  */
-import type { PullRerunRequest } from "../pull-rerun-route.ts";
-import { type PullRef, type PullRouteDeps, resolved } from "../pull-route.ts";
+import type { PullRerunRequest } from "../pull-routes/pull-rerun-route.ts";
+import { type PullRef, type PullRouteDeps, resolved } from "../pull-routes/pull-route.ts";
 import { HandReviewRefusal } from "../pool-review-by-hand.ts";
 import { commonRefusal } from "../board-routes/tracker-write-route.ts";
 import type { Following } from "./following.ts";

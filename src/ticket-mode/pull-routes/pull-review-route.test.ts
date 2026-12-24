@@ -8,14 +8,14 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { testEach } from "../lib/test-each.ts";
-import { boardLogOf } from "./board-log/board-log-capture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { askedBoard, blockedBoard, board, copyMoved, HEAD, NAMED, NAMES, type Said, SHA } from "./pull-review-route-fixture.ts";
 import { pullRoute } from "./pull-route.ts";
-import { QUIET_MS } from "./reviewer-stall/decide.ts";
-import { REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
-import { sessionAnswersPath } from "./session-asks/session-answers.ts";
+import { QUIET_MS } from "../reviewer-stall/decide.ts";
+import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 
 /**
  * Moves the pull request on while its reviewer is retired.

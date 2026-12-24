@@ -148,7 +148,7 @@ test("A11-477 done-when, before merge: close_pr goes MCP to HTTP to the board's 
 });
 
 test("A11-477: the only way to GitHub is the board's code host: the MCP server and the pull route run no program and import no GitHub plugin", () => {
-  for (const file of ["./pull-tools.ts", "./server.ts", "./board-client.ts", "../ticket-mode/pull-route.ts", "../ticket-mode/pull-close-decision.ts"]) {
+  for (const file of ["./pull-tools.ts", "./server.ts", "./board-client.ts", "../ticket-mode/pull-routes/pull-route.ts", "../ticket-mode/pull-routes/pull-close-decision.ts"]) {
     const source = readFileSync(new globalThis.URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /from "node:child_process"|plugins\/github|\bgh\(/, `${file} reaches GitHub only through the board's code host`);
   }

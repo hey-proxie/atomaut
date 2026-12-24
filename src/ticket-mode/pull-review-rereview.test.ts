@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import { askedBoard, blockedBoard, board, HEAD, RULED } from "./pull-review-route-fixture.ts";
+import { askedBoard, blockedBoard, board, HEAD, RULED } from "./pull-routes/pull-review-route-fixture.ts";
 import { REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
 
 testEach("HEY-325: a block being re-reviewed says so, with or without restart, and nothing is started or retired", [{ name: "start", restart: false }, { name: "restart", restart: true }], async ({ restart }) => {

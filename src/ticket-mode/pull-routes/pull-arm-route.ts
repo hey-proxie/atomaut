@@ -12,14 +12,14 @@
  *
  * IT LIVES UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES IT TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`): runs never arm a pull request this way.
  */
-import type { CodeHost, StackMergeFacts } from "../plugins/contracts/code-host.ts";
-import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
-import { holdersOf } from "../holds/hold-label.ts";
-import { isPending, isRed } from "../mcp/check-state.ts";
-import { firstLine, recordDecision } from "./decisions/decision-route.ts";
+import type { CodeHost, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
+import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
+import { holdersOf } from "../../holds/hold-label.ts";
+import { isPending, isRed } from "../../mcp/check-state.ts";
+import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { descriptionOf, type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
-import { reviewerLogin } from "./reviewer-port/reviewer-port.ts";
-import { commonRefusal, whoOf } from "./board-routes/tracker-write-route.ts";
+import { reviewerLogin } from "../reviewer-port/reviewer-port.ts";
+import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];

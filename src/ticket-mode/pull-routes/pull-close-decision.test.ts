@@ -2,7 +2,7 @@
 // no-token: none -- a pure reading of a description; nothing is run
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { closeDecisionOf } from "./pull-close-decision.ts";
 
 const PULL = { url: "https://github.com/a11ign/a11ign/pull/5740", repository: "a11ign/a11ign", number: 5740 };

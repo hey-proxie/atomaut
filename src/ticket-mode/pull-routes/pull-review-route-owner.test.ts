@@ -10,12 +10,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { layFixtureProject } from "../test-host/test-host.ts";
-import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { layFixtureProject } from "../../test-host/test-host.ts";
+import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const RSTEST = join(ROOT, "node_modules", "@rstest", "core", "bin", "rstest.js");
 /** Below the suite's limit for one test, so that a run that hangs is ended and said here. */
 const RUN_LIMIT_MS = 240_000;
@@ -34,7 +34,7 @@ function projectOwnedBy(owner: string): string {
 
 test("HEY-147: the pull request route's tests end, and pass, in a run whose declared project has another owner", () => {
   const env = { ...process.env, [PROJECT_TREE_ENV]: projectOwnedBy("acme") };
-  const args = [RSTEST, "run", "--config", "scripts/rstest/rstest.config.ts", "src/ticket-mode/pull-review-route.test.ts"];
+  const args = [RSTEST, "run", "--config", "scripts/rstest/rstest.config.ts", "src/ticket-mode/pull-routes/pull-review-route.test.ts"];
   const run = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: "utf8", timeout: RUN_LIMIT_MS });
   assert.equal(run.status, 0, `ended with ${run.signal ?? run.status}:\n${run.stdout.slice(-4000)}\n${run.stderr.slice(-4000)}`);
 });

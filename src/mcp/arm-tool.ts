@@ -11,7 +11,7 @@
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses every tool of the `agent-org` server, and the route's path.
  */
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
-import type { AlreadyArmed, Armed } from "../ticket-mode/pull-arm-route.ts";
+import type { AlreadyArmed, Armed } from "../ticket-mode/pull-routes/pull-arm-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";

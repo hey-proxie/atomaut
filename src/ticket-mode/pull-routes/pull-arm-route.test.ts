@@ -5,14 +5,14 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
-import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
-import { createFakeCodeHost, type FakePull } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { holdDecisions, releaseDecisions } from "./decisions/decisions-lock.ts";
+import { testEach } from "../../lib/test-each.ts";
+import type { PullRecord, PullRecordCheck, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.ts";
+import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { pullArmRoute } from "./pull-arm-route.ts";
 import type { PullRouteDeps } from "./pull-route.ts";
-import { REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();
 const REPOSITORY = "a11ign/lab";

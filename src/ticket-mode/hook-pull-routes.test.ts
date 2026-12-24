@@ -27,7 +27,7 @@ testEach("a run may not call a pull request route of the board from Bash", [
 test("a command that names a repository's own api/pulls file, or another pulls path, is let through", () => {
   assert.deepEqual(toolVerdict("Bash", { command: "cat web/app/api/pulls/route.ts" }), { code: 0, say: [] });
   assert.deepEqual(toolVerdict("Bash", { command: "git add src/app/api/pulls/records.ts" }), { code: 0, say: [] });
-  assert.deepEqual(toolVerdict("Bash", { command: "git add src/ticket-mode/pull-route.ts" }), { code: 0, say: [] });
+  assert.deepEqual(toolVerdict("Bash", { command: "git add src/ticket-mode/pull-routes/pull-route.ts" }), { code: 0, say: [] });
 });
 
 testEach("a repository's own api/pulls/close or record file is let through: only the board's route, ended by its query, a quote, a space or the line's end, is refused", [

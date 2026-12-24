@@ -1,14 +1,14 @@
 // @ts-check
-import type { ClosedWork, CodeHost } from "../plugins/contracts/code-host.ts";
-import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
-import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "./check-failures/read-failures.ts";
-import { reviewGateWords } from "./pull-reading/check-verdict.ts";
-import { firstLine, recordDecision } from "./decisions/decision-route.ts";
-import { ANSWER_CHARS } from "./pool-answer.ts";
+import type { ClosedWork, CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
+import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "../check-failures/read-failures.ts";
+import { reviewGateWords } from "../pull-reading/check-verdict.ts";
+import { firstLine, recordDecision } from "../decisions/decision-route.ts";
+import { ANSWER_CHARS } from "../pool-answer.ts";
 import { closeDecisionOf, type ClosingPull } from "./pull-close-decision.ts";
 import { pullReviewRoute, type ReviewByHand } from "./pull-review-route.ts";
-import type { TicketSource } from "./ticket-source/source.ts";
-import { commonRefusal, whoOf } from "./board-routes/tracker-write-route.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 
 /**
  * What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. The routes read and close through the board's code host, never a `gh` of their own: every call is the workers' GitHub App identity, never a person's login.

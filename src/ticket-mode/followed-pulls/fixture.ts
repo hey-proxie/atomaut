@@ -4,7 +4,7 @@ import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
-import { board } from "../pull-review-route-fixture.ts";
+import { board } from "../pull-routes/pull-review-route-fixture.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { loadFollowed } from "./store.ts";
 

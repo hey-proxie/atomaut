@@ -5,9 +5,9 @@
  * The pool starts it (`pool-review-by-hand.ts`); this route holds the body to what may be asked. A bad body is a 400, a board whose pool reviews nothing a 501, and the pool's refusals keep their status.
  * The path is one of the board's pull request routes, so the ticket hook refuses it to every run (`BOARD_PULL_ROUTE_REFUSAL`).
  */
-import { type HandReview, HandReviewRefusal } from "./pool-review-by-hand.ts";
+import { type HandReview, HandReviewRefusal } from "../pool-review-by-hand.ts";
 import type { PullRef } from "./pull-route.ts";
-import { commonRefusal } from "./board-routes/tracker-write-route.ts";
+import { commonRefusal } from "../board-routes/tracker-write-route.ts";
 
 /** The pool's start, or restart, of a pull request's reviewer. */
 export type ReviewByHand = (url: string, how: Readonly<{ restart: boolean }>) => Promise<HandReview>;

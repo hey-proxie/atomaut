@@ -156,7 +156,7 @@ test("A11-506 acceptance: arm goes MCP to HTTP to the board's route to the fake 
 test("A11-506: arm is offered after close_pr, and the only way to GitHub is the board's code host: the tool and the route run no program and import no GitHub plugin", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
   assert.deepEqual(names.slice(names.indexOf("close_pr"), names.indexOf("close_pr") + 2), ["close_pr", "arm"]);
-  for (const file of ["./arm-tool.ts", "./check-state.ts", "../ticket-mode/pull-arm-route.ts"]) {
+  for (const file of ["./arm-tool.ts", "./check-state.ts", "../ticket-mode/pull-routes/pull-arm-route.ts"]) {
     const source = readFileSync(new globalThis.URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /from "node:child_process"|plugins\/github|\bgh\(|mergePull|armMerge/, `${file} reaches GitHub only through the board's code host, and never merges`);
   }

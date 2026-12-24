@@ -309,7 +309,7 @@
     "src/ticket-mode/pool-committed-files.test.ts",
     "src/ticket-mode/pool-restack.test.ts",
     "src/ticket-mode/pull-opening/pr-open-ticket-only-host.test.ts",
-    "src/ticket-mode/pull-review-route-owner.test.ts",
+    "src/ticket-mode/pull-routes/pull-review-route-owner.test.ts",
     "src/ticket-mode/queue-store/crash.test.ts",
     "src/ticket-mode/readings/put-command.test.ts",
     "src/ticket-mode/repo-holds/transfer-check.test.ts",

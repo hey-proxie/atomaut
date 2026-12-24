@@ -2,13 +2,13 @@
 // no-token: none -- the code host and the tracker are the fakes in memory; nothing is spawned and no network is reached
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
-import { createFakeCodeHost, type FakePull } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { holdDecisions, releaseDecisions } from "./decisions/decisions-lock.ts";
-import { ANSWER_CHARS } from "./pool-answer.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
+import { ANSWER_CHARS } from "../pool-answer.ts";
 import { carryOverText, pullRefOf, pullRoute, type PullRouteDeps } from "./pull-route.ts";
-import type { TicketSource } from "./ticket-source/source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
 const REPOSITORY = "a11ign/lab";
