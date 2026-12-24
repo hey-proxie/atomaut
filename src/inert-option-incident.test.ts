@@ -112,17 +112,21 @@ test("each consumer file is read once, and the switch row is the one a `Closes: 
   assert.equal(run([pr({ body: "Closes #5" })], UNSET).incidents[0].switchRow, null);
 });
 
+function assertRecordedOnce(dir: string): void {
+  const events = inertOptionEvents(run([pr()], UNSET).incidents);
+  assert.deepEqual(events, [{ classKey: CLOSED_ON_MERGE_NOT_OUTCOME, ref: "a11ign/agent-org#782:routing.question" }]);
+  const logPath = join(dir, FAILURE_LEDGER_FILE);
+  recordFailures({ logPath, events, now: NOW, report: () => {} });
+  recordFailures({ logPath, events, now: NOW + MIN, report: () => {} });
+  const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].classKey, "closed-on-merge-not-outcome");
+}
+
 test("the ledger event is the EXISTING class's kind with the ref, and recording it twice is one line", () => {
   const dir = mkdtempSync(join(tmpdir(), "inert-option-"));
   try {
-    const events = inertOptionEvents(run([pr()], UNSET).incidents);
-    assert.deepEqual(events, [{ classKey: CLOSED_ON_MERGE_NOT_OUTCOME, ref: "a11ign/agent-org#782:routing.question" }]);
-    const logPath = join(dir, FAILURE_LEDGER_FILE);
-    recordFailures({ logPath, events, now: NOW, report: () => {} });
-    recordFailures({ logPath, events, now: NOW + MIN, report: () => {} });
-    const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
-    assert.equal(entries.length, 1);
-    assert.equal(entries[0].classKey, "closed-on-merge-not-outcome");
+    assertRecordedOnce(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

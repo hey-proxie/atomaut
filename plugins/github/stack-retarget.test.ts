@@ -114,10 +114,11 @@ const STACKED_ON = new Set(["nbf-1-fit"]);
  * Runs one sweep: each call is one instance's sweep, with its own memory of the default branch.
  * @param urls the pull requests the sweep reads
  * @param gh the fake `gh`
- * @param previous the notes the last sweep left, by pull request
- * @param stacked the bases the run was stacked on
+ * @param options the notes the last sweep left and the bases the run was stacked on, each named below
+ * @param options.previous the notes the last sweep left, by pull request
+ * @param options.stacked the bases the run was stacked on
  */
-const sweep = (urls: string[], gh: Gh, previous: Record<string, string> = {}, stacked: ReadonlySet<string> = STACKED_ON) => {
+const sweep = (urls: string[], gh: Gh, { previous = {}, stacked = STACKED_ON }: { previous?: Record<string, string>; stacked?: ReadonlySet<string> } = {}) => {
   const said: string[] = [];
   const notes = sweepRetargets({ urls, previous, stacked, defaults: new Map(), gh, log: (line) => said.push(line) });
   return { notes, said };
@@ -162,7 +163,7 @@ test("A11-501: a gone base whose retarget GitHub refuses keeps a retry note, and
   const first = sweep([STACKED], fake.gh);
   assert.equal(first.notes[STACKED], `Needs retarget: ${STACKED} still targets nbf-1-fit, whose branch is gone; retarget failed, and atomaut tries again: gh: Resource not accessible by integration (HTTP 403)`);
   assert.deepEqual(first.said, [`${STACKED}: could not be retargeted from nbf-1-fit to main: gh: Resource not accessible by integration (HTTP 403)`]);
-  const second = sweep([STACKED], fake.gh, first.notes);
+  const second = sweep([STACKED], fake.gh, { previous: first.notes });
   assert.equal(fake.calls.filter((args) => args[1] === "edit").length, 2, "the edit is made again");
   assert.equal(second.notes[STACKED], first.notes[STACKED]);
 });
@@ -177,7 +178,7 @@ test("A11-501: a retarget that GitHub made but whose read-back failed is a note,
   };
   const first = sweep([STACKED], gh);
   assert.match(first.notes[STACKED] ?? "", /retarget failed, and atomaut tries again: gh: HTTP 502$/);
-  const second = sweep([STACKED], gh, first.notes);
+  const second = sweep([STACKED], gh, { previous: first.notes });
   assert.deepEqual(second.notes, {}, "on its new base, its retarget note is gone");
   assert.equal(fake.calls.filter((args) => args[1] === "edit").length, 1);
 });
@@ -214,7 +215,7 @@ test("A11-106: a refused edit keeps its reason on the pull request, and the next
   const first = sweep([STACKED], fake.gh);
   assert.equal(first.notes[STACKED], `Needs retarget: ${STACKED} still targets nbf-1-fit, whose pull request merged; retarget failed, and atomaut tries again: gh: Resource not accessible by integration (HTTP 403)`);
   assert.equal(first.said.length, 1);
-  const second = sweep([STACKED], fake.gh, first.notes);
+  const second = sweep([STACKED], fake.gh, { previous: first.notes });
   assert.equal(fake.calls.filter((args) => args[1] === "edit").length, 2, "the edit is made again");
   assert.match(second.notes[STACKED] ?? "", /retarget failed/);
 });
@@ -222,7 +223,7 @@ test("A11-106: a refused edit keeps its reason on the pull request, and the next
 test("A11-106: a pull request that cannot be read keeps the note it had, and is asked again, never retargeted on a guess", () => {
   const fake = fakeGh({ base: "nbf-1-fit", heads: { "nbf-1-fit": ["MERGED"] }, branches: ["nbf-1-fit"], unreadable: [STACKED] });
   const previous = { [STACKED]: "Needs retarget: earlier" };
-  const { notes, said } = sweep([STACKED], fake.gh, previous);
+  const { notes, said } = sweep([STACKED], fake.gh, { previous });
   assert.deepEqual(notes, previous);
   assert.equal(fake.calls.some((args) => args[1] === "edit"), false);
   assert.match(said[0], /its base could not be checked, so the next sweep asks again/);
@@ -317,7 +318,7 @@ for (const [name, world] of Object.entries(WORLDS)) {
   test(`A11-282: the asynchronous sweep asks what the synchronous one asks and answers what it answers: ${name}`, async () => {
     const previous = { [STACKED]: "Needs retarget: earlier" };
     const synchronous = fakeGh(world);
-    const expected = sweep([STACKED, OTHER], synchronous.gh, previous);
+    const expected = sweep([STACKED, OTHER], synchronous.gh, { previous });
     const asynchronous = fakeGh(world);
     const said: string[] = [];
     const notes = await sweepRetargetsAsync({ urls: [STACKED, OTHER], previous, stacked: STACKED_ON, defaults: new Map(), log: (line) => said.push(line) },

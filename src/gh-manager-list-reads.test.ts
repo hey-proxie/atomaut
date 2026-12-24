@@ -93,16 +93,18 @@ const host = ({ who = "manager", used = 54 }: { who?: "manager" | "worker" | "ga
 
 const listArgs = (command: "pr" | "issue", ...flags: string[]) => [command, "list", "--repo", "a11ign/agent-org", ...flags];
 
+const assertHeavyFieldRefused = (field: string) => {
+  const rig = host();
+  const result = rig.run(...listArgs("pr", "--json", `number,${field}`, "--limit", "30"));
+  assert.notEqual(result.status, 0, `refused: ${field}`);
+  assert.match(result.stderr, new RegExp(`${field}.*${SNAPSHOT} prs`), `the refusal names the field and the reader: ${field}`);
+  assert.equal(rig.calls(), "", `the stub must never be reached: ${field}`);
+  assert.deepEqual(rig.lines(), [], `a refused call writes no ledger line: ${field}`);
+  assert.equal(result.stdout, "");
+};
+
 test("(a) a manager's pr list naming a heavy --json field is refused: the snapshot reader is named, no call, no ledger line", () => {
-  for (const field of HEAVY) {
-    const rig = host();
-    const result = rig.run(...listArgs("pr", "--json", `number,${field}`, "--limit", "30"));
-    assert.notEqual(result.status, 0, `refused: ${field}`);
-    assert.match(result.stderr, new RegExp(`${field}.*${SNAPSHOT} prs`), `the refusal names the field and the reader: ${field}`);
-    assert.equal(rig.calls(), "", `the stub must never be reached: ${field}`);
-    assert.deepEqual(rig.lines(), [], `a refused call writes no ledger line: ${field}`);
-    assert.equal(result.stdout, "");
-  }
+  for (const field of HEAVY) assertHeavyFieldRefused(field);
   const rig = host();
   const eq = rig.run(...listArgs("pr", "--json=number,statusCheckRollup", "--limit", "30"));
   assert.notEqual(eq.status, 0, "the --json=<fields> spelling is read too");
@@ -135,6 +137,15 @@ test("(b) a manager's allowed list keeps its own GH_DEBUG=api head on stderr, an
   assert.equal(rig.lines()[0][10], "7");
 });
 
+const assertListRefusedBeforeCall = (args: string[]) => {
+  const rig = host();
+  const result = rig.run(...args);
+  assert.notEqual(result.status, 0, `refused: ${args.join(" ")}`);
+  assert.match(result.stderr, new RegExp(`refusing '${args[0]} list' for a manager.*${SNAPSHOT}`), args.join(" "));
+  assert.equal(rig.calls(), "", `no call: ${args.join(" ")}`);
+  assert.deepEqual(rig.lines(), [], `no line: ${args.join(" ")}`);
+};
+
 test("(c) a manager's pr list or issue list with no --limit, or with --limit 51, is refused before any call", () => {
   const refused: string[][] = [
     listArgs("pr", "--json", "number,title"),
@@ -144,14 +155,7 @@ test("(c) a manager's pr list or issue list with no --limit, or with --limit 51,
     listArgs("issue", "--json", "number,title", "--limit=100"),
     listArgs("issue", "--json", "number,title", "-L", "0"),
   ];
-  for (const args of refused) {
-    const rig = host();
-    const result = rig.run(...args);
-    assert.notEqual(result.status, 0, `refused: ${args.join(" ")}`);
-    assert.match(result.stderr, new RegExp(`refusing '${args[0]} list' for a manager.*${SNAPSHOT}`), args.join(" "));
-    assert.equal(rig.calls(), "", `no call: ${args.join(" ")}`);
-    assert.deepEqual(rig.lines(), [], `no line: ${args.join(" ")}`);
-  }
+  for (const args of refused) assertListRefusedBeforeCall(args);
   const rig = host();
   const ok = rig.run(...listArgs("issue", "--json", "number,title", "--limit", "50"));
   assert.equal(ok.status, 0, ok.stderr);
@@ -173,15 +177,17 @@ test("(c) a heavy issue list is refused for a manager, and a manager's GH_DEBUG 
   assert.deepEqual(debugged.lines(), [], "a refused call writes no ledger line");
 });
 
+const assertUnpricedHeavyListReaches = (who: "worker" | "gate") => {
+  const rig = host({ who });
+  const result = rig.run(...listArgs("pr", "--json", "number,statusCheckRollup"));
+  assert.equal(result.status, 0, `${who} is not refused: ${result.stderr}`);
+  assert.equal(result.stdout, "LIST\n", `${who} reaches the stub`);
+  assert.match(rig.calls(), /ARGS<pr><list><--repo>.*<--json><number,statusCheckRollup>\nGH_DEBUG=\n/, `${who}: no GH_DEBUG is set for the call`);
+  assert.deepEqual(rig.lines().map((fields) => [fields[2], fields[10]]), [["graphql?", "-"]], `${who}: the line is what it was (graphql?, no counter)`);
+};
+
 test("(d) the same heavy pr list from a worker's workspace and from the gate's own process reaches the stub, and keeps its unpriced line", () => {
-  for (const who of ["worker", "gate"] as const) {
-    const rig = host({ who });
-    const result = rig.run(...listArgs("pr", "--json", "number,statusCheckRollup"));
-    assert.equal(result.status, 0, `${who} is not refused: ${result.stderr}`);
-    assert.equal(result.stdout, "LIST\n", `${who} reaches the stub`);
-    assert.match(rig.calls(), /ARGS<pr><list><--repo>.*<--json><number,statusCheckRollup>\nGH_DEBUG=\n/, `${who}: no GH_DEBUG is set for the call`);
-    assert.deepEqual(rig.lines().map((fields) => [fields[2], fields[10]]), [["graphql?", "-"]], `${who}: the line is what it was (graphql?, no counter)`);
-  }
+  for (const who of ["worker", "gate"] as const) assertUnpricedHeavyListReaches(who);
 });
 
 test("(d) a manager's own issue list with a limit of 30 and the default fields is not priced into a second copy: the stub is reached once", () => {
@@ -194,12 +200,13 @@ const NOW = Date.parse("2026-10-15T20:10:00Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
 /**
  * A priced line of one session: the cost the response carried, and the session's id in the session column (nine columns).
- * @param minutesAgo how many minutes before NOW the call was made
- * @param points the cost the response carried
- * @param session the session's id, or `-` for a line with none
- * @param caller the command that made the call
+ * @param options the call's minutes, cost and session
+ * @param options.minutesAgo how many minutes before NOW the call was made
+ * @param options.points the cost the response carried
+ * @param options.session the session's id, or `-` for a line with none
+ * @param options.caller the command that made the call
  */
-const spent = (minutesAgo: number, points: number, session = "s-manager", caller = "node /x/src/work-gate.ts") =>
+const spent = ({ minutesAgo, points, session = "s-manager", caller = "node /x/src/work-gate.ts" }: { minutesAgo: number; points: number; session?: string; caller?: string; }) =>
   [at(minutesAgo), "a11ign-ai-leads", "graphql", points, 0, "pr list", "w6", caller, session].join("\t");
 /**
  * A priced line by the counter alone: no cost, the pool's counter after the call (twelve columns).
@@ -211,14 +218,14 @@ const counted = (minutesAgo: number, used: number, session = "s-manager") =>
   [at(minutesAgo), "a11ign-ai-leads", "graphql", "", 0, "pr list", "w6", "node /x/src/work-gate.ts", session, "-", String(used), String(RESET)].join("\t");
 
 test("(e) a session that spends over 500 points in ten minutes is named by the alarm, with its callers, and written once an hour", () => {
-  const entries = parseLedger([spent(9, 200), spent(5, 200), spent(1, 201)].join("\n"));
+  const entries = parseLedger([spent({ minutesAgo: 9, points: 200 }), spent({ minutesAgo: 5, points: 200 }), spent({ minutesAgo: 1, points: 201 })].join("\n"));
   const [alarm] = sessionAlarms(entries, { nowMs: NOW });
   assert.equal(alarm.session, "s-manager");
   assert.equal(alarm.used, 601, "every call in the window: 200 + 200 + 201");
 
   const dir = tmpDirForFile("gh-session-alarm-");
   const ledger = join(dir, "gh-calls.tsv");
-  writeFileSync(ledger, `${[spent(9, 200), spent(5, 200), spent(1, 201)].join("\n")}\n`);
+  writeFileSync(ledger, `${[spent({ minutesAgo: 9, points: 200 }), spent({ minutesAgo: 5, points: 200 }), spent({ minutesAgo: 1, points: 201 })].join("\n")}\n`);
   const lines = recordPoolAlarms(ledger, NOW);
   assert.equal(lines.length, 1, "one line: the session, and no pool (601 points is far under the hour's 70%)");
   assert.match(lines[0], /\tincident\t/);
@@ -227,22 +234,22 @@ test("(e) a session that spends over 500 points in ten minutes is named by the a
 });
 
 test("(e) a session at 500 points or under in any ten minutes is named by nothing", () => {
-  const exactly = parseLedger([spent(9, 250), spent(1, 250)].join("\n"));
+  const exactly = parseLedger([spent({ minutesAgo: 9, points: 250 }), spent({ minutesAgo: 1, points: 250 })].join("\n"));
   assert.deepEqual(sessionAlarms(exactly, { nowMs: NOW }), [], "500 is not over 500");
-  const under = parseLedger([spent(9, 200), spent(1, 200)].join("\n"));
+  const under = parseLedger([spent({ minutesAgo: 9, points: 200 }), spent({ minutesAgo: 1, points: 200 })].join("\n"));
   assert.deepEqual(sessionAlarms(under, { nowMs: NOW }), []);
-  const spread = parseLedger([spent(21, 300), spent(9, 300)].join("\n"));
+  const spread = parseLedger([spent({ minutesAgo: 21, points: 300 }), spent({ minutesAgo: 9, points: 300 })].join("\n"));
   assert.deepEqual(sessionAlarms(spread, { nowMs: NOW }), [], "600 in twelve minutes is not in any ten");
-  const unnamed = parseLedger([spent(9, 400, "-"), spent(1, 400, "-")].join("\n"));
+  const unnamed = parseLedger([spent({ minutesAgo: 9, points: 400, session: "-" }), spent({ minutesAgo: 1, points: 400, session: "-" })].join("\n"));
   assert.deepEqual(sessionAlarms(unnamed, { nowMs: NOW }), [], "a line with no session is no session");
   const dir = tmpDirForFile("gh-session-alarm-under-");
   const ledger = join(dir, "gh-calls.tsv");
-  writeFileSync(ledger, `${[spent(9, 250), spent(1, 250)].join("\n")}\n`);
+  writeFileSync(ledger, `${[spent({ minutesAgo: 9, points: 250 }), spent({ minutesAgo: 1, points: 250 })].join("\n")}\n`);
   assert.deepEqual(recordPoolAlarms(ledger, NOW), [], "a ledger of 500 or fewer points in a window writes no alarm");
 });
 
 test("(e) a session priced by the counter alone is counted at its movement, and another session's points are its own", () => {
-  const entries = parseLedger([counted(20, 1000), counted(9, 1200), counted(2, 1600), spent(2, 300, "s-other")].join("\n"));
+  const entries = parseLedger([counted(20, 1000), counted(9, 1200), counted(2, 1600), spent({ minutesAgo: 2, points: 300, session: "s-other" })].join("\n"));
   const alarms = sessionAlarms(entries, { nowMs: NOW });
   assert.deepEqual(alarms.map((a) => [a.session, a.used]), [["s-manager", 600]], "600 for the session that moved the counter; the other session's 300 is under 500 and names nothing");
 });

@@ -272,7 +272,7 @@ export function applyMigration(file: ChecksFile, entries: readonly MigrationEntr
     const check = next.checks[entry.id];
     if (check === undefined || !isUnmigrated(check)) return next;
     if ("superseded" in entry) {
-      const closed = closeCheck({ checks: { ...next.checks, [entry.id]: { ...check, migrated: { from: check.runner, at: now } } } }, entry.id, { result: "superseded", evidence: entry.superseded, by: "board" }, now);
+      const closed = closeCheck({ checks: { ...next.checks, [entry.id]: { ...check, migrated: { from: check.runner, at: now } } } }, entry.id, { request: { result: "superseded", evidence: entry.superseded, by: "board" }, now });
       return closed.ok ? closed.file : next;
     }
     return { checks: { ...next.checks, [entry.id]: rewritten(check, entry.planned, now) } };

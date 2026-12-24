@@ -209,7 +209,7 @@ async function sendAndRecord({ provider, limiter, record }: Effects, message: Re
  */
 async function observeOne(ctx: Effects, event: MessagingEvent): Promise<Decision> {
   const { state, now, config, record } = ctx;
-  const plan = planNotification(event, state.get(event.key), now(), config);
+  const plan = planNotification(event, state.get(event.key), { nowMs: now(), config });
   if (plan.action === "none") return { key: event.key, action: plan.why };
   if (plan.action === "give-up") return giveUp(ctx, event, plan);
   if (plan.action === "withdraw") {
@@ -225,10 +225,11 @@ async function observeOne(ctx: Effects, event: MessagingEvent): Promise<Decision
  * `record` is what the ledger says about this key. A plan to send carries the audience its kind declared.
  * @param event the observed event
  * @param record what the ledger says about its key, if anything
- * @param nowMs the current time, in epoch milliseconds
- * @param config the resolved numbers, and whether the provider keeps the asks' record
+ * @param options the current time and the resolved configuration
+ * @param options.nowMs the current time, in epoch milliseconds
+ * @param options.config the resolved numbers, and whether the provider keeps the asks' record
  */
-export function planNotification(event: MessagingEvent, record: KeyRecord | undefined, nowMs: number, config: Config): Plan {
+export function planNotification(event: MessagingEvent, record: KeyRecord | undefined, { nowMs, config }: { nowMs: number; config: Config }): Plan {
   const plan = planWhatToDo({ event, record, nowMs, config });
   return plan.action === "send" ? { ...plan, audience: config.kinds[event.kind].audience } : plan;
 }
@@ -320,7 +321,7 @@ async function sendMessage({ ctx, event, plan, told, audience }: SendBound): Pro
   const { state, maxText, config, provider } = ctx;
   const policy = config.kinds[event.kind];
   const known = state.get(event.key);
-  const text = composeText(told, plan, maxText, config.reminders.max);
+  const text = composeText(told, plan, { maxText, reminderMax: config.reminders.max });
   const toChannel = audience === AUDIENCE.announcement && (provider.capabilities.destinations ?? 1) >= AUDIENCES.length;
   const repliesUnderOriginal = !toChannel && plan.kind === "cleared" && provider.capabilities.replies && known?.messageRef;
   const message = { text, silent: policy.silent, audience, replyTo: repliesUnderOriginal ? known.messageRef : undefined, ...buttonsFor(event, plan, provider.capabilities) };
@@ -430,10 +431,11 @@ export function buttonsFor(event: MessagingEvent, plan: Extract<Plan, { action: 
  * cut it), and it is the TEXT that gives way, never the links: a message that lost its link lost the one thing to act on.
  * @param event the event whose text and links are sent
  * @param plan the plan the text is made for, which sets the prefix
- * @param maxText the longest text the provider takes
- * @param reminderMax the most reminders a row gets
+ * @param options the length limits of the text
+ * @param options.maxText the longest text the provider takes
+ * @param options.reminderMax the most reminders a row gets
  */
-export function composeText(event: MessagingEvent, plan: Extract<Plan, { action: "send"; }>, maxText: number, reminderMax: number) {
+export function composeText(event: MessagingEvent, plan: Extract<Plan, { action: "send"; }>, { maxText, reminderMax }: { maxText: number; reminderMax: number }) {
   const prefix = plan.kind === "cleared" ? "Cleared: " : plan.kind === "reminder" ? `Reminder ${plan.reminder} of ${reminderMax}: ` : "";
   const tail = event.links.length > 0 ? `\n${event.links.join("\n")}` : "";
   if (prefix.length + tail.length >= maxText) return fit(`${prefix}${event.text}${tail}`, maxText);

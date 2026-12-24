@@ -54,7 +54,7 @@ function world({ feedback = incident(), rerunnable = true }: { feedback?: FakePu
   host.seedPull(REPOSITORY, 32, { head: HEAD, feedback });
   if (!rerunnable) delete (host as { rerunRuns?: unknown }).rerunRuns;
   const fixture = poolFixture({ keys: [KEY], now: () => NOW });
-  fixture.store.set(finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: URL }] }, NOW - 10));
+  fixture.store.set(finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: URL }] }, { at: NOW - 10 }));
   const hostFile = join(fixture.root, "host.json");
   writeFileSync(hostFile, "{}");
   const pool = fixture.restart({ codeHost: host, hostFile });
@@ -268,7 +268,7 @@ test("A11-342: a run a person stopped, and one the tracker settled, have nothing
  */
 async function assertNothingRerunFor(what: string, outcome: Outcome, tracker: string | undefined): Promise<void> {
   const { fixture, pool, reruns, events } = world();
-  fixture.store.set(finishedWith(KEY, outcome, NOW - 10));
+  fixture.store.set(finishedWith(KEY, outcome, { at: NOW - 10 }));
   if (tracker !== undefined) fixture.store.set(replace(fixture.store.get(), KEY, (entry) => ({ ...entry, trackerState: tracker })));
   await pool.watchFeedback();
   assert.deepEqual([what, reruns(), events()], [what, [], []]);

@@ -23,8 +23,8 @@ export async function tierFor(input: TierInput): Promise<boolean> {
 }
 
 async function sonnetAnswered(input: TierInput, asked: BriefQuestion): Promise<boolean> {
-  const decision = await (input.decide ?? decideDefault)("model-routing", { cause: input.cls.cause, causeKey: input.order.causeKey }, { tier: choiceQuestion(asked) },
-    { ...(input.decisionDeps ?? { host: {} }), id: input.order.causeKey });
+  const decision = await (input.decide ?? decideDefault)("model-routing", { state: { cause: input.cls.cause, causeKey: input.order.causeKey }, questions: { tier: choiceQuestion(asked) },
+    deps: { ...(input.decisionDeps ?? { host: {} }), id: input.order.causeKey } });
   return tierOf(decision.answers.tier);
 }
 

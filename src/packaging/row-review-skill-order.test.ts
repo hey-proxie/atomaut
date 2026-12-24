@@ -34,22 +34,22 @@ const promptOf = (orders: unknown[]): string => {
 };
 
 test("flag OFF (omitted or false): the order is the old sentence with the contradiction removed and names no skill", () => {
-  const omitted = promptOf(perPullRequestOrders([awaiting(1268)] as never, null, null, { nowMs: NOW, identities: DECLARED }));
-  const off = promptOf(perPullRequestOrders([awaiting(1268)] as never, null, null, { nowMs: NOW, identities: DECLARED, rowReviewSkill: false }));
+  const omitted = promptOf(perPullRequestOrders([awaiting(1268)] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }));
+  const off = promptOf(perPullRequestOrders([awaiting(1268)] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED, rowReviewSkill: false } }));
   assert.equal(omitted, off);
   assert.ok(off.endsWith(`Review it per ${RELATIVE} and post the verdict as it says.`), off);
   assert.doesNotMatch(off, /leave one comment|row-review/, "the reviewer role file says to post no comment, so the order may not ask for one, whatever the flag says");
 });
 
 test("flag ON: the order names `row-review` and sends the verdict to the role file's way of posting", () => {
-  const on = promptOf(perPullRequestOrders([awaiting(1268)] as never, null, null, { nowMs: NOW, identities: DECLARED, rowReviewSkill: true }));
+  const on = promptOf(perPullRequestOrders([awaiting(1268)] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED, rowReviewSkill: true } }));
   assert.ok(on.endsWith(`Review it with the \`row-review\` skill, then post the verdict per ${RELATIVE}.`), on);
   assert.doesNotMatch(on, /leave one comment/);
 });
 
 test("flag ON differs from OFF in that last sentence only: the same state, the same head and the same key", () => {
-  const [off] = perPullRequestOrders([awaiting(1268)] as never, null, null, { nowMs: NOW, identities: DECLARED }) as { prompt: string; causeKey: string; discriminator: string; }[];
-  const [on] = perPullRequestOrders([awaiting(1268)] as never, null, null, { nowMs: NOW, identities: DECLARED, rowReviewSkill: true }) as typeof off[];
+  const [off] = perPullRequestOrders([awaiting(1268)] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }) as { prompt: string; causeKey: string; discriminator: string; }[];
+  const [on] = perPullRequestOrders([awaiting(1268)] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED, rowReviewSkill: true } }) as typeof off[];
   assert.equal(on.causeKey, off.causeKey);
   assert.equal(on.discriminator, off.discriminator);
   const stem = (p: string) => p.slice(0, p.indexOf("Review it "));
@@ -58,8 +58,8 @@ test("flag ON differs from OFF in that last sentence only: the same state, the s
 
 test("a keyed repository's reviewer is sent to the role file under the project root either way", () => {
   const keyed = join(HOME_CHECKOUT, RELATIVE);
-  assert.ok(promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, null, { nowMs: NOW, identities: DECLARED, rowReviewSkill: true })).endsWith(`then post the verdict per ${keyed}.`));
-  assert.ok(promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, null, { nowMs: NOW, identities: DECLARED })).endsWith(`Review it per ${keyed} and post the verdict as it says.`));
+  assert.ok(promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED, rowReviewSkill: true } })).endsWith(`then post the verdict per ${keyed}.`));
+  assert.ok(promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } })).endsWith(`Review it per ${keyed} and post the verdict as it says.`));
 });
 
 test("the flag is `review.rowReviewSkill`, a flag `machinery:flag` can switch", () => {

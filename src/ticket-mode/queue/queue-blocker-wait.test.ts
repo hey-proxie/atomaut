@@ -9,7 +9,7 @@ import { logOf } from "./run-log.ts";
 import { recordStoppedStates, releaseWait, requeueBehindBlocker, resumesStoppedSession, unlistedKeysDue } from "./queue-blocker-wait.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
 import { releasedNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
-import type { Ticket } from "../source.ts";
+import type { Blocker, Ticket } from "../source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 const FILES = ["lab:middleware/runtime/main.py"];
@@ -17,13 +17,13 @@ const WAIT = { keys: ["A11-229"], others: [{ kind: "fleetJob" as const, id: "fj-
 
 /** A11-231 running on the middleware files, with A11-229 queued behind them. */
 function deadlocked(): Queue {
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticket("A11-231"), ticket("A11-229")], { model: "opus", effort: "high" }, 1)), new Map([["A11-231", FILES], ["A11-229", FILES]]));
+  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticket("A11-231"), ticket("A11-229")], { choice: { model: "opus", effort: "high" }, now: 1 })), new Map([["A11-231", FILES], ["A11-229", FILES]]));
   const blockersRead = recordBlockers(queued, new Map([["A11-231", []], ["A11-229", []]]));
-  return markRunning(markStarting(blockersRead, "A11-231", 2), "A11-231", "w1", "w1:p1");
+  return markRunning(markStarting(blockersRead, "A11-231", { now: 2 }), "A11-231", { workspace: "w1", pane: "w1:p1" });
 }
 
 test("A11-272: the parked run is queued again with its session, plan and paths, without its workspace or its blockers, and the log says why", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1" }, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1", now: 50 });
   const entry = requeued.entries.find((e) => e.ticket.key === "A11-231")!;
   assert.deepEqual([entry.phase, entry.session, entry.workspace, entry.blockers, entry.paths], ["queued", "session-1", undefined, undefined, FILES]);
   assert.deepEqual(entry.stoppedForBlocker, { at: 50, ...WAIT });
@@ -33,22 +33,24 @@ test("A11-272: the parked run is queued again with its session, plan and paths, 
 
 test("A11-272: a run that is not live is left alone", () => {
   const queue = deadlocked();
-  assert.equal(requeueBehindBlocker(queue, "A11-229", WAIT, 50), queue);
+  assert.equal(requeueBehindBlocker(queue, "A11-229", { ...WAIT, now: 50 }), queue);
 });
 
+function assertDeadlockLetsGo(requeued: Queue, listed: readonly Blocker[]): void {
+  const read = recordBlockers(requeued, new Map([["A11-231", listed]]));
+  assert.deepEqual(nextStarts(read, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A11-229"]);
+  const waiter = read.entries.find((e) => e.ticket.key === "A11-231")!;
+  assert.deepEqual(waitsOn(waiter, read.entries).map(({ key }) => key), ["A11-229"]);
+  assert.equal(waitNote(waiter, read.entries), "Waits for A11-229 to be done: its worker waits on it");
+}
+
 test("A11-272: the deadlock lets go: A11-229 starts on the files, and A11-231 waits for it whether or not the tracker lists the relation", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1" }, 50);
-  for (const listed of [[], [{ key: "A11-229", state: "unstarted", status: "Todo", pulls: {} }]]) {
-    const read = recordBlockers(requeued, new Map([["A11-231", listed]]));
-    assert.deepEqual(nextStarts(read, 0, 14).map((e) => e.ticket.key), ["A11-229"]);
-    const waiter = read.entries.find((e) => e.ticket.key === "A11-231")!;
-    assert.deepEqual(waitsOn(waiter, read.entries).map(({ key }) => key), ["A11-229"]);
-    assert.equal(waitNote(waiter, read.entries), "Waits for A11-229 to be done: its worker waits on it");
-  }
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1", now: 50 });
+  for (const listed of [[], [{ key: "A11-229", state: "unstarted", status: "Todo", pulls: {} }]]) assertDeadlockLetsGo(requeued, listed);
 });
 
 test("A11-272: a blocker it was stopped for is waited on until done, never stacked on, even with a branch pushed in its repository", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", WAIT, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, now: 50 });
   const pushed = recordBlockers(requeued, new Map([["A11-231", [{ key: "A11-229", state: "started", status: "In Progress", branch: "a11-229", head: "abc", pulls: { "https://github.com/a11ign/lab/pull/3": "open" } }]]]));
   const withRepo = { ...pushed, entries: pushed.entries.map((e) => ({ ...e, projectRepo: "a11ign/lab" })) };
   const waiter = withRepo.entries.find((e) => e.ticket.key === "A11-231")!;
@@ -56,28 +58,28 @@ test("A11-272: a blocker it was stopped for is waited on until done, never stack
 });
 
 test("A11-272: a ticket the tracker does not list lets go once its state, as read, is completed; before the list is read nothing is asked", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-500"], others: [] }, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-500"], others: [], now: 50 });
   const waiter = () => read.entries.find((e) => e.ticket.key === "A11-231")!;
   assert.deepEqual(unlistedKeysDue(requeued.entries.find((e) => e.ticket.key === "A11-231")!, 100), [], "its blockers are not read yet");
   let read = recordBlockers(requeued, new Map([["A11-231", []]]));
   assert.deepEqual(unlistedKeysDue(waiter(), 100), ["A11-500"]);
-  read = recordStoppedStates(read, "A11-231", new Map([["A11-500", "started"]]), 100);
+  read = recordStoppedStates(read, "A11-231", { states: new Map([["A11-500", "started"]]), now: 100 });
   assert.equal(waitsOn(waiter(), read.entries).length, 1);
-  read = recordStoppedStates(read, "A11-231", new Map([["A11-500", "completed"]]), 200);
+  read = recordStoppedStates(read, "A11-231", { states: new Map([["A11-500", "completed"]]), now: 200 });
   assert.deepEqual(waitsOn(waiter(), read.entries), []);
 });
 
 test("A11-272: the board reads an unlisted ticket's state at most once a minute, and not once its wait has ended", () => {
-  const read = recordBlockers(requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-500"], others: [] }, 50), new Map([["A11-231", []]]));
-  const started = recordStoppedStates(read, "A11-231", new Map([["A11-500", "started"]]), 1_000);
+  const read = recordBlockers(requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-500"], others: [], now: 50 }), new Map([["A11-231", []]]));
+  const started = recordStoppedStates(read, "A11-231", { states: new Map([["A11-500", "started"]]), now: 1_000 });
   const waiter = (queue: Queue) => queue.entries.find((e) => e.ticket.key === "A11-231")!;
   assert.deepEqual([unlistedKeysDue(waiter(started), 1_000 + 59_999), unlistedKeysDue(waiter(started), 1_000 + 60_000)], [[], ["A11-500"]]);
-  const canceled = recordStoppedStates(started, "A11-231", new Map([["A11-500", "canceled"]]), 2_000);
+  const canceled = recordStoppedStates(started, "A11-231", { states: new Map([["A11-500", "canceled"]]), now: 2_000 });
   assert.deepEqual(unlistedKeysDue(waiter(canceled), 999_999), []);
 });
 
 test("A11-272: a ticket it was stopped for lets go only when the tracker reads it completed or canceled: merged pull requests that leave it open hold it, so the worker is not resumed into the same wait", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", WAIT, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, now: 50 });
   const holds = (state: string) => {
     const read = recordBlockers(requeued, new Map([["A11-231", [{ key: "A11-229", state, status: state, pulls: { "https://github.com/a11ign/lab/pull/3": "merged" } }]]]));
     return waitsOn(read.entries.find((e) => e.ticket.key === "A11-231")!, read.entries).length > 0;
@@ -86,8 +88,8 @@ test("A11-272: a ticket it was stopped for lets go only when the tracker reads i
 });
 
 test("A11-272: its start drops the record, so the run it resumes holds nothing behind the ticket", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", WAIT, 50);
-  const started = markStarting(requeued, "A11-231", 60);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, now: 50 });
+  const started = markStarting(requeued, "A11-231", { now: 60 });
   assert.equal(started.entries.find((e) => e.ticket.key === "A11-231")!.stoppedForBlocker, undefined);
 });
 
@@ -95,7 +97,7 @@ const waiterIn = (queue: Queue) => queue.entries.find((e) => e.ticket.key === "A
 const LISTED = { key: "A11-229", state: "unstarted", status: "Todo", pulls: {} };
 
 test("HEY-248: a released wait keeps its record with no keys, so the run still resumes its own session and holds nothing", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1", recorded: ["A11-229"] }, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1", recorded: ["A11-229"], now: 50 });
   const read = recordBlockers(requeued, new Map([["A11-231", [LISTED]]]), 60);
   const released = releaseWait(read, { key: "A11-231", blockers: ["A11-229"], by: "unlink", now: 70 });
   const waiter = waiterIn(released);
@@ -108,7 +110,7 @@ test("HEY-248: a released wait keeps its record with no keys, so the run still r
 });
 
 test("HEY-248: a release asked for a ticket the run does not wait on, or for a run that is not stopped, changes nothing", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", WAIT, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, now: 50 });
   assert.equal(releaseWait(requeued, { key: "A11-231", blockers: ["A11-777"], by: "unlink", now: 70 }), requeued);
   assert.equal(releaseWait(requeued, { key: "A11-999", blockers: ["A11-229"], by: "unlink", now: 70 }), requeued);
   const live = deadlocked();
@@ -116,7 +118,7 @@ test("HEY-248: a release asked for a ticket the run does not wait on, or for a r
 });
 
 test("HEY-248: with two waited tickets, releasing one leaves the run held by the other", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229", "A11-300"], others: [] }, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229", "A11-300"], others: [], now: 50 });
   const released = releaseWait(requeued, { key: "a11-231", blockers: ["A11-229"], by: "unlink", now: 70 });
   assert.deepEqual(waiterIn(released).stoppedForBlocker?.keys, ["A11-300"]);
   const read = recordBlockers(released, new Map([["A11-231", []]]));
@@ -125,7 +127,7 @@ test("HEY-248: with two waited tickets, releasing one leaves the run held by the
 
 test("HEY-248: a decision breaks the relation the board made, on the run's own record, though the tracker still lists it; a relation that was there before the wait keeps its rules", () => {
   const before = recordBlockers(deadlocked(), new Map([["A11-231", [{ ...LISTED, key: "A11-300" }]]]));
-  const requeued = requeueBehindBlocker(before, "A11-231", { keys: ["A11-229", "A11-300"], others: [], recorded: ["A11-229"] }, 50);
+  const requeued = requeueBehindBlocker(before, "A11-231", { keys: ["A11-229", "A11-300"], others: [], recorded: ["A11-229"], now: 50 });
   const read = recordBlockers(requeued, new Map([["A11-231", [LISTED, { ...LISTED, key: "A11-300" }]]]));
   const released = releaseWait(read, { key: "A11-231", blockers: null, by: "decision", now: 90 });
   const again = recordBlockers(released, new Map([["A11-231", [LISTED, { ...LISTED, key: "A11-300" }]]]));
@@ -136,7 +138,7 @@ test("HEY-248: a decision breaks the relation the board made, on the run's own r
 });
 
 test("HEY-248: a relation the tracker listed and then no longer lists releases the run; one it never listed, and a failed read, do not", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229", "A11-300"], others: [] }, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229", "A11-300"], others: [], now: 50 });
   const listed = recordBlockers(requeued, new Map([["A11-231", [LISTED]]]), 60);
   assert.deepEqual(waiterIn(listed).stoppedForBlocker?.listed, ["A11-229"], "only the key a read listed is noted");
   const failed = recordBlockers(listed, new Map(), 70);
@@ -148,16 +150,16 @@ test("HEY-248: a relation the tracker listed and then no longer lists releases t
 });
 
 test("HEY-248: a wait released while the planner's round for a wait cycle holds the run back is released on the run it brings back", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229"], others: [], recorded: ["A11-229"] }, 50);
-  const round = cycleRoundStarted(requeued, "A11-231", { id: "c1", sentence: "a cycle", edges: [{ from: "A11-231", to: "A11-229" }, { from: "A11-229", to: "A11-231" }] }, 60);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229"], others: [], recorded: ["A11-229"], now: 50 });
+  const round = cycleRoundStarted(requeued, "A11-231", { id: "c1", sentence: "a cycle", edges: [{ from: "A11-231", to: "A11-229" }, { from: "A11-229", to: "A11-231" }], now: 60 });
   const released = releaseWait(round, { key: "A11-231", blockers: ["A11-229"], by: "unlink", now: 70 });
   assert.deepEqual(waiterIn(released).cycleRound?.before.stoppedForBlocker?.keys, []);
-  const back = cycleDecided(released, "A11-231", { from: "A11-229", blocker: "A11-231", reason: "x" }, 80);
+  const back = cycleDecided(released, "A11-231", { decision: { from: "A11-229", blocker: "A11-231", reason: "x" }, now: 80 });
   assert.deepEqual(waiterIn(back).stoppedForBlocker?.released, [{ key: "A11-229", by: "unlink", at: 70 }]);
 });
 
 test("HEY-248: a key a worker wrote in another case is matched to the tracker's: the board's own relation is told apart, and an unlink read releases it", () => {
-  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["a11-229"], others: [], recorded: ["a11-229"] }, 50);
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["a11-229"], others: [], recorded: ["a11-229"], now: 50 });
   const listed = recordBlockers(requeued, new Map([["A11-231", [LISTED]]]), 60);
   assert.deepEqual(waiterIn(listed).stoppedForBlocker?.listed, ["a11-229"]);
   const decided = releaseWait(listed, { key: "A11-231", blockers: null, by: "decision", now: 70 });

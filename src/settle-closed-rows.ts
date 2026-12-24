@@ -9,6 +9,7 @@ import { settleBoardRows, settleClosedStatus, boardReadRefusal, shortReadRefusal
 import { rows } from "./plugins/rows.ts";
 import { REPO } from "./project-identity.ts";
 import { fetchBoardItems, PROJECT_NUMBER } from "./board-snapshot.ts";
+import type { BoardItem } from "./board-snapshot.ts";
 import { closeRowsExit, EXIT, LIVE_SETTLE_DEPS } from "./close-rows-for-merged-pr.ts";
 
 export const LOG_PREFIX = "SETTLE-BOARD";
@@ -27,31 +28,49 @@ const CLOSED_ROWS_MAX_PAGES = 50;
  */
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/settle-closed-rows.ts" });
+  const items = readBoardItems();
+  const boardedClosedRows = readBoardedClosedRows();
+  refuseShortRead(items, boardedClosedRows);
+  settleAndExit(items);
+}
 
-  let items;
+function readBoardItems(): BoardItem[] {
   try {
-    items = fetchBoardItems({ fetchReady: () => [] });
+    return fetchBoardItems({ fetchReady: () => [] });
   } catch (cause) {
-    const { degraded, line } = boardReadRefusal(cause instanceof Error ? cause.message : String(cause));
-    console.error(line);
-    process.exit(degraded ? EXIT.DONE : EXIT.CANNOT_ASK);
+    refuseBoardRead(cause);
   }
+}
 
-  let boardedClosedRows;
+function refuseBoardRead(cause: unknown): never {
+  const { degraded, line } = boardReadRefusal(cause instanceof Error ? cause.message : String(cause));
+  console.error(line);
+  process.exit(degraded ? EXIT.DONE : EXIT.CANNOT_ASK);
+}
+
+function readBoardedClosedRows(): number[] {
   try {
-    boardedClosedRows = closedRowsOnProject();
+    return closedRowsOnProject();
   } catch (cause) {
-    const { line } = floorReadRefusal(cause instanceof Error ? cause.message : String(cause));
-    console.error(line);
-    process.exit(EXIT.CANNOT_ASK);
+    refuseFloorRead(cause);
   }
+}
 
+function refuseFloorRead(cause: unknown): never {
+  const { line } = floorReadRefusal(cause instanceof Error ? cause.message : String(cause));
+  console.error(line);
+  process.exit(EXIT.CANNOT_ASK);
+}
+
+function refuseShortRead(items: BoardItem[], boardedClosedRows: number[]) {
   const short = shortReadRefusal(items, boardedClosedRows);
   if (short) {
     console.error(`${LOG_PREFIX}: CANNOT ASK -- ${short}`);
     process.exit(EXIT.CANNOT_ASK);
   }
+}
 
+function settleAndExit(items: BoardItem[]) {
   const { attempted, unsettled } = settleBoardRows(items, { settle: settleOne });
   const { code, lines } = closeRowsExit({ failed: [], unsettled }, LOG_PREFIX);
   for (const line of lines) console.error(line);
@@ -88,20 +107,28 @@ function settleOne(n: number, heldStatus: string | null): import("./settle-close
  */
 export function closedRowsOnProject(): number[] {
   const [owner, name] = REPO.split("/");
-  const numbers: number[] = [];
-  let after: string | null = null;
-  for (let page = 0; page < CLOSED_ROWS_MAX_PAGES; page++) {
-    const result = rows().closedRowPageOf({ owner, name, after, projectNumber: PROJECT_NUMBER, run: rows().runnerWith({}) });
-    numbers.push(...result.numbers);
-    if (!result.hasNextPage) return numbers;
-    if (!result.endCursor || result.endCursor === after) {
-      throw new Error("settle-closed-rows: the closed-row page said there was a next page but gave no "
-        + "cursor to advance to -- refusing to guess whether the board read is complete.");
-    }
-    after = result.endCursor;
+  let walk: ClosedRowWalk = { numbers: [], after: null, done: false };
+  for (let page = 0; page < CLOSED_ROWS_MAX_PAGES && !walk.done; page++) {
+    walk = readClosedRowPage(walk, owner, name);
   }
-  throw new Error(`settle-closed-rows: the closed-row read did not finish within ${CLOSED_ROWS_MAX_PAGES} `
-    + `pages -- refusing to report a population that might still be paging. Raise CLOSED_ROWS_MAX_PAGES.`);
+  if (!walk.done) {
+    throw new Error(`settle-closed-rows: the closed-row read did not finish within ${CLOSED_ROWS_MAX_PAGES} `
+      + `pages -- refusing to report a population that might still be paging. Raise CLOSED_ROWS_MAX_PAGES.`);
+  }
+  return walk.numbers;
+}
+
+type ClosedRowWalk = { numbers: number[]; after: string | null; done: boolean };
+
+function readClosedRowPage(walk: ClosedRowWalk, owner: string, name: string): ClosedRowWalk {
+  const result = rows().closedRowPageOf({ owner, name, after: walk.after, projectNumber: PROJECT_NUMBER, run: rows().runnerWith({}) });
+  const numbers = [...walk.numbers, ...result.numbers];
+  if (!result.hasNextPage) return { numbers, after: walk.after, done: true };
+  if (!result.endCursor || result.endCursor === walk.after) {
+    throw new Error("settle-closed-rows: the closed-row page said there was a next page but gave no "
+      + "cursor to advance to -- refusing to guess whether the board read is complete.");
+  }
+  return { numbers, after: result.endCursor, done: false };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

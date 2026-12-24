@@ -20,7 +20,7 @@ test("the exit codes match work-gate's polarity -- a refused read is never a qui
 });
 
 function assertStatusRefused(status: string) {
-  const got = route("reviewer", agents({ reviewer: status }), ROSTER);
+  const got = route("reviewer", agents({ reviewer: status }), { roster: ROSTER });
   assert.ok("refusal" in got, `"${status}" must not receive a prompt, but it was routed one`);
   assert.match(refusalText(got), new RegExp(status),
     "the refusal must name the state, or it cannot be acted on");
@@ -34,25 +34,23 @@ test("only idle and done take an order -- working and blocked are not routed aro
 });
 
 test("a named session routes to itself when idle", () => {
-  assert.deepEqual(route("reviewer-2", agents({ reviewer: "idle", "reviewer-2": "idle" }), ROSTER),
+  assert.deepEqual(route("reviewer-2", agents({ reviewer: "idle", "reviewer-2": "idle" }), { roster: ROSTER }),
     { label: "reviewer-2" });
 });
 
 test("a session herdr does not know is REFUSED, never silently dropped", () => {
-  const got = route("reviewer-3", agents({ reviewer: "idle" }), ROSTER);
+  const got = route("reviewer-3", agents({ reviewer: "idle" }), { roster: ROSTER });
   assert.match(refusalText(got), /no workspace labelled "reviewer-3"/);
 });
 
 test("the engineers pool takes the first FREE engineer in roster order, deterministically", () => {
-  const got = route("engineers",
-    agents({ "worker-capture": "working", "worker-judge": "idle", "worker-tooling": "idle" }), ROSTER);
+  const got = route("engineers", agents({ "worker-capture": "working", "worker-judge": "idle", "worker-tooling": "idle" }), { roster: ROSTER });
   assert.deepEqual(got, { label: "worker-judge" },
     "roster order decides, so the same two inputs always name the same engineer");
 });
 
 test("a fully busy pool is refused WITH the states that made it busy", () => {
-  const got = route("engineers",
-    agents({ "worker-capture": "working", "worker-judge": "blocked", "worker-tooling": "unknown" }), ROSTER);
+  const got = route("engineers", agents({ "worker-capture": "working", "worker-judge": "blocked", "worker-tooling": "unknown" }), { roster: ROSTER });
   const { refusal } = got as { refusal: string };
   assert.match(refusal, /no engineer is idle/);
   for (const seen of ["worker-capture=working", "worker-judge=blocked", "worker-tooling=unknown"]) {
@@ -61,7 +59,7 @@ test("a fully busy pool is refused WITH the states that made it busy", () => {
 });
 
 test("an engineer absent from herdr reads as absent, not as idle", () => {
-  const got = route("engineers", agents({ "worker-capture": "working" }), ROSTER);
+  const got = route("engineers", agents({ "worker-capture": "working" }), { roster: ROSTER });
   assert.match(refusalText(got), /worker-judge=absent/);
 });
 

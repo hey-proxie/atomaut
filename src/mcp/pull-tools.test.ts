@@ -116,7 +116,7 @@ test("A11-477 done-when, before merge: close_pr goes MCP to HTTP to the board's 
   const deps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"] };
   const route = async (method: string, path: string, body: Record<string, unknown>) => {
     const [bare, query = ""] = path.split("?");
-    return (await mcpRoutes(deps, method, bare, body, new URLSearchParams(query))) ?? [404, { error: "no route" }] as const;
+    return (await mcpRoutes(deps, { method, path: bare, body, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }] as const;
   };
   const served = await serveFakeBoard({
     "GET /api/pulls/record?pull=lab%237": () => route("GET", "/api/pulls/record?pull=lab%237", {}),

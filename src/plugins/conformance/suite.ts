@@ -14,10 +14,10 @@ export type Conditional<Subject> = Readonly<{ applies: (subject: Subject) => boo
 export class ContractError extends ConformanceError {
   readonly concern: Concern;
 
-  constructor(concern: Concern, failures: { check: string; message: string }[], passed: string[], skipped: Skipped[]) {
-    super(failures, passed, skipped);
+  constructor(concern: Concern, options: { failures: { check: string; message: string }[]; passed: string[]; skipped: Skipped[] }) {
+    super(options.failures, options.passed, options.skipped);
     this.concern = concern;
-    this.message = `${concern} plugin failed its contract suite: ${failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`;
+    this.message = `${concern} plugin failed its contract suite: ${options.failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`;
   }
 }
 
@@ -48,10 +48,10 @@ export async function runChecks<Subject>(concern: Concern, subject: Subject, tab
   shape: Run<Subject>; always: Readonly<Record<string, Run<Subject>>>; conditional?: Readonly<Record<string, Conditional<Subject>>>;
 }>): Promise<ConformanceResult> {
   const tally: Tally = { failures: [], passed: [], skipped: [] };
-  if (!(await attempt("shape", () => tables.shape(subject), tally.failures))) throw new ContractError(concern, tally.failures, tally.passed, tally.skipped);
+  if (!(await attempt("shape", () => tables.shape(subject), tally.failures))) throw new ContractError(concern, { failures: tally.failures, passed: tally.passed, skipped: tally.skipped });
   tally.passed.push("shape");
   await runEveryCheck({ subject, tables, tally });
-  if (tally.failures.length > 0) throw new ContractError(concern, tally.failures, tally.passed, tally.skipped);
+  if (tally.failures.length > 0) throw new ContractError(concern, { failures: tally.failures, passed: tally.passed, skipped: tally.skipped });
   return { passed: tally.passed, skipped: tally.skipped };
 }
 

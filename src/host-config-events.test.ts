@@ -20,8 +20,10 @@ const parse = (events?: unknown) => parseHostConfig(JSON.stringify(events === un
  */
 const webhook = (receiver: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({ source: "webhook", receiver: { ...RECEIVER, ...receiver }, ...extra });
 const refusalField = (events: unknown) => {
-  try { parse(events); } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
-  return "not refused";
+  try {
+    parse(events);
+    return "not refused";
+  } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
 };
 
 test("#977: an absent block, and a block that names no `source`, read as `poll`, and nothing else is set", () => {

@@ -157,7 +157,7 @@ test("the reviewer is still asked: the older-head refusal's pull request earns `
   const pr = refused(7020, OLD, { session: "worker-7020", over: { patchIds: { [OLD]: "aaaaaaaaaaaa", [HEAD]: "bbbbbbbbbbbb" } } });
   const { orders } = tick([pr]);
   assert.deepEqual(orders, []);
-  const asked = perPullRequestOrders([pr] as never, null, null, NOW).filter((o: { cause: string }) => o.cause === "draft-awaiting-verdict");
+  const asked = perPullRequestOrders([pr] as never, null, { baseTip: null, now: NOW }).filter((o: { cause: string }) => o.cause === "draft-awaiting-verdict");
   assert.deepEqual(asked.map((o: { session: string }) => o.session), ["reviewer-7020"], "one reviewer order, to the pull request's own seat, at the head the refusal did not see");
 });
 

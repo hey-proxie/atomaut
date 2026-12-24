@@ -16,7 +16,7 @@ import { claimRefusal, defaultGh, rowsClosed, treeRepo, type Gh } from "./worktr
 import type { Tracker } from "./project-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
@@ -36,15 +36,18 @@ function seeded(rows: Record<string, { state: string, labels?: string[] }>) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = PRIMARY;
-  for (const [key, { state, labels = [] }] of Object.entries(rows)) {
-    const [repo, number] = key.split("#");
-    const row = fakeRow(world, Number(number), { state: state as "OPEN" | "CLOSED", labels });
-    if (repo === PRIMARY) world.rows.set(row.number, row);
-    else world.foreignRows.set(key, row);
-  }
+  for (const [key, spec] of Object.entries(rows)) seedRow(world, key, spec);
   substituteCodeHost(host);
   const asked = (): string[] => world.calls.filter((call) => call.startsWith("rowStateAndLabelsOf ")).map((call) => call.slice("rowStateAndLabelsOf ".length));
   return { world, asked };
+}
+
+function seedRow(world: FakeRowsWorld, key: string, spec: { state: string, labels?: string[] }) {
+  const { state, labels = [] } = spec;
+  const [repo, number] = key.split("#");
+  const row = fakeRow(world, Number(number), { state: state as "OPEN" | "CLOSED", labels });
+  if (repo === PRIMARY) world.rows.set(row.number, row);
+  else world.foreignRows.set(key, row);
 }
 
 const ATOMAUT_TREE = { path: "/home/agent/repos/wt-agent-org-1159", branch: "agent/some-slug-1159" };

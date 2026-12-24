@@ -91,6 +91,6 @@ test("HEY-353: a sibling that names a step and is no part wins over a part, in e
 });
 
 test("HEY-353: a blocker's merged part does not release the ticket waiting on it", () => {
-  assert.deepEqual(declaredByBlockerPull(partBody("step 0 of 4", 1), "HEY-1", 2, DEFAULT_KEYWORDS), { kind: "partial", remains: "step 0 of 4" });
-  assert.deepEqual(declaredByBlockerPull("Refs HEY-1\n\nPartial: step 0 of 4\n", "HEY-1", 2, DEFAULT_KEYWORDS), { kind: "none" });
+  assert.deepEqual(declaredByBlockerPull(partBody("step 0 of 4", 1), "HEY-1", { pullCount: 2, keywords: DEFAULT_KEYWORDS }), { kind: "partial", remains: "step 0 of 4" });
+  assert.deepEqual(declaredByBlockerPull("Refs HEY-1\n\nPartial: step 0 of 4\n", "HEY-1", { pullCount: 2, keywords: DEFAULT_KEYWORDS }), { kind: "none" });
 });

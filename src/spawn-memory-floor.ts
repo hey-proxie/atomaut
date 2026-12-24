@@ -65,14 +65,18 @@ export function spawnMemoryGate({ read, path = process.env[MEMINFO_ENV] || MEMIN
  * @returns
  */
 export function readMemAvailable({ read = (p) => readFileSync(p, "utf8"), path = MEMINFO_PATH }: { read?: (path: string) => string; path?: string; } = {}): { availableKb: number; } | { unavailable: string; } {
-  let text;
+  const meminfo = readMeminfoText({ read, path });
+  if ("unavailable" in meminfo) return meminfo;
+  const availableKb = parseMemAvailableKb(meminfo.text);
+  return availableKb === null ? { unavailable: `${path} carries no MemAvailable line` } : { availableKb };
+}
+
+function readMeminfoText({ read, path }: { read: (path: string) => string; path: string; }): { text: string; } | { unavailable: string; } {
   try {
-    text = read(path);
+    return { text: read(path) };
   } catch (err) {
     return { unavailable: `${path} could not be read (${String(err instanceof Error ? err.message : err).split("\n")[0]})` };
   }
-  const availableKb = parseMemAvailableKb(text);
-  return availableKb === null ? { unavailable: `${path} carries no MemAvailable line` } : { availableKb };
 }
 
 /**

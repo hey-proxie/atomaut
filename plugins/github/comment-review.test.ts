@@ -31,14 +31,14 @@ const pullWith = ({ comments = [] as Comment[], committed = 10, commitOid = HEAD
   commits: { nodes: [{ commit: { oid: commitOid, committedDate: at(committed), statusCheckRollup: { contexts: { nodes: [] } } } }] },
 });
 
-const comment = (minute: number, body = "Review finished in 2m", login = "ci-bot", lastEdited: number | null = null): Comment =>
+const comment = (minute: number, { body = "Review finished in 2m", login = "ci-bot", lastEdited = null }: { body?: string; login?: string; lastEdited?: number | null } = {}): Comment =>
   ({ createdAt: at(minute), lastEditedAt: lastEdited === null ? null : at(lastEdited), body, url: `${URL}#issuecomment-${minute}`, author: { login } });
 
 const read = async (pull: ReturnType<typeof pullWith>, matchers: readonly ReviewCommentMatcher[] = MATCHERS) =>
-  readPullFeedback(URL, "worker-bot", snapshotsHolding(pull, {}, REPOSITORY), corePolicy(), [], matchers);
+  readPullFeedback(URL, "worker-bot", { snapshots: snapshotsHolding(pull, {}, REPOSITORY), policy: corePolicy(), alsoIgnore: [], reviewComments: matchers });
 
 test("a matching comment posted after the head arrived is the review comment at the head, the newest of them, and it approves nothing", async () => {
-  const feedback = await read(pullWith({ comments: [comment(20), comment(30, "  Review finished, no issues")] }));
+  const feedback = await read(pullWith({ comments: [comment(20), comment(30, { body: "  Review finished, no issues" })] }));
   assert.deepEqual(feedback?.commentReviewAtHead, { author: "ci-bot", at: ms(30), url: `${URL}#issuecomment-30` }, "the newest, and the body is trimmed before it is matched");
   assert.deepEqual([feedback?.approvedAtHead, feedback?.verdictAtHead], [false, null], "a comment is no review: the head is still unapproved");
 });
@@ -48,20 +48,20 @@ test("a matching comment posted before the head arrived is not at the head: null
 });
 
 test("a comment edited after the head arrived counts from its edit; one created and edited before it does not", async () => {
-  const placeholder = comment(5, "Review finished: all good", "ci-bot", 25);
+  const placeholder = comment(5, { body: "Review finished: all good", login: "ci-bot", lastEdited: 25 });
   assert.deepEqual((await read(pullWith({ comments: [placeholder] })))?.commentReviewAtHead, { author: "ci-bot", at: ms(25), url: `${URL}#issuecomment-5` },
     "a CI review posts a placeholder and edits it in place when it finishes");
-  assert.equal((await read(pullWith({ comments: [comment(3, "Review finished", "ci-bot", 8)] })))?.commentReviewAtHead, null, "both times are before the head");
+  assert.equal((await read(pullWith({ comments: [comment(3, { body: "Review finished", login: "ci-bot", lastEdited: 8 })] })))?.commentReviewAtHead, null, "both times are before the head");
 });
 
 test("another author, or a body that does not start with the text, is no review comment", async () => {
-  assert.equal((await read(pullWith({ comments: [comment(20, "Review finished", "someone")] })))?.commentReviewAtHead, null, "another author");
-  assert.equal((await read(pullWith({ comments: [comment(20, "Review is under way")] })))?.commentReviewAtHead, null, "another start");
-  assert.equal((await read(pullWith({ comments: [comment(20, "Thanks. Review finished")] })))?.commentReviewAtHead, null, "the text elsewhere in the body");
+  assert.equal((await read(pullWith({ comments: [comment(20, { body: "Review finished", login: "someone" })] })))?.commentReviewAtHead, null, "another author");
+  assert.equal((await read(pullWith({ comments: [comment(20, { body: "Review is under way" })] })))?.commentReviewAtHead, null, "another start");
+  assert.equal((await read(pullWith({ comments: [comment(20, { body: "Thanks. Review finished" })] })))?.commentReviewAtHead, null, "the text elsewhere in the body");
 });
 
 test("a bot's login matches with or without its [bot] ending, either side", async () => {
-  assert.equal((await read(pullWith({ comments: [comment(20, "Review finished", "ci-bot[bot]")] })))?.commentReviewAtHead?.author, "ci-bot[bot]");
+  assert.equal((await read(pullWith({ comments: [comment(20, { body: "Review finished", login: "ci-bot[bot]" })] })))?.commentReviewAtHead?.author, "ci-bot[bot]");
   assert.equal((await read(pullWith({ comments: [comment(20)] }), [{ author: "ci-bot[bot]", startsWith: "Review finished" }]))?.commentReviewAtHead?.author, "ci-bot");
 });
 

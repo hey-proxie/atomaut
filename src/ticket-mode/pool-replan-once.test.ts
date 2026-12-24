@@ -58,7 +58,7 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
     return tracker.attachPlan!(key, files, state);
   } };
   const keys = batch ? [KEY, OTHER] : [KEY];
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { model: "sonnet", effort: "high" }, 0, { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
@@ -293,7 +293,7 @@ test("A11-492: a talk session, and a parked run a person answered, park as befor
 });
 
 test("A11-492: the requeue is a pure step: a live run is stopped where it was, a finished one is retried alone, and a spent ticket is left", () => {
-  const live = markRunning(markStarting(resumeQueue(enqueue(emptyQueue(2), [ticket(KEY)], { model: "sonnet", effort: "high" }, 0, { keys: new Set([KEY]), choice: { model: "opus", effort: "max" } })), KEY, 10), KEY, "w1", "w1:p1");
+  const live = markRunning(markStarting(resumeQueue(enqueue(emptyQueue(2), [ticket(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set([KEY]), choice: { model: "opus", effort: "max" } } })), KEY, { now: 10 }), KEY, { workspace: "w1", pane: "w1:p1" });
   const withSession = { ...live, entries: live.entries.map((each) => ({ ...each, session: "s-old" })) };
   const fresh = find(requeueFreshPlanner(withSession, KEY, { copies: ["/p/a.md"], refusal: "why", at: 900 }), KEY)!;
   assert.deepEqual([fresh.phase, fresh.queuedAt, fresh.session, fresh.workspace, fresh.previousPlan, fresh.planRefused, fresh.fallbacks], ["queued", 900, undefined, undefined, ["/p/a.md"], "why", ["fresh-planner"]]);

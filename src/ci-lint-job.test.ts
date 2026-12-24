@@ -222,14 +222,16 @@ const nextPatch = (version: string): string => {
 const bumpedTogether = (): { pins: Pins; lock: Lock } => {
   const bumpedPins = clone(pins);
   const bumpedLock = clone(lock);
-  for (const name of LINT_TOOLS.filter((tool) => !VENDORED_LINT_TOOLS.includes(tool))) {
-    const next = nextPatch(pins.devDependencies?.[name] ?? "");
-    bumpedPins.devDependencies = { ...bumpedPins.devDependencies, [name]: next };
-    const entry = bumpedLock.importers["."].devDependencies?.[name];
-    if (entry) Object.assign(entry, { specifier: next, version: entry.version.replace(/^[^(]+/, next) });
-  }
+  for (const name of LINT_TOOLS.filter((tool) => !VENDORED_LINT_TOOLS.includes(tool))) bumpTool(name, bumpedPins, bumpedLock);
   return { pins: bumpedPins, lock: bumpedLock };
 };
+
+function bumpTool(name: string, bumpedPins: Pins, bumpedLock: Lock): void {
+  const next = nextPatch(pins.devDependencies?.[name] ?? "");
+  Object.assign(bumpedPins, { devDependencies: { ...bumpedPins.devDependencies, [name]: next } });
+  const entry = bumpedLock.importers["."].devDependencies?.[name];
+  if (entry) Object.assign(entry, { specifier: next, version: entry.version.replace(/^[^(]+/, next) });
+}
 
 test("a patch bump of every lint tool, in the manifest and the lockfile together, passes", () => {
   const bumped = bumpedTogether();

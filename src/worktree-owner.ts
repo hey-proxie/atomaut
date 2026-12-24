@@ -66,20 +66,17 @@ export function whoseWorktree(worktree: string, asking: string, { owner = worktr
  * @param session the session to record, from A11Y_SESSION, or undefined when it is not set
  */
 function stamp(target: string, session: string | undefined) {
-  if (!session) {
-    process.stderr.write("worktree:stamp: A11Y_SESSION is not set, so there is no owner to record. "
-      + "Refusing rather than stamping a placeholder -- UNSTAMPED is a true answer and "
-      + "`(no A11Y_SESSION set)` would read as an owner.\n");
-    process.exitCode = 2;
-    return;
-  }
-  if (session === INTERACTIVE_SESSION) {
-    process.stderr.write(`worktree:stamp: \`${INTERACTIVE_SESSION}\` is the person's own session, which only \`atomaut session:claim\` stamps (A11-464).\n`);
-    process.exitCode = 2;
-    return;
-  }
+  if (!session) return refuseStamp("worktree:stamp: A11Y_SESSION is not set, so there is no owner to record. "
+    + "Refusing rather than stamping a placeholder -- UNSTAMPED is a true answer and "
+    + "`(no A11Y_SESSION set)` would read as an owner.\n");
+  if (session === INTERACTIVE_SESSION) return refuseStamp(`worktree:stamp: \`${INTERACTIVE_SESSION}\` is the person's own session, which only \`atomaut session:claim\` stamps (A11-464).\n`);
   stampWorktree(target, session);
   process.stdout.write(`${target}: stamped ${session}.\n`);
+}
+
+function refuseStamp(refusal: string) {
+  process.stderr.write(refusal);
+  process.exitCode = 2;
 }
 
 /**

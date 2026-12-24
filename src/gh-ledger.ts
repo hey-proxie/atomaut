@@ -7,20 +7,36 @@ import { renderByQuery, topQueries } from "./gh-ledger/top-queries.ts";
 import { renderByRead, readGroups } from "./gh-ledger/read-groups.ts";
 import { renderReport } from "./gh-ledger/top-callers.ts";
 
+type CliOptions = { file?: string; account?: string; resource?: string; limit?: number; perHour?: boolean; byRead?: boolean; byQuery?: boolean; since?: number; until?: number; };
+
 function cliOptions(argv: string[]) {
-  const out: { file?: string; account?: string; resource?: string; limit?: number; perHour?: boolean; byRead?: boolean; byQuery?: boolean; since?: number; until?: number; } = {};
+  const out: CliOptions = {};
   for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] === "--account") out.account = argv[++index];
-    else if (argv[index] === "--resource") out.resource = argv[++index];
-    else if (argv[index] === "--top") out.limit = Number(argv[++index]);
-    else if (argv[index] === "--per-hour") out.perHour = true;
-    else if (argv[index] === "--by-read") out.byRead = true;
-    else if (argv[index] === "--by-query") out.byQuery = true;
-    else if (argv[index] === "--since") out.since = Date.parse(argv[++index]);
-    else if (argv[index] === "--until") out.until = Date.parse(argv[++index]);
-    else out.file = argv[index];
+    index = takeArgument(out, argv, index);
   }
   return out;
+}
+
+function takeArgument(out: CliOptions, argv: string[], index: number): number {
+  const valued = valueOption(argv[index], argv[index + 1]);
+  Object.assign(out, valued ?? switchOrFile(argv[index]));
+  return valued ? index + 1 : index;
+}
+
+function valueOption(flag: string, value: string): CliOptions | undefined {
+  if (flag === "--account") return { account: value };
+  if (flag === "--resource") return { resource: value };
+  if (flag === "--top") return { limit: Number(value) };
+  if (flag === "--since") return { since: Date.parse(value) };
+  if (flag === "--until") return { until: Date.parse(value) };
+  return undefined;
+}
+
+function switchOrFile(argument: string): CliOptions {
+  if (argument === "--per-hour") return { perHour: true };
+  if (argument === "--by-read") return { byRead: true };
+  if (argument === "--by-query") return { byQuery: true };
+  return { file: argument };
 }
 
 /**
@@ -30,26 +46,36 @@ function cliOptions(argv: string[]) {
  */
 const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const { file, perHour: hourly, byRead, byQuery, since, until, ...where } = cliOptions(process.argv.slice(2));
-  if (file === undefined) {
-    console.error("usage: node src/gh-ledger.ts <path to gh-calls.tsv> [--account <login>] [--resource graphql|core] [--top <n>] [--per-hour] [--by-read] [--by-query [--since <iso>] [--until <iso>]]  (--by-query: the graphql calls grouped by the read they made; --per-hour --top <n>: each hour's top <n> callers; --by-read: the reads grouped by caller, subcommand, repository and digest, with their misses by why)");
-    process.exit(2);
-  }
+type Ledger = { entries: ReturnType<typeof parseLedger>, rollup: ReturnType<typeof parseRollup>, where: Pick<CliOptions, "account" | "resource" | "limit"> };
+type Asked = Pick<CliOptions, "perHour" | "byRead" | "byQuery" | "since" | "until">;
+
+if (import.meta.url === `file://${process.argv[1]}`) printReport(cliOptions(process.argv.slice(2)));
+
+function printReport({ file, perHour: hourly, byRead, byQuery, since, until, ...where }: CliOptions): void {
+  if (file === undefined) refuse("usage: node src/gh-ledger.ts <path to gh-calls.tsv> [--account <login>] [--resource graphql|core] [--top <n>] [--per-hour] [--by-read] [--by-query [--since <iso>] [--until <iso>]]  (--by-query: the graphql calls grouped by the read they made; --per-hour --top <n>: each hour's top <n> callers; --by-read: the reads grouped by caller, subcommand, repository and digest, with their misses by why)");
   const entries = parseLedger(readFileSync(file, "utf8"));
   const rollup = parseRollup(readIfThere(rollupPathOf(file)));
-  if ([since, until].some((t) => t !== undefined && Number.isNaN(t))) {
-    console.error("gh-ledger: --since and --until take a time such as 2026-10-16T13:00:00Z");
-    process.exit(2);
-  }
-  if (byQuery) {
-    const window = { ...(since === undefined ? {} : { since }), ...(until === undefined ? {} : { until }) };
-    process.stdout.write(renderByQuery(topQueries(entries, { ...where, ...window }), { account: where.account, ...window }));
-  } else if (byRead) {
-    process.stdout.write(renderByRead(readGroups(entries, where), where));
-  } else {
-    process.stdout.write(hourly
-      ? renderPerHour(perHour(entries, rollup, where), where.limit === undefined ? undefined : perHourCallers(entries, rollup, where))
-      : renderReport(entries, where));
-  }
+  if ([since, until].some((t) => t !== undefined && Number.isNaN(t))) refuse("gh-ledger: --since and --until take a time such as 2026-10-16T13:00:00Z");
+  process.stdout.write(reportOf({ perHour: hourly, byRead, byQuery, since, until }, { entries, rollup, where }));
+}
+
+function refuse(message: string): never {
+  console.error(message);
+  process.exit(2);
+}
+
+function reportOf(asked: Asked, ledger: Ledger): string {
+  const { entries, where } = ledger;
+  if (asked.byQuery) return queryReport(asked, ledger);
+  if (asked.byRead) return renderByRead(readGroups(entries, where), where);
+  return asked.perHour ? hourlyReport(ledger) : renderReport(entries, where);
+}
+
+function queryReport({ since, until }: Asked, { entries, where }: Ledger): string {
+  const window = { ...(since === undefined ? {} : { since }), ...(until === undefined ? {} : { until }) };
+  return renderByQuery(topQueries(entries, { ...where, ...window }), { account: where.account, ...window });
+}
+
+function hourlyReport({ entries, rollup, where }: Ledger): string {
+  return renderPerHour(perHour(entries, rollup, where), where.limit === undefined ? undefined : perHourCallers(entries, rollup, where));
 }

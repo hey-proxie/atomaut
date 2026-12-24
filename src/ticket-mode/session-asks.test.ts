@@ -79,7 +79,7 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 
 /** A queue whose runs wait as `notes` say, by ticket key, with the pull requests `prs` gives. */
 function queueOf(notes: Record<string, WorkingNote>, prs: Record<string, string[]> = {}): Queue {
-  const queued = enqueue(emptyQueue(5), Object.keys(notes).map(ticket), { model: "sonnet", effort: "high" }, 0, null);
+  const queued = enqueue(emptyQueue(5), Object.keys(notes).map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, working: notes[entry.ticket.key], ...(prs[entry.ticket.key] === undefined ? {} : { review: prs[entry.ticket.key].map((url) => ({ repo: "a11ign/agent-org", url })) }) })) };
 }
 
@@ -95,7 +95,7 @@ test("A11-275: a run waiting on the person's session is listed as a waiting-run 
 });
 
 test("A11-275: listing a waiting run writes nothing, and an After-merge check beside it is not listed", async () => {
-  const seeded = seedChecks(emptyChecks(), [run("A11-235", [LINE])], 1_000);
+  const seeded = seedChecks(emptyChecks(), [run("A11-235", [LINE])], { now: 1_000 });
   const { everyAsk, dir, path } = board(seeded, queueOf({ "A11-266": waitingOn(ASK, 4_000) }));
   const view = await everyAsk();
   assert.deepEqual(view.asks.map(({ kind }) => kind), ["waiting-run"], "the run waiting on the session, and no check");

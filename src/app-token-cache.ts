@@ -24,13 +24,16 @@ export const tokenPath = (cacheDir: string, role: string): string => join(cacheD
  * @param request.marginSeconds how many seconds must remain for a token to be kept
  */
 export function tokenNeedsRefresh({ cacheDir, role, now, marginSeconds = REFRESH_MARGIN_SECONDS }: { cacheDir: string; role: string; now: number; marginSeconds?: number }): boolean {
-  let expiresAt: number | null;
-  try {
-    expiresAt = expiryOf(readFileSync(tokenPath(cacheDir, role), "utf8"));
-  } catch {
-    expiresAt = null;
-  }
+  const expiresAt = cachedExpiry(cacheDir, role);
   return expiresAt === null || expiresAt - now <= marginSeconds;
+}
+
+function cachedExpiry(cacheDir: string, role: string): number | null {
+  try {
+    return expiryOf(readFileSync(tokenPath(cacheDir, role), "utf8"));
+  } catch {
+    return null;
+  }
 }
 
 /**

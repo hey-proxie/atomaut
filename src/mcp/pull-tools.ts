@@ -124,7 +124,7 @@ type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string }>;
  */
 export function conciseRecord(record: BoardPullRecord): string {
   const head = `${record.repository}#${record.number} "${oneLine(record.title, 120)}" by ${record.author}, ${record.state}${record.draft ? ", draft" : ""}: ${record.base} ← ${record.branch} at ${short(record.head)}`;
-  return fitLines(head, recordLines(record), CONCISE_BYTES);
+  return fitLines(head, recordLines(record), { limit: CONCISE_BYTES });
 }
 
 /** The concise answer's lines after its head, for `record`. PURE. */

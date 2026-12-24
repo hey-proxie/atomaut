@@ -112,5 +112,5 @@ test("HEY-140: several merged pull requests of a repeating step leave the ticket
 
 test("HEY-140: a blocker's pass among several pull requests holds as partial", () => {
   const body = `Refs HEY-1\n\nPartial: ${passWords(1)}\n`;
-  assert.deepEqual(declaredByBlockerPull(body, "HEY-1", 2, { closing: "Closes", nonClosing: "Refs" }), { kind: "partial", remains: passWords(1) });
+  assert.deepEqual(declaredByBlockerPull(body, "HEY-1", { pullCount: 2, keywords: { closing: "Closes", nonClosing: "Refs" } }), { kind: "partial", remains: passWords(1) });
 });

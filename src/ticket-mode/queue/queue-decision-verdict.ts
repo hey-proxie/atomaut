@@ -17,4 +17,4 @@ export type Noted = Readonly<{ key: string; note: string | null; now?: number }>
  * stale-block note, which says only that the block stands, and of no other `handedBack`. PURE.
  */
 export const recordDecisionVerdict = (queue: Queue, { key, note, now }: Noted): Queue =>
-  recordHandedBackNote(queue, key, note, note === null ? isDecisionVerdictNote : (text) => isDecisionVerdictNote(text) || isStaleBlockNote(text), now);
+  recordHandedBackNote(queue, key, { note, isOwn: note === null ? isDecisionVerdictNote : (text) => isDecisionVerdictNote(text) || isStaleBlockNote(text), now });

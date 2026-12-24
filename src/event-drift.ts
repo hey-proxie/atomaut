@@ -5,7 +5,7 @@
  */
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readRows, recordIncident, type Run, type SharedGroup, standingOf } from "./ci-failure-class.ts";
+import { readRows, recordIncident, type FailureSignature, type Run, type SharedGroup, standingOf } from "./ci-failure-class.ts";
 
 const MS = 1000;
 const KEEP_DAYS = 14;
@@ -78,18 +78,22 @@ export type FileDrift = (drifts: readonly Drift[]) => boolean;
 export function fileDrift(drifts: readonly Drift[], { run, log = (line: string) => process.stderr.write(line), record = recordIncident }: { run: Run; log?: (line: string) => void; record?: typeof recordIncident }): boolean {
   const group = groupOf(drifts);
   const nowMs = Math.max(...drifts.map((d) => d.nowS)) * MS;
-  let said;
-  try {
-    said = standingOf(group, { open: readRows(run, "open"), closed: readRows(run, "closed"), nowMs });
-  } catch (error) {
-    log(`event-drift: could not read the incident rows (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
-    return false;
-  }
+  const said = standingOrNull(group, { run, log, nowMs });
+  if (said === null) return false;
   if (!said.hold && said.why === "closed") {
     log(`event-drift: ${drifts.map((d) => d.repo).join(", ")} moved again within the quiet window after incident #${said.row} closed; folded into it, no row filed\n`);
     return true;
   }
   return record(group, { run, log }) !== null;
+}
+
+function standingOrNull(group: SharedGroup, { run, log, nowMs }: { run: Run; log: (line: string) => void; nowMs: number }) {
+  try {
+    return standingOf(group, { open: readRows(run, "open"), closed: readRows(run, "closed"), nowMs });
+  } catch (error) {
+    log(`event-drift: could not read the incident rows (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
+    return null;
+  }
 }
 
 /**
@@ -104,17 +108,19 @@ export function groupOf(drifts: readonly Drift[]): SharedGroup {
   const moved = drifts.map((d) => `${d.repo}: ${d.probe}`).join("; ");
   return {
     key: `event-drift:${drifts.map((d) => d.repo).sort().join(",")}`,
-    signature: {
-      check: `missed delivery: ${moved} moved`,
-      step: `reconcile window ${window}`,
-      line: `The probes that moved in ${window} with no event queued for their repositories were: ${moved}. `
-        + "Each moved the probe's tag AND the content it read (the newest updated_at or the item count). The event is INFERRED from the probe, not seen. "
-        + "Not drift when the change is one GitHub sends no event for in the subscribed set (a Project board edit), or an event that arrived after this probe within the same tick. "
-        + "Filed by the webhook reconcile (agent-org#982, content check agent-org#1207); `\"source\": \"poll\"` in host.json is the revert.",
-      file: null,
-    },
-    prs: [],
-    noted: [],
+    signature: driftSignature(window, moved), prs: [], noted: [],
+  };
+}
+
+function driftSignature(window: string, moved: string): FailureSignature {
+  return {
+    check: `missed delivery: ${moved} moved`,
+    step: `reconcile window ${window}`,
+    line: `The probes that moved in ${window} with no event queued for their repositories were: ${moved}. `
+      + "Each moved the probe's tag AND the content it read (the newest updated_at or the item count). The event is INFERRED from the probe, not seen. "
+      + "Not drift when the change is one GitHub sends no event for in the subscribed set (a Project board edit), or an event that arrived after this probe within the same tick. "
+      + "Filed by the webhook reconcile (agent-org#982, content check agent-org#1207); `\"source\": \"poll\"` in host.json is the revert.",
+    file: null,
   };
 }
 

@@ -64,8 +64,8 @@ export const stallOrdersOrNone = (orders: import("../claims/claim-stall.ts").Sta
  * review as one with no PR at all (nudged, or, with a `blockedBy` edge, released), and a refused row read would empty the nudge memory.
  * @param rows the open rows, or `null` for a refused read
  * @param claimedComments the comments on the claimed rows, or `null` when they were not read
- * @param prs the open pull requests, or `null` for a refused read
- * @param options the seams the tick reads with, each defaulted
+ * @param options the open pull requests, and the seams the tick reads with, each defaulted
+ * @param options.prs the open pull requests, or `null` for a refused read
  * @param options.tick the tick to run, `claimStallTick` by default
  * @param options.merged reads the merged pull requests, paid only when some row is claimed
  * @param options.elsewhere reads the open pull requests of the other repositories
@@ -75,12 +75,12 @@ export const stallOrdersOrNone = (orders: import("../claims/claim-stall.ts").Sta
  * @param options.waitFacts the facts a body `Waiting-for:` is read against
  * @param options.openRowsPaced true when pacing skipped the open rows, so their `null` is a skip and not a refusal
  */
-export function claimStallsNow(rows: any[] | null, claimedComments: any[] | null, prs: any[] | null, { tick = claimStallTick, merged = readMergedPrs, elsewhere = readElsewherePrs,
+export function claimStallsNow(rows: any[] | null, claimedComments: any[] | null, { prs, tick = claimStallTick, merged = readMergedPrs, elsewhere = readElsewherePrs,
   log = (line) => process.stderr.write(line), onFacts, trackers, waitFacts, openRowsPaced = false }: {
-        tick?: typeof claimStallTick; merged?: typeof readMergedPrs; elsewhere?: typeof readElsewherePrs; log?: (line: string) => void;
+        prs: any[] | null; tick?: typeof claimStallTick; merged?: typeof readMergedPrs; elsewhere?: typeof readElsewherePrs; log?: (line: string) => void;
         onFacts?: OnClaimFacts; trackers?: () => TrackerClaims[]; waitFacts?: WaitFacts | null;
         openRowsPaced?: boolean;
-    } = {}) {
+    }) {
   const refused = noClaimReason({ rows, prs, openRowsPaced });
   if (refused !== null) return noClaimsSaid(refused, { log, onFacts });
   if (rows === null || prs === null) return [];
@@ -228,24 +228,45 @@ function couldNotRun(reason: string, { log, onFacts }: Readonly<{ log: (line: st
  * @param inputs.labelEventsOf a row's label history in a named tracker
  * @param inputs.waitFacts the facts a body `Waiting-for:` is read against
  */
-function evaluateClaims({ rows, claimedComments, openPrs, mergedPrs, elsewhere, restartAt, agents, agentSessions, ledger, io, repo, now, stateDir, log, read, write, onFacts, record = recordStalledNudges, trackers = [], labelEventsOf, waitFacts = null }: EvaluateClaimsInputs) {
+function evaluateClaims(inputs: EvaluateClaimsInputs) {
+  const tick = heldOfTick(inputs);
+  if (tick.homeUnread && tick.readable.length === 0) return [];
+  const reads = readsOfTick(inputs, tick);
+  const after = mergeStallState({ homeUnread: tick.homeUnread, homeBefore: reads.homeBefore, home: reads.home, units: tick.units, others: reads.others, before: reads.before, now: inputs.now });
+  if (JSON.stringify(after) !== JSON.stringify(reads.before)) inputs.write(reads.statePath, after);
+  return settleTick(inputs, { ...tick, ...reads });
+}
+
+function heldOfTick({ rows, claimedComments, trackers = [], log, onFacts }: EvaluateClaimsInputs) {
   const held = rows.filter((r) => labelsOf(r).includes(CLAIM_LABEL));
   const homeUnread = noteHomeUnread({ held, claimedComments, log, onFacts });
   const units = trackerUnits(trackers, log);
   const readable = units.filter((unit) => unit.unread === null);
-  if (homeUnread && readable.length === 0) return [];
   const everyHeld = [...(homeUnread ? [] : held), ...readable.flatMap((unit) => unit.held)];
-  const statePath = `${stateDir}/${STALL_STATE_FILE}`;
-  const before = read(statePath);
-  const watching = canaryWatching(stateDir, now);
-  const wakeLedger = ledger ?? (() => ledgerText(`${stateDir}/wake-ledger`));
-  const declarations = everyHeld.length === 0 ? null : readDeclarations(`${stateDir}/${WORKER_STATE_DIR}`);
-  logUnreadableDeclarations(declarations, log);
-  const shared: SharedReads = { openPrs, mergedPrs, elsewhere, repo, now, log, declarations, watching, ledger: wakeLedger, restart: restartFor(everyHeld, restartAt),
-    agents: agentsFor(everyHeld, agents), heldBy: rowsPerSession(everyHeld) };
+  return { held, homeUnread, units, readable, everyHeld };
+}
+
+function readsOfTick(inputs: EvaluateClaimsInputs, tick: ReturnType<typeof heldOfTick>) {
+  const statePath = `${inputs.stateDir}/${STALL_STATE_FILE}`;
+  const before = inputs.read(statePath);
+  const watching = canaryWatching(inputs.stateDir, inputs.now);
+  const wakeLedger = inputs.ledger ?? (() => ledgerText(`${inputs.stateDir}/wake-ledger`));
+  const declarations = tick.everyHeld.length === 0 ? null : readDeclarations(`${inputs.stateDir}/${WORKER_STATE_DIR}`);
+  const shared = sharedReadsOf(inputs, { everyHeld: tick.everyHeld, watching, ledger: wakeLedger, declarations });
   const homeBefore = unscoped(before);
-  const home = homeClaimsRead({ homeUnread, shared, held, claimedComments, homeBefore, waitFacts, io, onFacts });
-  const others = readable.map((unit) => {
+  const home = homeClaimsRead({ homeUnread: tick.homeUnread, shared, held: tick.held, claimedComments: inputs.claimedComments, homeBefore, waitFacts: inputs.waitFacts ?? null, io: inputs.io, onFacts: inputs.onFacts });
+  const others = othersReadOf(inputs, { readable: tick.readable, shared, before });
+  return { statePath, before, homeBefore, home, others, wakeLedger };
+}
+
+function sharedReadsOf(inputs: EvaluateClaimsInputs, tick: { everyHeld: any[]; watching: SharedReads["watching"]; ledger: SharedReads["ledger"]; declarations: SharedReads["declarations"]; }): SharedReads {
+  logUnreadableDeclarations(tick.declarations, inputs.log);
+  return { openPrs: inputs.openPrs, mergedPrs: inputs.mergedPrs, elsewhere: inputs.elsewhere, repo: inputs.repo, now: inputs.now, log: inputs.log, declarations: tick.declarations, watching: tick.watching, ledger: tick.ledger,
+    restart: restartFor(tick.everyHeld, inputs.restartAt), agents: agentsFor(tick.everyHeld, inputs.agents), heldBy: rowsPerSession(tick.everyHeld) };
+}
+
+function othersReadOf({ labelEventsOf, io, log }: EvaluateClaimsInputs, { readable, shared, before }: { readable: TrackerUnit[]; shared: SharedReads; before: ReturnType<typeof readStallState>; }) {
+  return readable.map((unit) => {
     const { key, repo: trackerRepo } = unit.tracker;
     const read = readClaims({ ...shared, held: unit.held, byRow: commentsByRow(unit.tracker.claimedComments), key, trackerRepo, waitFacts: null,
       io: { ...io, labelEvents: labelEventsOf === undefined ? undefined : (row: number) => labelEventsOf(row, trackerRepo) } as typeof io,
@@ -253,11 +274,12 @@ function evaluateClaims({ rows, claimedComments, openPrs, mergedPrs, elsewhere, 
     if (unit.held.length > 0) log(`claim-stall: tracker \`${key}\` (${trackerRepo}): ${unit.held.length} claimed rows, ${read.readings.length} evaluated.\n`);
     return { unit, ...read };
   });
-  const after = mergeStallState({ homeUnread, homeBefore, home, units, others, before, now });
-  if (JSON.stringify(after) !== JSON.stringify(before)) write(statePath, after);
-  const tail = sessionsAndOrders({ stateDir, everyHeld, agentSessions, agents, homeUnread, home, units, others, now, wakeLedger });
-  if (tail.kept) writeAckedSessions(tail.sessionsPath, tail.ackedAfter, log);
-  if (tail.kept) record({ readings: [...home.readings, ...others.flatMap((o) => o.readings)], now, logPath: `${stateDir}/${FAILURE_LEDGER_FILE}` });
+}
+
+function settleTick(inputs: EvaluateClaimsInputs, tick: ReturnType<typeof heldOfTick> & ReturnType<typeof readsOfTick>) {
+  const tail = sessionsAndOrders({ stateDir: inputs.stateDir, everyHeld: tick.everyHeld, agentSessions: inputs.agentSessions, agents: inputs.agents, homeUnread: tick.homeUnread, home: tick.home, units: tick.units, others: tick.others, now: inputs.now, wakeLedger: tick.wakeLedger });
+  if (tail.kept) writeAckedSessions(tail.sessionsPath, tail.ackedAfter, inputs.log);
+  if (tail.kept) (inputs.record ?? recordStalledNudges)({ readings: [...tick.home.readings, ...tick.others.flatMap((o) => o.readings)], now: inputs.now, logPath: `${inputs.stateDir}/${FAILURE_LEDGER_FILE}` });
   return tail.orders;
 }
 

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a recorder or an injected seam; the pull requests are in memory and nothing reaches GitHub
 /**
  * agent-org#1311: A PULL REQUEST FROM OUTSIDE THE ORG IS READ, NEVER RUN.
@@ -62,7 +63,7 @@ const pullRequest = (number: number, { crossRepository, login }: { crossReposito
 
 /** The draft order `perPullRequestOrders` makes for `pr`, with the host's identities passed in. */
 function reviewOrderFor(pr: ReturnType<typeof pullRequest>): Order {
-  const made = perPullRequestOrders([pr] as never, null, null, { nowMs: NOW, identities: DECLARED }) as unknown as { cause: string; }[];
+  const made = perPullRequestOrders([pr] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }) as unknown as { cause: string; }[];
   const asked = made.find((o) => o.cause === "draft-awaiting-verdict");
   assert.ok(asked, `no reviewer order for #${pr.number}`);
   return asked as unknown as Order;
@@ -391,7 +392,7 @@ test("#1311: the gate reads ONLY the outside reviewers' panes, and posts their v
     "reviewer-2398": { spawnedAt: 1, trust: INSIDE as ReviewTrust },
     "reviewer-2399": { spawnedAt: 1 },
   };
-  const lines = postOutsideVerdictsOf(registry, run, door);
+  const lines = postOutsideVerdictsOf(registry, run, { doorRun: door });
   assert.deepEqual(reads, ["reviewer-7002"], "an inside reviewer's pane is never read by the outside pass");
   assert.equal(doorCalls.length, 1);
   assert.deepEqual(doorCalls[0].args.slice(0, 2), ["7002", "convinced"]);

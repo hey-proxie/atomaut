@@ -25,8 +25,7 @@ const HOST = {
 };
 const parse = (extra: Record<string, unknown>) => parseHostConfig(JSON.stringify({ ...HOST, ...extra }), "host.json");
 const refusalField = (extra: Record<string, unknown>) => {
-  try { parse(extra); } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
-  return "not refused";
+  try { parse(extra); return "not refused"; } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
 };
 const APP = { mode: "github-apps", appId: "123456", keyPath: "/home/h/.config/agent-org/apps/a.pem" };
 /**

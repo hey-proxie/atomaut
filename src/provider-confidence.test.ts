@@ -34,7 +34,7 @@ const underFloor = (confidence: number, floor = 0.7): Answer =>
  * @param reason why the provider gave no answer
  */
 const refused = (reason = "the API answered HTTP 422"): Answer => ({ value: "no", fellBack: true, reason });
-const decision = (use: string, answers: Record<string, Answer>, at = NOW - HOUR, id = "row-1") =>
+const decision = (use: string, answers: Record<string, Answer>, { at = NOW - HOUR, id = "row-1" } = {}) =>
   ({ use, id, fields: ["title"], questions: Object.keys(answers), answers, via: "jev", fellBack: false, at });
 const readingOf = (lines: readonly unknown[], options: { windowMs?: number; declaredFloor?: number } = {}): ConfidenceReading =>
   confidenceReading(lines, { now: NOW, windowMs: options.windowMs ?? DAY, declaredFloor: options.declaredFloor });
@@ -93,10 +93,10 @@ test("mean and median run over every answer that carried a confidence, the held-
 
 test("the window keeps `[now - windowMs, now]` and leaves out older lines and lines from the future", () => {
   const lines = [
-    decision("model-routing", { score: given(3, 0.9) }, NOW - DAY - 1),
-    decision("model-routing", { score: given(3, 0.9) }, NOW - DAY),
-    decision("model-routing", { score: given(3, 0.9) }, NOW),
-    decision("model-routing", { score: given(3, 0.9) }, NOW + 1),
+    decision("model-routing", { score: given(3, 0.9) }, { at: NOW - DAY - 1 }),
+    decision("model-routing", { score: given(3, 0.9) }, { at: NOW - DAY }),
+    decision("model-routing", { score: given(3, 0.9) }, { at: NOW }),
+    decision("model-routing", { score: given(3, 0.9) }, { at: NOW + 1 }),
   ];
   assert.equal(readingOf(lines).decisions, 2, "the one on the start and the one at `now`");
   assert.equal(rowFor(readingOf(lines), "model-routing", "score").asked, 2);
@@ -134,9 +134,9 @@ test("the provider absent is an empty reading that says so, and without any unre
 
 test("the floor beside a row is the latest one a held-back answer named, else the host's declared one, else not known", () => {
   const reading = readingOf([
-    decision("model-routing", { score: underFloor(0.5, 0.9), subsystems: given("no", 0.9), covered: given("no", 1) }, NOW - 2 * HOUR),
-    decision("model-routing", { score: underFloor(0.6, 0.7) }, NOW - HOUR),
-    decision("model-routing", { score: underFloor(0.4, 0.8) }, NOW - 3 * HOUR),
+    decision("model-routing", { score: underFloor(0.5, 0.9), subsystems: given("no", 0.9), covered: given("no", 1) }, { at: NOW - 2 * HOUR }),
+    decision("model-routing", { score: underFloor(0.6, 0.7) }, { at: NOW - HOUR }),
+    decision("model-routing", { score: underFloor(0.4, 0.8) }, { at: NOW - 3 * HOUR }),
   ], { declaredFloor: 0.7 });
   assert.deepEqual(rowFor(reading, "model-routing", "score").floor, { value: 0.7, from: "lines" }, "the newest line's, not the last one read");
   assert.deepEqual(rowFor(reading, "model-routing", "subsystems").floor, { value: 0.7, from: "declared" });
@@ -176,8 +176,8 @@ test("a window that is not a positive number is a programming error, not an empt
 test("the CLI prints the reading of a log file, takes `--since 24h` as the row spells it, and refuses a window it cannot read", () => {
   const dir = tmpDirForFile("provider-confidence-");
   const log = join(dir, "decisions");
-  const recent = decision("model-routing", { score: underFloor(0.61) }, Date.now() - HOUR);
-  const old = decision("model-routing", { score: given(3, 0.99) }, Date.now() - 3 * DAY);
+  const recent = decision("model-routing", { score: underFloor(0.61) }, { at: Date.now() - HOUR });
+  const old = decision("model-routing", { score: given(3, 0.99) }, { at: Date.now() - 3 * DAY });
   writeFileSync(log, `${[recent, old].map((entry) => JSON.stringify(entry)).join("\n")}\n`);
   const run = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, "provider-confidence.ts"), ...args], { encoding: "utf8", env: { ...process.env, HOME: dir } });
   const day = run("--since", "24h", `--log=${log}`);

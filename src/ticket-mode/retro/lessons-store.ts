@@ -67,22 +67,28 @@ export class LessonRefusal extends Error {}
  * A person's edit of lesson `id` of `repo`: its text becomes `text`, made one line; its runs and dates are kept. Answers the repository's lessons after it.
  * @param stateDir the board's state directory
  * @param repo the repository, as `owner/name`
- * @param id the lesson's id
- * @param text the lesson's new text, as the person typed it
+ * @param edit the lesson's id, and its new text
+ * @param edit.id the lesson's id
+ * @param edit.text the lesson's new text, as the person typed it
  */
-export function editLesson(stateDir: string, repo: string, id: string, text: string): readonly Lesson[] {
+export function editLesson(stateDir: string, repo: string, edit: { id: string; text: string }): readonly Lesson[] {
+  const { id, text } = edit;
   const line = lessonTextOf(text);
-  return changeLesson(stateDir, repo, id, (lesson) => ({ ...lesson, text: line }));
+  return changeLesson({ stateDir, repo, id, change: (lesson) => ({ ...lesson, text: line }) });
 }
+
+/** A change of one lesson: the board, the repository, the lesson, and what it becomes (null drops it). */
+type LessonChange = Readonly<{ stateDir: string; repo: string; id: string; change: (lesson: Lesson) => Lesson | null }>;
 
 /**
  * `repo`'s lessons with lesson `id` changed by `change`, written. Throws a {@link LessonRefusal} when the repository has no such lesson.
- * @param stateDir the board's state directory
- * @param repo the repository, as `owner/name`
- * @param id the lesson to change
- * @param change what the lesson becomes, or null to drop it
+ * @param target the board's state directory, the repository, the lesson to change, and what it becomes
+ * @param target.stateDir the board's state directory
+ * @param target.repo the repository, as `owner/name`
+ * @param target.id the lesson to change
+ * @param target.change what the lesson becomes, or null to drop it
  */
-function changeLesson(stateDir: string, repo: string, id: string, change: (lesson: Lesson) => Lesson | null): readonly Lesson[] {
+function changeLesson({ stateDir, repo, id, change }: LessonChange): readonly Lesson[] {
   const lessons = readableLessons(stateDir, repo);
   const found = lessons.find((lesson) => lesson.id === id);
   if (found === undefined) throw new LessonRefusal(`${repo} has no lesson ${id}: it may have expired, or been deleted`);
@@ -127,14 +133,17 @@ function readableLessons(stateDir: string, repo: string): readonly Lesson[] {
 export function readLessons(stateDir: string, repo: string): readonly Lesson[] {
   const path = lessonsPath(stateDir, repo);
   if (!existsSync(path)) return [];
-  let value: unknown;
+  const value = parsedLessonsFile(path);
+  if (!isLessonsFile(value)) throw new Error(`${path} is not a lessons file`);
+  return value.lessons;
+}
+
+function parsedLessonsFile(path: string): unknown {
   try {
-    value = JSON.parse(readFileSync(path, "utf8"));
+    return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     throw new Error(`${path} is not JSON: ${(error as Error).message}`);
   }
-  if (!isLessonsFile(value)) throw new Error(`${path} is not a lessons file`);
-  return value.lessons;
 }
 
 /** `text` as a lesson holds it: one line, trimmed. Throws a {@link LessonRefusal} for an empty text or one over {@link LESSON_TEXT_MAX}. PURE. */
@@ -152,7 +161,7 @@ function lessonTextOf(text: string): string {
  * @param id the lesson to drop
  */
 export function deleteLesson(stateDir: string, repo: string, id: string): readonly Lesson[] {
-  return changeLesson(stateDir, repo, id, () => null);
+  return changeLesson({ stateDir, repo, id, change: () => null });
 }
 
 /**
@@ -161,10 +170,12 @@ export function deleteLesson(stateDir: string, repo: string, id: string): readon
  * kept, the one citing more runs winning a tie. A retro drops an unconfirmed lesson even when it read nothing for the repository. PURE.
  * @param existing the repository's lessons before the retro
  * @param proposals what the retro found, each with the lesson it names or none for a new one
- * @param now the time of the retro
- * @param newId the id of the nth new lesson
+ * @param retro the time of the retro, and the id of each new lesson
+ * @param retro.now the time of the retro
+ * @param retro.newId the id of the nth new lesson
  */
-export function mergeLessons(existing: readonly Lesson[], proposals: readonly Proposal[], now: number, newId: (n: number) => string): Lesson[] {
+export function mergeLessons(existing: readonly Lesson[], proposals: readonly Proposal[], retro: { now: number; newId: (n: number) => string }): Lesson[] {
+  const { now, newId } = retro;
   const byId = new Map(existing.map((lesson) => [lesson.id, lesson]));
   const added: Lesson[] = [];
   for (const proposal of proposals) {
@@ -172,7 +183,11 @@ export function mergeLessons(existing: readonly Lesson[], proposals: readonly Pr
     if (found === undefined) added.push({ id: newId(added.length), text: proposal.text, runs: newestRuns(proposal.runs), since: now, confirmedAt: now });
     else byId.set(found.id, { ...found, runs: newestRuns([...found.runs, ...proposal.runs]), confirmedAt: now });
   }
-  return [...byId.values(), ...added]
+  return keptLessons([...byId.values(), ...added], now);
+}
+
+function keptLessons(lessons: readonly Lesson[], now: number): Lesson[] {
+  return lessons
     .filter((lesson) => now - lesson.confirmedAt < LESSON_TTL_MS)
     .sort((a, b) => b.confirmedAt - a.confirmedAt || b.runs.length - a.runs.length)
     .slice(0, LESSONS_MAX);

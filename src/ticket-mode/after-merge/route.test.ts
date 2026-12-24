@@ -43,7 +43,7 @@ function board(now = 9_000) {
     pool, now: () => now, version: null, next: () => null });
   const path = afterMergeChecksPath(dir);
   const seeded = seedChecks(emptyChecks(), [{ ticket: { key: "A11-235", url: "https://linear.app/a11ign/issue/A11-235" }, finishedAt: 1_000, afterMerge: [{ line: LINE, owner: null }] },
-    { ticket: { key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233" }, finishedAt: 2_000, afterMerge: [{ line: PERSON_LINE, owner: "The chairman" }] }], 1_000);
+    { ticket: { key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233" }, finishedAt: 2_000, afterMerge: [{ line: PERSON_LINE, owner: "The chairman" }] }], { now: 1_000 });
   saveChecks(path, { checks: { ...seeded.checks, "A11-233#1": { ...seeded.checks["A11-233#1"], runner: "person", escalation: "legal" } } });
   const listed = async () => ((await made.api("GET", "/api/queue", { body: {} }))[1] as QueueView).afterMergeChecks?.map(({ id, state }) => [id, state]);
   return { ...made, path, listed };
@@ -70,7 +70,7 @@ test("A11-302: the queue carries a count of the org's open checks older than thr
 
 test("A11-302: a ticket's Run detail lists its checks of every runner, with who closed them", async () => {
   const made = board();
-  made.store.set(enqueue(emptyQueue(1), [ticketOf("A11-235")], { model: "sonnet", effort: "high" }, 1));
+  made.store.set(enqueue(emptyQueue(1), [ticketOf("A11-235")], { choice: { model: "sonnet", effort: "high" }, now: 1 }));
   const before = (await made.api("GET", "/api/queue/A11-235", { body: {} }))[1] as QueueEntryView;
   assert.deepEqual(before.afterMergeChecks?.map(({ id, runner, state, watching }) => [id, runner, state, watching]), [["A11-235#1", "agent", "open", null]]);
   await made.api("POST", "/api/after-merge/A11-235/1", { body: { result: "failed", evidence: "no ticket arrived", by: "agent" } });
@@ -130,7 +130,7 @@ test("A11-302: GET /api/after-merge/audit says whether any open check is still o
 
 test("A11-302: a checks file that cannot be read is said by the queue, the Run detail and the audit, never shown as an empty list, a zero count or a ticket with no checks", async () => {
   const made = board();
-  made.store.set(enqueue(emptyQueue(1), [ticketOf("A11-235")], { model: "sonnet", effort: "high" }, 1));
+  made.store.set(enqueue(emptyQueue(1), [ticketOf("A11-235")], { choice: { model: "sonnet", effort: "high" }, now: 1 }));
   writeFileSync(made.path, "{ not json");
   const queue = (await made.api("GET", "/api/queue", { body: {} }))[1] as QueueView;
   assert.match(queue.afterMergeUnreadable ?? "", /^the After-merge checks cannot be read, so none is listed: /);

@@ -43,9 +43,7 @@ export function recordIgnoredChairmanLabels<T extends { number: number; actor: s
  */
 export { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND };
 
-export function recordEmergencyPriority<Ignored extends { number: number; actor: string | null; why: string }, H extends { number: number; incident: string }>(
-  { ignored, honoured, repo, stateDir, now }: { ignored: Ignored[]; honoured: H[]; repo: string; stateDir: string; now: number },
-): { ignored: (Ignored & { recorded: boolean })[]; honoured: (H & { fresh: boolean; recorded: boolean })[] } {
+export function recordEmergencyPriority<Ignored extends { number: number; actor: string | null; why: string }, H extends { number: number; incident: string }>({ ignored, honoured, repo, stateDir, now }: { ignored: Ignored[]; honoured: H[]; repo: string; stateDir: string; now: number }): { ignored: (Ignored & { recorded: boolean })[]; honoured: (H & { fresh: boolean; recorded: boolean })[] } {
   const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;
   const write = (classKey: string, ref: string) => recordFailures({ logPath, events: [{ classKey, ref }], now });
   return {
@@ -79,9 +77,13 @@ export function recordEmergencyPriority<Ignored extends { number: number; actor:
 export function recordTickFailures({ trunkRed, keyedTrunkReds, prs, stateDir, now, ownerOf, homeRepo, home = homedir(), say = sayOnStderr }: { trunkRed: TrunkReading; keyedTrunkReds: { repo: string | undefined; red: TrunkReading; }[]; prs: any[]; stateDir: string; now: number; ownerOf: Parameters<typeof unresolvedOwnerEvents>[1]; homeRepo: string; home?: string; say?: (line: string) => void; }): void {
   const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;
   const trunk = readMainRedReadings({ episodesPath: mainRedEpisodesPath(logPath), readings: [{ repo: homeRepo, red: trunkRed }, ...keyedTrunkReds] });
-  const written = recordFailures({ logPath, events: [...trunk.events, ...unresolvedOwnerEvents(prs, ownerOf, homeRepo)], now });
+  const written = recordFailures({ logPath, events: [...trunk.events, ...unresolvedOwnerEvents(prs, ownerOf, { homeRepo: homeRepo })], now });
   if (written.refused === null) trunk.commit();
   recordHandReroutes({ logPath, markerPath: `${logPath}-hand-read`, now });
+  runMessagingAudit({ home, logPath, stateDir, now, say });
+}
+
+function runMessagingAudit({ home, logPath, stateDir, now, say }: { home: string; logPath: string; stateDir: string; now: number; say: (line: string) => void }): void {
   try {
     auditMessaging({ ledgerPath: defaultLedgerPath(home), failureLogPath: logPath, cursorPath: `${stateDir}/${MESSAGING_AUDIT_CURSOR_FILE}`, now, report: say, print: say });
   } catch (cause) {

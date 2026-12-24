@@ -222,7 +222,7 @@ async function contextWithStandIns(scratch: Scratch): Promise<PoolContext> {
 function scratchContext(scratch: Scratch): PoolContext {
   const { tmp, session } = scratch;
   const settings = parseTicketSettings({ clones: { scratch: tmp }, stateDir: join(tmp, "state"), tickets: { herdrSession: session } });
-  let queue: Queue = enqueue(emptyQueue(KEYS.length), KEYS.map(standInTicket), { model: "sonnet", effort: "high" }, Date.now());
+  let queue: Queue = enqueue(emptyQueue(KEYS.length), KEYS.map(standInTicket), { choice: { model: "sonnet", effort: "high" }, now: Date.now() });
   return newPoolContext({ get: () => queue, set: (next) => { queue = next; } }, scratchDeps(scratch, settings));
 }
 

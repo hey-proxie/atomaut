@@ -36,7 +36,7 @@ async function read(nodes: unknown, entry: unknown = null) {
     ...(nodes === undefined ? {} : { timelineItems: { nodes } }), files: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: [] },
     reviewThreads: { nodes: [] }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [] } } } }] } };
   const snapshots = snapshotsHolding({ number: 18, ...pr }, {}, REPO);
-  const feedback = await readPullFeedback(URL, "worker-bot", snapshots, corePolicy());
+  const feedback = await readPullFeedback(URL, "worker-bot", { snapshots, policy: corePolicy() });
   return { feedback, snapshots };
 }
 

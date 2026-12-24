@@ -16,14 +16,14 @@ const recording = (answer: string) => {
 };
 
 type Run = { id: number; head_sha: string; head_branch: string; event: string; status: string; conclusion: string; created_at: string };
-const run = (id: number, event: string, created_at: string, head_branch = "main"): Run => ({ id, head_sha: String(id).padStart(40, "0"), head_branch, event, status: "completed", conclusion: "success", created_at });
+const run = (id: number, event: string, { created_at, head_branch = "main" }: { created_at: string; head_branch?: string }): Run => ({ id, head_sha: String(id).padStart(40, "0"), head_branch, event, status: "completed", conclusion: "success", created_at });
 
 /** The shape that stranded the reader (#3746): the newest run on `main` itself is a `push` from long ago, and every newer run is a `merge_group` (on `gh-readonly-queue/main/...`) or a `pull_request`. */
 const STRANDED: Run[] = [
-  run(35362067115, "push", "2026-09-18T15:22:56Z"),
-  run(37389463315, "merge_group", "2026-10-05T23:36:36Z", "gh-readonly-queue/main/pr-3732-d8952882"),
-  run(37380000001, "merge_group", "2026-10-05T22:10:00Z", "gh-readonly-queue/main/pr-3727-98af2706"),
-  run(37380000002, "pull_request", "2026-10-05T23:30:00Z", "agent/some-branch-3732"),
+  run(35362067115, "push", { created_at: "2026-09-18T15:22:56Z" }),
+  run(37389463315, "merge_group", { created_at: "2026-10-05T23:36:36Z", head_branch: "gh-readonly-queue/main/pr-3732-d8952882" }),
+  run(37380000001, "merge_group", { created_at: "2026-10-05T22:10:00Z", head_branch: "gh-readonly-queue/main/pr-3727-98af2706" }),
+  run(37380000002, "pull_request", { created_at: "2026-10-05T23:30:00Z", head_branch: "agent/some-branch-3732" }),
 ];
 
 /**
@@ -62,7 +62,7 @@ test("#3746: the run that gates `main` is the newest completed merge_group run, 
 });
 
 test("#3746: a repository with no merge queue is read by its newest completed run on `main`, after the merge_group question answered none", () => {
-  const pushes = [run(5, "push", "2026-10-05T10:00:00Z"), run(4, "push", "2026-10-04T10:00:00Z"), run(3, "pull_request", "2026-10-05T11:00:00Z", "agent/x")];
+  const pushes = [run(5, "push", { created_at: "2026-10-05T10:00:00Z" }), run(4, "push", { created_at: "2026-10-04T10:00:00Z" }), run(3, "pull_request", { created_at: "2026-10-05T11:00:00Z", head_branch: "agent/x" })];
   const { seen, run: ask } = runsOver(pushes);
   assert.equal(gatingCiRunOf({ repo: "o/r", run: ask })?.id, 5);
   assert.deepEqual(seen.map((args) => args[1]), ["repos/o/r/actions/workflows/ci.yml/runs?event=merge_group&status=completed&per_page=1", "repos/o/r/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=1"]);

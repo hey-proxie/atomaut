@@ -400,7 +400,7 @@ test("A11-172: a head ticket:review started without a claim is said so on the bo
   const path = reviewerMemoryPath(join(root, "pool-a"));
   const other = poolOf({ instance: "pool-a", github, status, spawns, clock, root: tmpDir("review-claim-hand-") });
   const read = await github.host.readReviewState(PR_URL);
-  const started = await reviewOnDemand({ url: PR_URL, port: other.reviewer!, readState: () => read, started: new Set(), record: (label, key, at, unclaimed) => {
+  const started = await reviewOnDemand({ url: PR_URL, port: other.reviewer!, readState: () => read, started: new Set(), record: (label, key, { head: at, unclaimed }) => {
     const latest = readReviewerMemory(path).memory;
     latest.started.add(key);
     latest.heads.set(label, at);

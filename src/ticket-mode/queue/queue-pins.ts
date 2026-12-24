@@ -96,36 +96,37 @@ const runtimeFields = ["workspace", "pane", "startedAt", "finishedAt", "seenWork
  * Why the board stopped a live run, and what the entry it queues again records of it: `record` is set on it, each field `drops` names goes with what its live agent held, and `session` is the Claude session its
  * agent had, when the pool learned it.
  */
-type Stop = Readonly<{ why: RequeueWhy; record: Partial<Entry>; drops?: readonly (keyof Entry)[]; session?: string }>;
+type Stop = Readonly<{ now: number; why: RequeueWhy; record: Partial<Entry>; drops?: readonly (keyof Entry)[]; session?: string }>;
 
 /**
  * A live run is stopped for a breaking update and queued again, with `stoppedForUpdate` saying when and for which release: see {@link requeueStopped}. PURE.
  * @param queue the queue holding the run
  * @param key the key of the run to stop
- * @param target the release the run waits for
- * @param now the time the run is stopped at
- * @param session the Claude session the run's agent had, when the pool learned it
+ * @param options the release the run waits for, the time the run is stopped at, and the Claude session the run's agent had
+ * @param options.target the release the run waits for
+ * @param options.now the time the run is stopped at
+ * @param options.session the Claude session the run's agent had, when the pool learned it
  */
-export const requeueForUpdate = (queue: Queue, key: string, target: string, now: number, session?: string): Queue =>
-  requeueStopped(queue, key, now, { why: "update", record: { stoppedForUpdate: { at: now, target } }, session });
+export const requeueForUpdate = (queue: Queue, key: string, { target, now, session }: { target: string; now: number; session?: string }): Queue =>
+  requeueStopped(queue, key, { now: now, why: "update", record: { stoppedForUpdate: { at: now, target } }, session });
 
 /**
  * A live run the board stopped is queued again where it was: the same ticket, plan, review round, branch records and worktrees, without what its live agent held, with `session` as the Claude
  * session its next round resumes and `record` saying why. It keeps its place in the queue and is marked interrupted, so it starts before the runs of its priority that were only waiting, and the log says why it was queued again. Only a live entry is changed. PURE.
  * @param queue the queue holding the run
  * @param key the key of the run to queue again
- * @param now the time the run is queued again at
- * @param stop the stop: why the run was stopped and what its entry records of it
+ * @param stop the stop: when it is queued again, why the run was stopped and what its entry records of it
+ * @param stop.now the time the run is queued again at
  * @param stop.why the reason the run was stopped, as the log names it
  * @param stop.record the fields set on the entry as it is queued again
  * @param stop.drops the entry's fields dropped, besides the runtime ones, with what its live agent held
  * @param stop.session the Claude session the next round resumes, when the pool learned it
  */
-export function requeueStopped(queue: Queue, key: string, now: number, { why, record, drops = [], session }: Stop): Queue {
+export function requeueStopped(queue: Queue, key: string, { now, why, record, drops = [], session }: Stop): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !isLive(entry)) return queue;
   const kept: Record<string, unknown> = { ...entry };
   for (const field of [...runtimeFields, ...drops]) delete kept[field];
   const requeued = { ...kept, ...(session !== undefined ? { session } : {}), ...record, phase: "queued", queuedAt: now, interruptedAt: now } as Entry;
-  return logEvent({ ...queue, entries: queue.entries.map((e) => (e.ticket.key === key ? requeued : e)) }, key, now, { kind: "requeued", why });
+  return logEvent({ ...queue, entries: queue.entries.map((e) => (e.ticket.key === key ? requeued : e)) }, key, { at: now, body: { kind: "requeued", why } });
 }

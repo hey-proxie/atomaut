@@ -32,7 +32,7 @@ const WRITER = { writer: { run: "Run the a11ign:create-ticket skill for this req
 const REQUEST = { id: "w1", request: "Show the requests a person made", mode: "quick" as const, placement: "manual" as const, form: {} };
 
 /** A queue with `KEY` starting, at 0. */
-const starting = (): Queue => markStarting(queuedOne(), KEY, 0);
+const starting = (): Queue => markStarting(queuedOne(), KEY, { now: 0 });
 const queuedOne = (): Queue => ({ ...emptyQueue(2), entries: [{ ticket: { key: KEY }, repos: ["a"], model: "sonnet", effort: "high", phase: "queued", queuedAt: 0 } as unknown as Queue["entries"][number]] });
 
 /** NBF-1 queued over a tracker whose read of the ticket throws what `failure` makes while `failing.on`: the run's start reads the ticket first, so it crashes. `tick(after)` moves the clock and runs a pass. */
@@ -69,7 +69,7 @@ test("A11-494: a run that crashes while starting, on an error that is not transi
 
 test("A11-494: the one retry spends none of the transient retries, and a transient crash after it gets its usual wait", () => {
   const crashedAt = (err: unknown, fallbacks?: readonly "failed-retry"[], count = 0) =>
-    find(finishCrashed(replace(starting(), KEY, (entry) => ({ ...entry, crashRetry: { count }, ...(fallbacks === undefined ? {} : { fallbacks }) })), KEY, err, 1_000), KEY)?.crashRetry;
+    find(finishCrashed(replace(starting(), KEY, (entry) => ({ ...entry, crashRetry: { count }, ...(fallbacks === undefined ? {} : { fallbacks }) })), KEY, { err, now: 1_000 }), KEY)?.crashRetry;
   assert.deepEqual(crashedAt(new Error("bad plan")), { count: 0, retryAt: 1_000 + FIRST_WAIT, fallback: true });
   assert.deepEqual(crashedAt(new Error("bad plan"), undefined, 1), { count: 1, retryAt: 1_000 + FIRST_WAIT, fallback: true }, "the count is kept");
   assert.deepEqual(crashedAt(new Error("bad plan"), ["failed-retry"], 1), { count: 1 }, "with the retry used: nothing scheduled, as before");
@@ -80,7 +80,7 @@ test("A11-494: the one retry spends none of the transient retries, and a transie
 
 test("A11-494: a batch's start crash gives each of its tickets the one retry, and a ticket that used it gets none", () => {
   const both: Queue = { ...starting(), entries: [find(starting(), KEY)!, { ...find(starting(), KEY)!, ticket: { key: "NBF-2" } as never, fallbacks: ["failed-retry"] }] };
-  const ended = [KEY, "NBF-2"].reduce((queue, key) => finishCrashed(queue, key, new Error("bad plan"), 5), both);
+  const ended = [KEY, "NBF-2"].reduce((queue, key) => finishCrashed(queue, key, { err: new Error("bad plan"), now: 5 }), both);
   assert.deepEqual(find(ended, KEY)?.crashRetry, { count: 0, retryAt: 5 + FIRST_WAIT, fallback: true });
   assert.equal(find(ended, "NBF-2")?.crashRetry, undefined);
 });

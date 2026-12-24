@@ -82,15 +82,25 @@ function groupsOf(records: readonly OutcomeRecord[], repo: string, label: string
   const groups = new Map<string, Group>();
   for (const record of records) {
     if (!record.repos.includes(repo) || !record.labels.includes(label)) continue;
-    const passed = firstPassOf(record);
-    if (passed === null) continue;
-    const at = `${record.model}/${record.effort}`;
-    const group = groups.get(at) ?? { model: record.model, effort: record.effort, label, passed: 0, n: 0 };
-    group.n += 1;
-    if (passed) group.passed += 1;
-    groups.set(at, group);
+    countRun(groups, record, label);
   }
   return [...groups.values()];
+}
+
+/**
+ * Counts one run into its model and effort's group, unless the reviewer reviewed nothing of it.
+ * @param groups the groups counted so far, by model and effort
+ * @param record the run's record
+ * @param label the ticket label the group is for
+ */
+function countRun(groups: Map<string, Group>, record: OutcomeRecord, label: string): void {
+  const passed = firstPassOf(record);
+  if (passed === null) return;
+  const at = `${record.model}/${record.effort}`;
+  const group = groups.get(at) ?? { model: record.model, effort: record.effort, label, passed: 0, n: 0 };
+  group.n += 1;
+  if (passed) group.passed += 1;
+  groups.set(at, group);
 }
 
 /** The outcome log as last parsed, and the file's size and change time then. */

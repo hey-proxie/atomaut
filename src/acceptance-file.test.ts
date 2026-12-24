@@ -117,14 +117,16 @@ test("(b) CONDITION 3b: a body that NAMES dependabot[bot] but is authored by som
   assert.deepEqual(control.ran, [PASSING]);
 });
 
+function assertBodyReadFor(author: string): void {
+  const { ran, run } = recorder();
+  const result = ciReport(PASSING_BODY, { author, run });
+  assert.equal(result.ok, true, `${author}: ${result.lines.join("\n")}`);
+  assert.deepEqual(ran, [PASSING], `${author}: the body's command ran`);
+  assert.ok(result.lines.includes(`${SOURCE}: body (exempt author ${author}; this pull request adds no file under .acceptance/; agent-org#519)`), result.lines.join("\n"));
+}
+
 test("(b) CONDITION 3c: a Dependabot pull request with a body `Acceptance:` is READ, in both spellings of its login, and says whose body it read", () => {
-  for (const author of ["dependabot[bot]", "app/dependabot"]) {
-    const { ran, run } = recorder();
-    const result = ciReport(PASSING_BODY, { author, run });
-    assert.equal(result.ok, true, `${author}: ${result.lines.join("\n")}`);
-    assert.deepEqual(ran, [PASSING], `${author}: the body's command ran`);
-    assert.ok(result.lines.includes(`${SOURCE}: body (exempt author ${author}; this pull request adds no file under .acceptance/; agent-org#519)`), result.lines.join("\n"));
-  }
+  for (const author of ["dependabot[bot]", "app/dependabot"]) assertBodyReadFor(author);
   const { ran, run } = recorder();
   const wins = ciReport(`${acceptanceText(FAILING)}\n${CLOSES}\n`, { added: [FILE], author: "dependabot[bot]", run });
   assert.equal(wins.ok, true, wins.lines.join("\n"));

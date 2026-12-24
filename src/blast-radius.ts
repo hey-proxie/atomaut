@@ -95,16 +95,20 @@ export function blastRadiusGate(body: string, reads: BlastReads): BlastVerdict {
  */
 export function blastRadiusVerdict(radius: BlastRadius): BlastVerdict {
   const none = { refusal: null, note: null, warning: null };
-  if (isOver(radius)) {
-    return { ...none, refusal: `row-file: REFUSING to file -- ${readingIn(radius)}. One claim on a Region this wide shelves every row that `
-      + "touches it (lock-gridlock, #4437). Nothing was filed. Either SPLIT the row into bounded rows, one folder each, or DECLARE A SWEEP: add a "
-      + "line `Sweep: <why this change must land as one row>` to the body (#4601)." };
-  }
-  if (isUnread(radius)) {
-    return { ...none, warning: `row-file: WARNING -- the blast-radius check did NOT complete: ${readingIn(radius)}. Whether this Region is wider than `
-      + `${BLAST_MAX_FILES} files or ${BLAST_MAX_OVERLAP} open rows is UNKNOWN, not small (#4601).` };
-  }
+  if (isOver(radius)) return { ...none, refusal: refusalOf(radius) };
+  if (isUnread(radius)) return { ...none, warning: incompleteWarningOf(radius) };
   return none;
+}
+
+function refusalOf(radius: BlastRadius): string {
+  return `row-file: REFUSING to file -- ${readingIn(radius)}. One claim on a Region this wide shelves every row that `
+    + "touches it (lock-gridlock, #4437). Nothing was filed. Either SPLIT the row into bounded rows, one folder each, or DECLARE A SWEEP: add a "
+    + "line `Sweep: <why this change must land as one row>` to the body (#4601).";
+}
+
+function incompleteWarningOf(radius: BlastRadius): string {
+  return `row-file: WARNING -- the blast-radius check did NOT complete: ${readingIn(radius)}. Whether this Region is wider than `
+    + `${BLAST_MAX_FILES} files or ${BLAST_MAX_OVERLAP} open rows is UNKNOWN, not small (#4601).`;
 }
 
 /**
@@ -158,16 +162,27 @@ function expandedFiles(entries: string[], treeFiles: BlastReads["treeFiles"]): {
   const files = new Set<string>();
   let complete = true;
   for (const entry of entries) {
-    const { key, path } = splitRegionEntry(entry);
-    if (!path.endsWith("/")) {
-      files.add(entryKey(key, path));
-      continue;
-    }
-    const tree = treeFiles(key);
-    if (tree === null) complete = false;
-    else tree.filter((f) => regionCovers(path, f)).forEach((file) => files.add(entryKey(key, file)));
+    if (!addEntryFiles(files, entry, treeFiles)) complete = false;
   }
   return { files, complete };
+}
+
+/**
+ * Adds one entry's files to `files`; false when its directory's tree could not be read.
+ * @param files the files gathered so far, which this adds to
+ * @param entry the Region entry to expand
+ * @param treeFiles lists a repository key's tracked files, or null when they cannot be read
+ */
+function addEntryFiles(files: Set<string>, entry: string, treeFiles: BlastReads["treeFiles"]): boolean {
+  const { key, path } = splitRegionEntry(entry);
+  if (!path.endsWith("/")) {
+    files.add(entryKey(key, path));
+    return true;
+  }
+  const tree = treeFiles(key);
+  if (tree === null) return false;
+  tree.filter((f) => regionCovers(path, f)).forEach((file) => files.add(entryKey(key, file)));
+  return true;
 }
 
 /**
@@ -235,29 +250,41 @@ export function ghBlastReads(run: (cmd: string, args: string[]) => string,
   declaration: { code: readonly { key: string; repo: string; }[]; tracker: readonly { repo: string; }[]; }): BlastReads {
   const gh = (args: string[]) => rows().argumentsRunOf(run)(args);
   return {
-    treeFiles: (key) => {
-      const repo = declaration.code.find((r) => r.key === key)?.repo;
-      if (repo === undefined) return null;
-      try {
-        return rows().treeFilesOf({ repo, run: gh });
-      } catch {
-        return null;
-      }
-    },
-    openRows: () => {
-      const all: OpenRow[] = [];
-      for (const { repo } of declaration.tracker) {
-        try {
-          const listed = openRestListing<OpenRow>(gh, repo, "issues");
-          all.push(...listed.map((row) => (repo === declaration.tracker[0].repo ? row : { ...row, repo })));
-        } catch {
-          return null;
-        }
-      }
-      return all;
-    },
+    treeFiles: (key) => treeFilesForKey({ key, code: declaration.code, gh }),
+    openRows: () => openRowsAcross({ tracker: declaration.tracker, gh }),
     openPrs: () => lookupOpenPrFiles({ run: gh, repos: declaration.code, log: () => {} }),
   };
+}
+
+function treeFilesForKey({ key, code, gh }: { key: string; code: readonly { key: string; repo: string; }[]; gh: (args: string[]) => string }): string[] | null {
+  const repo = code.find((r) => r.key === key)?.repo;
+  if (repo === undefined) return null;
+  return treeFilesOrNull({ repo, gh });
+}
+
+function treeFilesOrNull({ repo, gh }: { repo: string; gh: (args: string[]) => string }): string[] | null {
+  try {
+    return rows().treeFilesOf({ repo, run: gh });
+  } catch {
+    return null;
+  }
+}
+
+function openRowsAcross({ tracker, gh }: { tracker: readonly { repo: string; }[]; gh: (args: string[]) => string }): OpenRow[] | null {
+  const all: OpenRow[] = [];
+  for (const { repo } of tracker) {
+    if (!appendOpenRows(all, { repo, home: repo === tracker[0].repo, gh })) return null;
+  }
+  return all;
+}
+
+function appendOpenRows(all: OpenRow[], { repo, home, gh }: { repo: string; home: boolean; gh: (args: string[]) => string }): boolean {
+  try {
+    all.push(...openRestListing<OpenRow>(gh, repo, "issues").map((row) => (home ? row : { ...row, repo })));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

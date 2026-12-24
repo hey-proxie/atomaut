@@ -18,6 +18,22 @@ const PARENT = { key: "NBF-0", description: "Epic: every child of this epic land
 const ON = { autoAnswer: true };
 const SURE = JSON.stringify({ answer: "agent-org", confidence: 0.97, sources: ["the parent ticket NBF-0"] });
 
+async function assertReplyParksForPerson(reply: string | Error): Promise<void> {
+  const made = await asking(reply);
+  assert.equal(made.entry("NBF-1").phase, "finished", String(reply));
+  assert.equal(made.entry("NBF-1").outcome?.kind, "needs-human");
+  assert.equal(made.prompts().length, 0);
+}
+
+async function assertLookupParksWithoutAsking(why: string, beforeSettle: (made: ReturnType<typeof answerFixture>) => void): Promise<void> {
+  const made = await asking(SURE, { beforeSettle });
+  assert.equal(made.asked.length, 0, `${why}: the model is not asked`);
+  assert.equal(made.entry("NBF-1").phase, "finished", why);
+  assert.deepEqual(made.entry("NBF-1").outcome, { kind: "needs-human", reason: HELD }, `${why}: parked on its own question`);
+  assert.equal(made.entry("NBF-1").autoAnswer, undefined, why);
+  assert.equal(made.prompts().length, 0, `${why}: the run is sent nothing`);
+}
+
 /**
  * A run of NBF-1, with `reply` as the model's, that ends on `outcome` and is let settle.
  * @param reply what the model answers with: text, or an error it throws
@@ -91,12 +107,7 @@ test("A11-438: a question the model answers below the threshold is parked for a 
 });
 
 test("A11-438: an answer that cites none of its sources, a reply that cannot be read and a model that fails each park the question for a person", async () => {
-  for (const reply of [JSON.stringify({ answer: "agent-org", confidence: 0.99, sources: ["what I remember"] }), "I think agent-org.", new Error("claude exited 1")]) {
-    const made = await asking(reply);
-    assert.equal(made.entry("NBF-1").phase, "finished", String(reply));
-    assert.equal(made.entry("NBF-1").outcome?.kind, "needs-human");
-    assert.equal(made.prompts().length, 0);
-  }
+  for (const reply of [JSON.stringify({ answer: "agent-org", confidence: 0.99, sources: ["what I remember"] }), "I think agent-org.", new Error("claude exited 1")]) await assertReplyParksForPerson(reply);
 });
 
 test("A11-438: with the key off, as by default, nothing is asked and the question is parked for a person", async () => {
@@ -174,14 +185,7 @@ test("A11-438: a ticket or parent the tracker cannot give fresh, or has no longe
     ["the parent's read fails", (made) => made.control.refuseReadsOf("NBF-0")],
     ["the parent is gone", (made) => made.control.loseTicket("NBF-0")],
   ];
-  for (const [why, beforeSettle] of cases) {
-    const made = await asking(SURE, { beforeSettle });
-    assert.equal(made.asked.length, 0, `${why}: the model is not asked`);
-    assert.equal(made.entry("NBF-1").phase, "finished", why);
-    assert.deepEqual(made.entry("NBF-1").outcome, { kind: "needs-human", reason: HELD }, `${why}: parked on its own question`);
-    assert.equal(made.entry("NBF-1").autoAnswer, undefined, why);
-    assert.equal(made.prompts().length, 0, `${why}: the run is sent nothing`);
-  }
+  for (const [why, beforeSettle] of cases) await assertLookupParksWithoutAsking(why, beforeSettle);
 });
 
 test("A11-438: an attached file that is there and cannot be read parks the question, without the model being asked", async () => {

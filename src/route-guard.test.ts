@@ -30,15 +30,15 @@ const scratch = tmpDirForFile("route-guard-");
 let nextFile = 0;
 const fresh = (name: string) => join(scratch, `${name}-${nextFile += 1}`);
 
-const outcome = (row: number, route: string, via: string, at = NOW - HOUR, window = "200k") =>
+const outcome = (row: number, route: string, { via, at = NOW - HOUR, window = "200k" }: { via: string; at?: number; window?: string; }) =>
   ({ use: "model-routing", id: `row-${row}`, outcome: `route ${route} window ${window} via ${via} (a reason)`, at });
-const provider = (row: number, route: Route, at?: number) => outcome(row, route, "jev", at);
+const provider = (row: number, route: Route, at?: number) => outcome(row, route, { via: "jev", at: at });
 
 test("the starts by route: the provider's routes with shares, the fallback, refused and override starts apart, and the parts sum to the starts read", () => {
   const lines = [
     provider(1, "haiku/high"), provider(2, "sonnet/medium"), provider(3, "sonnet/medium"), provider(4, "sonnet/high"),
-    outcome(5, "sonnet/medium", "fallback"), outcome(6, "sonnet/high", "refused"), outcome(7, "haiku/high", "override"),
-    outcome(8, "opus/max", "jev"), outcome(9, "sonnet/high", "magic"),
+    outcome(5, "sonnet/medium", { via: "fallback" }), outcome(6, "sonnet/high", { via: "refused" }), outcome(7, "haiku/high", { via: "override" }),
+    outcome(8, "opus/max", { via: "jev" }), outcome(9, "sonnet/high", { via: "magic" }),
   ];
   const reading = routeShares(lines, WINDOW);
   assert.equal(reading.starts, 9);
@@ -57,7 +57,7 @@ test("a window holds the lines in it; a log line that is not a route is not a st
   const reading = routeShares(lines, WINDOW);
   assert.equal(reading.starts, 1, "the old line, the future line, the verdicts, the other use and the junk are all out");
   assert.equal(reading.rows, 1);
-  const none = routeShares([outcome(1, "sonnet/high", "refused")], WINDOW);
+  const none = routeShares([outcome(1, "sonnet/high", { via: "refused" })], WINDOW);
   assert.equal(none.shares, null);
   assert.equal(none.starts, 1);
 });
@@ -71,7 +71,7 @@ test("a request line is not a start, and an outcome's window note, with or witho
 });
 
 test("a row routed twice is one row under its LAST route, and a row whose last line is not the provider's is none of the provider's", () => {
-  const lines = [provider(1, "sonnet/high", NOW - 5 * HOUR), provider(1, "sonnet/medium", NOW - HOUR), provider(2, "haiku/high", NOW - 4 * HOUR), outcome(2, "sonnet/high", "fallback", NOW - HOUR), provider(3, "sonnet/high")];
+  const lines = [provider(1, "sonnet/high", NOW - 5 * HOUR), provider(1, "sonnet/medium", NOW - HOUR), provider(2, "haiku/high", NOW - 4 * HOUR), outcome(2, "sonnet/high", { via: "fallback", at: NOW - HOUR }), provider(3, "sonnet/high")];
   const routed = providerRoutedRows(lines, WINDOW);
   assert.deepEqual(routed.map((start) => [start.row, start.route]).sort(), [[1, "sonnet/medium"], [3, "sonnet/high"]]);
 });
@@ -108,51 +108,52 @@ function reading(parts: ReturnType<typeof tierRows>[]) {
  * `rowCount` rows of one route numbered from `from`, `firstPass` of them merged at once and the rest after a rejection.
  * @param route the route the rows are routed to
  * @param from the first row number
- * @param rowCount how many rows there are
- * @param firstPass how many of them merge at once
+ * @param options how many rows there are, and how many of them merge at once
+ * @param options.rowCount how many rows there are
+ * @param options.firstPass how many of them merge at once
  */
-function tierRows(route: Route, from: number, rowCount: number, firstPass: number) {
+function tierRows(route: Route, from: number, { rowCount, firstPass }: { rowCount: number; firstPass: number; }) {
   const starts = Array.from({ length: rowCount }, (_, i) => ({ row: from + i, at: NOW - HOUR, route, via: "jev" }));
   const results = new Map<number, RowResult>(starts.map((start, i) => [start.row, merged(i < firstPass ? 0 : 1)]));
   return { starts, results };
 }
 
 test("a lower tier 6 points under Sonnet/high's files one incident, and 4 points under files none", () => {
-  const over = guardVerdicts(reading([tierRows("sonnet/high", 1, 50, 50), tierRows("sonnet/medium", 100, 50, 47)]), MIN_ROWS);
+  const over = guardVerdicts(reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("sonnet/medium", 100, { rowCount: 50, firstPass: 47 })]), MIN_ROWS);
   const events = guardEvents(over);
   assert.equal(events.length, 1, "6 points under: one incident");
   assert.equal(events[0].classKey, ROUTE_FIRST_PASS_GAP);
   assert.match(events[0].ref, /^sonnet\/medium /);
-  const under = guardVerdicts(reading([tierRows("sonnet/high", 1, 50, 50), tierRows("sonnet/medium", 100, 50, 48)]), MIN_ROWS);
+  const under = guardVerdicts(reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("sonnet/medium", 100, { rowCount: 50, firstPass: 48 })]), MIN_ROWS);
   assert.deepEqual(guardEvents(under), [], "4 points under: none");
   const sixPoints = over.find((v) => v.route === "sonnet/medium");
   assert.ok(sixPoints?.state === "breach" && Math.round(sixPoints.gapPoints) === 6, JSON.stringify(sixPoints));
 });
 
 test("exactly 5 points under is not MORE than 5, and 5 points the other side of it is, on rates a float would get wrong", () => {
-  const exact = reading([tierRows("sonnet/high", 1, 20, 20), tierRows("haiku/high", 100, 20, 19)]);
+  const exact = reading([tierRows("sonnet/high", 1, { rowCount: 20, firstPass: 20 }), tierRows("haiku/high", 100, { rowCount: 20, firstPass: 19 })]);
   assert.equal(ROUTE_FIRST_PASS_GAP_POINTS, 5);
   assert.equal(verdictOf(exact, "haiku/high")?.state, "ok");
   assert.ok((1 - 19 / 20) * 100 > ROUTE_FIRST_PASS_GAP_POINTS, "positive control: the float form of the same gap IS over 5, so the integer comparison is what held");
-  const past = reading([tierRows("sonnet/high", 1, 20, 20), tierRows("haiku/high", 100, 20, 18)]);
+  const past = reading([tierRows("sonnet/high", 1, { rowCount: 20, firstPass: 20 }), tierRows("haiku/high", 100, { rowCount: 20, firstPass: 18 })]);
   assert.equal(verdictOf(past, "haiku/high")?.state, "breach");
 });
 
 test("a tier under the floor of merged rows is not readable and files none, whatever its rate; so is a baseline under it", () => {
-  const few = reading([tierRows("sonnet/high", 1, 50, 50), tierRows("haiku/high", 100, MIN_ROWS - 1, 0)]);
+  const few = reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("haiku/high", 100, { rowCount: MIN_ROWS - 1, firstPass: 0 })]);
   const haiku = verdictOf(few, "haiku/high");
   assert.ok(haiku?.state === "not-readable" && /7 merged rows, under 8/.test(haiku.why), JSON.stringify(haiku));
   assert.deepEqual(guardEvents(guardVerdicts(few, MIN_ROWS)), []);
-  const atFloor = reading([tierRows("sonnet/high", 1, 50, 50), tierRows("haiku/high", 100, MIN_ROWS, 0)]);
+  const atFloor = reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("haiku/high", 100, { rowCount: MIN_ROWS, firstPass: 0 })]);
   assert.equal(verdictOf(atFloor, "haiku/high")?.state, "breach");
-  const noBaseline = reading([tierRows("sonnet/high", 1, MIN_ROWS - 1, MIN_ROWS - 1), tierRows("sonnet/medium", 100, 20, 0)]);
+  const noBaseline = reading([tierRows("sonnet/high", 1, { rowCount: MIN_ROWS - 1, firstPass: MIN_ROWS - 1 }), tierRows("sonnet/medium", 100, { rowCount: 20, firstPass: 0 })]);
   const medium = verdictOf(noBaseline, "sonnet/medium");
   assert.ok(medium?.state === "not-readable" && /baseline/.test(medium.why), JSON.stringify(medium));
   assert.deepEqual(guardEvents(guardVerdicts(noBaseline, MIN_ROWS)), []);
 });
 
 test("a tier ahead of Sonnet/high's is ok, and Sonnet/high is never a tier the guard files against", () => {
-  const ahead = reading([tierRows("sonnet/high", 1, 20, 10), tierRows("sonnet/medium", 100, 20, 20), tierRows("haiku/high", 200, 20, 10)]);
+  const ahead = reading([tierRows("sonnet/high", 1, { rowCount: 20, firstPass: 10 }), tierRows("sonnet/medium", 100, { rowCount: 20, firstPass: 20 }), tierRows("haiku/high", 200, { rowCount: 20, firstPass: 10 })]);
   const verdicts = guardVerdicts(ahead, MIN_ROWS);
   assert.deepEqual(verdicts.map((v) => [v.route, v.state]), [["haiku/high", "ok"], ["sonnet/medium", "ok"]]);
   assert.deepEqual(guardEvents(verdicts), []);
@@ -166,7 +167,7 @@ test("an open row, an unmerged close and an unresolved close are counted apart a
 });
 
 test("two tiers in breach file two incidents, each naming its tier; a second day's reading files none, and the ledger holds one line each", () => {
-  const verdicts = guardVerdicts(reading([tierRows("sonnet/high", 1, 50, 50), tierRows("sonnet/medium", 100, 50, 40), tierRows("haiku/high", 200, 50, 30)]), MIN_ROWS);
+  const verdicts = guardVerdicts(reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("sonnet/medium", 100, { rowCount: 50, firstPass: 40 }), tierRows("haiku/high", 200, { rowCount: 50, firstPass: 30 })]), MIN_ROWS);
   const logPath = fresh("failure-ledger");
   const first = recordFailures({ logPath, events: guardEvents(verdicts), now: NOW, report: () => {} });
   assert.deepEqual([first.appended, first.skipped], [2, 0]);
@@ -188,14 +189,14 @@ test("an incident names the constants to change, in the direction that sends few
   assert.ok(!exported("HAIKU_MIN_P_NOTHING"));
   assert.match(TUNING["sonnet/medium"], /lower MEDIUM_MAX_P_SUBSYSTEMS/);
   assert.match(source, /MEDIUM_MAX_P_SUBSYSTEMS = 0\.5;/);
-  const ceiling = guardEvents(guardVerdicts(reading([tierRows("sonnet/high", 1, 50, 50), tierRows("sonnet/medium", 100, 50, 40)]), MIN_ROWS))[0].ref;
+  const ceiling = guardEvents(guardVerdicts(reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("sonnet/medium", 100, { rowCount: 50, firstPass: 40 })]), MIN_ROWS))[0].ref;
   assert.match(ceiling, /raise MEDIUM_MIN_P_SCORE and lower MEDIUM_MAX_P_SUBSYSTEMS in engineer-route\.ts$/);
   assert.ok(!/[\t\r\n]/.test(ceiling), "a ledger ref carries no tab or newline");
 });
 
 const FIXTURE = (() => {
-  const lines = [provider(1, "haiku/high"), outcome(2, "sonnet/high", "refused")];
-  const tiers = reading([tierRows("sonnet/high", 1, 50, 50), tierRows("sonnet/medium", 100, 50, 40)]);
+  const lines = [provider(1, "haiku/high"), outcome(2, "sonnet/high", { via: "refused" })];
+  const tiers = reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("sonnet/medium", 100, { rowCount: 50, firstPass: 40 })]);
   return { shares: routeShares(lines, WINDOW), tiers, verdicts: guardVerdicts(tiers, MIN_ROWS), minRows: MIN_ROWS };
 })();
 

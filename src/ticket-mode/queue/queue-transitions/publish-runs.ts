@@ -75,7 +75,7 @@ export function publishDone(queue: Queue, links: readonly string[], now: number)
   const published = { link: links[0] ?? null, at: now };
   const ended: PublishRun = { ...withoutWorkspace(publish), ...lastTerminalOf(publish), phase: "finished", finishedAt: now };
   const done = { ...queue, publish: ended, entries: queue.entries.map((e) => (publish.keys.includes(e.ticket.key) ? { ...e, published } : e)) };
-  return publish.keys.reduce<Queue>((next, key) => logEvent(next, key, now, { kind: "published", link: published.link }), done);
+  return publish.keys.reduce<Queue>((next, key) => logEvent(next, key, { at: now, body: { kind: "published", link: published.link } }), done);
 }
 
 /**

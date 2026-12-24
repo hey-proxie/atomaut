@@ -3,7 +3,7 @@ import { herdrReason } from "../herdr-agents.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
 import { runPlace } from "./pool-state.ts";
-import type { Phase } from "./queue/queue-entries-and-outcomes.ts";
+import type { Entry, Phase } from "./queue/queue-entries-and-outcomes.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
 import { redact } from "./remote.ts";
 
@@ -34,9 +34,13 @@ export async function readPaneTail(ctx: PoolContext, key: string, lines: number)
   if (entry === undefined) return null;
   const place = { key, phase: entry.phase, workspace: entry.workspace ?? null, pane: entry.pane ?? null };
   if (entry.workspace === undefined) return { ...place, text: null, why: noPaneWhy(key, entry.phase, "to read") };
+  return { ...place, ...(await readPaneText({ ctx, key, entry, lines })) };
+}
+
+async function readPaneText({ ctx, key, entry, lines }: { ctx: PoolContext; key: string; entry: Entry; lines: number }): Promise<Pick<PaneTail, "pane" | "text">> {
   try {
     const target = await agentTargetAsync(ctx, runPlace(ctx, entry));
-    return { ...place, pane: target, text: await ctx.herdrCall(paneReadArgs(ctx.settings.herdrSession, target, lines), HERDR_CALL_MS) };
+    return { pane: target, text: await ctx.herdrCall(paneReadArgs(ctx.settings.herdrSession, target, lines), HERDR_CALL_MS) };
   } catch (err) {
     throw new PaneReadFailure(`herdr could not read ${key}'s pane: ${redact(herdrReason(err))}`);
   }

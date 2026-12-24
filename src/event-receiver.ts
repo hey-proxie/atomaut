@@ -4,7 +4,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { IncomingMessage, Server } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { dirname, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -22,10 +22,12 @@ const SIGNATURE = /^sha256=([0-9a-f]{64})$/i;
 const USAGE = "node src/event-receiver.ts --port <n> --secret-file <abs path> --queue <abs path>";
 
 export type QueueLine = { deliveryId: string; event: string; action: string | null; repo: string | null; number: number | null; sha: string | null; receivedAt: string; };
+type Subject = { number: number | null; sha: string | null; };
 export type Seen = { has(id: string): boolean; add(id: string): void; };
 export type Reply = { status: number; body: Record<string, unknown>; log: string | null; };
 export type Delivery = { headers: Record<string, string | string[] | undefined>; rawBody: Buffer | string; };
 export type Ports = { secret: string; seen: Seen; append: (line: QueueLine) => void; now: () => Date; };
+type Verdict = { reply: Reply } | { deliveryId: string; event: string; };
 
 const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? value : null);
@@ -45,13 +47,17 @@ export type ServeOptions = {
 
 async function main() {
   try {
-    const options = parseArgs(process.argv.slice(2));
-    const started = await serve(options);
-    process.stdout.write(`event-receiver: listening on http://${LOOPBACK}:${started.port}, appending to ${options.queue}\n`);
+    await startReceiver(process.argv.slice(2));
   } catch (error) {
     process.stderr.write(`event-receiver: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   }
+}
+
+async function startReceiver(argv: string[]) {
+  const options = parseArgs(argv);
+  const started = await serve(options);
+  process.stdout.write(`event-receiver: listening on http://${LOOPBACK}:${started.port}, appending to ${options.queue}\n`);
 }
 
 /**
@@ -59,20 +65,34 @@ async function main() {
  * @param argv the command-line arguments after the script's path
  */
 export function parseArgs(argv: string[]): { port: number; secretFile: string; queue: string; } {
-  const values = new Map<string, string>();
-  for (let index = 0; index < argv.length; index += 1) {
-    const joined = /^--([a-z-]+)=(.*)$/.exec(argv[index]);
-    const name = joined?.[1] ?? /^--([a-z-]+)$/.exec(argv[index])?.[1];
-    if (name === undefined || !["port", "secret-file", "queue"].includes(name)) throw new Error(`unknown argument ${argv[index]}: ${USAGE}`);
-    const value = joined ? joined[2] : argv[index += 1];
-    if (value === undefined) throw new Error(`--${name} needs a value: ${USAGE}`);
-    values.set(name, value);
-  }
+  const values = flagValues(argv);
   for (const name of ["port", "secret-file", "queue"]) if (!values.has(name)) throw new Error(`--${name} is required: ${USAGE}`);
   const port = Number(values.get("port"));
   if (!/^\d+$/.test(values.get("port")!) || port > 65_535) throw new Error(`--port ${values.get("port")} is not a port`);
   for (const name of ["secret-file", "queue"]) if (!isAbsolute(values.get(name)!)) throw new Error(`--${name} must be an absolute path, got ${values.get(name)}`);
   return { port, secretFile: values.get("secret-file")!, queue: values.get("queue")! };
+}
+
+function flagValues(argv: string[]): Map<string, string> {
+  const values = new Map<string, string>();
+  for (let index = 0; index < argv.length; index += 1) index += storeFlagAt(values, argv, index);
+  return values;
+}
+
+/**
+ * Stores the flag at `index` and returns 1 when its value was the next argument, so the loop skips that argument, else 0.
+ * @param values the flags read so far
+ * @param argv the command-line arguments
+ * @param index where the flag is
+ */
+function storeFlagAt(values: Map<string, string>, argv: string[], index: number): number {
+  const joined = /^--([a-z-]+)=(.*)$/.exec(argv[index]);
+  const name = joined?.[1] ?? /^--([a-z-]+)$/.exec(argv[index])?.[1];
+  if (name === undefined || !["port", "secret-file", "queue"].includes(name)) throw new Error(`unknown argument ${argv[index]}: ${USAGE}`);
+  const value = joined ? joined[2] : argv[index + 1];
+  if (value === undefined) throw new Error(`--${name} needs a value: ${USAGE}`);
+  values.set(name, value);
+  return joined ? 0 : 1;
 }
 
 /**
@@ -83,45 +103,75 @@ export function parseArgs(argv: string[]): { port: number; secretFile: string; q
  */
 export async function serve(options: ServeOptions): Promise<{ server: Server; port: number; stop: () => Promise<void>; }> {
   const { port, secretFile, queue, log = (line) => process.stderr.write(`${line}\n`), now = () => new Date() } = options;
-  const every = options.every ?? ((run, ms) => {
-    const timer = setInterval(run, ms);
-    timer.unref();
-    return () => clearInterval(timer);
-  });
+  const every = options.every ?? startInterval;
+  const secret = readSecret(secretFile);
+  const seen = openLedger(`${queue}.seen`);
+  const beat = () => writeAtomically(`${queue}.alive`, `${now().toISOString()}\n`);
+  const server = createServer(deliveryListener({ secret, seen, append: (line) => appendQueueLine(queue, line), now }, log));
+  await listening(server, port);
+  beat();
+  const stopBeating = every(beat, HEARTBEAT_MS);
+  return { server, port: boundPort(server, port), stop: () => stopServer(server, stopBeating) };
+}
+
+function readSecret(secretFile: string): string {
   const secret = existsSync(secretFile) ? readFileSync(secretFile, "utf8").trim() : "";
   if (secret === "") throw new Error(`secret file ${secretFile} is missing or empty: refusing to start`);
-  const seen = openLedger(`${queue}.seen`);
-  const append = (line: QueueLine) => {
-    mkdirSync(dirname(queue), { recursive: true });
-    rotate(queue);
-    appendFileSync(queue, `${JSON.stringify(line)}\n`);
-  };
-  const beat = () => writeAtomically(`${queue}.alive`, `${now().toISOString()}\n`);
-  const server = createServer(async (request, response) => {
-    const reply = ({ status, body, log: line }: Reply) => {
-      if (line !== null) log(line);
-      response.writeHead(status, { "content-type": "application/json", connection: "close" }).end(JSON.stringify(body));
-    };
+  return secret;
+}
+
+function startInterval(run: () => void, ms: number): () => void {
+  const timer = setInterval(run, ms);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
+function appendQueueLine(queue: string, line: QueueLine) {
+  mkdirSync(dirname(queue), { recursive: true });
+  rotate(queue);
+  appendFileSync(queue, `${JSON.stringify(line)}\n`);
+}
+
+function deliveryListener(ports: Ports, log: (line: string) => void) {
+  return async (request: IncomingMessage, response: ServerResponse) => {
     try {
-      if (request.method !== "POST") return reply({ status: HTTP.methodNotAllowed, body: { error: "POST only" }, log: null });
-      const rawBody = await bodyOf(request);
-      if (rawBody === null) return reply({ status: HTTP.tooLarge, body: { error: `body over ${MAX_BODY_BYTES} bytes` }, log: `event-receiver: 413 body over ${MAX_BODY_BYTES} bytes` });
-      reply(receiveDelivery({ headers: request.headers, rawBody }, { secret, seen, append, now }));
+      respond(response, log, await decisionFor(request, ports));
     } catch (error) {
-      reply({ status: HTTP.failed, body: { error: "receiver failed" }, log: `event-receiver: 500 ${error instanceof Error ? error.message : String(error)}` });
+      respond(response, log, { status: HTTP.failed, body: { error: "receiver failed" }, log: `event-receiver: 500 ${error instanceof Error ? error.message : String(error)}` });
     }
-  });
-  await new Promise<void>((resolve, reject) => {
+  };
+}
+
+async function decisionFor(request: IncomingMessage, ports: Ports): Promise<Reply> {
+  if (request.method !== "POST") return { status: HTTP.methodNotAllowed, body: { error: "POST only" }, log: null };
+  const rawBody = await bodyOf(request);
+  if (rawBody === null) return { status: HTTP.tooLarge, body: { error: `body over ${MAX_BODY_BYTES} bytes` }, log: `event-receiver: 413 body over ${MAX_BODY_BYTES} bytes` };
+  return receiveDelivery({ headers: request.headers, rawBody }, ports);
+}
+
+function respond(response: ServerResponse, log: (line: string) => void, { status, body, log: line }: Reply) {
+  if (line !== null) log(line);
+  response.writeHead(status, { "content-type": "application/json", connection: "close" }).end(JSON.stringify(body));
+}
+
+function listening(server: Server, port: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, LOOPBACK, resolve);
   });
-  beat();
-  const stopBeating = every(beat, HEARTBEAT_MS);
+}
+
+function boundPort(server: Server, port: number): number {
   const address = server.address();
-  return {
-    server, port: typeof address === "object" && address !== null ? address.port : port,
-    stop: () => new Promise<void>((resolve) => { stopBeating(); server.close(() => resolve()); server.closeAllConnections(); }),
-  };
+  return typeof address === "object" && address !== null ? address.port : port;
+}
+
+function stopServer(server: Server, stopBeating: () => void): Promise<void> {
+  return new Promise<void>((resolve) => {
+    stopBeating();
+    server.close(() => resolve());
+    server.closeAllConnections();
+  });
 }
 
 /**
@@ -138,24 +188,31 @@ export async function serve(options: ServeOptions): Promise<{ server: Server; po
  * @param ports.now the clock
  */
 export function receiveDelivery({ headers, rawBody }: Delivery, { secret, seen, append, now }: Ports): Reply {
-  const refuse = (status: number, error: string): Reply => ({ status, body: { error }, log: `event-receiver: ${status} ${error}` });
-  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) return refuse(HTTP.tooLarge, `body over ${MAX_BODY_BYTES} bytes`);
-  const signature = headerOf(headers, "x-hub-signature-256");
-  if (signature === null) return refuse(HTTP.unauthorized, "no X-Hub-Signature-256 header");
-  if (!signatureMatches(secret, rawBody, signature)) return refuse(HTTP.unauthorized, "X-Hub-Signature-256 is not sha256=<hex> of this body under the secret");
-  const deliveryId = headerOf(headers, "x-github-delivery");
-  if (deliveryId === null) return refuse(HTTP.badRequest, "no X-GitHub-Delivery header");
-  const event = headerOf(headers, "x-github-event");
-  if (event === null) return refuse(HTTP.badRequest, "no X-GitHub-Event header");
+  const verdict = verifyDelivery({ headers, rawBody }, secret);
+  if ("reply" in verdict) return verdict.reply;
+  const { deliveryId, event } = verdict;
   if (event === "ping") return { status: HTTP.ok, body: { pong: true }, log: null };
   if (!STORED_EVENTS.includes(event)) return { status: HTTP.accepted, body: { ignored: event }, log: `event-receiver: ignored ${event} (${deliveryId})` };
   if (seen.has(deliveryId)) return { status: HTTP.accepted, body: { duplicate: deliveryId }, log: null };
-  let payload: any;
-  try {
-    payload = JSON.parse(Buffer.from(rawBody).toString("utf8"));
-  } catch (cause) {
-    return refuse(HTTP.badRequest, `body is not JSON: ${cause instanceof Error ? cause.message : String(cause)}`);
-  }
+  return storeDelivery({ rawBody, deliveryId, event }, { seen, append, now });
+}
+
+function verifyDelivery({ headers, rawBody }: Delivery, secret: string): Verdict {
+  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) return { reply: refuse(HTTP.tooLarge, `body over ${MAX_BODY_BYTES} bytes`) };
+  const signature = headerOf(headers, "x-hub-signature-256");
+  if (signature === null) return { reply: refuse(HTTP.unauthorized, "no X-Hub-Signature-256 header") };
+  if (!signatureMatches(secret, rawBody, signature)) return { reply: refuse(HTTP.unauthorized, "X-Hub-Signature-256 is not sha256=<hex> of this body under the secret") };
+  const deliveryId = headerOf(headers, "x-github-delivery");
+  if (deliveryId === null) return { reply: refuse(HTTP.badRequest, "no X-GitHub-Delivery header") };
+  const event = headerOf(headers, "x-github-event");
+  if (event === null) return { reply: refuse(HTTP.badRequest, "no X-GitHub-Event header") };
+  return { deliveryId, event };
+}
+
+function storeDelivery({ rawBody, deliveryId, event }: { rawBody: Buffer | string; deliveryId: string; event: string; }, { seen, append, now }: Omit<Ports, "secret">): Reply {
+  const parsed = parseJsonBody(rawBody);
+  if (parsed.error !== undefined) return refuse(HTTP.badRequest, `body is not JSON: ${parsed.error}`);
+  const payload = parsed.value;
   if (payload === null || typeof payload !== "object" || Array.isArray(payload)) return refuse(HTTP.badRequest, "body is not a JSON object");
   const line: QueueLine = {
     deliveryId, event, action: textOrNull(payload.action), repo: textOrNull(payload.repository?.full_name), ...subjectOf(event, payload), receivedAt: now().toISOString(),
@@ -165,28 +222,59 @@ export function receiveDelivery({ headers, rawBody }: Delivery, { secret, seen, 
   return { status: HTTP.ok, body: { queued: deliveryId }, log: `event-receiver: queued ${event} ${deliveryId}` };
 }
 
+function parseJsonBody(rawBody: Buffer | string) {
+  try {
+    return { value: JSON.parse(Buffer.from(rawBody).toString("utf8")), error: undefined };
+  } catch (cause) {
+    return { value: undefined, error: cause instanceof Error ? cause.message : String(cause) };
+  }
+}
+
+function refuse(status: number, error: string): Reply {
+  return { status, body: { error }, log: `event-receiver: ${status} ${error}` };
+}
+
 /**
  * `number` and `sha` of a payload, by event type: what the event names, `null` where it names nothing.
  * @param event the event type, from the X-GitHub-Event header
  * @param payload the decoded JSON body
  */
-function subjectOf(event: string, payload: any): { number: number | null; sha: string | null; } {
+function subjectOf(event: string, payload: any): Subject {
   switch (event) {
     case "pull_request":
     case "pull_request_review":
-      return { number: numberOrNull(payload.pull_request?.number ?? payload.number), sha: textOrNull(payload.pull_request?.head?.sha) };
+      return pullRequestSubject(payload);
     case "issues":
     case "issue_comment":
-      return { number: numberOrNull(payload.issue?.number), sha: null };
+      return issueSubject(payload);
+    default:
+      return checkOrMergeSubject(event, payload);
+  }
+}
+
+type Payload = Parameters<typeof subjectOf>[1];
+
+function pullRequestSubject(payload: Payload): Subject {
+  return { number: numberOrNull(payload.pull_request?.number ?? payload.number), sha: textOrNull(payload.pull_request?.head?.sha) };
+}
+
+function issueSubject(payload: Payload): Subject {
+  return { number: numberOrNull(payload.issue?.number), sha: null };
+}
+
+function checkOrMergeSubject(event: string, payload: Payload): Subject {
+  switch (event) {
     case "check_suite":
     case "check_run":
-    case "workflow_run": {
-      const object = payload[event];
-      return { number: firstPullRequest(object), sha: textOrNull(object?.head_sha) };
-    }
+    case "workflow_run":
+      return checkSubject(payload[event]);
     default:
       return { number: null, sha: textOrNull(payload.merge_group?.head_sha) };
   }
+}
+
+function checkSubject(object: Payload): Subject {
+  return { number: firstPullRequest(object), sha: textOrNull(object?.head_sha) };
 }
 
 /**
@@ -223,25 +311,39 @@ function writeAtomically(path: string, text: string) {
 
 /** The ledger: the newest `limit` ids of the file at `path`, appended to as ids arrive and rewritten whole when it outgrows the bound. */
 export function openLedger(path: string, limit = SEEN_LIMIT): Seen {
-  const read = () => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((id) => id !== "") : []);
-  const ids = new Set(read().slice(-limit));
+  const ids = new Set(readLedger(path).slice(-limit));
   let lines = ids.size;
   return {
     has: (id) => ids.has(id),
     add(id) {
-      if (ids.has(id)) return;
-      ids.add(id);
-      if (ids.size > limit) ids.delete(ids.values().next().value as string);
-      if (lines < limit * 2) {
-        mkdirSync(dirname(path), { recursive: true });
-        appendFileSync(path, `${id}\n`);
-        lines += 1;
-        return;
-      }
-      writeAtomically(path, `${[...ids].join("\n")}\n`);
-      lines = ids.size;
+      lines = addId({ path, ids, id, lines, limit });
     },
   };
+}
+
+function readLedger(path: string): string[] {
+  return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((id) => id !== "") : [];
+}
+
+function addId({ path, ids, id, lines, limit }: { path: string; ids: Set<string>; id: string; lines: number; limit: number; }): number {
+  if (ids.has(id)) return lines;
+  ids.add(id);
+  if (ids.size > limit) ids.delete(ids.values().next().value as string);
+  return persistId({ path, ids, id, lines, limit });
+}
+
+function persistId({ path, ids, id, lines, limit }: { path: string; ids: Set<string>; id: string; lines: number; limit: number; }): number {
+  if (lines < limit * 2) {
+    appendId(path, id);
+    return lines + 1;
+  }
+  writeAtomically(path, `${[...ids].join("\n")}\n`);
+  return ids.size;
+}
+
+function appendId(path: string, id: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, `${id}\n`);
 }
 
 /**
@@ -253,8 +355,7 @@ async function bodyOf(request: IncomingMessage): Promise<Buffer | null> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) return null;
+    if ((size += chunk.length) > MAX_BODY_BYTES) return null;
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);

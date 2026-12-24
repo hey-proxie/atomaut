@@ -21,6 +21,14 @@ const BRANCH = "admin/a11-229-check-the-announcements";
 const COMMITS = [{ sha: FIRST, subject: "feat(check-report): refuse unknown options" }, { sha: SECOND, subject: "test: a browser.newContext() suite and per-source rates" }];
 const FILES = ["src/check-report.ts", "test/context.test.ts", "src/rates.ts"];
 
+/** The world with NBF-1's run holding a pull request that is `state`, after one refresh. */
+async function refreshedWithPullIn(state: PullState): Promise<World> {
+  const made = world();
+  holding(made, { state });
+  await made.pool.refreshTracker();
+  return made;
+}
+
 /**
  * NBF-1 over the in-memory tracker and code host, with what the sweep reads.
  * @param over the ticket source's fields that replace the fake ones
@@ -117,9 +125,7 @@ test("A11-249: a pull request with nothing unique records no unique work, says s
 
 test("A11-249: a pull request that is open or merged is not read, and nothing is written", async () => {
   for (const state of ["open", "merged"] as const) {
-    const made = world();
-    holding(made, { state });
-    await made.pool.refreshTracker();
+    const made = await refreshedWithPullIn(state);
     assert.deepEqual([listed(made), existsSync(folderOf(made)), made.codeHost.calls.filter((call) => call.startsWith("readClosedWork"))], [[], false, []], state);
   }
 });
@@ -241,19 +247,31 @@ test("A11-249: a record file that is not a record is read again from the code ho
   assert.ok(!listed(made)[0]!.text.includes("undefined"));
 });
 
+async function runWithStderrSaidTo(said: string[], run: () => Promise<void>): Promise<void> {
+  const write = captureStderrInto(said);
+  try {
+    await run();
+  } finally {
+    process.stderr.write = write;
+  }
+}
+
+/** Makes the process's stderr write into `said`, and returns the write it replaced. */
+function captureStderrInto(said: string[]): typeof process.stderr.write {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((text: string) => { said.push(String(text)); return true; }) as typeof process.stderr.write;
+  return write;
+}
+
 test("A11-249: a pull request that cannot be read is said once, not at every refresh, and is still asked again", async () => {
   const made = world();
   holding(made, { closedWork: { commits: COMMITS, files: FILES } });
   made.codeHost.readClosedWork = async () => null;
   const said: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((text: string) => { said.push(String(text)); return true; }) as typeof process.stderr.write;
-  try {
+  await runWithStderrSaidTo(said, async () => {
     await made.pool.refreshTracker();
     await made.pool.refreshTracker();
-  } finally {
-    process.stderr.write = write;
-  }
+  });
   assert.equal(said.filter((line) => line.includes("could not be read")).length, 1);
 });
 

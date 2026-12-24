@@ -143,19 +143,21 @@ test("A11-302: a failed check with no ticket writer on the machine keeps its fol
 test("A11-302: a verifier run that ends with no usable result is tried again, and after the last try its check is closed failed, saying how the last ended", async () => {
   const board = world([check("A11-310#1")], { merged: mergedOther("A11-310") });
   await board.sweep();
-  for (let attempt = 1; attempt <= MAX_RUN_TRIES; attempt += 1) {
-    await board.tick();
-    const live = board.writers().find((one) => one.mode === "verify" && one.phase === "running")!;
-    assert.equal(board.checks()["A11-310#1"].verifier?.tries, attempt);
-    await board.answers(live.id, { kind: "perhaps", evidence: "x" });
-    assert.match(board.run(live.id).failure ?? "", /a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "perhaps"/);
-    await board.sweep();
-  }
+  for (let attempt = 1; attempt <= MAX_RUN_TRIES; attempt += 1) await failVerifierTry(board, attempt);
   const closed = board.checks()["A11-310#1"];
   assert.deepEqual([closed.state, closed.closedBy], ["failed", "board"]);
   assert.match(closed.result ?? "", /^the verifier run ended without a result after 2 tries: a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "perhaps"$/);
   assert.equal(board.writers().filter((one) => one.mode === "verify").length, MAX_RUN_TRIES, "no third run");
 });
+
+async function failVerifierTry(board: ReturnType<typeof world>, attempt: number): Promise<void> {
+  await board.tick();
+  const live = board.writers().find((one) => one.mode === "verify" && one.phase === "running")!;
+  assert.equal(board.checks()["A11-310#1"].verifier?.tries, attempt);
+  await board.answers(live.id, { kind: "perhaps", evidence: "x" });
+  assert.match(board.run(live.id).failure ?? "", /a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "perhaps"/);
+  await board.sweep();
+}
 
 test("HEY-42: when the verifier run that held A11-282's check ends with no result, no other is started for it, and the board takes it on", async () => {
   const board = world([check("A11-282#1", { verifier: { run: "c-before", tries: 1 } })], { merged: mergedOther("A11-282") });
@@ -262,13 +264,17 @@ test("A11-302: a verifier run that ended for the board's own reasons (no agent s
   const ends = ["stopped for the update to v1 at 10:00: ask again", "the pool restarted while it was running", "herdr did not start"];
   for (const failure of ends) {
     await board.sweep();
-    const live = board.writers().find((one) => one.phase === "queued")!;
-    board.store.set({ ...board.store.get(), writers: board.writers().map((one) => (one.id === live.id ? { ...one, phase: "finished" as const, finishedAt: 10 * HOUR, failure, ...(failure.startsWith("herdr") ? {} : { workspace: "w9" }) } : one)) });
+    finishQueuedRunWith(board, failure);
   }
   await board.sweep();
   assert.equal(board.checks()["A11-310#1"].state, "open", "three ends of the board's own are no result of the check");
   assert.equal(board.writers().filter((one) => one.mode === "verify").length, ends.length + 1, "each was given a new run");
 });
+
+function finishQueuedRunWith(board: ReturnType<typeof world>, failure: string): void {
+  const live = board.writers().find((one) => one.phase === "queued")!;
+  board.store.set({ ...board.store.get(), writers: board.writers().map((one) => (one.id === live.id ? { ...one, phase: "finished" as const, finishedAt: 10 * HOUR, failure, ...(failure.startsWith("herdr") ? {} : { workspace: "w9" }) } : one)) });
+}
 
 test("A11-302: workers paused hold the board's own check runs back, and a person's new-ticket request is not held", async () => {
   const board = world([check("A11-310#1")], { merged: mergedOther("A11-310") });

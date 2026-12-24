@@ -209,16 +209,16 @@ test("A11-241: the refusals are kept on disk, written only when there are some; 
 test("A11-241: the note is written only over a run that waits on a review, and a run that failed keeps its own words", async () => {
   const run = await refusedRun();
   const queue = run.fixture.store.get();
-  assert.equal(recordReviewerRefusal(queue, "NBF-1", "u: refused", 1).entries[0].reviewerRefused, "u: refused");
+  assert.equal(recordReviewerRefusal(queue, "NBF-1", { note: "u: refused", now: 1 }).entries[0].reviewerRefused, "u: refused");
   const failed = { ...queue, entries: [{ ...queue.entries[0], outcome: { kind: "crashed", reason: "boom" } as Outcome }] };
-  assert.equal(recordReviewerRefusal(failed, "NBF-1", "u: refused", 1), failed, "a crashed run reads Failed, and stays so");
-  const noted = recordReviewerRefusal(queue, "NBF-1", "u: refused", 1);
-  assert.equal(recordReviewerRefusal(noted, "NBF-1", "u: refused", 2), noted, "the same note again changes nothing");
-  assert.equal(recordReviewerRefusal(noted, "NBF-1", null).entries[0].reviewerRefused, undefined, "and null takes it off");
-  assert.equal(recordReviewerRefusal(queue, "NBF-1", null), queue, "a run with none has nothing to take off");
+  assert.equal(recordReviewerRefusal(failed, "NBF-1", { note: "u: refused", now: 1 }), failed, "a crashed run reads Failed, and stays so");
+  const noted = recordReviewerRefusal(queue, "NBF-1", { note: "u: refused", now: 1 });
+  assert.equal(recordReviewerRefusal(noted, "NBF-1", { note: "u: refused", now: 2 }), noted, "the same note again changes nothing");
+  assert.equal(recordReviewerRefusal(noted, "NBF-1", { note: null }).entries[0].reviewerRefused, undefined, "and null takes it off");
+  assert.equal(recordReviewerRefusal(queue, "NBF-1", { note: null }), queue, "a run with none has nothing to take off");
   const inRound = { ...noted, entries: [{ ...noted.entries[0], phase: "running" as const }] };
-  assert.equal(recordReviewerRefusal(inRound, "NBF-1", null).entries[0].reviewerRefused, undefined, "a run in a round when its refusal went away does not read Needs you again when it finishes");
-  assert.equal(recordReviewerRefusal({ ...queue, entries: [{ ...queue.entries[0], phase: "running" as const }] }, "NBF-1", "u: refused").entries[0].reviewerRefused, undefined, "and a note is not written over a run that is not finished");
+  assert.equal(recordReviewerRefusal(inRound, "NBF-1", { note: null }).entries[0].reviewerRefused, undefined, "a run in a round when its refusal went away does not read Needs you again when it finishes");
+  assert.equal(recordReviewerRefusal({ ...queue, entries: [{ ...queue.entries[0], phase: "running" as const }] }, "NBF-1", { note: "u: refused" }).entries[0].reviewerRefused, undefined, "and a note is not written over a run that is not finished");
 });
 
 test("A11-241: a refused RE-review of a head the reviewer blocked counts too, and the second refusal asks, although the block's review is posted on the head", async () => {

@@ -40,7 +40,7 @@ type Readers = { distTags: (pkg: string) => Record<string, string> | null; tagEx
 const readers = (over: Partial<Readers> = {}): Readers => ({ distTags: () => REGISTRY, tagExists: () => false, ...over });
 
 function tick(rows: unknown[], via: Readers) {
-  const prs = withPrOwners([] as never, rows as never, () => null);
+  const prs = withPrOwners([] as never, rows as never, { stampOf: () => null });
   const decideArgs = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: rows, primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs, readyRows: [], openRows: rows } as never);
   const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: rows, decideArgs, decided } as never,

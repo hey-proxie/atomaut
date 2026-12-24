@@ -45,18 +45,26 @@ export async function hostDoctorLines(execAsync: (file: string, args: readonly s
 }
 
 /**
+ * The lines the child printed on its last line, when it exited cleanly and they are JSON of lines. Not JSON gives undefined: the reason is said by {@link doctorLinesOf} with the child's own. PURE.
+ * @param answer what the child exited with
+ * @param last the last line the child printed
+ */
+const cleanLinesOf = (answer: ExecResult, last: string): readonly DoctorLine[] | undefined => {
+  try {
+    const lines: unknown = JSON.parse(last);
+    return answer.status === 0 && Array.isArray(lines) && lines.every(isLine) ? lines : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
  * The doctor's lines from what the child answered, or the reason there are none. PURE.
  * @param answer what the child exited with and printed
  */
 export function doctorLinesOf(answer: ExecResult): Readonly<{ lines: readonly DoctorLine[] }> | Readonly<{ failure: string }> {
-  const last = answer.stdout.trimEnd().split("\n").at(-1) ?? "";
-  try {
-    const lines: unknown = JSON.parse(last);
-    if (answer.status === 0 && Array.isArray(lines) && lines.every(isLine)) return { lines };
-  } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // Not JSON: said below with the child's own reason.
-  }
+  const lines = cleanLinesOf(answer, answer.stdout.trimEnd().split("\n").at(-1) ?? "");
+  if (lines !== undefined) return { lines };
   const said = (answer.spawnError ?? answer.stderr).split("\n").find((line) => line.trim() !== "");
   return { failure: said ?? `the doctor's child exited ${answer.status} and printed no lines` };
 }

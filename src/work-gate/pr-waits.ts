@@ -4,7 +4,7 @@
 import { openBlockersOf } from "../arm-pr.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
-import { subjectRef } from "../review/review-attribution.ts";
+import { type RepoKey, subjectRef } from "../review/review-attribution.ts";
 import { rowsNamedBy } from "./pr-owners.ts";
 
 /** The file, beside the wake ledger: `{ "<subjectRef>": "<head sha the wait was first seen at>" }`. */
@@ -29,22 +29,33 @@ export const PR_WAITS_KEPT = 200;
  */
 export function withWaitingEdges(prs: any[], openRows: any[], { dir, rowsRepo }: { dir?: string; rowsRepo?: string; } = {}): any[] {
   if (dir === undefined) return prs;
-  const path = `${dir}/${PR_WAITS_FILE}`;
-  const before = readJsonObject(path);
-  const after: Record<string, string> = { ...before };
+  return stampWaits(prs, { dir, openRows, rowsRepo });
+}
+
+type StampedPr = { repoKey?: RepoKey; number: number | string; headRefOid?: string | null; };
+
+function stampWaits(prs: Parameters<typeof withWaitingEdges>[0], { dir, openRows, rowsRepo }: { dir: string; openRows: Parameters<typeof withWaitingEdges>[1]; rowsRepo?: string; }): ReturnType<typeof withWaitingEdges> {
+  const { path, before, after } = memoryOf(dir);
   const stamped = prs.map((pr) => {
-    const ref = subjectRef(pr.repoKey, pr.number);
-    const edges = openEdgesOf(pr, openRows, rowsRepo);
-    const head = String(pr.headRefOid ?? "");
-    if (edges.length === 0 || head === "") {
-      if (edges.length === 0) delete after[ref];
-      return pr;
-    }
+    const { ref, edges, head } = waitReading(pr, openRows, rowsRepo);
+    if (edges.length === 0) delete after[ref];
+    if (edges.length === 0 || head === "") return pr;
     after[ref] ??= head;
     return { ...pr, waitingOn: { edges, head: String(after[ref]) } };
   });
   remember(path, before, after);
   return stamped;
+}
+
+function memoryOf(dir: string) {
+  const path = `${dir}/${PR_WAITS_FILE}`;
+  const before = readJsonObject(path);
+  const after: Record<string, string> = { ...before };
+  return { path, before, after };
+}
+
+function waitReading(pr: StampedPr, openRows: Parameters<typeof withWaitingEdges>[1], rowsRepo?: string) {
+  return { ref: subjectRef(pr.repoKey, pr.number), edges: openEdgesOf(pr, openRows, rowsRepo), head: String(pr.headRefOid ?? "") };
 }
 
 /**
@@ -63,6 +74,10 @@ function openEdgesOf(pr: any, openRows: any[], rowsRepo?: string): number[] {
 function remember(path: string, before: Record<string, any>, after: Record<string, string>) {
   const kept = Object.fromEntries(Object.entries(after).slice(-PR_WAITS_KEPT));
   if (JSON.stringify(kept) === JSON.stringify(before)) return;
+  writeKept(path, kept);
+}
+
+function writeKept(path: string, kept: Record<string, string>) {
   try {
     writeJsonObject(path, kept);
   } catch (err: any) {

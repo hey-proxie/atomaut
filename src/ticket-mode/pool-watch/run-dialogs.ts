@@ -38,7 +38,7 @@ export async function answerRunDialogs(ctx: PoolContext, run: RunWatch, seen: st
  */
 async function declineOnce(ctx: PoolContext, run: RunWatch, prompt: PanePrompt): Promise<boolean> {
   if (prompt.kind === "safety" && justDeclined(ctx, run, prompt.command)) return true;
-  const declined = await declineSafetyPrompt(ctx, run.entry, runPlace(ctx, run.entry), prompt);
+  const declined = await declineSafetyPrompt(ctx, run.entry, { place: runPlace(ctx, run.entry), prompt });
   if (declined && run.quick) ctx.looks.declined.set(run.name, ctx.now());
   return declined;
 }

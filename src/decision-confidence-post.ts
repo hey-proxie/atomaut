@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { createMessenger } from "./messaging/core.ts";
-import type { MessagingOn } from "./messaging/config.ts";
+import type { MessagingOff, MessagingOn } from "./messaging/config.ts";
 import { createLedger } from "./messaging/ledger.ts";
 import { AUDIENCE } from "./messaging/provider-contract.ts";
 import { confidenceReading, DEFAULT_WINDOW_MS, type ConfidenceReading } from "./provider-confidence.ts";
@@ -80,19 +80,22 @@ export async function deliveryFromHost(now: number, checkout?: string): Promise<
  * @param checkout the host's project checkout
  */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
-  const { MessagingConfigRefusal, readMessagingConfig } = await import("./messaging/config.ts");
+  const messagingConfig = await import("./messaging/config.ts");
   const { trackerRepo } = await import("./messaging/state.ts");
-  let config;
-  try {
-    config = readMessagingConfig(checkout);
-  } catch (error) {
-    if (error instanceof MessagingConfigRefusal) return cannotPost(error.message);
-    throw error;
-  }
+  const config = readConfigOrRefuse(messagingConfig, checkout);
   if (!config.enabled) {
     return { via: "tracker", repo: trackerRepo(checkout), run: (args) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(args) };
   }
   return messengerDelivery({ config, now });
+}
+
+function readConfigOrRefuse(messagingConfig: typeof import("./messaging/config.ts"), checkout: string): MessagingOff | MessagingOn {
+  try {
+    return messagingConfig.readMessagingConfig(checkout);
+  } catch (error) {
+    if (error instanceof messagingConfig.MessagingConfigRefusal) return cannotPost(error.message);
+    throw error;
+  }
 }
 
 function cannotPost(message: string): never {
@@ -108,17 +111,20 @@ function cannotPost(message: string): never {
  * @param options.now the time of the post
  */
 async function messengerDelivery({ config, now }: { config: MessagingOn; now: number }): Promise<Delivery> {
-  const { SecretFileRefusal } = await import("./messaging/secret.ts");
+  const secret = await import("./messaging/secret.ts");
   const { defaultLedgerPath } = await import("./messaging/state.ts");
-  const { messagingProvider } = await import("./messaging/plugin.ts");
-  let provider;
+  const plugin = await import("./messaging/plugin.ts");
+  const provider = await providerOrRefuse(plugin, secret, config);
+  return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir()), now: () => now }) };
+}
+
+async function providerOrRefuse(plugin: typeof import("./messaging/plugin.ts"), secret: typeof import("./messaging/secret.ts"), config: MessagingOn) {
   try {
-    provider = await messagingProvider(config, { log: (line: string) => process.stderr.write(`${line}\n`) });
+    return await plugin.messagingProvider(config, { log: (line: string) => process.stderr.write(`${line}\n`) });
   } catch (error) {
-    if (error instanceof SecretFileRefusal) return cannotPost(error.message);
+    if (error instanceof secret.SecretFileRefusal) return cannotPost(error.message);
     throw error;
   }
-  return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir()), now: () => now }) };
 }
 
 async function logPath(): Promise<string> {

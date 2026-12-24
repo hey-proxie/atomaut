@@ -24,47 +24,6 @@ const THIRD_RECOVERY = 2 * HOUR;
 const reset = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 const socket = () => new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
 
-/** A11-231: three transient crashes (ECONNRESET, UND_ERR_SOCKET, ECONNRESET), the retries used up. */
-async function crashedThrice() {
-  const causes = [reset, socket, reset];
-  let crash = 0;
-  const run = await crashing(() => causes[Math.min(crash++, causes.length - 1)]());
-  await run.tick();
-  await run.tick(FIRST_WAIT);
-  await run.tick(SECOND_WAIT);
-  assert.equal(run.reads.count, 3);
-  assert.equal(run.entry(KEY).phase, "finished");
-  return run;
-}
-
-/**
- * NBF-1 queued over a tracker whose read of the ticket throws what `failures()` gives while `failing.on` is set. `tick(after)` moves the pool's clock and runs a pass; `reads` counts the starts that got as far as the read.
- * @param failures makes the error the tracker's read throws while the network is failing
- */
-async function crashing(failures: () => unknown = reset) {
-  const tracker = createFakeTracker([fakeTicket(KEY)]);
-  const failing = { on: true };
-  const reads = { count: 0 };
-  const source: TicketSource = { ...tracker, read: async (key) => {
-    if (failing.on) {
-      reads.count += 1;
-      throw failures();
-    }
-    return tracker.read(key);
-  } };
-  const clock = { now: START };
-  const made = poolFixture({ keys: [KEY], max: 1, source, now: () => clock.now, tickets: { workingState: "In Progress" } });
-  const tick = async (after = 0) => { clock.now += after; await made.pool.tick(); };
-  const requeues = (why: string) => logOf(made.store.get(), KEY).filter((event) => event.kind === "requeued" && event.why === why).length;
-  const networkBack = async (after: number) => {
-    clock.now += after;
-    made.calls.record("linear", false);
-    made.calls.record("github", false);
-    await made.pool.tick();
-  };
-  return { ...made, failing, reads, tick, requeues, clock, networkBack };
-}
-
 test("A11-231: three transient crashes, the network recovers, and the run starts again", async () => {
   const run = await crashedThrice();
   assert.equal(run.entry(KEY).crashRetry?.recovery?.notBefore, run.clock.now + FIRST_RECOVERY, "marked for the first recovery back-off");
@@ -140,10 +99,53 @@ test("a run that used its retries and then ended for another reason carries no r
 });
 
 test("a run whose ticket was completed or closed meanwhile is left as it is", async () => {
-  for (const trackerState of ["completed", "canceled", "duplicate"]) {
-    const run = await crashedThrice();
-    run.store.set(replace(run.store.get(), KEY, (entry) => ({ ...entry, trackerState })));
-    await run.networkBack(FIRST_RECOVERY);
-    assert.equal(run.requeues("network-recovered"), 0, trackerState);
-  }
+  for (const trackerState of ["completed", "canceled", "duplicate"]) await assertLeavesRunWhenTicketIs(trackerState);
 });
+
+async function assertLeavesRunWhenTicketIs(trackerState: string): Promise<void> {
+  const run = await crashedThrice();
+  run.store.set(replace(run.store.get(), KEY, (entry) => ({ ...entry, trackerState })));
+  await run.networkBack(FIRST_RECOVERY);
+  assert.equal(run.requeues("network-recovered"), 0, trackerState);
+}
+
+/** A11-231: three transient crashes (ECONNRESET, UND_ERR_SOCKET, ECONNRESET), the retries used up. */
+async function crashedThrice() {
+  const causes = [reset, socket, reset];
+  let crash = 0;
+  const run = await crashing(() => causes[Math.min(crash++, causes.length - 1)]());
+  await run.tick();
+  await run.tick(FIRST_WAIT);
+  await run.tick(SECOND_WAIT);
+  assert.equal(run.reads.count, 3);
+  assert.equal(run.entry(KEY).phase, "finished");
+  return run;
+}
+
+/**
+ * NBF-1 queued over a tracker whose read of the ticket throws what `failures()` gives while `failing.on` is set. `tick(after)` moves the pool's clock and runs a pass; `reads` counts the starts that got as far as the read.
+ * @param failures makes the error the tracker's read throws while the network is failing
+ */
+async function crashing(failures: () => unknown = reset) {
+  const tracker = createFakeTracker([fakeTicket(KEY)]);
+  const failing = { on: true };
+  const reads = { count: 0 };
+  const source: TicketSource = { ...tracker, read: async (key) => {
+    if (failing.on) {
+      reads.count += 1;
+      throw failures();
+    }
+    return tracker.read(key);
+  } };
+  const clock = { now: START };
+  const made = poolFixture({ keys: [KEY], max: 1, source, now: () => clock.now, tickets: { workingState: "In Progress" } });
+  const tick = async (after = 0) => { clock.now += after; await made.pool.tick(); };
+  const requeues = (why: string) => logOf(made.store.get(), KEY).filter((event) => event.kind === "requeued" && event.why === why).length;
+  const networkBack = async (after: number) => {
+    clock.now += after;
+    made.calls.record("linear", false);
+    made.calls.record("github", false);
+    await made.pool.tick();
+  };
+  return { ...made, failing, reads, tick, requeues, clock, networkBack };
+}

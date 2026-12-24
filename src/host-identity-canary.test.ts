@@ -136,10 +136,12 @@ test("#1247 RECORD: a present proof file that does not parse is refused and is n
 test("#1247 RECORD: a proof file whose role value or reading entry is malformed is refused by the gate and the writer, and is not overwritten", () => {
   const { host, file } = recordedProof("identity-canary-1247-shape-");
   const partial = JSON.stringify({ reviewer: [{ who: REVIEWER_BOT }] });
-  for (const garbled of ['{"reviewer":{}}', '{"reviewer":"APPROVED"}', '{"reviewer":[null]}', partial, "[]", "null"]) {
-    writeFileSync(file, garbled);
-    assert.throws(() => widenIdentity("reviewer", { host, canary: CANARY, file }), HostConfigRefusal, `widening refuses ${garbled}`);
-    assert.throws(() => recordIdentityProof("reviewer", reading(), { file }), HostConfigRefusal, `the writer refuses ${garbled}`);
-    assert.equal(readFileSync(file, "utf8"), garbled, "the record is left as it was");
-  }
+  for (const garbled of ['{"reviewer":{}}', '{"reviewer":"APPROVED"}', '{"reviewer":[null]}', partial, "[]", "null"]) assertMalformedRefused(garbled, { host, file });
 });
+
+function assertMalformedRefused(garbled: string, { host, file }: { host: ReturnType<typeof parseHostConfig>; file: string }) {
+  writeFileSync(file, garbled);
+  assert.throws(() => widenIdentity("reviewer", { host, canary: CANARY, file }), HostConfigRefusal, `widening refuses ${garbled}`);
+  assert.throws(() => recordIdentityProof("reviewer", reading(), { file }), HostConfigRefusal, `the writer refuses ${garbled}`);
+  assert.equal(readFileSync(file, "utf8"), garbled, "the record is left as it was");
+}

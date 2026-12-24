@@ -30,10 +30,12 @@ const ACCOUNTED_FLOOR = 0.9;
  * `null`, not a guess: the caller leaves the detail as it was. ONE ledger and an ordinary account; `spenderPhraseFor` is the form that reads an App.
  * @param ledgerPath the account's ledger file
  * @param account the account whose last hour is read
- * @param [now] the clock the hour is read at
- * @param [read] how a ledger's text is read, from disk by default
+ * @param [options] the clock and the ledger reader, when a test gives its own
+ * @param [options.now] the clock the hour is read at
+ * @param [options.read] how a ledger's text is read, from disk by default
  */
-export function spenderPhrase(ledgerPath: string, account: string, now: number = Date.now(), read: (path: string) => string = (path) => readFileSync(path, "utf8")) {
+export function spenderPhrase(ledgerPath: string, account: string, options: { now?: number; read?: (path: string) => string } = {}) {
+  const { now = Date.now(), read = (path: string) => readFileSync(path, "utf8") } = options;
   return spenderPhraseFor({ ledgers: [ledgerPath], login: account, now, read });
 }
 

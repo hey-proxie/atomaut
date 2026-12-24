@@ -62,14 +62,13 @@ export function ownedPathsVerdict(pr: any, { eligible, facts = () => loadFacts()
   const refused = eligible(pr);
   if (!refused.eligible) return { kind: "not-run", head: null, lines: [], why: `owned-path sign-off not asked on the org side: ${refused.reason}` };
   const head = headOf(pr);
-  const notRun = (why: string): OrgSideVerdict => ({ kind: "not-run", head, lines: [], why: `owned-path sign-off not run: ${why}` });
-  if (head === null) return notRun("the pull request's head was not read");
-  const files = pr.files;
+  if (head === null) return notRunVerdict(head, "the pull request's head was not read");
   const unread = unreadPayloadWhy(pr);
-  if (unread !== null) return notRun(unread);
-  const verdict = signoffVerdict({ changed: files.map((file: any) => String(file.path)), body: pr.body, facts: facts() });
-  return orgSideVerdictOf(verdict, head);
+  if (unread !== null) return notRunVerdict(head, unread);
+  return orgSideVerdictOf(signoffVerdict({ changed: pr.files.map((file: any) => String(file.path)), body: pr.body, facts: facts() }), head);
 }
+
+const notRunVerdict = (head: string | null, why: string): OrgSideVerdict => ({ kind: "not-run", head, lines: [], why: `owned-path sign-off not run: ${why}` });
 
 /**
  * The pull request's head OID when the payload names a non-empty one, else `null`.
@@ -127,52 +126,57 @@ export function signoffVerdict({ changed, body, facts }: {
         changed: string[] | null; body: string | null;
         facts: { owned: string[]; facts: { id: string; states: string[]; }[]; } | null;
     }): { code: number; reasons: string[]; } {
-  const missing = [
-    changed === null && "the list of changed paths",
-    body === null && "the pull request body",
-    facts === null && "docs/owned-path-facts.json (absent or malformed)",
-  ].filter(Boolean);
-  if (missing.length > 0) {
-    return { code: EXIT.CANNOT_ASK, reasons: [
-      `CANNOT SAY whether this change is signed off: could not read ${missing.join("; ")}.\n`
-      + "  INCONCLUSIVE, never clean -- a check that cannot ask must not report a pass.",
-    ] };
-  }
+  const missing = missingInputs(changed, body, facts);
+  if (missing.length > 0) return cannotAskVerdict(missing);
   const known = (facts as {owned: string[], facts: {id: string, states: string[]}[]});
   const touched = (changed as string[]).filter((p) => isOwned(p, known.owned));
   if (touched.length === 0) return { code: EXIT.SIGNED, reasons: [] };
-
-  const lines = (body as string).split("\n");
-  const unstated = [];
-  const contradicted = [];
-  for (const fact of known.facts) {
-    const { declaringLines, statesNamed } = factDeclarations(lines, fact, known.facts);
-    if (declaringLines.length === 0) { unstated.push(fact); continue; }
-    if (statesNamed.size > 1) contradicted.push({ fact, lines: declaringLines });
-  }
-  if (unstated.length === 0 && contradicted.length === 0) return { code: EXIT.SIGNED, reasons: [] };
-
-  const reasons = [];
-  if (unstated.length > 0) {
-    reasons.push(
-      `This PR changes ${touched.length} owned path(s) -- ${touched.slice(0, 4).join(", ")}`
-      + `${touched.length > 4 ? ", ..." : ""} -- and its body does not state:\n`
-      + unstated.map((f) => `    ${f.id}  (say one of: ${f.states.join(", ")})`).join("\n")
-      + "\n\n  These are the paths where a mistake costs a CORPUS rather than a revert, and every failure\n"
-      + "  they have had looked correct at the diff. Name each fact and its state; \"I checked\" is refused\n"
-      + "  by construction, because writing the state is what makes you look.",
-    );
-  }
-  if (contradicted.length > 0) {
-    reasons.push(
-      "This PR's body names CONTRADICTING states for the same fact -- document order must not silently\n"
-      + "  resolve which one is true:\n"
-      + contradicted.map(({ fact, lines: ls }) =>
-        `    ${fact.id}:\n${ls.map((line) => `      "${line.trim()}"`).join("\n")}`).join("\n"),
-    );
-  }
-  return { code: EXIT.REFUSED, reasons };
+  return findingsVerdict(touched, factFindings(body as string, known.facts));
 }
+
+const missingInputs = (changed: string[] | null, body: string | null, facts: { owned: string[]; facts: { id: string; states: string[]; }[]; } | null): string[] => [
+  changed === null && "the list of changed paths",
+  body === null && "the pull request body",
+  facts === null && "docs/owned-path-facts.json (absent or malformed)",
+].filter((why): why is string => why !== false);
+
+const cannotAskVerdict = (missing: string[]): { code: number; reasons: string[]; } => ({ code: EXIT.CANNOT_ASK, reasons: [
+  `CANNOT SAY whether this change is signed off: could not read ${missing.join("; ")}.\n`
+  + "  INCONCLUSIVE, never clean -- a check that cannot ask must not report a pass.",
+] });
+
+const findingsVerdict = (touched: string[], { unstated, contradicted }: ReturnType<typeof factFindings>): { code: number; reasons: string[]; } => {
+  const reasons = [...unstatedReasons(touched, unstated), ...contradictedReasons(contradicted)];
+  return { code: reasons.length === 0 ? EXIT.SIGNED : EXIT.REFUSED, reasons };
+};
+
+const unstatedReasons = (touched: string[], unstated: { id: string; states: string[]; }[]): string[] => (unstated.length === 0 ? [] : [
+  `This PR changes ${touched.length} owned path(s) -- ${touched.slice(0, 4).join(", ")}`
+  + `${touched.length > 4 ? ", ..." : ""} -- and its body does not state:\n`
+  + unstated.map((f) => `    ${f.id}  (say one of: ${f.states.join(", ")})`).join("\n")
+  + "\n\n  These are the paths where a mistake costs a CORPUS rather than a revert, and every failure\n"
+  + "  they have had looked correct at the diff. Name each fact and its state; \"I checked\" is refused\n"
+  + "  by construction, because writing the state is what makes you look.",
+]);
+
+const contradictedReasons = (contradicted: ReturnType<typeof factFindings>["contradicted"]): string[] => (contradicted.length === 0 ? [] : [
+  "This PR's body names CONTRADICTING states for the same fact -- document order must not silently\n"
+  + "  resolve which one is true:\n"
+  + contradicted.map(({ fact, lines: ls }) =>
+    `    ${fact.id}:\n${ls.map((line) => `      "${line.trim()}"`).join("\n")}`).join("\n"),
+]);
+
+const factFindings = (body: string, facts: { id: string; states: string[]; }[]) => {
+  const lines = body.split("\n");
+  const unstated: { id: string; states: string[]; }[] = [];
+  const contradicted: { fact: { id: string; states: string[]; }; lines: string[]; }[] = [];
+  for (const fact of facts) {
+    const { declaringLines, statesNamed } = factDeclarations(lines, fact, facts);
+    if (declaringLines.length === 0) unstated.push(fact);
+    else if (statesNamed.size > 1) contradicted.push({ fact, lines: declaringLines });
+  }
+  return { unstated, contradicted };
+};
 
 /**
  * Does this changed path fall under an owned prefix?
@@ -254,14 +258,24 @@ function mentionsState(line: string, state: string) {
  * @param path the facts file to read, at the home checkout by default
  */
 export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): { owned: string[]; facts: { id: string; states: string[]; }[]; } | null {
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8"));
-    if (!Array.isArray(parsed?.owned) || !Array.isArray(parsed?.facts)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+  const text = readOrNull(path);
+  if (text === null) return null;
+  const parsed = parseJsonOrUndefined(text);
+  if (!Array.isArray(parsed?.owned) || !Array.isArray(parsed?.facts)) return null;
+  return parsed;
 }
+
+/**
+ * The text parsed as JSON, or undefined when it is not JSON, since JSON.parse never returns undefined.
+ * @param text the file's text
+ */
+const parseJsonOrUndefined = (text: string) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
 
 /** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run to an end, or the job's verdict was not read. */
 export type ShadowOwnedPaths =
@@ -291,22 +305,16 @@ export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job = null, verd
  * @param path the file to read, or undefined for none
  * @returns the file's text, or null when it cannot be read
  */
-const readOrNull = (path: string | undefined): string | null => {
-  if (!path) return null;
+const readOrNull = (path: string | undefined): string | null => (path ? readTextOrNull(path) : null);
+
+const readTextOrNull = (path: string): string | null => {
   try { return readFileSync(path, "utf8"); } catch { return null; }
 };
 
 function main() {
   refuseUnknownFlags(["--diff=", "--body=", "--facts="],
     { entry: import.meta.url, command: "node packages/agent-org/src/owned-path-signoff.ts" });
-  const diffText = readOrNull(flagValue(process.argv, "diff"));
-  const bodyText = readOrNull(flagValue(process.argv, "body"));
-  const factsPath = flagValue(process.argv, "facts");
-  const verdict = signoffVerdict({
-    changed: diffText === null ? null : diffText.split("\n").map((line) => line.trim()).filter(Boolean),
-    body: bodyText,
-    facts: factsPath ? loadFacts(factsPath) : loadFacts(),
-  });
+  const verdict = verdictOfArguments();
   if (verdict.code === EXIT.SIGNED) {
     process.stdout.write("owned-path sign-off: satisfied.\n");
   } else {
@@ -314,5 +322,16 @@ function main() {
   }
   process.exit(verdict.code);
 }
+
+const verdictOfArguments = (): { code: number; reasons: string[]; } => {
+  const diffText = readOrNull(flagValue(process.argv, "diff"));
+  const bodyText = readOrNull(flagValue(process.argv, "body"));
+  const factsPath = flagValue(process.argv, "facts");
+  return signoffVerdict({
+    changed: diffText === null ? null : diffText.split("\n").map((line) => line.trim()).filter(Boolean),
+    body: bodyText,
+    facts: factsPath ? loadFacts(factsPath) : loadFacts(),
+  });
+};
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

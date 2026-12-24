@@ -100,6 +100,12 @@ test("#4237: the same fixture with the sentence replaced by each READABLE form, 
   }
 });
 
+function assertEndedWait(name: string, row: unknown): void {
+  const stock = reading([row], (PARKED_TIMELINE as any));
+  assert.deepEqual(numbersOf(stock), [4090], `${name} has ended, so the sentence is all that is left`);
+  assert.equal((stock as any).rows[0].unreadableWait, true);
+}
+
 test("#4237: the sentence KEPT beside a real wait is not counted, and beside a wait that ended it is", () => {
   const live = {
     "an OPEN blocked-by edge": { ...PARKED_ROW, blockedBy: { nodes: [{ number: 4081, state: "OPEN" }] } },
@@ -112,11 +118,7 @@ test("#4237: the sentence KEPT beside a real wait is not counted, and beside a w
     "a CLOSED edge": { ...PARKED_ROW, blockedBy: { nodes: [{ number: 4081, state: "CLOSED" }] } },
     "a PAST Not-before:": withSentence("Not-before: 2026-10-01"),
   };
-  for (const [name, row] of Object.entries(ended)) {
-    const stock = reading([row], (PARKED_TIMELINE as any));
-    assert.deepEqual(numbersOf(stock), [4090], `${name} has ended, so the sentence is all that is left`);
-    assert.equal((stock as any).rows[0].unreadableWait, true);
-  }
+  for (const [name, row] of Object.entries(ended)) assertEndedWait(name, row);
 });
 
 test("#4237: a Waiting-for: sentence inside a code fence is not a line, so that fixture has none and is not named for one", () => {

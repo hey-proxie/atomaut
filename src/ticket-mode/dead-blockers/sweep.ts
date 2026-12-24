@@ -124,7 +124,7 @@ async function readInto(ctx: PoolContext, memory: Memory, keys: readonly string[
   keys.forEach((key, index) => {
     const ticket = tickets[index];
     const claimant = claims?.get(key);
-    const held = ticket !== null && takenState(ticket, ctx.settings.takenStates, claimant, self) !== null;
+    const held = ticket !== null && takenState(ticket, { takenStates: ctx.settings.takenStates, claimant, self }) !== null;
     memory.answers.set(key, { at: ctx.now(), facts: { ticket, blockers: blockers?.get(key) ?? [], pulls: pulls?.get(key) ?? {}, heldBy: held ? (claimant ?? null) : null } });
   });
 }

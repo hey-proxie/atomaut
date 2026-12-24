@@ -39,11 +39,16 @@ export function decisionsStop(ticketDir: string, reply: string, io: Reads): Deci
  */
 function pushed(round: Round, { pull }: Reads): { moved: true } | { unread: string } | { moved: false } {
   for (const [url, then] of Object.entries(round.heads)) {
-    const now = pull(url);
-    if (now === null || then === null) return { unread: url };
-    if (now.head !== then) return { moved: true };
+    const verdict = compareHead(url, then, pull);
+    if (verdict !== null) return verdict;
   }
   return { moved: false };
+}
+
+function compareHead(url: string, then: string | null, pull: Reads["pull"]): { moved: true } | { unread: string } | null {
+  const now = pull(url);
+  if (now === null || then === null) return { unread: url };
+  return now.head !== then ? { moved: true } : null;
 }
 
 function readRound(file: string, { read }: Reads): Round | string {

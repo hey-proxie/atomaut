@@ -78,16 +78,33 @@ export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node",
   restartReads = { bootId: () => "boot-1", herdrStart: () => "1" }, clones = { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, privateTmpBase, calls = createCallLedger(now) }: FixtureOptions = {}) {
   const root = tmpDir("ticket-pin-");
   const settings = parseTicketSettings({ clones, stateDir: join(root, "state"), tickets });
-  const plan = planFirst.length === 0 ? null : { keys: new Set(planFirst), choice: { model: "opus", effort: "max" }, batch: false };
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(max), keys.map((key) => ({ ...ticket(key), description: descriptions[key] ?? "" })), { model: "sonnet", effort: "high" }, 0, plan));
-  const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const status = new Map<string, string>();
-  const herdr = fakeHerdr(status);
-  const claudeStarts = new Map<string, number>();
+  const store = storeOf(queuedWith({ keys, max, descriptions, planFirst }));
+  const { status, herdr, claudeStarts } = herdrFakes();
   const deps = (over: Partial<PoolDeps>): PoolDeps => ({ settings, source: tracker, hook, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), codexSessionsRoot: join(root, "codex-sessions"), wait: async () => {}, pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, paneClaudeStart: (pane) => claudeStarts.get(pane) ?? null,
-    ...(privateTmpBase === undefined ? {} : { privateTmpBase }),
-    ...(drain === undefined ? {} : { drain }), ...(startUpdate === undefined ? {} : { startUpdate }), ...over });
+    ...optionalDepsOf({ privateTmpBase, drain, startUpdate }), ...over });
   const pool = createSettledPool(store, deps({}));
-  return { root, settings, store, status, herdr, claudeStarts, pool, calls, deps, restart: (over: Partial<PoolDeps>) => createSettledPool(store, deps(over)), entry: (key: string) => queue.entries.find((e) => e.ticket.key === key)! };
+  return { root, settings, store, status, herdr, claudeStarts, pool, calls, deps, restart: (over: Partial<PoolDeps>) => createSettledPool(store, deps(over)), entry: (key: string) => store.get().entries.find((e) => e.ticket.key === key)! };
+}
+
+function queuedWith({ keys, max, descriptions, planFirst }: { keys: readonly string[]; max: number; descriptions: Readonly<Record<string, string>>; planFirst: readonly string[] }): Queue {
+  const plan = planFirst.length === 0 ? null : { keys: new Set(planFirst), choice: { model: "opus", effort: "max" }, batch: false };
+  return resumeQueue(enqueue(emptyQueue(max), keys.map((key) => ({ ...ticket(key), description: descriptions[key] ?? "" })), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: plan }));
+}
+
+function storeOf(initial: Queue): QueueStore {
+  let queue = initial;
+  return { get: () => queue, set: (next: Queue) => { queue = next; } };
+}
+
+function herdrFakes() {
+  const status = new Map<string, string>();
+  return { status, herdr: fakeHerdr(status), claudeStarts: new Map<string, number>() };
+}
+
+function optionalDepsOf({ privateTmpBase, drain, startUpdate }: Pick<FixtureOptions, "privateTmpBase" | "drain" | "startUpdate">) {
+  return {
+    ...(privateTmpBase === undefined ? {} : { privateTmpBase }),
+    ...(drain === undefined ? {} : { drain }), ...(startUpdate === undefined ? {} : { startUpdate }),
+  };
 }

@@ -115,7 +115,7 @@ test("POSITIVE CONTROL: the executor is called once with the brief on stdin and 
     ledgerPath: join(stateDir, "wake-ledger"), projectDir, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo",
     classesDir: classesDir(withTier), port: () => port, now: () => NOW, decisionDeps: { host: {} },
     exec: async (argv, options) => { seen.push({ argv, stdin: options.stdin }); return { exitCode: 0, stdout: RUN_REPLY, timedOut: false }; },
-    decide: async (_use, _state, questions) => {
+    decide: async (_use, { questions }) => {
       asked.push(Object.keys(questions).join(","));
       return { use: "model-routing", via: "jev", fellBack: false, answers: { tier: { value: "sonnet", confidence: 0.99, fellBack: false } } };
     },

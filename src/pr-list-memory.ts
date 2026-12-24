@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Scope } from "./event-queue.ts";
+import { attempt } from "./lib/attempt.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
 const VERSION = 1;
@@ -46,36 +47,36 @@ export function writePrList({ path, repo, prs, readAtMs }: { path: string; repo:
 
 type Stored = Record<string, { readAtMs: number; prs: PrEntry[]; }>;
 
+type FileRead = { repos: Stored; error?: undefined; } | { repos?: undefined; error: { reason: "missing" | "unreadable"; detail: string; }; };
+
 /**
  * The file's repositories, or why there are none. An unreadable file is never an empty list: an empty list would tell the next tick there are no open pull requests.
  *
  * @param path the memory file to read
  */
-function readFile(path: string): { repos: Stored; error?: undefined; } | { repos?: undefined; error: { reason: "missing" | "unreadable"; detail: string; }; } {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return { error: { reason: code === "ENOENT" ? "missing" : "unreadable", detail: code === "ENOENT" ? "no memory file" : `cannot read: ${(error as Error).message}` } };
-  }
-  let parsed: any;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    return { error: { reason: "unreadable", detail: `not JSON: ${(error as Error).message}` } };
-  }
-  const repos = parsed?.repos;
-  const isMalformedMemory = parsed?.version !== VERSION || typeof repos !== "object" || repos === null || Array.isArray(repos);
-  if (isMalformedMemory) {
-    return { error: { reason: "unreadable", detail: `not a version ${VERSION} pr-list memory` } };
-  }
-  for (const [name, memory] of Object.entries<any>(repos)) {
-    if (malformedMemory(memory)) {
-      return { error: { reason: "unreadable", detail: `malformed memory for ${name}` } };
-    }
-  }
+function readFile(path: string): FileRead {
+  const text = attempt(() => readFileSync(path, "utf8"));
+  if (!text.ok) return { error: unreadableFileOf(text.error) };
+  return storedOfText(text.value);
+}
+
+function unreadableFileOf(error: unknown): { reason: "missing" | "unreadable"; detail: string; } {
+  const code = (error as NodeJS.ErrnoException).code;
+  return { reason: code === "ENOENT" ? "missing" : "unreadable", detail: code === "ENOENT" ? "no memory file" : `cannot read: ${(error as Error).message}` };
+}
+
+function storedOfText(text: string): FileRead {
+  const parsed = attempt(() => JSON.parse(text));
+  if (!parsed.ok) return { error: { reason: "unreadable", detail: `not JSON: ${(parsed.error as Error).message}` } };
+  const repos = parsed.value?.repos;
+  if (parsed.value?.version !== VERSION || !isRepoMap(repos)) return { error: { reason: "unreadable", detail: `not a version ${VERSION} pr-list memory` } };
+  const malformed = Object.entries(repos).find(([, memory]) => malformedMemory(memory));
+  if (malformed !== undefined) return { error: { reason: "unreadable", detail: `malformed memory for ${malformed[0]}` } };
   return { repos };
+}
+
+function isRepoMap(repos: unknown): boolean {
+  return typeof repos === "object" && repos !== null && !Array.isArray(repos);
 }
 
 /**
@@ -157,25 +158,45 @@ export function narrowedPrList({ repo, memory, scopes, view }: {
   if (!memory.ok) return { mode: "whole", reason: memory.reason, detail: memory.detail };
   const namedPull = namedPullRequests(memory, repo, scopes);
   if ("whole" in namedPull) return namedPull.whole;
-  const { named } = namedPull;
+  return viewNamed({ memory, named: namedPull.named, view });
+}
+
+function viewNamed({ memory, named, view }: { memory: Extract<PrListRead, { ok: true }>; named: Set<number>; view: (number: number) => unknown; }): NarrowedPrList {
   const byNumber = new Map(memory.prs.map((pr) => [pr.number, pr]));
-  const viewed: number[] = [];
   for (const number of named) {
-    viewed.push(number);
-    let seen: any;
-    try {
-      seen = view(number);
-    } catch (error) {
-      return { mode: "whole", reason: "view-failed", detail: `view #${number} threw: ${(error as Error).message}` };
-    }
-    if (seen?.number !== number) return { mode: "whole", reason: "view-failed", detail: `view #${number} answered ${JSON.stringify(seen?.number)}` };
-    if (seen.state === "MERGED" || seen.state === "CLOSED") byNumber.delete(number);
-    else if (seen.state === "OPEN") {
-      byNumber.set(number, withoutKeys(seen, "state") as PrEntry);
-    } else return { mode: "whole", reason: "view-failed", detail: `view #${number} has state ${JSON.stringify(seen.state)}` };
+    const outcome = applyNamedView({ number, view, byNumber });
+    if (outcome !== undefined) return outcome;
   }
   const prs = [...byNumber.values()].sort((a, b) => b.number - a.number);
-  return { mode: "narrowed", prs, readAtMs: memory.readAtMs, viewed, remembered: prs.map((pr) => pr.number).filter((number) => !named.has(number)) };
+  return { mode: "narrowed", prs, readAtMs: memory.readAtMs, viewed: [...named], remembered: prs.map((pr) => pr.number).filter((number) => !named.has(number)) };
+}
+
+/**
+ * Applies one named pull request's view to the list: an `OPEN` one replaces its entry or joins the list, a `MERGED` or `CLOSED` one leaves it.
+ * Returns the whole-list verdict when the view threw or answered something else; `undefined` when the list was patched.
+ * @param given the number, the view of one pull request and the list the view patches
+ * @param given.number the pull request the view is for
+ * @param given.view answers one pull request as `pr list --json` shapes it, plus `state`
+ * @param given.byNumber the list, patched in place
+ */
+function applyNamedView({ number, view, byNumber }: { number: number; view: (number: number) => unknown; byNumber: Map<number, PrEntry>; }): NarrowedPrList | undefined {
+  const viewed = viewPullRequest(view, number);
+  if ("whole" in viewed) return viewed.whole;
+  const seen = viewed.answer;
+  if (seen?.number !== number) return { mode: "whole", reason: "view-failed", detail: `view #${number} answered ${JSON.stringify(seen?.number)}` };
+  if (seen.state === "MERGED" || seen.state === "CLOSED") byNumber.delete(number);
+  else if (seen.state === "OPEN") {
+    byNumber.set(number, withoutKeys(seen, "state") as PrEntry);
+  } else return { mode: "whole", reason: "view-failed", detail: `view #${number} has state ${JSON.stringify(seen.state)}` };
+  return undefined;
+}
+
+function viewPullRequest(view: (number: number) => unknown, number: number): { answer: any } | { whole: NarrowedPrList } {
+  try {
+    return { answer: view(number) };
+  } catch (error) {
+    return { whole: { mode: "whole", reason: "view-failed", detail: `view #${number} threw: ${(error as Error).message}` } };
+  }
 }
 
 /**
@@ -188,11 +209,17 @@ export function narrowedPrList({ repo, memory, scopes, view }: {
 function namedPullRequests(memory: Extract<PrListRead, { ok: true }>, repo: string, scopes: readonly Scope[]): { named: Set<number>; } | { whole: NarrowedPrList; } {
   const named = new Set<number>();
   for (const scope of scopes) {
-    const outcome = scopeOutcome({ scope, memory, repo });
-    if ("whole" in outcome) return outcome;
-    outcome.named.forEach((number) => named.add(number));
+    const whole = addScopeNames({ named, scope, memory, repo });
+    if (whole !== undefined) return whole;
   }
   return { named };
+}
+
+function addScopeNames({ named, scope, memory, repo }: { named: Set<number>; scope: Scope; memory: Extract<PrListRead, { ok: true }>; repo: string; }): { whole: NarrowedPrList; } | undefined {
+  const outcome = scopeOutcome({ scope, memory, repo });
+  if ("whole" in outcome) return outcome;
+  outcome.named.forEach((number) => named.add(number));
+  return undefined;
 }
 
 function scopeOutcome({ scope, memory, repo }: { scope: Scope; memory: Extract<PrListRead, { ok: true }>; repo: string; }): { named: number[]; } | { whole: NarrowedPrList; } {

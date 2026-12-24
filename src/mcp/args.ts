@@ -53,14 +53,14 @@ const isBoolean = (value: unknown): value is boolean => typeof value === "boolea
  * @param args the tool call's arguments
  * @param name the argument's name
  */
-export const optionalText = (args: Args, name: string): string | undefined => optionalOf(args, name, isString, "a string");
+export const optionalText = (args: Args, name: string): string | undefined => optionalOf(args, name, { check: isString, what: "a string" });
 
 /**
  * `args[name]` when it is given and is a `what` (by `check`), undefined when it is not given. THROWS when it is given and is not one.
  * @param args the tool call's arguments
  * @param name the argument's name
  */
-function optionalOf<T>(args: Args, name: string, check: (value: unknown) => value is T, what: string): T | undefined {
+function optionalOf<T>(args: Args, name: string, { check, what }: { check: (value: unknown) => value is T; what: string }): T | undefined {
   const value = args[name];
   if (value === undefined) return undefined;
   if (!check(value)) throw new Error(`${name} must be ${what}`);
@@ -72,7 +72,7 @@ function optionalOf<T>(args: Args, name: string, check: (value: unknown) => valu
  * @param args the tool call's arguments
  * @param name the argument's name
  */
-export const optionalFlag = (args: Args, name: string): boolean | undefined => optionalOf(args, name, isBoolean, "true or false");
+export const optionalFlag = (args: Args, name: string): boolean | undefined => optionalOf(args, name, { check: isBoolean, what: "true or false" });
 
 /**
  * `args[name]` as a whole number of at least 1, or undefined when it is not given. THROWS when it is given and is not one.
@@ -80,7 +80,7 @@ export const optionalFlag = (args: Args, name: string): boolean | undefined => o
  * @param name the argument's name
  */
 export const optionalPositive = (args: Args, name: string): number | undefined =>
-  optionalOf(args, name, (value): value is number => Number.isInteger(value) && (value as number) >= 1, "a whole number of at least 1");
+  optionalOf(args, name, { check: (value): value is number => Number.isInteger(value) && (value as number) >= 1, what: "a whole number of at least 1" });
 
 /**
  * The refusal of an action that needs `confirm: true` and was not given it, or null when it was: one sentence for every tool that needs it. PURE.

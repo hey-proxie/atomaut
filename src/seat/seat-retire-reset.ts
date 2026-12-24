@@ -11,12 +11,21 @@
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { listingIsComplete } from "../herdr-agents.ts";
 
-/** The causes of `session` that have a run in the counts -- the ones its retirement ends. */
+/**
+ * The causes of `session` that have a run in the counts -- the ones its retirement ends.
+ *
+ * @param session the seat whose causes are listed
+ * @param counts the deliveries counted per cause key
+ */
 export function seatRunKeys(session: string, counts: ReadonlyMap<string, number>): string[] {
   return [...counts].filter(([key, n]) => n > 0 && seatOfCause(key) === session).map(([key]) => key);
 }
 
-/** The seat a cause is addressed to: the first `/` segment of its key (`reviewer-5446/draft-awaiting-verdict/pr-5446/1aa82fa1`). */
+/**
+ * The seat a cause is addressed to: the first `/` segment of its key (`reviewer-5446/draft-awaiting-verdict/pr-5446/1aa82fa1`).
+ *
+ * @param causeKey the cause key, `seat/cause/subject/run`
+ */
 export function seatOfCause(causeKey: string): string {
   return causeKey.split("/")[0];
 }
@@ -24,6 +33,11 @@ export function seatOfCause(causeKey: string): string {
 /**
  * A REVIEWER SEAT THAT IS GONE: its name is a reviewer instance's, it is not in the registry, and a COMPLETE listing does not show it.
  * A partial listing is not proof of absence (`listingIsComplete`, #2465), so an incomplete one answers `false`.
+ *
+ * @param session the seat's name
+ * @param root0 the seat's registry and the listing of agents the host shows
+ * @param root0.registry the registry of seats, by name
+ * @param root0.agents the listing of agents the host shows
  */
 export function isAbsentReviewerSeat(session: string, { registry, agents }: { registry: Record<string, unknown>; agents: { label: string; }[]; }): boolean {
   if (reviewerInstance(session) === null) return false;

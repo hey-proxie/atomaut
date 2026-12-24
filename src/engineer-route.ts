@@ -65,10 +65,10 @@ export async function routeEngineer(row: RouteRow, deps: RouteDeps): Promise<Rou
   const { routed: chosen, provided, reused } = await routeOnly(row, deps);
   const routed = sizeWindow({ routed: chosen, row, provided, deps });
   if (reused === true) {
-    recordOutcome("model-routing", idOf(row), REUSED_LINE, deps);
+    recordOutcome("model-routing", idOf(row), { outcome: REUSED_LINE, deps });
     return routed;
   }
-  recordOutcome("model-routing", idOf(row), routeOutcomeLine(row, routed), deps, routed.reason);
+  recordOutcome("model-routing", idOf(row), { outcome: routeOutcomeLine(row, routed), deps, reason: routed.reason });
   if (routed.via === "jev") guardRouteCost(deps);
   return routed;
 }

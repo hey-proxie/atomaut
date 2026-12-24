@@ -22,6 +22,15 @@ const PAGE: LoopReading = { p50Ms: 0, p99Ms: 1.2, maxMs: 3, windowMs: 60_000, si
 const BOARD_LOOP: LoopReading = { ...PAGE, p99Ms: 2_013 };
 const BOARD: HealthView = { loop: { board: BOARD_LOOP }, blocking: [{ site: "plugins/github/pull-feedback.ts:74", program: "gh", count: 4, totalMs: 8_040, maxMs: 2_016 }], measured: measuredOver(BOARD_LOOP), githubCalls: null };
 
+async function assertPageServesBoardHealth(): Promise<void> {
+  const { get, close } = await services(() => PAGE);
+  try {
+    assert.deepEqual(await get("/c/local/api/health"), [200, BOARD]);
+  } finally {
+    await close();
+  }
+}
+
 /** This machine's instance, answering `BOARD` on its `/api/health`, and the page's service in front of it, with `loop` as its own reading when one is given. */
 async function services(loop?: () => LoopReading) {
   const stateDir = tmpDir("ticket-ui-health-");
@@ -45,6 +54,8 @@ async function services(loop?: () => LoopReading) {
   return { get, key, close: async () => { await page.close(); await instance.close(); connections.close(); } };
 }
 
+type Served = Awaited<ReturnType<typeof services>>;
+
 /** A server for `handle` on a free port on 127.0.0.1: its base address, and what closes it. */
 async function listen(handle: (port: number) => (req: IncomingMessage, res: ServerResponse) => Promise<void>) {
   const probe = createServer();
@@ -61,25 +72,33 @@ test("the page's service answers its own loop at its root /api/health, to a pair
   let reads = 0;
   const { get, key, close } = await services(() => { reads += 1; return PAGE; });
   try {
-    assert.deepEqual(await get("/api/health"), [200, { loop: { page: PAGE } }]);
-    assert.deepEqual(await get("/api/health", { "x-ticket-token": key }), [200, { loop: { page: PAGE } }]);
+    await assertHealthServed({ get, key });
     assert.equal(reads, 2, "read fresh on every request");
   } finally {
     await close();
   }
 });
 
+async function assertHealthServed({ get, key }: Pick<Served, "get" | "key">): Promise<void> {
+  assert.deepEqual(await get("/api/health"), [200, { loop: { page: PAGE } }]);
+  assert.deepEqual(await get("/api/health", { "x-ticket-token": key }), [200, { loop: { page: PAGE } }]);
+}
+
 test("a browser that has not paired is refused the page's health, and its loop is not read", async () => {
   let reads = 0;
   const { get, close } = await services(() => { reads += 1; return PAGE; });
   try {
-    const [status] = await get("/api/health", {});
-    assert.equal(status, 401);
+    await assertUnpairedRefused(get);
     assert.equal(reads, 0);
   } finally {
     await close();
   }
 });
+
+async function assertUnpairedRefused(get: Served["get"]): Promise<void> {
+  const [status] = await get("/api/health", {});
+  assert.equal(status, 401);
+}
 
 test("a service made without a loop reading does not serve the route, as one from before it", async () => {
   const { get, close } = await services();
@@ -91,12 +110,11 @@ test("a service made without a loop reading does not serve the route, as one fro
 });
 
 test("a paired browser reads a connection's /api/health through the page's service, which passes the read on with the instance's key", async () => {
+  assertPassedOnOnlyReads();
+  await assertPageServesBoardHealth();
+});
+
+function assertPassedOnOnlyReads(): void {
   assert.equal(passedOn("GET", "/api/health"), true);
   assert.equal(passedOn("POST", "/api/health"), false, "it is a read, and writes nothing");
-  const { get, close } = await services(() => PAGE);
-  try {
-    assert.deepEqual(await get("/c/local/api/health"), [200, BOARD]);
-  } finally {
-    await close();
-  }
-});
+}

@@ -12,5 +12,5 @@ export type ServedFigures = Readonly<{ read: () => HealthFigures | null; pointAt
  */
 export function servedFigures(now: () => number = Date.now): ServedFigures {
   let source: (() => HealthFigures | null) | null = null;
-  return { read: () => source?.() ?? null, pointAt: (board, health, startedAt) => { source = () => figuresOf(board, health(), now(), startedAt); } };
+  return { read: () => source?.() ?? null, pointAt: (board, health, startedAt) => { source = () => figuresOf(board, health(), { at: now(), startedAt }); } };
 }

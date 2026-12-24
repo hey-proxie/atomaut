@@ -111,12 +111,14 @@ export function correctionsPerDay(entries: FailureEntry[] | null, now: Date): { 
   const days = Array.from({ length: DAYS_PER_WEEK }, (_, dayIndex) => {
     const since = today - (DAYS_PER_WEEK - dayIndex) * MS_PER_DAY;
     return { day: new Date(since).toISOString().slice(0, DAY_LENGTH), since };
-  }).map(({ day, since }): Day => {
-    if (entries === null) return { day, count: "unknown" };
-    if (since + MS_PER_DAY <= first) return { day, count: "no baseline" };
-    return { day, count: entries.filter((entry) => entry.classKey === CORRECTION_KIND && entry.at >= since && entry.at < since + MS_PER_DAY).length };
-  });
+  }).map(({ day, since }): Day => ({ day, count: countOfDay(entries, since, first) }));
   return { days, verdict: dayOverDay(days) };
+}
+
+function countOfDay(entries: FailureEntry[] | null, since: number, first: number): DayCount {
+  if (entries === null) return "unknown";
+  if (since + MS_PER_DAY <= first) return "no baseline";
+  return entries.filter((entry) => entry.classKey === CORRECTION_KIND && entry.at >= since && entry.at < since + MS_PER_DAY).length;
 }
 
 /** @param days @returns {string} the last day against the one before it, by `verdictFor`; a day that is not a number is `unknown` or `no baseline`, never a delta against 0 */

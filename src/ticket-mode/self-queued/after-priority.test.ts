@@ -15,15 +15,15 @@ const LOW = 4;
 
 /** A one-slot queue: finding F-1 of priority `finding`, queued 5 days ago by the operator (`self`) or by hand, and the low-priority P-1, queued a minute ago, `blocked` or not, with its blockers and plan read unless `unread`. */
 function queueOfTwo({ self = true, finding = 0, unread = false, blocked = false } = {}): Queue {
-  const older = enqueue(resumeQueue(emptyQueue(1)), [fakeTicket("F-1", { priority: finding })], CHOICE, NOW - 5 * DAY);
+  const older = enqueue(resumeQueue(emptyQueue(1)), [fakeTicket("F-1", { priority: finding })], { choice: CHOICE, now: NOW - 5 * DAY });
   const marked = self ? markQueuedBy(older, ["F-1"], { by: "board", reason: "operator", findings: new Set(["F-1"]) }) : older;
-  const both = enqueue(marked, [fakeTicket("P-1", { priority: LOW })], CHOICE, NOW - 60_000);
+  const both = enqueue(marked, [fakeTicket("P-1", { priority: LOW })], { choice: CHOICE, now: NOW - 60_000 });
   const read = { paths: [] as string[], blockers: [], blockersReadAt: NOW };
   const blockers = blocked ? [{ key: "B-1", state: "started", status: "In Progress", pulls: {} }] : [];
   return { ...both, entries: both.entries.map((entry) => (entry.ticket.key === "F-1" ? { ...entry, ...read, paths: ["a:f"] } : unread ? entry : { ...entry, ...read, paths: ["a:p"], blockers })) };
 }
 
-const starts = (queue: Queue): string[] => nextStarts(queue, 0, 8, NOW).map(({ ticket }) => ticket.key);
+const starts = (queue: Queue): string[] => nextStarts(queue, { load: 0, cores: 8, now: NOW }).map(({ ticket }) => ticket.key);
 
 test("HEY-324: a finding the operator queued, 5 days waiting, starts after a low-priority ticket queued a minute ago", () => {
   assert.deepEqual(starts(queueOfTwo()), ["P-1"]);

@@ -22,21 +22,6 @@ const body = (...lines: string[]) => ["## What it is", "", ...lines].join("\n");
 const SCHEDULED = body(`Reading-script: ${SCRIPT}`, "Reading-checkout: a11y-witness", `Reading: 1 at ${R1}`, `Reading: 2 at ${R2}`);
 const row = (b: string, comments: string[] = []): ScheduledRow => ({ number: 3870, body: b, comments: comments.map((c) => ({ body: c })) });
 
-/** A runner that records every spawn and answers with `stdout`. */
-function fakeRun(stdout: string) {
-  const spawned: { file: string; args: readonly string[]; cwd: string }[] = [];
-  const run: RunCommand = async (file, args, cwd) => {
-    spawned.push({ file, args, cwd });
-    return stdout;
-  };
-  return { run, spawned };
-}
-
-function recorder() {
-  const posted: { row: number; comment: string }[] = [];
-  return { posted, post: async (rowNumber: number, comment: string) => void posted.push({ row: rowNumber, comment }) };
-}
-
 test("a due reading runs the declared script in the named checkout and posts the number, counted as `wc -l` counts", async () => {
   const { run, spawned } = fakeRun("/repos/a11y-witness  abc [main]\n/repos/wt-1  def [x]\n/repos/wt-2  012 [y]\n");
   const { post, posted } = recorder();
@@ -85,41 +70,53 @@ test("the allowlist is one entry to start, and a script outside it is refused wi
   assert.deepEqual(ALLOWED_COMMANDS, [SCRIPT]);
   const outsiders = ["git worktree prune", "git worktree list | wc -l; id", "rm -rf ~", "git worktree list", "git worktree list | wc -c", "git   worktree list|wc -l"];
   for (const script of outsiders) {
-    const { run, spawned } = fakeRun("a\n");
-    const { post, posted } = recorder();
-    const issueBody = body(`Reading-script: ${script}`, "Reading-checkout: a11y-witness", `Reading: 1 at ${R1}`);
-    const result = await takeDueReading(row(issueBody), { now: AFTER_R1, run, post, reposRoot: ROOT });
-    assert.equal(result.kind, "refused", script);
-    assert.match((result as { reason: string }).reason, /not on the allowlist/, script);
-    assert.match((result as { reason: string }).reason, /nothing was run/, script);
-    assert.equal(spawned.length, 0, script);
-    assert.equal(posted.length, 0, script);
+    await assertOutsiderRefused(script);
   }
 });
 
+async function assertOutsiderRefused(script: string) {
+  const { run, spawned } = fakeRun("a\n");
+  const { post, posted } = recorder();
+  const issueBody = body(`Reading-script: ${script}`, "Reading-checkout: a11y-witness", `Reading: 1 at ${R1}`);
+  const result = await takeDueReading(row(issueBody), { now: AFTER_R1, run, post, reposRoot: ROOT });
+  assert.equal(result.kind, "refused", script);
+  assert.match((result as { reason: string }).reason, /not on the allowlist/, script);
+  assert.match((result as { reason: string }).reason, /nothing was run/, script);
+  assert.equal(spawned.length, 0, script);
+  assert.equal(posted.length, 0, script);
+}
+
 test("the allowlist matches the declared command with whitespace folded and one wrapping pair of backticks removed (a row is markdown)", async () => {
   for (const written of [`\`${SCRIPT}\``, "git  worktree list  |  wc -l", `\t${SCRIPT}  `]) {
-    const { run, spawned } = fakeRun("a\n");
-    const { post } = recorder();
-    const issueBody = body(`Reading-script: ${written}`, "Reading-checkout: a11y-witness", `Reading: 1 at ${R1}`);
-    const result = await takeDueReading(row(issueBody), { now: AFTER_R1, run, post, reposRoot: ROOT });
-    assert.equal(result.kind, "posted", written);
-    assert.equal(spawned.length, 1, written);
+    await assertWrittenScriptPosts(written);
   }
 });
+
+async function assertWrittenScriptPosts(written: string) {
+  const { run, spawned } = fakeRun("a\n");
+  const { post } = recorder();
+  const issueBody = body(`Reading-script: ${written}`, "Reading-checkout: a11y-witness", `Reading: 1 at ${R1}`);
+  const result = await takeDueReading(row(issueBody), { now: AFTER_R1, run, post, reposRoot: ROOT });
+  assert.equal(result.kind, "posted", written);
+  assert.equal(spawned.length, 1, written);
+}
 
 test("a checkout that is missing, or is a path rather than a name, is refused before anything runs", async () => {
   const bad = [null, "../etc", "a/b", "/abs/path", ".hidden", "..", "has space"];
   for (const name of bad) {
-    const { run, spawned } = fakeRun("a\n");
-    const { post, posted } = recorder();
-    const lines = [`Reading-script: ${SCRIPT}`, `Reading: 1 at ${R1}`, ...(name === null ? [] : [`Reading-checkout: ${name}`])];
-    const result = await takeDueReading(row(body(...lines)), { now: AFTER_R1, run, post, reposRoot: ROOT });
-    assert.equal(result.kind, "refused", String(name));
-    assert.equal(spawned.length, 0, String(name));
-    assert.equal(posted.length, 0, String(name));
+    await assertCheckoutRefused(name);
   }
 });
+
+async function assertCheckoutRefused(name: string | null) {
+  const { run, spawned } = fakeRun("a\n");
+  const { post, posted } = recorder();
+  const lines = [`Reading-script: ${SCRIPT}`, `Reading: 1 at ${R1}`, ...(name === null ? [] : [`Reading-checkout: ${name}`])];
+  const result = await takeDueReading(row(body(...lines)), { now: AFTER_R1, run, post, reposRoot: ROOT });
+  assert.equal(result.kind, "refused", String(name));
+  assert.equal(spawned.length, 0, String(name));
+  assert.equal(posted.length, 0, String(name));
+}
 
 test("a row that names no Reading-script is not a scheduled row: ignored, never run (the control)", async () => {
   const { run, spawned } = fakeRun("a\n");
@@ -167,15 +164,19 @@ test("Reading-expect is only SAID on the row: met, not met, and a bound nobody c
     ["Reading-expect: about a hundred", "a\n", /^Expected bound not understood \(`about a hundred`\)/m],
   ];
   for (const [line, stdout, said] of cases) {
-    const { run } = fakeRun(stdout);
-    const { post, posted } = recorder();
-    const issueBody = body(`Reading-script: ${SCRIPT}`, "Reading-checkout: a11y-witness", `Reading: 1 at ${R1}`, line);
-    const result = await takeDueReading(row(issueBody), { now: AFTER_R1, run, post, reposRoot: ROOT });
-    assert.equal(result.kind, "posted", line);
-    assert.match(posted[0].comment, said, line);
-    assert.match(posted[0].comment, /^Reading 1 posted$/m, line);
+    await assertExpectationSaid(line, stdout, said);
   }
 });
+
+async function assertExpectationSaid(line: string, stdout: string, said: RegExp) {
+  const { run } = fakeRun(stdout);
+  const { post, posted } = recorder();
+  const issueBody = body(`Reading-script: ${SCRIPT}`, "Reading-checkout: a11y-witness", `Reading: 1 at ${R1}`, line);
+  const result = await takeDueReading(row(issueBody), { now: AFTER_R1, run, post, reposRoot: ROOT });
+  assert.equal(result.kind, "posted", line);
+  assert.match(posted[0].comment, said, line);
+  assert.match(posted[0].comment, /^Reading 1 posted$/m, line);
+}
 
 test("a row with no Reading-expect says nothing about a bound (the control), and every operator compares the right way round", () => {
   assert.equal(judgeExpectation(body("no bound here"), 5), null);
@@ -187,8 +188,7 @@ test("a row with no Reading-expect says nothing about a bound (the control), and
 });
 
 test("the default runner against real git: a repository with one linked worktree counts 2, the same as `git worktree list | wc -l`", async () => {
-  const root = mkdtempSync(join(tmpdir(), "scheduled-reading-"));
-  try {
+  await inTemporaryRoot(async (root) => {
     const repo = join(root, "fixture");
     mkdirSync(repo);
     const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { env: sandboxGitEnv(), encoding: "utf8" });
@@ -201,7 +201,29 @@ test("the default runner against real git: a repository with one linked worktree
     assert.equal(result.kind, "posted");
     assert.equal((result as { value: number }).value, 2);
     assert.match(posted[0].comment, /^Reading 1: 2 \(/m);
+  });
+});
+
+async function inTemporaryRoot(check: (root: string) => Promise<void>): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), "scheduled-reading-"));
+  try {
+    await check(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}
+
+/** A runner that records every spawn and answers with `stdout`. */
+function fakeRun(stdout: string) {
+  const spawned: { file: string; args: readonly string[]; cwd: string }[] = [];
+  const run: RunCommand = async (file, args, cwd) => {
+    spawned.push({ file, args, cwd });
+    return stdout;
+  };
+  return { run, spawned };
+}
+
+function recorder() {
+  const posted: { row: number; comment: string }[] = [];
+  return { posted, post: async (rowNumber: number, comment: string) => void posted.push({ row: rowNumber, comment }) };
+}

@@ -29,10 +29,11 @@ import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
  * A pull request found only on the code host is not approved in place of a run's recorded drafts, so a run that ended on drafts takes none of them.
  * @param queue the board's queue
  * @param key the ticket of the run to answer
- * @param now the time of the answer
- * @param foundOnHost the open pull requests the code host holds for the ticket, which the run's record does not
+ * @param options the time of the answer, and the open pull requests the code host holds for the ticket
+ * @param options.now the time of the answer
+ * @param options.foundOnHost the open pull requests the code host holds for the ticket, which the run's record does not
  */
-export function respond(queue: Queue, key: string, now: number, foundOnHost: readonly PullRequest[] = []): Queue {
+export function respond(queue: Queue, key: string, { now, foundOnHost = [] }: { now: number; foundOnHost?: readonly PullRequest[] }): Queue {
   const entry = find(queue, key);
   const found = entry?.outcome?.kind === "draft-pr" ? [] : foundOnHost;
   const refusal = respondRefusal(key, entry, found);
@@ -42,7 +43,7 @@ export function respond(queue: Queue, key: string, now: number, foundOnHost: rea
   if (entry.outcome?.kind === "draft-pr") return approve(queue, key, now);
   const conflict = conflictToCarry(entry);
   const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...reviewRound(withoutKeys(entry, "findingRounds"), recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict === null ? {} : { conflict }) }] };
-  return loggedPersonRound(queued, entry, "respond", now, conflict === null ? null : shortReason(conflict));
+  return loggedPersonRound(queued, entry, { by: "respond", now, reason: conflict === null ? null : shortReason(conflict) });
 }
 
 /**
@@ -58,7 +59,7 @@ export function approve(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.outcome?.kind !== "draft-pr" || !reviewable(entry)) return queue;
   const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), reviewRound(withoutKeys(entry, "findingRounds"), listedOpenPulls(entry), now)] };
-  return loggedPersonRound(queued, entry, "approve", now, null);
+  return loggedPersonRound(queued, entry, { by: "approve", now, reason: null });
 }
 
 /**
@@ -137,14 +138,15 @@ export function setMax(queue: Queue, max: number): Queue {
  * What a start records of the run's plan and machine is read again for this start, so the earlier one's is dropped. The run's CI is counted from its first start: a round after it keeps that time.
  * @param queue the board's queue
  * @param key the ticket of the run that starts
- * @param now the time it starts
- * @param worker the worker the run starts with, when it has one
+ * @param options the time it starts, and the worker the run starts with when it has one
+ * @param options.now the time it starts
+ * @param options.worker the worker the run starts with, when it has one
  */
-export function markStarting(queue: Queue, key: string, now: number, worker?: RunWorker): Queue {
+export function markStarting(queue: Queue, key: string, { now, worker }: { now: number; worker?: RunWorker }): Queue {
   const held = find(queue, key)?.ciHold;
   const started = replace(queue, key, ({ sessionWait: _held, fitWait: _unfit, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, approvedPulls: _approved, ...entry }) =>
     ({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker === undefined ? {} : { worker }) }));
-  return held === undefined ? started : logEvent(started, key, now, { kind: "round", cause: "ci-budget", reason: shortReason(held.reason) });
+  return held === undefined ? started : logEvent(started, key, { at: now, body: { kind: "round", cause: "ci-budget", reason: shortReason(held.reason) } });
 }
 
 /**
@@ -152,10 +154,11 @@ export function markStarting(queue: Queue, key: string, now: number, worker?: Ru
  * `note`, when given, says what the board closed of that earlier session first. A run that is not queued is left alone. PURE.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param wait the earlier session's workspace, which holds the run, or undefined when none does
- * @param note what the board closed of the earlier session first, when it closed anything
+ * @param options the earlier session's workspace, which holds the run, and what the board closed of the earlier session first, when it closed anything
+ * @param options.wait the earlier session's workspace, which holds the run, or undefined when none does
+ * @param options.note what the board closed of the earlier session first, when it closed anything
  */
-export function holdForSession(queue: Queue, key: string, wait: string | undefined, note?: string): Queue {
+export function holdForSession(queue: Queue, key: string, { wait, note }: { wait: string | undefined; note?: string }): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "queued") return entry;
     const rest = withoutKeys(entry, "sessionWait");
@@ -178,15 +181,16 @@ export function recordRepos(queue: Queue, key: string, repos: readonly string[])
  * choice its plan was asked with, and any other on the entry's own.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param workspace the workspace the agent is open in
- * @param pane the pane the agent is open in
+ * @param options the workspace the agent is open in, and the pane the agent is open in
+ * @param options.workspace the workspace the agent is open in
+ * @param options.pane the pane the agent is open in
  */
-export function markRunning(queue: Queue, key: string, workspace: string, pane: string): Queue {
+export function markRunning(queue: Queue, key: string, { workspace, pane }: { workspace: string; pane: string }): Queue {
   const before = find(queue, key);
   const running = replace(queue, key, (entry) => ({ ...entry, phase: "running", workspace, pane }));
   if (before?.phase !== "starting" || before.startedAt === undefined) return running;
   const { model, effort } = before.plan ?? before;
-  return logEvent(running, key, before.startedAt, { kind: "started", model, effort, instance: before.worker?.instance ?? null });
+  return logEvent(running, key, { at: before.startedAt, body: { kind: "started", model, effort, instance: before.worker?.instance ?? null } });
 }
 
 /**
@@ -194,19 +198,20 @@ export function markRunning(queue: Queue, key: string, workspace: string, pane: 
  * the dialog its pane shows, kept while it waits and dropped when it does not. A change of whether the run waits is the event: the pool observes it on every pass.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param status the status herdr reports for the agent
- * @param prompt the first line of the dialog the pane shows, when there is one
- * @param now the time of the observation
+ * @param options the status herdr reports for the agent, the first line of the dialog the pane shows when there is one, and the time of the observation
+ * @param options.status the status herdr reports for the agent
+ * @param options.prompt the first line of the dialog the pane shows, when there is one
+ * @param options.now the time of the observation
  */
-export function observe(queue: Queue, key: string, status: string, prompt?: string, now?: number): Queue {
+export function observe(queue: Queue, key: string, { status, prompt, now }: { status: string; prompt?: string; now?: number }): Queue {
   const waiting = !["working", "idle", "done", "unknown"].includes(status);
   const before = find(queue, key);
   const was = before?.waiting === true;
   const observed = replace(queue, key, ({ prompt: _earlier, ...entry }) =>
     ({ ...entry, seenWorking: entry.seenWorking === true || status === "working", waiting, ...(waiting && prompt !== undefined ? { prompt } : {}) }));
   if (before === undefined) return observed;
-  if (waiting && !was) return logEvent(observed, key, now, { kind: "needs-you", reason: shortReason(prompt ?? "") ?? status });
-  return !waiting && was ? logEvent(observed, key, now, { kind: "answered", by: "terminal" }) : observed;
+  if (waiting && !was) return logEvent(observed, key, { at: now, body: { kind: "needs-you", reason: shortReason(prompt ?? "") ?? status } });
+  return !waiting && was ? logEvent(observed, key, { at: now, body: { kind: "answered", by: "terminal" } }) : observed;
 }
 
 /**
@@ -215,12 +220,13 @@ export function observe(queue: Queue, key: string, status: string, prompt?: stri
  * that is not running is left alone: a `working` outcome never ends, parks or revives one. A declared wait that only repeats the one the worker was just woken from is marked a repeat (see {@link repeatOf}).
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param reason the worker's reason for working
- * @param at the time the outcome was written
- * @param now the time the note is read
- * @param wait what the run waits on: the job or events it names, the time it waits until
+ * @param options the worker's reason for working, when the outcome was written, when the note is read, and what the run waits on
+ * @param options.reason the worker's reason for working
+ * @param options.at the time the outcome was written
+ * @param options.now the time the note is read
+ * @param options.wait what the run waits on: the job or events it names, the time it waits until
  */
-export function noteWorking(queue: Queue, key: string, reason: string, at: number, now: number, wait: Readonly<{ waitingOn?: string; waits?: readonly Wait[]; until?: number }> = {}): Queue {
+export function noteWorking(queue: Queue, key: string, { reason, at, now, wait = {} }: { reason: string; at: number; now: number; wait?: Readonly<{ waitingOn?: string; waits?: readonly Wait[]; until?: number }> }): Queue {
   return replace(queue, key, (entry) => {
     const nothingNoted = entry.phase !== "running" || (entry.working !== undefined && at <= entry.working.at);
     if (nothingNoted) return entry;
@@ -252,13 +258,14 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: Readonly<{ reaso
  * A run whose note declared the events it waits on is judged from `judged`, the latest reading of them, and ignores its pane: see {@link declaredMark}.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param status the status herdr reports for the agent
- * @param now the time of the reading
- * @param stallMs how long an idle run may run before it is marked stalled
- * @param background what the board reads of the run's background work, or null when neither its transcript nor its pane can be read
- * @param judged the latest reading of the events the run's note declared, or null
+ * @param options what herdr reports, when the reading is taken, and how the run's background work and declared events read
+ * @param options.status the status herdr reports for the agent
+ * @param options.now the time of the reading
+ * @param options.stallMs how long an idle run may run before it is marked stalled
+ * @param options.background what the board reads of the run's background work, or null when neither its transcript nor its pane can be read
+ * @param options.judged the latest reading of the events the run's note declared, or null
  */
-export function watchWorking(queue: Queue, key: string, status: string, now: number, stallMs: number, background: Background = null, judged: Judged | null = null): Queue {
+export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = null, judged = null }: { status: string; now: number; stallMs: number; background?: Background; judged?: Judged | null }): Queue {
   return replace(queue, key, (entry) => watchedEntry(entry, { status, now, stallMs, background, judged }));
 }
 
@@ -275,7 +282,7 @@ function watchedEntry(entry: Entry, { status, now, stallMs, background, judged }
 
 function idleWatchedEntry(entry: Entry, note: WorkingNote, { now, stallMs, background, judged }: Readonly<{ now: number; stallMs: number; background: Background; judged: Judged | null }>): Entry {
   const idleSince = note.idleSince ?? now;
-  if (note.waits !== undefined) return { ...entry, working: declaredMark({ ...note, idleSince }, now, stallMs, judged) };
+  if (note.waits !== undefined) return { ...entry, working: declaredMark({ ...note, idleSince }, now, { stallMs, judged }) };
   const marked = backgroundMark({ ...note, idleSince }, background, now);
   if (background === "over" && marked.stallReason === BACKGROUND_GONE) return { ...entry, working: withoutKeys(marked, "waiting") };
   if (background === "live" || note.waitingOn !== undefined) return { ...entry, working: undeclaredMark(marked, now, stallMs) };
@@ -306,11 +313,12 @@ function backgroundMark(note: WorkingNote, background: Background, now: number):
  * written its batch's order to the tracker.
  * @param queue the board's queue
  * @param key the ticket of the planned run
- * @param repo the repository the planner said its work lands in, or null
- * @param waitMerged the blockers the planner said to wait on to merge
- * @param now the time of the plan
+ * @param options the repository the planner said its work lands in, the blockers the planner said to wait on to merge, and the time of the plan
+ * @param options.repo the repository the planner said its work lands in, or null
+ * @param options.waitMerged the blockers the planner said to wait on to merge
+ * @param options.now the time of the plan
  */
-export function batchPlanDone(queue: Queue, key: string, repo: string | null, waitMerged: readonly string[] = [], now?: number): Queue {
+export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = [], now }: { repo: string | null; waitMerged?: readonly string[]; now?: number }): Queue {
   return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo, ...(waitMerged.length > 0 ? { waitMerged } : {}) }));
 }
 
@@ -331,7 +339,7 @@ export function planDone(queue: Queue, key: string, { unattended = true, now }: 
     ({ ticket, repos, model, effort, ...(unattended ? { planned: true } : {}), ...(plan ? { plannedWith: plan } : {}), ...(learned ? { learned } : {}), ...(blockersDeclared ? { blockersDeclared } : {}), ...(plannedAgainst ? { plannedAgainst } : {}),
       ...(movedFrom ? { movedFrom } : {}), ...(refiled ? { refiled } : {}), ...(steps ? { steps } : {}), ...(continues ? { continues } : {}), ...(stepBase ? { stepBase } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(fallbacks ? { fallbacks } : {}), phase: "queued", queuedAt, ...(blockers ? { blockers } : {}) }));
   const entry = find(queue, key);
-  return entry === undefined ? planned : logEvent(planned, key, now, { kind: "planned", link: entry.ticket.url ?? null });
+  return entry === undefined ? planned : logEvent(planned, key, { at: now, body: { kind: "planned", link: entry.ticket.url ?? null } });
 }
 
 /**

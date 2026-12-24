@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { type RecordableHistogram } from "node:perf_hooks";
 import assert from "node:assert/strict";
-import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor, type DelayHistogram, type LoopMonitorDeps } from "./loop-delay.ts";
+import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor, type DelayHistogram, type LoopMonitorDeps, type LoopReading } from "./loop-delay.ts";
 
 const MS = 1e6;
 
@@ -117,13 +117,22 @@ async function holdLoop(ms: number): Promise<void> {
   await new Promise((done) => { setTimeout(done, 30); });
 }
 
+function assertHeldReading(reading: LoopReading): void {
+  assert.ok(reading.maxMs >= 250, `max ${reading.maxMs} ms`);
+  assert.ok(reading.sinceStartMaxMs >= reading.maxMs);
+}
+
+function endQuietWindow({ histogram, tick, endWindow }: { histogram: { add: (ms: number) => void }; tick: (ms: number) => void; endWindow: () => void }): void {
+  histogram.add(10);
+  tick(LOOP_WINDOW_MS);
+  endWindow();
+}
+
 test("the real monitor sees a loop held 300 ms", async () => {
   const monitor = startLoopMonitor();
   try {
     await holdLoop(300);
-    const reading = monitor.read();
-    assert.ok(reading.maxMs >= 250, `max ${reading.maxMs} ms`);
-    assert.ok(reading.sinceStartMaxMs >= reading.maxMs);
+    assertHeldReading(monitor.read());
   } finally {
     monitor.stop();
   }
@@ -147,11 +156,7 @@ test("the hour keeps sixty finished windows, and a stall older than that is out 
   const { monitor, histogram, tick, endWindow } = monitorOver([3_010]);
   tick(LOOP_WINDOW_MS);
   endWindow();
-  for (let window = 0; window < HOUR_WINDOWS; window++) {
-    histogram.add(10);
-    tick(LOOP_WINDOW_MS);
-    endWindow();
-  }
+  for (let window = 0; window < HOUR_WINDOWS; window++) endQuietWindow({ histogram, tick, endWindow });
   assert.ok(monitor.readHour().maxMs < 1, "the 3 s stall was in the first window, which the sixty after it have pushed out");
   assert.equal(monitor.readHour().windowMs, HOUR_WINDOWS * LOOP_WINDOW_MS);
 });

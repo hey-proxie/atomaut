@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+type Finding = import("./host-units/host-drift-findings-and-notes.ts").Finding;
+
 /**
  * IS `pnpm` ON THE PATH, AND IS IT THE ONE THE PROJECT DECLARES?
  * A unit can be current, enabled and active while the program its `ExecStartPre` names is not on the PATH, so the unit checks cannot see this.
@@ -27,28 +29,52 @@ export function pnpmDrift({ path = process.env.PATH ?? "", repoRoot, read = read
   version = installedPnpmVersion }: {
         path?: string; repoRoot: string; read?: typeof readFileSync; exists?: typeof existsSync;
         version?: (pnpm: string) => string;
-    }): import("./host-units/host-drift-findings-and-notes.ts").Finding[] {
+    }): Finding[] {
   const wanted = declaredPnpmVersion(repoRoot, read);
   if (wanted === null) return [];
-  const found = path.split(":").filter(Boolean).map((dir) => join(dir, "pnpm")).find((candidate) => exists(candidate));
-  const install = `Install pnpm@${wanted} where the units' PATH finds it (\`~/.local/bin\` holds \`gh\` and \`herdr\` on this host; `
-    + "https://pnpm.io/installation). `host:install` installs units and not programs, so it does not fix this.";
-  if (found === undefined) {
-    return [{ unit: "pnpm", problem: "NOT ON THE PATH", hostProgram: true,
-      detail: `no \`pnpm\` in ${path === "" ? "an empty PATH" : `PATH=${path}`}, and package.json declares \`pnpm@${wanted}\`, `
-        + `so \`pnpm run primary:update\` and every other \`pnpm run\` remedy fails here. ${install}` }];
-  }
-  let has;
+  const found = findPnpm(path, exists);
+  if (found === undefined) return [notOnPathFinding(path, wanted)];
+  return versionFindings(found, wanted, version);
+}
+
+function findPnpm(path: string, exists: typeof existsSync): string | undefined {
+  return path.split(":").filter(Boolean).map((dir) => join(dir, "pnpm")).find((candidate) => exists(candidate));
+}
+
+function notOnPathFinding(path: string, wanted: string): Finding {
+  return { unit: "pnpm", problem: "NOT ON THE PATH", hostProgram: true,
+    detail: `no \`pnpm\` in ${path === "" ? "an empty PATH" : `PATH=${path}`}, and package.json declares \`pnpm@${wanted}\`, `
+      + `so \`pnpm run primary:update\` and every other \`pnpm run\` remedy fails here. ${installHint(wanted)}` };
+}
+
+function versionFindings(found: string, wanted: string, version: (pnpm: string) => string): Finding[] {
+  const running = runningVersion(found, version);
+  if ("error" in running) return [doesNotRunFinding(found, running.error, wanted)];
+  return running.version === wanted ? [] : [versionDiffersFinding(found, running.version, wanted)];
+}
+
+function runningVersion(found: string, version: (pnpm: string) => string): { version: string } | { error: unknown } {
   try {
-    has = version(found).trim();
-  } catch (cause) {
-    return [{ unit: "pnpm", problem: "DOES NOT RUN", hostProgram: true,
-      detail: `${found} is on the PATH and \`${found} --version\` failed (${(cause as Error).message}), so its version `
-        + `is UNKNOWN rather than wrong. ${install}` }];
+    return { version: version(found).trim() };
+  } catch (error) {
+    return { error };
   }
-  if (has === wanted) return [];
-  return [{ unit: "pnpm", problem: "VERSION DIFFERS FROM packageManager", hostProgram: true,
-    detail: `${found} is ${has}, and package.json declares \`pnpm@${wanted}\`. ${install}` }];
+}
+
+function doesNotRunFinding(found: string, cause: unknown, wanted: string): Finding {
+  return { unit: "pnpm", problem: "DOES NOT RUN", hostProgram: true,
+    detail: `${found} is on the PATH and \`${found} --version\` failed (${(cause as Error).message}), so its version `
+      + `is UNKNOWN rather than wrong. ${installHint(wanted)}` };
+}
+
+function versionDiffersFinding(found: string, has: string, wanted: string): Finding {
+  return { unit: "pnpm", problem: "VERSION DIFFERS FROM packageManager", hostProgram: true,
+    detail: `${found} is ${has}, and package.json declares \`pnpm@${wanted}\`. ${installHint(wanted)}` };
+}
+
+function installHint(wanted: string): string {
+  return `Install pnpm@${wanted} where the units' PATH finds it (\`~/.local/bin\` holds \`gh\` and \`herdr\` on this host; `
+    + "https://pnpm.io/installation). `host:install` installs units and not programs, so it does not fix this.";
 }
 
 /**

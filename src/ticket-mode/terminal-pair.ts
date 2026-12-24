@@ -22,13 +22,10 @@ const placeOf = (values: TerminalValues | null): Readonly<{ workspace: string; p
 
 /**
  * A run that has ended, with its reason when it has one.
- * @param outcome how the run ended: failed or finished
- * @param run the run's id, or a ticket's key for a ticket run
- * @param kind which kind of run it was: a ticket, a writer or a publish run
- * @param reason why the run failed or finished, when it says
+ * @param args the run that ended: how it ended (outcome), its id or a ticket's key (run), which kind of run it was (kind), and why it failed or finished, when it says (reason)
  */
-const ended = (outcome: "failed" | "finished", run: string, kind: "ticket" | "writer" | "publish", reason: string | undefined): TerminalRun =>
-  ({ state: "ended", outcome, run, kind, ...(reason === undefined ? {} : { reason }) });
+const ended = (args: Readonly<{ outcome: "failed" | "finished"; run: string; kind: "ticket" | "writer" | "publish"; reason: string | undefined }>): TerminalRun =>
+  ({ state: "ended", outcome: args.outcome, run: args.run, kind: args.kind, ...(args.reason === undefined ? {} : { reason: args.reason }) });
 
 /**
  * The run that holds the terminal a link names: `live` when a run's agent is in it now (a ticket run, parked or running; a new-ticket run or a publish run
@@ -41,16 +38,24 @@ const ended = (outcome: "failed" | "finished", run: string, kind: "ticket" | "wr
 export function terminalRunOf(queue: Queue, template: string, link: string): TerminalRun {
   const place = placeOf(runOfTerminalLink(template, link));
   if (place === null) return { state: "unknown" };
-  const held = (other: Readonly<{ workspace?: string; pane?: string }> | undefined): boolean => other?.workspace === place.workspace && other?.pane === place.pane;
   const writers = queue.writers ?? [];
-  const runningHere = (run: Readonly<{ phase: string; workspace?: string; pane?: string }> | undefined): boolean => run?.phase === "running" && held(run);
-  if (queue.entries.some(held) || [...writers, queue.publish].some(runningHere)) return { state: "live" };
-  const writer = writers.find((run) => run.phase !== "running" && held(run));
-  if (writer !== undefined) return ended(writerStatus(writer) === "failed" ? "failed" : "finished", writer.id, "writer", writer.failure);
-  const entry = queue.entries.find((e) => held(e.lastTerminal));
-  if (entry !== undefined) return ended(entry.outcome?.kind === "crashed" ? "failed" : "finished", entry.ticket.key, "ticket", entry.outcome && "reason" in entry.outcome ? entry.outcome.reason : undefined);
-  if (queue.publish !== undefined && held(queue.publish.lastTerminal)) return ended(queue.publish.failure === undefined ? "finished" : "failed", queue.publish.id, "publish", queue.publish.failure);
-  return { state: "unknown" };
+  const runningHere = (run: Readonly<{ phase: string; workspace?: string; pane?: string }> | undefined): boolean => run?.phase === "running" && holdsPlace(place, run);
+  if (queue.entries.some((entry) => holdsPlace(place, entry)) || [...writers, queue.publish].some(runningHere)) return { state: "live" };
+  return endedRunOf(queue, place) ?? { state: "unknown" };
+}
+
+function endedRunOf(queue: Queue, place: Readonly<{ workspace: string; pane: string }>): TerminalRun | undefined {
+  const writers = queue.writers ?? [];
+  const writer = writers.find((run) => run.phase !== "running" && holdsPlace(place, run));
+  if (writer !== undefined) return ended({ outcome: writerStatus(writer) === "failed" ? "failed" : "finished", run: writer.id, kind: "writer", reason: writer.failure });
+  const entry = queue.entries.find((e) => holdsPlace(place, e.lastTerminal));
+  if (entry !== undefined) return ended({ outcome: entry.outcome?.kind === "crashed" ? "failed" : "finished", run: entry.ticket.key, kind: "ticket", reason: entry.outcome && "reason" in entry.outcome ? entry.outcome.reason : undefined });
+  if (queue.publish !== undefined && holdsPlace(place, queue.publish.lastTerminal)) return ended({ outcome: queue.publish.failure === undefined ? "finished" : "failed", run: queue.publish.id, kind: "publish", reason: queue.publish.failure });
+  return undefined;
+}
+
+function holdsPlace(place: Readonly<{ workspace: string; pane: string }>, other: Readonly<{ workspace?: string; pane?: string }> | undefined): boolean {
+  return other?.workspace === place.workspace && other?.pane === place.pane;
 }
 
 /**
@@ -65,6 +70,10 @@ export function runOfTerminalLink(template: string, link: string): TerminalValue
   const names = parts.filter((_, i) => i % 2 === 1);
   const matched = new RegExp(`^${literals.map(escapeRegExp).join("([^&#/?]*)")}$`).exec(link);
   if (matched === null) return null;
+  return decodedValuesOf(names, matched);
+}
+
+function decodedValuesOf(names: string[], matched: RegExpExecArray): TerminalValues | null {
   try {
     return Object.fromEntries(names.map((name, i) => [name, decodeURIComponent(matched[i + 1])]));
   } catch {
@@ -98,24 +107,38 @@ const CODE = /^\d{6}$/;
  */
 export async function mintTerminalCode(settings: TicketSettings, port: number | null, deps: MintDeps): Promise<TerminalMint> {
   if (port === null) return { code: null, note: settings.terminal === null ? "tickets.terminal is not set" : "tickets.terminal is served by another machine" };
+  const answer = await pairStartAnswer(port, pairingHeaders(settings, deps), deps);
+  if (answer === null) return { code: null, note: `the worker terminal did not answer on 127.0.0.1:${port}` };
+  if (!answer.ok) return { code: null, note: `the worker terminal refused a pairing code (${answer.status})` };
+  const parsed = await parsedAnswerOf(answer);
+  if (parsed === null) return { code: null, note: "the worker terminal answered with something that is not JSON" };
+  const body = parsed.body;
+  const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
+  return typeof code === "string" && CODE.test(code) ? { code } : { code: null, note: "the worker terminal's answer names no pairing code" };
+}
+
+function pairingHeaders(settings: TicketSettings, deps: MintDeps): Record<string, string> {
   const token = pluginToken(pluginConfigDir(deps.home, settings.herdrSession), deps.read);
   const headers: Record<string, string> = { "content-type": "application/json", "x-herdr-machine": "1" };
   if (token !== null) headers.authorization = `Bearer ${token}`;
-  let answer: Response;
+  return headers;
+}
+
+async function pairStartAnswer(port: number, headers: Record<string, string>, deps: MintDeps): Promise<Response | null> {
   try {
-    answer = await deps.request(`http://127.0.0.1:${port}/api/devices/pair/start`, { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(deps.timeoutMs) });
+    const answer = await deps.request(`http://127.0.0.1:${port}/api/devices/pair/start`, { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(deps.timeoutMs) });
+    return answer;
   } catch {
-    return { code: null, note: `the worker terminal did not answer on 127.0.0.1:${port}` };
+    return null;
   }
-  if (!answer.ok) return { code: null, note: `the worker terminal refused a pairing code (${answer.status})` };
-  let body: unknown;
+}
+
+async function parsedAnswerOf(answer: Response): Promise<Readonly<{ body: unknown }> | null> {
   try {
-    body = await answer.json();
+    return { body: await answer.json() };
   } catch {
-    return { code: null, note: "the worker terminal answered with something that is not JSON" };
+    return null;
   }
-  const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
-  return typeof code === "string" && CODE.test(code) ? { code } : { code: null, note: "the worker terminal's answer names no pairing code" };
 }
 
 /**
@@ -127,14 +150,19 @@ export async function mintTerminalCode(settings: TicketSettings, port: number | 
 export function pluginToken(configDir: string, read: (path: string) => string | null): string | null {
   let token: string | undefined;
   for (const name of ["env", ".env"]) {
-    const text = read(join(configDir, name));
-    if (text === null) continue;
-    text.split("\n").forEach((line) => {
-      const trimmed = line.trim();
-      const eq = trimmed.indexOf("=");
-      if (trimmed.length === 0 || trimmed.startsWith("#") || eq <= 0) return;
-      if (trimmed.slice(0, eq).trim() === "HERDR_WEB_TOKEN") token = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-    });
+    token = tokenSetIn(read(join(configDir, name))) ?? token;
   }
   return token === undefined || token === "" ? null : token;
+}
+
+function tokenSetIn(text: string | null): string | undefined {
+  if (text === null) return undefined;
+  let token: string | undefined;
+  text.split("\n").forEach((line) => {
+    const trimmed = line.trim();
+    const eq = trimmed.indexOf("=");
+    if (trimmed.length === 0 || trimmed.startsWith("#") || eq <= 0) return;
+    if (trimmed.slice(0, eq).trim() === "HERDR_WEB_TOKEN") token = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+  });
+  return token;
 }

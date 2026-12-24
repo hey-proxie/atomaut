@@ -91,23 +91,23 @@ export async function observeIncidents(options: IncidentOptions): Promise<Observ
 }
 
 function observeTrunkRed({ readers, now, log }: IncidentContext): Promise<Observation> {
-  return observe("incident:trunk-red", async () => withMeaning(trunkRedEvents(await requireReader(readers, "readTrunkRuns")(), now()), readers, log, now()), log);
+  return observe("incident:trunk-red", async () => withMeaning(trunkRedEvents(await requireReader(readers, "readTrunkRuns")(), now()), readers, { log, now: now() }), log);
 }
 
 function observeGateCrash({ readers, now, log, config }: IncidentContext): Promise<Observation> {
-  return observe("incident:gate-crash", async () => withMeaning(gateCrashEvents(await requireReader(readers, "readGateUnit")(), now(), config), readers, log, now()), log);
+  return observe("incident:gate-crash", async () => withMeaning(gateCrashEvents(await requireReader(readers, "readGateUnit")(), now(), config), readers, { log, now: now() }), log);
 }
 
 function observeFleetDown({ readers, now, log, config }: IncidentContext): Promise<Observation> {
-  return observe("incident:fleet-down", async () => withMeaning(fleetDownEvents(await requireReader(readers, "readFleetState")(), now(), config), readers, log, now()), log);
+  return observe("incident:fleet-down", async () => withMeaning(fleetDownEvents(await requireReader(readers, "readFleetState")(), now(), config), readers, { log, now: now() }), log);
 }
 
 function observeCiPermission({ readers, now, log }: IncidentContext): Promise<Observation> {
-  return observe("incident:ci-permission", async () => withMeaning(ciPermissionEvents(await requireReader(readers, "readCiRuns")(), now()), readers, log, now()), log);
+  return observe("incident:ci-permission", async () => withMeaning(ciPermissionEvents(await requireReader(readers, "readCiRuns")(), now()), readers, { log, now: now() }), log);
 }
 
 function observeFleetDrift({ readers, now, log, config }: IncidentContext): Promise<Observation> {
-  return observe("incident:fleet-drift", async () => withMeaning(fleetDriftEvents(await requireReader(readers, "readFleetDrift")(), now(), config), readers, log, now()), log);
+  return observe("incident:fleet-drift", async () => withMeaning(fleetDriftEvents(await requireReader(readers, "readFleetDrift")(), now(), config), readers, { log, now: now() }), log);
 }
 
 /**

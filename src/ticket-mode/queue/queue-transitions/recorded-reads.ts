@@ -51,7 +51,7 @@ export function recordPullStates(queue: Queue, pulls: ReadonlyMap<string, Readon
     return entry.phase === "finished" && states !== undefined ? { ...entry, pullStates: { ...endedAndUnread(entry, states), ...states, ...stillMerged(entry, states) } } : entry;
   }) };
   return queue.entries.reduce<Queue>((next, entry) => turnedMerged(next, entry, pulls.get(entry.ticket.key) ?? {})
-    .reduce<Queue>((logged, url) => logEvent(logged, entry.ticket.key, now, { kind: "merged", url }), next), recorded);
+    .reduce<Queue>((logged, url) => logEvent(logged, entry.ticket.key, { at: now, body: { kind: "merged", url } }), next), recorded);
 }
 
 /**

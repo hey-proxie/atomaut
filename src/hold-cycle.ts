@@ -29,8 +29,7 @@ export function holdCycleOf(held: CycleParty, target: CycleParty, closing: Cycle
   const direct = leadsBack(target, held);
   if (direct !== null) return [held.key, ...direct];
   for (const pr of closing) {
-    if (pr.key === held.key) continue;
-    const back = leadsBack(pr, held);
+    const back = pr.key === held.key ? null : leadsBack(pr, held);
     if (back !== null) return [held.key, target.key, ...back];
   }
   return null;
@@ -45,11 +44,17 @@ export function holdCycleOf(held: CycleParty, target: CycleParty, closing: Cycle
  */
 function leadsBack(waiter: CycleParty, held: CycleParty): string[] | null {
   for (const wait of waiter.waits) {
-    if (!isItemWait(wait)) continue;
-    const key = refKey(wait.repo, wait.number, waiter.home);
-    if (wait.state === "merged" && key === held.key) return [waiter.key, held.key];
-    if (wait.state === "closed" && held.closes.includes(key)) return [waiter.key, key, held.key];
+    const path = pathThrough(wait, waiter, held);
+    if (path !== null) return path;
   }
+  return null;
+}
+
+function pathThrough(wait: Wait, waiter: CycleParty, held: CycleParty): string[] | null {
+  if (!isItemWait(wait)) return null;
+  const key = refKey(wait.repo, wait.number, waiter.home);
+  if (wait.state === "merged" && key === held.key) return [waiter.key, held.key];
+  if (wait.state === "closed" && held.closes.includes(key)) return [waiter.key, key, held.key];
   return null;
 }
 

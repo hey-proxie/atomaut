@@ -52,9 +52,8 @@ test("#4078: a path in a product repository that is NOT releasable is an org row
 
 test("#773: a Region of only a control repository's paths (a declared code repository that is not the tool's) files in the home tracker", () => {
   for (const entries of [["control:ansible/patch.yml"], ["control:ansible/patch.yml", "control:docs/x.md"], ["worker:docs/x.md"], ["control:ansible/patch.yml", "worker:docs/x.md"]]) {
-    const { tracker, unreadable } = rowTracker(entries, DECLARATION, TWO);
-    assert.equal(tracker, HOME, JSON.stringify(entries));
-    assert.equal(unreadable, false, JSON.stringify(entries));
+    assert.equal(rowTracker(entries, DECLARATION, TWO).tracker, HOME, JSON.stringify(entries));
+    assert.equal(rowTracker(entries, DECLARATION, TWO).unreadable, false, JSON.stringify(entries));
   }
   assert.equal(rowKind(["control:ansible/patch.yml"], productRegionsOf(DECLARATION)).kind, "org", "rowKind is left alone: the row is org by the share's rule and home by the tracker's");
 });
@@ -70,9 +69,8 @@ test("#773: a Region that names the tool's own paths, any bare path or a key not
 
 test("#773: an empty Region is still the org tracker's and still unreadable, beside a control repository's rows", () => {
   for (const entries of [[], null]) {
-    const { tracker, unreadable } = rowTracker(entries, DECLARATION, TWO);
-    assert.equal(tracker, ORG, JSON.stringify(entries));
-    assert.equal(unreadable, true, JSON.stringify(entries));
+    assert.equal(rowTracker(entries, DECLARATION, TWO).tracker, ORG, JSON.stringify(entries));
+    assert.equal(rowTracker(entries, DECLARATION, TWO).unreadable, true, JSON.stringify(entries));
   }
 });
 
@@ -83,9 +81,8 @@ test("#773: a control repository's row with ONE declared tracker, and a product 
 
 test("#4078: an empty or absent Region files in the agent-org tracker AND says it could not be read", () => {
   for (const entries of [[], null]) {
-    const { tracker, unreadable } = rowTracker(entries, DECLARATION, TWO);
-    assert.equal(tracker, ORG, JSON.stringify(entries));
-    assert.equal(unreadable, true, JSON.stringify(entries));
+    assert.equal(rowTracker(entries, DECLARATION, TWO).tracker, ORG, JSON.stringify(entries));
+    assert.equal(rowTracker(entries, DECLARATION, TWO).unreadable, true, JSON.stringify(entries));
   }
 });
 

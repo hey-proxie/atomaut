@@ -91,23 +91,23 @@ function standoffPlannerRound(run: Run): void {
   const first = change(queue);
   const url = first.outcome && "prs" in first.outcome ? first.outcome.prs[0].url : "";
   run.fixture.store.set({ ...queue, entries: [{ ...first, standoff: standoffOf(url) }] });
-  run.fixture.store.set(standoffRound(run.fixture.store.get(), "NBF-1", "planner", "the re-reviewer is not convinced", clock.ms));
+  run.fixture.store.set(standoffRound(run.fixture.store.get(), "NBF-1", { stage: "planner", feedback: "the re-reviewer is not convinced", now: clock.ms }));
 }
 
 test("HEY-195: a Decisions change that lands before a cap planner's round is prepared is still answered by the worker round after it", async () => {
   const run = finishedRun();
-  run.fixture.store.set(capPlannerRound(run.fixture.store.get(), run.entry(), "the reviewer asks again", clock.ms));
+  run.fixture.store.set(capPlannerRound(run.fixture.store.get(), run.entry(), { feedback: "the reviewer asks again", now: clock.ms }));
   run.text.description = AFTER;
   await tickOnce(run);
   assert.equal(run.entry().capRound !== undefined, true, "the planner's round is the one prepared");
   assert.equal(run.entry().briefedAgainst?.description, BEFORE, "the planner's round did not brief the worker with the new text");
-  plannerEnds(run, (queue) => capDecided(queue, "NBF-1", { decision: "round", reason: "answer it" }, clock.ms));
+  plannerEnds(run, (queue) => capDecided(queue, "NBF-1", { decision: { decision: "round", reason: "answer it" }, now: clock.ms }));
   assertWorkerRoundAnswersChange(run, await workerRoundBrief(run));
 });
 
 test("HEY-195: a Decisions change that lands while a cap planner's round runs is not told to it, and the worker round after it opens with the change", async () => {
   const run = finishedRun();
-  run.fixture.store.set(capPlannerRound(run.fixture.store.get(), run.entry(), "the reviewer asks again", clock.ms));
+  run.fixture.store.set(capPlannerRound(run.fixture.store.get(), run.entry(), { feedback: "the reviewer asks again", now: clock.ms }));
   await tickOnce(run);
   assert.equal(run.entry().phase, "running");
   const prompts = run.fixture.herdr.calls.length;
@@ -116,7 +116,7 @@ test("HEY-195: a Decisions change that lands while a cap planner's round runs is
   assert.ok(!readdirSync(run.dir).some((name) => name.startsWith("ticket-changed-")), "no change file was written for the planner");
   assert.equal(run.fixture.herdr.calls.slice(prompts).some((args) => args.includes("prompt")), false, "and herdr was not prompted");
   assert.equal(run.entry().briefedAgainst?.description, BEFORE, "the worker's briefing is as it was");
-  plannerEnds(run, (queue) => capDecided(queue, "NBF-1", { decision: "round", reason: "answer it" }, clock.ms));
+  plannerEnds(run, (queue) => capDecided(queue, "NBF-1", { decision: { decision: "round", reason: "answer it" }, now: clock.ms }));
   assertWorkerRoundAnswersChange(run, await workerRoundBrief(run));
 });
 
@@ -127,7 +127,7 @@ test("HEY-195: a Decisions change that lands before a stand-off planner's round 
   await tickOnce(run);
   assert.equal(run.entry().standoff?.stage, "planner", "the planner's round is the one prepared");
   assert.equal(run.entry().briefedAgainst?.description, BEFORE);
-  plannerEnds(run, (queue) => standoffRound(plannerDecided(queue, "NBF-1", { decision: "upheld", reason: "the worker is right" } as never, clock.ms), "NBF-1", "worker", "the planner decided", clock.ms));
+  plannerEnds(run, (queue) => standoffRound(plannerDecided(queue, "NBF-1", { decision: { decision: "upheld", reason: "the worker is right" } as never, now: clock.ms }), "NBF-1", { stage: "worker", feedback: "the planner decided", now: clock.ms }));
   assertWorkerRoundAnswersChange(run, await workerRoundBrief(run));
   assert.equal(run.entry().standoff?.stage, "worker");
 });
@@ -135,7 +135,7 @@ test("HEY-195: a Decisions change that lands before a stand-off planner's round 
 test("HEY-195: a plain review round still records what it briefed, and a running worker round is still told a change", async () => {
   const run = finishedRun();
   run.text.description = AFTER;
-  run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", clock.ms));
+  run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", { now: clock.ms }));
   await tickOnce(run);
   assert.equal(run.entry().phase, "running");
   assert.equal(run.entry().briefedAgainst?.description, AFTER, "the worker round records the text it was briefed with");
@@ -148,7 +148,7 @@ test("HEY-195: isPlannersRound is true for a cap planner's and a stand-off plann
   const run = finishedRun();
   const base = run.entry();
   const pulls = [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }];
-  const cap = change(capPlannerRound(run.fixture.store.get(), base, "again", clock.ms));
+  const cap = change(capPlannerRound(run.fixture.store.get(), base, { feedback: "again", now: clock.ms }));
   assert.equal(isPlannersRound(cap), true);
   const planner = { ...base, review: pulls, feedback: "f", standoff: standoffOf(pulls[0].url) };
   assert.equal(isPlannersRound({ ...planner, standoff: { ...planner.standoff, stage: "planner" as const } }), true);

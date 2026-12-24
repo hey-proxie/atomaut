@@ -12,8 +12,13 @@ import { HOME_CHECKOUT } from "./project-config.ts";
 import { REPO } from "./project-identity.ts";
 import { ORG_LOGINS } from "./messaging/sources/readers.ts";
 import { rows } from "./plugins/rows.ts";
+import { assertBaseIsLive, hostRun, type Run } from "./hand-fix-ledger/base-freshness.ts";
+import { declarationsIn, NOT_A_HAND_FIX } from "./hand-fix-ledger/declaration-reading.ts";
+export { declarationRefusal, declarationsIn, HAND_FIX_FORMAT, NOT_A_HAND_FIX, NOT_A_HAND_FIX_FORMAT } from "./hand-fix-ledger/declaration-reading.ts";
 
 const DAY_MS = 86_400_000;
+export type { Run };
+export { assertBaseIsLive };
 export const WINDOW_DAYS = 14;
 
 /**
@@ -53,56 +58,6 @@ export const AUTOMATION_LOGINS = Object.freeze(["a11ign-ci", "github-actions[bot
  */
 const UNATTRIBUTABLE_LOGINS = Object.freeze(["web-flow"]);
 
-/** What a human-side change can be WITHOUT being a hand fix, each ruled out by the row ("not in this row"). */
-export const NOT_A_HAND_FIX = Object.freeze(["decision", "credential", "publish"]);
-
-const HAND_FIX_LINE = /^\s*(?:[-*>]\s+)?(?:\*\*|__)?Hand-fix:(?:\*\*|__)?\s*(.*)$/i;
-const NOT_A_HAND_FIX_LINE = /^\s*(?:[-*>]\s+)?(?:\*\*|__)?Not-a-hand-fix:(?:\*\*|__)?\s*(.*)$/i;
-/** `<what the org should have done> — <which gate or brief would have done it>`: an EM DASH, and both halves. */
-const HAND_FIX_SHAPE = /^(\S.*?)\s+—\s+(\S.*)$/;
-/** `<decision|credential|publish> — <reason>`. */
-const NOT_A_HAND_FIX_SHAPE = new RegExp(`^(${NOT_A_HAND_FIX.join("|")})\\s+—\\s+(\\S.*)$`);
-
-/** The one-line spelling both refusals print, so an author learns the format from the first refusal. */
-export const HAND_FIX_FORMAT = "Hand-fix: <what the org should have done> — <which gate or brief would have done it>";
-export const NOT_A_HAND_FIX_FORMAT = `Not-a-hand-fix: <${NOT_A_HAND_FIX.join("|")}> — <reason>`;
-
-/**
- * The refusal `pr-open.ts` prints for a malformed declaration, or null when the body has none.
- * @param body the pull request's body
- */
-export function declarationRefusal(body: string): string | null {
-  const { malformed } = declarationsIn(body);
-  if (malformed.length === 0) return null;
-  return `pr-open: REFUSED -- ${malformed.length} hand-fix declaration(s) miss the format (an em dash and both halves `
-    + `are required; a hyphen does not clear it), so the ledger would silently not count them:\n`
-    + malformed.map((line) => `  IGNORED: ${line}`).join("\n")
-    + `\nThe formats:\n  ${HAND_FIX_FORMAT}\n  ${NOT_A_HAND_FIX_FORMAT}\nNothing was sent to GitHub (#2939).`;
-}
-
-/**
- * Every `Hand-fix:` and `Not-a-hand-fix:` line in a body. `malformed` keeps the lines that NAME a declaration and miss its shape (a hyphen, one half missing), so a refusal can quote them and a count never silently drops one.
- * @param body the pull request's body, or null when it has none
- */
-export function declarationsIn(body: string | null | undefined): {
-    handFixes: { did: string; gate: string; }[]; notHandFixes: { kind: string; reason: string; }[];
-    malformed: string[];
-} {
-  const handFixes: { did: string; gate: string; }[] = [];
-  const notHandFixes: { kind: string; reason: string; }[] = [];
-  const malformed: string[] = [];
-  for (const line of String(body ?? "").split(/\r\n|\r|\n/)) {
-    const hand = HAND_FIX_LINE.exec(line);
-    const not = NOT_A_HAND_FIX_LINE.exec(line);
-    const shape = hand ? HAND_FIX_SHAPE.exec(hand[1].trim()) : not ? NOT_A_HAND_FIX_SHAPE.exec(not[1].trim()) : null;
-    if (!hand && !not) continue;
-    if (!shape) malformed.push(line.trim());
-    else if (hand) handFixes.push({ did: shape[1].trim(), gate: shape[2].trim() });
-    else notHandFixes.push({ kind: shape[1], reason: shape[2].trim() });
-  }
-  return { handFixes, notHandFixes, malformed };
-}
-
 /**
  * one unit of work that reached `main`: a pull request with the commits it carried, or a commit nothing groups.
  */
@@ -111,18 +66,11 @@ export type Change = { key: string; number: number | null; title: string; at: st
 export type LedgerEntry = { key: string; number: number | null; title: string; at: string; humanAuthored: boolean; via: "derived" | "declared" | "both"; humans: string[]; declared: { did: string, gate: string }[] };
 
 
-export type Run = (args: string[]) => string;
-
 /**
  * `git` run IN `cwd`, which the caller must name (#3363). The tick's working directory is the TOOL's checkout, so a `git` with no `cwd` answered about `a11ign/agent-org` while `gh` answered about the project: two repositories, one count, and a refusal on every tick.
  */
 const gitIn = (cwd: string): Run => (args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: sandboxGitEnv() });
-/**
- * The code host's own runner, with the buffer a window of `main`'s commits needs: what the operations below are run on.
- * @param args the arguments of one code host call
- */
-const hostRun: Run = (args) => rows().runnerWith({ maxBuffer: 256 * 1024 * 1024 })(args);
 
 /** Pages of 100 merged pull requests read for the ledger's window: 5,000, the limit the search was given. */
 const MERGED_WINDOW_PAGES = 50;
@@ -146,15 +94,21 @@ export const HAND_REROUTE_READ_EVERY_MS = DAY_MS;
  */
 export function recordHandReroutes({ logPath, markerPath, now, read = gatherChanges(), report = (line) => process.stderr.write(`${line}\n`) }: { logPath: string; markerPath: string; now: number; read?: ReturnType<typeof gatherChanges>; report?: (line: string) => void; }): number {
   try {
-    if (now - lastRun(markerPath) < HAND_REROUTE_READ_EVERY_MS) return 0;
-    markRun(markerPath, now);
-    const reading = readLedger({ read, now: new Date(now) });
-    if (reading.status !== "read") report(`failure-ledger: hand fixes not read (${reading.why})`);
-    return recordFailures({ logPath, events: handRerouteEvents(reading), now, report }).appended;
+    return recordReroutesOnce({ logPath, markerPath, now, read, report });
   } catch (cause) {
     report(`failure-ledger: hand-reroute recorder failed: ${String((cause as Error)?.message ?? cause).split("\n")[0]}`);
     return 0;
   }
+}
+
+function recordReroutesOnce({ logPath, markerPath, now, read, report }: {
+    logPath: string; markerPath: string; now: number; read: (range: { from: Date; to: Date; }) => Change[]; report: (line: string) => void;
+}): number {
+  if (now - lastRun(markerPath) < HAND_REROUTE_READ_EVERY_MS) return 0;
+  markRun(markerPath, now);
+  const reading = readLedger({ read, now: new Date(now) });
+  if (reading.status !== "read") report(`failure-ledger: hand fixes not read (${reading.why})`);
+  return recordFailures({ logPath, events: handRerouteEvents(reading), now, report }).appended;
 }
 
 /**
@@ -172,25 +126,41 @@ export function readLedger({ read, now = new Date(), days = WINDOW_DAYS, lists }
         read: (range: { from: Date; to: Date; }) => Change[]; now?: Date; days?: number;
         lists?: { org?: readonly string[]; automation?: readonly string[]; };
     }) {
+  const { from, mid, to } = windowsOf({ now, days });
+  const changes = changesOrWhy({ read, range: { from, to } });
+  if (typeof changes === "string") return refusedReading({ why: changes, days });
+  return readingOf({ changes, from, mid, to, days, lists });
+}
+
+function windowsOf({ now, days }: { now: Date; days: number; }) {
   const to = now;
   const mid = new Date(now.getTime() - days * DAY_MS);
   const from = new Date(mid.getTime() - days * DAY_MS);
-  let changes: Change[];
+  return { from, mid, to };
+}
+
+function changesOrWhy({ read, range }: { read: (range: { from: Date; to: Date; }) => Change[]; range: { from: Date; to: Date; }; }): Change[] | string {
   try {
-    changes = read({ from, to });
+    return read(range);
   } catch (cause) {
-    return { status: ("unknown" as const), count: null, previous: null, trend: ("unknown" as const),
-      why: String((cause as Error).message ?? cause).split("\n")[0], days, current: null };
+    return String((cause as Error).message ?? cause).split("\n")[0];
   }
+}
+
+function readingOf({ changes, from, mid, to, days, lists }: {
+    changes: Change[]; from: Date; mid: Date; to: Date; days: number;
+    lists?: { org?: readonly string[]; automation?: readonly string[]; };
+}) {
   const current = buildLedger(inWindow(changes, { from: mid, to }), lists);
   const before = buildLedger(inWindow(changes, { from, to: mid }), lists);
   const untrusted = unreadRefusal(current, "current") ?? unreadRefusal(before, "previous");
-  if (untrusted !== null) {
-    return { status: ("unknown" as const), count: null, previous: null, trend: ("unknown" as const),
-      why: untrusted, days, current: null };
-  }
+  if (untrusted !== null) return refusedReading({ why: untrusted, days });
   return { status: ("read" as const), count: current.count, previous: before.count,
     trend: trendOf(before.count, current.count), why: null, days, current };
+}
+
+function refusedReading({ why, days }: { why: string; days: number; }) {
+  return { status: ("unknown" as const), count: null, previous: null, trend: ("unknown" as const), why, days, current: null };
 }
 
 /**
@@ -221,6 +191,16 @@ export function trendOf(previous: number | null, current: number | null): "falli
  * @param lists.automation the readonly list of string
  */
 export function buildLedger(changes: Change[], lists?: { org?: readonly string[]; automation?: readonly string[]; }) {
+  const { counted, excluded, unread } = sortByVerdict(changes, lists);
+  const entries = [...counted.values()];
+  const via = (kind: string) => entries.filter((e) => e.via === kind).length;
+  const latest = entries.map((e) => e.at).sort().at(-1) ?? null;
+  return { count: entries.length, derived: via("derived"), declared: via("declared"), both: via("both"),
+    humanAuthored: entries.filter((e) => e.humanAuthored).length, latest, entries, excluded, unread,
+    examined: changes.length };
+}
+
+function sortByVerdict(changes: Change[], lists?: { org?: readonly string[]; automation?: readonly string[]; }) {
   const counted: Map<string, LedgerEntry> = new Map();
   const excluded: { key: string; kind: string; reason: string; }[] = [];
   const unread: { key: string; why: string; }[] = [];
@@ -230,12 +210,7 @@ export function buildLedger(changes: Change[], lists?: { org?: readonly string[]
     else if (judged.verdict === "excluded") excluded.push(judged);
     else if (judged.verdict === "unread") unread.push(judged);
   }
-  const entries = [...counted.values()];
-  const via = (kind: string) => entries.filter((e) => e.via === kind).length;
-  const latest = entries.map((e) => e.at).sort().at(-1) ?? null;
-  return { count: entries.length, derived: via("derived"), declared: via("declared"), both: via("both"),
-    humanAuthored: entries.filter((e) => e.humanAuthored).length, latest, entries, excluded, unread,
-    examined: changes.length };
+  return { counted, excluded, unread };
 }
 
 /**
@@ -249,19 +224,29 @@ export function judgeChange(change: Change, lists?: { org?: readonly string[]; a
 { verdict: "unread"; key: string; why: string; } | { verdict: "clean"; } {
   const humans = [...new Set(change.actors.filter((a) => classifyLogin(a, lists) === "human"))].map(String);
   const { handFixes, notHandFixes } = declarationsIn(change.body);
-  if (humans.length > 0 && handFixes.length === 0 && notHandFixes.length > 0) {
-    const [first] = notHandFixes;
-    return { verdict: "excluded", key: change.key, kind: first.kind, reason: first.reason };
-  }
-  if (humans.length > 0 || handFixes.length > 0) {
-    const via = humans.length > 0 ? (handFixes.length > 0 ? "both" : "derived") : "declared";
-    return { verdict: "counted", entry: { key: change.key, number: change.number, title: change.title, at: change.at,
-      humanAuthored: classifyLogin(change.author, lists) === "human", via, humans, declared: handFixes } };
-  }
+  if (humans.length > 0 && handFixes.length === 0 && notHandFixes.length > 0) return excludedVerdict(change, notHandFixes[0]);
+  if (humans.length > 0 || handFixes.length > 0) return countedVerdict({ change, humans, handFixes, lists });
+  return unreadVerdict(change, lists) ?? { verdict: "clean" };
+}
+
+function excludedVerdict(change: Change, first: { kind: string; reason: string; }): { verdict: "excluded"; key: string; kind: string; reason: string; } {
+  return { verdict: "excluded", key: change.key, kind: first.kind, reason: first.reason };
+}
+
+function countedVerdict({ change, humans, handFixes, lists }: {
+    change: Change; humans: string[]; handFixes: { did: string; gate: string; }[];
+    lists?: { org?: readonly string[]; automation?: readonly string[]; };
+}): { verdict: "counted"; entry: LedgerEntry; } {
+  const via = humans.length > 0 ? (handFixes.length > 0 ? "both" : "derived") : "declared";
+  return { verdict: "counted", entry: { key: change.key, number: change.number, title: change.title, at: change.at,
+    humanAuthored: classifyLogin(change.author, lists) === "human", via, humans, declared: handFixes } };
+}
+
+function unreadVerdict(change: Change, lists?: { org?: readonly string[]; automation?: readonly string[]; }): { verdict: "unread"; key: string; why: string; } | null {
   if (change.actors.some((a) => classifyLogin(a, lists) === "unknown") || change.actors.length === 0) {
     return { verdict: "unread", key: change.key, why: "a commit of this change has an author GitHub resolves to no account (an unlinked email, or `web-flow`)" };
   }
-  return { verdict: "clean" };
+  return null;
 }
 
 /**
@@ -317,17 +302,22 @@ export function gatherChanges({ checkout = HOME_CHECKOUT, git = gitIn(checkout),
     const prs = mergedPullRequests(repo, from);
     const logins = loginsBySha(repo, from);
     const changes: Map<string, Change> = new Map();
-    for (const commit of firstParentLine(git, base, from)) {
-      const number = pullRequestNumber(commit);
-      const pr = number === null ? undefined : prs.get(number);
-      const key = number === null ? `commit:${commit.sha}` : `pr:${number}`;
-      const change = changes.get(key) ?? { key, number, title: pr?.title ?? commit.subject, at: commit.at,
-        author: pr ? pr.author : null, actors: pr?.author ? [pr.author] : [], body: pr ? pr.body : null };
-      for (const sha of carriedShas(git, commit)) change.actors.push(logins.get(sha) ?? null);
-      changes.set(key, change);
-    }
+    for (const commit of firstParentLine(git, base, from)) recordCommit({ git, commit, prs, logins, changes });
     return [...changes.values()];
   };
+}
+
+function recordCommit({ git, commit, prs, logins, changes }: {
+    git: Run; commit: { sha: string; parents: string[]; subject: string; at: string; };
+    prs: Map<number, { author: string | null; title: string; body: string; }>; logins: Map<string, string | null>; changes: Map<string, Change>;
+}): void {
+  const number = pullRequestNumber(commit);
+  const pr = number === null ? undefined : prs.get(number);
+  const key = number === null ? `commit:${commit.sha}` : `pr:${number}`;
+  const change = changes.get(key) ?? { key, number, title: pr?.title ?? commit.subject, at: commit.at,
+    author: pr ? pr.author : null, actors: pr?.author ? [pr.author] : [], body: pr ? pr.body : null };
+  for (const sha of carriedShas(git, commit)) change.actors.push(logins.get(sha) ?? null);
+  changes.set(key, change);
 }
 
 /**
@@ -394,58 +384,6 @@ function pullRequestNumber({ subject, parents }: { subject: string; parents: str
 }
 
 /**
- * A READ AGAINST A STALE BASE IS NOT A READING (#3096). `base` is a ref in the checkout that ran the gate, and the tick's
- * `primary:update` is `ExecStartPre=-`, so a failed update is ignored and the log is read as of whenever it last worked,
- * while the logins come live. Throws, naming both shas, when `base` is not the head `main` has now -- and says whether the
- * checkout is behind or is not the project's at all (#3363: the tick ran git in the tool's checkout, and "stale" was false).
- * @param options what the check compares
- * @param options.git runs a `git` command in the checkout
- * @param options.repo the repository whose `main` is live
- * @param options.base the ref the read was made from
- */
-export function assertBaseIsLive({ git, repo, base }: { git: Run; repo: string; base: string; }) {
-  const local = git(["rev-parse", base]).trim();
-  const live = rows().mainShaOf({ repo, run: hostRun });
-  if (local !== live) throw new Error(whyNotLive({ git, repo, base, local, live }));
-}
-
-/**
- * WHY a base is not main's head, which is two different facts with two different remedies (#3363): the checkout is the
- * project's and BEHIND (update it), or it is ANOTHER REPOSITORY's (point the read at the project's). Told apart by the
- * checkout's `origin`; one that cannot be read says so and claims neither.
- * @param options what the check compares
- * @param options.git runs a `git` command in the checkout
- * @param options.repo the repository whose `main` is live
- * @param options.base the ref the read was made from
- * @param options.local the base ref's sha
- * @param options.live main's sha on GitHub
- */
-function whyNotLive({ git, repo, base, local, live }: { git: Run; repo: string; base: string; local: string; live: string; }): string {
-  const seen = `the base ref ${base} is ${local} but main is ${live} on GitHub`;
-  let origin;
-  try {
-    origin = git(["remote", "get-url", "origin"]).trim();
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message.split("\n")[0] : String(cause);
-    return `${seen}: this checkout is stale, or it is not ${repo}'s (its origin could not be read: ${reason}), so the log it reads is not main's`;
-  }
-  if (!namesRepository(origin, repo)) {
-    return `${seen}: the checkout this read ran git in is ${origin}, not ${repo}, so the log it reads is another repository's. It is not stale; it is the wrong checkout`;
-  }
-  return `${seen}: this checkout is stale, so the log it reads is not main's`;
-}
-
-/**
- * Whether a remote URL names `repo` (`https://github.com/o/r.git`, `git@github.com:o/r`): the LAST two path segments, so `o/r-fork` and `x/o/r` are other repositories.
- * @param url the remote's URL
- * @param repo the repository's name, `owner/name`
- */
-function namesRepository(url: string, repo: string) {
-  const escaped = repo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[/:])${escaped}(?:\\.git)?/?$`, "i").test(url.trim());
-}
-
-/**
  * The CLI: print the line (`--list` adds one row per counted change, `--json` the whole reading). Exit 0 when the read succeeded, 1 when it was refused -- the count is "unknown", and a caller must be able to tell.
  * @param argv the command-line arguments, after the program name
  * @param deps what the run reads from and writes to
@@ -482,10 +420,7 @@ function parseArgs(argv: string[]) {
  * @param reading the reading to print
  */
 export function ledgerLine(reading: ReturnType<typeof readLedger>): string {
-  if (reading.status === "unknown" || reading.current === null) {
-    return `HAND FIXES (last ${reading.days}d, target 0): UNKNOWN -- the read was refused (${reading.why}). `
-      + "This is not zero.";
-  }
+  if (reading.status === "unknown" || reading.current === null) return refusedLine(reading);
   const current = reading.current;
   const unread = current.unread.length > 0 ? `; ${current.unread.length} change(s) UNREAD (an author resolves to no account)` : "";
   const excluded = current.excluded.length > 0 ? `; ${current.excluded.length} excluded as ${NOT_A_HAND_FIX.join("/")}` : "";
@@ -493,6 +428,11 @@ export function ledgerLine(reading: ReturnType<typeof readLedger>): string {
     + `${current.both} both) of ${current.examined} changes, ${current.humanAuthored} of them PRs a human account authored; latest `
     + `${current.latest?.slice(0, 10) ?? "none"}; previous ${reading.days}d: ${reading.previous}, ${reading.trend}`
     + `${excluded}${unread}.`;
+}
+
+function refusedLine(reading: ReturnType<typeof readLedger>): string {
+  return `HAND FIXES (last ${reading.days}d, target 0): UNKNOWN -- the read was refused (${reading.why}). `
+    + "This is not zero.";
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

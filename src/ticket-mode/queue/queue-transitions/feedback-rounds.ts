@@ -75,7 +75,7 @@ function roundOrHandBack(given: RoundAt & Readonly<{ options: RoundOptions | und
   if (conflictOnly !== undefined && conflictRoundLeft(entry, conflictOnly)) return queueConflictRound({ ...given, on: conflictOnly });
   if (uncounted && (entry.freeRounds ?? 0) < MAX_FEEDBACK_ROUNDS) return queueUncountedRound(given);
   if (rounds < MAX_FEEDBACK_ROUNDS) return queueRound(given);
-  if (isWatched(entry)) return capPlannerRound(queue, entry, feedback, now);
+  if (isWatched(entry)) return capPlannerRound(queue, entry, { feedback, now });
   return handBack(queue, entry, { handedBack: `The pull requests keep getting feedback: the board answered ${rounds} rounds on its own and stopped. Respond to review starts another. The latest: ${feedback}`, now });
 }
 
@@ -89,7 +89,7 @@ function roundOrHandBack(given: RoundAt & Readonly<{ options: RoundOptions | und
  */
 function handBack(queue: Queue, entry: Entry, { handedBack, now }: Readonly<{ handedBack: string; now: number }>): Queue {
   const handed = replace(queue, entry.ticket.key, (e) => ({ ...e, handedBack, ...(entry.checkHeads === undefined ? {} : { checkHeads: entry.checkHeads }) }));
-  return entry.handedBack === handedBack ? handed : logEvent(handed, entry.ticket.key, now, { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack });
+  return entry.handedBack === handedBack ? handed : logEvent(handed, entry.ticket.key, { at: now, body: { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack } });
 }
 
 /**
@@ -159,7 +159,7 @@ const queueRound = (given: RoundAt): Queue =>
  * @param given.on the conflict the round resolves
  */
 const queueConflictRound = (given: RoundAt & Readonly<{ on: ConflictOn }>): Queue =>
-  queuedFor({ ...given, fields: { feedback: conflictRoundFeedback(given.queue, given.entry, given.on, given.feedback), ...conflictFields(given.entry, given.on) } });
+  queuedFor({ ...given, fields: { feedback: conflictRoundFeedback(given.queue, given.entry, { on: given.on, feedback: given.feedback }), ...conflictFields(given.entry, given.on) } });
 
 /**
  * The same round, counted toward no cap: it answers only checks that count toward none, and the run's `freeRounds` counts it, so there are at most {@link MAX_FEEDBACK_ROUNDS} of them.
@@ -186,7 +186,7 @@ function queuedFor(given: RoundAt & Readonly<{ fields: Pick<Entry, "feedback" | 
   const { queue, entry, fields, now, cause } = given;
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), ...fields };
   const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== entry.ticket.key), round] };
-  return logEvent(queued, entry.ticket.key, now, { kind: "round", cause, reason: shortReason(fields.feedback ?? "") });
+  return logEvent(queued, entry.ticket.key, { at: now, body: { kind: "round", cause, reason: shortReason(fields.feedback ?? "") } });
 }
 
 /**

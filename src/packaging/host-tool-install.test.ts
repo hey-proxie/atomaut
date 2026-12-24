@@ -415,7 +415,7 @@ test("#2793: `update-tool` REFUSES a tree with a modified tracked file, naming i
     commit("second");
     writeFileSync(join(tool, "file.txt"), "edited by hand\n");
     assert.match(at(tool)(["status", "--porcelain"]), /file\.txt/, "POSITIVE CONTROL: the fixture is dirty BEFORE it is refused");
-    assert.throws(() => updateTool(tool, at(tool)), /uncommitted changes[\s\S]*file\.txt/);
+    assert.throws(() => updateTool(tool, { run: at(tool) }), /uncommitted changes[\s\S]*file\.txt/);
     assert.equal(at(tool)(["rev-parse", "HEAD"]).trim(), first, "HEAD did not move");
     assert.equal(readFileSync(join(tool, "file.txt"), "utf8"), "edited by hand\n", "and the edit was neither stashed nor reset");
   });
@@ -425,7 +425,7 @@ test("#2793: `update-tool` REFUSES a linked worktree, which detaching would take
   withUpstreamAndClones(({ tool, at }) => {
     const linked = `${tool}-linked`;
     at(tool)(["worktree", "add", "-q", "-b", "elsewhere", linked]);
-    assert.throws(() => updateTool(linked, at(linked)), /not a primary checkout/);
+    assert.throws(() => updateTool(linked, { run: at(linked) }), /not a primary checkout/);
     assert.equal(at(linked)(["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "elsewhere", "the worktree is still on its branch");
     rmSync(linked, { recursive: true, force: true });
   });

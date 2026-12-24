@@ -24,20 +24,27 @@ const KEY = /^[A-Za-z0-9_-]+$/;
  * `GET /api/pane`: the last lines of a run's terminal, redacted, with the prompt it shows. Undefined for any other request. This route is read only: it types nothing, and the unredacted
  * text never leaves the board. The ticket hook refuses this path to every run (`BOARD_HOST_ROUTE_REFUSAL`).
  * @param deps the board's clock and, when its pool reads panes, the pane read
- * @param method the request's method
- * @param path the request's path
- * @param _body the request's body, which this route does not read
- * @param query the request's query string, with the run's key and line count
+ * @param request the request, whose body this route does not read
+ * @param request.method the request's method
+ * @param request.path the request's path
+ * @param request.query the request's query string, with the run's key and line count
  */
-export async function paneRoute(deps: PaneRouteDeps, method: string, path: string, _body: unknown, query: URLSearchParams): Promise<Answer | undefined> {
+export async function paneRoute(deps: PaneRouteDeps, { method, path, query }: Readonly<{ method: string; path: string; query: URLSearchParams }>): Promise<Answer | undefined> {
   if (method !== "GET" || path !== "/api/pane") return undefined;
   const asked = paneAskOf(query);
   if ("error" in asked) return refuse(400, asked.error);
-  if (deps.pane === undefined) return refuse(501, "this board's pool reads no pane");
+  if (!hasPane(deps)) return refuse(501, "this board's pool reads no pane");
+  return paneAnswerOf(deps, asked);
+}
+
+function hasPane(deps: PaneRouteDeps): deps is PaneRouteDeps & { pane: NonNullable<PaneRouteDeps["pane"]> } {
+  return deps.pane !== undefined;
+}
+
+async function paneAnswerOf(deps: PaneRouteDeps & { pane: NonNullable<PaneRouteDeps["pane"]> }, asked: Readonly<{ key: string; lines: number }>): Promise<Answer> {
   try {
     const tail = await deps.pane(asked.key, asked.lines);
-    if (tail === null) return refuse(404, `${asked.key} has no run on the board`);
-    return [200, paneRecord(tail, asked.lines, deps.now(), await instanceLeakPatterns())];
+    return tail === null ? refuse(404, `${asked.key} has no run on the board`) : [200, paneRecord({ tail, lines: asked.lines, readAt: deps.now(), patterns: await instanceLeakPatterns() })];
   } catch (err) {
     if (err instanceof PaneReadFailure) return refuse(502, err.message);
     throw err;
@@ -47,12 +54,10 @@ export async function paneRoute(deps: PaneRouteDeps, method: string, path: strin
 /**
  * What a pane read answers, with the text and the prompt it shows redacted by `patterns`. The text's ANSI escapes are stripped by the pool's read before this (`pool-pane-read.ts`), and
  * the prompt is read from the text before redaction, with its fields redacted the same way. PURE.
- * @param tail the place of the run and the pane's text, or null text when it has no pane
- * @param lines the number of lines asked for
- * @param readAt the time the pane was read
- * @param patterns the instance's leak patterns, which the text is redacted by
+ * @param read the place of the run and the pane's text (null text when it has no pane), the number of lines asked for, the time the pane was read, and the instance's leak patterns, which the text is redacted by
  */
-function paneRecord(tail: PaneTail, lines: number, readAt: number, patterns: readonly LeakPattern[]): PaneRead {
+function paneRecord(read: Readonly<{ tail: PaneTail; lines: number; readAt: number; patterns: readonly LeakPattern[] }>): PaneRead {
+  const { tail, lines, readAt, patterns } = read;
   const { text, ...place } = tail;
   if (text === null) return { ...place, lines, text: null, redactions: [], prompt: null, readAt };
   const redacted = redactPane(text, patterns);

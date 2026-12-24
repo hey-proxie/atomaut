@@ -80,50 +80,50 @@ describe("the roster fact", () => {
 describe("clearBeforeOrder", () => {
   test("(1) a persistent seat is sent no /clear and `sent` is false", () => {
     const recording = recorder();
-    assert.deepEqual(clearBeforeOrder(recording.run, SEAT, noSettle, NO_TRANSCRIPTS, SESSIONS), { sent: false, refusal: null });
+    assert.deepEqual(clearBeforeOrder(recording.run, SEAT, { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS }), { sent: false, refusal: null });
     assert.deepEqual(recording.calls, []);
   });
 
   test("(2) over the threshold it is sent /compact and not /clear", () => {
     const recording = recorder();
     const root = transcriptRootFor(SEAT, COMPACT_THRESHOLD_TOKENS + 1);
-    assert.deepEqual(clearBeforeOrder(recording.run, SEAT, noSettle, root, SESSIONS), { sent: false, refusal: null });
+    assert.deepEqual(clearBeforeOrder(recording.run, SEAT, { sleep: noSettle, contextRoot: root, sessions: SESSIONS }), { sent: false, refusal: null });
     assert.deepEqual(recording.typed(), [`${SEAT}: /compact`]);
   });
 
   test("(2) CONTROL: AT the threshold, nothing is sent", () => {
     const recording = recorder();
-    clearBeforeOrder(recording.run, SEAT, noSettle, transcriptRootFor(SEAT, COMPACT_THRESHOLD_TOKENS), SESSIONS);
+    clearBeforeOrder(recording.run, SEAT, { sleep: noSettle, contextRoot: transcriptRootFor(SEAT, COMPACT_THRESHOLD_TOKENS), sessions: SESSIONS });
     assert.deepEqual(recording.calls, []);
   });
 
   test("(3) with no readable transcript it sends nothing -- cannot tell is never assumed big", () => {
     const recording = recorder();
-    clearBeforeOrder(recording.run, SEAT, noSettle, NO_TRANSCRIPTS, SESSIONS);
+    clearBeforeOrder(recording.run, SEAT, { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS });
     assert.deepEqual(recording.calls, []);
   });
 
   test("(5) CONTROL: the same fixture roster still /clears a standing seat without the fact", () => {
     const recording = recorder();
-    assert.deepEqual(clearBeforeOrder(recording.run, "ceo", noSettle, NO_TRANSCRIPTS, SESSIONS), { sent: true, refusal: null });
+    assert.deepEqual(clearBeforeOrder(recording.run, "ceo", { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS }), { sent: true, refusal: null });
     assert.deepEqual(recording.typed(), ["ceo: /clear"]);
     const big = recorder();
-    clearBeforeOrder(big.run, "ceo", noSettle, transcriptRootFor("ceo", COMPACT_THRESHOLD_TOKENS * 2), SESSIONS);
+    clearBeforeOrder(big.run, "ceo", { sleep: noSettle, contextRoot: transcriptRootFor("ceo", COMPACT_THRESHOLD_TOKENS * 2), sessions: SESSIONS });
     assert.deepEqual(big.typed(), ["ceo: /clear"]);
   });
 
   test("(5) CONTROL: a per-row instance behaves as before -- no clear, compacted over the threshold", () => {
     const quiet = recorder();
-    assert.deepEqual(clearBeforeOrder(quiet.run, "worker-11", noSettle, NO_TRANSCRIPTS, SESSIONS), { sent: false, refusal: null });
+    assert.deepEqual(clearBeforeOrder(quiet.run, "worker-11", { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS }), { sent: false, refusal: null });
     assert.deepEqual(quiet.calls, []);
     const big = recorder();
-    clearBeforeOrder(big.run, "worker-11", noSettle, transcriptRootFor("worker-11", COMPACT_THRESHOLD_TOKENS + 1), SESSIONS);
+    clearBeforeOrder(big.run, "worker-11", { sleep: noSettle, contextRoot: transcriptRootFor("worker-11", COMPACT_THRESHOLD_TOKENS + 1), sessions: SESSIONS });
     assert.deepEqual(big.typed(), ["worker-11: /compact"]);
   });
 
   test("a refused /compact is passed through, and the order is still not preceded by a /clear", () => {
     const refusing = () => { throw new Error("herdr: no such agent"); };
-    const got = clearBeforeOrder(refusing, SEAT, noSettle, transcriptRootFor(SEAT, COMPACT_THRESHOLD_TOKENS + 1), SESSIONS);
+    const got = clearBeforeOrder(refusing, SEAT, { sleep: noSettle, contextRoot: transcriptRootFor(SEAT, COMPACT_THRESHOLD_TOKENS + 1), sessions: SESSIONS });
     assert.equal(got.sent, false);
     assert.match(String(got.refusal), /no such agent/);
   });
@@ -150,19 +150,19 @@ describe("the seat is never offered a row, and cannot claim one", () => {
 
   test("(4) `route` skips an idle persistent seat for the pool and names why", () => {
     const agents = [{ label: SEAT, status: "idle" }];
-    const got = route("engineers", agents, [SEAT], eligibility());
+    const got = route("engineers", agents, { roster: [SEAT], ineligibleReason: eligibility() });
     assert.ok("refusal" in got, "no engineer is free");
     assert.match(got.refusal, new RegExp(PERSISTENT_SEEN.replace(/[()#]/g, "\\$&")));
   });
 
   test("(4) CONTROL: the same pool offers an idle engineer, and the seat is skipped in favour of it", () => {
     const agents = [{ label: SEAT, status: "idle" }, { label: "worker-4", status: "idle" }];
-    assert.deepEqual(route("engineers", agents, [SEAT, "worker-4"], eligibility()), { label: "worker-4" });
+    assert.deepEqual(route("engineers", agents, { roster: [SEAT, "worker-4"], ineligibleReason: eligibility() }), { label: "worker-4" });
     assert.equal(eligibility()("worker-tooling"), DRAINED_SEEN, "CONTROL: the drain's refusal is unchanged beside it");
   });
 
   test("(4) an order addressed to the seat BY NAME still reaches it: deliberate orders are the only ones that do", () => {
-    assert.deepEqual(route(SEAT, [{ label: SEAT, status: "idle" }], [], eligibility()), { label: SEAT });
+    assert.deepEqual(route(SEAT, [{ label: SEAT, status: "idle" }], { roster: [], ineligibleReason: eligibility() }), { label: SEAT });
   });
 
   test("(4) row-claim refuses it, naming `persistent`, before a single write", () => {

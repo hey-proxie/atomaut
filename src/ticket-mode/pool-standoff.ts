@@ -86,14 +86,13 @@ type RefusedBlock = Readonly<{ at: number; over?: string }>;
  * A comment already on the pull request says the re-review was recorded, after a restart or for a pull request no run holds, so it is not posted again.
  * @param ctx the pool
  * @param reviewer the reviewer of the head
- * @param url the pull request's address
- * @param state the review state of the head
- * @param seams the worker's replies, the refused ask's keeper and the refusal's mark
- * @param seams.repliesSince reads the worker's replies since a time, or null when they cannot be read
- * @param seams.keepAsk keeps the refused verdict's text
- * @param seams.markRefusedOver marks a refusal over a block at an earlier commit
+ * @param given the pull request's address, the review state of the head, and the seams
+ * @param given.url the pull request's address
+ * @param given.state the review state of the head
+ * @param given.seams the worker's replies (`repliesSince` reads them since a time, or null when they cannot be read), the refused ask's keeper (`keepAsk` keeps the refused verdict's text) and the refusal's mark (`markRefusedOver` marks a refusal over a block at an earlier commit)
  */
-export async function recordRefusedRereview(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, seams: RefusalSeams): Promise<void> {
+export async function recordRefusedRereview(ctx: PoolContext, reviewer: ReviewerPort, given: { url: string; state: ReviewState; seams: RefusalSeams }): Promise<void> {
+  const { url, state, seams } = given;
   const { head } = state;
   const block = await refusedBlockOf({ ctx, reviewer }, url, state);
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
@@ -153,7 +152,7 @@ async function recordNew(rereview: Pending, found: Found): Promise<void> {
   const reply = replies.length === 0 ? null : replies.map(({ text }) => text.trim()).join("\n\n").slice(-REPLIES_KEPT);
   log(`${rereview.url}: the re-review at ${rereview.state.head.slice(0, 8)} ended ${ENDED_AS[refused.verdict]}; recorded`);
   const blockAt = rereview.block.over === undefined ? {} : { blockAt: rereview.block.over };
-  if (held !== undefined) update(rereview.ctx, (queue) => recordRereview(queue, held.ticket.key, { url: rereview.url, head: rereview.state.head, ...blockAt, review: blockTextOf(rereview.state), verdict: refused.verdict, reasons: refused.text, reply, decisions: rereview.look.decided ?? null }, rereview.ctx.now()));
+  if (held !== undefined) update(rereview.ctx, (queue) => recordRereview(queue, held.ticket.key, { result: { url: rereview.url, head: rereview.state.head, ...blockAt, review: blockTextOf(rereview.state), verdict: refused.verdict, reasons: refused.text, reply, decisions: rereview.look.decided ?? null }, now: rereview.ctx.now() }));
   await commentRefused(rereview.ctx, rereview.url, rereviewComment({ head: rereview.state.head, ...blockAt }, refused.verdict, refused.text));
   markBlockOver(rereview);
 }
@@ -290,7 +289,7 @@ export function startStandoffRound(ctx: PoolContext, entry: Entry): boolean {
   const disputed = standoff.stage === "open" ? decisionAtIssue(ctx, entry, standoff) : null;
   const stage = disputed === null ? "worker" : "planner";
   log(`${entry.ticket.key}: ${standoff.url} stayed not convinced at ${standoff.head.slice(0, 8)}; the stand-off goes to ${stage === "planner" ? `the deciding agent (${disputed})` : "the worker"}`);
-  update(ctx, (queue) => standoffRound(queue, entry.ticket.key, stage, stage === "planner" ? standoffPlannerFeedback(standoff) : standoffWorkerFeedback(standoff), ctx.now()));
+  update(ctx, (queue) => standoffRound(queue, entry.ticket.key, { stage, feedback: stage === "planner" ? standoffPlannerFeedback(standoff) : standoffWorkerFeedback(standoff), now: ctx.now() }));
   return true;
 }
 
@@ -363,7 +362,7 @@ function parsedDecision(path: string): PlannerDecision | string {
 
 /** The deciding agent's round ended with `decided`: record it on the run, which has finished by now, with whether the ticket's Decisions hold it. `ctx` is the pool and `key` the run's ticket. */
 export function recordPlannerDecision(ctx: PoolContext, key: string, decided: Decided): void {
-  const planned = (queue: Queue): Queue => plannerDecided(queue, key, decided.decision, ctx.now());
+  const planned = (queue: Queue): Queue => plannerDecided(queue, key, { decision: decided.decision, now: ctx.now() });
   update(ctx, (queue) => (decided.recorded ? planned(queue) : decisionUnrecorded(planned(queue), key)));
 }
 

@@ -75,19 +75,21 @@ export function handoffBatches(handoffs: readonly {
         decision?: boolean;
     }[],
   { now = Date.now(), budget = HANDOFF_BATCH_BYTES, roster = [] }: { now?: number; budget?: number; roster?: readonly string[]; } = {}): { session: string; causeKey: string; prompt: string; ids: string[]; }[] {
-  const bySession: Map<string, {
-      id: string; session: string; prompt: string; queuedAt?: number;
-      decision?: boolean;
-  }[]> = new Map();
+  return [...groupBySession(handoffs).values()].map((forSession) => batchForSession(forSession, { now, budget, roster }));
+}
+
+function groupBySession<T extends { session: string; }>(handoffs: readonly T[]): Map<string, T[]> {
+  const bySession = new Map<string, T[]>();
   for (const h of handoffs) bySession.set(h.session, [...(bySession.get(h.session) ?? []), h]);
-  return [...bySession.values()].map((forSession) => {
-    const { take, held } = fitBatch(forSession, budget, now,
-      targetLabelBytes(forSession[0].session, roster));
-    if (take.length === 1 && held.length === 0) {
-      return { ...handoffOrder(take[0], now), ids: [take[0].id] };
-    }
-    return { ...batchedOrder(take, held, now), ids: take.map((h) => h.id) };
-  });
+  return bySession;
+}
+
+function batchForSession(forSession: Parameters<typeof handoffBatches>[0][number][], { now, budget, roster }: { now: number; budget: number; roster: readonly string[]; }) {
+  const { take, held } = fitBatch(forSession, budget, { now, labelBytes: targetLabelBytes(forSession[0].session, roster) });
+  if (take.length === 1 && held.length === 0) {
+    return { ...handoffOrder(take[0], now), ids: [take[0].id] };
+  }
+  return { ...batchedOrder(take, held, now), ids: take.map((h) => h.id) };
 }
 
 /**
@@ -100,25 +102,37 @@ export function handoffBatches(handoffs: readonly {
  * @param now the time, for how long the oldest has waited
  */
 function batchedOrder(take: readonly { session: string; prompt: string; queuedAt?: number; decision?: boolean; resume?: boolean; }[], held: readonly unknown[], now: number) {
-  const oldest = waitedFor(Math.max(...take.map((h) => now - Number(h.queuedAt ?? now)), 0));
-  const body = take.map((h, i) => `${orderHeading(h, i, take.length, now)}${h.prompt}`).join("\n\n");
+  const body = take.map((h, i) => `${orderHeading({ order: h, index: i, total: take.length, now })}${h.prompt}`).join("\n\n");
   return {
     session: take[0].session,
     ...(take.some((h) => h.resume === true) ? { resume: true } : {}),
     causeKey: `handoff/${take[0].session}/batch-of-${take.length}`,
-    prompt: `${take.length} ORDERS WERE QUEUED FOR YOU AND ARRIVE TOGETHER, oldest first; the oldest has `
-      + `waited ${oldest}. \`prompt:session\` could not deliver any of them when they were written, `
-      + "because you were mid-turn each time, so the gate held them until you were between tasks.\n"
-      + `${decisionHeader(take)}\n`
-      + `THIS IS ONE WAKE CARRYING MANY REPORTS, NOT MANY WAKES: ${CONTEXT_PLACEHOLDER} Sending them one at a time `
-      + "would pay that again for each (#1966, #2102, #3440).\n"
-      + "They are from several senders and were written over the whole period above. RE-READ WHAT THEY "
-      + "NAME BEFORE ACTING: some will already be settled, and the row, the PR and the API are the "
-      + "state -- not this message."
-      + (held.length > 0 ? `\n${held.length} further order(s) for you did not fit in one delivery and `
-        + "are STILL QUEUED; the next tick brings them. Nothing has been dropped." : "")
-      + `\n\n${body}`,
+    prompt: batchedPrompt({ take, held, now, body }),
   };
+}
+
+function batchedPrompt({ take, held, now, body }: { take: Parameters<typeof batchedOrder>[0]; held: Parameters<typeof batchedOrder>[1]; now: number; body: string; }): string {
+  const oldest = waitedFor(Math.max(...take.map((h) => now - Number(h.queuedAt ?? now)), 0));
+  return `${take.length} ORDERS WERE QUEUED FOR YOU AND ARRIVE TOGETHER, oldest first; the oldest has `
+    + `waited ${oldest}. \`prompt:session\` could not deliver any of them when they were written, `
+    + "because you were mid-turn each time, so the gate held them until you were between tasks.\n"
+    + `${decisionHeader(take)}\n`
+    + oneWakeNote()
+    + heldNote(held)
+    + `\n\n${body}`;
+}
+
+function oneWakeNote(): string {
+  return `THIS IS ONE WAKE CARRYING MANY REPORTS, NOT MANY WAKES: ${CONTEXT_PLACEHOLDER} Sending them one at a time `
+    + "would pay that again for each (#1966, #2102, #3440).\n"
+    + "They are from several senders and were written over the whole period above. RE-READ WHAT THEY "
+    + "NAME BEFORE ACTING: some will already be settled, and the row, the PR and the API are the "
+    + "state -- not this message.";
+}
+
+function heldNote(held: readonly unknown[]): string {
+  return held.length > 0 ? `\n${held.length} further order(s) for you did not fit in one delivery and `
+    + "are STILL QUEUED; the next tick brings them. Nothing has been dropped." : "";
 }
 
 /**
@@ -130,16 +144,18 @@ function batchedOrder(take: readonly { session: string; prompt: string; queuedAt
  */
 export function decisionHeader(take: readonly { decision?: boolean; }[]): string {
   const numbers = take.flatMap((h, i) => (declaresDecision(h) ? [i + 1] : []));
-  if (numbers.length === 0) {
-    return `DECISIONS DECLARED: none of these ${take.length} orders. A sender that gave no flag is counted `
-      + "as FYI, so this is what was DECLARED, not proof that nothing here asks -- an ask that belongs to "
-      + `a row is on that row's \`${ANSWER_PREFIX}\` label.`;
-  }
+  if (numbers.length === 0) return noDecisionsDeclared(take.length);
   const listed = numbers.slice(0, MAX_LISTED_DECISIONS).map((n) => `ORDER ${n}`).join(", ");
   const more = numbers.length > MAX_LISTED_DECISIONS
     ? `, and ${numbers.length - MAX_LISTED_DECISIONS} more (each is tagged (DECISION) at its own heading)` : "";
   return `DECISIONS DECLARED: ${numbers.length} of ${take.length} orders ask you for an answer -- ${listed}`
     + `${more}. Read those first. The rest are FYI, or gave no flag and are counted as FYI.`;
+}
+
+function noDecisionsDeclared(count: number): string {
+  return `DECISIONS DECLARED: none of these ${count} orders. A sender that gave no flag is counted `
+    + "as FYI, so this is what was DECLARED, not proof that nothing here asks -- an ask that belongs to "
+    + `a row is on that row's \`${ANSWER_PREFIX}\` label.`;
 }
 
 /**
@@ -209,20 +225,24 @@ const YOU_PLACEHOLDER_BYTES = Buffer.byteLength(YOU_PLACEHOLDER, "utf8");
  *
  * @param handoffs the queued orders for one target
  * @param budget the byte budget the batch is filled within
- * @param now the time, for the "queued ... ago" each order's heading states
- * @param labelBytes the width of the name `addressed` puts in this batch's `<you>`; the default charges no expansion, for a caller with no target
+ * @param options the batch's clock, and the width of the name its `<you>` carries
+ * @param options.now the time, for the "queued ... ago" each order's heading states
+ * @param options.labelBytes the width of the name `addressed` puts in this batch's `<you>`; the default charges no expansion, for a caller with no target
  */
-export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs: readonly T[], budget: number, now: number = Date.now(), labelBytes: number = YOU_PLACEHOLDER_BYTES): { take: T[]; held: T[]; } {
+export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs: readonly T[], budget: number, options: { now?: number; labelBytes?: number } = {}): { take: T[]; held: T[]; } {
+  const { now = Date.now(), labelBytes = YOU_PLACEHOLDER_BYTES } = options;
   const queue = [...handoffs].sort(oldestFirst);
-  const take: T[] = [];
-  let used = BATCH_WRAPPER_BYTES;
-  for (const order of queue) {
-    const size = chargeFor(order, queue.length, now, labelBytes);
-    if (take.length > 0 && used + size > budget) break;
-    take.push(order);
-    used += size;
-  }
+  const take = queue.slice(0, fittingCount({ queue, budget, now, labelBytes }));
   return { take, held: queue.slice(take.length) };
+}
+
+function fittingCount<T extends {prompt: string, queuedAt?: number}>({ queue, budget, now, labelBytes }: { queue: readonly T[]; budget: number; now: number; labelBytes: number; }): number {
+  let used = BATCH_WRAPPER_BYTES;
+  for (const [index, order] of queue.entries()) {
+    if (index > 0 && used + chargeFor({ order, queued: queue.length, now, labelBytes }) > budget) return index;
+    used += chargeFor({ order, queued: queue.length, now, labelBytes });
+  }
+  return queue.length;
 }
 
 /**
@@ -230,18 +250,20 @@ export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs
  *
  * The heading is charged at its widest position, since over-charging costs a long batch its last entry at worst, while under-charging costs the delivery. `labelBytes` has no default here, since a default that charged no expansion would under-charge; `fitBatch`'s default is safe only because the path to `execFileSync` always supplies the real width.
  *
- * @param order the queued order
- * @param order.prompt the order's authored text
- * @param order.queuedAt when it was queued, in milliseconds
- * @param order.decision whether its sender declared it an ask for an answer
- * @param queued how many orders the batch being filled holds
- * @param now the time, for the waiting its heading states
- * @param labelBytes the width of the name `addressed` puts in `<you>`
+ * @param charge the order and the batch it is charged in
+ * @param charge.order the queued order
+ * @param charge.order.prompt the order's authored text
+ * @param charge.order.queuedAt when it was queued, in milliseconds
+ * @param charge.order.decision whether its sender declared it an ask for an answer
+ * @param charge.queued how many orders the batch being filled holds
+ * @param charge.now the time, for the waiting its heading states
+ * @param charge.labelBytes the width of the name `addressed` puts in `<you>`
  */
-function chargeFor(order: { prompt: string; queuedAt?: number; decision?: boolean; }, queued: number, now: number, labelBytes: number) {
+function chargeFor(charge: { order: { prompt: string; queuedAt?: number; decision?: boolean; }; queued: number; now: number; labelBytes: number; }) {
+  const { order, queued, now, labelBytes } = charge;
   return Buffer.byteLength(order.prompt, "utf8")
     + expansionBytes(order.prompt, labelBytes)
-    + Buffer.byteLength(orderHeading(order, queued - 1, queued, now), "utf8")
+    + Buffer.byteLength(orderHeading({ order, index: queued - 1, total: queued, now }), "utf8")
     + ORDER_SEPARATOR_BYTES;
 }
 
@@ -250,15 +272,17 @@ function chargeFor(order: { prompt: string; queuedAt?: number; decision?: boolea
  *
  * A budget counts the rendered argv, not the authored text, since the heading and wrapper ride on top of it and an argv past the kernel's ceiling is refused whole. A declared decision is tagged here as well as listed in the header, so a reader who reaches the order without the list still sees it.
  *
- * @param order the queued order
- * @param order.prompt the order's authored text
- * @param order.queuedAt when it was queued, in milliseconds
- * @param order.decision whether its sender declared it an ask for an answer
- * @param index the order's place in its batch, from zero
- * @param total how many orders the batch holds
- * @param now the time, for the waiting it states
+ * @param heading the order and its place in the batch
+ * @param heading.order the queued order
+ * @param heading.order.prompt the order's authored text
+ * @param heading.order.queuedAt when it was queued, in milliseconds
+ * @param heading.order.decision whether its sender declared it an ask for an answer
+ * @param heading.index the order's place in its batch, from zero
+ * @param heading.total how many orders the batch holds
+ * @param heading.now the time, for the waiting it states
  */
-function orderHeading(order: { prompt: string; queuedAt?: number; decision?: boolean; }, index: number, total: number, now: number) {
+function orderHeading(heading: { order: { prompt: string; queuedAt?: number; decision?: boolean; }; index: number; total: number; now: number; }) {
+  const { order, index, total, now } = heading;
   const tag = declaresDecision(order) ? " (DECISION)" : "";
   return `--- ORDER ${index + 1} of ${total}${tag}, queued `
     + `${waitedFor(now - Number(order.queuedAt ?? now))} ago ---\n`;

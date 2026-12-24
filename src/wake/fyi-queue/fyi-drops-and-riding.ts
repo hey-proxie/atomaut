@@ -71,7 +71,7 @@ function rideOn<GateOrder extends {session: string, causeKey: string, prompt: st
   const mine = held.filter((f) => f.session === order.session && !taken.has(f.session));
   if (mine.length === 0) return order;
   taken.add(order.session);
-  const { take } = fitBatch(mine, FYI_RIDE_BYTES, now);
+  const { take } = fitBatch(mine, FYI_RIDE_BYTES, { now });
   rides.set(order.causeKey, take.map((f) => f.id));
   return { ...order, prompt: `${order.prompt}\n\n${fyiSection(take, now)}` };
 }

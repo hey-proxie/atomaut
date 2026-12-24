@@ -23,11 +23,7 @@ test("A11-509: each zsh-only form is refused, naming the form and the bash form 
     ["diff =(sort a) =(sort b)", /`=\(…\)` process substitution/, /scratchpad.*<\(cmd\)/],
     ["vimdiff a.txt =(git show HEAD:a.txt)", /`=\(…\)` process substitution/, /<\(cmd\)/],
   ] as const) {
-    const why = zshSyntaxRefusal(command);
-    assert.ok(why !== null, command);
-    assert.match(why, form, command);
-    assert.match(why, instead, command);
-    assert.ok(why.endsWith(BOTH_SHELLS), `${command}: ends with the sentence every refusal shares`);
+    assertZshRefusal(command, form, instead);
   }
 });
 
@@ -137,3 +133,17 @@ test("A11-509: the Bash hook refuses a zsh-only command with exit 2, naming the 
   assert.ok(refused.say[0].endsWith(`: ${A11_502}`), "names the command");
   assert.equal(toolVerdict("Bash", { command: "xargs -d '\\n' node_modules/.bin/rstest run < list.txt" }).code, 0, "the bash form is let through");
 });
+
+/**
+ * Asserts that `command` is refused, naming `form` and the bash form `instead`, and ends with the shared sentence.
+ * @param command the command the hook reads
+ * @param form the words that name the zsh-only form
+ * @param instead the words that name the bash form to write instead
+ */
+function assertZshRefusal(command: string, form: RegExp, instead: RegExp): void {
+  const why = zshSyntaxRefusal(command);
+  assert.ok(why !== null, command);
+  assert.match(why, form, command);
+  assert.match(why, instead, command);
+  assert.ok(why.endsWith(BOTH_SHELLS), `${command}: ends with the sentence every refusal shares`);
+}

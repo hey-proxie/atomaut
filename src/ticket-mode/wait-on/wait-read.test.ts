@@ -24,6 +24,17 @@ const reviewState = (reviews: Review[]): ReviewState => ({ head: HEAD, trust: "i
 type World = { job?: unknown | Error; run?: CiRun | null | Error | "absent"; pull?: string | null | Error; reviews?: ReviewState | null | Error; ticket?: string | Error | "unknown" | "absent" };
 
 /**
+ * Asserts that a job whose status is `job` reads as unreadable, with a reason that matches `why`.
+ * @param job the job's status as the fleet answers it
+ * @param why the words the reason must have
+ */
+async function assertJobUnreadable(job: unknown, why: RegExp): Promise<void> {
+  const reading = await readWait(JOB, seamsOf({ job }).seams);
+  assert.equal(reading.status, "unreadable");
+  assert.match("why" in reading ? reading.why : "", why);
+}
+
+/**
  * Seams answering from a world, and counting each call.
  * @param world the answers the seams give: the job, the CI run, the pull request, the reviews and the ticket
  */
@@ -75,9 +86,7 @@ test("A11-245: per-box progress is summed, as a list or by box name, and fields 
 
 test("A11-245: a status that is not JSON, has no state or a state the board does not know is unreadable, and says why", async () => {
   for (const [job, why] of [["not json", /not JSON with a state/], [{ progress: { done: 1, total: 2 } }, /not JSON with a state/], [{ state: "paused" }, /state this board does not know: paused/], [[], /not JSON with a state/]] as const) {
-    const reading = await readWait(JOB, seamsOf({ job }).seams);
-    assert.equal(reading.status, "unreadable");
-    assert.match("why" in reading ? reading.why : "", why);
+    await assertJobUnreadable(job, why);
   }
 });
 

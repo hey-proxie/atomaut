@@ -42,9 +42,9 @@ function inState(use: (state: State) => void): void {
 
 test("a ticket leaving the queue does not lose its days: its runs are in the ledger after 51 departed tickets cut it from the queue", () => {
   inState(({ path, hold, sweep, queue }) => {
-    hold(recordRuns(queue(), "HEY-1", [run(1)], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [run(1)], now: NOW }));
     sweep();
-    for (let each = 2; each <= GONE_TICKETS_MAX + 2; each++) hold(recordRuns(queue(), `HEY-${each}`, [run(each)], NOW + each));
+    for (let each = 2; each <= GONE_TICKETS_MAX + 2; each++) hold(recordRuns(queue(), `HEY-${each}`, { read: [run(each)], now: NOW + each }));
     assert.deepEqual(runsOf(queue(), "HEY-1"), [], "the queue no longer holds the first ticket");
     sweep();
     const day = loadLedger(path)!.days["2026-10-28"]!;
@@ -57,9 +57,9 @@ const rerun = (): BranchCiRun => ({ ...run(1), attempt: 2, jobs: [...run(1).jobs
 
 test("a re-run reaches the saved file", () => {
   inState(({ path, hold, sweep, queue }) => {
-    hold(recordRuns(queue(), "HEY-1", [run(1)], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [run(1)], now: NOW }));
     sweep();
-    hold(recordRuns(queue(), "HEY-1", [rerun()], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
     assert.equal(loadLedger(path)!.days["2026-10-28"]!.minutes, 2);
   });
@@ -67,11 +67,11 @@ test("a re-run reaches the saved file", () => {
 
 test("a re-run of a run whose jobs were moved into its ticket's total is counted once too", () => {
   inState(({ path, hold, sweep, queue }) => {
-    hold(recordRuns(queue(), "HEY-1", [run(1)], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [run(1)], now: NOW }));
     sweep();
     hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
     assert.deepEqual(runsOf(queue(), "HEY-1"), [], "the run's jobs are in the total");
-    hold(recordRuns(queue(), "HEY-1", [rerun()], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
     assert.equal(loadLedger(path)!.days["2026-10-28"]!.minutes, 2);
   });
@@ -80,10 +80,10 @@ test("a re-run of a run whose jobs were moved into its ticket's total is counted
 test("a job still running when its run's jobs were moved into the total is counted once, with its minutes", () => {
   inState(({ path, hold, sweep, queue }) => {
     const running = { ...rerun().jobs[1]!, completedAt: null };
-    hold(recordRuns(queue(), "HEY-1", [{ ...run(1), jobs: [...run(1).jobs, running] }], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [{ ...run(1), jobs: [...run(1).jobs, running] }], now: NOW }));
     sweep();
     hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
-    hold(recordRuns(queue(), "HEY-1", [rerun()], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
     hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
     const { jobs, weighted } = queue().ciSpend!["HEY-1"]!.total!.ticket;
@@ -95,7 +95,7 @@ test("the first sweep records the day the ledger began, and a sweep that adds no
   inState(({ path, hold, sweep, queue }) => {
     sweep();
     assert.deepEqual(loadLedger(path), { since: "2026-10-29", runs: {}, days: {} });
-    hold(recordRuns(queue(), "HEY-1", [run(1)], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [run(1)], now: NOW }));
     sweep();
     writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
     const written = readFileSync(path, "utf8");
@@ -109,7 +109,7 @@ test("a ledger that cannot be read is left as it is, said once for each reason, 
     sweep();
     const good = readFileSync(path, "utf8");
     writeFileSync(path, "{}");
-    hold(recordRuns(queue(), "HEY-1", [run(1)], NOW));
+    hold(recordRuns(queue(), "HEY-1", { read: [run(1)], now: NOW }));
     sweep();
     sweep();
     assert.equal(readFileSync(path, "utf8"), "{}");

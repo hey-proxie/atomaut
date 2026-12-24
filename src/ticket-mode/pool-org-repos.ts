@@ -66,7 +66,7 @@ export async function organisationRepoNamed(ctx: PoolContext, where: string): Pr
     log(`a wrong-repo naming ${JSON.stringify(where.slice(0, LOGGED_WHERE_CHARS))} was not moved: ${organisation.unreadable}`);
     return null;
   }
-  return namedIn(where, organisation.repositories, ctx.settings.clones, ctx.codeHost);
+  return namedIn(where, { live: organisation.repositories, clones: ctx.settings.clones, codeHost: ctx.codeHost });
 }
 
 /**

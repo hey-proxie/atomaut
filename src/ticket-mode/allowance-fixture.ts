@@ -42,7 +42,7 @@ export async function liveRun() {
   return {
     ...runs,
     name: herdrName("NBF-1"),
-    say: (role: Role, text: string, at?: number) => runs.say("NBF-1", role, text, at),
+    say: (role: Role, text: string, at?: number) => runs.say("NBF-1", role, { text, at }),
     status: (value: string) => runs.status("NBF-1", value),
     garble: (text: string) => runs.write("NBF-1", text),
   };
@@ -54,31 +54,55 @@ export async function liveRun() {
  */
 export async function liveRuns(keys: readonly string[], max: number) {
   let clock = T0 - 30 * MIN;
-  const made = poolFixture({ keys, max, now: () => clock });
+  const { made, started } = await tickedPool(keys, max, () => clock);
+  const { say, write } = transcriptsOf(made.root, () => clock, started);
+  const advance = async (ms: number) => {
+    clock += ms;
+    await made.pool.tick();
+    await nextTurn();
+  };
+  const prompts = () => made.herdr.calls.filter((args) => args[3] === "prompt" || args[3] === "send-keys");
+  return { ...made, say, write, status: (key: string, value: string) => made.status.set(herdrName(key), value), advance, prompts, now: () => clock, set: (at: number) => { clock = at; } };
+}
+
+async function tickedPool(keys: readonly string[], max: number, now: () => number) {
+  const made = poolFixture({ keys, max, now });
   await made.pool.tick();
   const started = keys.filter((key) => made.entry(key).phase === "running");
   for (const key of started) made.status.set(herdrName(key), "working");
   await made.pool.tick();
-  const dir = join(made.root, "transcripts", "-ticket-folder");
+  return { made, started };
+}
+
+function transcriptsOf(root: string, now: () => number, started: readonly string[]) {
+  const dir = join(root, "transcripts", "-ticket-folder");
   mkdirSync(dir, { recursive: true });
+  const say = transcriptSayer(dir, now);
+  for (const key of started) {
+    say(key, "user", { text: "Read the brief and follow it." });
+    say(key, "assistant", { text: "Reading the brief." });
+  }
+  return { say, write: (key: string, text: string) => writeStamped(transcriptFileOf(dir, key), text, now()) };
+}
+
+function transcriptSayer(dir: string, now: () => number) {
   const lines = new Map<string, string[]>();
-  const fileOf = (key: string) => join(dir, `session-${herdrName(key)}.jsonl`);
-  const write = (key: string, text: string) => {
-    writeFileSync(fileOf(key), text);
-    utimesSync(fileOf(key), new Date(clock), new Date(clock));
-  };
-  const say = (key: string, role: Role, text: string, at = clock) => {
+  return (key: string, role: Role, { text, at = now() }: { text: string; at?: number }) => {
     const said = [...(lines.get(key) ?? []), line(role, text, at)];
     lines.set(key, said);
-    writeFileSync(fileOf(key), `${said.join("\n")}\n`);
-    utimesSync(fileOf(key), new Date(at), new Date(at));
+    writeStamped(transcriptFileOf(dir, key), `${said.join("\n")}\n`, at);
   };
-  for (const key of started) {
-    say(key, "user", "Read the brief and follow it.");
-    say(key, "assistant", "Reading the brief.");
-  }
-  const advance = async (ms: number) => { clock += ms; await made.pool.tick(); await new Promise<void>((resolve) => { setImmediate(resolve); }); };
-  const prompts = () => made.herdr.calls.filter((args) => args[3] === "prompt" || args[3] === "send-keys");
-  const status = (key: string, value: string) => made.status.set(herdrName(key), value);
-  return { ...made, say, write, status, advance, prompts, now: () => clock, set: (at: number) => { clock = at; } };
+}
+
+function transcriptFileOf(dir: string, key: string): string {
+  return join(dir, `session-${herdrName(key)}.jsonl`);
+}
+
+function writeStamped(file: string, text: string, at: number): void {
+  writeFileSync(file, text);
+  utimesSync(file, new Date(at), new Date(at));
+}
+
+function nextTurn(): Promise<void> {
+  return new Promise<void>((resolve) => { setImmediate(resolve); });
 }

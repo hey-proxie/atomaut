@@ -241,13 +241,13 @@ const THROWING_CLOCK = { now: () => { throw new Error("clock read"); }, lastOrde
 
 function assertPerRowNotCleared(label: string): void {
   const recording = recorder();
-  assert.deepEqual(clearBeforeOrder(recording.run, label, noSettle, NO_TRANSCRIPTS, undefined, THROWING_CLOCK), { sent: false, refusal: null });
+  assert.deepEqual(clearBeforeOrder(recording.run, label, { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, clock: THROWING_CLOCK }), { sent: false, refusal: null });
   assert.deepEqual(recording.calls, [], `${label}: nothing sent`);
 }
 
 test("#3440 (8) a per-row instance never reaches the clock: it is kept whatever the record says, and a throwing clock proves it", () => {
   for (const label of ["worker-4", "reviewer-2456"]) assertPerRowNotCleared(label);
-  assert.throws(() => clearBeforeOrder(recorder().run, LEAD, noSettle, NO_TRANSCRIPTS, undefined, THROWING_CLOCK), /record read/);
+  assert.throws(() => clearBeforeOrder(recorder().run, LEAD, { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, clock: THROWING_CLOCK }), /record read/);
 });
 
 test("#3440 a persistent seat never reaches the clock either: the fact is read first, the clock second", () => {
@@ -266,7 +266,7 @@ test("#3440 a persistent seat never reaches the clock either: the fact is read f
 
 test("#3440 without a clock nothing is known, so every standing seat is cleared exactly as before", () => {
   const recording = recorder();
-  assert.deepEqual(clearBeforeOrder(recording.run, LEAD, noSettle, transcriptRootFor(LEAD, 1)), { sent: true, refusal: null });
+  assert.deepEqual(clearBeforeOrder(recording.run, LEAD, { sleep: noSettle, contextRoot: transcriptRootFor(LEAD, 1) }), { sent: true, refusal: null });
   assert.deepEqual(recording.commands(), ["/clear"]);
 });
 

@@ -63,7 +63,7 @@ async function keepStackBase(ctx: PoolContext, entry: Entry, { found, clone, wor
   const { git, store } = ctx;
   const key = entry.ticket.key;
   const ref = stackRef(key, found.key);
-  await protectStack(git, clone, ref, found.sha);
+  await protectStack(git, clone, { ref, sha: found.sha });
   const head = await remoteHead(git, clone, found.branch);
   const seen = head !== null && head !== found.sha ? head : undefined;
   const record = store.get().entries.find((e) => e.ticket.key === key)?.stackBase ?? found;
@@ -132,7 +132,7 @@ function recordMergeOutcome({ ctx, entry, found, head, current, result }: { ctx:
   const latest = store.get().entries.find((e) => e.ticket.key === key) ?? entry;
   const feedback = roundFeedbackOf(latest, found, head);
   const recorded: MergeResult = !result.ok && result.conflict !== undefined && !feedback.roundable ? { ok: false, reason: result.reason } : result;
-  update(ctx, (queue) => recordStackBase(queue, key, afterMerge(stackBaseIn(queue, key, current), head, recorded, now(), feedback.capped)));
+  update(ctx, (queue) => recordStackBase(queue, key, afterMerge(stackBaseIn(queue, key, current), head, { result: recorded, now: now(), capped: feedback.capped })));
   moveHeadsOfPush(ctx, key, result);
   return feedback;
 }
@@ -154,5 +154,5 @@ function roundFeedbackOf(latest: Entry, found: StackBaseRecord, head: string): R
 function moveHeadsOfPush(ctx: PoolContext, key: string, result: MergeResult): void {
   if (!result.ok || result.pushed === undefined) return;
   const { from, to } = result.pushed;
-  update(ctx, (queue) => moveOutcomeHeads(queue, key, from, to));
+  update(ctx, (queue) => moveOutcomeHeads(queue, key, { from, to }));
 }

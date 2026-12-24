@@ -15,7 +15,7 @@ import { noProgram, seedFiledRow } from "./packaging/fixtures/filing-world.test.
 
 const regionOf = (...entries: string[]) => `## What it is\nx\n\n## Region\n\n\`\`\`\n${entries.join("\n")}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx rstest run src/x.test.ts\n\`\`\`\n\n## Open-check\n\nn/a\n`;
 const treeOf = (count: number, under = "src/") => Array.from({ length: count }, (_, i) => `${under}file-${i}.ts`);
-const row = (number: number, region: string, labels: string[] = ["ready"], repo?: string): OpenRow =>
+const row = ({ number, region, labels = ["ready"], repo }: { number: number; region: string; labels?: string[]; repo?: string }): OpenRow =>
   ({ number, labels: labels.map((name) => ({ name })), body: regionOf(region), ...(repo === undefined ? {} : { repo }) });
 const pr = (number: number, files: string[], extra: Partial<OpenPr> = {}): OpenPr => ({ number, files, ...extra });
 
@@ -53,7 +53,7 @@ test("ACCEPTANCE: a 21-file Region is refused, and the POSITIVE CONTROL, a 20-fi
 });
 
 test("ACCEPTANCE: a Region overlapping 6 open rows is refused; one overlapping 5 files", () => {
-  const sixRows = Array.from({ length: 6 }, (_, i) => row(100 + i, "agent-org:src/row-file.ts"));
+  const sixRows = Array.from({ length: 6 }, (_, i) => row({ number: 100 + i, region: "agent-org:src/row-file.ts" }));
   const mine = regionOf("agent-org:src/row-file.ts");
   const over = blastRadiusGate(mine, reads({ rows: sixRows }).stub);
   assert.match(over.refusal ?? "", /overlaps 6 open row\(s\) and pull request\(s\) \(limit 5\)/);
@@ -63,7 +63,7 @@ test("ACCEPTANCE: a Region overlapping 6 open rows is refused; one overlapping 5
 });
 
 test("open pull requests count beside rows: 3 rows and 3 pull requests are 6", () => {
-  const rows = [1, 2, 3].map((n) => row(n, "agent-org:src/a.ts"));
+  const rows = [1, 2, 3].map((n) => row({ number: n, region: "agent-org:src/a.ts" }));
   const prs = [10, 11, 12].map((n) => pr(n, ["src/a.ts"], { repo: "a11ign/agent-org", repoKey: "agent-org" }));
   const reading = measureBlastRadius(regionOf("agent-org:src/a.ts"), reads({ rows, prs }).stub);
   assert.deepEqual(reading.overlaps, ["#1", "#2", "#3", "PR #10 in a11ign/agent-org", "PR #11 in a11ign/agent-org", "PR #12 in a11ign/agent-org"]);
@@ -71,7 +71,7 @@ test("open pull requests count beside rows: 3 rows and 3 pull requests are 6", (
 
 test("a pull request that closes a row already counted is the same work, counted once", () => {
   const reading = measureBlastRadius(regionOf("agent-org:src/a.ts"), reads({
-    rows: [row(7, "agent-org:src/a.ts", ["in-progress"])],
+    rows: [row({ number: 7, region: "agent-org:src/a.ts", labels: ["in-progress"] })],
     prs: [pr(70, ["src/a.ts"], { closes: [7], repo: "a11ign/agent-org", repoKey: "agent-org" })],
   }).stub);
   assert.deepEqual(reading.overlaps, ["#7"]);
@@ -79,21 +79,21 @@ test("a pull request that closes a row already counted is the same work, counted
 
 test("what does NOT overlap is not counted: another file, another repository, a closed state, a no-code-left row, a row of another tracker with the same number", () => {
   const rows = [
-    row(1, "agent-org:src/other.ts"),
-    row(2, "lab:src/a.ts"),
-    row(3, "agent-org:src/a.ts", ["parked"]),
-    row(4, "agent-org:src/a.ts", ["in-progress", "no-code-left"]),
+    row({ number: 1, region: "agent-org:src/other.ts" }),
+    row({ number: 2, region: "lab:src/a.ts" }),
+    row({ number: 3, region: "agent-org:src/a.ts", labels: ["parked"] }),
+    row({ number: 4, region: "agent-org:src/a.ts", labels: ["in-progress", "no-code-left"] }),
   ];
   const prs = [pr(9, ["src/a.ts"], { repo: "a11ign/lab", repoKey: "lab" }), pr(8, ["src/other.ts"], { repo: "a11ign/agent-org", repoKey: "agent-org" })];
   assert.deepEqual(measureBlastRadius(regionOf("agent-org:src/a.ts"), reads({ rows, prs }).stub).overlaps, []);
-  const counted = measureBlastRadius(regionOf("agent-org:src/a.ts"), reads({ rows: [row(1, "agent-org:src/a.ts", ["backlog"]), row(1, "agent-org:src/a.ts", ["ready"], "a11ign/agent-org")] }).stub);
+  const counted = measureBlastRadius(regionOf("agent-org:src/a.ts"), reads({ rows: [row({ number: 1, region: "agent-org:src/a.ts", labels: ["backlog"] }), row({ number: 1, region: "agent-org:src/a.ts", labels: ["ready"], repo: "a11ign/agent-org" })] }).stub);
   assert.deepEqual(counted.overlaps, ["#1", "#1 in a11ign/agent-org"], "backlog counts, and the same number in another tracker is a different row");
 });
 
 test("a directory against a file meets in BOTH directions", () => {
-  const dirRow = reads({ rows: [row(5, "agent-org:src/")] });
+  const dirRow = reads({ rows: [row({ number: 5, region: "agent-org:src/" })] });
   assert.deepEqual(measureBlastRadius(regionOf("agent-org:src/a.ts"), dirRow.stub).overlaps, ["#5"]);
-  const fileRow = reads({ rows: [row(6, "agent-org:src/a.ts")], tree: treeOf(2) });
+  const fileRow = reads({ rows: [row({ number: 6, region: "agent-org:src/a.ts" })], tree: treeOf(2) });
   assert.deepEqual(measureBlastRadius(SRC_DIR, fileRow.stub).overlaps, ["#6"]);
 });
 
@@ -106,7 +106,7 @@ test("a body carrying a Sweep: line files at 21 files and prints the numbers", (
 });
 
 test("the refusal names BOTH numbers, the first rows it overlaps, and BOTH ways out", () => {
-  const rows = Array.from({ length: 12 }, (_, i) => row(200 + i, "agent-org:src/"));
+  const rows = Array.from({ length: 12 }, (_, i) => row({ number: 200 + i, region: "agent-org:src/" }));
   const refusal = blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21), rows }).stub).refusal ?? "";
   assert.match(refusal, /expands to 21 file\(s\) \(limit 20\)/);
   assert.match(refusal, /overlaps 12 open row\(s\) and pull request\(s\) \(limit 5\): #200, #201/);
@@ -118,7 +118,7 @@ test("the refusal names BOTH numbers, the first rows it overlaps, and BOTH ways 
 
 test("either number alone refuses: 21 files with no overlap, and 6 overlaps of one file", () => {
   assert.notEqual(blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21) }).stub).refusal, null);
-  const rows = Array.from({ length: 6 }, (_, i) => row(i + 1, "agent-org:src/a.ts"));
+  const rows = Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/a.ts" }));
   assert.notEqual(blastRadiusGate(regionOf("agent-org:src/a.ts"), reads({ rows }).stub).refusal, null);
 });
 
@@ -151,7 +151,7 @@ test("a read that FAILED is unknown, never small: it warns, an over-limit number
   assert.match(unreadRows.warning ?? "", /did NOT complete: .*overlaps at least 0 open row\(s\).*UNREADABLE\. .*UNKNOWN, not small/);
   assert.match(blastRadiusGate(SRC_DIR, reads({ tree: null }).stub).warning ?? "", /expands to at least 0 file\(s\) \(limit 20\), a directory in it UNREADABLE/);
   assert.match(blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21), prs: null }).stub).refusal ?? "", /REFUSING/, "21 files is over whatever the pull requests say");
-  const overlapOnly = blastRadiusGate(regionOf("agent-org:src/a.ts"), reads({ rows: Array.from({ length: 6 }, (_, i) => row(i + 1, "agent-org:src/a.ts")), prs: null }).stub);
+  const overlapOnly = blastRadiusGate(regionOf("agent-org:src/a.ts"), reads({ rows: Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/a.ts" })), prs: null }).stub);
   assert.match(overlapOnly.refusal ?? "", /overlaps at least 6 open row\(s\)/, "pull requests unread, rows already over: the floor is the refusal");
   assert.equal(overlapOnly.warning, null);
   assert.equal(sweepVerdict({ files: 0, filesComplete: false, overlaps: [], overlapsComplete: false }).refusal, null);
@@ -165,7 +165,7 @@ test("a pull request whose file list is SHORT of changedFiles is an unread pull 
   assert.match(blastRadiusGate(region, short.stub).warning ?? "", /did NOT complete: .*UNREADABLE/);
   const whole = reads({ prs: [pr(9, ["src/other.ts", "src/missing.ts"], { changedFiles: 2, ...inOrg })] });
   assert.deepEqual(measureBlastRadius(region, whole.stub), { files: 1, filesComplete: true, overlaps: ["PR #9 in a11ign/agent-org"], overlapsComplete: true }, "POSITIVE CONTROL: the same PR listed in full is read, and overlaps");
-  const over = reads({ rows: Array.from({ length: 6 }, (_, i) => row(i + 1, "agent-org:src/missing.ts")), prs: short.stub.openPrs() });
+  const over = reads({ rows: Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/missing.ts" })), prs: short.stub.openPrs() });
   assert.match(blastRadiusGate(region, over.stub).refusal ?? "", /REFUSING/, "an over-limit floor still refuses beside a short PR");
 });
 
@@ -218,20 +218,29 @@ const FILING_BODY = (extra = "") => `## Region\n\n\`\`\`\nagent-org:src/\n\`\`\`
 function fileThroughCreateIssue(body: string, treeSize: number) {
   filingHost(treeSize, `${body}\nFiled-by: worker-4601\n`);
   const created: string[][] = [];
+  const { code, stderr } = withStderrCaptured(() => createIssue(["--title", "a wide row", "--body", body, "--session=worker-4601", "--milestone", "CI reset"], {
+    spawnGh: (argv) => { created.push(argv); return "https://github.com/a11ign/a11ign/issues/900"; },
+    run: noProgram, loadLanesConfig: () => ({ lanes: [] }),
+    ensureLabels: () => {}, fetchBoardStatus: () => "Backlog", fetchLabels: () => ({ number: 900, title: "", labels: ["backlog", "lane:any"] }),
+    moveStatus: () => ({ moved: true as const }),
+  }));
+  return { code, created, stderr };
+}
+
+function withStderrCaptured(run: () => number) {
+  const capture = captureStderr();
+  try {
+    return { code: run(), stderr: capture.text() };
+  } finally {
+    capture.restore();
+  }
+}
+
+function captureStderr() {
   let stderr = "";
   const original = process.stderr.write;
   process.stderr.write = ((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write;
-  try {
-    const code = createIssue(["--title", "a wide row", "--body", body, "--session=worker-4601", "--milestone", "CI reset"], {
-      spawnGh: (argv) => { created.push(argv); return "https://github.com/a11ign/a11ign/issues/900"; },
-      run: noProgram, loadLanesConfig: () => ({ lanes: [] }),
-      ensureLabels: () => {}, fetchBoardStatus: () => "Backlog", fetchLabels: () => ({ number: 900, title: "", labels: ["backlog", "lane:any"] }),
-      moveStatus: () => ({ moved: true as const }),
-    });
-    return { code, created, stderr };
-  } finally {
-    process.stderr.write = original;
-  }
+  return { text: () => stderr, restore: () => { process.stderr.write = original; } };
 }
 
 /**

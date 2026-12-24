@@ -15,17 +15,17 @@ const ORDER_KEY = "engineers/ready-row-unclaimed/9001";
 const DRAFT_KEY = "orchestrator/draft-convinced-not-ready/pr-9100/caf5b440";
 
 const base = { repo: null, cause: null, causeKey: null, wakeId: null };
-const ghRecord = (kind: string, time: string, extra = {}, subject = { pr: PR }) => ({ id: `gh:a11ign/a11ign#${subject.pr ?? REPO_ROW}:${kind}:${time}`, kind, source: "github", session: "github", at: at(time),
+const ghRecord = (kind: string, time: string, { extra = {}, subject = { pr: PR } }: { extra?: {}; subject?: { pr: number } } = {}) => ({ id: `gh:a11ign/a11ign#${subject.pr ?? REPO_ROW}:${kind}:${time}`, kind, source: "github", session: "github", at: at(time),
   row: subject.pr ? null : REPO_ROW, pr: subject.pr ?? null, ...base, actor: "worker-9001", ...extra });
-const rowEvent = (kind: string, time: string, extra = {}) => ghRecord(kind, time, extra, { pr: null });
-const review = (id: number, time: string, headSha: string, state = "APPROVED") => ghRecord("reviewed", time, { id: `gh:a11ign/a11ign#${PR}:reviewed:${id}:${headSha}`, state, headSha, actor: "external-reviewer" });
-const run = (id: number, name: string, started: string, completed: string, headSha: string, conclusion = "success") => ghRecord("ci_run", completed ?? started, {
+const rowEvent = (kind: string, time: string, extra = {}) => ghRecord(kind, time, { extra, subject: { pr: null } });
+const review = (id: number, time: string, { headSha, state = "APPROVED" }: { headSha: string; state?: string }) => ghRecord("reviewed", time, { extra: { id: `gh:a11ign/a11ign#${PR}:reviewed:${id}:${headSha}`, state, headSha, actor: "external-reviewer" } });
+const run = (id: number, name: string, { started, completed, headSha, conclusion = "success" }: { started: string; completed: string; headSha: string; conclusion?: string }) => ghRecord("ci_run", completed ?? started, { extra: {
   id: `gh:a11ign/a11ign#${PR}:ci_run:${id}:${completed ? "completed" : "in_progress"}`, name, status: completed ? "completed" : "in_progress", state: completed ? conclusion : null,
-  startedAt: at(started), completedAt: completed ? at(completed) : null, headSha });
+  startedAt: at(started), completedAt: completed ? at(completed) : null, headSha } });
 const tokens = { input: 10, output: 20, cacheRead: 1000, cacheWrite5m: 0, cacheWrite1h: 0 };
-const turn = (session: string, start: string, end: string, costUsd: number|null, extra = {}) => ({ id: `turn:${session}:${end}`, kind: "turn", source: "transcript", at: at(end), session, row: REPO_ROW, pr: null, ...base,
+const turn = (session: string, start: string, { end, costUsd, extra = {} }: { end: string; costUsd: number|null; extra?: {} }) => ({ id: `turn:${session}:${end}`, kind: "turn", source: "transcript", at: at(end), session, row: REPO_ROW, pr: null, ...base,
   model: costUsd === null ? "mystery-model" : "claude-sonnet-5-5", tokens, costUsd, wallClockMs: at(end) - at(start), ...extra });
-const wake = (time: string, session: string, causeKey: string, extra = {}) => ({ id: `wake:${session}:${time}`, kind: "wake", source: "wake-ledger", at: at(time), session, row: null, pr: null, ...base, causeKey, deliveryLagMs: null, ...extra });
+const wake = (time: string, session: string, { causeKey, extra = {} }: { causeKey: string; extra?: {} }) => ({ id: `wake:${session}:${time}`, kind: "wake", source: "wake-ledger", at: at(time), session, row: null, pr: null, ...base, causeKey, deliveryLagMs: null, ...extra });
 
 /**
  * waterfall.test.ts's ordinary row, with what a swimlane needs added: the turns carry their cause, the orchestrator's order is deferred for a busy seat 11:32-11:41 and delivered AGAIN (a repeat),
@@ -37,33 +37,33 @@ const ROW = [
   rowEvent("claimed", "10:30:00", { claimant: "worker-9001", actor: "a11ign-ai-workers" }),
   { id: "deferral:worker-9001:1", kind: "deferral", source: "deferral-log", at: at("10:35:00"), session: "worker-9001", row: REPO_ROW, pr: null, ...base, causeKey: ORDER_KEY,
     startedAt: at("10:30:00"), completedAt: at("10:35:00"), how: "delivered" },
-  wake("10:40:00", "worker-9001", ORDER_KEY, { row: REPO_ROW }),
-  turn("worker-9001", "10:40:00", "10:40:30", 0.1, { cause: ORDER_KEY }),
-  turn("worker-9001", "10:50:00", "11:10:00", 0.5, { cause: ORDER_KEY }),
-  turn("worker-9001", "11:15:00", "11:19:30", null, { cause: ORDER_KEY }),
-  ghRecord("head_moved", "11:19:00", { headSha: H1, actor: null }),
+  wake("10:40:00", "worker-9001", { causeKey: ORDER_KEY, extra: { row: REPO_ROW } }),
+  turn("worker-9001", "10:40:00", { end: "10:40:30", costUsd: 0.1, extra: { cause: ORDER_KEY } }),
+  turn("worker-9001", "10:50:00", { end: "11:10:00", costUsd: 0.5, extra: { cause: ORDER_KEY } }),
+  turn("worker-9001", "11:15:00", { end: "11:19:30", costUsd: null, extra: { cause: ORDER_KEY } }),
+  ghRecord("head_moved", "11:19:00", { extra: { headSha: H1, actor: null } }),
   ghRecord("opened", "11:20:00"),
-  ghRecord("labeled", "11:22:00", { name: "pr:hold" }), ghRecord("unlabeled", "11:24:00", { name: "pr:hold" }),
-  run(1, "lint", "11:20:30", "11:28:00", H1), run(2, "test", "11:20:30", "11:27:00", H1),
-  review(5001, "11:30:00", H1),
-  wake("11:31:00", "orchestrator", DRAFT_KEY, { pr: PR }),
-  turn("orchestrator", "11:31:00", "11:32:00", 0.2, { row: null, pr: PR, cause: DRAFT_KEY }),
+  ghRecord("labeled", "11:22:00", { extra: { name: "pr:hold" } }), ghRecord("unlabeled", "11:24:00", { extra: { name: "pr:hold" } }),
+  run(1, "lint", { started: "11:20:30", completed: "11:28:00", headSha: H1 }), run(2, "test", { started: "11:20:30", completed: "11:27:00", headSha: H1 }),
+  review(5001, "11:30:00", { headSha: H1 }),
+  wake("11:31:00", "orchestrator", { causeKey: DRAFT_KEY, extra: { pr: PR } }),
+  turn("orchestrator", "11:31:00", { end: "11:32:00", costUsd: 0.2, extra: { row: null, pr: PR, cause: DRAFT_KEY } }),
   { id: "deferral:orchestrator:1", kind: "deferral", source: "deferral-log", at: at("11:41:00"), session: "orchestrator", row: null, pr: PR, ...base, causeKey: DRAFT_KEY,
     startedAt: at("11:32:00"), completedAt: at("11:41:00"), how: "delivered" },
-  wake("11:41:00", "orchestrator", DRAFT_KEY, { pr: PR }),
-  turn("orchestrator", "11:41:00", "11:42:00", 0.2, { row: null, pr: PR, cause: DRAFT_KEY }),
-  turn("worker-tooling", "11:43:00", "11:44:00", 0.3, { row: null, pr: PR }),
+  wake("11:41:00", "orchestrator", { causeKey: DRAFT_KEY, extra: { pr: PR } }),
+  turn("orchestrator", "11:41:00", { end: "11:42:00", costUsd: 0.2, extra: { row: null, pr: PR, cause: DRAFT_KEY } }),
+  turn("worker-tooling", "11:43:00", { end: "11:44:00", costUsd: 0.3, extra: { row: null, pr: PR } }),
   ghRecord("ready_for_review", "11:50:00"),
-  ghRecord("head_moved", "12:00:00", { headSha: H2, actor: null }),
-  turn("worker-9001", "12:00:00", "12:01:00", 0.05, { cause: ORDER_KEY }),
+  ghRecord("head_moved", "12:00:00", { extra: { headSha: H2, actor: null } }),
+  turn("worker-9001", "12:00:00", { end: "12:01:00", costUsd: 0.05, extra: { cause: ORDER_KEY } }),
   { id: "compaction:worker-9001:1", kind: "compaction", source: "transcript", at: at("12:02:00"), session: "worker-9001", row: REPO_ROW, pr: null, ...base },
-  run(3, "lint", "12:00:30", "12:10:00", H2), run(4, "test", "12:00:30", "12:15:00", H2), run(6, "test", "12:00:33", "12:14:00", H2), run(5, "lint", "12:16:30", "12:17:30", H2),
-  review(5002, "12:20:00", H2), review(5003, "12:25:00", H2),
-  ghRecord("added_to_merge_queue", "12:30:00", { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q1" }),
-  ghRecord("removed_from_merge_queue", "12:35:00", { outcome: "unmerged" }),
-  ghRecord("added_to_merge_queue", "12:40:00", { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q2" }),
-  ghRecord("removed_from_merge_queue", "12:50:00", { outcome: "merged", id: "gh:a11ign/a11ign#9100:removed_from_merge_queue:end" }),
-  ghRecord("merged", "12:50:00", { actor: "merge-queue" }), ghRecord("closed", "12:50:00"),
+  run(3, "lint", { started: "12:00:30", completed: "12:10:00", headSha: H2 }), run(4, "test", { started: "12:00:30", completed: "12:15:00", headSha: H2 }), run(6, "test", { started: "12:00:33", completed: "12:14:00", headSha: H2 }), run(5, "lint", { started: "12:16:30", completed: "12:17:30", headSha: H2 }),
+  review(5002, "12:20:00", { headSha: H2 }), review(5003, "12:25:00", { headSha: H2 }),
+  ghRecord("added_to_merge_queue", "12:30:00", { extra: { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q1" } }),
+  ghRecord("removed_from_merge_queue", "12:35:00", { extra: { outcome: "unmerged" } }),
+  ghRecord("added_to_merge_queue", "12:40:00", { extra: { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q2" } }),
+  ghRecord("removed_from_merge_queue", "12:50:00", { extra: { outcome: "merged", id: "gh:a11ign/a11ign#9100:removed_from_merge_queue:end" } }),
+  ghRecord("merged", "12:50:00", { extra: { actor: "merge-queue" } }), ghRecord("closed", "12:50:00"),
   rowEvent("closed", "12:50:05"),
 ];
 
@@ -146,7 +146,7 @@ test("ARROWS: one per order joined to the turn it woke, and none for an order th
     ["wake:orchestrator:11:31:00", "turn:orchestrator:11:32:00"],
     ["wake:orchestrator:11:41:00", "turn:orchestrator:11:42:00"],
   ]);
-  const lonely = swimlane({ events: [...ROW, wake("12:55:00", "worker-9001", "engineers/never-answered")], now: NOW, title: "row #9001" });
+  const lonely = swimlane({ events: [...ROW, wake("12:55:00", "worker-9001", { causeKey: "engineers/never-answered" })], now: NOW, title: "row #9001" });
   assert.equal([...lonely.matchAll(/<line class="arrow"/g)].length, 3, "an order with no turn after it has a marker on the gate lane and no arrow");
   assert.equal(bars(lonely).filter((bar) => attr(bar, "data-kind") === "order").length, 4);
 });
@@ -189,7 +189,7 @@ test("SELF-CONTAINED: the check finds what it is looking for (a positive control
 });
 
 test("ESCAPING: text from an event is text, never markup, and a link in it is not fetched", () => {
-  const hostile = [...ROW, wake("12:56:00", "worker-9001", "<script>alert(1)</script>"), turn("worker-9001", "12:56:00", "12:57:00", 1, { cause: '"><img src=x onerror=1> https://example.com/x', model: "m<b>" })];
+  const hostile = [...ROW, wake("12:56:00", "worker-9001", { causeKey: "<script>alert(1)</script>" }), turn("worker-9001", "12:56:00", { end: "12:57:00", costUsd: 1, extra: { cause: '"><img src=x onerror=1> https://example.com/x', model: "m<b>" } })];
   const html = swimlane({ events: hostile, now: NOW, title: "row <#9001>" });
   assert.ok(!html.includes("<script>alert"), "the title and the cause are escaped");
   assert.ok(!html.includes("<img src=x"), "an attribute cannot be left");

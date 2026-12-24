@@ -25,12 +25,8 @@ const isKey = (value: unknown): value is string => typeof value === "string" && 
  * @param edges the cycle's blocker relations
  */
 export function parseCycleDecision(text: string, file: string, edges: readonly CycleEdge[]): CycleDecision | string {
-  let parsed: { from?: unknown; blocker?: unknown; reason?: unknown };
-  try {
-    parsed = JSON.parse(text) as typeof parsed;
-  } catch {
-    return `${file} cannot be read as JSON`;
-  }
+  const parsed = parseJsonOrUndefined<{ from?: unknown; blocker?: unknown; reason?: unknown }>(text);
+  if (parsed === undefined) return `${file} cannot be read as JSON`;
   const { from, blocker, reason } = parsed ?? {};
   if (!isKey(from) || !isKey(blocker)) return `${file} needs from and blocker: the keys of the run that waits and of the blocker it stops waiting on, such as "A11-341"`;
   if (typeof reason !== "string" || reason.trim() === "") return `${file} needs a reason, in words`;
@@ -45,13 +41,17 @@ export function parseCycleDecision(text: string, file: string, edges: readonly C
  * @param file the mark file's path, named in the words that refuse it
  */
 export function parseCycleMark(text: string, file: string): readonly CycleEdge[] | string {
-  let parsed: { edges?: unknown };
-  try {
-    parsed = JSON.parse(text) as typeof parsed;
-  } catch {
-    return `${file} cannot be read as JSON`;
-  }
+  const parsed = parseJsonOrUndefined<{ edges?: unknown }>(text);
+  if (parsed === undefined) return `${file} cannot be read as JSON`;
   const edges = parsed?.edges;
   const isEdge = (edge: unknown): edge is CycleEdge => typeof edge === "object" && edge !== null && isKey((edge as CycleEdge).from) && isKey((edge as CycleEdge).to);
   return Array.isArray(edges) && edges.length > 0 && edges.every(isEdge) ? edges : `${file} lists no blocker relation of the cycle`;
+}
+
+function parseJsonOrUndefined<T>(text: string): T | undefined {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return undefined;
+  }
 }

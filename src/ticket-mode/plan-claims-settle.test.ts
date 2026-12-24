@@ -41,7 +41,7 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: { spent?:
       return [file];
     },
     attachPlan: async (key, files) => { attached.push({ key, files: [...files] }); return null; } };
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), [ticket("A11-196"), ticket("A11-212")], { model: "sonnet", effort: "high" }, 0, { keys: new Set(["A11-212"]), choice: { model: "opus", effort: "max" }, batch: false }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), [ticket("A11-196"), ticket("A11-212")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(["A11-212"]), choice: { model: "opus", effort: "max" }, batch: false } }));
   if (spent) queue = { ...queue, entries: queue.entries.map((each) => ({ ...each, fallbacks: ["fresh-planner" as const] })) };
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();

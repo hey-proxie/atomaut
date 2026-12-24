@@ -43,13 +43,11 @@ export function parseWaits(value: unknown): readonly Wait[] | string {
   if (!Array.isArray(value)) return `waitingOn needs a list of events to wait on, you wrote ${wrote(value)}`;
   if (value.length === 0) return "waitingOn needs at least one event, you wrote an empty list";
   if (value.length > MAX_WAITS) return `waitingOn takes up to ${MAX_WAITS} events, you wrote ${value.length}`;
-  const waits = new Map<string, Wait>();
-  for (const [index, item] of value.entries()) {
-    const wait = itemOf(item, `waitingOn[${index}]`);
-    if (typeof wait === "string") return wait;
-    waits.set(waitKey(wait), wait);
-  }
-  return [...waits.values()];
+  const items = value.map((item, index) => itemOf(item, `waitingOn[${index}]`));
+  const refusal = items.find((item): item is string => typeof item === "string");
+  if (refusal !== undefined) return refusal;
+  const waits = items.filter((item): item is Wait => typeof item !== "string");
+  return [...new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values()];
 }
 
 /**
@@ -77,7 +75,7 @@ function itemOf(item: unknown, at: string): Wait | string {
   if (typeof value !== "string") return `${at} ${subject} needs a string, you wrote ${wrote(value)}`;
   const until = item.until;
   if (subject in UNTIL_VALUES && !untilKnown(until, UNTIL_VALUES[subject])) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
-  const wait = waitOf(subject, value, until, at);
+  const wait = waitOf({ subject, value, until, at });
   return typeof wait === "string" ? wait : withExtraKeys(wait, item, at);
 }
 
@@ -148,32 +146,47 @@ function subjectKeyOf(item: Record<string, unknown>, at: string): string {
 
 /**
  * The event a subject's value names, once its `until` (if it takes one) has been checked, or why the value is not one.
- * @param subject the subject key the item names
- * @param value the string the subject holds
- * @param until the `until` the item wrote, if any
- * @param at where the item sits in the declaration, for a refusal
+ * @param read the subject the item names, its value and `until`, and where the item sits in the declaration
  */
-function waitOf(subject: string, value: string, until: unknown, at: string): Wait | string {
-  switch (subject) {
-    case "fleetJob":
-      return isFleetJobId(value) ? { kind: "fleetJob", id: value } : `${at} fleetJob needs a job ID of letters, digits, dots, dashes and underscores (up to 64), you wrote ${wrote(value)}`;
-    case "ciRun": {
-      const match = CI_RUN.exec(value);
-      return match === null ? `${at} ciRun needs <owner>/<repo>#<run id>, you wrote ${wrote(value)}` : { kind: "ciRun", repository: match[1], runId: Number(match[2]) };
-    }
-    case "pullRequest":
-      return PULL_REQUEST_URL.test(value) ? { kind: "pullRequest", url: value, until: until as "merged" | "reviewed" } : `${at} pullRequest needs a GitHub pull request address, you wrote ${wrote(value)}`;
-    case "fleetLease":
-    case "fleet":
-      return leaseWaitOf(subject, value, at);
-    case "session": {
-      const ask = value.trim();
-      if (ask === "") return `${at} session needs the exact ask for the person's session, you wrote ${wrote(value)}`;
-      return ask.length > MAX_ASK_CHARS ? `${at} session takes an ask of up to ${MAX_ASK_CHARS} characters, you wrote ${ask.length}` : { kind: "session", ask };
-    }
-    default:
-      return TICKET_KEY.test(value) ? { kind: "ticket", key: value, until: "done" } : `${at} ticket needs a ticket key such as A11-1, you wrote ${wrote(value)}`;
-  }
+function waitOf(read: ItemRead): Wait | string {
+  return WAIT_READERS[read.subject](read);
+}
+
+/** What one declared item says about its subject: the subject's key, its value, its `until` and where it sits. */
+type ItemRead = Readonly<{ subject: string; value: string; until: unknown; at: string }>;
+
+/** The reading of each subject's value, by the subject's key. */
+const WAIT_READERS: Readonly<Record<string, (read: ItemRead) => Wait | string>> = {
+  fleetJob: fleetJobOf,
+  ciRun: ciRunOf,
+  pullRequest: pullRequestOf,
+  fleetLease: (read) => leaseWaitOf("fleetLease", read.value, read.at),
+  fleet: (read) => leaseWaitOf("fleet", read.value, read.at),
+  session: sessionOf,
+  ticket: ticketOf,
+};
+
+function fleetJobOf(read: ItemRead): Wait | string {
+  return isFleetJobId(read.value) ? { kind: "fleetJob", id: read.value } : `${read.at} fleetJob needs a job ID of letters, digits, dots, dashes and underscores (up to 64), you wrote ${wrote(read.value)}`;
+}
+
+function ciRunOf(read: ItemRead): Wait | string {
+  const match = CI_RUN.exec(read.value);
+  return match === null ? `${read.at} ciRun needs <owner>/<repo>#<run id>, you wrote ${wrote(read.value)}` : { kind: "ciRun", repository: match[1], runId: Number(match[2]) };
+}
+
+function pullRequestOf(read: ItemRead): Wait | string {
+  return PULL_REQUEST_URL.test(read.value) ? { kind: "pullRequest", url: read.value, until: read.until as "merged" | "reviewed" } : `${read.at} pullRequest needs a GitHub pull request address, you wrote ${wrote(read.value)}`;
+}
+
+function sessionOf(read: ItemRead): Wait | string {
+  const ask = read.value.trim();
+  if (ask === "") return `${read.at} session needs the exact ask for the person's session, you wrote ${wrote(read.value)}`;
+  return ask.length > MAX_ASK_CHARS ? `${read.at} session takes an ask of up to ${MAX_ASK_CHARS} characters, you wrote ${ask.length}` : { kind: "session", ask };
+}
+
+function ticketOf(read: ItemRead): Wait | string {
+  return TICKET_KEY.test(read.value) ? { kind: "ticket", key: read.value, until: "done" } : `${read.at} ticket needs a ticket key such as A11-1, you wrote ${wrote(read.value)}`;
 }
 
 /**

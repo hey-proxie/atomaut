@@ -69,8 +69,8 @@ function historyOf(number: number, ...lifted: { name: string, at: string }[]) {
  */
 function assertWaitSilences(wait: Parameters<typeof claimedRow>[1]) {
   const turns = turnsFrom(CLAIMED_AT + 1, MANY);
-  assert.deepEqual(rowCallCountSignals([claimedRow(1, wait)], turns, [claimRecord(1)], { waitClearedAt: neverCleared }), []);
-  assert.deepEqual(rowCallCountSignals([claimedRow(1)], turns, [claimRecord(1)], { waitClearedAt: neverCleared }),
+  assert.deepEqual(rowCallCountSignals([claimedRow(1, wait)], turns, { claimedComments: [claimRecord(1)], waitClearedAt: neverCleared }), []);
+  assert.deepEqual(rowCallCountSignals([claimedRow(1)], turns, { claimedComments: [claimRecord(1)], waitClearedAt: neverCleared }),
     [{ row: 1, session: SESSION, calls: MANY }], "positive control: with no wait the same row signals");
 }
 
@@ -99,9 +99,9 @@ test("(3) a row whose wait CLEARED is counted from the clearing: 300 calls durin
   const during = turnsFrom(CLAIMED_AT + 1, MANY);
   const after = turnsFrom(clearedAt + 1, OVER);
   const options = { waitClearedAt: () => clearedAt };
-  assert.deepEqual(rowCallCountSignals([claimedRow(1)], during, [claimRecord(1)], options), [],
+  assert.deepEqual(rowCallCountSignals([claimedRow(1)], during, { claimedComments: [claimRecord(1)], ...options }), [],
     "300 calls, every one before the wait cleared");
-  assert.deepEqual(rowCallCountSignals([claimedRow(1)], [...during, ...after], [claimRecord(1)], options),
+  assert.deepEqual(rowCallCountSignals([claimedRow(1)], [...during, ...after], { claimedComments: [claimRecord(1)], ...options }),
     [{ row: 1, session: SESSION, calls: OVER }], "101 after the clearing signal, and the 300 before it are not added");
 });
 
@@ -131,7 +131,7 @@ function captureConsoleError(lines: string[]): () => void {
 
 test("a clearing that cannot be read keeps today's whole window, and says so on stderr", () => {
   const turns = turnsFrom(CLAIMED_AT + 1, MANY);
-  assert.deepEqual(rowCallCountSignals([claimedRow(1)], turns, [claimRecord(1)], { waitClearedAt: () => null }),
+  assert.deepEqual(rowCallCountSignals([claimedRow(1)], turns, { claimedComments: [claimRecord(1)], waitClearedAt: () => null }),
     [{ row: 1, session: SESSION, calls: MANY }]);
   const lines: string[] = [];
   runCollectingErrors(() => {
@@ -148,7 +148,7 @@ test("the clearing is read ONCE, and only for a row over the threshold that decl
   const comments = [claimRecord(1, "a"), claimRecord(2, "b"), claimRecord(3, "c")];
   const turns = [...turnsFrom(CLAIMED_AT + 1, MANY, "a"), ...turnsFrom(CLAIMED_AT + 1, MANY, "b"), ...turnsFrom(CLAIMED_AT + 1, 5, "c")];
   const rowsOf = rows.map((r, i) => ({ ...r, labels: [{ name: "in-progress" }, { name: `session:${"abc"[i]}` }, ...r.labels.slice(2)] }));
-  rowCallCountSignals(rowsOf, turns, comments, options);
+  rowCallCountSignals(rowsOf, turns, { claimedComments: comments, ...options });
   assert.deepEqual(asked, [1], "row 2 waits and row 3 is at 5 calls: neither pays the read");
 });
 
@@ -157,7 +157,7 @@ test("a waiting row still ends the window of the same session's EARLIER row when
   const turns = [...turnsFrom(CLAIMED_AT + 1, OVER), ...turnsFrom(laterClaim + 1, MANY)];
   const rows = [claimedRow(1), claimedRow(2, { labels: ["needs:chairman"] })];
   const comments = [claimRecord(1), claimRecord(2, SESSION, laterClaim)];
-  assert.deepEqual(rowCallCountSignals(rows, turns, comments, { waitClearedAt: neverCleared }),
+  assert.deepEqual(rowCallCountSignals(rows, turns, { claimedComments: comments, waitClearedAt: neverCleared }),
     [{ row: 1, session: SESSION, calls: OVER }], "the 300 calls after row 2 was claimed are not row 1's, though row 2 is left out");
 });
 
@@ -180,17 +180,17 @@ test("an EXPIRED Fleet-hold-until is a clearing too: calls made during the hold 
   assert.equal(read(claimedRow(1, { body })), holdEnds, "a hold that has passed is dated by its own instant");
   assert.equal(read(claimedRow(1)), 0, "no hold, no clearing");
   const during = turnsFrom(CLAIMED_AT + 1, OVER);
-  assert.deepEqual(rowCallCountSignals([claimedRow(1, { body })], during, [claimRecord(1)], { now, waitClearedAt: read }), [],
+  assert.deepEqual(rowCallCountSignals([claimedRow(1, { body })], during, { claimedComments: [claimRecord(1)], now, waitClearedAt: read }), [],
     "101 turns, every one inside the hold");
-  assert.deepEqual(rowCallCountSignals([claimedRow(1)], during, [claimRecord(1)], { now, waitClearedAt: read }),
+  assert.deepEqual(rowCallCountSignals([claimedRow(1)], during, { claimedComments: [claimRecord(1)], now, waitClearedAt: read }),
     [{ row: 1, session: SESSION, calls: OVER }], "positive control: with no hold the same row signals");
-  assert.deepEqual(rowCallCountSignals([claimedRow(1, { body })], [...during, ...turnsFrom(holdEnds + 1, OVER)], [claimRecord(1)], { now, waitClearedAt: read }),
+  assert.deepEqual(rowCallCountSignals([claimedRow(1, { body })], [...during, ...turnsFrom(holdEnds + 1, OVER)], { claimedComments: [claimRecord(1)], now, waitClearedAt: read }),
     [{ row: 1, session: SESSION, calls: OVER }], "101 after the hold ended signal");
 });
 
 test("the tick's own call passes `readWaitClearedAt`, because the default reads nothing", () => {
   const source = workGateSource();
-  assert.match(source, /rowCallCountSignals\(lanes\.allOpen, liveClaudeTurns\(\), lanes\.claimedComments, \{ waitClearedAt: readWaitClearedAt \}\)/);
-  assert.deepEqual(rowCallCountSignals([claimedRow(1)], turnsFrom(CLAIMED_AT + 1, MANY), [claimRecord(1)]),
+  assert.match(source, /rowCallCountSignals\(lanes\.allOpen, liveClaudeTurns\(\), \{ claimedComments: lanes\.claimedComments, waitClearedAt: readWaitClearedAt \}\)/);
+  assert.deepEqual(rowCallCountSignals([claimedRow(1)], turnsFrom(CLAIMED_AT + 1, MANY), { claimedComments: [claimRecord(1)] }),
     [{ row: 1, session: SESSION, calls: MANY }], "positive control: called without it, the whole window from the claim counts");
 });

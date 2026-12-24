@@ -19,13 +19,22 @@ function main() {
   refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/workflow-run-liveness.ts" });
   const sha = flagValue(process.argv, "sha") ?? process.env.GITHUB_SHA;
   if (!sha) {
-    console.error("Usage: node packages/agent-org/src/workflow-run-liveness.ts --sha=<commit>\n"
-      + "Answers whether the pull request that produced this commit was actually tested before it reached\n"
-      + "main, by reading its check RUNS rather than `mergeStateStatus`. Defaults to $GITHUB_SHA.");
+    printUsage();
     process.exit(EXIT.CANNOT_TELL);
   }
 
   const verdict = commitLiveness(facts(sha));
+  reportVerdict(verdict, sha);
+  process.exit(verdict.code);
+}
+
+function printUsage() {
+  console.error("Usage: node packages/agent-org/src/workflow-run-liveness.ts --sha=<commit>\n"
+    + "Answers whether the pull request that produced this commit was actually tested before it reached\n"
+    + "main, by reading its check RUNS rather than `mergeStateStatus`. Defaults to $GITHUB_SHA.");
+}
+
+function reportVerdict(verdict: ReturnType<typeof commitLiveness>, sha: string) {
   const short = sha.slice(0, 10);
   if (verdict.code === EXIT.TESTED) {
     console.log(`${short} (#${verdict.pr}) is tested: every required context present and concluded before `
@@ -34,7 +43,6 @@ function main() {
     console.error(`${verdict.code === EXIT.NOT_TESTED ? "NOT TESTED" : "CANNOT TELL"} — ${short}:\n`
       + verdict.reasons.map((r) => `- ${r}`).join("\n"));
   }
-  process.exit(verdict.code);
 }
 
 /**
@@ -83,29 +91,44 @@ export function commitLiveness({ sha, pulls, required, runs }: {
         required: string[] | null;
         runs: { name: string; status: string; conclusion: string | null; completedAt: string | null; }[] | null;
     }): { code: number; reasons: string[]; pr: number | null; } {
-  const short = sha.slice(0, 10);
-  if (pulls === null) {
-    return { code: EXIT.CANNOT_TELL, pr: null,
-      reasons: [`CANNOT SAY whether ${short} was tested: could not read which pull request produced it.\n`
-        + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential."] };
-  }
-  if (pulls.length === 0) {
-    return { code: EXIT.NOT_TESTED, pr: null,
-      reasons: [`${short} HAS NO ASSOCIATED PULL REQUEST -- it reached main outside the PR flow, so\n`
-        + "  branch protection's required checks never had a PR to run against. This is the exact shape\n"
-        + "  #118 was filed against: a commit landing on main with no CI having examined it."] };
-  }
+  if (pulls === null) return cannotReadPulls(sha);
+  if (pulls.length === 0) return noPullRequest(sha);
   const pr = latestPull(pulls);
-  if (required === null || runs === null) {
-    const missing = [required === null && "the required status checks for `main` (branch protection)",
-      runs === null && `the check runs for pull request #${pr.number}`].filter(Boolean);
-    return { code: EXIT.CANNOT_TELL, pr: pr.number,
-      reasons: [`CANNOT SAY whether ${short} (#${pr.number}) was tested: could not read ${missing.join("; ")}.\n`
-        + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential."] };
-  }
-  const reasons = checkReasons({ headRefOid: sha }, required, runs)
-    .map((reason) => `${reason} (pull request #${pr.number})`);
-  return { code: reasons.length > 0 ? EXIT.NOT_TESTED : EXIT.TESTED, pr: pr.number, reasons };
+  if (required === null || runs === null) return unreadableChecks({ sha, pr: pr.number, requiredUnread: required === null, runsUnread: runs === null });
+  return verdictFromChecks({ sha, pr: pr.number, required, runs });
+}
+
+function verdictFromChecks({ sha, pr, required, runs }: {
+  sha: string; pr: number; required: string[]; runs: NonNullable<Parameters<typeof commitLiveness>[0]["runs"]>;
+}): ReturnType<typeof commitLiveness> {
+  const reasons = checkReasons({ headRefOid: sha }, required, runs).map((reason) => `${reason} (pull request #${pr})`);
+  return { code: reasons.length > 0 ? EXIT.NOT_TESTED : EXIT.TESTED, pr, reasons };
+}
+
+function cannotReadPulls(sha: string): ReturnType<typeof commitLiveness> {
+  const short = sha.slice(0, 10);
+  return { code: EXIT.CANNOT_TELL, pr: null,
+    reasons: [`CANNOT SAY whether ${short} was tested: could not read which pull request produced it.\n`
+      + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential."] };
+}
+
+function noPullRequest(sha: string): ReturnType<typeof commitLiveness> {
+  const short = sha.slice(0, 10);
+  return { code: EXIT.NOT_TESTED, pr: null,
+    reasons: [`${short} HAS NO ASSOCIATED PULL REQUEST -- it reached main outside the PR flow, so\n`
+      + "  branch protection's required checks never had a PR to run against. This is the exact shape\n"
+      + "  #118 was filed against: a commit landing on main with no CI having examined it."] };
+}
+
+function unreadableChecks({ sha, pr, requiredUnread, runsUnread }: {
+  sha: string; pr: number; requiredUnread: boolean; runsUnread: boolean;
+}): ReturnType<typeof commitLiveness> {
+  const short = sha.slice(0, 10);
+  const missing = [requiredUnread && "the required status checks for `main` (branch protection)",
+    runsUnread && `the check runs for pull request #${pr}`].filter(Boolean);
+  return { code: EXIT.CANNOT_TELL, pr,
+    reasons: [`CANNOT SAY whether ${short} (#${pr}) was tested: could not read ${missing.join("; ")}.\n`
+      + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential."] };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

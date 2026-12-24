@@ -18,9 +18,13 @@ export function readRecords(text: string): { records: Rec[]; unreadable: number[
     if (line.trim()) takeLine(line, { start, index }, { records, unreadable });
     start += Buffer.byteLength(line) + 1;
   }
-  const lastLineStart = Buffer.byteLength(text) - Buffer.byteLength(lines[lines.length - 1]);
-  const tail = unreadable.at(-1) === lastLineStart ? lastLineStart : null;
+  const tail = unfinishedTail(lines, text, unreadable);
   return { records, unreadable, end: tail ?? Buffer.byteLength(text), tail };
+}
+
+function unfinishedTail(lines: string[], text: string, unreadable: number[]): number | null {
+  const lastLineStart = Buffer.byteLength(text) - Buffer.byteLength(lines[lines.length - 1]);
+  return unreadable.at(-1) === lastLineStart ? lastLineStart : null;
 }
 
 /** Puts `line`, found at `position`, into `into`: as a record, or as unreadable (a live transcript's last line is often half written: counted and reported, never silently dropped). */

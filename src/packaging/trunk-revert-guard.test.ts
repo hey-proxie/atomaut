@@ -197,13 +197,13 @@ test("deletedPaths: no deletions at all is an empty list, not an error", () => {
 
 test("branchTouchedPaths: a path with a non-empty log is touched", () => {
   const fakeGit = () => "abc123 some commit";
-  const result = branchTouchedPaths("p1", "p2", ["a.ts"], fakeGit);
+  const result = branchTouchedPaths("p1", "p2", { paths: ["a.ts"], git_: fakeGit });
   assert.deepEqual([...result], ["a.ts"]);
 });
 
 test("branchTouchedPaths: a path with an empty log is NOT touched", () => {
   const fakeGit = () => "";
-  const result = branchTouchedPaths("p1", "p2", ["a.ts"], fakeGit);
+  const result = branchTouchedPaths("p1", "p2", { paths: ["a.ts"], git_: fakeGit });
   assert.deepEqual([...result], []);
 });
 

@@ -11,16 +11,16 @@ const REPO = "a11ign/a11ign";
 const INDEX = JSON.stringify({ classes: [{ id: "x", name: "the x failure", guard: "the x detector in CI", guardNote: null }] });
 const REPEAT_TITLE = "Failure class x repeated: make its guard stop it everywhere";
 
-const closed = (number: number, labels: string[], agoMs: number, title = `row ${number}`) =>
+const closed = (number: number, labels: string[], { agoMs, title = `row ${number}` }: { agoMs: number; title?: string; }) =>
   ({ number, state: "closed", closed_at: new Date(NOW - agoMs).toISOString(), pull_request: false, labels, title });
-const real = (number: number, agoMs: number) => closed(number, ["defect", "class:x"], agoMs);
+const real = (number: number, agoMs: number) => closed(number, ["defect", "class:x"], { agoMs: agoMs });
 /**
  * the repeat row as it can reach the listing: labelled by the classifier or by hand, though `classRowArgv` no longer labels it
  * @param number the row's number
  * @param agoMs how long before `NOW` the row was closed, in milliseconds
  * @param title the row's title, the repeat title by default
  */
-const repeatRow = (number: number, agoMs: number, title = REPEAT_TITLE) => closed(number, ["defect", "class:x"], agoMs, title);
+const repeatRow = (number: number, agoMs: number, title = REPEAT_TITLE) => closed(number, ["defect", "class:x"], { agoMs: agoMs, title: title });
 
 const factOf = (issues: object[]): ClassRepeatFact => readClassRepeat(tracker(issues), REPO, { root: "/project", read: () => INDEX, now: NOW });
 
@@ -88,6 +88,6 @@ test("the title is what makes it a fix row: another id, and a title cut at the l
   const cut = `Failure class ${longId} repeated: make its guard stop it everywhere`.slice(0, 120);
   assert.equal(cut.length, 120);
   assert.equal(countOf([...two, repeatRow(12, MINUTE, cut)]), 2, "`classRowTitle` slices at 120 and the cut title is still the fix row");
-  assert.equal(countOf([...two, closed(13, ["defect", "class:x"], MINUTE, "Failure class x repeated in the board export")]), 3, "control: a genuine occurrence with a nearby title counts");
-  assert.equal(countOf([...two, closed(14, ["defect", "class:x"], MINUTE, "A failure class x repeated: make its guard stop it everywhere")]), 3, "control: the phrase must start the title");
+  assert.equal(countOf([...two, closed(13, ["defect", "class:x"], { agoMs: MINUTE, title: "Failure class x repeated in the board export" })]), 3, "control: a genuine occurrence with a nearby title counts");
+  assert.equal(countOf([...two, closed(14, ["defect", "class:x"], { agoMs: MINUTE, title: "A failure class x repeated: make its guard stop it everywhere" })]), 3, "control: the phrase must start the title");
 });

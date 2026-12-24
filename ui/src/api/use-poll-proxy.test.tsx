@@ -40,7 +40,7 @@ function fetchThroughProxy(broken: Break, kind: Connection["kind"]) {
   return (async (url: string, init: RequestInit) => {
     const { pathname, search } = new URL(url, "http://page");
     const [, , name, ...rest] = pathname.split("/");
-    const [status, value] = await proxy(connections, name, { method: init.method ?? "GET", path: `/${rest.join("/")}${search}`, body: null }, forward);
+    const [status, value] = await proxy(connections, name, { request: { method: init.method ?? "GET", path: `/${rest.join("/")}${search}`, body: null }, forward });
     return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
   }) as unknown as typeof globalThis.fetch;
 }

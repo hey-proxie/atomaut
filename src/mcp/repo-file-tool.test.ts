@@ -27,7 +27,7 @@ async function call(args: Record<string, unknown>, answers: readonly RepoPathRea
   const deps = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => REPOSITORIES };
   const routed = async (path: string) => {
     const [bare, query] = path.split("?");
-    return (await mcpRoutes(deps, "GET", bare, {}, new URLSearchParams(query))) ?? [404, { error: "no route" }];
+    return (await mcpRoutes(deps, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }];
   };
   const calls: Call[] = [];
   const board = { ...fakeBoard({}), read: async (path: string) => {

@@ -108,7 +108,7 @@ const isClass = (value: unknown, failure: CiFailure): value is CiFailureClass =>
 export async function classifyCiFailure(failure: CiFailure, deps: DecisionDeps): Promise<CiFailureDecision> {
   const fallback = fallbackClass(failure);
   const question: Question = { type: "choice", instructions: INSTRUCTIONS, criteria: criteriaFor(failure), fallback };
-  const decision = await decide("ci-failure-class", stateOf(failure, trimErrorLines(failure.errorLines)), { [QUESTION]: question }, deps);
+  const decision = await decide("ci-failure-class", { state: stateOf(failure, trimErrorLines(failure.errorLines)), questions: { [QUESTION]: question }, deps });
   return decisionOf(failure, fallback, decision);
 }
 

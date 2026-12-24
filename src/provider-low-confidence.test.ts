@@ -33,7 +33,7 @@ type Line = Record<string, unknown>;
 const given: Line = { value: "no", confidence: 0.9, fellBack: false };
 const under = (confidence = 0.5): Line => ({ value: "no", confidence, fellBack: true, asked: "yes", reason: `yes at ${confidence}, under the floor 0.7` });
 const refused: Line = { value: "no", fellBack: true, reason: "the API answered HTTP 422" };
-const line = (use: string, question: string, answer: Line, at = NOW - HOUR): Line =>
+const line = ({ use, question, answer, at = NOW - HOUR }: { use: string; question: string; answer: Line; at?: number }): Line =>
   ({ use, id: "row-1", fields: ["title"], questions: [question], answers: { [question]: answer }, via: "jev", fellBack: answer.fellBack, at });
 
 /**
@@ -46,7 +46,7 @@ const line = (use: string, question: string, answer: Line, at = NOW - HOUR): Lin
  * @param counts.refusals the decisions that were refused
  */
 function decisions(use: string, question: string, { total, held, refusals = 0 }: { total: number; held: number; refusals?: number }): Line[] {
-  return Array.from({ length: total }, (_, i) => line(use, question, i < held ? under() : i < held + refusals ? refused : given));
+  return Array.from({ length: total }, (_, i) => line({ use, question, answer: i < held ? under() : i < held + refusals ? refused : given }));
 }
 const readingOf = (lines: Line[], windowMs = DAY): ConfidenceReading => confidenceReading(lines, { now: NOW, windowMs });
 const keysOf = (reading: ConfidenceReading): string[] => lowConfidenceQuestions(reading).map((row) => `${row.use}/${row.question}`);
@@ -96,7 +96,7 @@ const TWO_LOW = [...LOW, ...decisions("model-routing", "subsystems", { total: 22
 type Tracked = { number: number; title: string; state: string; closedAt: string | null };
 
 const ON = new Set(["model-routing"]);
-const io = (tracked: ReturnType<typeof tracker>, fileRow: ReturnType<typeof filer>, uses: ReadonlySet<string> = ON, extra: Partial<FilingIo> = {}): FilingIo =>
+const io = ({ tracked, fileRow, uses = ON, extra = {} }: { tracked: ReturnType<typeof tracker>; fileRow: ReturnType<typeof filer>; uses?: ReadonlySet<string>; extra?: Partial<FilingIo> }): FilingIo =>
   ({ uses, run: tracked.run, repo: REPO, fileRow: fileRow.fileRow, ...extra });
 
 function filer({ refuse = "", from = 5000 }: { refuse?: string; from?: number } = {}) {
@@ -134,7 +134,7 @@ const closedRow = (question: string, closedAt: number, number = 4700): Tracked =
 test("ONE row is filed for a low question, and it names the question, its share, its mean and median, the window and the method", () => {
   const fakeTracker = tracker([]);
   const fakeFiler = filer();
-  const outcomes = fileLowConfidence(readingOf(LOW), io(fakeTracker, fakeFiler));
+  const outcomes = fileLowConfidence(readingOf(LOW), io({ tracked: fakeTracker, fileRow: fakeFiler }));
   assert.deepEqual(outcomes, { "model-routing/score": { filed: "#5000" } });
   assert.deepEqual(fakeTracker.world.labelsCreated, [`class:${CLASS_ID}`], "the class label was made sure of before the row was filed");
   assert.equal(fakeFiler.argvs.length, 1);
@@ -150,36 +150,36 @@ test("ONE row is filed for a low question, and it names the question, its share,
 
 test("two low questions file two rows, and a question that is not low files none", () => {
   const fakeFiler = filer();
-  const outcomes = fileLowConfidence(readingOf([...TWO_LOW, ...decisions("model-routing", "mechanical", { total: 30, held: 1 })]), io(tracker([]), fakeFiler));
+  const outcomes = fileLowConfidence(readingOf([...TWO_LOW, ...decisions("model-routing", "mechanical", { total: 30, held: 1 })]), io({ tracked: tracker([]), fileRow: fakeFiler }));
   assert.deepEqual(Object.keys(outcomes).sort(), ["model-routing/score", "model-routing/subsystems"]);
   assert.deepEqual(fakeFiler.argvs.map((argv) => argv[argv.indexOf("--title") + 1]).sort(), [improvementTitle({ use: "model-routing", question: "score" }), improvementTitle({ use: "model-routing", question: "subsystems" })]);
 });
 
 test("NO SECOND ROW while one is open: the open row's question is skipped and its neighbour is still filed", () => {
   const fakeFiler = filer();
-  const outcomes = fileLowConfidence(readingOf(TWO_LOW), io(tracker([openRow("score")]), fakeFiler));
+  const outcomes = fileLowConfidence(readingOf(TWO_LOW), io({ tracked: tracker([openRow("score")]), fileRow: fakeFiler }));
   assert.deepEqual(outcomes["model-routing/score"], { skipped: "#4800 is open for it" });
   assert.deepEqual(outcomes["model-routing/subsystems"], { filed: "#5000" });
   assert.equal(fakeFiler.argvs.length, 1);
-  assert.deepEqual(fileLowConfidence(readingOf(LOW), io(tracker([]), filer())), { "model-routing/score": { filed: "#5000" } });
+  assert.deepEqual(fileLowConfidence(readingOf(LOW), io({ tracked: tracker([]), fileRow: filer() })), { "model-routing/score": { filed: "#5000" } });
 });
 
 test("a row open for ANOTHER question, or a closed one from before the window, does not hold this question back", () => {
   const fakeFiler = filer();
   const rows = [openRow("subsystems"), closedRow("score", NOW - 3 * DAY)];
-  assert.deepEqual(fileLowConfidence(readingOf(LOW), io(tracker(rows), fakeFiler)), { "model-routing/score": { filed: "#5000" } });
+  assert.deepEqual(fileLowConfidence(readingOf(LOW), io({ tracked: tracker(rows), fileRow: fakeFiler })), { "model-routing/score": { filed: "#5000" } });
 });
 
 test("a row that CLOSED inside the window holds the question back, because the window still holds the decisions that made it low", () => {
   const fakeFiler = filer();
-  const outcomes = fileLowConfidence(readingOf(LOW), io(tracker([closedRow("score", NOW - 2 * HOUR)]), fakeFiler));
+  const outcomes = fileLowConfidence(readingOf(LOW), io({ tracked: tracker([closedRow("score", NOW - 2 * HOUR)]), fileRow: fakeFiler }));
   assert.match((outcomes["model-routing/score"] as { skipped: string }).skipped, /#4700 closed inside the window/);
   assert.equal(fakeFiler.argvs.length, 0);
 });
 
 test("a tracker that cannot be read files nothing: not seeing an open row is not seeing none", () => {
   const fakeFiler = filer();
-  const outcomes = fileLowConfidence(readingOf(LOW), io(tracker([], { listFails: "HTTP 502" }), fakeFiler));
+  const outcomes = fileLowConfidence(readingOf(LOW), io({ tracked: tracker([], { listFails: "HTTP 502" }), fileRow: fakeFiler }));
   assert.match((outcomes["model-routing/score"] as { refused: string }).refused, /no open row could be ruled out: HTTP 502/);
   assert.equal(fakeFiler.argvs.length, 0);
 });
@@ -187,45 +187,47 @@ test("a tracker that cannot be read files nothing: not seeing an open row is not
 test("a listing that filled its limit is refused, never read as the whole", () => {
   const many = Array.from({ length: 200 }, (_, i) => openRow(`other-${i}`, 100 + i));
   const fakeFiler = filer();
-  const outcomes = fileLowConfidence(readingOf(LOW), io(tracker(many), fakeFiler));
+  const outcomes = fileLowConfidence(readingOf(LOW), io({ tracked: tracker(many), fileRow: fakeFiler }));
   assert.match((outcomes["model-routing/score"] as { refused: string }).refused, /limit/);
   assert.equal(fakeFiler.argvs.length, 0);
 });
 
 test("a refusal by row-file is that question's `refused`, its first non-empty stderr line, and the next run tries again", () => {
   const fakeFiler = filer({ refuse: "row-file: REFUSING to file -- a title an open row already has" });
-  const outcomes = fileLowConfidence(readingOf(LOW), io(tracker([]), fakeFiler));
+  const outcomes = fileLowConfidence(readingOf(LOW), io({ tracked: tracker([]), fileRow: fakeFiler }));
   assert.deepEqual(outcomes, { "model-routing/score": { refused: "row-file: REFUSING to file -- a title an open row already has" } });
 });
 
 test("NO PROVIDER, NO FILING, NO NOISE: with no use switched on, nothing is filed and gh is not asked anything", () => {
   const fakeTracker = tracker([]);
   const fakeFiler = filer();
-  assert.deepEqual(fileLowConfidence(readingOf(TWO_LOW), io(fakeTracker, fakeFiler, new Set())), {});
+  assert.deepEqual(fileLowConfidence(readingOf(TWO_LOW), io({ tracked: fakeTracker, fileRow: fakeFiler, uses: new Set() })), {});
   assert.deepEqual([fakeTracker.world.calls, fakeTracker.world.labelsCreated], [[], []], "the code host was not touched");
   assert.equal(fakeFiler.argvs.length, 0);
-  assert.equal(Object.keys(fileLowConfidence(readingOf(TWO_LOW), io(tracker([]), filer()))).length, 2);
+  assert.equal(Object.keys(fileLowConfidence(readingOf(TWO_LOW), io({ tracked: tracker([]), fileRow: filer() }))).length, 2);
 });
 
 test("a use that is switched off is not filed even when another is on, and an empty reading asks gh nothing", () => {
   const fakeTracker = tracker([]);
   const fakeFiler = filer();
   const lines = [...decisions("wake-triage", "route", { total: 30, held: 20 }), ...decisions("model-routing", "score", { total: 30, held: 2 })];
-  assert.deepEqual(fileLowConfidence(readingOf(lines), io(fakeTracker, fakeFiler)), {});
+  assert.deepEqual(fileLowConfidence(readingOf(lines), io({ tracked: fakeTracker, fileRow: fakeFiler })), {});
   assert.deepEqual([fakeTracker.world.calls, fakeTracker.world.labelsCreated], [[], []], "no candidate of an on use, so the tracker is not read");
-  assert.deepEqual(Object.keys(fileLowConfidence(readingOf(lines), io(tracker([]), filer(), new Set(["wake-triage"])))), ["wake-triage/route"]);
-  assert.deepEqual(fileLowConfidence(readingOf([]), io(fakeTracker, fakeFiler)), {});
+  assert.deepEqual(Object.keys(fileLowConfidence(readingOf(lines), io({ tracked: tracker([]), fileRow: filer(), uses: new Set(["wake-triage"]) }))), ["wake-triage/route"]);
+  assert.deepEqual(fileLowConfidence(readingOf([]), io({ tracked: fakeTracker, fileRow: fakeFiler })), {});
 });
 
 test("the Region names files that exist, keyed because they are in another repository, for every use the provider has", () => {
   const root = new URL("../", import.meta.url).pathname;
-  for (const use of ["model-routing", "wake-triage", "ci-failure-class", "failure-class-match", "duplicate-row", "review-depth"]) {
-    const files = regionFiles(use);
-    assert.ok(files.length >= 4, `${use} names its module, its test and the adapter's`);
-    for (const file of files) assert.ok(existsSync(join(root, file)), `${use}: ${file} is not in this repository`);
-  }
+  for (const use of ["model-routing", "wake-triage", "ci-failure-class", "failure-class-match", "duplicate-row", "review-depth"]) assertRegionNamesRealFiles(root, use);
   assert.deepEqual(regionFiles("some-future-use"), ["src/decision-provider.ts", "src/decision-provider.test.ts"]);
 });
+
+function assertRegionNamesRealFiles(root: string, use: string): void {
+  const files = regionFiles(use);
+  assert.ok(files.length >= 4, `${use} names its module, its test and the adapter's`);
+  for (const file of files) assert.ok(existsSync(join(root, file)), `${use}: ${file} is not in this repository`);
+}
 
 test("the body and argv pass row-file's OWN validators, so the filer is not refused for its shape", () => {
   const reading = readingOf(LOW);
@@ -233,6 +235,10 @@ test("the body and argv pass row-file's OWN validators, so the filer is not refu
   const argv = improvementArgv(row, reading);
   const project = tmpDirForFile("provider-low-confidence-cwd-");
   mkdirSync(join(project, ".agent-org"));
+  assertBodyPassesRowFile(project, argv);
+});
+
+function assertBodyPassesRowFile(project: string, argv: string[]): void {
   const before = process.cwd();
   try {
     process.chdir(project);
@@ -240,7 +246,7 @@ test("the body and argv pass row-file's OWN validators, so the filer is not refu
   } finally {
     process.chdir(before);
   }
-});
+}
 
 test("the Open-check is pasted from the formatter, the Acceptance names the question's own tests, and the done-when check is the --question command", () => {
   const reading = readingOf(LOW);

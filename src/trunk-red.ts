@@ -3,16 +3,14 @@
  * A red `main` must wake a fixer without anyone looking, so `readTrunkRed` runs once per `work-gate.ts` tick, never on a cron or a retry loop.
  */
 import { refusalStatus } from "./lib/gh-status.ts";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { stateEntryPath } from "./host-config.ts";
+import { markerPathOf, readMarker, writeMarker, type WorkflowMarker } from "./trunk-red/trunk-marker-file.ts";
 import { summarizeTestLog, testIdentity } from "./parent-recheck-summary.ts";
-import { READY_LABEL } from "./claims/claim-labels.ts";
 import { REPO } from "./project-identity.ts";
 import { subjectRef } from "./review/review-attribution.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
-import { LANE_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
+import { SESSION_PREFIX } from "./project-vocabulary.ts";
+import { inheritedAttribution, legParagraph, NIGHTLY_PARAGRAPH, NO_RECHECK_PARAGRAPH, OWN_ATTRIBUTION, OWN_INSTRUCTIONS, ROUTED_INSTRUCTIONS, RULING_PARAGRAPH, UNKNOWN_ATTRIBUTION } from "./trunk-red/order-prose.ts";
 
 /** The workflow whose newest run on `main` says whether `main` is red. */
 export const TRUNK_WORKFLOW = "trunk.yml";
@@ -83,9 +81,6 @@ const defaultRun: RowsRun = (args) => {
 /** How long a repository found to have NO such workflow is not asked again, and how often it is said. */
 export const NO_WORKFLOW_RECHECK_EVERY_MS = 86_400_000;
 
-/** What a source's marker file holds: `present` once its runs read answered 200 (the workflow exists), `absent` once it answered 404, and when. */
-type WorkflowMarker = { state: "present" | "absent", at: number };
-
 /** Where the markers live, and the seams a test moves: the state directory, the clock and the line's destination. */
 export type TrunkReadOptions = { stateDir?: string, now?: number, report?: (line: string) => void };
 
@@ -101,42 +96,59 @@ export const RED_TRUNK_POLICY = Object.freeze({
   fixPrJumpsQueue: false,
 });
 
+type TrunkRedOrder = {
+    session: string; fallback?: string; cause: string; subject: string; discriminator: string;
+    prompt: string; causeKey: string;
+};
+
+type TrunkRedFacts = {
+    runId: number; url: string; sha: string; failedJobs: string[]; failingTests: string[] | null;
+    recheck: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null;
+    originPr: { number: number; title: string; session: string | null; } | null;
+    repo?: string; repoKey?: string; event?: string; leg?: string;
+};
+
 /**
  * The one order a red `main` produces -- or `[]` when it is not red. The order fixes forward and never reverts, and it is never withheld for being inherited.
  * @param red `null` or omitted when `main` is not red (or was not read)
  */
-export function trunkRedOrders(red: ReturnType<typeof readTrunkRed> | undefined): {
-    session: string; fallback?: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function trunkRedOrders(red: ReturnType<typeof readTrunkRed> | undefined): TrunkRedOrder[] {
   if (!red) return [];
+  return [orderOf(red)];
+}
+
+function orderOf(red: TrunkRedFacts): TrunkRedOrder {
   const sha8 = red.sha.slice(0, 8);
   const attribution = attributionOf({ recheck: red.recheck, pushFailingTests: red.failingTests,
     parentFailingTests: red.parentFailingTests });
-  const { session, fallback } = addressee(red, attribution);
+  const addressing = addressee(red, attribution);
   const subject = subjectOf(red, sha8);
-  const merged = red.originPr ? `#${red.originPr.number} ("${red.originPr.title}")` : `\`${sha8}\` (no pull request could be identified)`;
-  const tests = red.failingTests === null
+  return { ...addressing, cause: "trunk-red", subject, discriminator: sha8,
+    prompt: promptOf(red, sha8, attribution),
+    causeKey: `${addressing.session}/trunk-red/${subject}/${sha8}` };
+}
+
+function promptOf(red: TrunkRedFacts, sha8: string, attribution: ReturnType<typeof attributionOf>): string {
+  const keyed = isKeyed(red);
+  return `**MAIN IS RED${keyed ? ` IN \`${red.repo}\`` : ""}. FIX FORWARD -- DO NOT REVERT.** This is the top of every queue: put down what you are doing.\n`
+    + `${red.event === "schedule" ? "The newest merge" : "The merge"} is ${mergedOf(red, sha8)}, at \`${sha8}\`. The failing job(s): ${red.failedJobs.map((j) => `\`${j}\``).join(", ") || "not readable"}.\n`
+    + `The failing test(s): ${testsOf(red)}.\n`
+    + `The run: ${red.url}\n`
+    + (red.leg === undefined ? "" : legParagraph(red.leg))
+    + (red.event === "schedule" ? NIGHTLY_PARAGRAPH : "")
+    + `${keyed ? NO_RECHECK_PARAGRAPH : attributionParagraph(attribution)}\n`
+    + RULING_PARAGRAPH
+    + (keyed ? ROUTED_INSTRUCTIONS : OWN_INSTRUCTIONS);
+}
+
+function mergedOf(red: TrunkRedFacts, sha8: string): string {
+  return red.originPr ? `#${red.originPr.number} ("${red.originPr.title}")` : `\`${sha8}\` (no pull request could be identified)`;
+}
+
+function testsOf(red: TrunkRedFacts): string {
+  return red.failingTests === null
     ? "no failing test could be named from the log -- read the run"
     : red.failingTests.map((n) => `\`${n}\``).join("; ");
-  const keyed = isKeyed(red);
-  return [{
-    session,
-    ...(fallback === undefined ? {} : { fallback }),
-    cause: "trunk-red",
-    subject,
-    discriminator: sha8,
-    prompt: `**MAIN IS RED${keyed ? ` IN \`${red.repo}\`` : ""}. FIX FORWARD -- DO NOT REVERT.** This is the top of every queue: put down what you are doing.\n`
-      + `${red.event === "schedule" ? "The newest merge" : "The merge"} is ${merged}, at \`${sha8}\`. The failing job(s): ${red.failedJobs.map((j) => `\`${j}\``).join(", ") || "not readable"}.\n`
-      + `The failing test(s): ${tests}.\n`
-      + `The run: ${red.url}\n`
-      + (red.leg === undefined ? "" : legParagraph(red.leg))
-      + (red.event === "schedule" ? NIGHTLY_PARAGRAPH : "")
-      + `${keyed ? NO_RECHECK_PARAGRAPH : attributionParagraph(attribution)}\n`
-      + RULING_PARAGRAPH
-      + (keyed ? ROUTED_INSTRUCTIONS : OWN_INSTRUCTIONS),
-    causeKey: `${session}/trunk-red/${subject}/${sha8}`,
-  }];
 }
 
 /**
@@ -167,18 +179,9 @@ export function attributionOf({ recheck, pushFailingTests, parentFailingTests }:
 }
 
 function attributionParagraph(attribution: ReturnType<typeof attributionOf>) {
-  if (attribution.kind === "own") {
-    return "THE RE-CHECK SAYS THIS MERGE'S OWN: the parent does not fail this now (or fails only tests this merge "
-      + "did not, or only the silent-undo guard failed, which asks about this merge's own two parents) -- so the "
-      + "failure arrived with it.";
-  }
-  if (attribution.kind === "inherited") {
-    return "THE RE-CHECK SAYS INHERITED: the parent fails the SAME test now "
-      + `(${attribution.shared.map((n) => `\`${n}\``).join("; ")}), on a tree this merge did not touch -- so nothing `
-      + "about it is this merge's own. It is the world's or an earlier merge's, and it still has to be fixed.";
-  }
-  return "THE RE-CHECK COULD NOT SAY whether it is this merge's own (it did not run, or could not name the tests on "
-    + "one side). Treat it as this merge's until you have read the run and shown otherwise.";
+  if (attribution.kind === "own") return OWN_ATTRIBUTION;
+  if (attribution.kind === "inherited") return inheritedAttribution(attribution.shared);
+  return UNKNOWN_ATTRIBUTION;
 }
 
 /**
@@ -194,24 +197,25 @@ function attributionParagraph(attribution: ReturnType<typeof attributionOf>) {
  * @param source the repository read; omitted for the primary project, whose calls are then exactly what they were
  * @param options where the markers live, and the clock and the line's destination
  */
-export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PRIMARY_TRUNK, options: TrunkReadOptions = {}): {
-    runId: number; url: string; sha: string; failedJobs: string[]; failingTests: string[] | null;
-    recheck: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null;
-    originPr: { number: number; title: string; session: string | null; } | null;
-    repo?: string; repoKey?: string; event?: string; leg?: string;
-} | null | undefined {
-  const { repo } = source;
+export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PRIMARY_TRUNK, options: TrunkReadOptions = {}): TrunkRedFacts | null | undefined {
   const { now = Date.now(), report = (line) => process.stderr.write(`${line}\n`) } = options;
-  const markerPath = markerPathOf(source, options.stateDir);
+  const markerPath = markerPathOf(source.repo, source.workflow, options.stateDir);
   const marker = readMarker(markerPath);
   if (marker?.state === "absent" && now - marker.at < NO_WORKFLOW_RECHECK_EVERY_MS) return null;
-  const lists = readRunLists(run, source, repo);
+  const lists = readRunLists(run, source, source.repo);
   if ("error" in lists) return refusalStatus(lists.error) === 404 ? noSuchWorkflow(source, marker, { markerPath, now, report }) : undefined;
-  const newest = newestAfterRuns(lists.answers, { marker, markerPath, now, report });
+  return verdictOf({ run, source, answers: lists.answers, marker, markerPath, now, report });
+}
+
+function verdictOf({ run, source, answers, marker, markerPath, now, report }: {
+    run: RowsRun; source: TrunkSource; answers: (any[] | null)[]; marker: WorkflowMarker | null;
+    markerPath: string | null; now: number; report: (line: string) => void;
+}): TrunkRedFacts | null | undefined {
+  const newest = newestAfterRuns(answers, { marker, markerPath, now, report });
   if (newest === null) return undefined;
   const runRed = newest.conclusion === "failure";
   if (!runRed && !source.crossRepoLeg) return null;
-  return factsOfNewestRun({ run, source, repo, newest, runRed });
+  return factsOfNewestRun({ run, source, repo: source.repo, newest, runRed });
 }
 
 /**
@@ -270,7 +274,7 @@ type FactsSeams = { run: RowsRun; source: TrunkSource; repo: string; newest: { i
  * @param seams.runRed whether the run itself read red
  * @returns the facts, or `null` when a green run says the trunk is not red, `undefined` when its jobs could not be read
  */
-function factsOfNewestRun({ run, source, repo, newest, runRed }: FactsSeams): { runId: number; url: string; sha: string; failedJobs: string[]; failingTests: string[] | null; recheck: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null; originPr: { number: number; title: string; session: string | null; } | null; repo?: string; repoKey?: string; event?: string; leg?: string; } | null | undefined {
+function factsOfNewestRun({ run, source, repo, newest, runRed }: FactsSeams): TrunkRedFacts | null | undefined {
   const jobsRead = tryRead(() => rows().jobsOfRun(repo, newest.id, run) as any[]);
   const jobs = jobsRead ?? [];
   const failedJobs = jobs.filter((j: any) => j.conclusion === "failure").map((j: any) => String(j.name));
@@ -364,28 +368,17 @@ function recheckOf(run: RowsRun, source: TrunkSource, jobs: any[]) {
  */
 export function recheckFromAnnotations(annotations: { message?: string; }[] | null): { result: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null; } {
   for (const { message } of annotations ?? []) {
-    const match = /^RECHECK_RESULT=(pass|fail|unknown)$/m.exec(String(message ?? ""));
-    if (!match) continue;
-    const named = String(message).split("\n").filter((line) => /^not ok \d+/.test(line)).map(testIdentity);
-    return { result: (match[1] as "pass" | "fail" | "unknown"), parentFailingTests: named.length > 0 ? named : null };
+    const recorded = recheckRecordedIn(message);
+    if (recorded !== null) return recorded;
   }
   return { result: "unknown", parentFailingTests: null };
 }
 
-/**
- * NEVER THROWS INTO THE TICK: a marker that could not be written is said, and the next tick asks again.
- * @param path where the marker is written, or `null` when it cannot be resolved
- * @param marker the marker to write
- * @param report where the line about a marker that was not written goes
- */
-function writeMarker(path: string | null, marker: WorkflowMarker, report: (line: string) => void): void {
-  if (path === null) return;
-  try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify(marker));
-  } catch (cause) {
-    report(`trunk-red: the marker ${path} was not written (${String((cause as Error)?.message ?? cause).split("\n")[0]}), so the read is made again next tick`);
-  }
+function recheckRecordedIn(message: string | undefined): { result: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null; } | null {
+  const match = /^RECHECK_RESULT=(pass|fail|unknown)$/m.exec(String(message ?? ""));
+  if (!match) return null;
+  const named = String(message).split("\n").filter((line) => /^not ok \d+/.test(line)).map(testIdentity);
+  return { result: (match[1] as "pass" | "fail" | "unknown"), parentFailingTests: named.length > 0 ? named : null };
 }
 
 /**
@@ -408,42 +401,6 @@ function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { ma
   writeMarker(markerPath, { state: "absent", at: now }, report);
   report(`${source.repo}: no ${source.workflow} on main, so its trunk is not read`);
   return null;
-}
-
-/**
- * @param source the repository whose marker it is
- * @param stateDir the state directory, or `undefined` for the default
- * @returns where the source's marker is, or `null` when the state directory cannot be resolved: the read is then made and said every tick, never thrown into the tick
- */
-function markerPathOf(source: TrunkSource, stateDir: string | undefined): string | null {
-  try {
-    return join(stateDir ?? stateEntryPath(""), `trunk-workflow-${`${source.repo}-${source.workflow}`.replace(/[^A-Za-z0-9._-]/g, "-")}`);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param path the marker's file, or `null` when it cannot be resolved
- * @returns the marker, or `null` when there is none or it cannot be read (an unreadable marker is no marker: the read is made and the line said)
- */
-function readMarker(path: string | null): WorkflowMarker | null {
-  if (path === null) return null;
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8"));
-    return readableMarker(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Whether the parsed marker file can be read: it names a state the marker takes, and its time is a number.
- * @param parsed the marker file's parsed content, as it was read
- * @returns whether the marker can be read
- */
-function readableMarker(parsed: any): boolean {
-  return (parsed?.state === "present" || parsed?.state === "absent") && Number.isFinite(parsed.at);
 }
 
 /**
@@ -507,47 +464,3 @@ function subjectOf(red: NonNullable<ReturnType<typeof readTrunkRed>>, sha8: stri
   if (red.originPr) return `pr-${subjectRef(key, red.originPr.number)}`;
   return isKeyed(red) ? `trunk-${key}-${sha8}` : `trunk-${sha8}`;
 }
-
-/**
- * THE LEG, NAMED. The run and `gate` read `success`, so the fixer reading the run page sees green and would stop: the order says
- * where the red is and why nothing blocked.
- * @param leg the job name of the red leg
- */
-const legParagraph = (leg: string) => `THE RED IS THE \`${leg}\` LEG, NOT \`own\`, AND \`gate\` READ GREEN. That leg is \`continue-on-error\`, so the run and the required check say `
-  + `\`success\` while it fails and nothing blocked. Its tests read what is outside the repository (the core's workflows and baselines, the tool at its `
-  + "newest tag), so it goes red when no commit of this repository changed. Read that job's log, not `gate`'s.\n";
-
-const NIGHTLY_PARAGRAPH = "THIS IS THE SCHEDULED (NIGHTLY) RUN, NOT A MERGE: it has no commit of its own, so it reads red because something it reads moved "
-  + "(the tool at its newest tag, the registry, a pinned core). The commit above is only the newest on `main`; it is not the cause until you have shown it is.\n";
-
-/** What a repository with no parent re-check can say (decision 1 of the header): never that a merge is to blame. */
-const NO_RECHECK_PARAGRAPH = "NO PARENT RE-CHECK RUNS FOR THIS REPOSITORY, so this cannot say whether the merge is the cause. Its `gate` "
-  + "tests the tool against the project at `main`, which moves on its own: the failure may be the project's change and not this merge's. "
-  + "Treat it as nobody's until you have read the run and shown otherwise.";
-
-const RULING_PARAGRAPH = "THE RULING (chairman, 2026-09-24): the org always fixes forward. Nothing reverts a merge, no CI job "
-  + "and no session -- not a `revert/` branch, not `git revert`, not \"revert as a fallback after N minutes\". "
-  + "#2341 would have removed a correct doc for a two-entry map miss in a test, and the fix was smaller "
-  + "than the re-land.\n";
-
-/**
- * What makes the fix findable by `readFixRow` (`messaging/sources/readers.ts`), which lists open items labelled `incident` and matches an `Incident: <key>` body
- * line. Without this sentence the fix is invisible and the chairman's message says nobody has picked the incident up while a pull request is open.
- */
-const FIX_MARKER = "Mark it so the chairman's messages can find it: label it `incident` (`gh label create incident` first if `gh` says it does not exist) "
-  + "and put the line `Incident: incident:trunk-red` on a line of its own in its body.";
-
-const OWN_INSTRUCTIONS = "SO: read the failing test, find the smallest change that makes it true, and open THAT as a pull "
-  + "request now, naming this merge in it. " + FIX_MARKER + " Other pull requests KEEP MERGING while you do (a red main "
-  + "already stops the ones that touch the break, and `trunkGate` still refuses a merge that silently "
-  + "undoes work); the fix goes first because this order outranks every other, not because the queue stops.\n"
-  + "If you cannot tell what to fix, say so on the merged pull request and route it -- but say it there, "
-  + "do not hold this order in silence. It is offered again every twenty minutes until `main` is green.";
-
-/** For the receiver that is not an engineer: it files the work, and the gate's own `ready-row-unclaimed` order carries it to one who can claim. */
-const ROUTED_INSTRUCTIONS = "SO, AND YOU ARE NOT ASKED TO FIX IT YOURSELF: read the run, then FILE ONE "
-  + `\`${READY_LABEL}\`, \`${LANE_PREFIX}any\` row (\`pnpm run row-file\`; `
-  + "rows for this repository are tracked in the primary's tracker) naming the run above, the failing job and this sha, with the failing file "
-  + "as its Region and the fix-forward as its done-when. " + FIX_MARKER + " An engineer claims it from the gate's `ready-row-unclaimed` order. If a row for "
-  + "this red is already open, say so on it and stop. Other pull requests KEEP MERGING meanwhile. "
-  + "It is offered again every twenty minutes until `main` is green.";

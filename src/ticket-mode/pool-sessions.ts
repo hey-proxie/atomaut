@@ -140,7 +140,7 @@ function recordHold(ctx: PoolContext, hold: Readonly<{ members: readonly Entry[]
   if (note !== undefined) log(`${members.map(({ ticket }) => ticket.key).join(", ")}: ${note}`);
   for (const { ticket: { key } } of members) {
     const recorded = ctx.store.get().entries.find((e) => e.ticket.key === key)?.sessionWait;
-    if (wait !== recorded || note !== undefined) update(ctx, (queue) => holdForSession(queue, key, wait, note));
+    if (wait !== recorded || note !== undefined) update(ctx, (queue) => holdForSession(queue, key, { wait, note }));
   }
 }
 

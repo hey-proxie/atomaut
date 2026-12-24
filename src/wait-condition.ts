@@ -5,6 +5,7 @@
 
 import { notBeforeDate, fleetHoldUntil } from "./waiting-condition.ts";
 import { ANSWER_PREFIX, BLOCKED_LABEL, LANE_PREFIX, LANE_ANY_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
+import { linesOutsideFences, parseWaits, type ReadableWait, type NpmWait, type TagWait, type Wait } from "./wait-condition/waiting-for-parsing.ts";
 
 /** The label of a row held out of the queue on purpose; `work-gate.ts` exports the same string as `PARKED_LABEL`, restated because that file imports this one. */
 export const PARKED_LABEL = "parked";
@@ -47,31 +48,15 @@ export const WAIT_FIELDS = Object.freeze([
   { kind: "blockedBy", selfClears: true },
 ]);
 
-export type ReadableWait = { state: "closed" | "merged" | "labelled" | "unlabelled", label: string | null, repo: string | null, number: number, key: string, text: string };
-export type ManualWait = { state: "manual", text: string };
-export type UnreadableWait = { state: "unreadable", text: string };
-export type NpmWait = { state: "published" | "latest-next", pkg: string, distTag: string, floor?: string, key: string, text: string };
-export type TagWait = { state: "tagged", tag: string, key: string, text: string };
-/**
- * `key` is how a reference is looked up in the facts: `#n` for this repository, `owner/repo#n` otherwise; `npm:<pkg>` for a package's dist-tags and `tag:<tag>` for a tag of this repository's remote.
- * A wait that names its condition clears the moment that condition is true, which a wait that names only a row cannot do.
- */
-export type Wait = ReadableWait | NpmWait | TagWait | ManualWait | UnreadableWait;
+export { parseWaits } from "./wait-condition/waiting-for-parsing.ts";
+export type { ReadableWait, ManualWait, UnreadableWait, NpmWait, TagWait, Wait } from "./wait-condition/waiting-for-parsing.ts";
 export type RefFact = { state: "open" | "closed" | "merged", labels: string[], resolvedAt: number | null, changedAt: number | null };
 /**
  * What the gate read about each referenced item. `releases` is what it read about each release fact: a package's dist-tags (`npm:<pkg>`) or whether a tag exists (`tag:<tag>`); a key ABSENT from it was not read, and that is an unknown, never "not published" and never "no tag". A reference ABSENT from `items` is one that could not be read, and that is an unknown, never "closed". `resolvedAt` is when the item closed or merged and `changedAt` its last update of any kind: a label condition is dated by the second, because the label changed no LATER than that and so the grace it earns is never too short. `null` when nothing dated it.
  */
 export type WaitFacts = { items: Record<string, RefFact>, releases?: Record<string, Record<string, string> | boolean> };
 
-const WAITING_FOR_LINE = /^[ \t]*#{0,6}[ \t]*Waiting-for:[ \t]*(.*?)[ \t]*$/;
-const REFERENCE = /^(?:([\w.-]+\/[\w.-]+))?#(\d+)$/;
-const CLOSED_OR_MERGED = /^(closed|merged)[ \t]+(\S+)$/;
-const LABEL_STATE = /^(labelled|unlabelled)[ \t]+(\S+)[ \t]+(\S+)$/;
-const PUBLISHED = /^published[ \t]+(@[\w.-]+\/[\w.-]+|[\w.-]+)@([\w.-]+?)(?:[ \t]*>=[ \t]*(\d+\.\d+\.\d+))?$/;
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?(?:\+[\w.-]+)?$/;
-const LATEST_IS_NEXT = /^(@[\w.-]+\/[\w.-]+|[\w.-]+)[ \t]+latest[ \t]*=[ \t]*next$/;
-const TAGGED = /^tagged[ \t]+([\w.@/+-]+)$/;
-const FENCE = /^[ \t]*(```|~~~)/;
 
 /**
  * @param wait the wait to test
@@ -159,13 +144,19 @@ export function waitFieldsOf(item: WaitItem, now: number): { kind: string; label
   const future = (iso: string | null) => iso !== null && Date.parse(iso.length === 10 ? `${iso}T00:00:00Z` : iso) > now;
   if (future(notBeforeDate(item.body))) found.push({ kind: "Not-before", label: null });
   if (future(fleetHoldUntil(item.body))) found.push({ kind: "Fleet-hold-until", label: null });
-  for (const label of item.labels) {
+  found.push(...labelWaitFieldsOf(item.labels));
+  if (item.openBlockers > 0) found.push({ kind: "blockedBy", label: null });
+  return found;
+}
+
+function labelWaitFieldsOf(labels: string[]): { kind: string; label: string | null; }[] {
+  const found: { kind: string; label: string | null; }[] = [];
+  for (const label of labels) {
     if (label.startsWith("hold:")) found.push({ kind: "hold:*", label });
     else if (label.startsWith(ANSWER_PREFIX)) found.push({ kind: `${ANSWER_PREFIX}*`, label });
     else if (label === BLOCKED_LABEL) found.push({ kind: BLOCKED_LABEL, label });
     else if (label === PARKED_LABEL) found.push({ kind: PARKED_LABEL, label });
   }
-  if (item.openBlockers > 0) found.push({ kind: "blockedBy", label: null });
   return found;
 }
 
@@ -204,70 +195,6 @@ export function declaredWaitsOf(item: WaitItem): { waits: Wait[]; markedAt: numb
   const marked = item.comments.filter((c) => c.body.includes(WAIT_MARKER)).sort((a, b) => b.createdAt - a.createdAt)[0];
   if (marked) return { waits: parseWaits(marked.body).map((wait) => ownedBy(item, wait)), markedAt: Number.isFinite(marked.createdAt) ? marked.createdAt : null };
   return { waits: parseWaits(item.body).map((wait) => ownedBy(item, wait)), markedAt: null };
-}
-
-/**
- * EVERY `Waiting-for:` THE TEXT DECLARES, in order, as parsed waits. A value outside the grammar is `unreadable` and is KEPT, not
- * dropped: `Waiting-for: soon` is a wait that says nothing, and silence about it is the defect (`wait-without-reason`).
- * Only a line at the start of the text, outside a code fence, declares a wait, so quoting the grammar in prose or in a fence declares nothing.
- * @param text a row or PR body, or a hold marker comment
- */
-export function parseWaits(text: string | null | undefined): Wait[] {
-  return linesOutsideFences(String(text ?? "")).flatMap((line) => {
-    const match = WAITING_FOR_LINE.exec(line);
-    return match && match[1] !== "" ? [waitOf(match[1])] : [];
-  });
-}
-
-/** @param value the text after `Waiting-for:` @returns {Wait} */
-function waitOf(value: string): Wait {
-  if (value === "manual") return { state: "manual", text: value };
-  const release = releaseWaitOf(value);
-  if (release) return release;
-  const plain = CLOSED_OR_MERGED.exec(value);
-  const labelled = LABEL_STATE.exec(value);
-  const ref = referenceOf(plain ? plain[2] : labelled ? labelled[3] : "");
-  if (!ref) return { state: "unreadable", text: value };
-  if (plain) return { state: (plain[1] as "closed" | "merged"), label: null, text: value, ...ref };
-  return { state: (labelled?.[1] as "labelled" | "unlabelled"), label: labelled?.[2] ?? null, text: value, ...ref };
-}
-
-/**
- * @param ref the reference text, `#n` or `owner/repo#n`
- * @returns the reference's repo, number and key, or null when the text is not one
- */
-function referenceOf(ref: string): { repo: string | null; number: number; key: string; } | null {
-  const match = REFERENCE.exec(ref);
-  if (!match) return null;
-  return { repo: match[1] ?? null, number: Number(match[2]), key: `${match[1] ?? ""}#${match[2]}` };
-}
-
-/**
- * @param value the text after `Waiting-for:`
- * @returns the release wait the value names, or null when it names no release
- */
-function releaseWaitOf(value: string): NpmWait | TagWait | null {
-  const published = PUBLISHED.exec(value);
-  if (published) return { state: "published", pkg: published[1], distTag: published[2], ...(published[3] && { floor: published[3] }), key: `npm:${published[1]}`, text: value };
-  const caughtUp = LATEST_IS_NEXT.exec(value);
-  if (caughtUp) return { state: "latest-next", pkg: caughtUp[1], distTag: "next", key: `npm:${caughtUp[1]}`, text: value };
-  const tagged = TAGGED.exec(value);
-  return tagged ? { state: "tagged", tag: tagged[1], key: `tag:${tagged[1]}`, text: value } : null;
-}
-
-/**
- * @param text the text to split into lines
- * @returns the lines outside every fenced code block
- */
-function linesOutsideFences(text: string): string[] {
-  let fenced = false;
-  return text.split("\n").filter((line) => {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
-      return false;
-    }
-    return !fenced;
-  });
 }
 
 /**

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every herdr and git call here is an injected seam, and a PATH probe that logs gh and herdr sees no call
 /**
  * agent-org#1392: RETIRING A REVIEWER SEAT ENDS THE RUNS OF ITS CAUSES. A capped cause whose seat is absent is STARTED by the gate, not capped.
@@ -36,7 +37,10 @@ const reviewOrder = () => ({
   prompt: "Draft #2398 is green with no verdict at its head.", trust: INSIDE,
 });
 
-/** A `herdr` that answers a started pane as ready, and records every call in the event log. */
+/**
+ * A `herdr` that answers a started pane as ready, and records every call in the event log.
+ * @param events the log each herdr call is pushed to.
+ */
 function recordingHerdr(events: string[]) {
   const pane = startedPanes();
   const run = (args: string[]) => {
@@ -51,7 +55,10 @@ function recordingHerdr(events: string[]) {
   return { run };
 }
 
-/** A `git` and a filesystem that behave as the checkout path needs: a set of paths and the head each one is at. */
+/**
+ * A `git` and a filesystem that behave as the checkout path needs: a set of paths and the head each one is at.
+ * @param events the log each git call is pushed to.
+ */
 function fakeCheckout(events: string[]) {
   const trees = new Map<string, string>();
   const git = (_cmd: string, args: string[]) => {
@@ -81,7 +88,7 @@ function ledgerWithDeliveries(count: number) {
 test("#1392 (1): retiring a seat whose cause is AT THE CAP writes a RESET line for that cause key to the ledger", () => {
   const ledger = ledgerWithDeliveries(6);
   const paths = reviewerPathsFrom(ledger);
-  registerReviewer(paths, "reviewer-2398", 1);
+  registerReviewer(paths, "reviewer-2398", { now: 1 });
   assert.equal(deliveryCounts(ledger).get(CAUSE), 6, "precondition: the cause is at the cap");
 
   const { ended } = endFinishedReviewers(agents(STANDING), {

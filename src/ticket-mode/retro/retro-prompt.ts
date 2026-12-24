@@ -21,6 +21,10 @@ export const PERSONS_STEPS = "Never write or re-confirm a lesson that asks a wor
 export function retroPrompt(repo: string, lessons: readonly Lesson[], items: readonly RetroItem[]): string {
   const known = lessons.length === 0 ? "(none yet)" : lessons.map((lesson) => `- ${lesson.id}: ${lesson.text}`).join("\n");
   const read = items.map((item) => `- [${item.run}] (${item.source}) ${item.text}`).join("\n");
+  return [retroInstruction(repo), "", "Existing lessons:", known, "", "What went wrong:", read].join("\n");
+}
+
+function retroInstruction(repo: string): string {
   return [
     `You are the daily retrospective of the ticket-mode workers of the repository ${repo}.`,
     "Below are what went wrong in their recent runs: reviewer findings, rounds started by red checks, cap and stand-off events, and the reasons runs were handed to a person. Each line names its run in brackets.",
@@ -29,12 +33,6 @@ export function retroPrompt(repo: string, lessons: readonly Lesson[], items: rea
     PERSONS_STEPS,
     "",
     `Answer with JSON only, no prose: {"lessons": [{"id": "<existing id, or omit for a new lesson>", "text": "<the lesson>", "runs": ["<run>", ...]}]}. List only the runs whose lines show the cause.`,
-    "",
-    "Existing lessons:",
-    known,
-    "",
-    "What went wrong:",
-    read,
   ].join("\n");
 }
 
@@ -76,8 +74,12 @@ export function objectIn(reply: string): unknown {
   const start = reply.indexOf("{");
   const end = reply.lastIndexOf("}");
   if (start === -1 || end < start) return null;
+  return parseOrNull(reply.slice(start, end + 1));
+}
+
+function parseOrNull(text: string): unknown {
   try {
-    return JSON.parse(reply.slice(start, end + 1));
+    return JSON.parse(text);
   } catch {
     return null;
   }

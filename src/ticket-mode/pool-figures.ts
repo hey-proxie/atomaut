@@ -101,7 +101,7 @@ function notedRunFigures(ctx: Pick<PoolContext, "store" | "deps" | "fillState" |
   const startable = startableNow(ctx);
   const queue = ctx.store.get();
   ctx.fillState.startable(ctx.fillState.holdReason() === null ? startable : 0, now);
-  const counted = runFiguresOf(queue, startable, ctx.fillState.holdReason(), ctx.fillState.read().lastStartAt, now);
+  const counted = runFiguresOf(queue, startable, { holding: ctx.fillState.holdReason(), lastStartAt: ctx.fillState.read().lastStartAt, now });
   const figures = { ...counted, queued: queue.entries.filter((entry) => entry.phase === "queued").length };
   ctx.fillState.idleHeld(idleOnHeldWork(queue, figures), now);
   return figures;
@@ -123,5 +123,5 @@ function idleOnHeldWork(queue: Queue, figures: RunFigures): number {
  */
 export function startableNow(ctx: Pick<PoolContext, "store" | "deps" | "now">): number {
   const { load, cores } = (ctx.deps.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() })))();
-  return nextStarts(ctx.store.get(), load, cores, ctx.now(), (entry) => entry.fitWait === undefined).length;
+  return nextStarts(ctx.store.get(), { load, cores, now: ctx.now(), fits: (entry) => entry.fitWait === undefined }).length;
 }

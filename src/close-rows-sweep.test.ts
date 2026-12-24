@@ -44,14 +44,20 @@ function recorder(over: Partial<VerifyEffects> = {}) {
  * @param opts the fake world's options, as `fakeWorld` takes them
  */
 function sweep(nodes: Node[], effects: VerifyEffects, opts: Parameters<typeof fakeWorld>[1] = {}) {
-  const said: string[] = [];
-  const log = console.log;
-  console.log = (...parts: unknown[]) => { said.push(parts.join(" ")); };
-  try {
+  return capturingLog((said) => {
     const world = fakeWorld(nodes, opts);
     const result = closeOnePr(900, "o/r", { strip: () => {}, settle: () => ({ settled: true, refused: [] }), verify: effects });
     const closed = world.calls.filter((c) => c.startsWith("closeCompletedRow #")).map((c) => Number(c.slice("closeCompletedRow #".length)));
     return { result, said, closed };
+  });
+}
+
+function capturingLog<T>(run: (said: string[]) => T): T {
+  const said: string[] = [];
+  const log = console.log;
+  try {
+    console.log = (...parts: unknown[]) => { said.push(parts.join(" ")); };
+    return run(said);
   } finally {
     console.log = log;
   }

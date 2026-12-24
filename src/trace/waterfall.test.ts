@@ -20,28 +20,31 @@ const base = { repo: null, cause: null, causeKey: null, wakeId: null };
  * A GitHub record, as `github-events.ts` makes it: `session: "github"`, a stable id, the row or the pull request.
  * @param kind the event kind, such as `opened` or `ci_run`
  * @param time the record's clock time on 2026-10-04, as HH:MM:SS
- * @param extra fields merged over the record, such as `headSha` or `state`
- * @param subject the pull request the record is about, or the row when its `pr` is null
+ * @param options the record's extra fields and its subject
+ * @param options.extra fields merged over the record, such as `headSha` or `state`
+ * @param options.subject the record's subject
+ * @param options.subject.pr the pull request the record is about, or the row when its `pr` is null
  */
-const ghRecord = (kind: string, time: string, extra = {}, subject = { pr: PR }) => ({ id: `gh:a11ign/a11ign#${subject.pr ?? REPO_ROW}:${kind}:${time}`, kind, source: "github", session: "github", at: at(time),
+const ghRecord = (kind: string, time: string, { extra = {}, subject = { pr: PR } }: { extra?: {}; subject?: { pr: number } } = {}) => ({ id: `gh:a11ign/a11ign#${subject.pr ?? REPO_ROW}:${kind}:${time}`, kind, source: "github", session: "github", at: at(time),
   row: subject.pr ? null : REPO_ROW, pr: subject.pr ?? null, ...base, actor: "worker-9001", ...extra });
-const rowEvent = (kind: string, time: string, extra = {}) => ghRecord(kind, time, extra, { pr: null });
-const review = (id: number, time: string, headSha: string, state = "APPROVED") => ghRecord("reviewed", time, { id: `gh:a11ign/a11ign#${PR}:reviewed:${id}:${headSha}`, state, headSha, actor: "external-reviewer" });
-const run = (id: number, name: string, started: string, completed: string, headSha: string, conclusion = "success") => ghRecord("ci_run", completed ?? started, {
+const rowEvent = (kind: string, time: string, extra = {}) => ghRecord(kind, time, { extra, subject: { pr: null } });
+const review = (id: number, time: string, { headSha, state = "APPROVED" }: { headSha: string; state?: string }) => ghRecord("reviewed", time, { extra: { id: `gh:a11ign/a11ign#${PR}:reviewed:${id}:${headSha}`, state, headSha, actor: "external-reviewer" } });
+const run = (id: number, name: string, { started, completed, headSha, conclusion = "success" }: { started: string; completed: string; headSha: string; conclusion?: string }) => ghRecord("ci_run", completed ?? started, { extra: {
   id: `gh:a11ign/a11ign#${PR}:ci_run:${id}:${completed ? "completed" : "in_progress"}`, name, status: completed ? "completed" : "in_progress", state: completed ? conclusion : null,
-  startedAt: at(started), completedAt: completed ? at(completed) : null, headSha });
+  startedAt: at(started), completedAt: completed ? at(completed) : null, headSha } });
 const tokens = { input: 10, output: 20, cacheRead: 1000, cacheWrite5m: 0, cacheWrite1h: 0 };
 /**
  * A model turn that ran from `start` to `end`, on the row (or, for a standing seat, on the pull request it was woken about).
  * @param session the session that ran the turn
  * @param start the clock time the turn began, as HH:MM:SS on 2026-10-04
- * @param end the clock time the turn ended, as HH:MM:SS on 2026-10-04
- * @param costUsd the turn's dollars, or null when its model has no price
- * @param extra fields merged over the turn, such as `row`, `pr` or `cause`
+ * @param options the turn's end, cost and extra fields
+ * @param options.end the clock time the turn ended, as HH:MM:SS on 2026-10-04
+ * @param options.costUsd the turn's dollars, or null when its model has no price
+ * @param options.extra fields merged over the turn, such as `row`, `pr` or `cause`
  */
-const turn = (session: string, start: string, end: string, costUsd: number|null, extra = {}) => ({ id: `turn:${session}:${end}`, kind: "turn", source: "transcript", at: at(end), session, row: REPO_ROW, pr: null, ...base,
+const turn = (session: string, start: string, { end, costUsd, extra = {} }: { end: string; costUsd: number|null; extra?: {} }) => ({ id: `turn:${session}:${end}`, kind: "turn", source: "transcript", at: at(end), session, row: REPO_ROW, pr: null, ...base,
   model: costUsd === null ? "mystery-model" : "claude-sonnet-5-5", tokens, costUsd, wallClockMs: at(end) - at(start), ...extra });
-const wake = (time: string, session: string, causeKey: string, extra = {}) => ({ id: `wake:${session}:${time}`, kind: "wake", source: "wake-ledger", at: at(time), session, row: null, pr: null, ...base, causeKey, deliveryLagMs: null, ...extra });
+const wake = (time: string, session: string, { causeKey, extra = {} }: { causeKey: string; extra?: {} }) => ({ id: `wake:${session}:${time}`, kind: "wake", source: "wake-ledger", at: at(time), session, row: null, pr: null, ...base, causeKey, deliveryLagMs: null, ...extra });
 
 /**
  * One ordinary row: filed 10:00, claimed 10:30 by worker-9001, a PR opened 11:20 as a draft, approved 11:30 and marked ready 11:50, pushed again 12:00, reviewed 12:20 and AGAIN 12:25
@@ -52,30 +55,30 @@ const ROW = [
   rowEvent("claimed", "10:30:00", { claimant: "worker-9001", actor: "a11ign-ai-workers" }),
   { id: "deferral:worker-9001:1", kind: "deferral", source: "deferral-log", at: at("10:35:00"), session: "worker-9001", row: REPO_ROW, pr: null, ...base, causeKey: "engineers/ready-row-unclaimed/9001",
     startedAt: at("10:30:00"), completedAt: at("10:35:00"), how: "delivered" },
-  wake("10:40:00", "worker-9001", "engineers/ready-row-unclaimed/9001", { row: REPO_ROW, deliveryLagMs: 2 * MINUTE }),
-  turn("worker-9001", "10:40:00", "10:40:30", 0.1),
-  turn("worker-9001", "10:50:00", "11:10:00", 0.5),
-  turn("worker-9001", "11:15:00", "11:19:30", null),
-  ghRecord("head_moved", "11:19:00", { headSha: H1, actor: null }),
+  wake("10:40:00", "worker-9001", { causeKey: "engineers/ready-row-unclaimed/9001", extra: { row: REPO_ROW, deliveryLagMs: 2 * MINUTE } }),
+  turn("worker-9001", "10:40:00", { end: "10:40:30", costUsd: 0.1 }),
+  turn("worker-9001", "10:50:00", { end: "11:10:00", costUsd: 0.5 }),
+  turn("worker-9001", "11:15:00", { end: "11:19:30", costUsd: null }),
+  ghRecord("head_moved", "11:19:00", { extra: { headSha: H1, actor: null } }),
   ghRecord("opened", "11:20:00"),
-  ghRecord("labeled", "11:22:00", { name: "pr:hold" }), ghRecord("unlabeled", "11:24:00", { name: "pr:hold" }),
-  run(1, "lint", "11:20:30", "11:28:00", H1), run(2, "test", "11:20:30", "11:27:00", H1),
-  review(5001, "11:30:00", H1),
-  wake("11:31:00", "orchestrator", "orchestrator/draft-convinced-not-ready/pr-9100/caf5b440", { pr: PR }),
-  turn("orchestrator", "11:31:00", "11:32:00", 0.2, { row: null, pr: PR }),
-  wake("11:41:00", "orchestrator", "orchestrator/draft-convinced-not-ready/pr-9100/caf5b440", { pr: PR }),
-  turn("orchestrator", "11:41:00", "11:42:00", 0.2, { row: null, pr: PR }),
+  ghRecord("labeled", "11:22:00", { extra: { name: "pr:hold" } }), ghRecord("unlabeled", "11:24:00", { extra: { name: "pr:hold" } }),
+  run(1, "lint", { started: "11:20:30", completed: "11:28:00", headSha: H1 }), run(2, "test", { started: "11:20:30", completed: "11:27:00", headSha: H1 }),
+  review(5001, "11:30:00", { headSha: H1 }),
+  wake("11:31:00", "orchestrator", { causeKey: "orchestrator/draft-convinced-not-ready/pr-9100/caf5b440", extra: { pr: PR } }),
+  turn("orchestrator", "11:31:00", { end: "11:32:00", costUsd: 0.2, extra: { row: null, pr: PR } }),
+  wake("11:41:00", "orchestrator", { causeKey: "orchestrator/draft-convinced-not-ready/pr-9100/caf5b440", extra: { pr: PR } }),
+  turn("orchestrator", "11:41:00", { end: "11:42:00", costUsd: 0.2, extra: { row: null, pr: PR } }),
   ghRecord("ready_for_review", "11:50:00"),
-  ghRecord("head_moved", "12:00:00", { headSha: H2, actor: null }),
-  turn("worker-9001", "12:00:00", "12:01:00", 0.05),
+  ghRecord("head_moved", "12:00:00", { extra: { headSha: H2, actor: null } }),
+  turn("worker-9001", "12:00:00", { end: "12:01:00", costUsd: 0.05 }),
   { id: "compaction:worker-9001:1", kind: "compaction", source: "transcript", at: at("12:02:00"), session: "worker-9001", row: REPO_ROW, pr: null, ...base },
-  run(3, "lint", "12:00:30", "12:10:00", H2), run(4, "test", "12:00:30", "12:15:00", H2), run(6, "test", "12:00:33", "12:14:00", H2), run(5, "lint", "12:16:30", "12:17:30", H2),
-  review(5002, "12:20:00", H2), review(5003, "12:25:00", H2),
-  ghRecord("added_to_merge_queue", "12:30:00", { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q1" }),
-  ghRecord("removed_from_merge_queue", "12:35:00", { outcome: "unmerged" }),
-  ghRecord("added_to_merge_queue", "12:40:00", { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q2" }),
-  ghRecord("removed_from_merge_queue", "12:50:00", { outcome: "merged", id: "gh:a11ign/a11ign#9100:removed_from_merge_queue:end" }),
-  ghRecord("merged", "12:50:00", { actor: "merge-queue" }), ghRecord("closed", "12:50:00"),
+  run(3, "lint", { started: "12:00:30", completed: "12:10:00", headSha: H2 }), run(4, "test", { started: "12:00:30", completed: "12:15:00", headSha: H2 }), run(6, "test", { started: "12:00:33", completed: "12:14:00", headSha: H2 }), run(5, "lint", { started: "12:16:30", completed: "12:17:30", headSha: H2 }),
+  review(5002, "12:20:00", { headSha: H2 }), review(5003, "12:25:00", { headSha: H2 }),
+  ghRecord("added_to_merge_queue", "12:30:00", { extra: { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q1" } }),
+  ghRecord("removed_from_merge_queue", "12:35:00", { extra: { outcome: "unmerged" } }),
+  ghRecord("added_to_merge_queue", "12:40:00", { extra: { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q2" } }),
+  ghRecord("removed_from_merge_queue", "12:50:00", { extra: { outcome: "merged", id: "gh:a11ign/a11ign#9100:removed_from_merge_queue:end" } }),
+  ghRecord("merged", "12:50:00", { extra: { actor: "merge-queue" } }), ghRecord("closed", "12:50:00"),
   rowEvent("closed", "12:50:05"),
 ];
 
@@ -157,7 +160,7 @@ test("TOOL (#3669): a turn whose `toolMs` is null or 0 claims nothing, and a rec
   const row = [rowEvent("filed", "10:00:00"), rowEvent("claimed", "10:30:00", { claimant: "worker-9001" }), ghRecord("opened", "10:50:00")];
   const during = { id: "deferral:worker-9001:9", kind: "deferral", source: "deferral-log", at: at("10:44:00"), session: "worker-9001", row: REPO_ROW, pr: null, ...base, causeKey: "k",
     startedAt: at("10:36:00"), completedAt: at("10:44:00"), how: "delivered" };
-  const turns = [turn("worker-9001", "10:30:00", "10:31:00", 0.1, { toolMs: null }), turn("worker-9001", "10:45:00", "10:46:00", 0.1, { toolMs: 10 * MINUTE }), turn("worker-9001", "10:48:00", "10:49:00", 0.1, { toolMs: 0 })];
+  const turns = [turn("worker-9001", "10:30:00", { end: "10:31:00", costUsd: 0.1, extra: { toolMs: null } }), turn("worker-9001", "10:45:00", { end: "10:46:00", costUsd: 0.1, extra: { toolMs: 10 * MINUTE } }), turn("worker-9001", "10:48:00", { end: "10:49:00", costUsd: 0.1, extra: { toolMs: 0 } })];
   const waits = Object.fromEntries(phaseOf(waterfall({ events: [...row, during, ...turns], now: NOW }), "build").waits.map((wait: { source: any; ms: any; }) => [wait.source, wait.ms]));
   assert.equal(waits["deferral-log"], 8 * MINUTE, "the deferral keeps 10:36-10:44 although the tool's interval 10:35-10:45 covers it");
   assert.equal(waits.tool, 2 * MINUTE, "and the tool is named only for what the deferral did not claim: 10:35-10:36 and 10:44-10:45");
@@ -169,7 +172,7 @@ test("A GAP WITH NO RECORD is unexplained and never WORKING (the acceptance's po
   const unrecorded = phaseOf(waterfall({ events: gap, now: NOW }), "spec");
   assert.equal(unrecorded.unexplainedMs, 30 * MINUTE);
   assert.equal(unrecorded.workingMs, 0, "a waterfall that folded the gap into WORKING would read 30 minutes here, and this assertion is the one that goes RED");
-  const worked = phaseOf(waterfall({ events: [...gap, turn("worker-9001", "10:00:00", "10:30:00", 0.1)], now: NOW }), "spec");
+  const worked = phaseOf(waterfall({ events: [...gap, turn("worker-9001", "10:00:00", { end: "10:30:00", costUsd: 0.1 })], now: NOW }), "spec");
   assert.deepEqual([worked.workingMs, worked.unexplainedMs], [30 * MINUTE, 0], "the same gap with a turn in it IS working: the assertion tells the two apart");
   assert.match(renderWaterfall(waterfall({ events: gap, now: NOW }), { title: "#9001", now: NOW }).join("\n"), /spec +ENDED +wall-clock 30m00s .*unexplained 30m00s/);
 });
@@ -222,15 +225,15 @@ test("REPEATS: each of the chairman's five is flagged in the phase it happened i
 });
 
 test("CI WAVES: two triggers of one check are one wave, and a later wave of checks no earlier wave ran is not a re-run (measured on #3406)", () => {
-  const duplicate = [run(1, "arm", "11:00:00", "11:00:10", H1), run(2, "arm", "11:00:03", "11:00:12", H1)];
+  const duplicate = [run(1, "arm", { started: "11:00:00", completed: "11:00:10", headSha: H1 }), run(2, "arm", { started: "11:00:03", completed: "11:00:12", headSha: H1 })];
   const only = (events: { actor: string; repo: null; cause: null; causeKey: null; wakeId: null; id: string; kind: any; source: string; session: string; at: number; row: number|null; pr: number; }[]) => waterfall({ events: [ghRecord("opened", "10:59:00"), ...events], now: NOW });
   assert.deepEqual(only(duplicate).repeats, [], "arm twice within one wave, overlapping");
-  const fresh = only([...duplicate, run(3, "mutate", "12:00:00", "12:00:20", H1)]);
+  const fresh = only([...duplicate, run(3, "mutate", { started: "12:00:00", completed: "12:00:20", headSha: H1 })]);
   assert.deepEqual(bounds(phaseOf(fresh, "CI")), ["10:59:00-11:00:12", "12:00:00-12:00:20"], "two waves, each its own CI run");
   assert.deepEqual(fresh.repeats, [], "mutate had never run at this head: starting it is not running it again");
-  const again = only([...duplicate, run(3, "arm", "12:00:00", "12:00:20", H1)]);
+  const again = only([...duplicate, run(3, "arm", { started: "12:00:00", completed: "12:00:20", headSha: H1 })]);
   assert.deepEqual(again.repeats.map((repeat) => [repeat.kind, repeat.phase]), [["CI re-run at the same head", "CI"]]);
-  const chained = only([run(1, "lint", "11:00:00", "11:00:10", H1), run(2, "test", "11:00:40", "11:01:00", H1)]);
+  const chained = only([run(1, "lint", { started: "11:00:00", completed: "11:00:10", headSha: H1 }), run(2, "test", { started: "11:00:40", completed: "11:01:00", headSha: H1 })]);
   assert.equal(phaseOf(chained, "CI").runs.length, 1, "a check starting within a minute of the last one finishing is a job that needed it");
 });
 
@@ -239,7 +242,7 @@ test("REPEATS are not invented: a second review at ANOTHER head, a re-queue afte
     .map((event) => (event.id.endsWith(":q2") ? { ...event, at: at("12:40:00") } : event));
   const repeats = waterfall({ events: fresh, now: NOW }).repeats.map((repeat) => repeat.kind);
   assert.deepEqual(repeats.sort(), ["CI re-run at the same head", "compaction", "re-queue at the same head"], "the review and the wake went; the others, which this fixture still has, stay");
-  const pushed = [...fresh, ghRecord("head_moved", "12:36:00", { headSha: "3333333ccccccccccccccccccccccccccccccc" }), run(9, "lint", "12:36:30", "12:38:00", "3333333ccccccccccccccccccccccccccccccc")];
+  const pushed = [...fresh, ghRecord("head_moved", "12:36:00", { extra: { headSha: "3333333ccccccccccccccccccccccccccccccc" } }), run(9, "lint", { started: "12:36:30", completed: "12:38:00", headSha: "3333333ccccccccccccccccccccccccccccccc" })];
   assert.ok(!waterfall({ events: pushed, now: NOW }).repeats.some((repeat) => repeat.kind === "re-queue at the same head"), "a push between the two entries makes it a different head");
 });
 
@@ -288,7 +291,7 @@ test("OPEN: a phase with a start and no end prints open, to the reading, and is 
 });
 
 test("CUT: a phase that never ended before the row closed ends at the close and says so", () => {
-  const closed = [rowEvent("filed", "10:00:00"), rowEvent("claimed", "10:30:00", { claimant: "worker-9001" }), turn("worker-9001", "10:31:00", "10:32:00", 0.1), rowEvent("closed", "10:45:00")];
+  const closed = [rowEvent("filed", "10:00:00"), rowEvent("claimed", "10:30:00", { claimant: "worker-9001" }), turn("worker-9001", "10:31:00", { end: "10:32:00", costUsd: 0.1 }), rowEvent("closed", "10:45:00")];
   const build = phaseOf(waterfall({ events: closed, now: NOW }), "build");
   assert.deepEqual([build.state, bounds(build)], ["cut", ["10:31:00-10:45:00"]]);
   assert.match(renderWaterfall(waterfall({ events: closed, now: NOW }), { title: "#9001", now: NOW }).join("\n"), /\(CUT at the close: no ending record\)/);
@@ -335,8 +338,8 @@ test("DURATION: seconds, minutes and hours", () => {
 
 /** A pull request with no ready_for_review event, its `opened` carrying `draft` (left off when `undefined`, as a record written before the field), and a queue entry when `queued`. */
 const unmarked = ({ draft, queued = false }) => {
-  const opened = ghRecord("opened", "11:20:00", draft === undefined ? {} : { draft });
-  const queue = queued ? [ghRecord("added_to_merge_queue", "12:30:00", { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q1" })] : [];
+  const opened = ghRecord("opened", "11:20:00", { extra: draft === undefined ? {} : { draft } });
+  const queue = queued ? [ghRecord("added_to_merge_queue", "12:30:00", { extra: { id: "gh:a11ign/a11ign#9100:added_to_merge_queue:q1" } })] : [];
   return phaseOf(waterfall({ events: [opened, ...queue], now: NOW }), "verify");
 };
 const OPENED_READY = /opened ready \(draft: false\)/;

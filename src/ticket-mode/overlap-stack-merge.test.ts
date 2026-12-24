@@ -16,12 +16,13 @@ const pullOf = (number: number): string => fakePullUrl(SLUG, number);
  * A finished run with one open pull request, which changes `files`.
  * @param key the ticket's key
  * @param number the pull request's number
- * @param files the files the pull request changes
- * @param over fields of the run that replace the defaults
+ * @param options the files the pull request changes, and the fields of the run that replace the defaults
+ * @param options.files the files the pull request changes
+ * @param options.over fields of the run that replace the defaults
  */
-const finishedWith = (key: string, number: number, files: readonly string[], over: Record<string, unknown> = {}): Entry => ({
+const finishedWith = (key: string, number: number, options: { files: readonly string[]; over?: Record<string, unknown> }): Entry => ({
   ticket: { key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: `admin/${key.toLowerCase()}` }, repos: [], model: "opus", effort: "high", phase: "finished", queuedAt: 1, finishedAt: 5, projectRepo: REPO,
-  outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: pullOf(number) }] }, pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: files }, ...over }) as unknown as Entry;
+  outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: pullOf(number) }] }, pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: options.files }, ...options.over }) as unknown as Entry;
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 6, paused: false }) as unknown as Queue;
 
@@ -33,9 +34,9 @@ function world() {
   host.stackMerges.facts.set(pullOf(11), { stacked: true });
   host.stackMerges.facts.set(pullOf(12), { stacked: true });
   const ready = (head: string) => ({ head, approved: true, review: "approved" as const, red: [], pending: [] });
-  const below = finishedWith("A11-1", 11, ["src/a.ts"], { pullHeads: { [pullOf(11)]: ready("a".repeat(40)) } });
-  const above = finishedWith("A11-2", 12, ["src/a.ts"], { pullHeads: { [pullOf(12)]: ready("b".repeat(40)) },
-    overlapStack: { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/a.ts", others: [] } });
+  const below = finishedWith("A11-1", 11, { files: ["src/a.ts"], over: { pullHeads: { [pullOf(11)]: ready("a".repeat(40)) } } });
+  const above = finishedWith("A11-2", 12, { files: ["src/a.ts"], over: { pullHeads: { [pullOf(12)]: ready("b".repeat(40)) },
+    overlapStack: { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/a.ts", others: [] } } });
   let queue = queueOf(below, above);
   const ctx = { codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(), settings: { stateDir: tmpDir("overlap-stack-") } } as unknown as PoolContext;
   return { host, ctx, queue: () => queue, merge: () => { queue = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "A11-1" ? { ...entry, pullStates: { [pullOf(11)]: "merged" } } : entry)) } as Queue; } };

@@ -20,19 +20,23 @@ const SEAT = ["1. ceo approves the wording.", "1. The ruling is confirmed by the
 const ROW = ["1. Once #4438 merges, the reading is re-run.", "1. After #4441 closes the label is removed.", "1. The row waits on #4437.", "1. When a11ign/agent-org#541 lands, rebase.",
   "1. #4438's merge is confirmed."];
 
+function assertRefusedWithSplit(line: string, kind: string, carries: RegExp) {
+  assert.deepEqual(kindsOf(bodyWith(line)), [kind], line);
+  const refusal = String(unsplitDoneWhenRefusal(bodyWith(line), { now: NOW }));
+  assert.match(refusal, /REFUSING to file/, line);
+  assert.ok(refusal.includes(`SECOND ROW's Done-when: "${line.replace(/^1\. /, "")}"`), `the refusal gives the second row's Done-when: ${refusal}`);
+  assert.match(refusal, carries, `${kind} names the data the second row carries: ${line}`);
+  assert.doesNotMatch(refusal, /needs:chairman|BRIEF for the chairman/, `A11-499: the split never asks for the chairman's label: ${line}`);
+  assert.match(refusal, /Nothing was filed/);
+}
+
 test("1. THE FAILING CASE: each of the three classes is refused, and the refusal OFFERS THE SPLIT (the second row's Done-when and the data it carries)", () => {
   const cases: [string[], string, RegExp][] = [
     [FUTURE, "future-time", /Not-before: /], [SEAT, "seat-act", /answer:<session>/], [ROW, "row-outcome", /--blocked-by \d+/],
   ];
   for (const [lines, kind, carries] of cases) {
     for (const line of lines) {
-      assert.deepEqual(kindsOf(bodyWith(line)), [kind], line);
-      const refusal = String(unsplitDoneWhenRefusal(bodyWith(line), { now: NOW }));
-      assert.match(refusal, /REFUSING to file/, line);
-      assert.ok(refusal.includes(`SECOND ROW's Done-when: "${line.replace(/^1\. /, "")}"`), `the refusal gives the second row's Done-when: ${refusal}`);
-      assert.match(refusal, carries, `${kind} names the data the second row carries: ${line}`);
-      assert.doesNotMatch(refusal, /needs:chairman|BRIEF for the chairman/, `A11-499: the split never asks for the chairman's label: ${line}`);
-      assert.match(refusal, /Nothing was filed/);
+      assertRefusedWithSplit(line, kind, carries);
     }
   }
   assert.match(String(unsplitDoneWhenRefusal(bodyWith("1. Read it after 2026-10-12."), { now: NOW })), /Not-before: 2026-10-12T00:00:00Z/, "an absolute date is carried over as the exact Not-before");
@@ -78,10 +82,25 @@ test("5. the section is read as the section: only under `## Done-when`, outside 
   assert.deepEqual(kindsOf(bodyWith("1. Read it on day 3.\n2. ceo approves.\n3. Once #4438 merges, go.")), ["future-time", "seat-act", "row-outcome"], "every item is judged");
 });
 
-test("6. WIRED IN: `createIssue` refuses an unsplit body before anything is filed, and does not refuse the same body split", () => {
-  const written: string[] = [];
+function captureStderrInto(written: string[]): () => void {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
+function assertUnsplitRefused(result: { status: number; said: string }, creates: number) {
+  assert.equal(result.status, 1);
+  assert.match(result.said, /READY MEANS FINISHABLE/);
+  assert.equal(creates, 0, "nothing was filed");
+}
+
+function assertSplitNotRefused(result: { said: string }) {
+  assert.doesNotMatch(result.said, /READY MEANS FINISHABLE/, "the split version is not refused for it");
+}
+
+test("6. WIRED IN: `createIssue` refuses an unsplit body before anything is filed, and does not refuse the same body split", () => {
+  const written: string[] = [];
+  const restore = captureStderrInto(written);
   let creates = 0;
   const attempt = (doneWhen: string) => {
     written.length = 0;
@@ -89,14 +108,10 @@ test("6. WIRED IN: `createIssue` refuses an unsplit body before anything is file
     return { status, said: written.join("") };
   };
   try {
-    const unsplit = attempt("1. The pull request is merged.\n2. Once #4438 merges, re-read the count.");
-    assert.equal(unsplit.status, 1);
-    assert.match(unsplit.said, /READY MEANS FINISHABLE/);
-    assert.equal(creates, 0, "nothing was filed");
-    const split = attempt("1. The pull request is merged.");
-    assert.doesNotMatch(split.said, /READY MEANS FINISHABLE/, "the split version is not refused for it");
+    assertUnsplitRefused(attempt("1. The pull request is merged.\n2. Once #4438 merges, re-read the count."), creates);
+    assertSplitNotRefused(attempt("1. The pull request is merged."));
   } finally {
-    process.stderr.write = write;
+    restore();
   }
 });
 
@@ -105,13 +120,17 @@ const LIVE_CHECK = ["1. One record per use is quoted on #4627.", "1. The `trunk`
 const NOT_A_LIVE_CHECK = ["1. The tests pass.", "1. The README names the flag.", "1. The acceptance command's output is quoted in the pull request.",
   "1. The live gh call is mocked in the test.", "1. The flag is documented.", "1. The verify row is its own row, filed beside this one."];
 
+function assertLiveCheckNotRefused(item: string) {
+  const found = liveCheckItems(bodyWith(item), { now: NOW });
+  assert.equal(found.length, 1, item);
+  assert.equal(found[0].kind, "live-check", item);
+  assert.deepEqual(kindsOf(bodyWith(item)), [], `${item}: row-file's classifier does not return it, so the row is still filed`);
+  assert.equal(unsplitDoneWhenRefusal(bodyWith(item), { now: NOW }), null, item);
+}
+
 test("11. `liveCheckItems` names a quoted record on a row, a switch read on, a log line after the merge, a published version; and it is NOT a refusal", () => {
   for (const item of LIVE_CHECK) {
-    const found = liveCheckItems(bodyWith(item), { now: NOW });
-    assert.equal(found.length, 1, item);
-    assert.equal(found[0].kind, "live-check", item);
-    assert.deepEqual(kindsOf(bodyWith(item)), [], `${item}: row-file's classifier does not return it, so the row is still filed`);
-    assert.equal(unsplitDoneWhenRefusal(bodyWith(item), { now: NOW }), null, item);
+    assertLiveCheckNotRefused(item);
   }
   for (const item of NOT_A_LIVE_CHECK) assert.deepEqual(liveCheckItems(bodyWith(item), { now: NOW }), [], item);
 });

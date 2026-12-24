@@ -89,10 +89,14 @@ export function repeatsIn(entries: FailureEntry[], { windowMs, now }: { windowMs
   const refsByKey = new Map<string, string[]>();
   for (const { classKey, at, ref } of [...entries].sort((a, b) => a.at - b.at)) {
     if (at < end - windowMs || at > end) continue;
-    const refs = refsByKey.get(classKey) ?? [];
-    if (!refs.includes(ref)) refsByKey.set(classKey, [...refs, ref]);
+    addDistinctRef(refsByKey, classKey, ref);
   }
   return [...refsByKey].filter(([, refs]) => refs.length >= 2).map(([classKey, refs]) => ({ classKey, refs }));
+}
+
+function addDistinctRef(refsByKey: Map<string, string[]>, classKey: string, ref: string): void {
+  const refs = refsByKey.get(classKey) ?? [];
+  if (!refs.includes(ref)) refsByKey.set(classKey, [...refs, ref]);
 }
 
 /**
@@ -107,18 +111,25 @@ export function repeatsIn(entries: FailureEntry[], { windowMs, now }: { windowMs
  * @param opts.report receives the lines for what is not recorded
  */
 export function recordFailures({ logPath, events, now, append = appendFileSync, read = (path) => readFileSync(path, "utf8"), report = reportToStderr }: { logPath: string, events: FailureEvent[], now: number } & Io): RecordResult {
-  const result: RecordResult = { appended: 0, skipped: 0, refused: null };
+  let result: RecordResult = { appended: 0, skipped: 0, refused: null };
   if (events.length === 0) return result;
   const logged = loggedPairs(logPath, { read, report });
   for (const { classKey, ref, at } of events) {
-    const pair = `${classKey}\t${ref}`;
-    if (logged.has(pair)) { result.skipped += 1; continue; }
-    logged.add(pair);
-    const one = recordFailure({ logPath, classKey, ref, now: at ?? now, append, report });
-    result.appended += one.appended;
-    result.refused ??= one.refused;
+    if (!addIfUnlogged(logged, classKey, ref)) result.skipped += 1;
+    else result = sumRecords(result, recordFailure({ logPath, classKey, ref, now: at ?? now, append, report }));
   }
   return result;
+}
+
+function addIfUnlogged(logged: Set<string>, classKey: string, ref: string): boolean {
+  const pair = `${classKey}\t${ref}`;
+  if (logged.has(pair)) return false;
+  logged.add(pair);
+  return true;
+}
+
+function sumRecords(total: RecordResult, one: RecordResult): RecordResult {
+  return { appended: total.appended + one.appended, skipped: total.skipped, refused: total.refused ?? one.refused };
 }
 
 /**
@@ -177,12 +188,16 @@ export function recordFailure({ logPath, classKey, ref, now, append = appendFile
  */
 function appendRefusal(logPath: string, text: string, append: typeof appendFileSync): string | null {
   try {
-    mkdirSync(dirname(logPath), { recursive: true });
-    append(logPath, text);
+    appendMakingFolder(logPath, text, append);
     return null;
   } catch (cause) {
     return firstLine(cause);
   }
+}
+
+function appendMakingFolder(logPath: string, text: string, append: typeof appendFileSync): void {
+  mkdirSync(dirname(logPath), { recursive: true });
+  append(logPath, text);
 }
 
 /**
@@ -237,25 +252,35 @@ export const mainRedEpisodesPath = (logPath: string): string => `${logPath}-main
 export function readMainRedReadings({ episodesPath, readings, read = (path) => readFileSync(path, "utf8"), write = writeFileSync, report = reportToStderr }: { episodesPath: string, readings: { repo: string | undefined, red: TrunkReading }[] }
   & Pick<Io, "read" | "report"> & { write?: typeof writeFileSync }): { events: FailureEvent[], commit: () => void } {
   const before = readMainRedEpisodes(episodesPath, { read, report });
-  const after = { ...before };
-  const events: FailureEvent[] = [];
+  let settled: Settled = { episodes: { ...before }, events: [] };
   for (const { repo, red } of readings) {
-    if (repo === undefined) continue;
-    const seen = mainRedEvents(red, after[repo] ?? null);
-    events.push(...seen.events);
-    if (seen.open === null) delete after[repo];
-    else after[repo] = seen.open;
+    if (repo !== undefined) settled = settleReading(settled, repo, red);
   }
-  const commit = () => {
-    if (JSON.stringify(after) === JSON.stringify(before)) return;
-    try {
-      mkdirSync(dirname(episodesPath), { recursive: true });
-      write(episodesPath, `${JSON.stringify(after)}\n`);
-    } catch (cause) {
-      report(`failure-ledger: NOT RECORDED the standing red of ${episodesPath}: ${firstLine(cause)}`);
-    }
-  };
-  return { events, commit };
+  return { events: settled.events, commit: () => saveChangedEpisodes({ episodesPath, before, after: settled.episodes, write, report }) };
+}
+
+type Settled = { episodes: Record<string, MainRedEpisode>, events: FailureEvent[] };
+
+function settleReading(settled: Settled, repo: string, red: TrunkReading): Settled {
+  const seen = mainRedEvents(red, settled.episodes[repo] ?? null);
+  const episodes = { ...settled.episodes };
+  if (seen.open === null) delete episodes[repo];
+  else episodes[repo] = seen.open;
+  return { episodes, events: [...settled.events, ...seen.events] };
+}
+
+function saveChangedEpisodes({ episodesPath, before, after, write, report }: { episodesPath: string, before: Record<string, MainRedEpisode>, after: Record<string, MainRedEpisode>, write: typeof writeFileSync, report: (line: string) => void }): void {
+  if (JSON.stringify(after) === JSON.stringify(before)) return;
+  writeStandingReds({ episodesPath, text: `${JSON.stringify(after)}\n`, write, report });
+}
+
+function writeStandingReds({ episodesPath, text, write, report }: { episodesPath: string, text: string, write: typeof writeFileSync, report: (line: string) => void }): void {
+  try {
+    mkdirSync(dirname(episodesPath), { recursive: true });
+    write(episodesPath, text);
+  } catch (cause) {
+    report(`failure-ledger: NOT RECORDED the standing red of ${episodesPath}: ${firstLine(cause)}`);
+  }
 }
 
 /**
@@ -267,16 +292,19 @@ export function readMainRedReadings({ episodesPath, readings, read = (path) => r
  */
 function readMainRedEpisodes(path: string, { read, report }: Required<Pick<Io, "read" | "report">>): Record<string, MainRedEpisode> {
   try {
-    const parsed = JSON.parse(read(path));
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object of repositories");
-    return Object.fromEntries(Object.entries(parsed).filter(([, episode]) => {
-      const { ref, jobs } = (episode ?? {}) as Partial<MainRedEpisode>;
-      return typeof ref === "string" && ref !== "" && Array.isArray(jobs) && jobs.every((job) => typeof job === "string");
-    })) as Record<string, MainRedEpisode>;
+    return episodesOf(JSON.parse(read(path)));
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") report(`failure-ledger: could not read ${path} (${firstLine(cause)}); reading no red as standing`);
     return {};
   }
+}
+
+function episodesOf(parsed: unknown): Record<string, MainRedEpisode> {
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object of repositories");
+  return Object.fromEntries(Object.entries(parsed).filter(([, episode]) => {
+    const { ref, jobs } = (episode ?? {}) as Partial<MainRedEpisode>;
+    return typeof ref === "string" && ref !== "" && Array.isArray(jobs) && jobs.every((job) => typeof job === "string");
+  })) as Record<string, MainRedEpisode>;
 }
 
 /**

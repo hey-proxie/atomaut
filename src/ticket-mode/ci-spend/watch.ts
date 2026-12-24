@@ -9,7 +9,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { budgetStep, holdDue, holdReason, warnPrompt } from "./budget.ts";
 import { requeueForCiHold, tellFinishedRun } from "./hold.ts";
 import { liveCiSettings, type CiSettings } from "./live-settings.ts";
-import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts, type TicketCi } from "./store.ts";
+import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts, type BudgetStepRecord, type TicketCi } from "./store.ts";
 import { ticketFiguresOf } from "./total.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
@@ -72,23 +72,32 @@ const actable = (entry: Entry): boolean => entry.phase === "running" && entry.ba
  * @param ctx the pool whose queue, settings and code host the sweep uses
  */
 export async function watchCiSpend(ctx: PoolContext): Promise<void> {
-  const { codeHost, store } = ctx;
   if (sweeping.has(ctx)) return;
+  const { codeHost } = ctx;
   const { readBranchCi } = codeHost;
   if (readBranchCi === undefined) return sayOnce(ctx, "no-host", "the code host reads no branch's CI (contract 1.22), so what pushes cost is not counted and no budget is kept");
   sweeping.add(ctx);
+  await sweepOnce(ctx, readBranchCi.bind(codeHost));
+}
+
+type ReadBranchCi = NonNullable<PoolContext["codeHost"]["readBranchCi"]>;
+
+async function sweepOnce(ctx: PoolContext, readBranchCi: ReadBranchCi): Promise<void> {
   try {
-    const counted = await attemptAsync(async () => {
-      const settings = liveCiSettings(ctx, (problem) => sayOnce(ctx, `settings ${problem}`, problem));
-      if (store.get().ciBudget !== settings.budget) update(ctx, (queue) => ({ ...queue, ciBudget: settings.budget }));
-      const runs = store.get().entries.filter((entry) => budgeted(entry) || closing(ctx, entry));
-      for (const entry of firstReadsLimited(ctx, runs.filter((each) => dueToRead(ctx, each)))) await readTicket(ctx, entry, readBranchCi.bind(codeHost));
-      for (const entry of runs.filter(budgeted)) await act(ctx, entry.ticket.key, settings);
-    });
+    const counted = await attemptAsync(() => countCi(ctx, readBranchCi));
     if (!counted.ok) log(`the CI of the runs could not be counted: ${messageOf(counted.error)}`);
   } finally {
     sweeping.delete(ctx);
   }
+}
+
+async function countCi(ctx: PoolContext, readBranchCi: ReadBranchCi): Promise<void> {
+  const { store } = ctx;
+  const settings = liveCiSettings(ctx, (problem) => sayOnce(ctx, `settings ${problem}`, problem));
+  if (store.get().ciBudget !== settings.budget) update(ctx, (queue) => ({ ...queue, ciBudget: settings.budget }));
+  const runs = store.get().entries.filter((entry) => budgeted(entry) || closing(ctx, entry));
+  for (const entry of firstReadsLimited(ctx, runs.filter((each) => dueToRead(ctx, each)))) await readTicket(ctx, entry, readBranchCi);
+  for (const entry of runs.filter(budgeted)) await act(ctx, entry.ticket.key, settings);
 }
 
 /**
@@ -209,6 +218,8 @@ async function tellWorker(ctx: PoolContext, { entry, weighted, budget, advisory 
   return refusal === null;
 }
 
+type HoldFacts = Readonly<{ key: string; reason: string; recorded: BudgetStepRecord }>;
+
 /**
  * Hold the run `spending` describes at `multiple` times the budget, on `ctx`. A running run is stopped and queued again, as the update drain stops one, with the session its agent had; nothing is queued beside an agent that would not close, and the next sweep tries again. A
  * finished run is not stopped. A run still starting, or one a person is talking to, is left for a later sweep. The close is asked without holding the loop, so a run that ended or was stopped meanwhile is not queued again.
@@ -220,19 +231,25 @@ async function tellWorker(ctx: PoolContext, { entry, weighted, budget, advisory 
  * @param multiple the multiple of the budget the hold is taken at
  */
 async function hold(ctx: PoolContext, { entry, weighted, budget }: Spending, multiple: number): Promise<void> {
-  const { claudeSessions, now } = ctx;
+  const { now } = ctx;
   const key = entry.ticket.key;
-  const reason = holdReason(weighted, budget, multiple);
-  const recorded = { warned: weighted, held: multiple, heldBudget: budget, heldAt: now() };
-  if (entry.phase === "finished") {
-    update(ctx, (queue) => recordBudgetStep(tellFinishedRun(queue, key, reason), key, recorded));
-    return log(`${key}: ${reason}; its next round carries the reason`);
-  }
+  const facts: HoldFacts = { key, reason: holdReason(weighted, budget, multiple), recorded: { warned: weighted, held: multiple, heldBudget: budget, heldAt: now() } };
+  if (entry.phase === "finished") return holdFinishedRun(ctx, facts);
   if (!actable(entry) || !await closedOrGone(ctx, entry, "for its CI spend")) return;
   if (!actable(find(ctx.store.get(), key) ?? entry)) return;
+  requeueRun(ctx, entry, facts);
+}
+
+function holdFinishedRun(ctx: PoolContext, { key, reason, recorded }: HoldFacts): void {
+  update(ctx, (queue) => recordBudgetStep(tellFinishedRun(queue, key, reason), key, recorded));
+  log(`${key}: ${reason}; its next round carries the reason`);
+}
+
+function requeueRun(ctx: PoolContext, entry: Entry, { key, reason, recorded }: HoldFacts): void {
+  const { claudeSessions, now } = ctx;
   const session = entry.workspace === undefined ? undefined : claudeSessions.get(entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
-  update(ctx, (queue) => recordBudgetStep(requeueForCiHold(queue, key, reason, now(), session), key, recorded));
+  update(ctx, (queue) => recordBudgetStep(requeueForCiHold(queue, key, { reason, now: now(), session }), key, recorded));
   log(`${key}: ${reason}; its run was stopped and queued again, and resumes its session on the board's next round`);
 }
 
@@ -280,32 +297,43 @@ function sayOnce(ctx: PoolContext, topic: string, line: string): void {
  * @param entry the run on the board
  * @param readBranchCi the code host's read of a branch's workflow runs
  */
-async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNullable<PoolContext["codeHost"]["readBranchCi"]>): Promise<void> {
+async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: ReadBranchCi): Promise<void> {
   const { store, now } = ctx;
   const key = entry.ticket.key;
-  const read: BranchCiRun[] = [];
-  let readInFull = true;
   const began = now();
   const closingRead = closing(ctx, entry);
-  noteTime(lastTried, ctx, key, began);
-  for (const repo of entry.repos ?? []) {
-    const repository = await fullNameOf(ctx, repo);
-    if (repository === null) {
-      sayOnce(ctx, `${key} ${repo} clone`, `${key}: ${repo} names no repository on the code host, so its CI was not read`);
-      readInFull = false;
-      continue;
-    }
-    const runs = await readBranchCi(repository, entry.ticket.branch, settledAttempts(store.get(), key));
-    if (runs === null) {
-      sayOnce(ctx, `${key} ${repository} read`, `${key}: the workflow runs on ${entry.ticket.branch} in ${repository} could not be read, so its CI was not counted; the next sweep asks again`);
-      readInFull = false;
-    } else read.push(...runs);
-  }
-  if (readInFull) noteTime(lastRead, ctx, key, now());
+  noteTime({ times: lastTried, ctx, key, now: began });
+  const { read, readInFull } = await readAllRepos(ctx, entry, readBranchCi);
   const record = store.get().ciSpend?.[key];
   const firstFull = readInFull && record?.historyReadAt === undefined;
-  if (firstFull || saysMore(record, read)) update(ctx, (queue) => recordRuns(queue, key, read, now(), readInFull ? began : undefined));
+  if (firstFull || saysMore(record, read)) update(ctx, (queue) => recordRuns(queue, key, { read, now: now(), fullSince: readInFull ? began : undefined }));
   if (readInFull && closingRead) update(ctx, (queue) => recordClosedRead(queue, key, began));
+}
+
+async function readAllRepos(ctx: PoolContext, entry: Entry, readBranchCi: ReadBranchCi): Promise<Readonly<{ read: BranchCiRun[]; readInFull: boolean }>> {
+  const { now } = ctx;
+  const read: BranchCiRun[] = [];
+  let readInFull = true;
+  for (const repo of entry.repos ?? []) {
+    const runs = await readRepo({ ctx, entry, repo, readBranchCi });
+    if (runs === null) readInFull = false;
+    else read.push(...runs);
+  }
+  if (readInFull) noteTime({ times: lastRead, ctx, key: entry.ticket.key, now: now() });
+  return { read, readInFull };
+}
+
+async function readRepo({ ctx, entry, repo, readBranchCi }: Readonly<{ ctx: PoolContext; entry: Entry; repo: string; readBranchCi: ReadBranchCi }>): Promise<readonly BranchCiRun[] | null> {
+  const { store } = ctx;
+  const key = entry.ticket.key;
+  const repository = await fullNameOf(ctx, repo);
+  if (repository === null) {
+    sayOnce(ctx, `${key} ${repo} clone`, `${key}: ${repo} names no repository on the code host, so its CI was not read`);
+    return null;
+  }
+  const runs = await readBranchCi(repository, entry.ticket.branch, settledAttempts(store.get(), key));
+  if (runs === null) sayOnce(ctx, `${key} ${repository} read`, `${key}: the workflow runs on ${entry.ticket.branch} in ${repository} could not be read, so its CI was not counted; the next sweep asks again`);
+  return runs;
 }
 
 /** Whether the runs `read` say more of a ticket's CI than its `record` holds. PURE. */
@@ -316,12 +344,13 @@ function saysMore(record: TicketCi | undefined, read: readonly BranchCiRun[]): b
 
 /**
  * Record `key` at `now` in the pool's `times`.
- * @param times the times kept per pool, by ticket key
- * @param ctx the pool the time is kept for
- * @param key the ticket's key
- * @param now the time, in ms since the epoch
+ * @param time what is recorded
+ * @param time.times the times kept per pool, by ticket key
+ * @param time.ctx the pool the time is kept for
+ * @param time.key the ticket's key
+ * @param time.now the time, in ms since the epoch
  */
-function noteTime(times: WeakMap<PoolContext, Map<string, number>>, ctx: PoolContext, key: string, now: number): void {
+function noteTime({ times, ctx, key, now }: Readonly<{ times: WeakMap<PoolContext, Map<string, number>>; ctx: PoolContext; key: string; now: number }>): void {
   const held = times.get(ctx) ?? new Map<string, number>();
   times.set(ctx, held);
   held.set(key, now);
@@ -334,15 +363,26 @@ function noteTime(times: WeakMap<PoolContext, Map<string, number>>, ctx: PoolCon
  */
 async function fullNameOf(ctx: PoolContext, repo: string): Promise<string | null> {
   if (repo.includes("/")) return repo;
-  const known = resolved.get(ctx) ?? new Map<string, string>();
-  resolved.set(ctx, known);
+  const known = knownNamesOf(ctx);
   const held = known.get(repo);
   if (held !== undefined) return held;
   const clone = ctx.settings.clones[repo];
-  if (clone === undefined || ctx.codeHost.repositories === undefined) return null;
+  const repositories = ctx.codeHost.repositories;
+  if (clone === undefined || repositories === undefined) return null;
+  const fullName = await fullNameAtClone(ctx, { repositories, clone });
+  if (fullName !== null) known.set(repo, fullName);
+  return fullName;
+}
+
+function knownNamesOf(ctx: PoolContext): Map<string, string> {
+  const known = resolved.get(ctx) ?? new Map<string, string>();
+  resolved.set(ctx, known);
+  return known;
+}
+
+async function fullNameAtClone(ctx: PoolContext, { repositories, clone }: Readonly<{ repositories: NonNullable<PoolContext["codeHost"]["repositories"]>; clone: string }>): Promise<string | null> {
   try {
-    const named = ctx.codeHost.repositories.repositoryOfRemote((await ctx.git(clone, ["remote", "get-url", "origin"])).trim());
-    if (named !== null) known.set(repo, named.fullName);
+    const named = repositories.repositoryOfRemote((await ctx.git(clone, ["remote", "get-url", "origin"])).trim());
     return named?.fullName ?? null;
   } catch (err) {
     void err;

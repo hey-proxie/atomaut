@@ -80,87 +80,181 @@ type Clock = { now: number };
  * @param options.tracker the tracker the board reads in place of the default fake
  */
 export function fixtureInstance({ keys, max = keys.length, tracker: chosen }: FixtureOptions) {
+  const files = fixtureFiles(chosen);
+  const clock = fixtureClock();
+  const switches = fixtureSwitches();
+  const fakes = fixtureFakes({ keys, chosen, files });
+  const held = fixtureHold({ max, fakes, clock });
+  const runtime = fixtureRuntime({ files, clock, switches, fakes, queueFile: held.queueFile });
+  return fixtureApi({ keys, files, clock, switches, fakes, held, runtime });
+}
+
+function fixtureFiles(chosen: FixtureOptions["tracker"]) {
   const dir = mkdtempSync(join(tmpdir(), "agent-org-fault-"));
   const { settings, hostPath } = removedOnThrow(dir, () => throwawaySettings(dir, chosen?.block));
-  const clock: Clock = { now: FIXTURE_START };
-  const now = () => clock.now;
+  return { dir, settings, hostPath };
+}
+
+function fixtureClock() {
+  const time: Clock = { now: FIXTURE_START };
+  const now = () => time.now;
   const calls: CallLedger = createCallLedger(now);
+  const advance = (ms: number): void => {
+    time.now += ms;
+  };
+  return { time, now, calls, advance };
+}
+
+function fixtureSwitches() {
   const linearDown: FaultSwitch = { on: false };
+  const linearGoesDown = (): void => {
+    linearDown.on = true;
+  };
+  const linearComesBack = (): void => {
+    linearDown.on = false;
+  };
+  return { linearDown, linearGoesDown, linearComesBack };
+}
+
+function fixtureFakes({ keys, chosen, files }: { keys: FixtureOptions["keys"]; chosen: FixtureOptions["tracker"]; files: ReturnType<typeof fixtureFiles>; }) {
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
-  const source = removedOnThrow(dir, () => chosen?.build(settings) ?? tracker);
+  const source = removedOnThrow(files.dir, () => chosen?.build(files.settings) ?? tracker);
   const herdr: FaultyHerdr = faultyHerdr();
   const serviceStarts: number[] = [];
-  const codeHost = createFakeCodeHost("fixture-worker");
+  const { codeHost, codeHostCannotRerunRuns } = fixtureCodeHost();
   const pulls = pullWorld(codeHost, chosen ?? tracker);
   const queued = chosen === undefined ? keys.map((key) => fakeTicket(key)) : [];
-  const hold: QueueHold = { current: resumeQueue(enqueue(emptyQueue(max), queued, RUN_CHOICE, clock.now)) };
-  const deps: PoolDeps = {
-    settings, source: faultyTracker(source, linearDown, calls), codeHost, hook: { node: "/fixture/node", bin: join(dir, "tool", "src", "bin.ts") }, herdr: herdr.run, hostFile: hostPath, now,
-    load: () => ({ load: 1, cores: 8 }), transcriptsRoot: join(dir, "transcripts"), pluginRecord: join(dir, "no-plugin-record.json"), wait: async () => {},
-    herdrService: { registered: () => true, start: () => { serviceStarts.push(clock.now); } },
-    git: async (_cwd, args) => { throw new Error(`the fixture runs no git (git ${args.join(" ")})`); },
-    restartReads: herdr.restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, drain: memoryDrain(), startUpdate: () => {},
+  return { tracker, source, herdr, serviceStarts, codeHost, codeHostCannotRerunRuns, pulls, queued };
+}
+
+function fixtureCodeHost() {
+  const codeHost = createFakeCodeHost("fixture-worker");
+  const codeHostCannotRerunRuns = (): void => {
+    delete (codeHost as { rerunRuns?: unknown }).rerunRuns;
   };
+  return { codeHost, codeHostCannotRerunRuns };
+}
+
+function fixtureHold({ max, fakes, clock }: { max: number; fakes: ReturnType<typeof fixtureFakes>; clock: ReturnType<typeof fixtureClock>; }) {
+  const hold: QueueHold = { current: resumeQueue(enqueue(emptyQueue(max), fakes.queued, { choice: RUN_CHOICE, now: clock.time.now })) };
   const queueFile: QueueStore = { get: () => hold.current, set: (next) => { hold.current = next; } };
-  const instances = instancesOf(queueFile, deps, herdr, dir);
-  const sweepWhenDue = sweepsOf(clock, instances.pool);
-  const pass = async (ms = 0): Promise<void> => {
-    clock.now += ms;
-    const life = instances.life();
-    try {
-      await instances.pool().tick();
-      await instances.pool().startReadsSettled();
-      await sweepWhenDue();
-    } catch (err) {
-      if (life.alive) throw err;
-    }
-    pulls.step();
+  const queueTickets = (tickets: readonly Ticket[]): void => {
+    hold.current = enqueue(hold.current, tickets, { choice: RUN_CHOICE, now: clock.time.now });
   };
   const entry = (key: string) => hold.current.entries.find((one) => one.ticket.key === key);
-  const queueTickets = (tickets: readonly Ticket[]): void => { hold.current = enqueue(hold.current, tickets, RUN_CHOICE, clock.now); };
-  const dispose = (): void => rmSync(dir, { recursive: true, force: true });
+  return { hold, queueFile, queueTickets, entry };
+}
+
+function fixtureRuntime({ files, clock, switches, fakes, queueFile }: {
+  files: ReturnType<typeof fixtureFiles>; clock: ReturnType<typeof fixtureClock>; switches: ReturnType<typeof fixtureSwitches>;
+  fakes: ReturnType<typeof fixtureFakes>; queueFile: QueueStore;
+}) {
+  const deps = poolDepsOf({ files, clock, switches, fakes });
+  const instances = instancesOf({ queueFile, deps, herdr: fakes.herdr, dir: files.dir });
+  const sweepWhenDue = sweepsOf(clock.time, instances.pool);
+  const pass = passOf({ advance: clock.advance, instances, sweepWhenDue, pulls: fakes.pulls });
+  return { deps, instances, pass };
+}
+
+function poolDepsOf({ files, clock, switches, fakes }: {
+  files: ReturnType<typeof fixtureFiles>; clock: ReturnType<typeof fixtureClock>; switches: ReturnType<typeof fixtureSwitches>; fakes: ReturnType<typeof fixtureFakes>;
+}): PoolDeps {
   return {
-    dir, settings, source: deps.source, queue: () => hold.current, queueTickets, entry, pool: instances.pool, pass, restartOnStart: instances.restartOnStart, restart: instances.restart, ...workersOf(keys, settings, herdr, clock, hold),
-    herdr, tracker, codeHost, pulls, calls, serviceStarts, now, dispose,
-    linearGoesDown: (): void => { linearDown.on = true; },
-    linearComesBack: (): void => { linearDown.on = false; },
-    codeHostCannotRerunRuns: (): void => { delete (codeHost as { rerunRuns?: unknown }).rerunRuns; },
+    settings: files.settings, source: faultyTracker(fakes.source, switches.linearDown, clock.calls), codeHost: fakes.codeHost, hook: { node: "/fixture/node", bin: join(files.dir, "tool", "src", "bin.ts") }, herdr: fakes.herdr.run, hostFile: files.hostPath, now: clock.now,
+    load: () => ({ load: 1, cores: 8 }), transcriptsRoot: join(files.dir, "transcripts"), pluginRecord: join(files.dir, "no-plugin-record.json"), wait: async () => {},
+    herdrService: { registered: () => true, start: () => { fakes.serviceStarts.push(clock.time.now); } },
+    git: async (_cwd, args) => { throw new Error(`the fixture runs no git (git ${args.join(" ")})`); },
+    restartReads: fakes.herdr.restartReads, calls: clock.calls, paneEnv: (pane) => fakes.herdr.envs.get(pane) ?? null, drain: memoryDrain(), startUpdate: () => {},
+  };
+}
+
+function passOf({ advance, instances, sweepWhenDue, pulls }: {
+  advance: (ms: number) => void; instances: ReturnType<typeof instancesOf>; sweepWhenDue: () => Promise<void>; pulls: ReturnType<typeof pullWorld>;
+}): (ms?: number) => Promise<void> {
+  return async (ms = 0): Promise<void> => {
+    advance(ms);
+    await settlePass({ instances, sweepWhenDue });
+    pulls.step();
+  };
+}
+
+async function settlePass({ instances, sweepWhenDue }: { instances: ReturnType<typeof instancesOf>; sweepWhenDue: () => Promise<void>; }): Promise<void> {
+  const life = instances.life();
+  try {
+    await tickAndSweep({ instances, sweepWhenDue });
+  } catch (err) {
+    if (life.alive) throw err;
+  }
+}
+
+async function tickAndSweep({ instances, sweepWhenDue }: { instances: ReturnType<typeof instancesOf>; sweepWhenDue: () => Promise<void>; }): Promise<void> {
+  await instances.pool().tick();
+  await instances.pool().startReadsSettled();
+  await sweepWhenDue();
+}
+
+function fixtureApi({ keys, files, clock, switches, fakes, held, runtime }: {
+  keys: FixtureOptions["keys"]; files: ReturnType<typeof fixtureFiles>; clock: ReturnType<typeof fixtureClock>; switches: ReturnType<typeof fixtureSwitches>;
+  fakes: ReturnType<typeof fixtureFakes>; held: ReturnType<typeof fixtureHold>; runtime: ReturnType<typeof fixtureRuntime>;
+}) {
+  return {
+    dir: files.dir, settings: files.settings, source: runtime.deps.source, queue: () => held.hold.current, queueTickets: held.queueTickets, entry: held.entry, pool: runtime.instances.pool, pass: runtime.pass, restartOnStart: runtime.instances.restartOnStart, restart: runtime.instances.restart, ...workersOf({ keys, settings: files.settings, herdr: fakes.herdr, clock: clock.time, hold: held.hold }),
+    herdr: fakes.herdr, tracker: fakes.tracker, codeHost: fakes.codeHost, pulls: fakes.pulls, calls: clock.calls, serviceStarts: fakes.serviceStarts, now: clock.now, dispose: (): void => rmSync(files.dir, { recursive: true, force: true }),
+    linearGoesDown: switches.linearGoesDown, linearComesBack: switches.linearComesBack,
+    codeHostCannotRerunRuns: fakes.codeHostCannotRerunRuns,
   };
 }
 
 /**
  * What the scripted workers of `keys` do in herdr and in their ticket folders, and herdr's faults: its server killed, and its service starting again. A run's worker is scripted: `working` shows its agent at work, and `finish` writes its outcome file at the fixture's time and leaves its agent idle, as a worker that ends its turn does. The scenarios' crew resumes an interrupted worker only once the board has prompted it, so a run the board never prompts stays where it is.
- * @param keys the ticket keys the scripted workers serve
- * @param settings the ticket settings, which locate each key's ticket folder
- * @param herdr the herdr the workers' panes live in
- * @param clock the fixture's clock, which stamps the outcome files
- * @param hold the queue file held in memory, which locates each key's pane
+ * @param input what the workers work with
+ * @param input.keys the ticket keys the scripted workers serve
+ * @param input.settings the ticket settings, which locate each key's ticket folder
+ * @param input.herdr the herdr the workers' panes live in
+ * @param input.clock the fixture's clock, which stamps the outcome files
+ * @param input.hold the queue file held in memory, which locates each key's pane
  */
-function workersOf(keys: readonly string[], settings: TicketSettings, herdr: FaultyHerdr, clock: Clock, hold: QueueHold) {
-  const paneOf = (key: string): string | undefined => hold.current.entries.find((one) => one.ticket.key === key)?.pane;
-  const panes = (): Map<string, string> => new Map(keys.flatMap((key) => {
-    const pane = paneOf(key);
+function workersOf(input: WorkersInput) {
+  return {
+    working: (key: string): void => { input.herdr.status.set(herdrName(key), "working"); },
+    finish: (key: string, outcome: Readonly<Record<string, unknown>>): void => finishRun(input, key, outcome),
+    prompted: (): string[] => promptedKeys(input),
+    killHerdr: (): void => input.herdr.kill(),
+    restartHerdr: (): void => restartHerdrWith(input),
+  };
+}
+
+type WorkersInput = { keys: readonly string[]; settings: TicketSettings; herdr: FaultyHerdr; clock: Clock; hold: QueueHold };
+
+function finishRun({ settings, herdr, clock }: WorkersInput, key: string, outcome: Readonly<Record<string, unknown>>): void {
+  const file = join(ticketDir(settings, key), "outcome.json");
+  mkdirSync(ticketDir(settings, key), { recursive: true });
+  writeFileSync(file, JSON.stringify(outcome));
+  utimesSync(file, new Date(clock.now), new Date(clock.now));
+  herdr.status.set(herdrName(key), "idle");
+}
+
+function promptedKeys(input: WorkersInput): string[] {
+  return input.keys.filter((key) => {
+    const pane = paneOfKey(input.hold, key);
+    return pane !== undefined && (input.herdr.prompts.get(pane) ?? []).length > 0;
+  });
+}
+
+function restartHerdrWith(input: WorkersInput): void {
+  input.herdr.prompts.clear();
+  input.herdr.restart(panesOf(input));
+}
+
+function panesOf(input: WorkersInput): Map<string, string> {
+  return new Map(input.keys.flatMap((key) => {
+    const pane = paneOfKey(input.hold, key);
     return pane === undefined ? [] : [[herdrName(key), pane] as const];
   }));
-  return {
-    working: (key: string): void => { herdr.status.set(herdrName(key), "working"); },
-    finish: (key: string, outcome: Readonly<Record<string, unknown>>): void => {
-      const file = join(ticketDir(settings, key), "outcome.json");
-      mkdirSync(ticketDir(settings, key), { recursive: true });
-      writeFileSync(file, JSON.stringify(outcome));
-      utimesSync(file, new Date(clock.now), new Date(clock.now));
-      herdr.status.set(herdrName(key), "idle");
-    },
-    prompted: (): string[] => keys.filter((key) => {
-      const pane = paneOf(key);
-      return pane !== undefined && (herdr.prompts.get(pane) ?? []).length > 0;
-    }),
-    killHerdr: (): void => herdr.kill(),
-    restartHerdr: (): void => {
-      herdr.prompts.clear();
-      herdr.restart(panes());
-    },
-  };
+}
+
+function paneOfKey(hold: QueueHold, key: string): string | undefined {
+  return hold.current.entries.find((one) => one.ticket.key === key)?.pane;
 }
 
 /**
@@ -169,56 +263,99 @@ function workersOf(keys: readonly string[], settings: TicketSettings, herdr: Fau
  * @param pool the running instance's pool, read when a sweep runs
  */
 function sweepsOf(clock: Clock, pool: () => ReturnType<typeof createPool>): () => Promise<void> {
-  const swept = { tracker: clock.now, feedback: clock.now };
+  const trackerDue = everyWhenDue(clock, TRACKER_MS, () => pool().refreshTracker());
+  const feedbackDue = everyWhenDue(clock, FEEDBACK_MS, () => watchFeedbackOf(pool));
   return async () => {
-    if (clock.now - swept.tracker >= TRACKER_MS) {
-      swept.tracker = clock.now;
-      await pool().refreshTracker();
-    }
-    if (clock.now - swept.feedback >= FEEDBACK_MS) {
-      swept.feedback = clock.now;
-      await pool().watchFeedback();
-      await pool().keptWatchDone();
+    await trackerDue();
+    await feedbackDue();
+  };
+}
+
+function everyWhenDue(clock: Clock, every: number, run: () => Promise<void>): () => Promise<void> {
+  let last = clock.now;
+  return async () => {
+    if (clock.now - last >= every) {
+      last = clock.now;
+      await run();
     }
   };
+}
+
+async function watchFeedbackOf(pool: () => ReturnType<typeof createPool>): Promise<void> {
+  await pool().watchFeedback();
+  await pool().keptWatchDone();
+}
+
+interface InstanceSetup {
+  queueFile: QueueStore;
+  deps: PoolDeps;
+  herdr: FaultyHerdr;
+  dir: string;
 }
 
 /**
  * The board's instances over one queue and one herdr, an update apart. The running one's pool is `pool()`. `restartOnStart(key)` arms the update's restart on the next `workspace create` of `key`'s: that call ends the instance, and from then
  * on its writes to the queue are lost and its herdr calls fail, as a process that has exited writes and calls nothing. The restart is said in the board's journal, so a line the dead instance's pending work writes after it is not read as the board's word on a run.
  * `restart()` starts the next version's instance and reconciles it.
- * @param queueFile the queue file, held in memory
- * @param deps the pool's dependencies, which each instance's pool is made with
- * @param herdr the faulty herdr the instances share
- * @param dir the throwaway directory the fixture's files are in
+ * @param setup the queue file (held in memory), the pool's dependencies (each instance's pool is made with them), the faulty herdr the instances share, and the throwaway directory the fixture's files are in
  */
-function instancesOf(queueFile: QueueStore, deps: PoolDeps, herdr: FaultyHerdr, dir: string) {
-  const restartAt: { label: string | null } = { label: null };
+function instancesOf(setup: InstanceSetup) {
+  const restartAt = restartStateOf();
+  const poolOf = poolMakerOf(setup, restartAt);
+  return {
+    ...lifecycleOf(poolOf),
+    restartOnStart: (key: string): void => { restartAt.set(herdrName(key)); },
+  };
+}
+
+function restartStateOf() {
+  let label: string | null = null;
+  return {
+    label: () => label,
+    set: (next: string | null): void => { label = next; },
+  };
+}
+
+function lifecycleOf(poolOf: PoolMaker) {
+  let running = startInstance(poolOf, 1);
+  return {
+    pool: () => running.pool,
+    life: () => running.life,
+    restart: async (): Promise<void> => {
+      running.life.end();
+      running = startInstance(poolOf, running.version + 1);
+      await running.pool.reconcile();
+    },
+  };
+}
+
+function startInstance(poolOf: PoolMaker, version: number) {
+  const life = new Life();
+  return { life, version, pool: poolOf(life, version) };
+}
+
+type PoolMaker = ReturnType<typeof poolMakerOf>;
+
+function poolMakerOf({ queueFile, deps, herdr, dir }: InstanceSetup, restart: ReturnType<typeof restartStateOf>) {
   const storeOf = (life: Life): QueueStore => ({ get: queueFile.get, set: (next) => { if (life.alive) queueFile.set(next); } });
-  const herdrOf = (life: Life): Herdr => (args) => {
-    if (restartAt.label !== null && args.includes("create") && args.includes(restartAt.label)) {
-      restartAt.label = null;
-      life.end();
-      process.stderr.write(`fault-injection: ${INSTANCE_GONE}; what that instance says after this is lost with it\n`);
+  return (life: Life, version: number) => createPool(storeOf(life), { ...deps, herdr: herdrOf(life, herdr, restart), hook: { ...deps.hook, bin: join(dir, `tool-${version}`, "src", "bin.ts") } });
+}
+
+function herdrOf(life: Life, herdr: FaultyHerdr, restart: ReturnType<typeof restartStateOf>): Herdr {
+  return (args) => {
+    const label = restart.label();
+    if (label !== null && args.includes("create") && args.includes(label)) {
+      restart.set(null);
+      endInstance(life);
     }
     if (!life.alive) throw new Error(INSTANCE_GONE);
     return herdr.run(args);
   };
-  const poolOf = (life: Life, version: number) => createPool(storeOf(life), { ...deps, herdr: herdrOf(life), hook: { ...deps.hook, bin: join(dir, `tool-${version}`, "src", "bin.ts") } });
-  const running = { life: new Life(), version: 1 };
-  let pool = poolOf(running.life, running.version);
-  return {
-    pool: () => pool,
-    life: () => running.life,
-    restartOnStart: (key: string): void => { restartAt.label = herdrName(key); },
-    restart: async (): Promise<void> => {
-      running.life.end();
-      running.life = new Life();
-      running.version += 1;
-      pool = poolOf(running.life, running.version);
-      await pool.reconcile();
-    },
-  };
+}
+
+function endInstance(life: Life): void {
+  life.end();
+  process.stderr.write(`fault-injection: ${INSTANCE_GONE}; what that instance says after this is lost with it\n`);
 }
 
 /**
