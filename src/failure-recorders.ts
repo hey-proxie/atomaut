@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * This file stays apart from `work-gate.ts`: the gate writes files, and `org-retro.test.ts` treats any source that names a state file and writes anything as that file's writer, so the gate must not name `hand-fix-ledger`. This module writes through `failure-ledger.ts` and `messaging/audit.ts` and names no file itself but the audit's cursor.
+ * This file stays apart from `work-gate.ts`: the gate writes files, and `org-retro.test.ts` treats any source that names a state file and writes anything as that file's writer, so the gate must not name `hand-fix-ledger`. This module writes through `failure-ledger.ts` and `messaging/ledger/audit.ts` and names no file itself but the audit's cursor.
  */
 import { homedir } from "node:os";
 

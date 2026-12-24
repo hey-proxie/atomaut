@@ -47,10 +47,10 @@ test("(1) the 13:41:48Z fixture: the owners of #149 and #150 are told, #148 -- f
   const orders = ordersOf(INCIDENT());
   assert.deepEqual(orders.map((o) => o.session), ["worker-3419", "worker-3414"], "one order per LATER pull request, in number order -- and none for #148");
   const [toIncident, toMilestone] = orders;
-  assert.match(toIncident.prompt, /#148, which is ahead of it \(opened first\), on `docs\/messaging\.md`, `src\/messaging\/watch\/watch\.ts`/);
+  assert.match(toIncident.prompt, /#148, which is ahead of it \(opened first\), on `docs\/messaging\.md`, `src\/messaging\/watch\.ts`/);
   assert.doesNotMatch(toIncident.prompt, /core\.ts/, "#149 shares nothing but those two with #148");
-  assert.match(toMilestone.prompt, /#148, which is ahead of it \(opened first\), on `src\/messaging\/core\.ts`, `src\/messaging\/watch\/event\.ts`, `src\/messaging\/watch\/watch\.ts`/);
-  assert.match(toMilestone.prompt, /#149, which is ahead of it \(opened first\), on `src\/messaging\/watch\/watch\.ts`/);
+  assert.match(toMilestone.prompt, /#148, which is ahead of it \(opened first\), on `src\/messaging\/core\.ts`, `src\/messaging\/watch\/event\.ts`, `src\/messaging\/watch\.ts`/);
+  assert.match(toMilestone.prompt, /#149, which is ahead of it \(opened first\), on `src\/messaging\/watch\.ts`/);
   assert.doesNotMatch(toMilestone.prompt, /buttons-are-drawn|\.changeset/, "a changeset is never named as a shared file");
   for (const order of orders) assertSharedFileOrder(order);
   assert.match(toMilestone.prompt, /`Waiting-for: merged #149`/, "one wait per pull request ahead, so both are named");
@@ -98,7 +98,7 @@ test("(4) a pull request waiting on only SOME of those ahead is still told about
   const [order, ...rest] = ordersOf(prs).filter((o) => o.session === "worker-3414");
   assert.equal(rest.length, 0);
   assert.doesNotMatch(order.prompt, /#148, which is ahead/);
-  assert.match(order.prompt, /#149, which is ahead of it \(opened first\), on `src\/messaging\/watch\/watch\.ts`/);
+  assert.match(order.prompt, /#149, which is ahead of it \(opened first\), on `src\/messaging\/watch\.ts`/);
 });
 
 test("(5) the same fixture next tick is the same `causeKey`; a file the later pull request adds changes it", () => {
