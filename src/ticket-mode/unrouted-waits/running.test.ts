@@ -112,3 +112,13 @@ test("HEY-355: after one git call that did not run, no further commit is asked a
   await commitsHeld(["a".repeat(40), "b".repeat(40)], { toolRoot: "/nowhere/versions/v0.372.3", git: hung });
   assert.deepEqual(asked, ["rev-parse", "cat-file"]);
 });
+
+test("HEY-355: with its merge commit known, a pull request is not running because an older merge in the history has its number", async () => {
+  const { folder, merge, work } = install();
+  const toolRoot = folder("v0.372.2");
+  assert.equal(await fixRunning(pull(2144), { toolRoot, commit: merge }), "not-running", "v0.372.2 holds a merge numbered #2144, not this pull request's commit");
+  assert.equal(await fixRunning(pull(2144), { toolRoot: folder("v0.372.3"), commit: merge }), "running");
+  git(work, "remote", "add", "origin", "https://github.com/a11ign/agent-org.git");
+  assert.equal(await fixRunning(pull(2144), { toolRoot: work, commit: "0".repeat(40) }), "not-running");
+  assert.equal(typeof (await fixRunning(pull(2144), { toolRoot: folder("v9.9.9"), commit: merge })), "object", "an unreadable history is unknown");
+});

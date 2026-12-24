@@ -14,7 +14,7 @@ export type WaitSweepDeps = Readonly<{
   store: Readonly<{ get: () => Queue }>;
   source: Pick<TicketSource, "read" | "comment" | "pullStates">;
   /** Whether the version of the tool the board runs contains the merged pull request at an address (`running.ts`). */
-  fixRunning: (url: string) => Promise<FixRunning>;
+  fixRunning: (url: string, commit?: string) => Promise<FixRunning>;
   /** `unrouted-waits.json`. */
   statePath: string;
   /** `dependency-tickets.json`, where the writer path records what it was asked for. */

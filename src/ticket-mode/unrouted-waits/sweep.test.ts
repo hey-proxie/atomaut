@@ -55,9 +55,10 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const clock = { at: 1_700_000_000_000 };
   const tracker = { over: new Set<string>(), comments: [] as { key: string; body: string }[], unreadable: false, pulls: {} as Record<string, Record<string, PullState>>, pullsUnreadable: false };
-  const version = { contains: new Set<string>(), unknown: null as string | null, asked: [] as string[] };
-  const fixRunning = async (url: string): Promise<FixRunning> => {
+  const version = { contains: new Set<string>(), unknown: null as string | null, asked: [] as string[], commits: [] as (string | undefined)[] };
+  const fixRunning = async (url: string, commit?: string): Promise<FixRunning> => {
     version.asked.push(url);
+    version.commits.push(commit);
     if (version.unknown !== null) return { unknown: version.unknown };
     return version.contains.has(url) ? "running" : "not-running";
   };
@@ -267,6 +268,13 @@ test("A11-516: a new case of a kind whose ticket closed with a merged pull reque
   assert.deepEqual(firingIds(harness), ["verdict-not-posted:A11-10", "verdict-not-posted:A11-20"], "the case still shows on the signal's reading");
   assert.equal(harness.logs.filter((line) => line.includes(`A11-700 is closed by ${FIX}, which the version the board runs does not contain yet`) && line.includes("verdict-not-posted:A11-20")).length, 1, "and it is logged once");
   assert.ok(harness.version.asked.includes(FIX), "the board's version was asked about the closed ticket's pull request");
+});
+
+test("HEY-355: the board's version is asked about the merge commit the closed ticket's run log records", async () => {
+  const harness = await recurring({ [FIX]: "merged" });
+  harness.store.set({ ...harness.store.get(), runLog: { "A11-700": [{ kind: "merged", url: FIX, commit: "a".repeat(40), at: 1 }] } });
+  await harness.tick();
+  assert.equal(harness.version.commits.at(-1), "a".repeat(40));
 });
 
 test("A11-516: once the board runs a version that contains the closed ticket's pull request, a case that still fires asks for the next generation, naming the case", async () => {

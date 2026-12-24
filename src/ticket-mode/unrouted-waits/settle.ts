@@ -9,6 +9,7 @@ import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, type FiringWait, type WaitKind } from
 import { caseComment, waitTicketRequest } from "./request.ts";
 import { loadWaitsState, saveWaitsState, type KindRecord } from "./state.ts";
 import type { WaitSweepDeps } from "./sweep.ts";
+import { mergesIn } from "../after-merge/installed.ts";
 
 /**
  * The key a kind's ticket is recorded under in the dependency sweep's file, for its generation.
@@ -139,7 +140,7 @@ async function heldBy(deps: WaitSweepDeps, closed: string): Promise<string | nul
     return cannotTell(`its pull requests cannot be read: ${firstLine(err)}`);
   }
   for (const url of Object.keys(pulls).filter((each) => pulls[each] === "merged").sort()) {
-    const running = await deps.fixRunning(url);
+    const running = await deps.fixRunning(url, mergesIn(deps.store.get().runLog?.[closed]).find((merge) => merge.url === url)?.commit);
     if (typeof running === "object") return cannotTell(running.unknown);
     if (running === "not-running") return `${closed} is closed by ${url}, which the version the board runs does not contain yet`;
   }
