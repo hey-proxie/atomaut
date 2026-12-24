@@ -223,8 +223,8 @@ test("start herdr --move stops the server outside the unit and starts the unit",
   const { deps, calls } = mover({ kind: "elsewhere", where: "/app.slice/agent-org-herdr-work.scope" });
   const said: string[] = [];
   await startHerdr({ move: true }, deps, (line) => said.push(line));
-  const stop = calls.findIndex((call) => call === "herdr --session work server stop");
-  const start = calls.findIndex((call) => call === "systemctl --user start atomaut-herdr.service");
+  const stop = calls.indexOf("herdr --session work server stop");
+  const start = calls.indexOf("systemctl --user start atomaut-herdr.service");
   assert.ok(stop >= 0 && start > stop, "the outside server is stopped first, then the unit is started");
   assert.ok(said.some((line) => line.includes("stopped the herdr server that ran outside the unit")));
 });

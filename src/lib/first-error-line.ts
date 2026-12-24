@@ -1,6 +1,6 @@
 // @ts-check
 /** module: the first error line of a failed CI job's log, which the org-health release reading and the board's failed-release item (HEY-303) both quote */
-const LOG_STAMP = /^﻿?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/;
+const LOG_STAMP = /^\uFEFF?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/;
 const ANSI = /\u001b\[[0-9;]*m/g;
 const STEP_GROUP = "##[group]";
 const STEP_END = "##[endgroup]";

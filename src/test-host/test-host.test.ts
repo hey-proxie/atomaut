@@ -81,7 +81,7 @@ test("A11-587: what the run reads from the machine's home that is not its state 
   const machine = tmpDir("test-host-machine-caches-");
   const names = ["A11Y_PRIVATE_TMP_BASE", "COREPACK_HOME", "npm_config_store_dir", "npm_config_cache_dir"];
   const env: NodeJS.ProcessEnv = { HOME: machine, COREPACK_HOME: "/named/corepack" };
-  assert.deepEqual(names.filter((name) => env[name] === undefined), names.slice(0, 1).concat(names.slice(2)), "the control: three of the four are unset, one is named");
+  assert.deepEqual(names.filter((name) => env[name] === undefined), [...names.slice(0, 1), ...names.slice(2)], "the control: three of the four are unset, one is named");
   const remove = layTestHost(env);
   assert.equal(env.A11Y_PRIVATE_TMP_BASE, join(machine, ".cache", "atomaut", "tmp"));
   assert.equal(env.npm_config_store_dir, join(machine, ".local", "share", "pnpm", "store"));

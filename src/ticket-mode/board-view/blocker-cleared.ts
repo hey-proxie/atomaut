@@ -37,7 +37,7 @@ export function namedBlockers(entry: ViewEntry, now: Readonly<Record<string, str
  * @param linked the pull requests the tracker links to the ticket
  */
 export function namedPulls(reason: string, linked: readonly string[]): string[] {
-  const addresses = new Set(reason.match(PULL_URL) ?? []);
+  const addresses = new Set(reason.match(PULL_URL));
   const shorthands = [...reason.matchAll(PULL_SHORTHAND)].map(([, owner, repo, number]) => ({ owner, repo, number }));
   return linked.filter((url) => {
     const address = addressOf(url);

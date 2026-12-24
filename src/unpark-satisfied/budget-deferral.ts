@@ -45,7 +45,7 @@ export function fileDeferral(path?: string, repo: string = REPO, io: DeferralFil
 
 function deferralStore(where: () => string, io: DeferralFileIo): DeferralStore {
   let loaded: Record<string, number> | null = null;
-  const load = (): Record<string, number> => loaded ?? (loaded = readDeferrals(() => io.read(where())));
+  const load = (): Record<string, number> => (loaded ??= readDeferrals(() => io.read(where())));
   const hold = (key: string, untilMs: number): void => {
     const now = Date.now();
     loaded = { ...unexpired(load(), now), [key]: untilMs };

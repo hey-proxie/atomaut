@@ -16,7 +16,7 @@ const TRANSCRIPT_2_1_296 = JSON.stringify({
 /** A worker's pane as Claude Code 2.1.299 drew it on the host on 2026-10-13 at 21:37 London: the reply glyph, a no-break space, and the limit menu. Captured. */
 const PANE_2_1_299 = [
   "  Ran 25 shell commands",
-  "  ⎿  You've hit your weekly limit · resets Oct 15, 8am (Europe/London)",
+  "  ⎿ \u{A0}You've hit your weekly limit · resets Oct 15, 8am (Europe/London)",
   "",
   "✻ Cooked for 2m 56s · done Tuesday 21:37",
   "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔",

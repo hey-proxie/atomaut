@@ -100,7 +100,7 @@ test("A11-365: with 10 open pull requests across 3 repositories, a sweep of ever
   assert.equal(everyUrl.length, 10);
 
   const sweep = async () => {
-    for (const [repo] of Object.entries(world)) {
+    for (const repo of Object.keys(world)) {
       await host.openPullUrlsOf(repo);
       await host.openDependencyPulls?.(repo);
     }

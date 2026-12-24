@@ -18,7 +18,7 @@ test("HEY-160: the 51 real titles make one group of the four pnpm 12 findings, a
   assert.equal(REAL_HELD.length, 51);
   const many = groups.filter(({ members }) => members.length > 1);
   assert.equal(many.length, 1);
-  assert.deepEqual(many[0].members.map(({ runKey }) => runKey), PNPM.slice().sort((a, b) => REAL_HELD.findIndex(({ runKey }) => runKey === a) - REAL_HELD.findIndex(({ runKey }) => runKey === b)));
+  assert.deepEqual(many[0].members.map(({ runKey }) => runKey), [...PNPM].sort((a, b) => REAL_HELD.findIndex(({ runKey }) => runKey === a) - REAL_HELD.findIndex(({ runKey }) => runKey === b)));
   assert.equal(groups.length, 48);
 });
 

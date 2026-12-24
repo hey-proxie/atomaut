@@ -100,7 +100,7 @@ test("#3568 an order a cause DECLARES re-lanable, addressed to the released seat
   const fakeHerdr = herdr([RELEASED]);
   const order = { ...namedOrder(RELEASED), mayRelane: true };
   const got = send(fakeHerdr.run)([order], idle(RELEASED, LIVE), { goneSeats: GONE });
-  assert.deepEqual(got.refused.concat(got.settled), []);
+  assert.deepEqual([...got.refused, ...got.settled], []);
   assert.deepEqual(fakeHerdr.about(RELEASED), []);
   assert.match(got.sent[0], new RegExp(`^${LIVE} <- `));
   const typed = fakeHerdr.prompted(LIVE)[0].join(" ");

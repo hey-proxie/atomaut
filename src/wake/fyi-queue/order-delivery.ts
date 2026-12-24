@@ -154,7 +154,7 @@ export function deliver(orders: readonly GateOrder[], { agents, roster }: { agen
 }
 
 function deliveryStateOf(seams: DeliverDeps, agents: { label: string; status: string; }[], roster: string[]): DeliveryState {
-  const gone = new Map(seams.goneSeats ?? []);
+  const gone = new Map(seams.goneSeats);
   const run = seams.run === undefined ? defaultRun : seams.run;
   const now = seams.now === undefined ? Date.now : seams.now;
   const starts = startBudgetOf(now);

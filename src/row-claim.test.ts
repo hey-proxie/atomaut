@@ -239,7 +239,7 @@ test("a tracker that declares NO board is claimed with its labels alone: no `gh 
   const noBoard = { key: "agent-org", repo: SECOND_REPO } as Tracker;
   const said: string[] = [];
   const result = claimRow(ROW, SESSION, { tracker: noBoard, ...CLAIM_DEPS,
-    moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...(opts ?? {}), log: (line) => said.push(line) }) });
+    moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...opts, log: (line) => said.push(line) }) });
   assert.equal(result.claimed, true, "the labels are the claim, and they landed");
   assert.equal((result as { statusMoved: boolean }).statusMoved, false);
   assert.equal((result as { notOnBoard: boolean }).notOnBoard, true, "a known, permitted gap: the CLI exits clean on it");

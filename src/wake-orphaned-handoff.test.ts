@@ -53,7 +53,7 @@ function resolveQueue({ dir, queued, deps }: { dir: string; queued: ReturnType<t
   writeFileSync(queuePath, `${JSON.stringify(queued)}\n`);
   const asked: number[] = [];
   const holder = (ref: number): Facts => { asked.push(ref); return ref in deps.rows ? deps.rows[ref] : null; };
-  const out = resolveEndedHandoffs([queued], { agents: agents(...deps.live), ended: new Map(deps.ended ?? []), holder,
+  const out = resolveEndedHandoffs([queued], { agents: agents(...deps.live), ended: new Map(deps.ended), holder,
     queuePath, now: NOW });
   const records = readFileSync(queuePath, "utf8").trim().split("\n").slice(1).map((line) => JSON.parse(line));
   return { out, records, asked };

@@ -194,7 +194,7 @@ function mergeEntry({ repo, entry, rows, files, lines, merges, run }: MergeEntry
   if (row === undefined || !rows.has(row)) return;
   const stat = numstat(repo, hash, run);
   const seen = files.get(row) ?? new Set<string>();
-  stat.forEach(({ path }) => seen.add(`${repo}\u0000${path}`));
+  stat.forEach(({ path }) => seen.add(`${repo}\0${path}`));
   files.set(row, seen);
   lines.set(row, (lines.get(row) ?? 0) + stat.reduce((total, { lines: n }) => total + n, 0));
   merges.set(row, (merges.get(row) ?? 0) + 1);

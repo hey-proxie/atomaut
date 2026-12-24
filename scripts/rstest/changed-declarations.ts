@@ -89,7 +89,7 @@ const isExportWord = (node: ts.Node): boolean => node.kind === ts.SyntaxKind.Exp
 function tokensOf(node: ts.Node): string {
   const children = node.getChildren().flatMap((child) => (child.kind === ts.SyntaxKind.SyntaxList ? child.getChildren() : [child]));
   const kept = children.filter((child) => !isExportWord(child));
-  return kept.length === 0 ? node.getText() : kept.map(tokensOf).join("\u0000");
+  return kept.length === 0 ? node.getText() : kept.map(tokensOf).join("\0");
 }
 
 /** The names whose value differs between `before` and `after`. */

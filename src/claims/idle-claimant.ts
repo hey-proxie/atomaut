@@ -222,7 +222,7 @@ function declaredExcusedReading({ regime, red, declared }: { regime: boolean; re
  */
 export function redOwnPrs(prs: IdlePr[] | undefined): RedPr[] {
   return (prs ?? []).flatMap((pr) => {
-    const checks = [...new Set(pr?.failingChecks ?? [])];
+    const checks = [...new Set(pr?.failingChecks)];
     return checks.length === 0 ? [] : [{ number: pr?.number, repoKey: pr?.repoKey, checks }];
   });
 }

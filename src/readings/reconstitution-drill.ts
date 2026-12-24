@@ -115,7 +115,7 @@ function parseRoster(readmeSource: string) {
 }
 
 function rosterRowOf(line: string) {
-  const match = line.match(/^\|\s*(.+?)\s*\|\s*`([^`]+)`\s*\|\s*\[([^\]]+)\]\(([^)]+)\)\s*\|\s*(.+?)\s*\|$/);
+  const match = /^\|\s*(.+?)\s*\|\s*`([^`]+)`\s*\|\s*\[([^\]]+)\]\(([^)]+)\)\s*\|\s*(.+?)\s*\|$/.exec(line);
   if (!match) return undefined;
   const [, role, agent, , linkPath] = match;
   if (role === "role") return undefined;

@@ -168,7 +168,7 @@ function fakeHost(over: { claimExit?: number; claimOutput?: string; existing?: s
   const rowDir = over.rowDir ?? ROW_DIR;
   const events: string[] = [];
   const calls: Call[] = [];
-  const fs = new Set<string>(over.existing ?? []);
+  const fs = new Set<string>(over.existing);
   const board = { held: false };
   const git = (args: string[], cwd: string) => {
     const first = args[0] ?? "";

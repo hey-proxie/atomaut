@@ -77,7 +77,7 @@ test("a hook's GIT_DIR does not point the reading at another repository", async 
   const settings = settingsFolder();
   const other = settingsFolder();
   writeFileSync(declarationIn(other), "{}\n");
-  git(other, "commit", "-q", "-a", "-m", "another project\x27s settings");
+  git(other, "commit", "-q", "-a", "-m", "another project's settings");
   const [row] = await withGitDir(join(other, ".git"), () => rowsFor({ id: "a", settings }));
   assert.equal(row.detail, "project.json is committed");
 });

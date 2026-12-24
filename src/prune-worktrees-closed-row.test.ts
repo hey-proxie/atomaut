@@ -181,7 +181,7 @@ test("#3850: a DRY run never waits, and counts the limit the way a real run does
  * Letters, not digits: a branch ending in a number names a row, and a row is read over `gh`, which this file never spawns.
  * @param count how many names to make
  */
-const letterNames = (count: number) => Array.from({ length: count }, (_, i) => `wt-tree-${String.fromCharCode(97 + i)}`);
+const letterNames = (count: number) => Array.from({ length: count }, (_, i) => `wt-tree-${String.fromCodePoint(97 + i)}`);
 
 /** Puts the private git directory of `tree`, a tree of `primary`, two activity windows in the past: the run of the command takes no clock. */
 function ageTreeOutOfActivity(primary: MemoryRepository, tree: string): void {

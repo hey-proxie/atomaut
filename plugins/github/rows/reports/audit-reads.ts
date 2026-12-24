@@ -142,8 +142,8 @@ function valuesOfNodes<Value>({ node, alias, numbers, response, readNodes }: {
 }): { values: Map<number, Value> } | AuditUnreadable {
   const values = new Map<number, Value>();
   const at = (index: number) => node[`${alias}${index}`];
-  for (let index = 0; index < numbers.length; index++) {
-    if (typeof at(index)?.number !== "number") return unreadable(`${alias === "p" ? "PR" : "issue"} #${numbers[index]} is missing from the ${response} response -- refusing to guess. Got: ${JSON.stringify(at(index) ?? null).slice(0, 300)}`);
+  for (const [index, asked] of numbers.entries()) {
+    if (typeof at(index)?.number !== "number") return unreadable(`${alias === "p" ? "PR" : "issue"} #${asked} is missing from the ${response} response -- refusing to guess. Got: ${JSON.stringify(at(index) ?? null).slice(0, 300)}`);
     values.set(at(index).number, readNodes(at(index), index) as Value);
   }
   return { values };

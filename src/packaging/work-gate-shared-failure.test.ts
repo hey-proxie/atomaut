@@ -165,7 +165,7 @@ test("#5098 THE ROLL-UP: PRs whose only common line is the `gate` job's are not 
 });
 
 test("#5098 A WARNING IS NOT THE FAILURE: two PRs whose logs share only a package manager's `WARN` line are not grouped", () => {
-  const warn = "2026-10-11T13:10:30.5992054Z  WARN  Failed to create bin at /home/runner/work/control/control/core/node_modules/.bin/a11ign. ENOENT: no such file or directory";
+  const warn = "2026-10-11T13:10:30.5992054Z \u{2009}WARN\u{2009} Failed to create bin at /home/runner/work/control/control/core/node_modules/.bin/a11ign. ENOENT: no such file or directory";
   const exit = "2026-10-11T13:13:31.0013304Z ##[error]Process completed with exit code 1.";
   const jobs = { 1: checksJob(RSTEST, warn, exit), 2: checksJob(RSTEST, warn, exit) };
   const prs = [pr("control", 53, [failing("a11ign/control", "checks", 1)]), pr("control", 58, [failing("a11ign/control", "checks", 2)])];

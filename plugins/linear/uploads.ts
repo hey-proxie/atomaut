@@ -43,7 +43,7 @@ async function downloadUpload(client: Client, upload: Readonly<{ url: string; ti
  * @param description the ticket's description text
  */
 export function uploadLinks(description: string): string[] {
-  return [...new Set(description.match(UPLOADS) ?? [])];
+  return [...new Set(description.match(UPLOADS))];
 }
 
 /** The name the `position`th download is saved as: its attachment title when that names a file, or else `attachment-<position>` and an extension. PURE.

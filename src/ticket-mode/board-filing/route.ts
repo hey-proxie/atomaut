@@ -126,7 +126,7 @@ function releasedGroups(read: Read): FilingGroupView[] {
 function dismissedGroups(read: Read): FilingGroupView[] {
   const together = new Map<string, HeldEntry[]>();
   for (const [id, { at, reason }] of Object.entries(read.marks.dismissed)) together.set(`${at}\n${reason}`, [...(together.get(`${at}\n${reason}`) ?? []), entryOf(read.entries, id)]);
-  return [...together.entries()].map(([key, members]) => {
+  return [...together].map(([key, members]) => {
     const [at, ...reason] = key.split("\n");
     return { ...groupOf(members), state: "dismissed", at: Number(at), reason: reason.join("\n") };
   });

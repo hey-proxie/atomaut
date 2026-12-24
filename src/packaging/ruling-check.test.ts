@@ -77,7 +77,7 @@ const record = (dir: string, overrides: Record<string, unknown> = {}) =>
 test("#2997 POSITIVE CONTROL, the 06:50Z ruling: both checks FAIL over the 10:40Z state and the failing population is NAMED, all of it", () => {
   const reading = evaluateChecks([ROW_CHECK, PR_CHECK], worldOf(staleState()));
   assert.equal(reading.verdict, "fail");
-  assert.deepEqual(reading.failing, [3001, 3002, 3003, 3011, 3012, 3013, 3014, 3015, 3016].map((n) => `row #${n}`).concat(["PR #40", "PR #41"]));
+  assert.deepEqual(reading.failing, [...[3001, 3002, 3003, 3011, 3012, 3013, 3014, 3015, 3016].map((n) => `row #${n}`), "PR #40", "PR #41"]);
 });
 
 test("#2997: swept, the same ruling PASSES and the tick marks it took-effect, once", () => scratch((dir) => {

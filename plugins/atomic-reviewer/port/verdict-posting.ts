@@ -6,7 +6,7 @@ import { checkoutPathOf, doorOf, gateOf, mintOf, type Context, type Seat } from 
 import { pullOf, reviewerEnvOf, seatOf } from "./seats.ts";
 import { verdictWordOf } from "./verdict-files.ts";
 
-/** The door's exits a repost cannot cure: 2 (a malformed call), 3 (a second review at an equal patch) and 5 (the head moved). */
+/** The door's exits a repost cannot cure: 2 (a malformed call), 3 (a second review at an equal patch) and 5 (the head moved, or an unknown commit with the checkout not at the head). */
 const FINAL_DOOR_EXITS: readonly number[] = [2, 3, 5];
 
 /**
