@@ -14,6 +14,15 @@ const [FIRST, SECOND, THIRD] = [1, 2, 3].map((n) => `https://github.com/a11ign/a
 const RECORD = [1, 2, 3].map((step) => ({ step, of: 4, prs: [] }));
 const body = (partial: string, partOf?: number): string => `Refs NBF-1\n\nPartial: ${partial}\n${partOf === undefined ? "" : `Part-of: step ${partOf} of 4\n`}`;
 
+/** A world whose run has the steps `steps` recorded and finished on `bodies`, swept once. */
+async function swept(bodies: Readonly<Record<string, string>>, steps: typeof RECORD = []): Promise<World> {
+  const made = world();
+  made.store.set({ ...made.store.get(), entries: [{ ...run(made), steps }] });
+  mergedOn(made, bodies);
+  await made.pool.refreshTracker();
+  return made;
+}
+
 /** In the world `made`, NBF-1's run finished on `bodies`, each merged under its address, on top of what the run holds. */
 function mergedOn(made: World, bodies: Readonly<Record<string, string>>): void {
   const urls = Object.keys(bodies);
@@ -22,15 +31,6 @@ function mergedOn(made: World, bodies: Readonly<Record<string, string>>): void {
     made.tracker.linkPull("NBF-1", url, "merged");
   }
   made.store.set({ ...made.store.get(), entries: [{ ...run(made), phase: "finished", finishedAt: 100, outcome: { kind: "ready-pr", prs: urls.map((url) => ({ repo: "agent-org", url })) } }] });
-}
-
-/** A world whose run has the steps `steps` recorded and finished on `bodies`, swept once. */
-async function swept(bodies: Readonly<Record<string, string>>, steps: typeof RECORD = []): Promise<World> {
-  const made = world();
-  made.store.set({ ...made.store.get(), entries: [{ ...run(made), steps }] });
-  mergedOn(made, bodies);
-  await made.pool.refreshTracker();
-  return made;
 }
 
 test("HEY-353: one sweep queues step 4 again after its first part, with the record unchanged", async () => {
