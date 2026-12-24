@@ -73,10 +73,11 @@ export async function heldBySweep({ toolRoot, merges }: Pick<InstalledReads, "to
 function unnamedCommits(toolRoot: string, merges: InstalledReads["merges"], keys: Iterable<string>): string[] {
   const own = ownRepositoryOf(toolRoot);
   const commitsOf = (key: string): string[] => merges(key).flatMap((merge) => (isOwn(merge, own) && merge.commit !== undefined ? [merge.commit] : []));
-  return [...new Set([...new Set(keys)].flatMap((key) => {
+  const unnamedOf = (key: string): string[] => {
     const commits = commitsOf(key);
     return commits.length === 0 || holdsChange(toolRoot, key) ? [] : commits;
-  }))];
+  };
+  return [...new Set([...keys].flatMap(unnamedOf))];
 }
 
 /**

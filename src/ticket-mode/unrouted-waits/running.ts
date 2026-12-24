@@ -81,23 +81,12 @@ export async function commitsHeld(commits: readonly string[], { toolRoot = TOOL_
  * @param commits the full SHAs asked about
  */
 async function heldOf(git: Git, version: Version, commits: readonly string[]): Promise<ReadonlySet<string> | null> {
-  const held = new Set<string>();
+  const answers = new Map<string, boolean | null>();
   for (const commit of commits) {
-    if (!(await addIfHeld(held, commit, { git, version }))) return null;
+    answers.set(commit, await holdsCommit(git, version, commit));
+    if (answers.get(commit) === null) return null;
   }
-  return held;
-}
-
-/**
- * Add `commit` to `held` when the version's history holds it; false when git could not say.
- * @param held the commits held so far
- * @param commit the full SHA asked about
- * @param read how git is run, and the version whose history is read
- */
-async function addIfHeld(held: Set<string>, commit: string, read: Readonly<{ git: Git; version: Version }>): Promise<boolean> {
-  const holds = await holdsCommit(read.git, read.version, commit);
-  if (holds === true) held.add(commit);
-  return holds !== null;
+  return new Set(commits.filter((commit) => answers.get(commit)));
 }
 
 /**
