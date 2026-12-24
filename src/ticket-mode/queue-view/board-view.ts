@@ -3,12 +3,12 @@
  * It is sent to the browser with its types stripped (`server.ts`, through `stripTypeScriptTypes`), so it uses no Node API: it must run as it is in a browser.
  * The rule the page and the pool both apply is defined here once: `queue.ts` and `pool.ts` import `HANDED_BACK` and `isParked` from here rather than restating them.
  */
-import { openPulls, pullsOf, type ViewEntry, type ViewTicket } from "./board-view/view-types-and-filters.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import type { RunEvent } from "./queue/run-log.ts";
-import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "./after-merge/checks.ts";
-import { personItemOf } from "./after-merge/dispatch.ts";
-import { describeObserve, windowEnd } from "./after-merge/observe.ts";
+import { openPulls, pullsOf, type ViewEntry, type ViewTicket } from "../board-view/view-types-and-filters.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import type { RunEvent } from "../queue/run-log.ts";
+import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";
+import { personItemOf } from "../after-merge/dispatch.ts";
+import { describeObserve, windowEnd } from "../after-merge/observe.ts";
 
 /**
  * The model and effort a run uses, as its row names them: a ticket still to be planned names its planning run's too, and one worked from a

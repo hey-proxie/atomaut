@@ -9,7 +9,7 @@ import { countFix, interventionsView, type InterventionsView } from "../queue/in
 import { queuePublish, setMax, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import type { Json } from "../local-http.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
-import { queueView } from "../queue-view.ts";
+import { queueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.ts";
 
 /** How long herdr web ui may take to mint a terminal pairing code before the link goes out plain (A11-93). */

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { connectionLabel } from "../../../src/ticket-mode/board-view.ts";
+import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { EditFile, PluginsAnswer, SettingsView, ViewConnection } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";

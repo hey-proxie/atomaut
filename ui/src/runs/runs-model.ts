@@ -1,7 +1,7 @@
 /**
- * Every word about a run comes from board-view (`src/ticket-mode/board-view.ts` and `board-view/*.ts`), as `ui.html` draws them: the status names, the order, the counts, the runs a filter shows, each line of a row's note and the verbs. This file only arranges what they return.
+ * Every word about a run comes from board-view (`src/ticket-mode/queue-view/board-view.ts` and `board-view/*.ts`), as `ui.html` draws them: the status names, the order, the counts, the runs a filter shows, each line of a row's note and the verbs. This file only arranges what they return.
  */
-import { safeHref } from "../../../src/ticket-mode/board-view.ts";
+import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { cardNoteLines, NOTE_JOIN } from "../../../src/ticket-mode/board-view/card-note.ts";
 import { ciNote } from "../../../src/ticket-mode/board-view/ci-note.ts";
 import { runsShown, shownStatus, statusCounts } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";

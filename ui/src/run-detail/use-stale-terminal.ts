@@ -1,5 +1,5 @@
 import { useMemo, type MouseEvent } from "react";
-import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/board-view.ts";
+import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
 import type { QueueView } from "../api/types.ts";

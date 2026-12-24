@@ -13,7 +13,7 @@ import { herdrName } from "./pool.ts";
 import { answerFixture } from "./pool-answer-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { createBoard } from "./server.ts";
-import { queueView } from "./queue-view.ts";
+import { queueView } from "./queue-view/queue-view.ts";
 
 const ASKED = { kind: "needs-human", reason: "Which colour?" };
 const FINISHED_REFUSAL = { message: "NBF-1 is finished, not queued: Remove takes only a queued run off the queue; Dismiss takes a finished run off the board" };

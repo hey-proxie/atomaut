@@ -15,7 +15,7 @@ import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { requeueStopped } from "./queue/queue-pins.ts";
 import { resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
 import { markStarting } from "./queue/queue-transitions.ts";
-import { LIST_FIELDS } from "./queue-view.ts";
+import { LIST_FIELDS } from "./queue-view/queue-view.ts";
 import { attentionItems } from "../mcp/needs-attention.ts";
 import { healthOf, MINUTE, NOW as ATTENTION_NOW, queueOf } from "../mcp/board-cases.test.support.ts";
 import type { BoardSignal } from "./board-signals/store.ts";

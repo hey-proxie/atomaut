@@ -1,4 +1,4 @@
-import { safeHref } from "../../../src/ticket-mode/board-view.ts";
+import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { Disclosures, Proposal, TicketChange } from "./run-detail-model.ts";
 
 const saysNothing = ({ changed, learns, proposal, noted }: Disclosures): boolean => changed === null && learns.length === 0 && proposal === null && noted.length === 0;

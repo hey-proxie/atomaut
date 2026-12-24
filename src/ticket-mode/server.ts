@@ -45,7 +45,7 @@ import { type Instance, makeInstance } from "./server/instance.ts";
 import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
 import { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 
-export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view.ts";
+export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
 export { holdsKey, type ConfigView, type PickView, type ProjectView, type SavedChoice, type TicketsPageView, type TicketView, type WritersView } from "./read-routes.ts";
 export { checkGhWrapperAtStart, createBoard, FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, type BoardDeps };
 export type { ChoiceView } from "./server/saved-choice.ts";

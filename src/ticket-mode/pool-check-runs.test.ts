@@ -10,7 +10,7 @@ import { MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH } from "./after-me
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { writersViewOf } from "./read-routes.ts";
-import { ticketChecks } from "./board-view.ts";
+import { ticketChecks } from "./queue-view/board-view.ts";
 import { writerDir } from "./ticket-source/ticket-paths.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "./queue/run-log.ts";

@@ -12,7 +12,7 @@ import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf as cardOf } from "./board-view/run-reason.ts";
 import { FINDING, feedbackRun, needsYou, reasonOf, type Run, workerReplies, workerStops } from "./pool-feedback-round-fixture.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled } from "./pool-standoff-fixture.ts";
-import { queueEntryView, queueView } from "./queue-view.ts";
+import { queueEntryView, queueView } from "./queue-view/queue-view.ts";
 import { loadReviewerGate, takeWorkersLogin } from "./reviewer-port/reviewer-port.ts";
 
 const DISPUTE = "Disputes a decision: the plan keeps the 200 KB limit, and the finding asks for less.";

@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { writerStart } from "../../../src/ticket-mode/board-view.ts";
+import { writerStart } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { WritersView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady } from "../tickets/terminal.ts";

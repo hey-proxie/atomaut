@@ -19,7 +19,7 @@ import { sessionAsksRoute } from "../session-asks/session-asks.ts";
 import { boardSignalsRoute } from "../board-signals/route.ts";
 import { filingsRoute } from "../board-filing/route.ts";
 import { readinessAnswer, readRoute, terminalRunFor } from "../read-routes.ts";
-import { queueView } from "../queue-view.ts";
+import { queueView } from "../queue-view/queue-view.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
 import { onceSaved, type SavingStore } from "../queue-store/store.ts";
 import type { Board } from "./board-types.ts";

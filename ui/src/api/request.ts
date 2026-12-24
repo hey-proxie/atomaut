@@ -1,4 +1,4 @@
-import { apiBase } from "../../../src/ticket-mode/board-view.ts";
+import { apiBase } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { answerOf, failedToSend, type Answer } from "./answer.ts";
 import type { ViewConnection } from "./types.ts";
 

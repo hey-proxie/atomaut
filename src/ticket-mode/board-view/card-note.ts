@@ -4,8 +4,8 @@
  * The Runs page draws them (`ui/src/runs/runs-model.ts`) and `atomaut ticket:card` prints them (HEY-15), so a run that cannot ask the board reads the words the person reads. What only the running board holds
  * (a reviewer's live state on a pull request, an update, the machine's publisher) is in the context, and a caller that does not have it leaves those lines out.
  */
-import { reviewLinesOf } from "../board-view.ts";
-import type { QueueListEntry } from "../queue-view.ts";
+import { reviewLinesOf } from "../queue-view/board-view.ts";
+import type { QueueListEntry } from "../queue-view/queue-view.ts";
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-blockers.ts";
 import { criticalPathNote } from "./critical-path.ts";
 import { cutListNote } from "./overlap-hold.ts";

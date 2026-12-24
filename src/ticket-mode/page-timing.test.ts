@@ -7,7 +7,7 @@ import { PAGES, percentile, runPage, timePages, type ReadOf } from "../../script
 import type { PluginModule } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { httpForward, proxy } from "./remote-access/remote-proxy.ts";
-import { hostShapedQueue, serveBoard } from "./queue-view-fixture.ts";
+import { hostShapedQueue, serveBoard } from "./queue-view/queue-view-fixture.ts";
 import type { PluginsAnswer } from "./plugins-api.ts";
 
 const RUNS = 20;

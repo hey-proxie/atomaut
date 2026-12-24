@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 import { footprintOf, overlapWait } from "./overlap-hold.ts";
 import { runStatus, waitsOn, waitNote, releasedNote } from "./pull-status-and-notes.ts";
-import { afterMergeChecks, ticketChecks } from "../board-view.ts";
+import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { type ChecksFile } from "../after-merge/checks.ts";
 import { pulled, holderOf, waitingOn } from "./view-entries-fixture.ts";
 

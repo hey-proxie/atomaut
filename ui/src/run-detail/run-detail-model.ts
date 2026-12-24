@@ -4,7 +4,7 @@
  * EVERY WORD ABOUT A RUN IS board-view's. The status, the verbs, the reason, the prompt, the wait, the working note and the completed line come from `src/ticket-mode/board-view/*.ts`, as `ui.html` and the Runs page use them; this
  * file only arranges what they return. The twelve boards are one template switched by `state`, so `boardOf` picks the state a run is drawn as, and the sections read the run.
  */
-import { reviewLinesOf, safeHref, terminalOpenHref } from "../../../src/ticket-mode/board-view.ts";
+import { reviewLinesOf, safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { promptNote, reasonOf } from "../../../src/ticket-mode/board-view/run-reason.ts";
 import { publishTerminalLink, repoLabel, shownStatus, terminalLink, waitNote, workingNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf, type RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";

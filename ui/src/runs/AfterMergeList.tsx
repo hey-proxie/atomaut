@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { ageOf } from "../../../src/ticket-mode/after-merge/checks.ts";
-import { safeHref } from "../../../src/ticket-mode/board-view.ts";
+import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { AfterMergeCheck, CheckResult, ConfigView } from "../api/types.ts";
 import { manualOptionsOf } from "../new-ticket/new-ticket-model.ts";
 import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";

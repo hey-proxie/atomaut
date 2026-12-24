@@ -3,8 +3,8 @@
 // no-token: gh -- pure functions, and a fake storage
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NO_PROJECT, flatten, groupByStatus, parentKeys, parentTick, ticketCount, projectCounts, chosenProject, inProject, recall, remember, selectable, toggled, PRIORITY_NAMES, hasPlan, missingPlan, planChoiceOf, planCounts, priorityCounts, prioritiesOf, visibleTickets, workItems, childrenNote, isParentTicket, openChildCount, type ViewEntry, type ViewTicket } from "./board-view/view-types-and-filters.ts";
-import { viewTicket, TICKETS, planned } from "./board-view/view-entries-fixture.ts";
+import { NO_PROJECT, flatten, groupByStatus, parentKeys, parentTick, ticketCount, projectCounts, chosenProject, inProject, recall, remember, selectable, toggled, PRIORITY_NAMES, hasPlan, missingPlan, planChoiceOf, planCounts, priorityCounts, prioritiesOf, visibleTickets, workItems, childrenNote, isParentTicket, openChildCount, type ViewEntry, type ViewTicket } from "../board-view/view-types-and-filters.ts";
+import { viewTicket, TICKETS, planned } from "../board-view/view-entries-fixture.ts";
 
 const keys = (tickets: readonly ViewTicket[]) => tickets.map((x) => x.key);
 

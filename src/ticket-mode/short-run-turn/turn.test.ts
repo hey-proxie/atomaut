@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { queueView } from "../queue-view.ts";
+import { queueView } from "../queue-view/queue-view.ts";
 import { startPlaces } from "../start-order/start-place.ts";
 import { DUE_AFTER_MS, shortRunTurns } from "./turn.ts";
 

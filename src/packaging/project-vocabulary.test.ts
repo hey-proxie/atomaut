@@ -181,7 +181,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/server/board-fixture.ts", ['"started"'], "a test ticket's state type for work begun, not a board label"),
   ...nonVocabulary("packaging/work-gate/gate-builders-fixture.ts", ['"backlog"', '"in-progress"', '"lane:', '"ready"', '`session:'], "the labels of the rows the work gate's tests feed it, moved out of a test file"),
   ...nonVocabulary("work-gate/claim-stalled/claim-stalled-fixture.ts", ['"in-progress"', '"session:', '"started"', '"was-ready"', '`answer:', '`ready`'], "the labels of the rows the stalled-claim tests feed the gate, moved out of a test file"),
-  ...nonVocabulary("ticket-mode/queue-view-fixture.ts", ['"started"'], "a test queue's ticket state type for work begun and its `started` log event, not a board label"),
+  ...nonVocabulary("ticket-mode/queue-view/queue-view-fixture.ts", ['"started"'], "a test queue's ticket state type for work begun and its `started` log event, not a board label"),
   ...nonVocabulary("packaging/prune-tmp/janitor-fixture.ts", ['"answer:', '"backlog"', '"blocked"', '"lane:', '"needs:chairman"', '"out-of-release"', '"session:', 'Out of release'], "the labels of the rows a packaging test plants, moved out of a test file"),
   ...nonVocabulary("prune-worktrees/prune-worktrees-fixture.ts", ['"answer:', '"backlog"', '"blocked"', '"lane:', '"needs:chairman"', '"out-of-release"', '"session:', 'Out of release'], "the labels of the fixture project's own declaration, moved out of a test file"),
   ...nonVocabulary("row-claim/two-tracker-fake.ts", ['"ready"'], "the labels the row-claim tests seed on the fake host's rows, moved out of a test file"),

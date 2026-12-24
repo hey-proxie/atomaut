@@ -1,6 +1,6 @@
 import { createContext, type Dispatch, type ReactNode, type SetStateAction, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { People } from "../api/types.ts";
-import { chosenConnection } from "../../../src/ticket-mode/board-view.ts";
+import { chosenConnection } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { ANYONE, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { chosenProject, projectCounts } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { queueIsEmpty } from "../api/emptiness.ts";

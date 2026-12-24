@@ -1,23 +1,23 @@
 // @ts-check
-import { liveRunsOf } from "./queue/live-runs.ts";
-import type { Entry, Queue, WriterRun } from "./queue/queue-entries-and-outcomes.ts";
-import { isTicketWriter } from "./queue/writer-modes.ts";
-import type { CiView } from "./board-view/ci-note.ts";
-import { ENDED_TICKETS } from "./board-view/overlap-hold.ts";
-import { waitEndsIn } from "./board-view/waits-on.ts";
-import type { RunEvent } from "./queue/run-log.ts";
-import type { ReadBoard } from "./read-routes.ts";
-import { ciViewOf } from "./ci-spend/view.ts";
-import { afterMergeQueueView, afterMergeTicketView } from "./after-merge/route.ts";
-import { idleFillQueueView } from "./idle-fill/figures.ts";
-import { startPlaces } from "./start-order/start-place.ts";
-import { shortRunTurns } from "./short-run-turn/turn.ts";
-import type { StartPlace } from "./board-view/view-types-and-filters.ts";
+import { liveRunsOf } from "../queue/live-runs.ts";
+import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { isTicketWriter } from "../queue/writer-modes.ts";
+import type { CiView } from "../board-view/ci-note.ts";
+import { ENDED_TICKETS } from "../board-view/overlap-hold.ts";
+import { waitEndsIn } from "../board-view/waits-on.ts";
+import type { RunEvent } from "../queue/run-log.ts";
+import type { ReadBoard } from "../read-routes.ts";
+import { ciViewOf } from "../ci-spend/view.ts";
+import { afterMergeQueueView, afterMergeTicketView } from "../after-merge/route.ts";
+import { idleFillQueueView } from "../idle-fill/figures.ts";
+import { startPlaces } from "../start-order/start-place.ts";
+import { shortRunTurns } from "../short-run-turn/turn.ts";
+import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import type { TicketCheck } from "./board-view.ts";
-import type { Ticket } from "./ticket-source/source.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
-import { rereviewedBlocks } from "./board-view/rereviewing.ts";
-import { repoHoldOf } from "./repo-holds/holds.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
+import { rereviewedBlocks } from "../board-view/rereviewing.ts";
+import { repoHoldOf } from "../repo-holds/holds.ts";
 
 /**
  * The fields of a run the list pages read. It is the fields of `ViewEntry` (`board-view/view-types-and-filters.ts`), which every function the pages run on a run is typed by, and `tokens`, which a row draws. The UI's types

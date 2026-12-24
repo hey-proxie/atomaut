@@ -6,7 +6,7 @@ import { type ViewEntry } from "./view-types-and-filters.ts";
 import { runActions, runStatus } from "./pull-status-and-notes.ts";
 import { sharedRunNote, terminalTab } from "./run-terminal.ts";
 import { reasonOf } from "./run-reason.ts";
-import { afterMergeChecks, ticketChecks } from "../board-view.ts";
+import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { closeCheck, decideFollowUp, emptyChecks, seedChecks, type ChecksFile } from "../after-merge/checks.ts";
 import { run, STEP_PR, READ, PLUGIN_PR } from "./view-entries-fixture.ts";
 

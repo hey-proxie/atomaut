@@ -1,4 +1,4 @@
-import { safeHref } from "../../../src/ticket-mode/board-view.ts";
+import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { OutcomeRunView, OutcomesView } from "../api/types.ts";
 import { runHref } from "../shell/routes.ts";
 import { chosenRuns, dollarsFull, dollarsText, firstPassText, runsHeading, type Choice } from "./outcomes-model.ts";

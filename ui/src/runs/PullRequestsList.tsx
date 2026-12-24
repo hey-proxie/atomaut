@@ -1,4 +1,4 @@
-import { safeHref, unlistedPulls } from "../../../src/ticket-mode/board-view.ts";
+import { safeHref, unlistedPulls } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { ExtraGroup } from "./ExtraGroup.tsx";
 
