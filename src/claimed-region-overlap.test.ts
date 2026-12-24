@@ -50,7 +50,7 @@ const { NO_CODE_LEFT_LABEL, claimedRegionOverlapReason, claimedRegionsOf, lookup
 const { forgetRefusedReads } = await import("./ticket-port/rows-by-label.ts");
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
-const { declaredRegionFiles } = await import("./region-paths.ts");
+const { declaredRegionFiles } = await import("./specs/region-paths.ts");
 const { reportB4, sessionEligibilityReason } = await import("./row-claim.ts");
 const { partitionUnclaimed } = await import("./work-gate/causes/rows-claims.ts");
 

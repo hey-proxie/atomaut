@@ -12,7 +12,7 @@ import { addressed, deliver } from "../wake/fyi-queue.ts";
 import { engineerRoles } from "../wake/pull-request-spawn-orders.ts";
 import { engineerBrief } from "../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { startedPanes } from "./started-pane.ts";
 
 const ROOT = HOME_CHECKOUT;

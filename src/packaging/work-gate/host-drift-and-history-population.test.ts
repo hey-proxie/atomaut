@@ -108,7 +108,7 @@ test("#2174: the gate does NOT import host-units.ts -- the spawn is the fence, n
   assert.ok(!importClosure(join(SRC, "work-gate.ts")).has(join(SRC, "host-units.ts")),
     "importing it drags `git log --all` into the gate's capability closure and taxes 24 unrelated test "
     + "files with `History: full`; the gate runs `host-units.ts --json` as a child process instead");
-  assert.ok([...importClosure(join(SRC, "host-units.ts"))].some((file) => file.startsWith(join(SRC, "acceptance-commands"))),
+  assert.ok([...importClosure(join(SRC, "host-units.ts"))].some((file) => file.startsWith(join(SRC, "acceptance-commands")) || file.startsWith(join(SRC, "specs", "acceptance-commands"))),
     "the same walker DOES find host-units.ts's own edges (into acceptance-commands, which it was split into)");
 });
 

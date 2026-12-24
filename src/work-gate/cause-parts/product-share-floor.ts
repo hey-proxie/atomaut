@@ -4,7 +4,7 @@
  */
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
-import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../region-paths.ts";
+import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
 import { homeProjectDeclaration, toolRepoIn } from "../../project/project-config.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";

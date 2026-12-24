@@ -26,7 +26,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const run = promisify(execFile);

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { isAcceptancePath } from "../acceptance-file.ts";
+import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import { waitItemOf, declaredWaitsOf } from "../holds/wait-condition.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 import { ownerOfPr, DEAD_OWNER_FALLBACK } from "./pr-orders/pr-gate-readings.ts";

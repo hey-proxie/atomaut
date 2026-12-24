@@ -6,7 +6,7 @@ import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-ch
 import { classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { jobCapabilities, unmetClosureRequirements, type JobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { waitingLanguageWarning } from "../../row-claim/waiting-language-rule.ts";
-import { declaredRegionFiles, directoryReservations, extractLabeledSection, slashlessDirectoryEntries, unrecognisedRegionPaths } from "../../region-paths.ts";
+import { declaredRegionFiles, directoryReservations, extractLabeledSection, slashlessDirectoryEntries, unrecognisedRegionPaths } from "../../specs/region-paths.ts";
 import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 
 /** A source file the closure walk can read; a `.md` or `.json` Region entry has no import closure. */

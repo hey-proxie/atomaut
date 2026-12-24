@@ -164,7 +164,7 @@ const MODULES: Module[] = [
     expectedInFixture: () => ["fixture-lane"], expectedInTree: JSON.parse(readFileSync(join(REPO, "docs/lane-ownership.json"), "utf8")).lanes.map((entry: { lane: string }) => entry.lane) },
   { name: "owned-path-signoff loadFacts()", file: "owned-path-signoff.ts", answer: "m.loadFacts()?.owned ?? null",
     expectedInFixture: () => FIXTURE_FACTS.owned, expectedInTree: TREE_OWNED },
-  { name: "region-paths rootFilesOnMain()", file: "region-paths.ts", answer: `m.rootFilesOnMain().files.has(${JSON.stringify(FIXTURE_ROOT_FILE)})`,
+  { name: "region-paths rootFilesOnMain()", file: "specs/region-paths.ts", answer: `m.rootFilesOnMain().files.has(${JSON.stringify(FIXTURE_ROOT_FILE)})`,
     expectedInFixture: () => true, expectedInTree: false },
   { name: "wake REPO_ROOT", file: "wake/reviewer-tokens-and-checkouts.ts", answer: "m.REPO_ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },

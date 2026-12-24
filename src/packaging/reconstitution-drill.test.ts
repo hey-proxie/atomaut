@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { runDrill } from "../reconstitution-drill.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 /** The project the tool serves, not the working directory: the roster, first messages and memory index live in the project's `.agent-org/roles/`, and the tool's own checkout holds none. */
 const REAL_CHECKOUT = HOME_CHECKOUT;

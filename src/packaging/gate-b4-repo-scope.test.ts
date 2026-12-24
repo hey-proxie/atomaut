@@ -21,7 +21,7 @@ import { readLanes, scopeTick, pullRequestsOfOthers, unreadLanes } from "../work
 import { readOtherScopes } from "../work-gate.ts";
 import { fileOverlapReason, lookupOpenPrFiles } from "../row-claim/file-overlap-rule.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { declaredRegionFiles } from "../region-paths.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";

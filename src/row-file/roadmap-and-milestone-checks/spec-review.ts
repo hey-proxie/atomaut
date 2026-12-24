@@ -9,7 +9,7 @@ import { decide, decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } 
 import { homeHostConfig, primarySettingsOf, stateEntryPath } from "../../host-config.ts";
 import { answerLabelRefusal } from "../../answer-label-guard.ts";
 import { githubTicketAdapter, TRACKER as TICKET_TRACKER } from "../../ticket-port/github-adapter.ts";
-import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE, reviewSpec, specBlocksOf, type ReviewVerdict } from "../../spec-lint.ts";
+import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE, reviewSpec, specBlocksOf, type ReviewVerdict } from "../../specs/spec-lint.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";
 import { ensureLabelsOn, writeLabelSet } from "./board-writes.ts";
 import { promoteFromArgv, promoteRow } from "./promotion-write.ts";

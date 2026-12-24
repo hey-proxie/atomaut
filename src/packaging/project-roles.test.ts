@@ -28,7 +28,7 @@ import { CAUSES, JUDGMENT_CAUSES, START_CAUSES, PROFILES, TOOL_CAUSE_DECLARATION
   from "../failures/cause-declaration.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import { parseRolesDir, homeRolesDir, roleBriefPath } from "../project/project-roles.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { testEach } from "../lib/test-each.ts";
 
 /**

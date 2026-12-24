@@ -4,7 +4,7 @@
  */
 import { REPO } from "../../../project/project-identity.ts";
 import { homeProjectDeclaration } from "../../../project/project-config.ts";
-import { verifyCheckoutOf, withVerifyStamps } from "../../../verify-stamp.ts";
+import { verifyCheckoutOf, withVerifyStamps } from "../../../specs/verify-stamp.ts";
 import { readTrunkRed, trunkOfCodeRepository } from "../../../trunk/trunk-red.ts";
 import { recordTickFailures as recordFailuresOf } from "../../../failures/failure-recorders.ts";
 import { requiredWhenNeeded, ownerOfPr } from "../../pr-orders/pr-gate-readings.ts";

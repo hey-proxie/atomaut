@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
-import { trackedTopLevelDirs } from "../../region-paths.ts";
+import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";

@@ -13,7 +13,7 @@ import { persistentSeatDrift, driftReport } from "../host-units.ts";
 import { persistentSeatNotes } from "../host-units/gh-wrapper-and-notes.ts";
 import { RECIPIENT } from "../messaging/converse.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 const scratch = tmpDirForFile("seat-3539-");
 

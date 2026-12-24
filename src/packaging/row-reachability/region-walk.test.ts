@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { subjectAndRegionFacts, symbolOnMain, refsCarryingSymbol, proveOriginMainReadable, onMain } from "../../row-reachability.ts";
-import { declaredRegionFiles, regionPathsFromBody } from "../../region-paths.ts";
+import { declaredRegionFiles, regionPathsFromBody } from "../../specs/region-paths.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { ABSENT_FIXTURE_SYMBOLS } from "@hey-proxie/toolchain/lib/fixture-symbols";
 import { tmpDir } from "../../lib/tmp-fixture.ts";

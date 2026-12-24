@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { signoffVerdict, isOwned, loadFacts } from "../owned-path-signoff.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 const FACTS = {
   owned: ["packages/nvda-worker/", "packages/scorer/models/"],

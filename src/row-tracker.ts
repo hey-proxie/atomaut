@@ -3,7 +3,7 @@
  * PURE: the declaration is an argument and is never read here, so a test states its own.
  */
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
-import { splitRegionEntry } from "./region-paths.ts";
+import { splitRegionEntry } from "./specs/region-paths.ts";
 import { toolRepoIn } from "./project/project-config.ts";
 
 export type Tracker = import("./project/project-config.ts").Tracker;

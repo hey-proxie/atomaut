@@ -2,7 +2,7 @@
  * What the work-gate readers' tests share: the `decide` they call, with the logins a test org declares, and the skip reason that keeps the tests reading a11ign's own checkout off the fixture project.
  */
 import { decide as decideOnHost } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { trackedTopLevelDirs } from "../../region-paths.ts";
+import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 
 /**

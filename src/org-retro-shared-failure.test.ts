@@ -18,7 +18,7 @@ import * as journalStats from "./org-retro/journal-stats-and-verdicts.ts";
 import * as orgRetro from "./org-retro.ts";
 import * as windowPatterns from "./org-retro/retro-window-and-journal-patterns.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "./failures/failure-ledger.ts";
-import { underspecifiedReading } from "./spec-lint.ts";
+import { underspecifiedReading } from "./specs/spec-lint.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 

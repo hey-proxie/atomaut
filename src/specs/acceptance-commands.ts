@@ -14,13 +14,13 @@
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
+import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { ciInputOf, runCiBodyReports, thisPullRequestInput, type BodyReportInput } from "./acceptance-commands/acceptance-report-and-closure.ts";
-import { runAcceptanceCommand } from "./acceptance-commands/suite-and-checkout-commands.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { ciInputOf, runCiBodyReports, thisPullRequestInput, type BodyReportInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
 
 /**
  * agent-org#1502 (ADR 0045 cut c, a11ign#5460): WHO MAY HAVE ITS ACCEPTANCE COMMAND RUN ON THE ORG SIDE, AND WHERE.
@@ -311,7 +311,7 @@ export function releasePullRequestCheckout({ repoRoot, git = (args, cwd) => exec
  * GitHub Actions' own `env:` mapping keeps it one opaque string, never re-parsed as shell.
  */
 function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/acceptance-commands.ts" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/specs/acceptance-commands.ts" });
   const result = runCiBodyReports(ciInputOf(process.env));
   for (const line of result.lines) console.log(line);
   process.exit(result.ok ? 0 : 1);
@@ -319,5 +319,5 @@ function main() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();
 
-export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, prAuthorFromEnv } from "./acceptance-commands/acceptance-report-and-closure.ts";
-export { hasFullHistoryDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
+export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, prAuthorFromEnv } from "../acceptance-commands/acceptance-report-and-closure.ts";
+export { hasFullHistoryDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";

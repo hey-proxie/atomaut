@@ -4,7 +4,7 @@ import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { waitingOn, todayIso, describeWaiting } from "../../holds/waiting-condition.ts";
 import { conditionHolds, declaredWaitsOf, waitItemOf, type WaitFacts } from "../../holds/wait-condition.ts";
 import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { declaredRegionFiles } from "../../region-paths.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { missingTemplateFields } from "../../row-claim/template-fields-rule.ts";
 import { BLOCKED_LABEL } from "../../project/project-vocabulary.ts";

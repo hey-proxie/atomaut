@@ -22,7 +22,7 @@ import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { updateTool } from "../update-tool.ts";
 import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 

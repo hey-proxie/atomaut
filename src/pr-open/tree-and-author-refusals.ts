@@ -6,7 +6,7 @@ import { defaultPrHead, defaultGit, defaultLogin, localDiffReading } from "./git
 import { repositoryOfEntry, rowBodyOrWhy, remoteSlugOf } from "./region-and-claim-checks.ts";
 import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { declaredRegionFiles } from "../region-paths.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";

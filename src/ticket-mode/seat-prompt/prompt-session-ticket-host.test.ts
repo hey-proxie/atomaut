@@ -58,7 +58,7 @@ function promptLiaison(...flags: string[]): Ran {
 /** The sessions that the herdr `calls` named, one entry per distinct `--session <name>` prefix. */
 const sessionsNamed = (calls: string[][]): string[] => [...new Set(calls.map((args) => `${args[0]} ${args[1]}`))];
 
-test("`node src/sessions/prompt-session.ts liaison hello` on a ticket-only host does not refuse, and asks herdr in the host's session", () => {
+test("`node src/prompt-session.ts liaison hello` on a ticket-only host does not refuse, and asks herdr in the host's session", () => {
   const ran = promptLiaison();
   const output = `${ran.stdout}${ran.stderr}`;
   assert.doesNotMatch(output, /ProjectDeclarationRefusal|REFUSED|cannot be read/, output);

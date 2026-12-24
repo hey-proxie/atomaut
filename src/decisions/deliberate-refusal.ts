@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { acceptanceSourceOf } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { readSwitches } from "./decision-provider.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
-import { sourceLine } from "../acceptance-file.ts";
+import { sourceLine } from "../specs/acceptance-file.ts";
 import { lookup, lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
 import { mergeSafetyVerdict, lookupTestsFirstFacts } from "../merge-guard/safety-verdict.ts";
 import { approvalFactsOf } from "../ticket-port/approval-reads.ts";

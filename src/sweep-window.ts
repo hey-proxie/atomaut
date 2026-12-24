@@ -10,7 +10,7 @@ import { SESSION_PREFIX } from "./project/project-vocabulary.ts";
 import { readClaimedRows } from "./ticket-port/rows-by-label.ts";
 import { rows } from "./plugins/rows.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, declaredClosedRows } from "./row-claim/file-overlap-rule.ts";
-import { declaredRegionFiles } from "./region-paths.ts";
+import { declaredRegionFiles } from "./specs/region-paths.ts";
 
 const MS_PER_MINUTE = 60_000;
 

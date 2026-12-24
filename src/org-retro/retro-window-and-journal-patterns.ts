@@ -14,7 +14,7 @@ import { newestPerName } from "../ci/newest-check-run.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { readDora } from "../dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { type UnderspecifiedReading, underspecifiedReading, underspecifiedStops } from "../spec-lint.ts";
+import { type UnderspecifiedReading, underspecifiedReading, underspecifiedStops } from "../specs/spec-lint.ts";
 import { commentsSince } from "../ticket-port/comments-since.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { SHARED_FAILURE_LABEL } from "../ci/ci-failure-class.ts";

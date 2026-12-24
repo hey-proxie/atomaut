@@ -2,9 +2,9 @@
 /**
  * This file is pure: it makes no network call and runs no `gh`, and the clock and the label list arrive as arguments.
  */
-import { parseWaits, namedDoneWhens } from "./holds/wait-condition.ts";
-import { notBeforeDate } from "./holds/waiting-condition.ts";
-import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
+import { parseWaits, namedDoneWhens } from "../holds/wait-condition.ts";
+import { notBeforeDate } from "../holds/waiting-condition.ts";
+import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 
 export type UnfinishableClass = "future-time" | "seat-act" | "row-outcome" | "post-merge-act";
 export type UnfinishableItem = { text: string; kind: UnfinishableClass; evidence: string; rows: number[]; };

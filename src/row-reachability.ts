@@ -9,7 +9,7 @@ import { REPO } from "./project/project-identity.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { rows } from "./plugins/rows.ts";
 import type { BranchedPullState, PullState } from "./plugins/contracts/code-host-rows-facts.ts";
-import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./region-paths.ts";
+import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./specs/region-paths.ts";
 import { BLOCKED_LABEL } from "./project/project-vocabulary.ts";
 import { EXIT, contendedVerdict, examinedNothing, finishedRowVerdict, lookupFailedVerdict, obstructionLines, startableLines } from "./row-reachability/verdict-lines.ts";
 

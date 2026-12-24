@@ -6,7 +6,7 @@ import { after } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits, type HostReads, type RebootHost } from "../host-kernel.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { ticketHolds, type TicketReads } from "../install/ticket-drain.ts";
 import { emptyQueue } from "../ticket-mode/queue.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";

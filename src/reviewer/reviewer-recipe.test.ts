@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 const ROLE_DOC = join(HOME_CHECKOUT, ".agent-org/roles/reviewer.md");
 const KNOWN_GAPS = join(HOME_CHECKOUT, "docs/known-gaps.md");

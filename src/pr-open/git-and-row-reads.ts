@@ -9,7 +9,7 @@ import { REPO } from "../project/project-identity.ts";
 import { APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
-import { readVerifyStamp } from "../verify-stamp.ts";
+import { readVerifyStamp } from "../specs/verify-stamp.ts";
 
 /** What `execFileSync` let a program print before it cut it off (1 MiB), which every read here has been held to. */
 const EXEC_FILE_BUFFER = 1024 * 1024;

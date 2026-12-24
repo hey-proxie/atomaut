@@ -8,7 +8,7 @@ import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { declaredRegionFiles } from "../region-paths.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { main, checkRegion, outsideRegionDeclarations, standingAgainstRegion, REGION_EXEMPT, EXIT_NOTHING_SENT }
   from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -252,7 +252,7 @@ test("#2417 done-when 5: the Region is read through `region-paths.ts`, so its fo
   const result = drive(create(prBody("Closes #9")), { rows: { 9: row },
     changed: ["scripts/git-hooks/pre-push", "packages/control/ansible/roles/x/tasks/main.yml"] });
   assert.equal(result.code, 0, result.err);
-  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "\.\.?\/region-paths\.ts"/);
+  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "\.\.\/specs\/region-paths\.ts"/);
   assert.doesNotMatch(PR_OPEN_WHOLE_SOURCE, /PATH_IN_PROSE|pathInProse\(|extractRegionSection/, "no second reading of a row's paths");
 });
 

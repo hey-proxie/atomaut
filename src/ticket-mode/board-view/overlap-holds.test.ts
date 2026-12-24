@@ -6,7 +6,7 @@ import * as pullStatusAndNotes from "./pull-status-and-notes.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 import { cutListNote, footprintOf, overlapWait, pathsOverlap } from "./overlap-hold.ts";
 import { REGION_EXEMPT } from "../../pulls/pr-open-region.ts";
-import { ACCEPTANCE_DIR } from "../../acceptance-file.ts";
+import { ACCEPTANCE_DIR } from "../../specs/acceptance-file.ts";
 import { CHANGESET_SCAFFOLD, SCAFFOLD_DIRS } from "../../scaffold-dirs.ts";
 import { pulled, holderOf, waitingOn } from "./view-entries-fixture.ts";
 import { runStatus, waitNote } from "./pull-status-and-notes.ts";

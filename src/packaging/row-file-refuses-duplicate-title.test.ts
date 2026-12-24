@@ -14,7 +14,7 @@ import { appendFiledBy, titleFromArgv } from "../row-file/issue-body-and-region-
 import { createIssue, promoteRow } from "../row-file/roadmap-and-milestone-checks.ts";
 import { duplicateTitleRefusal } from "../row-file/title-kind-and-label-refusals.ts";
 import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

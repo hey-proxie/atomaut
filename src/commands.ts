@@ -111,7 +111,7 @@ export const COMMANDS = {
   "worktree:stamp": "worktree/worktree-owner.ts",
   "worktree:whose": "worktree/worktree-owner.ts",
   "worktrees:prune": "prune-worktrees.ts",
-  "acceptance-commands": "acceptance-commands.ts",
+  "acceptance-commands": "specs/acceptance-commands.ts",
   "arm-pr": "pulls/arm-pr.ts",
   "auto-arm-sweep": "pulls/auto-arm-sweep.ts",
   "board-discussion": "board/board-discussion.ts",

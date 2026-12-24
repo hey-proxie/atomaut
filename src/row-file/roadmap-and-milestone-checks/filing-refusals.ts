@@ -4,7 +4,7 @@
 import { declarationDisagreement, fleetOrLabAcceptance, untrimmedFleetMention } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { declaredRegionFiles } from "../../region-paths.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
 import { adopterFacingDeclared, adopterRowKind } from "../../work-gate/org-health.ts";
 import { loadLanes } from "../../lane-ownership.ts";

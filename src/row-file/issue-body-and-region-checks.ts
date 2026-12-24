@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { leakRefusalReason } from "../lib/leak-patterns.ts";
 import { bareRstestRunReason, missingTemplateFields, wholeSuiteAcceptanceReason } from "../row-claim/template-fields-rule.ts";
 import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
-import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEntry } from "../region-paths.ts";
+import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEntry } from "../specs/region-paths.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";

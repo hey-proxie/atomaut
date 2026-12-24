@@ -146,7 +146,7 @@ const UNNAMED_CALLS: Reason[] = [
   { file: "src/ready-label-audit.ts", call: '"git"', kind: "session", reason: "`ready:audit`, run nightly by CI in the project checkout; `row-claim` imports only its label constants" },
   { file: "src/reconstitution-drill.ts", call: '"clone"', kind: "param", reason: "clones an explicit URL into an explicit temp directory and reads no cwd repository" },
   { file: "src/reconstitution-drill.ts", call: '"remote", "get-url"', kind: "session", reason: "`--clone` with no `--repo-url` DELIBERATELY means this checkout (its documented default); no importer, no unit" },
-  { file: "src/region-paths.ts", call: '"ls-files", "--"', kind: "session", reason: "`trackedFilesUnder` is the default of `directoryReservations`, whose only caller is `row-file`, run in the author's worktree" },
+  { file: "src/specs/region-paths.ts", call: '"ls-files", "--"', kind: "session", reason: "`trackedFilesUnder` is the default of `directoryReservations`, whose only caller is `row-file`, run in the author's worktree" },
   { file: "src/worktree/rescue-hunk.ts", call: '"git", args', kind: "session", reason: "the `rescue:hunk` CLI reads and writes the tree it is run in; no importer" },
   { file: "src/worktree/rescue-hunk.ts", call: '"merge-file"', kind: "param", reason: "`merge-file` works on absolute temp-directory paths and reads no repository" },
   { file: "src/row-claim.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: `wake.ts` passes `cwd: launch.dir` (a project worktree) and an author runs it from theirs; the tick never imports it" },
@@ -157,7 +157,7 @@ const UNNAMED_CALLS: Reason[] = [
   { file: "src/worktree/stash-whose.ts", call: '"git"', kind: "session", reason: "the `stash:whose` CLI reads the stash of the repository the operator stands in; no importer" },
   { file: "src/worktree/stranded-branches.ts", call: '"git"', kind: "session", reason: "the `branches:stranded` CLI, run by an operator in the project tree; no importer" },
   { file: "src/trunk/trunk-revert-guard.ts", call: '"git"', kind: "session", reason: "a CLI `trunk.yml` runs on the project checkout; no importer" },
-  { file: "src/verify-stamp.ts", call: '"git"', kind: "param", reason: "its only caller prepends `-C <checkout>` (`verifyCheckoutOf`, `HOME_CHECKOUT`) to every argv" },
+  { file: "src/specs/verify-stamp.ts", call: '"git"', kind: "param", reason: "its only caller prepends `-C <checkout>` (`verifyCheckoutOf`, `HOME_CHECKOUT`) to every argv" },
 ];
 
 const sources = toolSources();
@@ -221,7 +221,7 @@ test("#3363 (2) the module this row fixes is IN the population and its call name
 });
 
 test("#3366 (2) the `ls-files` of `trackedTopLevelDirs` is IN the population and names its checkout (the marker notices the remedy)", () => {
-  const own = sites.filter((s) => s.file === "src/region-paths.ts" && s.call.includes('["ls-files"]'));
+  const own = sites.filter((s) => s.file === "src/specs/region-paths.ts" && s.call.includes('["ls-files"]'));
   assert.equal(own.length, 1, "the parser sees the whole-tree `ls-files` in region-paths.ts, and only that one");
   assert.equal(namesItsCheckout(own[0]), true);
 });

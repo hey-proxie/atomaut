@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "./project/project-config.ts";
-import { trackedTopLevelDirs } from "./region-paths.ts";
+import { trackedTopLevelDirs } from "./specs/region-paths.ts";
 import { deliver } from "./wake/fyi-queue.ts";
 import { route, SPAWN_CAUSES } from "./wake/exit-and-limits.ts";
 import { spawnableRole, REVIEWER_CAUSES, reviewerEnvironment, spawnEnvironment, MAX_SPAWNS_PER_TICK, reviewCheckoutPath } from "./wake/pull-request-spawn-orders.ts";

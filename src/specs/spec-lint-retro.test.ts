@@ -15,12 +15,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import * as journalStats from "./org-retro/journal-stats-and-verdicts.ts";
-import * as orgRetro from "./org-retro.ts";
-import { recordSpecLintRefusals } from "./row-file/roadmap-and-milestone-checks.ts";
-import { FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND } from "./failures/failure-ledger.ts";
+import * as journalStats from "../org-retro/journal-stats-and-verdicts.ts";
+import * as orgRetro from "../org-retro.ts";
+import { recordSpecLintRefusals } from "../row-file/roadmap-and-milestone-checks.ts";
+import { FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
 import { underspecifiedReading } from "./spec-lint.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const NOW = Date.parse("2026-10-05T00:22:00Z");
 const HOUR = 3_600_000;
@@ -72,7 +72,7 @@ test("a line of another kind with the same shape is not a refusal: the kind is w
 });
 
 test("SPEC_LINT_REFUSED_KIND is DEFINED in failure-ledger.ts and nowhere else in the source", () => {
-  const src = fileURLToPath(new URL(".", import.meta.url));
+  const src = fileURLToPath(new URL("..", import.meta.url));
   const definitions = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
     .filter((name) => /export const SPEC_LINT_REFUSED_KIND\b/.test(readFileSync(join(src, name), "utf8")));
   assert.deepEqual(definitions, ["failures/failure-ledger.ts"], "one definition, so the writer and the reader cannot name it two ways");

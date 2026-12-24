@@ -38,7 +38,7 @@ import { CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { comparablePrFiles } from "../work-gate/vocabulary.ts";
 import { partitionUnclaimed } from "../work-gate/causes/rows-claims.ts";
 import { forgetRefusedReads } from "../ticket-port/rows-by-label.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
 beforeEach(() => forgetRefusedReads());

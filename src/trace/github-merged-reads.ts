@@ -5,7 +5,7 @@ import { MOVES, type Move, type TrackerClass } from "./aggregate.ts";
 import { type ProjectDeclaration, toolRepoIn } from "../project/project-config.ts";
 import { type PullRequest, rowsClosedBy } from "../wakes-per-row.ts";
 import { type TraceEvent, subjectOf, subjectsOf as subjectsOfKey } from "./store.ts";
-import { declaredRegionFiles } from "../region-paths.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { readGithubEvents } from "./github-events.ts";
 import { rowTracker } from "../row-tracker.ts";
 import { BUDGET_SPENT, budgetedGh, isSpent } from "./github-budget.ts";

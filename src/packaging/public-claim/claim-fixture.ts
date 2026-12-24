@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { trackedTopLevelDirs } from "../../region-paths.ts";
+import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
 import assert from "node:assert/strict";
 
 export const REPO = HOME_CHECKOUT;

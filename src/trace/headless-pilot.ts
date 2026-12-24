@@ -13,7 +13,7 @@ import { agentArgs, profileFor } from "../worker-profile.ts";
 import { addressed, PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { declaredFleetAnswer } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { extractLabeledSection } from "../region-paths.ts";
+import { extractLabeledSection } from "../specs/region-paths.ts";
 import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { declaredRegionFiles, trackedTopLevelDirs } from "../region-paths.ts";
+import { declaredRegionFiles, trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const GUIDANCE = join(HOME_CHECKOUT, "docs/row-filing.md");

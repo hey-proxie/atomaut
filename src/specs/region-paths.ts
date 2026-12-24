@@ -7,11 +7,11 @@
  */
 import { execFileSync } from "node:child_process";
 
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { defaultTree, rootFilesOnMain } from "./region-paths/root-file-reading.ts";
-import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "./region-paths/region-declaration-shapes.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
+import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "../region-paths/region-declaration-shapes.ts";
 
-export { rootFilesOnMain } from "./region-paths/root-file-reading.ts";
+export { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 
 const topLevelCache: Map<string, string[]> = new Map();
 
@@ -124,7 +124,7 @@ function isCoveredByDeclaration(token: string, declared: Set<string>): boolean {
   return [...declared].some((d) => d.endsWith("/") && token.startsWith(d));
 }
 
-export type { RootFileReading } from "./region-paths/root-file-reading.ts";
+export type { RootFileReading } from "../region-paths/root-file-reading.ts";
 
 const REGION_HEADING = /^\s*#{1,6}\s*Region\s*:?\s*(.*)$/i;
 const REGION_INLINE = /^\s*(?:\*\*|__)?Region:(?:\*\*|__)?\s*(.*)$/i;
@@ -226,7 +226,7 @@ export function declaresNoCommit(body: string): boolean {
 }
 
 /**
- * `.` and `..` name no directory in the tree: `../x/` is outside it and `./` is all of it.
+ * `.` and `..` name no directory in the tree: `../x/` is outside it and `../` is all of it.
  * @param entry a declared Region entry
  */
 const isTreePath = (entry: string) => !splitRegionEntry(entry).path.split("/").some((segment) => segment === "." || segment === "..");

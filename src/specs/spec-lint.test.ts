@@ -14,34 +14,34 @@ import {
   specLintRefusalReason, specReviewQuestion, specReviewVerdict, subsystemOf, underspecifiedLines, underspecifiedReading, underspecifiedStops,
   type LintDeps, type SpecValue,
 } from "./spec-lint.ts";
-import { buildReport, readAll } from "./org-retro/journal-stats-and-verdicts.ts";
-import { readUnderspecified } from "./org-retro/retro-window-and-journal-patterns.ts";
-import { renderReport } from "./org-retro.ts";
-import { testEach } from "./lib/test-each.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { buildReport, readAll } from "../org-retro/journal-stats-and-verdicts.ts";
+import { readUnderspecified } from "../org-retro/retro-window-and-journal-patterns.ts";
+import { renderReport } from "../org-retro.ts";
+import { testEach } from "../lib/test-each.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
 const GOOD = [
   "files:",
-  "  - atomaut:src/spec-lint.ts",
-  "  - path: atomaut:src/spec-lint.test.ts",
+  "  - atomaut:src/specs/spec-lint.ts",
+  "  - path: atomaut:src/specs/spec-lint.test.ts",
   "    new: true",
   "tests:",
-  "  path: atomaut:src/spec-lint.test.ts",
+  "  path: atomaut:src/specs/spec-lint.test.ts",
   "  new: true",
   "  cases:",
   "    - given: \"a spec whose case says `then: it works`\"",
   "      when: the lint runs",
   "      then: it returns a finding with rule `no-assertion` on `tests.cases[0].then`",
-  "run: bash -c 'cd ~/repos/agent-org && npx rstest run src/spec-lint.test.ts'",
+  "run: bash -c 'cd ~/repos/agent-org && npx rstest run src/specs/spec-lint.test.ts'",
   "out_of_scope:",
   "  - wiring the lint into row-file",
 ].join("\n");
 
-const PRESENT = new Set(["atomaut:src/spec-lint.ts", "atomaut:src/org-retro.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
+const PRESENT = new Set(["atomaut:src/specs/spec-lint.ts", "atomaut:src/org-retro.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
 const EXECUTABLES = new Set(["bash", "npx", "node", "pnpm"]);
 const deps = (over: Partial<LintDeps> = {}): LintDeps => ({
   fileExists: (path) => PRESENT.has(path),
@@ -125,21 +125,21 @@ test("`spec` blocks are found by their fence, and only a fence named exactly `sp
 });
 
 test("a listed file that does not exist and is not `new: true` is refused, naming its entry", () => {
-  const result = lintWith("atomaut:src/spec-lint.ts", "atomaut:src/ghost.ts");
+  const result = lintWith("atomaut:src/specs/spec-lint.ts", "atomaut:src/ghost.ts");
   assert.deepEqual(fieldsOf(result), ["files[0]"]);
   assert.deepEqual(rulesOf(result), ["file-absent"]);
   assert.match(result.findings[0].message, /ghost\.ts/);
 });
 
 test("the same absent file marked `new: true` is clean (the twin), and an unreadable checkout is UNCHECKED, never a refusal", () => {
-  assert.deepEqual(lintWith("  - atomaut:src/spec-lint.ts", "  - path: atomaut:src/ghost.ts\n    new: true").findings, []);
-  const unknown = lintWith("atomaut:src/spec-lint.ts", "atomaut:src/ghost.ts", { fileExists: () => null });
+  assert.deepEqual(lintWith("  - atomaut:src/specs/spec-lint.ts", "  - path: atomaut:src/ghost.ts\n    new: true").findings, []);
+  const unknown = lintWith("atomaut:src/specs/spec-lint.ts", "atomaut:src/ghost.ts", { fileExists: () => null });
   assert.deepEqual(unknown.findings, []);
   assert.deepEqual(unknown.unchecked.map((one) => one.field), ["files[0]"]);
 });
 
 test("an existing test path is not required to be `new`, and an absent one that is not new is refused as `tests.path`", () => {
-  const result = lintWith("  path: atomaut:src/spec-lint.test.ts\n  new: true", "  path: atomaut:src/no-such.test.ts");
+  const result = lintWith("  path: atomaut:src/specs/spec-lint.test.ts\n  new: true", "  path: atomaut:src/no-such.test.ts");
   assert.deepEqual(fieldsOf(result).filter((field) => field === "tests.path"), ["tests.path"]);
 });
 
@@ -165,7 +165,7 @@ test("a `run:` that does not parse, whose program is not on PATH, or that never 
   const missingProgram = lintWith("npx rstest", "pnpx rstest");
   assert.deepEqual([fieldsOf(missingProgram), rulesOf(missingProgram)], [["run"], ["run-not-executable"]]);
   assert.match(missingProgram.findings[0].message, /pnpx/, "names the program found missing INSIDE `bash -c '...'`");
-  const misses = lintWith("npx rstest run src/spec-lint.test.ts", "npx rstest run src/other.test.ts");
+  const misses = lintWith("npx rstest run src/specs/spec-lint.test.ts", "npx rstest run src/other.test.ts");
   assert.deepEqual([fieldsOf(misses), rulesOf(misses)], [["run"], ["run-misses-tests"]]);
   const unknown = lintWith("run: bash -c", "run: bash -c", { shellParses: () => null, onPath: () => null });
   assert.deepEqual(unknown.findings, [], "could-not-tell is not a refusal");
@@ -219,10 +219,10 @@ test("more than one subsystem is refused: a repository boundary, or two top dire
   assert.equal(subsystemOf(".agent-org/roles/product-manager.md"), ".agent-org");
   assert.equal(subsystemOf("packages/lab/src/x.ts"), "packages/lab");
   assert.equal(subsystemOf("README.md"), ".");
-  const split = lintWith("  - atomaut:src/spec-lint.ts", "  - atomaut:src/spec-lint.ts\n  - .agent-org/roles/product-manager.md",
+  const split = lintWith("  - atomaut:src/specs/spec-lint.ts", "  - atomaut:src/specs/spec-lint.ts\n  - .agent-org/roles/product-manager.md",
     { fileExists: () => true });
   assert.deepEqual([fieldsOf(split), rulesOf(split)], [["files"], ["too-many-subsystems"]]);
-  assert.deepEqual(lintWith("  - atomaut:src/spec-lint.ts", "  - atomaut:src/spec-lint.ts\n  - atomaut:src/packaging/y.test.ts", { fileExists: () => true }).findings, []);
+  assert.deepEqual(lintWith("  - atomaut:src/specs/spec-lint.ts", "  - atomaut:src/specs/spec-lint.ts\n  - atomaut:src/packaging/y.test.ts", { fileExists: () => true }).findings, []);
 });
 
 test("an empty `out_of_scope` is refused in each shape of empty, and a non-empty one is clean (the twin)", () => {

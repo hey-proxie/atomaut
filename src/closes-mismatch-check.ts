@@ -75,7 +75,7 @@
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, prAuthorFromEnv } from "./acceptance-commands/acceptance-report-and-closure.ts";
-import { sourceLine } from "./acceptance-file.ts";
+import { sourceLine } from "./specs/acceptance-file.ts";
 import { REPO } from "./project/project-identity.ts";
 import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";

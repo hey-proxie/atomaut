@@ -6,7 +6,7 @@ import { holdsOn, isWaitingRed } from "../../../pulls/red-pr.ts";
 import { armabilityOf } from "../../../pulls/pr-hold-state.ts";
 import { labelsOf } from "../../vocabulary.ts";
 import { subjectRef, subjectMention, reviewerSeat } from "../../../review/review-attribution.ts";
-import { VERIFY_STATE } from "../../../verify-stamp.ts";
+import { VERIFY_STATE } from "../../../specs/verify-stamp.ts";
 import { INSIDE, OUTSIDE, outsidePrompt, type ReviewTrust } from "../../../review/review-trust.ts";
 import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 import { reviewerRoleFile, type ReviewHeads } from "../../../ticket-mode/reviewer-gate/verdict-orders.ts";

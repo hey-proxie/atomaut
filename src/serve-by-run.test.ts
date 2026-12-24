@@ -7,7 +7,7 @@ import { moduleSource } from "./lib/source-text-reads.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
@@ -378,6 +378,9 @@ test("the order's cause and item are read from its key, and a tracker the projec
 
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+/** `src/acceptance-commands/`, the directory that stays beside the moved module: the module's text is `src/specs/acceptance-commands.ts` and its siblings. */
+const acceptanceFolderText = (): string => readdirSync(new URL("./acceptance-commands/", import.meta.url), { recursive: true, encoding: "utf8" })
+  .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts")).sort().map((entry) => read(`./acceptance-commands/${entry}`)).join("\n");
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
 
 /**
@@ -418,7 +421,7 @@ const PINNED = {
 };
 
 test("laneReason, ROUTED_TO, FLEET_LAB_PATTERNS and SPAWN_CAUSES are byte-identical to origin/main; an edited fixture fails each check", () => {
-  const sources = { wake: moduleSource("wake.ts"), runnerRule: read("./row-claim/runner-rule.ts"), workGate: read("./work-gate/vocabulary.ts"), acceptance: moduleSource("acceptance-commands.ts") };
+  const sources = { wake: moduleSource("wake.ts"), runnerRule: read("./row-claim/runner-rule.ts"), workGate: read("./work-gate/vocabulary.ts"), acceptance: moduleSource("specs/acceptance-commands.ts") + "\n" + acceptanceFolderText() };
   assert.deepEqual(untouched(sources), PINNED);
   const lane = untouched({ ...sources, runnerRule: sources.runnerRule.replace("export function laneReason(", "export function laneReason(/* edited */ ") });
   assert.notEqual(lane.laneReason, PINNED.laneReason);

@@ -6,7 +6,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { ACCEPTANCE_SCAFFOLD } from "./scaffold-dirs.ts";
+import { ACCEPTANCE_SCAFFOLD } from "../scaffold-dirs.ts";
 
 /** The directory every pull request's acceptance file lives in. A trailing `/` is a directory, as `region-paths.ts` reads an entry. */
 export const ACCEPTANCE_DIR = ACCEPTANCE_SCAFFOLD;

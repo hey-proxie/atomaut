@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createIssue } from "./row-file/roadmap-and-milestone-checks.ts";
+import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { doneWhenItems, liveCheckItems, unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
 
 const NOW = new Date("2026-10-09T20:40:00Z");

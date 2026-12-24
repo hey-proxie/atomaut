@@ -2,7 +2,7 @@
  * Which Acceptance commands need the fleet or the lab, and how a row's own answer to whether it does decides that, with the trimming that stops a bullet or a disclaimer from routing a row by accident.
  */
 import { RESOURCES, FLEET_QUESTION, ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
-import { extractLabeledSection } from "../../region-paths.ts";
+import { extractLabeledSection } from "../../specs/region-paths.ts";
 
 /**
  * Derives the two working lists from a project's resource declaration. It takes `resources` as a parameter, so a test can derive a fixture project's own lists, an empty one included, without swapping the import-time `RESOURCES`.

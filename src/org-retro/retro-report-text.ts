@@ -9,7 +9,7 @@ import { BLOCKING_FILE } from "../blocking-impact.ts";
 import { renderDora, doraDeclarations } from "../dora.ts";
 import { unwaitedLines } from "../unwaited-stock-rows.ts";
 import { untieredLines } from "../untiered-ready-rows.ts";
-import { underspecifiedLines } from "../spec-lint.ts";
+import { underspecifiedLines } from "../specs/spec-lint.ts";
 import { IDLE_CLAIM_INCIDENT_MINUTES, incidentSummary } from "../claims/idle-claim-incident.ts";
 import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenSummary } from "../failures/merged-row-open-incident.ts";
 import { INERT_OPTION_MINUTES, inertOptionSummary } from "../failures/inert-option-incident.ts";

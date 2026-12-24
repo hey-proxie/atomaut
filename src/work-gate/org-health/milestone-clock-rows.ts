@@ -4,7 +4,7 @@
 import { labelsOf } from "../vocabulary.ts";
 import { repoNow } from "../reads/read-memo-and-exit.ts";
 import { rowKind, productRegionsOf } from "../causes/rows-offer.ts";
-import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../region-paths.ts";
+import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { idleWithOpenRowsReading, IDLE_REASONS } from "../../idle-with-open-rows.ts";
 import { notBeforeDate } from "../../holds/waiting-condition.ts";

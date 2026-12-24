@@ -127,7 +127,7 @@ test("#3209 (3): neither `checkBody` nor the CLI entry spells its own list of re
   for (const name of reports) {
     assert.ok(!prOpen.includes(`${name}(`), `pr-open.ts calls ${name} itself, a second spelling of the list`);
   }
-  const acceptance = strip("../acceptance-commands.ts");
+  const acceptance = strip("../specs/acceptance-commands.ts");
   const main = acceptance.slice(acceptance.indexOf("\nfunction main() {"));
   for (const name of reports) {
     assert.ok(!main.includes(`${name}(`), `acceptance-commands.ts's main() calls ${name} itself, a second spelling`);

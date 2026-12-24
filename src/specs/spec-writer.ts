@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_DECLARATION_PATH } from "./project/project-config.ts";
+import { PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 
 /** The prompt is fixed and versioned in the repository, and this is the ONLY place it is read from: no built-in copy, no default. */
 export const SPEC_WRITER_PROMPT_PATH = ".agent-org/roles/spec-writer.md";

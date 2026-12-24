@@ -7,7 +7,7 @@ import { createIssue, primaryMilestoneRefusal, primaryMilestoneTitles } from "..
 import { adopterRowKind, adopterFacingDeclared, milestoneClockFact } from "../work-gate/org-health.ts";
 import { milestoneClockReading } from "../org-health/fleet-build-readings.ts";
 import { parseProjectDeclaration } from "../project/project-config.ts";
-import { declaredRegionFiles } from "../region-paths.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

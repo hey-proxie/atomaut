@@ -27,7 +27,7 @@ import { readStandIns, writeStandIn } from "../row-claim/lane-stand-in.ts";
 import { ONE_SHOT_SPAWN_CAUSES, createOrchestratorOneShot, orchestratorOneShotEnabled, withOrchestratorOneShot } from "./orchestrator-one-shot.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
 
 const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
@@ -322,7 +322,7 @@ const PINNED = {
 
 test("ROUTED_TO, FLEET_LAB_PATTERNS and fleetOrLabAcceptance are byte-identical to origin/main; an edited fixture fails the check", { skip: SKIP_FIXTURE }, () => {
   const workGate = workGateSource();
-  const acceptance = moduleSource("acceptance-commands.ts");
+  const acceptance = moduleSource("specs/acceptance-commands.ts");
   assert.deepEqual(untouchedRules(workGate, acceptance), PINNED);
   const edited = untouchedRules(workGate.replace('Object.freeze(["orchestrator"])', 'Object.freeze(["orchestrator", "worker-capture"])'), acceptance);
   assert.notEqual(edited.ROUTED_TO, PINNED.ROUTED_TO);

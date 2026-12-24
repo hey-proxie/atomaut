@@ -5,7 +5,7 @@ import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
 import { flagAfter } from "./invocation-args.ts";
 import { defaultGit, localDiffReading, diffBaseOf } from "./git-and-row-reads.ts";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { ACCEPTANCE_DIR, acceptanceFileForBranch, freeAcceptanceFile, isAcceptanceFile } from "../acceptance-file.ts";
+import { ACCEPTANCE_DIR, acceptanceFileForBranch, freeAcceptanceFile, isAcceptanceFile } from "../specs/acceptance-file.ts";
 
 /**
  * ADR 0044: A PULL REQUEST ADDS ITS ACCEPTANCE FILE, AND `pr-open` IS WHERE THE AUTHOR LEARNS IT IS MISSING. CI reads the Acceptance from the file

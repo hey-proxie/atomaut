@@ -1,7 +1,7 @@
 /**
  * The fixtures the org-retro tests share: the clock of the window, the one hand-fix the ledger reads, and whether the checkout carries the text the ceo.md subtests read.
  */
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { readLedger as readHandFixLedger } from "../failures/hand-fix-ledger.ts";
 
 export const HOUR_MS = 3_600_000;
