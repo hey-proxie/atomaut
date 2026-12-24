@@ -3,7 +3,7 @@ import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "./pane-lines.ts";
 import { instanceLeakPatterns, type LeakPattern, type Redaction, panePrompt, redactPane } from "./pane-redact.ts";
 import { type PaneTail, PaneReadFailure } from "./pool-pane-read.ts";
 import type { PanePrompt } from "./safety-prompt.ts";
-import type { Phase } from "./queue/queue-entries-and-outcomes.ts";
+import type { Phase } from "../queue/queue-entries-and-outcomes.ts";
 
 /** What the route reads through: the board's clock, and the pool's pane read, absent on a board whose pool reads none. */
 export type PaneRouteDeps = Readonly<{ now: () => number; pane?: (key: string, lines: number) => Promise<PaneTail | null> }>;

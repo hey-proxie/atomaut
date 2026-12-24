@@ -16,8 +16,8 @@ import { applyEdit, discardEdit, dismiss, remove, respond, retryRun, stop, stopW
 import { cloneMissing } from "./pool-org-repos.ts";
 import { closesSettledWithin } from "./pool-close.ts";
 import { answer, type Answer } from "./pool-answer.ts";
-import { readPaneTail } from "./pool-pane-read.ts";
-import { type PaneInput, typeIntoPane } from "./pool-pane-input.ts";
+import { readPaneTail } from "./pane-screen/pool-pane-read.ts";
+import { type PaneInput, typeIntoPane } from "./pane-screen/pool-pane-input.ts";
 import { close } from "./pool-settle.ts";
 import { followingOf } from "./followed-pulls/following.ts";
 import { lookAtFollowed } from "./followed-pulls/look.ts";

@@ -1,5 +1,5 @@
 // @ts-check
-import { GENERIC_LEAK_PATTERNS } from "../lib/generic-leak-patterns.ts";
+import { GENERIC_LEAK_PATTERNS } from "../../lib/generic-leak-patterns.ts";
 import { type PanePrompt, readSafetyPrompt } from "./safety-prompt.ts";
 
 /** A leak pattern as `leakPatterns()` names it. */
@@ -29,7 +29,7 @@ export const servesNoProject = (err: unknown): boolean => err instanceof Error &
  */
 export async function instanceLeakPatterns(): Promise<readonly LeakPattern[]> {
   try {
-    return (await import("../lib/leak-patterns.ts")).leakPatterns();
+    return (await import("../../lib/leak-patterns.ts")).leakPatterns();
   } catch (err) {
     if (servesNoProject(err)) return GENERIC_LEAK_PATTERNS;
     throw err;

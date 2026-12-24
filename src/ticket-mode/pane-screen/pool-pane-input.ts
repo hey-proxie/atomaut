@@ -13,18 +13,18 @@
  *
  * REDACTED BEFORE IT LEAVES. What was typed, the screen after and the choices a refusal lists carry the instance's leak patterns' replacements, in the answer, the board's log and the run's log alike.
  */
-import { herdrReason, herdrRefusal } from "../agents/herdr-agents.ts";
-import { readDialogLines } from "../sessions/pane-dialog-read.ts";
-import { isParked } from "./board-view/pull-status-and-notes.ts";
+import { herdrReason, herdrRefusal } from "../../agents/herdr-agents.ts";
+import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
+import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { PaneKey } from "./pane-input-limits.ts";
 import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { HERDR_CALL_MS } from "./pool-herdr.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { HERDR_CALL_MS } from "../pool-herdr.ts";
 import { noPaneWhy } from "./pool-pane-read.ts";
-import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "./pool-resume.ts";
-import { log, runMembers, runPlace, updateEach } from "./pool-state.ts";
-import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { logEvent } from "./queue/run-log.ts";
+import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "../pool-resume.ts";
+import { log, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent } from "../queue/run-log.ts";
 
 /** How long the board waits after it typed before it reads the pane again: long enough for a dialog to go or an agent to start. */
 const PANE_SETTLE_MS = 2000;

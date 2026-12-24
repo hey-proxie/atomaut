@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
-import { paneFixture, PRIVATE_ADDRESS } from "./fixtures/pane/pane-fixtures.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
 import { paneInputRoute, type PaneType } from "./pane-input-route.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { herdrName } from "./pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { herdrName } from "../pool.ts";
 import { pickChoice, type PaneTyped } from "./pool-pane-input.ts";
-import { replace, type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { logOf } from "./queue/run-log.ts";
+import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
 
 const PANE = "w1:p1";
 const BYPASS = paneFixture("bypass");

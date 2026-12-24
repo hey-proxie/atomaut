@@ -37,7 +37,7 @@ function assertFileOutsidePullHeld(run: ViewEntry, file: string) {
 test("A11-175: a finished step-3 run holds its step's paths and its pull request's files, not the plan's", () => {
   const run = stepThree({ stepPaths: { "2": ["agent-org:plugins/identity/"], "3": ["agent-org:plugins/github/", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"], "4": ["agent-org:src/ticket-port/"] } });
   assert.deepEqual(footprintOf(run), ["agent-org:plugins/github/", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts", "agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"]);
-  for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/safety-prompt.ts", "plugins/identity/gh.ts", "src/ticket-port/port.ts"]) {
+  for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/pane-screen/safety-prompt.ts", "plugins/identity/gh.ts", "src/ticket-port/port.ts"]) {
     assertFileOutsideStepHeld(run, file);
   }
   const sharing = waitingOn(["agent-org:plugins/github/pull-feedback.ts", "agent-org:plugins/github/reviews.ts"], { ticket: { key: "A11-173" } });
@@ -50,7 +50,7 @@ test("A11-175: a finished step-3 run holds its step's paths and its pull request
 test("A11-175: a step with no paths of its own holds only its open pull request's files, as A11-160's does, whose plan numbers its steps as table rows", () => {
   const run = stepThree();
   assert.deepEqual(footprintOf(run), ["agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"], "no new read of its plan: its partial names the step, and its pull request is open");
-  for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/safety-prompt.ts"]) {
+  for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/pane-screen/safety-prompt.ts"]) {
     assertFileOutsidePullHeld(run, file);
   }
   const touching = waitingOn(["agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts", "agent-org:plugins/github/reviews.ts"]);

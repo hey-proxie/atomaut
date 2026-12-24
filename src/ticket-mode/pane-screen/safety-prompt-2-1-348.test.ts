@@ -4,9 +4,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readDialogLines } from "../sessions/pane-dialog-read.ts";
+import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
 import { declineMessage, readSafetyPrompt } from "./safety-prompt.ts";
-import { paneFixture } from "./fixtures/pane/pane-fixtures.ts";
+import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import { ASK_USER } from "./safety-prompt-fixture.ts";
 
 const MAIN = paneFixture("safety-rm-2-1-348");

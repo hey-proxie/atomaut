@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import { redactForLog } from "../pane-redact.ts";
+import { redactForLog } from "../pane-screen/pane-redact.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { log } from "../pool-state.ts";

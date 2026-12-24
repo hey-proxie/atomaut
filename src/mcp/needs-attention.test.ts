@@ -9,7 +9,7 @@ import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
 import type { WatchdogReason } from "../ticket-mode/instance-health/watchdog-record.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { defectSentence } from "../ticket-mode/trust-defect.ts";
-import { trustSentence } from "../ticket-mode/safety-prompt.ts";
+import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt.ts";
 import { groupHeld, type HeldEntry } from "../ticket-mode/board-filing/held.ts";
 import { REAL_HELD } from "../ticket-mode/board-filing/held-titles.test.support.ts";
 import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/route.ts";

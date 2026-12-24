@@ -3,7 +3,7 @@
  * A review that cannot be done, as the board keeps it and says it (HEY-275): the reviewer's own words cleaned, the line the run's card shows, and what the worker is asked. PURE.
  */
 import type { ReviewBlock } from "../../plugins/contracts/reviewer.ts";
-import { redactForLog, stripAnsi } from "../pane-redact.ts";
+import { redactForLog, stripAnsi } from "../pane-screen/pane-redact.ts";
 import type { Blocked } from "../reviewer-port/reviewer-port.ts";
 
 /** How every line about a blocked review starts on a run: the signal for a wait nobody answers leaves such a line out, since the block is routed by itself. */

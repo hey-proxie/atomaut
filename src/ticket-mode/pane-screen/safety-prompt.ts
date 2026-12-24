@@ -1,5 +1,5 @@
 /** PURE, and a leaf: the dialog reader it builds on imports nothing. */
-import { isFrame, paneLines, readDialogLines } from "../sessions/pane-dialog-read.ts";
+import { isFrame, paneLines, readDialogLines } from "../../sessions/pane-dialog-read.ts";
 
 /** The longest command quoted: a pasted script is cut. */
 const COMMAND_CHARS = 200;

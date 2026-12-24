@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promptNote } from "../board-view/run-reason.ts";
-import { ADD_DIR, ADD_DIR_TRUST } from "../safety-prompt-fixture.ts";
+import { ADD_DIR, ADD_DIR_TRUST } from "../pane-screen/safety-prompt-fixture.ts";
 import { publishFolder, ticketDir, ticketFolder } from "../pool.ts";
 import { replace, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";

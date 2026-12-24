@@ -12,7 +12,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { logOf } from "./queue/run-log.ts";
 import { paneTail } from "./pool-blocked-read.ts";
-import { ASK_USER } from "./safety-prompt-fixture.ts";
+import { ASK_USER } from "./pane-screen/safety-prompt-fixture.ts";
 
 const KEY = "NBF-1";
 /**

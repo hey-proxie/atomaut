@@ -6,7 +6,7 @@ import { decisionWritingRoute, writesDecisions } from "../decision-writing-route
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
 import { approve, startAnyway } from "../queue/queue-transitions.ts";
 import type { Json } from "../local-http.ts";
-import { paneInputRoute } from "../pane-input-route.ts";
+import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.ts";
 import { validChange } from "./saved-choice.ts";

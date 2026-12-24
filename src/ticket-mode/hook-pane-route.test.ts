@@ -18,7 +18,7 @@ testEach("a run may not call the board's pane route from Bash", [
 testEach("a repository's own api/pane file, and a command that only names the route, are let through", [
   { name: "api/pane.ts", command: "cat src/api/pane.ts" },
   { name: "an api/panes folder", command: "ls web/api/panes/" },
-  { name: "this repository's own route module", command: "git add src/ticket-mode/pane-route.ts" },
+  { name: "this repository's own route module", command: "git add src/ticket-mode/pane-screen/pane-route.ts" },
   { name: "a commit message that names the route", command: "git commit -m \"feat(mcp): GET /api/pane reads a run's terminal\"" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });

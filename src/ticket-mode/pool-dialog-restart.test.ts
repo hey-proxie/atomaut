@@ -17,7 +17,7 @@ import { logOf } from "./queue/run-log.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
 import { replacedLine } from "./outside-calls/fallback-once.ts";
 import { MAX_SAFETY_DECLINES } from "./pool-decline.ts";
-import { ADD_DIR_TRUST, ASK_USER, BOX, DANGEROUS_RM, IMPORTS } from "./safety-prompt-fixture.ts";
+import { ADD_DIR_TRUST, ASK_USER, BOX, DANGEROUS_RM, IMPORTS } from "./pane-screen/safety-prompt-fixture.ts";
 
 const KEY = "NBF-1";
 const ASKED = "Which database should the migration use?";
