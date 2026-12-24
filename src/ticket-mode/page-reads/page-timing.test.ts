@@ -2,15 +2,15 @@
 // no-token: none -- a board over a stub pool, a fake tracker and a plugins seam, served on a Unix socket in a temporary directory and reached through the page's proxy as an SSH connection is
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import type { Connection, Connections, Target } from "./remote-access/connections.ts";
-import type { PluginModule } from "../plugins/manifest.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
-import { PAGE_NAMES, type PageName } from "./page-reports/page-reports.ts";
+import type { Connection, Connections, Target } from "../remote-access/connections.ts";
+import type { PluginModule } from "../../plugins/manifest.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { PAGE_NAMES, type PageName } from "../page-reports/page-reports.ts";
 import { DRAW_BUDGET_MS, drawTime, PAGE_READS, roundsOf } from "./page-reads.ts";
-import { httpForward, proxy } from "./remote-access/remote-proxy.ts";
-import { hostShapedQueue, serveBoard, type Served } from "./queue-view/queue-view-fixture.ts";
+import { httpForward, proxy } from "../remote-access/remote-proxy.ts";
+import { hostShapedQueue, serveBoard, type Served } from "../queue-view/queue-view-fixture.ts";
 import { countingWire } from "./wire-fixture.ts";
-import type { PluginsAnswer } from "./plugin-settings/plugins-api.ts";
+import type { PluginsAnswer } from "../plugin-settings/plugins-api.ts";
 
 /** Far above any healthy read, so it ends only a read that would never answer. It is no time budget. */
 const HANG_GUARD_MS = 30_000;

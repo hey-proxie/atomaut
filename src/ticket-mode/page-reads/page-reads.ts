@@ -7,7 +7,7 @@
  *
  * THIS IS NOT `after-merge/sidebar-reads.ts`, which lists every read a page sends on opening, whenever it sends it, so the `loop-hour` check knows the page. This lists only what comes BEFORE the draw, and in which order.
  */
-import type { PageName } from "./page-reports/page-reports.ts";
+import type { PageName } from "../page-reports/page-reports.ts";
 
 /** Stands in the table for the run's own key, which is part of the path its page reads. */
 const RUN_KEY = ":key";
