@@ -6,7 +6,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { PluginsSeam } from "./plugins-api.ts";
-import { saveQueue } from "./queue.ts";
+import { saveQueue } from "./queue-store/queue.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "./queue/run-log.ts";
 import { createBoard } from "./server.ts";

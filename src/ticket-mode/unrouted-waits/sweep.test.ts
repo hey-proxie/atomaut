@@ -8,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { emptyQueue, writerEnded } from "../queue.ts";
+import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Entry, Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../source.ts";

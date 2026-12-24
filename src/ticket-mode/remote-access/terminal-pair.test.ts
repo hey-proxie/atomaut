@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { terminalLink } from "../board-view/pull-status-and-notes.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { enqueue, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../source.ts";
 import { mintTerminalCode, pluginToken, runOfTerminalLink, terminalRunOf, type MintDeps } from "./terminal-pair.ts";

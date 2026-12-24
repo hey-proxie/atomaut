@@ -19,7 +19,7 @@ import { recordPullHeads, recordStaleBlock } from "./queue/queue-pull-heads.ts";
 import { replan } from "./queue/queue-ticket-text.ts";
 import { talk } from "./queue/talk.ts";
 import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason, type RunEvent } from "./queue/run-log.ts";
-import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
+import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
 import type { Ticket } from "./source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

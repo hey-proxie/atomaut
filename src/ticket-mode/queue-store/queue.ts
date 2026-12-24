@@ -7,28 +7,28 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { overlapWait } from "./board-view/overlap-hold.ts";
-import { reservedBy } from "./board-view/overlap-reserve.ts";
-import { overlapRecordOf, overlapStackOf } from "./board-view/overlap-stack.ts";
-import { waitsOn } from "./board-view/pull-status-and-notes.ts";
-import { keysWithStackAbove } from "./board-view/stack-wait.ts";
-import { MAX_WRITER_RUNS, replace, type Entry, type Queue, type WriterPhase, type WriterRun, type WriterTicket } from "./queue/queue-entries-and-outcomes.ts";
-import { placementOf } from "./run-filing/writer-placement.ts";
-import { notQueued, type AfterWriting } from "./queue/queue-after-writing.ts";
-import { isCheckRun } from "./after-merge/verify.ts";
-import { isCiHeld } from "./ci-spend/hold.ts";
-import { pathsUnread, startReadHold } from "./queue/start-reads.ts";
-import { logOf } from "./queue/run-log.ts";
-import { awaitsReadsAfterPlanning } from "./start-order/kept-slot.ts";
-import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "./start-order/order.ts";
-import { afterPriority, hasPriority, isSelfQueuedFinding } from "./self-queued/after-priority.ts";
-import { heldRepoOf } from "./repo-holds/holds.ts";
-import { isCyclePlanner } from "./queue/queue-cycle.ts";
-import { stepPaused } from "./queue/queue-stacked-step.ts";
-import { runOf, slotsHeld } from "./queue/queue-transitions.ts";
-import type { ToolPin } from "./queue/queue-pins.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
-import { loginHolds } from "./claude-login.ts";
+import { overlapWait } from "../board-view/overlap-hold.ts";
+import { reservedBy } from "../board-view/overlap-reserve.ts";
+import { overlapRecordOf, overlapStackOf } from "../board-view/overlap-stack.ts";
+import { waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { keysWithStackAbove } from "../board-view/stack-wait.ts";
+import { MAX_WRITER_RUNS, replace, type Entry, type Queue, type WriterPhase, type WriterRun, type WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
+import { placementOf } from "../run-filing/writer-placement.ts";
+import { notQueued, type AfterWriting } from "../queue/queue-after-writing.ts";
+import { isCheckRun } from "../after-merge/verify.ts";
+import { isCiHeld } from "../ci-spend/hold.ts";
+import { pathsUnread, startReadHold } from "../queue/start-reads.ts";
+import { logOf } from "../queue/run-log.ts";
+import { awaitsReadsAfterPlanning } from "../start-order/kept-slot.ts";
+import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
+import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
+import { heldRepoOf } from "../repo-holds/holds.ts";
+import { isCyclePlanner } from "../queue/queue-cycle.ts";
+import { stepPaused } from "../queue/queue-stacked-step.ts";
+import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
+import type { ToolPin } from "../queue/queue-pins.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
+import { loginHolds } from "../claude-login.ts";
 
 /**
  * Record that the board completed the ticket of the finished run `key`, so it is not completed again.

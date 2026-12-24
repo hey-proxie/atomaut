@@ -10,7 +10,7 @@ import { answerChecks } from "../pool-checks.ts";
 import type { ForeignReds } from "../pool-foreign-checks.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { saveState, type Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import { fixReadsOf } from "./fix-owners.ts";
 import { fixRequests } from "./fix-request.ts";

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ticketOf } from "../kept-pulls-fixture.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, find, replace, type Queue } from "./queue-entries-and-outcomes.ts";
 import { recordWaits } from "./queue-long-waits.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "./queue-transitions.ts";

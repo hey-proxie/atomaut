@@ -10,7 +10,7 @@ import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import { coveredBy } from "../board-filing/covering.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
 import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteQueued, noteRefused, syncTrackerUpkeep } from "./sweep.ts";

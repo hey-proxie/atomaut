@@ -11,7 +11,7 @@ import { isParked } from "./board-view/pull-status-and-notes.ts";
 import { isLive, type Entry, type Phase, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { markPublishRunning, unpark } from "./queue/queue-transitions.ts";
 import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "./queue/queue-readopt.ts";
-import { joined, markWriterRunning, writerEnded } from "./queue.ts";
+import { joined, markWriterRunning, writerEnded } from "./queue-store/queue.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
 import { capPane, raisePanes } from "./run-scope/cap-pane.ts";
 import { runUnitName } from "./run-scope/scope.ts";

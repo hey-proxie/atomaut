@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../../lib/tmp-fixture.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { emptyQueue, writerEnded } from "../../queue.ts";
+import { emptyQueue, writerEnded } from "../../queue-store/queue.ts";
 import { type Queue, type RunChoice } from "../../queue/queue-entries-and-outcomes.ts";
 import { type Ticket } from "../../source.ts";
 import { dependencyUpdateSweep, type DependencySweepDeps } from "../sweep.ts";

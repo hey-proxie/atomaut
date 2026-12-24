@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { saveQueue } from "../queue.ts";
+import { saveQueue } from "./queue.ts";
 import { openQueueFiles } from "./files.ts";
 import { queueOf, withFields } from "./queue-fixture.ts";
 

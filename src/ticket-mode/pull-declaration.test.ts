@@ -12,7 +12,7 @@ import type { PullState, TicketSource } from "./source.ts";
 import type { Entry, Outcome, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish } from "./queue/queue-transitions.ts";
 import { declare, declarationsDue, recordDeclared, type ReadDeclaration } from "./queue/queue-declarations.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { declarationOf } from "./ticket-references.ts";
 import { DEFAULT_KEYWORDS } from "./source.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";

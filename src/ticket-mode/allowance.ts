@@ -2,7 +2,7 @@
 import { open, stat } from "node:fs/promises";
 import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane, type SpentAllowance } from "../accounts/account-limit-message.ts";
 import { replace, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { stillSpent } from "./queue.ts";
+import { stillSpent } from "./queue-store/queue.ts";
 import { findTranscript } from "./pool-transcripts.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { RunPlace } from "./pool-paths.ts";

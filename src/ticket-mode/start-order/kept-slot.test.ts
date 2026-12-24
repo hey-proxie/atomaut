@@ -11,7 +11,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createPool, herdrName } from "../pool.ts";
 import { fakeHerdr } from "../pool-fixture.ts";
-import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue.ts";
+import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue-store/queue.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "../queue/queue-transitions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";

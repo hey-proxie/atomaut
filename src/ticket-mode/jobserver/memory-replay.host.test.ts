@@ -17,7 +17,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { leaseTrace, recordPeak, type TraceShareDeps } from "../../trace/memory-share.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { gigabytes, BYTES_PER_GB } from "./budget.ts";
 import { connectJobserver, type JobserverClient } from "./client.ts";
 import { Jobserver } from "./service.ts";

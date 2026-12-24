@@ -7,7 +7,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, PullRequest, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { PullState, Ticket } from "../source.ts";
 
 /** The time the board reads, which a test moves. */

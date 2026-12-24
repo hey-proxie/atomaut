@@ -13,7 +13,7 @@ import { type PoolContext } from "./pool-context.ts";
 import { forgetRun, log, messageOf, update, writerAgentRunning, writerPlace } from "./pool-state.ts";
 import { endWriter } from "./pool-board-runs.ts";
 import { parseWriterOutcome } from "./run-filing/writer.ts";
-import { dismissWriter, queueWriter, writerEnded } from "./queue.ts";
+import { dismissWriter, queueWriter, writerEnded } from "./queue-store/queue.ts";
 import { MAX_WRITER_RUNS, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "./queue/writer-modes.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "./dependency-updates/request.ts";

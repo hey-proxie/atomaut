@@ -10,7 +10,7 @@ import { enqueue, BACKGROUND_GONE, BACKGROUND_GONE_MS, type Queue } from "./queu
 import { finish, markRunning, markStarting, observe, noteWorking, watchWorking } from "./queue-transitions.ts";
 import { requeueForUpdate } from "./queue-pins.ts";
 import { declinedPrompt, toldDeclined } from "./queue-declined.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { choice, ticket } from "./queue-fixture.ts";
 
 /** Ticket A started on a one-slot queue, running on worker w1 in pane w1:p1. */

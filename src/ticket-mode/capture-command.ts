@@ -18,7 +18,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { stopChild } from "../lib/stop-child.ts";
 import { chromiumProblems, chromiumReport, type ChromiumReport } from "../install/programs/chromium.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
-import { saveQueue } from "./queue.ts";
+import { saveQueue } from "./queue-store/queue.ts";
 import { readQueueAt } from "./queue-store/read.ts";
 import { pairingCode } from "./pair-command.ts";
 import { buildCandidates, findBuild } from "./ui-server/ui-build.ts";

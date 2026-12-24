@@ -13,7 +13,7 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { queueFileOf } from "../../install/instance-queue.ts";
 import { defaultServiceDeps, serviceState } from "../../install/service.ts";
-import { queueAsRead, saveQueue } from "../queue.ts";
+import { queueAsRead, saveQueue } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import { hostSettingsOf } from "../worktree-command.ts";

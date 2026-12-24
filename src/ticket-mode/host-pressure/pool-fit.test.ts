@@ -13,7 +13,7 @@ import { restartLostRereview } from "../pool-review-by-hand.ts";
 import { reviewerWordOn, startGreenReviewers } from "../pool-reviewers.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, type Look, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
-import { nextStarts } from "../queue.ts";
+import { nextStarts } from "../queue-store/queue.ts";
 import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { HostView } from "./admission.ts";

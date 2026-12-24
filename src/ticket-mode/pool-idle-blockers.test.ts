@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
 import { dismissedLast, idleBlockerSweep } from "./idle-blockers.ts";
 import { logEvent } from "./queue/run-log.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { holderMove } from "./board-view/long-waits.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";

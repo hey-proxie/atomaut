@@ -22,7 +22,7 @@ import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { parseOutcome, ticketDir } from "../pool.ts";
 import { approve, completableRuns, finish } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

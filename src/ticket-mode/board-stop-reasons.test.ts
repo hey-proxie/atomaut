@@ -12,7 +12,7 @@ import { decisionVerdictNote, isDecisionVerdictNote } from "./decision-verdict.t
 import { boardStopReason, ESCALATION_ITEMS, OFF_LIST_PREFIX } from "./escalation.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { parseOutcome } from "./pool-outcome.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { recordDecisionVerdict } from "./queue/queue-decision-verdict.ts";
 import { enqueue, find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { MAX_ROUNDS_PER_FINDING, countedFindings } from "./queue/queue-finding-rounds.ts";

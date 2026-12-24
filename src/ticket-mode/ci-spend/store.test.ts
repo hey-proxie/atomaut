@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue, loadQueue, saveQueue } from "../queue.ts";
+import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../source.ts";
 import { mergedRuns, GONE_TICKETS_MAX, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";

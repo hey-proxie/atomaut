@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { openQueueFiles } from "../queue-store/files.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { waitStateProblems } from "./wait-state.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 

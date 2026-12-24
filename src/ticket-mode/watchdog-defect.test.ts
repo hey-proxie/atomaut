@@ -8,7 +8,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { defectRequestsOf } from "./dependency-updates/board.ts";
 import { dependencyUpdateSweep } from "./dependency-updates/sweep.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "./source.ts";
 import { defectKey, defectRequest, defectRequests, WATCHDOG_BUCKET } from "./watchdog-defect.ts";

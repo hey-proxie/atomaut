@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "./queue.ts";
+import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "./queue-store/queue.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { join } from "node:path";

@@ -7,7 +7,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { emptyQueue, queueAsRead, type SavedQueue } from "../queue.ts";
+import { emptyQueue, queueAsRead, type SavedQueue } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { newestOfEach, QueueDatabase } from "./database.ts";
 import { DATABASE_FILE, namesDatabase, outsideText } from "./outside-file.ts";

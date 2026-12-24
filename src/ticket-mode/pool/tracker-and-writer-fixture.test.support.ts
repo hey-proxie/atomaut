@@ -5,7 +5,7 @@ import { herdrName, ticketDir } from "../pool.ts";
 import { type Queue, type WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolDeps } from "../pool-context.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
-import { queueWriter, writerOf } from "../queue.ts";
+import { queueWriter, writerOf } from "../queue-store/queue.ts";
 import { writerDir } from "../ticket-paths.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { REVIEWER_LOGIN, type RepostAnswer, type ReviewerPort, type ReviewerRef, type ReviewerSettled } from "../reviewer-port/reviewer-port.ts";

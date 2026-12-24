@@ -7,7 +7,7 @@ import { runStatus, waitNote } from "./board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "./queue/queue-transitions.ts";
-import { emptyQueue, nextStarts } from "./queue.ts";
+import { emptyQueue, nextStarts } from "./queue-store/queue.ts";
 import type { Ticket } from "./source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

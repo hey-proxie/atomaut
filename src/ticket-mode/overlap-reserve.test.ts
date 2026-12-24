@@ -11,7 +11,7 @@ import { recordReservations } from "./queue/queue-reserve.ts";
 import { finish, markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "./queue/queue-transitions.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { listEntry } from "./queue-view.ts";
-import { emptyQueue, nextStarts } from "./queue.ts";
+import { emptyQueue, nextStarts } from "./queue-store/queue.ts";
 import type { Ticket } from "./source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

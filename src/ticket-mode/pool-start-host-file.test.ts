@@ -12,7 +12,7 @@ import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
 import type { CheckRecord } from "./after-merge/checks.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { hostFileReadable } from "./host-file-check.ts";
-import { queueWriter } from "./queue.ts";
+import { queueWriter } from "./queue-store/queue.ts";
 
 const HOST_FILE = "/work/.agent-org/host.json";
 const TICKETS = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." },

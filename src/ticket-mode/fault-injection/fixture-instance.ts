@@ -13,7 +13,7 @@ import { createPool, herdrName, type Herdr, type PoolDeps, type QueueStore } fro
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "../settings/settings.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import type { DrainStore } from "../pool-drain.ts";

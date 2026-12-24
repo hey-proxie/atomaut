@@ -20,7 +20,7 @@ import { poolFixture } from "../ticket-mode/pool-fixture.ts";
 import { herdrName } from "../ticket-mode/pool.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
 import { loadReviewerGate } from "../ticket-mode/reviewer-port/reviewer-port.ts";
-import { queueWriter } from "../ticket-mode/queue.ts";
+import { queueWriter } from "../ticket-mode/queue-store/queue.ts";
 import { spawnReviewer } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { atomicReviewerPort } from "../../plugins/atomic-reviewer/port.ts";
 import { answeredReviewDiff } from "../../plugins/atomic-reviewer/review-diff.test.support.ts";

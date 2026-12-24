@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { firingWaits, unroutedWaits, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS, type WaitCase } from "./detect.ts";
 import { verdictNote } from "../board-view/pull-status-and-notes.ts";
 import { holderMove } from "../board-view/long-waits.ts";

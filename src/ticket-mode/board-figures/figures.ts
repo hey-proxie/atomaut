@@ -12,7 +12,7 @@ import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import { type Entry, isLive, type Queue, writerLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { allowanceHolds, keptSlots, nextStarts } from "../queue.ts";
+import { allowanceHolds, keptSlots, nextStarts } from "../queue-store/queue.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
 

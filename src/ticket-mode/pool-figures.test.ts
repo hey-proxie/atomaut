@@ -7,7 +7,7 @@ import { fillFiguresOf, newFillState, runFiguresOf } from "./health-figures.ts";
 import { memoryDrain, poolFixture } from "./pool-fixture.ts";
 import { deliberateHold } from "./pool-start.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
-import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "./queue.ts";
+import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "./queue-store/queue.ts";
 import { recordBlockers, recordPaths } from "./queue/queue-transitions.ts";
 import type { Blocker, TicketSource } from "./source.ts";
 

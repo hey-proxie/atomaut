@@ -25,7 +25,7 @@ import { ASK_USER, DANGEROUS_RM, MAIN_RM, PARSE_COMMAND, PARSE_RM, PARSE_WARNING
 import { herdrName, ticketDir } from "../pool.ts";
 import { finish, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyQueue, nextStarts } from "../queue.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { enqueue, type Entry, type Queue, type RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { heldRepoOf, holdRepo, holdWords, releaseRepo, releaseRepos, releaseSettledPushHolds, reposOfEntry, repoHoldReason } from "./holds.ts";

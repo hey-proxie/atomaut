@@ -13,7 +13,7 @@ import { reasonOf } from "../board-view/run-reason.ts";
 import { finish, markStarting, planDone } from "./queue-transitions.ts";
 import { stepBranchOf } from "../board-view/plan-steps.ts";
 import { retry, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { nextStarts } from "../queue.ts";
+import { nextStarts } from "../queue-store/queue.ts";
 import { keptPullRound, restoreAfterRound } from "../pool-base-merge.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";

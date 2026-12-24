@@ -17,7 +17,7 @@ import { saveLedger as saveFilingLedger, EMPTY_LEDGER as EMPTY_FILING, ledgerPat
 import { type OperatorDeps, operatorSweep } from "./sweep.ts";
 import { type Entry } from "./order.ts";
 import { ledgerPath, type OperatorLedger, type RunRecord } from "./ledger.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { QueueDatabase } from "../queue-store/database.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
 

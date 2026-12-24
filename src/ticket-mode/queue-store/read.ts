@@ -3,7 +3,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { emptyQueue, queueAsRead, type SavedQueue } from "../queue.ts";
+import { emptyQueue, queueAsRead, type SavedQueue } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { QueueDatabase } from "./database.ts";
 import { DATABASE_FILE, namesDatabase } from "./outside-file.ts";

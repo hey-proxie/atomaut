@@ -11,7 +11,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { enqueue, retry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
 import { approve, checkRound, conflictRound, holdForSession, keepCheckHeads, recordCheckHeads, respond, feedbackRound, MAX_FEEDBACK_ROUNDS, markPublishRunning, markPublishStarting, publishDone, publishFailed, queuePublish, finish, markResumed, markRunning, markStarting, park, recordTrackerStates, pauseQueue, resumeQueue } from "./queue-transitions.ts";
 import { talk } from "./talk.ts";
-import { emptyQueue, loadQueue, nextStarts, saveQueue } from "../queue.ts";
+import { emptyQueue, loadQueue, nextStarts, saveQueue } from "../queue-store/queue.ts";
 import { keepQueueHeads } from "./queue-merge-queue.ts";
 import { GREEN_HEAD, choice, endedWith, entryOfA, keys, pr, readyToMerge, ticket } from "./queue-fixture.ts";
 

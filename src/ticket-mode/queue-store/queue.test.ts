@@ -3,15 +3,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { isParked } from "./board-view/pull-status-and-notes.ts";
-import { recordBlockerDeclared } from "./queue/queue-ticket-text.ts";
-import { liveRunCount } from "./queue/live-runs.ts";
-import { amend, byIdentifier, childOrder, refuseParents, dismiss, enqueue, isLive, leaveBatch, PLAN_BATCH_MAX, remove, retry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { batchPlanDone, publishDone, queuePublish, finish, markResumed, markRunning, markStarting, observe, park, recordBlockers, recordRepos, planDone, recordPullStates, recordTrackerStates, setMax, pauseQueue, resumeQueue, unpark, unreadBlockerKeys, unsettledKeys } from "./queue/queue-transitions.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { recordBlockerDeclared } from "../queue/queue-ticket-text.ts";
+import { liveRunCount } from "../queue/live-runs.ts";
+import { amend, byIdentifier, childOrder, refuseParents, dismiss, enqueue, isLive, leaveBatch, PLAN_BATCH_MAX, remove, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { batchPlanDone, publishDone, queuePublish, finish, markResumed, markRunning, markStarting, observe, park, recordBlockers, recordRepos, planDone, recordPullStates, recordTrackerStates, setMax, pauseQueue, resumeQueue, unpark, unreadBlockerKeys, unsettledKeys } from "../queue/queue-transitions.ts";
 import { emptyQueue, loadQueue, nextStarts, saveQueue } from "./queue.ts";
-import type { Blocker } from "./source.ts";
-import { batched, choice, keys, planChoice, queuedA, readyToMerge, ticket } from "./queue/queue-fixture.ts";
+import type { Blocker } from "../source.ts";
+import { batched, choice, keys, planChoice, queuedA, readyToMerge, ticket } from "../queue/queue-fixture.ts";
 
 test("enqueue adds what you selected, in order, once each, with no repository until the worker chooses", () => {
   let queue = enqueue(emptyQueue(3), [ticket("A"), ticket("B")], { choice, now: 1 });

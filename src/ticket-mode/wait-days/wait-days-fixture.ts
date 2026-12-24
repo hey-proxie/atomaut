@@ -2,7 +2,7 @@
 // no-token: none -- queues built with the board's own transitions
 /** HEY-33: the queue of A11-298's case, for the tests of the day record of queued waits. */
 import { ticketOf } from "../kept-pulls-fixture.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 

@@ -8,7 +8,7 @@
  * rules (`after-merge/verify.ts`), so only a `quick` writer run is retried.
  */
 import { type PublishRun, type Queue, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
-import { queueWriter, STOPPED_ON_THE_BOARD, writerOf } from "./queue.ts";
+import { queueWriter, STOPPED_ON_THE_BOARD, writerOf } from "./queue-store/queue.ts";
 
 /** The id of the run that retries the writer run `id`. PURE. */
 export const retryIdOf = (id: string): string => `${id}-retry`;

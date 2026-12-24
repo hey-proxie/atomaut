@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { emptyQueue } from "../ticket-mode/queue.ts";
+import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import { enqueue, type Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswerRoute, sessionAnswersPath } from "../ticket-mode/session-asks/session-answers.ts";
 import { sessionAsksRoute } from "../ticket-mode/session-asks/session-asks.ts";

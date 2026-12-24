@@ -22,7 +22,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { batchDir, batchFolder, herdrName, ticketDir } from "../pool.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

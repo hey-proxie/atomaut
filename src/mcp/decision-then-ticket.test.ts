@@ -8,7 +8,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { enqueue, type Outcome } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import { emptyQueue, saveQueue } from "../ticket-mode/queue.ts";
+import { emptyQueue, saveQueue } from "../ticket-mode/queue-store/queue.ts";
 import { createBoard } from "../ticket-mode/server.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import type { Ticket } from "../ticket-mode/source.ts";

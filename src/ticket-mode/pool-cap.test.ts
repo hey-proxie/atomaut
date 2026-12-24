@@ -15,7 +15,7 @@ import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./poo
 import { WAIT_LIMIT_MS } from "./pool-cap.ts";
 import { MAX_CAP_PLANS } from "./queue/queue-cap.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { feedbackRound, finish, MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
 import { ticketDir } from "./ticket-paths.ts";

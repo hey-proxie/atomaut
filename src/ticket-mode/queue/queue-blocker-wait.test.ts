@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, type Queue } from "./queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordBlockers, recordPaths, resumeQueue } from "./queue-transitions.ts";
-import { emptyQueue, nextStarts } from "../queue.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { logOf } from "./run-log.ts";
 import { recordStoppedStates, releaseWait, requeueBehindBlocker, resumesStoppedSession, unlistedKeysDue } from "./queue-blocker-wait.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";

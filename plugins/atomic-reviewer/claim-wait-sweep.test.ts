@@ -15,7 +15,7 @@ import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, sta
 import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../../src/ticket-mode/claim-retry.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
 import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
-import { emptyQueue } from "../../src/ticket-mode/queue.ts";
+import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";

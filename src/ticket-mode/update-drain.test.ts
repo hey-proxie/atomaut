@@ -13,7 +13,7 @@ import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { updateBanner } from "./board-view/update-banner.ts";
 import { reasonOf, updateLines } from "./board-view/run-reason.ts";
-import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
+import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
 import { markStarting } from "./queue/queue-transitions.ts";
 import { recordToolPin, requeueForUpdate } from "./queue/queue-pins.ts";
 import type { DrainRecord } from "../install/update/update-drain.ts";

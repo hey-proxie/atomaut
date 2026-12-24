@@ -2,7 +2,7 @@
 // no-token: none -- the queue's transitions are pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { retry, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { checkRound, finish } from "./queue-transitions.ts";
 import { plannerDecided, recordRereview, settleStandoff, standoffRound, workerRoundEnded } from "./queue-standoff.ts";

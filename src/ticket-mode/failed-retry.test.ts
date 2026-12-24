@@ -12,7 +12,7 @@ import { type PoolContext } from "./pool-context.ts";
 import { herdrName } from "./pool.ts";
 import { writerDir } from "./ticket-paths.ts";
 import { publishDir } from "./pool-paths.ts";
-import { emptyQueue, queueWriter, writerOf, writerToStart } from "./queue.ts";
+import { emptyQueue, queueWriter, writerOf, writerToStart } from "./queue-store/queue.ts";
 import { find, replace, type PublishRun, type Queue, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markStarting } from "./queue/queue-transitions.ts";
 import { LOST_IN_RESTART, loseInRestart } from "./queue/queue-readopt.ts";

@@ -7,7 +7,7 @@ import { reroute } from "./queue-reroute.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { finish, markRunning, markStarting, park, resumeQueue } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

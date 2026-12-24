@@ -18,7 +18,7 @@ import { poolFixture } from "../pool-fixture.ts";
 import { heldRuns } from "../pool-figures.ts";
 import { queueView } from "../queue-view.ts";
 import { logOf } from "../queue/run-log.ts";
-import { loadQueue, saveQueue } from "../queue.ts";
+import { loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
 import { ticketDir, ticketFolder } from "../ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

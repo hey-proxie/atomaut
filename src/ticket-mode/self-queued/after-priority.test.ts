@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { emptyQueue, nextStarts } from "../queue.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markQueuedBy } from "../queue/run-log.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";

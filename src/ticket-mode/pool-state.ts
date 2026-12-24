@@ -4,7 +4,7 @@ import { type Entry, type Outcome, type PublishRun, type Queue, type RunChoice, 
 import { batchDir, batchFolder, publishDir, publishFolder, type RunPlace } from "./pool-paths.ts";
 import { herdrName } from "./pool-herdr.ts";
 import { ticketDir, ticketFolder, writerDir, writerFolder } from "./ticket-paths.ts";
-import { writerOf } from "./queue.ts";
+import { writerOf } from "./queue-store/queue.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { causeCodeOf } from "./crash-retry.ts";
 import { settleQueue } from "./queue-store/settle.ts";

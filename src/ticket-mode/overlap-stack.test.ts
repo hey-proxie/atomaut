@@ -8,7 +8,7 @@ import { overlapStackOf } from "./board-view/overlap-stack.ts";
 import { stackNote, stackedOn, waitNote } from "./board-view/pull-status-and-notes.ts";
 import { keysWithStackAbove, stackedOnItNote } from "./board-view/stack-wait.ts";
 import { waitsOn } from "./board-view/pull-status-and-notes.ts";
-import { nextStarts } from "./queue.ts";
+import { nextStarts } from "./queue-store/queue.ts";
 import { dropSettledOverlapStacks } from "./queue/queue-overlap-stack.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { regionClaimsOf } from "./region-claims.ts";
@@ -56,23 +56,23 @@ const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 6, paused: fals
 const startedKeys = (queue: Queue): string[] => nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key);
 
 test("HEY-184: two queued tickets with no plan paths whose open pull requests share a file: the second waits for the first to merge instead of stacking on it", () => {
-  const first = finishedWith("A11-1", 11, { files: ["src/ticket-mode/queue.ts", "src/other.ts"] });
-  const second = queuedWith("A11-2", 12, { files: ["src/ticket-mode/queue.ts", "src/other.ts"], over: { paths: [] } });
+  const first = finishedWith("A11-1", 11, { files: ["src/ticket-mode/queue-store/queue.ts", "src/other.ts"] });
+  const second = queuedWith("A11-2", 12, { files: ["src/ticket-mode/queue-store/queue.ts", "src/other.ts"], over: { paths: [] } });
   const queue = queueOf(first, second);
   assert.deepEqual(startedKeys(queue), [], "the second does not start while the first's pull request is open");
   assert.equal(overlapWait(second, queue.entries)?.key, "A11-1", "it is held by the run it overlaps");
-  assert.equal(overlapWait(second, queue.entries)?.path, "src/ticket-mode/queue.ts");
+  assert.equal(overlapWait(second, queue.entries)?.path, "src/ticket-mode/queue-store/queue.ts");
   assert.equal(overlapStackOf(second, queue.entries), null, "and no stack is offered on it");
-  assert.equal(waitNote(second, queue.entries), "Waits on A11-1 #11: both touch src/ticket-mode/queue.ts, src/other.ts");
+  assert.equal(waitNote(second, queue.entries), "Waits on A11-1 #11: both touch src/ticket-mode/queue-store/queue.ts, src/other.ts");
   const merged = { ...first, pullStates: { [pullOf(11)]: "merged" } } as Entry;
   assert.deepEqual(startedKeys(queueOf(merged, second)), ["A11-2"], "once the first's pull request has merged, the second starts");
   assert.equal(nextStarts(queueOf(merged, second), { load: 0, cores: 14 })[0].overlapStack, undefined, "alone, on the default branch");
 });
 
 test("HEY-184: a run already recorded as stacked on the run it overlaps keeps its stack: it starts on its branch, and its brief opens its pull request with no --base", () => {
-  const first = finishedWith("A11-1", 11, { files: ["src/ticket-mode/queue.ts", "src/other.ts"] });
-  const recorded = { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/ticket-mode/queue.ts", others: [] };
-  const second = queuedWith("A11-2", 12, { files: ["src/ticket-mode/queue.ts", "src/other.ts"], over: { paths: [], overlapStack: recorded } });
+  const first = finishedWith("A11-1", 11, { files: ["src/ticket-mode/queue-store/queue.ts", "src/other.ts"] });
+  const recorded = { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/ticket-mode/queue-store/queue.ts", others: [] };
+  const second = queuedWith("A11-2", 12, { files: ["src/ticket-mode/queue-store/queue.ts", "src/other.ts"], over: { paths: [], overlapStack: recorded } });
   const queue = queueOf(first, second);
   const [started, ...rest] = nextStarts(queue, { load: 0, cores: 14 });
   assert.deepEqual([started.ticket.key, rest.length], ["A11-2", 0], "the second starts at once, and the first is already worked");
@@ -83,7 +83,7 @@ test("HEY-184: a run already recorded as stacked on the run it overlaps keeps it
   const text = briefText({ ticket: { ...stacked.ticket, status: "", statusOrder: 0, team: "A11", project: null, priority: 0, parent: null } as Ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { [REPO]: "/work/agent-org" },
     worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", stackedOn: stackedOn(stacked, [first, stacked]), overlapStack: started.overlapStack, drafts: false });
   for (const part of ["## Stack on the work you wait for", `- A11-1: ${pullOf(11)}, on branch \`admin/a11-1\``, "`node bin.ts ticket:worktree agent-org --from <branch>`", "`gh pr create`, ready",
-    "A11-1 does not block this ticket. It changes `src/ticket-mode/queue.ts`, which this ticket changes too"]) assert.ok(text.includes(part), part);
+    "A11-1 does not block this ticket. It changes `src/ticket-mode/queue-store/queue.ts`, which this ticket changes too"]) assert.ok(text.includes(part), part);
   assert.equal(text.includes("These tickets block this one"), false, "it does not say the base blocks the ticket");
 });
 
@@ -127,12 +127,12 @@ test("A11-374: a ticket with no repository known claims nothing, and one with a 
 });
 
 test("HEY-184: a ticket's Region names what it claims when it has no plan and no pull request, and the claim is its own repository's unless the Region names a cloned one: it holds the run, which waits instead of stacking", () => {
-  assert.deepEqual(regionClaimsOf("## Region\n\nagent-org ticket mode: `src/ticket-mode/queue.ts` and `lab:docs/a.md`, `other:x/y.ts`.\n", [REPO, "lab"]), [":src/ticket-mode/queue.ts", "lab:docs/a.md", ":x/y.ts"]);
+  assert.deepEqual(regionClaimsOf("## Region\n\nagent-org ticket mode: `src/ticket-mode/queue-store/queue.ts` and `lab:docs/a.md`, `other:x/y.ts`.\n", [REPO, "lab"]), [":src/ticket-mode/queue-store/queue.ts", "lab:docs/a.md", ":x/y.ts"]);
   assert.deepEqual(regionClaimsOf("no region here", [REPO]), []);
-  const below = finishedWith("A11-1", 11, { files: ["src/ticket-mode/queue.ts", "src/other.ts"] });
-  const overlapping = run("A11-2", { regionPaths: [":src/ticket-mode/queue.ts", ":src/other.ts"] });
+  const below = finishedWith("A11-1", 11, { files: ["src/ticket-mode/queue-store/queue.ts", "src/other.ts"] });
+  const overlapping = run("A11-2", { regionPaths: [":src/ticket-mode/queue-store/queue.ts", ":src/other.ts"] });
   assert.equal(overlapWait(overlapping, [below, overlapping])?.key, "A11-1", "its Region meets a file the run below changes, so it is held by that run");
-  assert.equal(overlapWait(overlapping, [below, overlapping])?.path, "src/ticket-mode/queue.ts");
+  assert.equal(overlapWait(overlapping, [below, overlapping])?.path, "src/ticket-mode/queue-store/queue.ts");
   assert.equal(overlapStackOf(overlapping, [below, overlapping]), null, "and it is not stacked on it");
   assert.deepEqual(startedKeys(queueOf(below, overlapping)), [], "it does not start while the run below's pull request is open");
   assert.deepEqual(startedKeys(queueOf(below, run("A11-3", { regionPaths: [":src/elsewhere.ts"] }))), ["A11-3"], "a Region that meets no file starts without a hold");

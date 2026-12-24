@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, find, replace, type Queue } from "./queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, resumeQueue } from "./queue-transitions.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { lostBeforeThisStart, loseInRestart } from "./queue-readopt.ts";
 import { requeueForUpdate } from "./queue-pins.ts";
 import { resumeLine } from "../board-view/run-reason.ts";

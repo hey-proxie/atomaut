@@ -15,7 +15,7 @@ import { wokenPassFinished } from "../pool-settled-fixture.ts";
 import { createPool } from "../pool.ts";
 import { PLANNER, standoffRun, trackerWith } from "../pool-standoff-fixture.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { queueWriter } from "../queue.ts";
+import { queueWriter } from "../queue-store/queue.ts";
 
 const NOW = 100_000_000;
 const MINUTE = 60_000;

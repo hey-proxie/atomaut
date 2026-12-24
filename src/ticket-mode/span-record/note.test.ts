@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { SpanCheck } from "./checks.ts";
 import { loadSpanRecord, spanRecordPath } from "./file.ts";

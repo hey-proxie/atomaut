@@ -8,7 +8,7 @@ import { waitNote } from "./board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "./queue/queue-transitions.ts";
-import { emptyQueue, nextStarts } from "./queue.ts";
+import { emptyQueue, nextStarts } from "./queue-store/queue.ts";
 import type { Ticket } from "./source.ts";
 
 const REPO = "atomaut";
@@ -39,12 +39,12 @@ test("HEY-297: HEY-280 starts at once beside HEY-290's open pull request, which 
 });
 
 test("HEY-297: two runs that change one source file still take turns", () => {
-  const source = inRepo("src/ticket-mode/queue.ts", "src/ticket-mode/queue.test.ts");
+  const source = inRepo("src/ticket-mode/queue-store/queue.ts", "src/ticket-mode/queue-store/queue.test.ts");
   const both = queued({ "A-1": source, "A-2": source });
   assert.deepEqual(started(both), ["A-1"], "only the first starts");
   const running = markRunning(markStarting(both, "A-1", { now: 2 }), "A-1", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(started(running), [], "the second waits while the first runs");
-  assert.equal(waitNote(running.entries[1], running.entries), "Waits on A-1: both touch src/ticket-mode/queue.ts", "and the test file they share is not named");
+  assert.equal(waitNote(running.entries[1], running.entries), "Waits on A-1: both touch src/ticket-mode/queue-store/queue.ts", "and the test file they share is not named");
   const ended = { ...running, entries: running.entries.map((entry) => (entry.ticket.key === "A-1" ? { ...entry, phase: "finished" as const } : entry)) };
   assert.deepEqual(started(ended), ["A-2"]);
 });

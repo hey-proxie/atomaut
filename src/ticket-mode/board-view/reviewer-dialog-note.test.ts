@@ -2,7 +2,7 @@
 // no-token: none -- pure notes, a queue held in memory, and a pool over fakes with an injected clock; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";

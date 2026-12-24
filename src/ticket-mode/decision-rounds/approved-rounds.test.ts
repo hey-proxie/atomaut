@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { PullRead, ReviewWord } from "../board-view/pull-review-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, settled, standoffRun, trackerWith } from "../pool-standoff-fixture.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { markApprovedRounds } from "./approved-rounds.ts";

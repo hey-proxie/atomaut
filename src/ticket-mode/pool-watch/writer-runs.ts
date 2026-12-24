@@ -11,7 +11,7 @@ import { type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { endWriter, finishWriter } from "../pool-board-runs.ts";
 import { finishCheckRun } from "../pool-check-runs.ts";
 import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merge/verify.ts";
-import { observeWriter, writerResumed, writerWaiting } from "../queue.ts";
+import { observeWriter, writerResumed, writerWaiting } from "../queue-store/queue.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { dialogAnswered } from "./run-dialogs.ts";
 import { type Listed, stoppedWorking } from "./run-state.ts";

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, find, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue, nextStarts } from "../queue.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { markRunning, markStarting, resumeQueue, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
 import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";

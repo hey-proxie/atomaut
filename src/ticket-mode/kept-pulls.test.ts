@@ -9,7 +9,7 @@ import { pullReviewsOf } from "./pool-reviewers.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { PullRead } from "./board-view/pull-review-state.ts";
 import { finishedWith, ticketOf } from "./kept-pulls-fixture.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { enqueue, find, remove, retry, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "./queue/queue-next-step.ts";
 import { finish, markRunning, markStarting, recordPullStates } from "./queue/queue-transitions.ts";

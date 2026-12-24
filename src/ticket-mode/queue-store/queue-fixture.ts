@@ -1,5 +1,5 @@
 /** module: the queues the queue store's tests start from (HEY-274) */
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "./queue.ts";
 import { enqueue, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../source.ts";
 

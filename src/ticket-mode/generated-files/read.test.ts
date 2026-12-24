@@ -10,7 +10,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { followOverlaps } from "../pool-overlap.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../source.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";

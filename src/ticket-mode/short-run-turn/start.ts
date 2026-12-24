@@ -9,7 +9,7 @@ import { PUBLISH_KEYS, roleRunKeys } from "../host-pressure/run-keys.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
-import { keptSlots, writerOf } from "../queue.ts";
+import { keptSlots, writerOf } from "../queue-store/queue.ts";
 import { writerRole } from "./roles.ts";
 import { readyDecidingRound, type ShortRunTurn, shortRunTurns } from "./turn.ts";
 

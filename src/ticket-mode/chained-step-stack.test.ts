@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "./pool-tracker.ts";
-import { nextStarts } from "./queue.ts";
+import { nextStarts } from "./queue-store/queue.ts";
 import { recordBlockers, recordHeads } from "./queue/queue-transitions.ts";
 import { recordStepBranches } from "./queue/queue-step-branches.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";

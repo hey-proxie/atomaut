@@ -16,7 +16,7 @@ import type { PoolContext } from "./pool-context.ts";
 import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Git } from "./worktree-ready/worktree.ts";
 import { BRIEF_FILE } from "./worker-files.ts";

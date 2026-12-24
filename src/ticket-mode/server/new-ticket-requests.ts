@@ -9,7 +9,7 @@ import { loadLedger } from "../board-filing/ledger.ts";
 import { agentName, freshId, queueAgentWriterRequest } from "../board-filing/writer-requests.ts";
 import { askedAgain } from "../failed-retry.ts";
 import { type Placement, placementOf } from "../run-filing/writer-placement.ts";
-import { dismissFinishedWriters, dismissWriter, queueWriter, writerOf } from "../queue.ts";
+import { dismissFinishedWriters, dismissWriter, queueWriter, writerOf } from "../queue-store/queue.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import type { Json } from "../local-http.ts";
 import type { Ticket } from "../source.ts";

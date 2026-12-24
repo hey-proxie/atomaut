@@ -9,7 +9,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createPool } from "../../ticket-mode/pool.ts";
 import { herdrServerCommand, herdrServiceOf } from "../../ticket-mode/pool-herdr.ts";
-import { emptyQueue } from "../../ticket-mode/queue.ts";
+import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { cgroupPath, type HerdrPlace, herdrPlace, isHerdrServer, type PlaceReads } from "./herdr-place.ts";
 import { startHerdr, type MoveDeps } from "./herdr-move.ts";

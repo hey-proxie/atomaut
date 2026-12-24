@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { loadQueue, saveQueue } from "../queue.ts";
+import { loadQueue, saveQueue } from "./queue.ts";
 import { exportQueue } from "./export-command.ts";
 import { openQueueFiles } from "./files.ts";
 import { queueOf } from "./queue-fixture.ts";

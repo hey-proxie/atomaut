@@ -7,7 +7,7 @@ import { testEach } from "../lib/test-each.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "./queue/queue-transitions.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import type { Ticket, TicketSource } from "./source.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
 

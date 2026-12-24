@@ -11,7 +11,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { createPool } from "./pool.ts";
 import { fakeHerdr } from "./pool-fixture.ts";
 import { enqueue, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./source.ts";

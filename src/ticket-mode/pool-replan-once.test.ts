@@ -17,7 +17,7 @@ import { requeueFreshPlanner } from "./pool-replan-once.ts";
 import { enqueue, find, type Entry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./source.ts";
 import { ticketDir } from "./ticket-paths.ts";

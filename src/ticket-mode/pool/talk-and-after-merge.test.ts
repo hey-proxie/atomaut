@@ -22,7 +22,7 @@ import { reasonOf } from "../board-view/run-reason.ts";
 import { herdrName, ticketDir } from "../pool.ts";
 import { finish, markResumed, park } from "../queue/queue-transitions.ts";
 import { enqueue, talkRound, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { PullState, TicketSource } from "../source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { endWith, draftOfNbf1, doneTracker } from "./tracker-and-writer-fixture.test.support.ts";

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits, type HostReads, type RebootHost } from "../host-kernel.ts";
 import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { ticketHolds, type TicketReads } from "../install/ticket-drain.ts";
-import { emptyQueue } from "../ticket-mode/queue.ts";
+import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 
 /** The text of the module and of the hang-settings code it re-exports: the source-scanning guards cover both, since the sudo texts and the file's path live in the second. */

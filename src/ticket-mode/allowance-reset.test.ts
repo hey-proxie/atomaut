@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { ticketDir } from "./ticket-paths.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { ALLOWANCE_BACK_PROMPT, ALLOWANCE_RETRY_MS } from "./allowance.ts";
-import { ALLOWANCE_GRACE_MS, allowanceHolds, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "./queue.ts";
+import { ALLOWANCE_GRACE_MS, allowanceHolds, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "./queue-store/queue.ts";
 import { RESUME_PROMPT } from "./pool-resume.ts";
 import { whyNothingStarts } from "./pool-start.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";

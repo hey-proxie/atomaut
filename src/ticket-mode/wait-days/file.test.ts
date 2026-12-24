@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { loadWaitDays, noteWaitDay, waitDaysPath } from "./file.ts";
 import { at } from "./wait-days-fixture.ts";

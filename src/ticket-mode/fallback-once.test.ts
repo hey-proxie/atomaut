@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { enqueue, find, replace, retry, reviewRound, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, planDone, resumeQueue } from "./queue/queue-transitions.ts";
 import { requeueStarting } from "./queue/queue-readopt.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { logOf } from "./queue/run-log.ts";
 import { fallbackLeft, feedbackAfterReplaced, replacedLine, replacedThisStart, requeueFresh, withFallback } from "./fallback-once.ts";
 import type { Ticket } from "./source.ts";

@@ -4,7 +4,7 @@
 import { type PublishRun, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { markPublishRunning, markPublishStarting } from "../queue/queue-transitions.ts";
 import { recordPublishPin } from "../queue/queue-pins.ts";
-import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, writerOf } from "../queue.ts";
+import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, writerOf } from "../queue-store/queue.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
 import { checkRunBrief } from "../pool-check-runs.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";

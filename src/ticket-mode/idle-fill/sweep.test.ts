@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, remove, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReservations } from "../queue/queue-reserve.ts";
 import { logOf, markQueuedBy } from "../queue/run-log.ts";

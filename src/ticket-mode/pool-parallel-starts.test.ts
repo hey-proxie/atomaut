@@ -11,7 +11,7 @@ import { fakeHerdr, poolFixture } from "./pool-fixture.ts";
 import { createPool, herdrName, type QueueStore } from "./pool.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, resumeQueue } from "./queue/queue-transitions.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 
 const RUNNING = "A11-499";

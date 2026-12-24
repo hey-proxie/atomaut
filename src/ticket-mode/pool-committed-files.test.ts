@@ -11,7 +11,7 @@ import { readCommittedFiles, takeWorktreesToRead } from "./pool-overlap.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
 import { recordCommittedFiles } from "./queue/queue-overlap-stack.ts";
 import { markRunning, markStarting, resumeQueue } from "./queue/queue-transitions.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import type { Ticket } from "./source.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { defaultGit } from "./worktree-ready/worktree.ts";

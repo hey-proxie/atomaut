@@ -18,7 +18,7 @@ import { escalationReason, OFF_LIST_PREFIX } from "./escalation.ts";
 import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "./unrouted-waits/detect.ts";
 import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { TicketSource } from "./source.ts";
 import { ticketDir } from "./ticket-paths.ts";

@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
-import { queueWriter } from "../queue.ts";
+import { queueWriter } from "../queue-store/queue.ts";
 import { writerFolder } from "../ticket-paths.ts";
 import type { Ticket, TicketSource } from "../source.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
