@@ -6,7 +6,7 @@ import { type BlockedPull, stoppedRoundStop } from "./round-limits/feedback-roun
 import { type PoolContext } from "./pool-context.ts";
 import { blockTextOf } from "./pool-deciding.ts";
 import { readEach } from "./pool-reads.ts";
-import { reviewerLooksAgain } from "./pool-reviewers.ts";
+import { reviewerLooksAgain } from "./pool-reviewers/pool-reviewers.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { reviewAtHead } from "./pr-state-machine/pr-state-machine.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";

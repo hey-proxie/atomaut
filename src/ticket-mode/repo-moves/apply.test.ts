@@ -7,7 +7,7 @@ import { newPoolContext, type PoolContext, type PoolDeps } from "../pool-context
 import { poolFixture } from "../pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { readReviewerMemory, noReviewerMemory, reviewerMemoryPath, writeReviewerMemory, type Look } from "../reviewer-port/reviewer-port.ts";
-import { adoptRememberedReviewers } from "../pool-reviewers.ts";
+import { adoptRememberedReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { applyMoves } from "./apply.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";

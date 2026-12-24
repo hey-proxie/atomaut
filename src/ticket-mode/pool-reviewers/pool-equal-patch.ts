@@ -1,12 +1,12 @@
 // @ts-check
 /** The board never merges: it only asks the arm bot to arm a pull request. */
-import { log, messageOf } from "./pool-state.ts";
-import { askRefusal } from "./merge-holds/person.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { type Carried, isReviewerAuthor, reviewerLogin, type ReviewState, reviewPostedAt } from "./reviewer-port/reviewer-port.ts";
-import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "./stacked-pulls/stack-merge.ts";
-import type { EqualPatchApproval } from "../plugins/contracts/equal-patch.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { log, messageOf } from "../pool-state.ts";
+import { askRefusal } from "../merge-holds/person.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { type Carried, isReviewerAuthor, reviewerLogin, type ReviewState, reviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
+import type { EqualPatchApproval } from "../../plugins/contracts/equal-patch.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 
 /**
  * What a pool remembers while it runs, by `url@head`: the heads the code host said have no approval at an equal patch (a head's patch never changes, so that answer holds), when a read last could not answer (asked again only after

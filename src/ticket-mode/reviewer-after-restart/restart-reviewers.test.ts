@@ -12,7 +12,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
-import { HandReviewRefusal } from "../pool-review-by-hand.ts";
+import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
 import { loadReviewerGate, noReviewerMemory, REVIEWER_LOGIN, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { restartReviewersAfter, type RestartRead, type RestartSeams } from "./restart-reviewers.ts";
 

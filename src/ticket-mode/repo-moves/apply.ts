@@ -7,7 +7,7 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { rememberReviewers } from "../pool-reviewers.ts";
+import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { RepoMoves } from "./moves.ts";
 import { moveMap, moveMemoryInPlace, moveQueuePulls, moveReviewerFile, movedValue, moveSet } from "./rewrite.ts";

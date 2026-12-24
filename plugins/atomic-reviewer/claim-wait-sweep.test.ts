@@ -11,7 +11,7 @@ import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool-context.ts";
-import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers.ts";
+import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers/pool-reviewers.ts";
 import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../../src/ticket-mode/outside-calls/claim-retry.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
 import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";

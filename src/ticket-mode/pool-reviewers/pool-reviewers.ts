@@ -1,29 +1,29 @@
 // @ts-check
 
-import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "./reviewer-port/reviewer-port.ts";
-import { log, messageOf, update } from "./pool-state.ts";
-import { goingOnWhileClaimsWait, type TakeLook } from "./outside-calls/claim-retry.ts";
+import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { log, messageOf, update } from "../pool-state.ts";
+import { goingOnWhileClaimsWait, type TakeLook } from "../outside-calls/claim-retry.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
-import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { recordVerdictNotPosted } from "./queue/queue-transitions.ts";
-import type { ApprovedPull } from "./queue/run-log.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText, REVIEWER_OFF_LINE } from "./board-view/pull-review-state.ts";
-import { boardPullsOf } from "./pull-reading/kept-pulls.ts";
-import { repositorySlugOf, samePull } from "./board-view/pull-url.ts";
-import { hasDecisionsSection } from "./decisions/ticket-decisions.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { recordVerdictNotPosted } from "../queue/queue-transitions.ts";
+import type { ApprovedPull } from "../queue/run-log.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText, REVIEWER_OFF_LINE } from "../board-view/pull-review-state.ts";
+import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
+import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
+import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
-import { heldBy } from "./pool-standoff.ts";
-import { acceptanceRoundLine } from "./review-blocks/block.ts";
-import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./pool-reviewers/reviewer-start-attempts.ts";
-import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./pool-reviewers/rereview-starts.ts";
-import { wroteVerdictSinceStart, keepBlock } from "./pool-reviewers/unposted-verdicts.ts";
-import { lookAt, CLAIM_PROBLEM, showStartRefusals } from "./pool-reviewers/reviewer-look.ts";
-export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers } from "./pool-reviewers/reviewer-start-attempts.ts";
-export type { ReviewedHead } from "./pool-reviewers/reviewer-start-attempts.ts";
-export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./pool-reviewers/rereview-starts.ts";
-export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./pool-reviewers/unposted-verdicts.ts";
-export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./pool-reviewers/reviewer-look.ts";
+import { heldBy } from "../pool-standoff.ts";
+import { acceptanceRoundLine } from "../review-blocks/block.ts";
+import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
+import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
+import { wroteVerdictSinceStart, keepBlock } from "./unposted-verdicts.ts";
+import { lookAt, CLAIM_PROBLEM, showStartRefusals } from "./reviewer-look.ts";
+export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
+export type { ReviewedHead } from "./reviewer-start-attempts.ts";
+export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./rereview-starts.ts";
+export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./unposted-verdicts.ts";
+export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./reviewer-look.ts";
 
 /**
  * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): the first `not-convinced` verdict on each head asks

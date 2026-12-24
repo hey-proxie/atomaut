@@ -2,20 +2,20 @@
 // no-token: none -- a sweep over a hand-made context, with a code host that lists nothing and a gate that was never loaded in this file
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PoolContext } from "./pool-context.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { ReviewBrief, Reviewer } from "../plugins/contracts/reviewer.ts";
-import type { ReviewState } from "./reviewer-port/reviewer-port.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PoolContext } from "../pool-context.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { ReviewBrief, Reviewer } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { adoptRememberedReviewers, briefOf, rememberReviewers, reviewNewHeads } from "./pool-reviewers.ts";
-import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
-import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { escalationList } from "./decisions/escalation.ts";
+import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { escalationList } from "../decisions/escalation.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 /** Run `act` with stderr captured, and return the lines it wrote. */
 async function captureStderr(act: () => Promise<void>): Promise<string[]> {

@@ -7,7 +7,7 @@
  */
 import type { PullRerunRequest } from "../pull-routes/pull-rerun-route.ts";
 import { type PullRef, type PullRouteDeps, resolved } from "../pull-routes/pull-route.ts";
-import { HandReviewRefusal } from "../pool-review-by-hand.ts";
+import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
 import { commonRefusal } from "../board-routes/tracker-write-route.ts";
 import type { Following } from "./following.ts";
 

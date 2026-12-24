@@ -2,7 +2,7 @@
  * The brief a reviewer is started with for a pull request (A11-156): the ticket's Done-when and Acceptance, its decisions and the plan's, the closed work of its earlier pull requests, the step a partial pull request is judged against, and the word its ticket is named with.
  */
 import { type ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { onlyApprovalRed } from "../pool-approval-coverage.ts";
+import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
@@ -14,7 +14,7 @@ import { judgedStepOf } from "../brief-text/judged-step.ts";
 import { closingWordOf, leavesTicketOpen, type Sibling } from "../brief-text/closing-word.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { planDecisions, planStepSection } from "../pool-ticket-text.ts";
-import { refreshTicketText } from "../pool-held-text.ts";
+import { refreshTicketText } from "./pool-held-text.ts";
 import { escalationList } from "../decisions/escalation.ts";
 import { heldBy } from "../pool-standoff.ts";
 import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.ts";

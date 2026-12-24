@@ -16,10 +16,10 @@ import { setSignals, loadSignals, type BoardSignal } from "../board-signals/stor
 import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { onlyApprovalRed } from "../pool-approval-coverage.ts";
-import { bodyDigest } from "../body-digest.ts";
-import { HandReviewRefusal, reviewByHand } from "../pool-review-by-hand.ts";
-import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers.ts";
+import { onlyApprovalRed } from "../pool-reviewers/pool-approval-coverage.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
+import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
+import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers/pool-reviewers.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { log } from "../pool-state.ts";

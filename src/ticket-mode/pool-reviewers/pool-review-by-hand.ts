@@ -20,16 +20,16 @@
  * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green, unless they are red only for want of an approval: the reviewer refuses it, a refused head drops out of the early sweep until the board
  * restarts, and a restart would retire a reviewer with none to follow it.
  */
-import type { ReviewBrief } from "../plugins/contracts/reviewer.ts";
-import { checkVerdict } from "./pull-reading/check-verdict.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
+import { checkVerdict } from "../pull-reading/check-verdict.ts";
+import type { PoolContext } from "../pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, bodyChangedSinceReview } from "./pool-reviewers.ts";
-import { log } from "./pool-state.ts";
-import { attempt, messageOf } from "../lib/attempt.ts";
-import { isStalled, writeStall } from "./reviewer-stall/record.ts";
-import { answerableReview, earlierBlock, reviewPostedAt, reviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port/reviewer-port.ts";
+import { log } from "../pool-state.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
+import { isStalled, writeStall } from "../reviewer-stall/record.ts";
+import { answerableReview, earlierBlock, reviewPostedAt, reviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, type ReviewerPort, type ReviewState, startedWords } from "../reviewer-port/reviewer-port.ts";
 
 /** What a person is told of their ask, when the board did not refuse it. */
 export type HandReview = Readonly<{ said: string }>;

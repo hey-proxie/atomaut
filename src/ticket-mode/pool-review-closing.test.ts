@@ -11,7 +11,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "./reviewer-port/reviewer-port.ts";
-import { briefOf } from "./pool-reviewers.ts";
+import { briefOf } from "./pool-reviewers/pool-reviewers.ts";
 import { loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 

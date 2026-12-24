@@ -13,7 +13,7 @@ import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import type { ReviewerRef, ReviewerSettled } from "../plugins/contracts/reviewer.ts";
 import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
 import { REPO } from "../project/project-identity.ts";
-import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
+import { VERDICT_RETRY_MS } from "./pool-reviewers/pool-reviewers.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { RESTART_WINDOW_MS, type ReviewerStart } from "./reviewer-port/reviewer-restarts.ts";

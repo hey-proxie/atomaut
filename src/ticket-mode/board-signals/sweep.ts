@@ -6,7 +6,7 @@
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
-import { syncApprovalCoverage } from "../pool-approval-coverage.ts";
+import { syncApprovalCoverage } from "../pool-reviewers/pool-approval-coverage.ts";
 import { syncReadings } from "../readings/sweep.ts";
 import { syncRepoMoves } from "../repo-holds/moved-signals.ts";
 import { syncStalls } from "../stalls/sweep.ts";

@@ -8,7 +8,7 @@
  */
 import type { UpdateBranchResult } from "../plugins/contracts/code-host.ts";
 import { askUpdate } from "./pool-checks/pool-checks.ts";
-import { sayOnce } from "./pool-reviewers.ts";
+import { sayOnce } from "./pool-reviewers/pool-reviewers.ts";
 import type { BaseMerge } from "./pool-outcome.ts";
 import { holdsWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
 import { baseMergeWords, unheldConflictWords } from "./board-view/base-merge-words.ts";

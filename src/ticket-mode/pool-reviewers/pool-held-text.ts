@@ -1,8 +1,8 @@
 // @ts-check
-import { type PoolContext } from "./pool-context.ts";
-import { log, messageOf, update } from "./pool-state.ts";
-import { ticketTextRead } from "./queue/queue-held-text.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { log, messageOf, update } from "../pool-state.ts";
+import { ticketTextRead } from "../queue/queue-held-text.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 
 /** A ticket's text as the tracker answers it. */
 type TrackerText = Readonly<{ description: string; updatedAt?: string }>;

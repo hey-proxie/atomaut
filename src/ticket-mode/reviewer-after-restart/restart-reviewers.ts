@@ -21,8 +21,8 @@ import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Restart } from "../pool-resume.ts";
-import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-review-by-hand.ts";
-import { adoptRememberedReviewers, keepUnseenBlock, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers.ts";
+import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-reviewers/pool-review-by-hand.ts";
+import { adoptRememberedReviewers, keepUnseenBlock, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import { log } from "../pool-state.ts";
 import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port/reviewer-port.ts";
 

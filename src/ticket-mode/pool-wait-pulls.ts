@@ -15,7 +15,7 @@ import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { type PullTrouble, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "./wait-on/wait-pulls.ts";
 import type { FedTrouble } from "./wait-on/wait-types.ts";
-import { startOwedReviews } from "./pool-wait-own-review.ts";
+import { startOwedReviews } from "./pool-reviewers/pool-wait-own-review.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
 const MINUTE_MS = 60_000;

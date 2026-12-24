@@ -16,7 +16,7 @@ import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import { reviewLabel } from "../pool-reviewers.ts";
+import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
 import { syncUnreviewedGreens, UNREVIEWED_MS } from "./sweep.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";

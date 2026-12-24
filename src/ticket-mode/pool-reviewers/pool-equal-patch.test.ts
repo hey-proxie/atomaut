@@ -2,13 +2,13 @@
 // no-token: gh -- the code host, the reviewer, herdr and the clock are injected fakes; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
-import { isPullReadyToMerge } from "./board-view/pull-readiness.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { writeHolds } from "./merge-holds/store.ts";
-import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "./reviewer-port/reviewer-port.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { isPullReadyToMerge } from "../board-view/pull-readiness.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { writeHolds } from "../merge-holds/store.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const APPROVED_AT = "h1";

@@ -17,7 +17,7 @@ import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { reviewNewHeads } from "../pool-reviewers.ts";
+import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
 import { defaultGitAsync, prepareReviewCheckoutAsync } from "../reviewer-gate/reviewer-start-async.ts";
 import { remoteWithoutPullRef } from "../reviewer-gate/review-head.test.support.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";

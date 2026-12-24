@@ -9,7 +9,7 @@ import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { isWatched, workStatus } from "./board-view/pull-status-and-notes.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { REVIEW_START_LIMIT_MS } from "./pool-reviewers.ts";
+import { REVIEW_START_LIMIT_MS } from "./pool-reviewers/pool-reviewers.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "./reviewer-port/reviewer-port.ts";
 import { REVIEW_START_MS } from "./server.ts";

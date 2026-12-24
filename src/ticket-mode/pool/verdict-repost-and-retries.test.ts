@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { recordVerdictNotPosted } from "../queue/queue-transitions.ts";
 import { firingWaits, unroutedWaits } from "../unrouted-waits/detect.ts";
 import { REVIEWER_LOGIN, readReviewerMemory, reviewerMemoryPath, type Repost, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "../pool-reviewers.ts";
+import { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "../pool-reviewers/pool-reviewers.ts";
 import { unpostedReviewer, reviewOn, watched } from "./tracker-and-writer-fixture.test.support.ts";
 import { readyRun, ghFor, feedbackPull, REVIEWING, roundStarted, reviewedRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { approvedPr } from "./run-setup-fixture.test.support.ts";

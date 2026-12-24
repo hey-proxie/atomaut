@@ -8,13 +8,13 @@
  *
  * THE VERDICT WAKES THE RUN THROUGH WHAT IS THERE: a block is the wait watch's `changes` trouble on its next read, and an approval arms the merge that ends the wait.
  */
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import { pullsOf } from "./board-view/view-types-and-filters.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import type { PoolContext } from "../pool-context.ts";
 import { HandReviewRefusal, reviewByHand } from "./pool-review-by-hand.ts";
-import { log, messageOf } from "./pool-state.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { log, messageOf } from "../pool-state.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** A pull request a run waits on to merge, as it stands at the head the review is owed for. */
 type OwedReview = Readonly<{ url: string; head: string }>;

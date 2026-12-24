@@ -8,7 +8,7 @@ import { mayRereviewDecision } from "../queue/queue-rereview.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { heldBy, refusedNotConvincedSince } from "../pool-standoff.ts";
-import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "../pool-rereview-unposted.ts";
+import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { reviewVerdict as verdictOfText } from "../../review/review-verdict.ts";
 import type { ReviewBlock, ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";

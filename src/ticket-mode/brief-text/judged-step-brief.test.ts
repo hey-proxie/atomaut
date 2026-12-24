@@ -12,7 +12,7 @@ import { reviewWords } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { briefOf } from "../pool-reviewers.ts";
+import { briefOf } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 

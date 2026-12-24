@@ -18,20 +18,20 @@
  *
  * This module imports no module of the reviewer's gate (`reviewer-port.ts` loads those on demand): a board with no reviewer loads it all the same.
  */
-import { ZERO_DATE, newestPerName, normaliseConclusion } from "../ci/newest-check-run.ts";
-import { withoutColour, LOG_TIMESTAMP } from "../ci/ci-log-lines.ts";
-import { HOLD_OWN_JOBS, brokenChecks } from "../pulls/red-pr.ts";
-import { reasonKind } from "../merge-guard/reason-kind.ts";
-import { STUCK_MINUTES } from "../mcp/needs-attention.ts";
-import type { Review, ReviewState } from "../plugins/contracts/code-host.ts";
-import { loadSignals, setSignals, type BoardSignal } from "./board-signals/store.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { heldBy } from "./pool-standoff.ts";
-import { log, messageOf } from "./pool-state.ts";
-import { repositoryLead } from "./ticketless-pulls/detect.ts";
-import { reviewedRepositories, type WatchedRepositories } from "./ticketless-pulls/sweep.ts";
-import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "./reviewer-port/reviewer-port.ts";
+import { ZERO_DATE, newestPerName, normaliseConclusion } from "../../ci/newest-check-run.ts";
+import { withoutColour, LOG_TIMESTAMP } from "../../ci/ci-log-lines.ts";
+import { HOLD_OWN_JOBS, brokenChecks } from "../../pulls/red-pr.ts";
+import { reasonKind } from "../../merge-guard/reason-kind.ts";
+import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
+import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { heldBy } from "../pool-standoff.ts";
+import { log, messageOf } from "../pool-state.ts";
+import { repositoryLead } from "../ticketless-pulls/detect.ts";
+import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
+import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 
 /** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
 const REFUSAL_JOB = "deliberateRefusals";

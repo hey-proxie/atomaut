@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a pool over the caller's fakes; nothing is spawned
 import { beforeRemoval } from "../lib/tmp-fixture.ts";
-import { reviewsRecorded } from "./pool-reviewers.ts";
+import { reviewsRecorded } from "./pool-reviewers/pool-reviewers.ts";
 import { createPool, type PoolDeps, type QueueStore } from "./pool.ts";
 
 /** What the pool reads a restart from when a test names none: the one boot and the one herdr start of `poolFixture`. */

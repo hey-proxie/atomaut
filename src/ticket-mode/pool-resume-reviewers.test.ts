@@ -13,8 +13,8 @@ import { poolFixture } from "./pool-fixture.ts";
 import { resumeAfterRestart, type RestartReads } from "./pool-resume.ts";
 import type { HostView } from "./host-pressure/admission.ts";
 import { FLOOR, GB, hostSample } from "./host-pressure/samples.test.support.ts";
-import { reviewNewHeads } from "./pool-reviewers.ts";
-import { reviewByHand } from "./pool-review-by-hand.ts";
+import { reviewNewHeads } from "./pool-reviewers/pool-reviewers.ts";
+import { reviewByHand } from "./pool-reviewers/pool-review-by-hand.ts";
 import { reviewerRestartsOf } from "./reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 

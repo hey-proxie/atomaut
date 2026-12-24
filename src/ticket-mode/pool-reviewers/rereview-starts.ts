@@ -4,7 +4,7 @@
 import { answerableReview, decisionVerdict, earlierBlock, type Look, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
-import { onlyApprovalRed } from "../pool-approval-coverage.ts";
+import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { roundsLeft } from "../queue/queue-transitions.ts";
 import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, mayRereview, mayRereviewDecision } from "../queue/queue-rereview.ts";
@@ -13,7 +13,7 @@ import { type PoolContext } from "../pool-context.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { isRereviewComment } from "../round-limits/standoff-words.ts";
-import { bodyDigest } from "../body-digest.ts";
+import { bodyDigest } from "./body-digest.ts";
 import type { Reply, Review } from "../../plugins/contracts/code-host.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerReply } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";
