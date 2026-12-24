@@ -78,17 +78,19 @@ export const tarFailure = (stderr: string): Error => Object.assign(new Error(`Co
 
 /**
  * An `exec` for a `UiSource` that behaves as macOS does (A11-266): `tar` there is bsdtar, which takes the short options (`-x`, `-z`, `-f`, `-C`) and rejects a GNU long option (`--…`), and CI has only GNU tar.
- * `curl` runs as it is. A `tar` call that bsdtar would refuse fails with bsdtar's own wording; any other runs on the real `tar`, which unpacks the same `./…` entries. `calls` collects each `tar` argument list.
+ * `curl` runs as it is. A `tar` call that bsdtar would refuse fails with bsdtar's own wording; any other runs on the real `tar`, which unpacks the same `./…` entries.
+ * @param calls collects each `tar` argument list
+ * @param run runs what bsdtar would not refuse; the real programs by default, and the in-memory stand-in in a unit test
  */
-export function bsdtarLikeExec(calls: string[][] = []): (file: string, args: string[], options: object) => unknown {
+export function bsdtarLikeExec(calls: string[][] = [], run: (file: string, args: string[], options: object) => unknown = execFileSync): (file: string, args: string[], options: object) => unknown {
   return (file, args, options) => {
-    if (file === "curl") return execFileSync("curl", args, options);
+    if (file === "curl") return run("curl", args, options);
     if (file !== "tar") throw new Error(`the bsdtar stand-in runs curl and tar, not ${file}`);
     calls.push(args);
     const longOption = args.find((arg) => arg.startsWith("--"));
     if (longOption !== undefined) throw tarFailure(`tar: Option ${longOption} is not supported\nUsage:\n  List: tar -tf <archive-filename>\n`);
     const unknown = args.filter((arg) => /^-[a-zA-Z]/.test(arg)).flatMap((arg) => [...arg.slice(1)]).find((letter) => !"xzfC".includes(letter));
     if (unknown !== undefined) throw tarFailure(`tar: Unrecognized option -${unknown}\n`);
-    return execFileSync("tar", args, options);
+    return run("tar", args, options);
   };
 }

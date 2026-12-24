@@ -1,10 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a git repository this file builds in a temporary directory stands for the remote; the services, `systemctl` and the dependency install are stand-ins
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { clearDrain, drainPath, readDrain, writeDrain, type Drain } from "./update-drain.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
@@ -14,9 +12,9 @@ import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mainVer
 import type { UpdateDeps } from "../update.ts";
 import type { UpdateStatus } from "./update-safety.ts";
 import type { UiSource } from "./ui-asset.ts";
-
-const ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
-export const gitIn = (cwd: string) => (args: string[]) => execFileSync("git", args, { cwd, env: ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+import type { ReleaseWorld } from "./release-world.ts";
+import { memoryWorld } from "./release-world-memory.ts";
+import type { Exec } from "../tool-copy/tool-install.ts";
 
 /** Where UI builds are fetched from unless a test says: nowhere. A release that declares a build fails on it, and one that does not never asks. */
 const OFFLINE: UiSource = { releases: () => null, exec: () => { throw new Error("the update tests reach no network"); } };
@@ -38,6 +36,7 @@ interface FixtureState {
 }
 
 interface FixtureScene {
+  world: ReleaseWorld;
   remote: ReturnType<typeof releaseRemote>;
   stub: ReturnType<typeof stubServices>;
   git: ReturnType<typeof mirrorGit>;
@@ -59,29 +58,30 @@ interface FixtureScene {
 const uiSource = (state: FixtureState): { ui: UiSource } => ({ ui: state.ui });
 
 /**
- * Everything `update` is given, real where it touches files and git, with the machine-wide parts stubbed.
+ * Everything `update` is given, real where it touches files, with the programs and the machine-wide parts stood in for.
  * @param options the settings a test sets, all optional
  * @param options.states the state each named service starts in
  * @param options.live the number of live runs
  * @param options.inUse the versions in use, or null for none known
  * @param options.platform the platform whose service units are written
+ * @param options.world where the releases are built: in memory unless an end-to-end test gives the real one
  */
-export function updateFixture(options: { states?: Partial<Record<ServiceName, ServiceState>>; live?: number | null; inUse?: readonly string[] | null; platform?: "linux" | "darwin" } = {}) {
+export function updateFixture(options: { states?: Partial<Record<ServiceName, ServiceState>>; live?: number | null; inUse?: readonly string[] | null; platform?: "linux" | "darwin"; world?: ReleaseWorld } = {}) {
   const scene = fixtureScene(options);
   return { ...scene.remote, ...scene.stub, ...fixtureViews(scene) };
 }
 
 function fixtureScene(options: NonNullable<Parameters<typeof updateFixture>[0]>): FixtureScene {
-  const remote = releaseRemote();
+  const world = options.world ?? memoryWorld();
+  const remote = releaseRemote(world);
   const home = join(remote.root, "home");
   const tool = join(home, ".atomaut", "tool");
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   const stub = stubServices(home, options.states, options.platform);
-  const git = mirrorGit(tool);
   const checkout = join(remote.root, "atomaut");
   const env = { ATOMAUT_HOME: join(home, ".atomaut"), HOME: home } as NodeJS.ProcessEnv;
   const state = fixtureState(options, checkout);
-  return { remote, stub, git, home, tool, checkout, env, state, drainFile: drainPath(env, home), hostPath: join(home, ".atomaut", "host.json"), binDir: join(home, ".local", "bin"), restarted: [], said: [], errors: [], statuses: [], installs: [] };
+  return { world, remote, stub, git: mirrorGit(tool, world.exec), home, tool, checkout, env, state, drainFile: drainPath(env, home), hostPath: join(home, ".atomaut", "host.json"), binDir: join(home, ".local", "bin"), restarted: [], said: [], errors: [], statuses: [], installs: [] };
 }
 
 function fixtureState(options: NonNullable<Parameters<typeof updateFixture>[0]>, root: string): FixtureState {
@@ -90,7 +90,7 @@ function fixtureState(options: NonNullable<Parameters<typeof updateFixture>[0]>,
 
 function fixtureViews(scene: FixtureScene) {
   return {
-    home: scene.home, tool: scene.tool, checkout: scene.checkout, env: scene.env, state: scene.state,
+    world: scene.world, home: scene.home, tool: scene.tool, checkout: scene.checkout, env: scene.env, state: scene.state,
     restarted: scene.restarted, said: scene.said, errors: scene.errors, statuses: scene.statuses, installs: scene.installs,
     drainFile: scene.drainFile, hostPath: scene.hostPath, binDir: scene.binDir,
     ...fixtureMethods(scene),
@@ -103,7 +103,7 @@ function fixtureMethods(scene: FixtureScene) {
   return {
     deps: (over: Partial<UpdateDeps> = {}): UpdateDeps => fixtureDeps(scene, over),
     runFromVersion: (name: string) => { state.root = join(scene.tool, "versions", name); },
-    fetchUiFrom: (releases: string, exec: UiSource["exec"] = execFileSync) => { state.ui = { releases: () => releases, exec }; },
+    fetchUiFrom: (releases: string, exec: UiSource["exec"] = scene.world.exec) => { state.ui = { releases: () => releases, exec }; },
   };
 }
 
@@ -115,7 +115,7 @@ function repoDeps(scene: FixtureScene): Pick<UpdateDeps, "root" | "git" | "fetch
   return {
     root: scene.state.root, git: scene.git,
     fetch: (channel) => fetchChannel(scene, channel),
-    build: (name, ref) => (scene.state.failBuild ? { state: "failed", folder: join(scene.tool, "versions", name), reason: "pnpm could not reach the registry" } : buildVersion({ tool: scene.tool, name, ref, ...uiSource(scene.state), exec: (_file, _args, run) => { scene.installs.push(name); mkdirSync(join((run as { cwd: string }).cwd, "node_modules"), { recursive: true }); } })),
+    build: (name, ref) => (scene.state.failBuild ? { state: "failed", folder: join(scene.tool, "versions", name), reason: "pnpm could not reach the registry" } : buildVersion({ tool: scene.tool, name, ref, ...uiSource(scene.state), unpacker: scene.world.exec, exec: standInInstall(scene, name) })),
     completeUi: (name) => completeUiBuild({ tool: scene.tool, name, ...uiSource(scene.state) }),
     released: (tag) => uiBuildReleased({ tool: scene.tool, tag, ui: scene.state.ui }),
     swap: (name) => swapCurrent(scene.tool, name),
@@ -124,8 +124,18 @@ function repoDeps(scene: FixtureScene): Pick<UpdateDeps, "root" | "git" | "fetch
   };
 }
 
+/**
+ * The dependency install of the release `name`: it is noted, and leaves the `node_modules` a real one leaves.
+ * @param scene the fixture, which keeps the note
+ * @param name the release installed
+ */
+const standInInstall = (scene: FixtureScene, name: string): Exec => (_file, _args, run) => {
+  scene.installs.push(name);
+  mkdirSync(join((run as { cwd: string }).cwd, "node_modules"), { recursive: true });
+};
+
 function fetchChannel(scene: FixtureScene, channel: Parameters<UpdateDeps["fetch"]>[0]): void {
-  if (!existsSync(join(scene.tool, "repo.git", "HEAD"))) seedMirror(scene.tool, scene.remote.work);
+  if (!existsSync(join(scene.tool, "repo.git", "HEAD"))) seedMirror(scene.tool, scene.remote.work, scene.world.exec);
   fetchMirror(scene.git, channel);
 }
 
@@ -187,28 +197,28 @@ export function stubServices(home: string, states: Partial<Record<ServiceName, S
   return { services, files, calls, states };
 }
 
-/** A remote repository that cuts releases: each `release` commits `src/bin.ts`, a `package.json` that declares a dependency, and the changelog, and tags it. */
-export function releaseRemote() {
-  const { root, work, git } = newRemote();
+/** A remote repository that cuts releases: each `release` commits `src/bin.ts`, a `package.json` that declares a dependency, and the changelog, and tags it.
+ * @param world where the repository is
+ */
+export function releaseRemote(world: ReleaseWorld) {
+  const { root, work } = newRemote(world);
   let changelog = "# atomaut\n";
   const release = (version: string, summary = "a fix", { shipsUiBuild = false, files = {} }: { shipsUiBuild?: boolean; files?: Readonly<Record<string, string>> } = {}) => {
     writeRelease({ work, version, files, shipsUiBuild });
     changelog = nextChangelog({ work, previous: changelog, version, summary });
-    commitAll(git, `v${version}`);
-    git(["tag", `v${version}`]);
+    world.commit(work, `v${version}`);
+    world.tag(work, `v${version}`);
   };
-  const onMain = (label: string) => { writeFileSync(join(work, "src", "main.txt"), `${label}\n`); commitAll(git, label); };
+  const onMain = (label: string) => { writeFileSync(join(work, "src", "main.txt"), `${label}\n`); world.commit(work, label); };
   return { root, work, release, onMain };
 }
 
-function newRemote() {
+function newRemote(world: ReleaseWorld) {
   const root = tmpDir("update-");
   const work = join(root, "remote");
   mkdirSync(work);
-  const git = gitIn(work);
-  git(["init", "--quiet", "--initial-branch=main"]);
-  git(["config", "gc.auto", "0"]);
-  return { root, work, git };
+  world.init(work);
+  return { root, work };
 }
 
 function writeRelease({ work, version, files, shipsUiBuild }: { work: string; version: string; files: Readonly<Record<string, string>>; shipsUiBuild: boolean }) {
@@ -229,9 +239,4 @@ function nextChangelog({ work, previous, version, summary }: { work: string; pre
   const text = previous.replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}\n`);
   writeFileSync(join(work, "CHANGELOG.md"), text);
   return text;
-}
-
-function commitAll(git: ReturnType<typeof gitIn>, message: string) {
-  git(["add", "-A"]);
-  git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", message]);
 }
