@@ -1,8 +1,8 @@
 // @ts-check
 /**
  * A TEST CHANGES NO REAL SERVICE (HEY-373). On 2026-12-24 a test run on a Mac replaced the user's own `launchctl` listener job with one from its temporary home: the manager's domain belongs to the
- * user, so a temporary `HOME` protects nothing. In a test run, a `launchctl` or `systemctl` call is refused unless it reaches a stand-in, names only units the test listed as its own, or only reads.
- * `sudo` is looked through.
+ * user, so a temporary `HOME` protects nothing. In a test run, a `launchctl` or `systemctl` call is refused unless it reaches a stand-in, names only units the test listed as its own, or reads and names no shipped
+ * unit. `sudo` is looked through.
  */
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
@@ -41,9 +41,6 @@ function systemdUnit(word: string): string | null {
   return word.includes("=") ? null : word;
 }
 
-/** The `sudo` flags whose value is the next argument. */
-const SUDO_VALUED = new Set(["-u", "--user", "-g", "--group"]);
-
 type Env = Readonly<Record<string, string | undefined>>;
 
 /**
@@ -72,9 +69,11 @@ export function refuseServiceManager(file: string, args: readonly string[], env:
   return `refused: ${testNamed(env)} may not run \`${[file, ...args].join(" ")}\`: a test changes no real service (HEY-373). Give it a stand-in, or set ${SERVICE_UNITS_ENV} to the prefix of units of the test's own.`;
 }
 
-/** The program a `sudo` with `args` runs, and that program's arguments. */
+/**
+ * The manager a `sudo` with `args` runs, and that manager's arguments. It is the first argument that is one, whatever flags come before: no list of which `sudo` flags take a value can then be wrong.
+ */
 function behindSudo(args: readonly string[]): { program: string; rest: string[] } {
-  const at = args.findIndex((word, i) => !word.startsWith("-") && !word.includes("=") && !SUDO_VALUED.has(args[i - 1] ?? ""));
+  const at = args.findIndex((word) => GRAMMARS[basename(word)] !== undefined);
   return at === -1 ? { program: "", rest: [] } : { program: args[at], rest: args.slice(at + 1) };
 }
 
@@ -107,7 +106,7 @@ function isStandIn(file: string, env: Env): boolean {
 /** The real paths a test of `env` writes its stand-ins under. The account's home, not `HOME`, holds the runs' roots: a child is often given a temporary `HOME` and no `TMPDIR`. */
 function temporaryRoots(env: Env): string[] {
   const roots = [env[RUN_ROOT_ENV], env.TMPDIR, tmpdir(), privateBase(env, userInfo().homedir)];
-  return roots.flatMap((root) => (root ? [realPathOf(root) ?? []] : [])).flat();
+  return roots.map((root) => (root ? realPathOf(root) : null)).filter((root) => root !== null);
 }
 
 function isExecutableFile(path: string): boolean {

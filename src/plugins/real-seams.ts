@@ -82,9 +82,9 @@ function envOf(options: ExecOptions): NodeJS.ProcessEnv {
  * Why `file` must not run in an environment of `env`, or null when it may: `tailscale` is refused while the test runner's run root is set (only rstest's globalSetup sets `A11Y_PRIVATE_TMP_RUN`),
  * unless the test opted in. The run root and not the base is the marker, because a base may be set in any shell, where `atomaut doctor` must still read the machine's real serves.
  * The plugin imports only core's types, so it cannot tell this call from a test's stand-in, and the refusal sits here, before anything is spawned.
- * @param file the program to run
  *
  * `launchctl` and `systemctl` have a rule of their own, on their arguments (`service-manager-under-tests.ts`, HEY-373).
+ * @param file the program to run
  * @param env the environment it would run in
  * @param args its arguments
  */

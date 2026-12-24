@@ -65,6 +65,11 @@ test("the program is read by its base name and behind sudo, and no other program
   assertRanEach({ "systemd-run": refuseServiceManager("systemd-run", ["--user", "true"], RUN), "sudo of another program": refuseServiceManager("sudo", ["apt", "update"], RUN) });
 });
 
+test("no form of sudo's flags hides the manager behind it", () => {
+  const forms = [["-nu", "root", "systemctl", "reboot"], ["-p", "", "systemctl", "reboot"], ["--prompt", "word", "systemctl", "reboot"], ["-h", "elsewhere", "-C", "3", "/usr/bin/systemctl", "reboot"]];
+  assertRefusedEach(Object.fromEntries(forms.map((args) => [args.join(" "), refuseServiceManager("sudo", args, RUN)])));
+});
+
 /** A directory holding an executable file for each of `names`, standing for a program. */
 function programs(...names: string[]): string {
   const dir = tmpDir("stand-ins-");

@@ -40,6 +40,7 @@ async function assertKeptFromTheManager({ verb, platform, name }: { verb: string
   assert.ok(naming(free.calls, names).length > 0, `${label}: with no marker the manager is given a shipped name (${free.refusal ?? "no refusal"})`);
   const marked = await callsOf(ACTIONS[verb], { platform, name, env: MARKED });
   assert.deepEqual(naming(marked.calls, names), [], label);
+  assert.deepEqual(changing(marked.calls), [], label);
 }
 
 /** The calls `action` makes on the `name` of a `platform` machine with `env`, and what it refused with, or null. */
@@ -98,6 +99,10 @@ function shippedNames(platform: NodeJS.Platform): string[] {
     return [...now, ...Object.values(oldUnitNames(name))];
   });
 }
+
+const READS = ["show", "show-environment", "is-active", "is-enabled", "print", "print-disabled"];
+/** Those of `calls` to a service manager that are not reads, such as a `daemon-reload`, which names no unit. */
+const changing = (calls: string[][]) => calls.filter(([file, ...args]) => ["launchctl", "systemctl"].includes(file) && !READS.includes(args.find((word) => !word.startsWith("-")) ?? ""));
 
 const naming = (calls: string[][], names: readonly string[]) => calls.map((call) => call.join(" ")).filter((call) => names.some((name) => call.includes(name)));
 

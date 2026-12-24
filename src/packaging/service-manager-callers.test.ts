@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultSystemctl } from "../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
+import { defaultRun, runWithin } from "../install/service/command-runs.ts";
 import { disableTimerNow } from "../shadow-window/window-end.ts";
 import { liveUnitSeams } from "../ticket-mode/ticket-process/machine.ts";
 import { restartLongRunning } from "../update-tool.ts";
@@ -72,4 +73,10 @@ test("the exported callers refuse in a test run", async () => {
   const said: string[] = [];
   restartLongRunning([NO_SUCH_UNIT], { out: { log: (line: string) => said.push(line), error: (line: string) => said.push(line) } });
   assert.match(said.join("\n"), /HEY-373/);
+});
+
+test("the service commands' own runner refuses in this process's environment", () => {
+  const args = ["--user", "stop", NO_SUCH_UNIT];
+  assert.match(defaultRun("systemctl", args).stderr, /HEY-373/);
+  assert.match(runWithin("systemctl", args, 1_000).stderr, /HEY-373/);
 });
