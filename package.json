@@ -57,7 +57,7 @@
     "typescript": "^6.0.3"
   },
   "scripts": {
-    "typecheck": "node src/suite-slot-hold.ts low -- tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
+    "typecheck": "node src/suite-slot-hold.ts low -- env NODE_OPTIONS=\"--max-old-space-size=4096 $NODE_OPTIONS\" tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
     "check:changed": "node scripts/check-changed.ts",
     "lint": "node scripts/lint.ts",
     "lint:report": "node scripts/lint-report.ts",
