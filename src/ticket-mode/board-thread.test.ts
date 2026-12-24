@@ -30,7 +30,7 @@ const KEY = "a".repeat(48);
 const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const inProgress = (key: string, title = key) => ({ ...ticket(key, title), status: "In Progress", statusType: "started" }) as Ticket;
 const BOARD_LOOP = { p50Ms: 1, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 2_020, at: 7 };
-const HEALTH: HealthView = { loop: { board: BOARD_LOOP }, blocking: [{ site: "plugins/github/pull-feedback.ts:74", program: "gh", count: 3, totalMs: 6_000, maxMs: 2_010 }], measured: measuredOver(BOARD_LOOP), githubCalls: null };
+const HEALTH: HealthView = { loop: { board: BOARD_LOOP }, blocking: [{ site: "plugins/github/pulls/pull-feedback.ts:74", program: "gh", count: 3, totalMs: 6_000, maxMs: 2_010 }], measured: measuredOver(BOARD_LOOP), githubCalls: null };
 const PLUGINS = { read: async () => { throw new Error("the Plugins section is not read here"); } };
 
 test("the request thread's reads over a snapshot answer what the board's own routes answer, and the snapshot and its start data survive the structured clone", async () => {

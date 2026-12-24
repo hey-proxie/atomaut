@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
 import { claimDescriptionOf } from "../../src/ticket-port/review-claim.ts";
 import type { AsyncGh, Gh } from "./gh.ts";
-import { readReviewClaims, writeReviewClaim } from "./review-claims.ts";
+import { readReviewClaims, writeReviewClaim } from "./reviews/review-claims.ts";
 
 const NOW = Date.UTC(2026, 9, 22, 12);
 const REPO = "a11ign/agent-org";

@@ -9,7 +9,7 @@ import { CLAIM_CALL_MS, claimGh, fetchClaimComments, fetchLabels } from "./row-c
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { fakePluginDeps } from "./plugins/fakes/deps.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { createCodeHost } from "../plugins/github/code-host.ts";
+import { createCodeHost } from "../plugins/github/code-host/code-host.ts";
 
 afterEach(() => forgetActivation());
 

@@ -4,18 +4,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./check-runs.ts";
-import { readCiRun, readCiRunAsync } from "./ci-run.ts";
-import { closePull, closePullAsync, commentOnPull, commentOnPullAsync } from "./close-pull.ts";
+import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";
+import { readCiRun, readCiRunAsync } from "./workflow-runs/ci-run.ts";
+import { closePull, closePullAsync, commentOnPull, commentOnPullAsync } from "./pulls/close-pull.ts";
 import { readClosedWork, readClosedWorkAsync } from "./closed-work.ts";
-import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./default-branch-checks.ts";
+import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./checks/default-branch-checks.ts";
 import { GhFailure, type AsyncGh, type Gh } from "./gh.ts";
-import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow.ts";
-import { holdPullRequest, holdPullRequestAsync, readQueueFailure, readQueueFailureAsync, releasePullRequest, releasePullRequestAsync } from "./merge-queue.ts";
-import { pullsNaming, pullsNamingAsync } from "./ticket-pulls.ts";
-import { rerunRuns, rerunRunsAsync } from "./rerun-runs.ts";
-import { updateBranch, updateBranchAsync } from "./update-branch.ts";
-import { requestStackMerge, requestStackMergeAsync, stackMergeFactsOf, stackMergeFactsOfAsync } from "./stack-merge.ts";
+import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow/merge-flow.ts";
+import { holdPullRequest, holdPullRequestAsync, readQueueFailure, readQueueFailureAsync, releasePullRequest, releasePullRequestAsync } from "./merge-flow/merge-queue.ts";
+import { pullsNaming, pullsNamingAsync } from "./pulls/ticket-pulls.ts";
+import { rerunRuns, rerunRunsAsync } from "./workflow-runs/rerun-runs.ts";
+import { updateBranch, updateBranchAsync } from "./merge-flow/update-branch.ts";
+import { requestStackMerge, requestStackMergeAsync, stackMergeFactsOf, stackMergeFactsOfAsync } from "./stack/stack-merge.ts";
 
 /** What canned `gh` says to a call: the text it prints, or a failure with what it printed on stderr. */
 type Say = string | Readonly<{ fail: string }>;
