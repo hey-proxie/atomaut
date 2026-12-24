@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The doctor's "event loop" and "page reads" rows (HEY-28), from the minutes the instance wrote in its state (`ticket-mode/loop-minutes.ts`). PURE over the file's text and the clock.
+ * The doctor's "event loop" and "page reads" rows (HEY-28), from the minutes the instance wrote in its state (`ticket-mode/instance-health/loop-minutes.ts`). PURE over the file's text and the clock.
  *
  * AN HOUR WITH NOTHING TO JUDGE PRINTS NEITHER ROW. The board's `doctor` window reads a missing row as a source it could not read, so an hour with no run live is never a pass. A "live-run hour" row says why the others
  * are missing; its name holds neither of theirs, since the window finds a row by its name.
@@ -8,7 +8,7 @@
  * A FAILING ROW SAYS WHEN ITS LATEST SLOW MINUTE ENDED (`at`). The row looks back an hour, so a window that has just begun would otherwise fail on minutes from before it.
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
-import { parseMinutes, routeOf, type LoopMinute } from "../../ticket-mode/loop-minutes.ts";
+import { parseMinutes, routeOf, type LoopMinute } from "../../ticket-mode/instance-health/loop-minutes.ts";
 import type { Check } from "./rows/check-row.ts";
 
 const HOUR_MS = 60 * 60_000;

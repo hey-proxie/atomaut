@@ -35,7 +35,7 @@ import type { ExposureState } from "./pool-exposure.ts";
 import type { ResumeNote } from "./queue/queue-entries-and-outcomes.ts";
 import type { BaseMerge } from "./pool-outcome.ts";
 import type { WriteRetry } from "./outside-calls/result-write-retry.ts";
-import { FillLog } from "./fill-log.ts";
+import { FillLog } from "./instance-health/fill-log.ts";
 import { FirstPass } from "./first-pass.ts";
 import { IdleReason } from "./idle-reason.ts";
 import { type FlakeLog, flakesPath, flakesViewOf, recordFlakes } from "./flakes.ts";

@@ -46,7 +46,7 @@ import type { Forward } from "./remote-access/remote-proxy.ts";
 import { readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { refuseOnListenFailure, startExitCode } from "./server/start-exit.ts";
 import { isAssetPath, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
-import { startLoopMonitor, type LoopReading } from "./loop-delay.ts";
+import { startLoopMonitor, type LoopReading } from "./instance-health/loop-delay.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import { reportRoutes } from "./ui-server-reports.ts";

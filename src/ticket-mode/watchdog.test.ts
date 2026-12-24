@@ -6,10 +6,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import type { HealthFigures } from "./health-figures.ts";
-import { noStartForMs } from "./no-start.ts";
+import type { HealthFigures } from "./instance-health/health-figures.ts";
+import { noStartForMs } from "./instance-health/no-start.ts";
 import { ACTIVE_GRACE_MS, decide, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS, type HealthAnswer, type Observation, type Probe, type WatchdogDeps } from "./watchdog.ts";
-import { readRecord, watchdogPath } from "./watchdog-record.ts";
+import { readRecord, watchdogPath } from "./instance-health/watchdog-record.ts";
 
 const MINUTE = 60_000;
 const NOON = Date.parse("2026-10-27T12:00:00Z");

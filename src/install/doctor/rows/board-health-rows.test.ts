@@ -13,7 +13,7 @@ import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultDoctorDeps } from "../machine-deps.ts";
-import type { HealthFigures } from "../../../ticket-mode/health-figures.ts";
+import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.ts";
 
 const FLAKY: DoctorDeps["flakes"] = () => ({ limit: 3, days: 7, tests: [{ test: "src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind", check: "suite (2)", count: 3, last: NOW, runs: ["https://github.com/a11ign/agent-org/actions/runs/40382975143/job/2"] }] });
 

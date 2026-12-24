@@ -1,6 +1,6 @@
 // @ts-check
 /** Every function here is pure. */
-import type { HealthFigures } from "../health-figures.ts";
+import type { HealthFigures } from "../instance-health/health-figures.ts";
 import { doneWhenOf } from "../done-when.ts";
 import { parseWindow } from "../after-merge/observe.ts";
 

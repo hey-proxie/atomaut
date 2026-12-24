@@ -1,9 +1,9 @@
 import type { BoardLoadView } from "../../../src/ticket-mode/board-load/board-load.ts";
 import { delayText, minuteText } from "../../../src/ticket-mode/board-load/words.ts";
-import type { HealthFigures } from "../../../src/ticket-mode/health-figures.ts";
-import { healthFlags, SERVICE_WORDS } from "../../../src/ticket-mode/health-flags.ts";
-import type { LoopReading } from "../../../src/ticket-mode/loop-delay.ts";
-import type { WatchdogView } from "../../../src/ticket-mode/watchdog-record.ts";
+import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.ts";
+import { healthFlags, SERVICE_WORDS } from "../../../src/ticket-mode/instance-health/health-flags.ts";
+import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
+import type { WatchdogView } from "../../../src/ticket-mode/instance-health/watchdog-record.ts";
 
 /** At this p99, in ms, the line warns: the after-merge target of A11-282. */
 export const WARN_MS = 100;

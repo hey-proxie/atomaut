@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { fillFiguresOf, newFillState, runFiguresOf } from "./health-figures.ts";
+import { fillFiguresOf, newFillState, runFiguresOf } from "./instance-health/health-figures.ts";
 import { memoryDrain, poolFixture } from "./pool-fixture.ts";
 import { deliberateHold } from "./pool-start.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";

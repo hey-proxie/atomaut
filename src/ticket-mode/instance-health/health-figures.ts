@@ -2,11 +2,11 @@
 /** The board thread keeps these figures, and the request thread only serves them. */
 
 import { HOLD_MS } from "./blocking-ledger.ts";
-import { totalOf, type CallFigure, type CallFigures } from "./outside-calls/call-outcomes.ts";
+import { totalOf, type CallFigure, type CallFigures } from "../outside-calls/call-outcomes.ts";
 import type { LoopReading, LoopSpan } from "./loop-delay.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { slotsHeld } from "./queue/queue-transitions.ts";
-import type { ReviewerFigures } from "./reviewer-port/reviewer-restarts.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { slotsHeld } from "../queue/queue-transitions.ts";
+import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.ts";
 
 /** A synchronous call that holds the loop this long, in ms, is a hold: the p99 the header warns at, so a hold is a call the warning would name. Defined beside the journal's line, which says every one (A11-282). */
 export { HOLD_MS };

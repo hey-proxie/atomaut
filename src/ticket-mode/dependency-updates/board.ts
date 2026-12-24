@@ -6,8 +6,8 @@ import { cloneKeyForRepository, type OriginReader, reviewedRepositoriesOf, warmO
 import type { TicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../source.ts";
 import { dependencyUpdateSweep, type DependencySweepDeps } from "./sweep.ts";
-import { defectRequests } from "../watchdog-defect.ts";
-import { readRecord, watchdogPath } from "../watchdog-record.ts";
+import { defectRequests } from "../instance-health/watchdog-defect.ts";
+import { readRecord, watchdogPath } from "../instance-health/watchdog-record.ts";
 import { fixRequests } from "../main-red/fix-request.ts";
 import { scheduledFixRequestsOf } from "../scheduled-runs/fix-request.ts";
 import { scheduledRunsPath } from "../scheduled-runs/state.ts";

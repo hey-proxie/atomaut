@@ -2,7 +2,7 @@
  * The detector of A11-364's check (HEY-50): a stall in starting, a period in which queued runs could start, slots were free and nothing started. It counts by `noStartForMs`, the watchdog's own count (HEY-49), so the board's
  * record and the watchdog cannot disagree on what a stall is.
  */
-import { noStartForMs } from "../no-start.ts";
+import { noStartForMs } from "../instance-health/no-start.ts";
 import type { SpanInput } from "./checks.ts";
 import type { Holding } from "./record.ts";
 

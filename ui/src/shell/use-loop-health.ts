@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { BoardLoadView } from "../../../src/ticket-mode/board-load/board-load.ts";
-import type { HealthFigures } from "../../../src/ticket-mode/health-figures.ts";
-import type { LoopReading } from "../../../src/ticket-mode/loop-delay.ts";
-import type { WatchdogView } from "../../../src/ticket-mode/watchdog-record.ts";
+import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.ts";
+import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
+import type { WatchdogView } from "../../../src/ticket-mode/instance-health/watchdog-record.ts";
 import { send, type Fetch } from "../api/request.ts";
 import type { ViewConnection } from "../api/types.ts";
 import type { LoopHealth } from "./loop-line.ts";

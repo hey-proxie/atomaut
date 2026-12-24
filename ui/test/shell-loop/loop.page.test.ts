@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import type { LoopReading } from "../../../src/ticket-mode/loop-delay.ts";
+import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { withWriter } from "../new-ticket/new-ticket-stand.ts";

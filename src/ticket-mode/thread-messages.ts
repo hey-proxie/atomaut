@@ -2,11 +2,11 @@
 /** Everything here crosses a `postMessage`, which structured-clones it, so it stays plain data with no functions. */
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardLoadView } from "./board-load/board-load.ts";
-import type { BlockingSite } from "./blocking-ledger.ts";
+import type { BlockingSite } from "./instance-health/blocking-ledger.ts";
 import type { EventSourceRow } from "./change-hints/event-source.ts";
 import type { Json } from "./local-http.ts";
-import type { HealthFigures } from "./health-figures.ts";
-import type { LoopReading } from "./loop-delay.ts";
+import type { HealthFigures } from "./instance-health/health-figures.ts";
+import type { LoopReading } from "./instance-health/loop-delay.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { ReadPaths, UpdateView } from "./read-routes.ts";
 import type { TicketSettings } from "./settings/settings.ts";

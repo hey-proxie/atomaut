@@ -3,7 +3,7 @@
  * timer and not by the pass, so a pass waits for no disk and makes no blocking call.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { RunFigures } from "../health-figures.ts";
+import type { RunFigures } from "../instance-health/health-figures.ts";
 import { poolFigures } from "../pool-figures.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";

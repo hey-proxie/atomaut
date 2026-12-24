@@ -5,7 +5,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = fileURLToPath(import.meta.url);
-const CHECKOUT = join(dirname(HERE), "..", "..");
+const CHECKOUT = join(dirname(HERE), "..", "..", "..");
 /**
  * A synchronous call that holds the loop this long, in ms, is a hold: logged as it returns, and counted in `syncHolds` on `/api/health` (`health-figures.ts` re-exports it). ONE CONSTANT FOR BOTH: the journal once hid
  * every hold between 100 and 250 ms that the figure counted, so four fixes were each a guess at the next biggest line (A11-282).

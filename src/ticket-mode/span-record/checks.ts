@@ -2,9 +2,9 @@
  * THE REGISTRATION POINT of the span record (HEY-48): each check the board decides from spans, and what it records. A later check adds ONE entry here, and edits neither `pool-watch.ts` nor `doctor.ts`: the pass records
  * every entry (`note.ts`) and the doctor prints every entry (`install/doctor/doctor-spans.ts`).
  */
-import type { RunFigures } from "../health-figures.ts";
+import type { RunFigures } from "../instance-health/health-figures.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { NO_START_MS } from "../no-start.ts";
+import { NO_START_MS } from "../instance-health/no-start.ts";
 import { noRunHolders } from "./no-run.ts";
 import type { Holding, Span } from "./record.ts";
 import { stallNow } from "./stalls.ts";

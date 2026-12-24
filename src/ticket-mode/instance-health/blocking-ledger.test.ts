@@ -6,12 +6,12 @@ import childProcess, { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { callSiteOf, createBlockingLedger, HOLD_MS, programOf, type BlockingLedger } from "./blocking-ledger.ts";
 import { HOLD_MS as COUNTED_AT } from "./health-figures.ts";
 
-const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const LEDGER = join(CHECKOUT, "src", "ticket-mode", "blocking-ledger.ts");
+const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const LEDGER = join(CHECKOUT, "src", "ticket-mode", "instance-health", "blocking-ledger.ts");
 
 /** A stack as V8 writes it: the wrapper's frame first, then the frames `frames` names. */
 const stackOf = (...frames: string[]): string => ["Error: call site", `    at timed (file://${LEDGER}:90:7)`, ...frames.map((frame) => `    at ${frame}`)].join("\n");
@@ -156,7 +156,7 @@ test("installed at start, the ledger times a spawn made through a named import a
   const probe = join(dir, "probe.mjs");
   writeFileSync(probe, [
     "import { execFileSync } from \"node:child_process\";",
-    `const { startHealth } = await import(${JSON.stringify(new URL("./health-route.ts", import.meta.url).href)});`,
+    `const { startHealth } = await import(${JSON.stringify(new URL("../health-route.ts", import.meta.url).href)});`,
     "const health = startHealth(\"probe\");",
     "const answered = execFileSync('sh', ['-c', 'sleep 0.3; echo slept'], { encoding: 'utf8' });",
     "process.stdout.write(JSON.stringify({ answered, health: health.view() }));",
