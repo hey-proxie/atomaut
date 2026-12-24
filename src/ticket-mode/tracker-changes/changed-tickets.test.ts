@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { decisionLanded } from "../pool-decisions-change.ts";
 import { logged } from "../pool-blocker-cleared.test.support.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -50,7 +51,7 @@ function board(over: Partial<TicketSource> = {}, { isPlainFinished = true }: Rea
     await fixture.pool.refreshTracker();
     return structuredClone(reads);
   };
-  return { fake, clock, refresh, during, failing, finishPlain, entry: fixture.entry };
+  return { fake, clock, refresh, during, failing, finishPlain, store: fixture.store, entry: fixture.entry };
 }
 
 test("HEY-288: no ticket is read when none changed", async () => {
@@ -145,4 +146,30 @@ test("HEY-288: a tracker without changedSince is read as before", async () => {
   await refresh();
   const next = await refresh();
   assert.deepEqual([next.stateTypes, next.texts], [[[WATCHED, PLAIN]], [[WATCHED]]]);
+});
+
+test("HEY-288: a text held from before the board wrote a decision does not take the mark of the unanswered decision away", async () => {
+  const { refresh, store, entry } = board({ changedSince: async () => [] });
+  store.set({ ...store.get(), entries: store.get().entries.map((each) => (each.ticket.key === WATCHED ? { ...each, workspace: "w1", pane: "w1:p1" } : each)) });
+  await refresh();
+  const description = `${BEFORE}\n\n## Decisions (the owner, 2026-12-24)\n\n- Keep the ruleset.\n`;
+  store.set(decisionLanded(store.get(), { key: WATCHED, description, updatedAt: "2026-02-01T00:00:00.000Z" }, 1));
+  assert.ok(entry(WATCHED).decisionsPending, "the board's write marked the run");
+  assert.deepEqual((await refresh()).texts, [], "the held text answered");
+  assert.ok(entry(WATCHED).decisionsPending);
+});
+
+test("HEY-288: a tracker whose reads are methods of its own object is read through it", async () => {
+  for (const changedSince of [undefined, async () => []]) {
+    const own = {
+      changedSince,
+      type: "started",
+      async stateTypes(keys: readonly string[]) {
+        return new Map(keys.map((key) => [key, this.type]));
+      },
+    };
+    const { refresh, entry } = board(own);
+    await refresh();
+    assert.equal(entry(PLAIN).trackerState, "started");
+  }
 });

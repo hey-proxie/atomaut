@@ -91,12 +91,13 @@ export async function beginTrackerPass(ctx: PoolContext): Promise<TrackerPass> {
   if (source.changedSince === undefined) return passThrough(source);
   const startedAt = now();
   const memory = memoryOf(ctx);
-  const isQueried = await memory.refresh(startedAt, source.changedSince);
+  const isQueried = await memory.refresh(startedAt, source.changedSince.bind(source));
   return passOver(source, memory, { startedAt, isQueried });
 }
 
-function passThrough({ stateTypes, texts }: TicketSource): TrackerPass {
-  return { states: stateTypes, texts: texts && ((keys) => texts(keys)), finish: () => {} };
+function passThrough(source: TicketSource): TrackerPass {
+  const { texts } = source;
+  return { states: source.stateTypes?.bind(source), texts: texts && ((keys) => texts(keys)), finish: () => {} };
 }
 
 function memoryOf(ctx: PoolContext): TicketMemory {
@@ -105,8 +106,10 @@ function memoryOf(ctx: PoolContext): TicketMemory {
   return memory;
 }
 
-/** The reads of the refresh that started at `startedAt`, answered from `memory` where it can, else by the tracker's `stateTypes` and `texts`. `isQueried` is false when the tracker could not say what changed. */
-function passOver({ stateTypes, texts }: TicketSource, memory: TicketMemory, { startedAt, isQueried }: Readonly<{ startedAt: number; isQueried: boolean }>): TrackerPass {
+/** The reads of the refresh that started at `startedAt`, answered from `memory` where it can, else by the reads of `source`. `isQueried` is false when the tracker could not say what changed. */
+function passOver(source: TicketSource, memory: TicketMemory, { startedAt, isQueried }: Readonly<{ startedAt: number; isQueried: boolean }>): TrackerPass {
+  const stateTypes = source.stateTypes?.bind(source);
+  const { texts } = source;
   let succeeded = isQueried;
   const { held, updatedAt } = memory.reads();
   const failed = (): void => { succeeded = false; };

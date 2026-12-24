@@ -18,4 +18,4 @@ export function ticketTextRead(queue: Queue, key: string, read: Readonly<{ descr
 }
 
 /** Whether the time `read` is before the time `held`, both ISO; false when either is missing. PURE. */
-const isOlder = (read: string | null | undefined, held: string | undefined): boolean => !!read && !!held && Date.parse(read) < Date.parse(held);
+export const isOlder = (read: string | null | undefined, held: string | undefined): boolean => !!read && !!held && Date.parse(read) < Date.parse(held);
