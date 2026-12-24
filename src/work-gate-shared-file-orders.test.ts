@@ -49,7 +49,7 @@ test("(1) the 13:41:48Z fixture: the owners of #149 and #150 are told, #148 -- f
   const [toIncident, toMilestone] = orders;
   assert.match(toIncident.prompt, /#148, which is ahead of it \(opened first\), on `docs\/messaging\.md`, `src\/messaging\/watch\.ts`/);
   assert.doesNotMatch(toIncident.prompt, /core\.ts/, "#149 shares nothing but those two with #148");
-  assert.match(toMilestone.prompt, /#148, which is ahead of it \(opened first\), on `src\/messaging\/core\.ts`, `src\/messaging\/watch\/event\.ts`, `src\/messaging\/watch\.ts`/);
+  assert.match(toMilestone.prompt, /#148, which is ahead of it \(opened first\), on `src\/messaging\/core\.ts`, `src\/messaging\/watch\.ts`, `src\/messaging\/watch\/event\.ts`/);
   assert.match(toMilestone.prompt, /#149, which is ahead of it \(opened first\), on `src\/messaging\/watch\.ts`/);
   assert.doesNotMatch(toMilestone.prompt, /buttons-are-drawn|\.changeset/, "a changeset is never named as a shared file");
   for (const order of orders) assertSharedFileOrder(order);
