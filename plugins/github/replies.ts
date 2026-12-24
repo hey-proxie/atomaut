@@ -1,17 +1,9 @@
 import type { RepliesRequest, Reply } from "../../src/plugins/contracts/code-host.ts";
+import { writtenByNamed } from "./account-match.ts";
 import { pullOf } from "./pull-feedback.ts";
 import type { PullNode, PullSnapshots } from "./pull-snapshot.ts";
 
 type Node = { author?: { login?: string; __typename?: string } | null; body?: unknown; url?: unknown; createdAt?: string; submittedAt?: string; state?: string };
-
-/** The suffix GitHub gives an app's login: REST and `gh api user` spell an app's account `name[bot]`, and GraphQL spells the same account `name`. */
-const BOT_SUFFIX = /\[bot\]$/i;
-
-/**
- * A login with the `[bot]` suffix removed, in the case GitHub compares it.
- * @param login the login, as the caller or GitHub spells it
- */
-const withoutBotSuffix = (login: string): string => login.replace(BOT_SUFFIX, "").toLowerCase();
 
 /**
  * The text of a node, or null when it has none a reviewer could read: not a string, or only whitespace.
@@ -22,6 +14,7 @@ const textOf = (node: Node): string | null => (typeof node.body === "string" && 
 /**
  * THE REPLIES ON THE PULL REQUEST AT `url` that `request` names, oldest first, or null for "could not ask": an address that is not a GitHub pull request, a repository `snapshots` cannot read, and a
  * pull request GitHub does not have. Null is never "no replies". A review counts when it is only a comment: an approval or a block is the reviewer's verdict, not a reply to one.
+ * Which accounts count is core's, which draws the org's trust line, so the caller names them and this file never returns a stranger's text.
  */
 export async function readReplies(url: string, request: RepliesRequest, snapshots: PullSnapshots): Promise<readonly Reply[] | null> {
   const pull = pullOf(url);
@@ -68,16 +61,4 @@ function replyOf(node: Node, at: string | undefined): Reply | null {
   const text = textOf(node);
   if (Number.isNaN(posted) || typeof author !== "string" || typeof node.url !== "string") return null;
   return text === null ? null : { author, at: posted, url: node.url, text };
-}
-
-/**
- * Whether `node` was written by one of the accounts the caller `named`. A bot is named by the spelling `gh api user` gives (`a11ign-workers[bot]`) and GraphQL answers with the other (`a11ign-workers`), so a
- * named `[bot]` account matches the node's author without the suffix, but only when GraphQL says the author is a Bot: a person who holds the bare name is not the app.
- * Which accounts count is core's, which draws the org's trust line, so the caller names them and this file never returns a stranger's text.
- */
-function writtenByNamed(node: Node, named: readonly string[]): boolean {
-  const author = node.author?.login;
-  if (typeof author !== "string") return false;
-  const bot = node.author?.__typename === "Bot" || BOT_SUFFIX.test(author);
-  return named.some((login) => (BOT_SUFFIX.test(login) ? bot && withoutBotSuffix(login) === withoutBotSuffix(author) : login.toLowerCase() === author.toLowerCase()));
 }
