@@ -1,11 +1,8 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- it reads the names of the upkeep steps and runs none
 /** HEY-372: an update brings the installed collector's rules up to date. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { upkeepSteps } from "../host-units.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { defaultPlace, type Place } from "./install.ts";
 import { secretPatterns } from "./journal.ts";
@@ -127,7 +124,3 @@ for (const [name, fails] of Object.entries(FAILED_RESTARTS)) {
     assert.equal(read(), current);
   });
 }
-
-test("an update's upkeep steps hold the monitoring rules", () => {
-  assert.ok(upkeepSteps().some(({ name }) => name === "the monitoring rules"));
-});

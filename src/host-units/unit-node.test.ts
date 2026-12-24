@@ -159,3 +159,7 @@ test("HEY-35: `host:check` names a service whose last run failed, which its acti
   assert.deepEqual(failed(failing).map(({ unit, manualFix }) => [unit, manualFix]), [[SERVICE, true]]);
   assert.match(failed(failing)[0].detail, /journalctl --user -u a11ign-tmp-prune\.service/);
 });
+
+test("an update's upkeep steps hold the monitoring rules (HEY-372)", () => {
+  assert.ok(upkeepSteps().some(({ name }) => name === "the monitoring rules"));
+});
