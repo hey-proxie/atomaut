@@ -1,8 +1,8 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { CodeHost, CodeHostRepositories, HostRepository } from "../plugins/contracts/code-host.ts";
-import { spliceJson } from "./json-edit.ts";
+import type { CodeHost, CodeHostRepositories, HostRepository } from "../../plugins/contracts/code-host.ts";
+import { spliceJson } from "../json-edit.ts";
 import type { Git } from "./worktree.ts";
 
 type Clones = Readonly<Record<string, string>>;

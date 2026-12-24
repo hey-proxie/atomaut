@@ -11,8 +11,8 @@
  */
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
-import { realLocation } from "../lib/real-location.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { realLocation } from "../../lib/real-location.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Why the tree at a path is held, or null when this hold has nothing to say about it. */
 export type TicketHold = (path: string) => string | null;

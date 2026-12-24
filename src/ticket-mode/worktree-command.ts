@@ -9,7 +9,7 @@ import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settin
 import { stackBaseFile, writeStackBase } from "./stack-rebase.ts";
 import { installDependencies } from "./worktree-ready/install.ts";
 import { stepBranchOf } from "./board-view/plan-steps.ts";
-import { addWorktree, reuseWorktree, worktreePath, type Git, type Prepared } from "./worktree.ts";
+import { addWorktree, reuseWorktree, worktreePath, type Git, type Prepared } from "./worktree-ready/worktree.ts";
 
 /**
  * The variables the pool starts a worker with: its ticket, the ticket's branch, and the host file. The host file has its own name rather than

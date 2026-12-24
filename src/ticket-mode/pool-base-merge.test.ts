@@ -8,7 +8,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { wokenPassFinished } from "./pool-settled-fixture.ts";
-import type { Git } from "./worktree.ts";
+import type { Git } from "./worktree-ready/worktree.ts";
 import { replace, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";

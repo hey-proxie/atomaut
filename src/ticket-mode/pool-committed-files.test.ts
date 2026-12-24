@@ -14,7 +14,7 @@ import { markRunning, markStarting, resumeQueue } from "./queue/queue-transition
 import { emptyQueue } from "./queue.ts";
 import type { Ticket } from "./source.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { defaultGit } from "./worktree.ts";
+import { defaultGit } from "./worktree-ready/worktree.ts";
 
 const REPO = "agent-org";
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

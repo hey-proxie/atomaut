@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { defaultGit, type Git } from "./worktree.ts";
+import { defaultGit, type Git } from "./worktree-ready/worktree.ts";
 import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
 import { conflictsIn } from "./worker-files.ts";
 

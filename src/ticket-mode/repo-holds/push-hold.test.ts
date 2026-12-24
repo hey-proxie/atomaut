@@ -22,7 +22,7 @@ import { loadQueue, saveQueue } from "../queue.ts";
 import { createBoard } from "../server.ts";
 import { ticketDir, ticketFolder } from "../ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Git } from "../worktree.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { releaseSettledHolds, recordPushCheck } from "./push-hold.ts";
 

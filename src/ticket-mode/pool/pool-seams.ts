@@ -4,7 +4,7 @@
 
 import { type CallLedger } from "../call-outcomes.ts";
 import { type DrainStore } from "../pool-drain.ts";
-import { type Git } from "../worktree.ts";
+import { type Git } from "../worktree-ready/worktree.ts";
 import { type Herdr, type HerdrAsync, type HerdrService } from "../pool-herdr.ts";
 import { type HookCommand } from "../worker-files.ts";
 import { type HostAlertReads } from "../host-alerts.ts";

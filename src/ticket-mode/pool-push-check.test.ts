@@ -14,7 +14,7 @@ import { ticketDir, ticketFolder } from "./ticket-paths.ts";
 import { briefText } from "./worker-files.ts";
 import { mergedPullOf, openPullOf } from "./repo-holds/merged-pull.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import type { Git } from "./worktree.ts";
+import type { Git } from "./worktree-ready/worktree.ts";
 import type { PoolDeps } from "./pool-context.ts";
 
 const KEY = "NBF-1";

@@ -3,10 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { isLive, SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { outsideText } from "./queue-store/outside-file.ts";
-import { queueOf as queueOfKeys, withFields } from "./queue-store/queue-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { isLive, SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { outsideText } from "../queue-store/outside-file.ts";
+import { queueOf as queueOfKeys, withFields } from "../queue-store/queue-fixture.ts";
 import { ticketWorktreeHold } from "./worktree-hold.ts";
 
 /** A queue entry of the ticket `key` in `phase`, with the tracker state `trackerState` when one has been read. */

@@ -11,7 +11,7 @@ import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { finishedWith, nextStepQueued } from "../kept-pulls-fixture.ts";
-import type { Git } from "../worktree.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
 import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { KEY, NOW } from "../pool-base-merge-unheld-fixture.ts";

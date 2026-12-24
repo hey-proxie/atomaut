@@ -12,7 +12,7 @@ import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { rebaseStacked, retargetStacked } from "./pool-tracker.ts";
-import { defaultGit } from "./worktree.ts";
+import { defaultGit } from "./worktree-ready/worktree.ts";
 import { retargetNote } from "./board-view/pull-status-and-notes.ts";
 
 const REPOSITORY = "a11ign/agent-org";

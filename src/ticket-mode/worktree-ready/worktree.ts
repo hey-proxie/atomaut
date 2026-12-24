@@ -1,10 +1,10 @@
 // @ts-check
-import { isStepBranch } from "./board-view/plan-steps.ts";
+import { isStepBranch } from "../board-view/plan-steps.ts";
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { realLocation } from "../lib/real-location.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { realLocation } from "../../lib/real-location.ts";
 
 /** `git` run in `cwd`. Every call names its checkout: a `git` that names none asks whichever repository the process is in. */
 export type Git = (cwd: string, args: string[]) => Promise<string>;

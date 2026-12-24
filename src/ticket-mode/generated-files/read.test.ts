@@ -12,7 +12,7 @@ import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue.ts";
 import type { Ticket } from "../source.ts";
-import { defaultGit } from "../worktree.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import { GENERATED_TTL_MS, generatedOf, readGenerated, takeGeneratedToRead } from "./read.ts";
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { stackBaseFile, writeStackBase } from "../stack-rebase.ts";
-import { worktreePath } from "../worktree.ts";
+import { worktreePath } from "../worktree-ready/worktree.ts";
 import { createPool, herdrName, publishDir, ticketDir } from "../pool.ts";
 import { approve, queuePublish, pauseQueue } from "../queue/queue-transitions.ts";
 import { recordPullHeads } from "../queue/queue-pull-heads.ts";

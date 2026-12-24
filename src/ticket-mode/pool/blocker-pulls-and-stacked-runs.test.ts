@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { rebaseNote, runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { defaultGit } from "../worktree.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 import { ticketDir } from "../pool.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolDeps } from "../pool-context.ts";

@@ -146,7 +146,7 @@
     "src/ticket-mode/unrouted-waits/running.test.ts": 204,
     "src/ticket-mode/worktree-command.test.ts": 157,
     "src/ticket-mode/worktree-ready/install.test.ts": 48,
-    "src/ticket-mode/worktree.test.ts": 174,
+    "src/ticket-mode/worktree-ready/worktree.test.ts": 174,
     "src/tmp-fixtures-are-removed.test.ts": 269,
     "src/trace/headless-pilot.test.ts": 373,
     "src/unpark-satisfied/owned-worktree.test.ts": 48,

@@ -328,7 +328,7 @@
     "src/ticket-mode/unrouted-waits/running.test.ts",
     "src/ticket-mode/worktree-command.test.ts",
     "src/ticket-mode/worktree-ready/install.test.ts",
-    "src/ticket-mode/worktree.test.ts",
+    "src/ticket-mode/worktree-ready/worktree.test.ts",
     "src/ticks/gate-snapshot-read.test.ts",
     "src/ticks/repeating-lines-steady-counters.test.ts",
     "src/ticks/state-path-command.test.ts",

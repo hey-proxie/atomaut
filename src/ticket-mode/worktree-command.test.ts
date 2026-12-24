@@ -9,7 +9,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { TICKET_ENV, main, makeWorktree } from "./worktree-command.ts";
-import type { Git } from "./worktree.ts";
+import type { Git } from "./worktree-ready/worktree.ts";
 
 const gitSync = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const git: Git = async (cwd, args) => gitSync(cwd, args);

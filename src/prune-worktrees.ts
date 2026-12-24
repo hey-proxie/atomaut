@@ -10,7 +10,7 @@ import { OPEN_PR_HOLD_FLAG } from "./lib/open-pr-hold-flag.ts";
 import { cleanliness, detachedMergeStatus, ignoredByAuthority, isInRepository, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf, type WorktreeEntry } from "./lib/worktree-git.ts";
 import { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/worktree-records.ts";
 import { claimRefusal, recordRemoval, rowsClosed } from "./worktree/worktree-removal.ts";
-import type { TicketHold } from "./ticket-mode/worktree-hold.ts";
+import type { TicketHold } from "./ticket-mode/worktree-ready/worktree-hold.ts";
 import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktrees/prune-limits.ts";
 import type { OpenPulls, PruneContext, PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
 import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";

@@ -9,7 +9,7 @@ import type { TicketSettings } from "./settings/settings.ts";
 import { conflictLine } from "./worker-files.ts";
 import type { Generated } from "./generated-files/declared.ts";
 import { regenerationWords } from "./generated-files/conflict-words.ts";
-import type { Git } from "./worktree.ts";
+import type { Git } from "./worktree-ready/worktree.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 /** The file `ticket:worktree --from` writes beside a ticket's files: the repository, branch and commit its worktree was made from. */
