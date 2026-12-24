@@ -137,21 +137,42 @@ function board(argv: string[], deps: ReturnType<typeof fakeRow>["deps"]) {
   return captured(() => boardRow(argv, deps as never));
 }
 
+function assertBoardArgvRefused(argv: string[]) {
+  const { row, deps } = fakeRow();
+  const outcome = board(argv, deps);
+  assert.equal(outcome.code, 1, argv.join(" "));
+  assert.deepEqual(row.writes, []);
+}
+
+function assertBadBoardFlagRefused(bad: string) {
+  const { row, deps } = fakeRow();
+  assert.equal(board([bad, "--lane=any"], deps).code, 1);
+  assert.deepEqual(row.writes, []);
+}
+
 /** Runs `body` with stdout and stderr captured: its result, and what it printed. */
 function captured<T>(body: () => T): { code: T; out: string; err: string } {
-  let out = "";
-  let err = "";
-  const stdout = process.stdout.write.bind(process.stdout);
-  const stderr = process.stderr.write.bind(process.stderr);
-  process.stdout.write = ((chunk: string) => { out += chunk; return true; }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: string) => { err += chunk; return true; }) as typeof process.stderr.write;
+  const { output, restore } = redirectStreams();
   try {
     const code = body();
-    return { code, out, err };
+    return { code, out: output.out, err: output.err };
   } finally {
+    restore();
+  }
+}
+
+/** Sends what stdout and stderr write into `output`; `restore` puts the real streams back. */
+function redirectStreams(): { output: { out: string; err: string }; restore: () => void } {
+  const output = { out: "", err: "" };
+  const stdout = process.stdout.write.bind(process.stdout);
+  const stderr = process.stderr.write.bind(process.stderr);
+  process.stdout.write = ((chunk: string) => { output.out += chunk; return true; }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string) => { output.err += chunk; return true; }) as typeof process.stderr.write;
+  const restore = () => {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
-  }
+  };
+  return { output, restore };
 }
 
 const REFUSED_ROWS: [string, NonNullable<Parameters<typeof fakeRow>[0]>][] = [
@@ -185,12 +206,7 @@ test("#3330: a write that fails AFTER boarding began exits 2 and does not call a
 });
 
 test("#3330: `--lane=` is required and must name a lane owner (or `any`); a typo is refused before ensureLabels can mint it", () => {
-  for (const argv of [["--board=3329"], ["--board=3329", "--lane="], ["--board=3329", "--lane=typo"]]) {
-    const { row, deps } = fakeRow();
-    const outcome = board(argv, deps);
-    assert.equal(outcome.code, 1, argv.join(" "));
-    assert.deepEqual(row.writes, []);
-  }
+  for (const argv of [["--board=3329"], ["--board=3329", "--lane="], ["--board=3329", "--lane=typo"]]) assertBoardArgvRefused(argv);
 });
 
 test("#3330: `--board=` takes no flag but --lane= and --session=, and a malformed number refuses -- never files", () => {
@@ -199,9 +215,7 @@ test("#3330: `--board=` takes no flag but --lane= and --session=, and a malforme
   assert.equal(boardFromArgv(["--board=3329"]), 3329);
   for (const bad of ["--board=", "--board=abc", "--board=0", "--board=-3"]) {
     assert.equal(boardFromArgv([bad]), null, bad);
-    const { row, deps } = fakeRow();
-    assert.equal(board([bad, "--lane=any"], deps).code, 1);
-    assert.deepEqual(row.writes, []);
+    assertBadBoardFlagRefused(bad);
   }
   const stray = board(["--board=3329", "--lane=any", "--label=ready"], fakeRow().deps);
   assert.equal(stray.code, 1);
@@ -234,14 +248,24 @@ const PRODUCT_ROW = rowBody("packages/cli/src/index.ts");
 const OUT_OF_RELEASE_FLAGS = ["--label", "out-of-release"];
 const CI_RESET = ["--milestone", "CI reset"];
 
+function assertFilesToHomeBoard(region: string) {
+  const outcome = fileRow({ argv: filing(rowBody(region), ...OUT_OF_RELEASE_FLAGS), declaration: ONE_TRACKER });
+  assert.equal(outcome.code, 0, `${region}: ${outcome.err}`);
+  assert.ok(!outcome.gh.spawned[0].includes("--repo"), region);
+  assert.ok(outcome.gh.spawned[0].includes("--milestone"), `${region}: out-of-release still brings its milestone to the home tracker`);
+  assert.deepEqual([...outcome.gh.boards.keys()], ["a11ign/1"], region);
+  assert.deepEqual(outcome.gh.ensured, ["a11ign/a11ign:backlog", "a11ign/a11ign:lane:any"], region);
+}
+
 /**
  * `createIssue` with stdout and stderr captured.
- * @param argv the command line's arguments
- * @param declaration the trackers the filing may name
- * @param github the fake code host of the filing, from `fakeGitHub`
- * @param extra the injected readers and writers that replace the fake's own
+ * @param options the filing's inputs
+ * @param options.argv the command line's arguments
+ * @param options.declaration the trackers the filing may name
+ * @param options.github the fake code host of the filing, from `fakeGitHub`
+ * @param options.extra the injected readers and writers that replace the fake's own
  */
-function fileRow(argv: string[], declaration: typeof TWO_TRACKERS | typeof ONE_TRACKER, github = fakeGitHub(), extra: Record<string, unknown> = {}) {
+function fileRow({ argv, declaration, github = fakeGitHub(), extra = {} }: { argv: string[]; declaration: typeof TWO_TRACKERS | typeof ONE_TRACKER; github?: ReturnType<typeof fakeGitHub>; extra?: Record<string, unknown>; }) {
   const { code, out, err } = captured(() => createIssue(argv, { ...github.deps(extra), declaration } as never));
   return { code, out, err, ...github };
 }
@@ -329,7 +353,7 @@ const filing = (body: string, ...more: string[]) => ["--title", "a row", "--body
 
 test("#4078 ACCEPTANCE: an ORG row (a Region of only agent-org paths) is filed in the agent-org tracker -- `gh issue create`, the label writes and the "
   + "read-back all name a11ign/agent-org, and the URL printed is that repository's", () => {
-  const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
+  const outcome = fileRow({ argv: filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 0, outcome.err);
   assert.equal(outcome.gh.spawned.length, 1);
   const argv = outcome.gh.spawned[0];
@@ -343,7 +367,7 @@ test("#4078 ACCEPTANCE: an ORG row (a Region of only agent-org paths) is filed i
 
 test("#4078 ACCEPTANCE: a PRODUCT row (one entry under a product releasable path, the others agent-org's) is filed in the product tracker, "
   + "and gh is not told a repository -- the home tracker runs as it always did", () => {
-  const outcome = fileRow(filing(rowBody("agent-org:src/row-file.ts\npackages/cli/src/index.ts"), ...CI_RESET), TWO_TRACKERS);
+  const outcome = fileRow({ argv: filing(rowBody("agent-org:src/row-file.ts\npackages/cli/src/index.ts"), ...CI_RESET), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 0, outcome.err);
   assert.ok(!outcome.gh.spawned[0].includes("--repo"));
   assert.match(outcome.out, /a11ign\/a11ign\/issues\/900/);
@@ -352,7 +376,7 @@ test("#4078 ACCEPTANCE: a PRODUCT row (one entry under a product releasable path
 
 test("#4078 ACCEPTANCE: the row is added to THAT tracker's board -- `gh project item-add <number> --owner <owner>` from the tracker entry -- "
   + "and the Status move and the read-back use the same board, never the home one", () => {
-  const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS, "--ready"), TWO_TRACKERS);
+  const outcome = fileRow({ argv: filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS, "--ready"), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 0, outcome.err);
   assert.deepEqual(outcome.gh.itemAdds, [{ number: 7, owner: "a11ign" }]);
   assert.deepEqual(outcome.gh.statusMoves, [7]);
@@ -360,14 +384,14 @@ test("#4078 ACCEPTANCE: the row is added to THAT tracker's board -- `gh project 
 });
 
 test("#4078 ACCEPTANCE: a read-back of the OTHER board does not satisfy it -- an item-add that landed on board 1 leaves the filing UNCONFIRMED (exit 2)", () => {
-  const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS, fakeGitHub({ itemAddLandsOn: { owner: "a11ign", number: 1 } }),
-    { moveStatus: () => ({ moved: true }), fetchBoardStatus: () => null });
+  const outcome = fileRow({ argv: filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), declaration: TWO_TRACKERS, github: fakeGitHub({ itemAddLandsOn: { owner: "a11ign", number: 1 } }),
+    extra: { moveStatus: () => ({ moved: true }), fetchBoardStatus: () => null } });
   assert.equal(outcome.code, 2);
   assert.match(outcome.err, /missing: Project 7 membership/, "it names the board it asked, not the one the item is on");
 });
 
 test("#4078 ACCEPTANCE: the labels the filing writes (out-of-release, backlog/ready, lane:*) are ensured on the TARGET repository, and not on the first", () => {
-  const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
+  const outcome = fileRow({ argv: filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 0, outcome.err);
   assert.deepEqual(outcome.gh.ensured, ["a11ign/agent-org:out-of-release", "a11ign/agent-org:backlog", "a11ign/agent-org:lane:any"],
     "out-of-release first: `gh issue create` refuses a label its repository does not have");
@@ -377,39 +401,39 @@ test("#4078 ACCEPTANCE: the labels the filing writes (out-of-release, backlog/re
 
 test("#4078 ACCEPTANCE (milestone: SKIPPED for an org row): `--label out-of-release` IS the release -- no milestone is read, none is passed to gh, "
   + "and none is expected back", () => {
-  const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
+  const outcome = fileRow({ argv: filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 0, outcome.err);
   assert.deepEqual(outcome.gh.milestoneReads, []);
   assert.ok(!outcome.gh.spawned[0].includes("--milestone"), "the home tracker would add `--milestone \"Out of release\"`, which agent-org does not have");
 });
 
 test("#4078 ACCEPTANCE (milestone: READ for a product row): a product row declaring no release reads the HOME repository's milestones for the refusal", () => {
-  const outcome = fileRow(filing(PRODUCT_ROW), TWO_TRACKERS);
+  const outcome = fileRow({ argv: filing(PRODUCT_ROW), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 1);
   assert.deepEqual(outcome.gh.milestoneReads, ["repos/a11ign/a11ign/milestones"]);
   assert.deepEqual(outcome.gh.spawned, [], "refused before anything is filed");
 });
 
 test("#4078: an org row that declares no release is refused with the label-only message, reading nothing", () => {
-  const outcome = fileRow(filing(ORG_ROW), TWO_TRACKERS);
+  const outcome = fileRow({ argv: filing(ORG_ROW), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 1);
   assert.match(outcome.err, /a11ign\/agent-org has no release milestone: .*--label out-of-release/);
   assert.deepEqual([outcome.gh.milestoneReads, outcome.gh.spawned], [[], []]);
 });
 
 test("#4078 ACCEPTANCE: `--tracker=<key>` overrides the function, both ways, and the empty key names the home tracker", () => {
-  const toOrg = fileRow(filing(PRODUCT_ROW, "--tracker=agent-org", ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
+  const toOrg = fileRow({ argv: filing(PRODUCT_ROW, "--tracker=agent-org", ...OUT_OF_RELEASE_FLAGS), declaration: TWO_TRACKERS });
   assert.equal(toOrg.code, 0, toOrg.err);
   assert.match(toOrg.out, /a11ign\/agent-org\/issues\/900/);
   assert.equal(toOrg.err.includes("could not be read"), false, "an explicit key has not read the Region and says nothing about it");
-  const toHome = fileRow(filing(ORG_ROW, "--tracker=", ...CI_RESET), TWO_TRACKERS);
+  const toHome = fileRow({ argv: filing(ORG_ROW, "--tracker=", ...CI_RESET), declaration: TWO_TRACKERS });
   assert.equal(toHome.code, 0, toHome.err);
   assert.match(toHome.out, /a11ign\/a11ign\/issues\/900/);
   assert.deepEqual([...toHome.gh.boards.keys()], ["a11ign/1"]);
 });
 
 test("#4078 ACCEPTANCE: an unknown `--tracker=` is refused, naming the declared keys, with NOTHING filed or written", () => {
-  const outcome = fileRow(filing(ORG_ROW, "--tracker=typo", ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
+  const outcome = fileRow({ argv: filing(ORG_ROW, "--tracker=typo", ...OUT_OF_RELEASE_FLAGS), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 1);
   assert.match(outcome.err, /`--tracker=typo` names no declared tracker\. Declared keys: "" \(a11ign\/a11ign\), "agent-org" \(a11ign\/agent-org\)/);
   assert.deepEqual([outcome.gh.spawned, outcome.gh.calls], [[], []]);
@@ -418,26 +442,19 @@ test("#4078 ACCEPTANCE: an unknown `--tracker=` is refused, naming the declared 
 test("#4078 ACCEPTANCE: a Region that could not be read goes to the org tracker AND says so in ONE line -- and says nothing with one tracker, where there was no choice", () => {
   const unreadable = "## Region\n\nits deliverable is not a commit\n\n## Acceptance\n\n```\nnode --test src/x.test.mjs\n```\n\n"
     + "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
-  const two = fileRow(filing(unreadable, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
+  const two = fileRow({ argv: filing(unreadable, ...OUT_OF_RELEASE_FLAGS), declaration: TWO_TRACKERS });
   assert.equal(two.code, 0, two.err);
   assert.match(two.out, /a11ign\/agent-org\/issues\/900/);
   const lines = two.err.split("\n").filter((line) => /Region could not be read/.test(line));
   assert.equal(lines.length, 1, two.err);
   assert.match(lines[0], /went to the org tracker, a11ign\/agent-org/);
-  const one = fileRow(filing(unreadable, ...CI_RESET), ONE_TRACKER);
+  const one = fileRow({ argv: filing(unreadable, ...CI_RESET), declaration: ONE_TRACKER });
   assert.equal(one.code, 0, one.err);
   assert.equal(/Region could not be read/.test(one.err), false);
 });
 
 test("#4078 ACCEPTANCE: with ONE declared tracker every Region files exactly as before -- the home repository, board 1, no `--repo`, a milestone read", () => {
-  for (const region of ["agent-org:src/row-tracker.ts", "packages/cli/src/index.ts"]) {
-    const outcome = fileRow(filing(rowBody(region), ...OUT_OF_RELEASE_FLAGS), ONE_TRACKER);
-    assert.equal(outcome.code, 0, `${region}: ${outcome.err}`);
-    assert.ok(!outcome.gh.spawned[0].includes("--repo"), region);
-    assert.ok(outcome.gh.spawned[0].includes("--milestone"), `${region}: out-of-release still brings its milestone to the home tracker`);
-    assert.deepEqual([...outcome.gh.boards.keys()], ["a11ign/1"], region);
-    assert.deepEqual(outcome.gh.ensured, ["a11ign/a11ign:backlog", "a11ign/a11ign:lane:any"], region);
-  }
+  for (const region of ["agent-org:src/row-tracker.ts", "packages/cli/src/index.ts"]) assertFilesToHomeBoard(region);
 });
 
 test("#4078: `unverifiedFilingFields` names the board the filing asked, and the home board when none is said", () => {

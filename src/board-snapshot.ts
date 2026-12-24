@@ -15,11 +15,12 @@ import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 import { READY_LABEL } from "./claims/claim-labels.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
-import { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp, graphqlErrors, describeGraphqlErrors,
+import { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp,
   graphqlErrorFromFailedRun, persistSnapshot, touchedIssues, snapshotRoute, withScopedSnapshot, forgetScopedSnapshots,
   scopedStatusOf, readUnlessProjectUnreadable,
   readTouchedItems }
   from "./board-snapshot-scope.ts";
+import { parsePage, type PageReading } from "./board-snapshot/item-page-parsing.ts";
 
 export { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp } from "./board-snapshot-scope.ts";
 
@@ -71,6 +72,28 @@ function snapshotStillValid(at: Date, exists: (path: string) => boolean): (snaps
     && at.getTime() - snapshot.takenAt.getTime() < SNAPSHOT_MAX_AGE_MS;
 }
 
+type BoardItemsDeps = {
+    run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
+    readTouched?: typeof readTouchedItems; excludeIssueNumber?: number | null;
+};
+
+type WriteSnapshotDeps = {
+    run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
+    writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void; now?: () => Date;
+    excludeIssueNumber?: number | null;
+};
+
+type SnapshotDeps = {
+    run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
+    writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void; now?: () => Date;
+    log?: (line: string) => void; exists?: (path: string) => boolean;
+    excludeIssueNumber?: number | null; touches?: number | number[];
+};
+
+type SnapshotPlan = {
+    snapshotDeps: Omit<SnapshotDeps, "log" | "exists" | "touches">; now: () => Date; at: Date; log: (line: string) => void;
+};
+
 /**
  * Wraps a board-mutating call so it runs only once a real snapshot has been written. Every board mutation goes through this wrapper: `mutate` is never invoked if the snapshot write throws, and a mutation that bypasses it loses that guarantee.
  * A single-select option update that omits an existing option's id drops every item's Status, and a mutation named like a field update can rewrite its siblings, so the snapshot must exist before any such call.
@@ -91,12 +114,7 @@ function snapshotStillValid(at: Date, exists: (path: string) => boolean): (snaps
  * @param deps.touches the issue number(s) `mutate` changes, or absent for a full sweep; an empty or non-integer value refuses, since a mutation cannot touch nothing
  * @returns whatever `mutate` returns
  */
-export function withBoardSnapshot<T>(mutate: () => T, deps: {
-    run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
-    writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void; now?: () => Date;
-    log?: (line: string) => void; exists?: (path: string) => boolean;
-    excludeIssueNumber?: number | null; touches?: number | number[];
-} = {}): T {
+export function withBoardSnapshot<T>(mutate: () => T, deps: SnapshotDeps = {}): T {
   const { log = (line) => process.stdout.write(`${line}\n`), exists = existsSync, touches, ...snapshotDeps } = deps;
   const issues = touchedIssues(touches);
   const now = snapshotDeps.now ?? (() => new Date());
@@ -104,54 +122,28 @@ export function withBoardSnapshot<T>(mutate: () => T, deps: {
   const stillValid = snapshotStillValid(at, exists);
   const held = processSnapshot;
   const route = snapshotRoute({ touchedIssues: issues, fullSnapshotValid: held !== null && stillValid(held) });
-  if (route === "reuse-full") {
-    const reused = (held as { path: string, takenAt: Date });
-    log(`board-snapshot: reusing ${reused.path}, taken ${describeAge(at, reused.takenAt)} before this `
-      + "mutation -- one sweep per process (#852)");
-    return mutate();
-  }
-  if (route === "scoped") {
-    const { run = defaultRun, writeFile, mkdir } = snapshotDeps;
-    return withScopedSnapshot(mutate, (issues as number[]), { request: run, log, at,
-      now, maxAgeMs: SNAPSHOT_MAX_AGE_MS, stillValid, writeFile, mkdir });
-  }
+  if (route === "reuse-full") return reuseHeldSnapshot(held as { path: string, takenAt: Date }, { at, log, mutate });
+  if (route === "scoped") return withScopedMutation(mutate, issues as number[], { snapshotDeps, now, at, log, stillValid });
+  return withFullSnapshot(mutate, { snapshotDeps, now, at, log });
+}
+
+function reuseHeldSnapshot<T>(reused: { path: string, takenAt: Date }, { at, log, mutate }: { at: Date; log: (line: string) => void; mutate: () => T }): T {
+  log(`board-snapshot: reusing ${reused.path}, taken ${describeAge(at, reused.takenAt)} before this `
+    + "mutation -- one sweep per process (#852)");
+  return mutate();
+}
+
+function withScopedMutation<T>(mutate: () => T, issues: number[], plan: SnapshotPlan & { stillValid: ReturnType<typeof snapshotStillValid> }): T {
+  const { run = defaultRun, writeFile, mkdir } = plan.snapshotDeps;
+  return withScopedSnapshot(mutate, issues, { request: run, log: plan.log, at: plan.at,
+    now: plan.now, maxAgeMs: SNAPSHOT_MAX_AGE_MS, stillValid: plan.stillValid, writeFile, mkdir });
+}
+
+function withFullSnapshot<T>(mutate: () => T, { snapshotDeps, now, at, log }: SnapshotPlan): T {
   const path = readUnlessProjectUnreadable(() => writeBoardSnapshot({ ...snapshotDeps, now }), "the board");
   processSnapshot = { path, takenAt: at };
   log(`board-snapshot: wrote ${path} before mutating`);
   return mutate();
-}
-
-/**
- * Every OPEN issue carrying `ready`, the independent population the floor in `fetchBoardItems` checks the snapshot against. It is read as a plain top-level connection, never nested inside another, because only a connection sharing a budget with sibling rows in the same request is narrowed; a search would spend the installation's own allowance instead.
- * Returning exactly `limit` rows is indistinguishable from a truncated result, so that is refused rather than reported as complete.
- *
- * @param deps the seams and the read's limit
- * @param deps.run runs a `gh` request and returns its output
- * @param deps.limit the most rows the read may return
- * @returns the issue numbers
- */
-export function fetchReadyIssueNumbers({ run = defaultRun, limit = 500 }: { run?: typeof defaultRun; limit?: number; } = {}): number[] {
-  let parsed: unknown[];
-  try {
-    parsed = readRowsByLabel({ label: READY_LABEL, state: "OPEN", select: "number", repo: REPO, run });
-  } catch (cause) {
-    throw new Error(`board-snapshot: could not list open ${READY_LABEL} issues from ${REPO} -- refusing `
-      + `to guess whether the snapshot's Status coverage is complete. `
-      + `${(cause as Error).message}`, { cause });
-  }
-  if (parsed.length >= limit) {
-    throw new Error(`board-snapshot: gh returned exactly the requested limit (${limit}) of open `
-      + `${READY_LABEL} issues -- indistinguishable from a truncated result, refusing to check the `
-      + `snapshot's Status coverage against a partial population. Raise the limit.`);
-  }
-  return parsed.map((entry: unknown, position: number) => {
-    const number = (entry as { number?: unknown })?.number;
-    if (typeof number !== "number") {
-      throw new Error(`board-snapshot: ${READY_LABEL}-issue list entry ${position} has no number -- refusing `
-        + `to guess. Got: ${JSON.stringify(entry).slice(0, 300)}`);
-    }
-    return number;
-  });
 }
 
 /**
@@ -168,30 +160,68 @@ export function fetchReadyIssueNumbers({ run = defaultRun, limit = 500 }: { run?
  * @param deps.excludeIssueNumber the issue whose own Status this call is fixing, kept out of the floor, or null
  * @returns the path written
  */
-export function writeBoardSnapshot({
-  run = defaultRun,
-  fetchReady = fetchReadyIssueNumbers,
-  writeFile = (path, data) => writeFileSync(path, data, "utf8"),
-  mkdir = (path) => mkdirSync(path, { recursive: true }),
-  now = () => new Date(),
-  excludeIssueNumber = null,
-}: {
-        run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
-        writeFile?: (path: string, data: string) => void;
-        mkdir?: (path: string) => void; now?: () => Date; excludeIssueNumber?: number | null;
-    } = {}): string {
+export function writeBoardSnapshot(deps: WriteSnapshotDeps = {}): string {
+  const { run = defaultRun, fetchReady = fetchReadyIssueNumbers, writeFile = (path, data) => writeFileSync(path, data, "utf8"),
+    mkdir = (path) => mkdirSync(path, { recursive: true }), now = () => new Date(), excludeIssueNumber = null } = deps;
   const items = fetchBoardItems({ run, fetchReady, excludeIssueNumber });
   const takenAt = now();
   const path = `${SNAPSHOT_DIR}/${snapshotStamp(takenAt)}.json`;
-  const snapshot = {
+  persistSnapshot(path, snapshotRecordOf(items, takenAt), { writeFile, mkdir });
+  return path;
+}
+
+function snapshotRecordOf(items: BoardItem[], takenAt: Date) {
+  return {
     takenAt: takenAt.toISOString(),
     takenBefore: "the first board mutation of this process; later mutations within "
       + `${SNAPSHOT_MAX_AGE_MS / 1000}s reuse this snapshot rather than taking their own (#852)`,
     project: { owner: PROJECT_OWNER, number: PROJECT_NUMBER },
     items,
   };
-  persistSnapshot(path, snapshot, { writeFile, mkdir });
-  return path;
+}
+
+/**
+ * Every OPEN issue carrying `ready`, the independent population the floor in `fetchBoardItems` checks the snapshot against. It is read as a plain top-level connection, never nested inside another, because only a connection sharing a budget with sibling rows in the same request is narrowed; a search would spend the installation's own allowance instead.
+ * Returning exactly `limit` rows is indistinguishable from a truncated result, so that is refused rather than reported as complete.
+ *
+ * @param deps the seams and the read's limit
+ * @param deps.run runs a `gh` request and returns its output
+ * @param deps.limit the most rows the read may return
+ * @returns the issue numbers
+ */
+export function fetchReadyIssueNumbers({ run = defaultRun, limit = 500 }: { run?: typeof defaultRun; limit?: number; } = {}): number[] {
+  const parsed = readReadyRows(run);
+  refuseAtLimit(parsed, limit);
+  return issueNumbersOf(parsed);
+}
+
+function readReadyRows(run: typeof defaultRun): unknown[] {
+  try {
+    return readRowsByLabel({ label: READY_LABEL, state: "OPEN", select: "number", repo: REPO, run });
+  } catch (cause) {
+    throw new Error(`board-snapshot: could not list open ${READY_LABEL} issues from ${REPO} -- refusing `
+      + `to guess whether the snapshot's Status coverage is complete. `
+      + `${(cause as Error).message}`, { cause });
+  }
+}
+
+function refuseAtLimit(parsed: unknown[], limit: number): void {
+  if (parsed.length >= limit) {
+    throw new Error(`board-snapshot: gh returned exactly the requested limit (${limit}) of open `
+      + `${READY_LABEL} issues -- indistinguishable from a truncated result, refusing to check the `
+      + `snapshot's Status coverage against a partial population. Raise the limit.`);
+  }
+}
+
+function issueNumbersOf(parsed: unknown[]): number[] {
+  return parsed.map((entry: unknown, position: number) => {
+    const number = (entry as { number?: unknown })?.number;
+    if (typeof number !== "number") {
+      throw new Error(`board-snapshot: ${READY_LABEL}-issue list entry ${position} has no number -- refusing `
+        + `to guess. Got: ${JSON.stringify(entry).slice(0, 300)}`);
+    }
+    return number;
+  });
 }
 
 /**
@@ -208,32 +238,38 @@ export function writeBoardSnapshot({
  * @returns the board's items
  */
 export function fetchBoardItems({ run = defaultRun, fetchReady = fetchReadyIssueNumbers,
-  readTouched = readTouchedItems, excludeIssueNumber = null }: {
-        run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
-        readTouched?: typeof readTouchedItems; excludeIssueNumber?: number | null;
-    } = {}): BoardItem[] {
-  const items: BoardItem[] = [];
-  let statusOptions: string[] | null = null;
-  let cursor: string | null = null;
-  for (;;) {
-    let raw;
-    try {
-      raw = rows().boardItemsPageOf({ owner: PROJECT_OWNER, number: PROJECT_NUMBER, cursor, run });
-    } catch (cause) {
-      const graphqlDetail = graphqlErrorFromFailedRun(cause);
-      throw new Error(`board-snapshot: could not read Project ${PROJECT_NUMBER} items -- refusing to `
-        + `snapshot a partial board. ${graphqlDetail ?? (cause as Error).message}`, { cause });
-    }
-    const page = parsePage(raw);
-    items.push(...page.items);
-    statusOptions ??= page.statusOptions;
-    if (!page.hasNextPage) break;
-    cursor = page.endCursor;
-  }
+  readTouched = readTouchedItems, excludeIssueNumber = null }: BoardItemsDeps = {}): BoardItem[] {
+  const pages = readAllBoardPages(run);
+  const items = pages.flatMap((page) => page.items);
+  const statusOptions = pages.find((page) => page.statusOptions !== null)?.statusOptions ?? null;
   reportVocabularyDrift(statusOptions);
   refuseUnaccountedReadyRows(items, fetchReady({ run }), { run, readTouched, excludeIssueNumber });
-  const contradictions = statusContradictions(items);
-  const { closedButLive, openButDone, closedUnboarded } = contradictions;
+  reportContradictions(items);
+  return items;
+}
+
+function readAllBoardPages(run: typeof defaultRun): PageReading[] {
+  let page = parsePage(readBoardPageRaw(null, run));
+  const pages = [page];
+  while (page.hasNextPage) {
+    page = parsePage(readBoardPageRaw(page.endCursor, run));
+    pages.push(page);
+  }
+  return pages;
+}
+
+function readBoardPageRaw(cursor: string | null, run: typeof defaultRun): string {
+  try {
+    return rows().boardItemsPageOf({ owner: PROJECT_OWNER, number: PROJECT_NUMBER, cursor, run });
+  } catch (cause) {
+    const graphqlDetail = graphqlErrorFromFailedRun(cause);
+    throw new Error(`board-snapshot: could not read Project ${PROJECT_NUMBER} items -- refusing to `
+      + `snapshot a partial board. ${graphqlDetail ?? (cause as Error).message}`, { cause });
+  }
+}
+
+function reportContradictions(items: BoardItem[]): void {
+  const { closedButLive, openButDone, closedUnboarded } = statusContradictions(items);
   if (closedButLive.length > 0 || openButDone.length > 0 || closedUnboarded.length > 0) {
     process.stderr.write(`board-snapshot: ${closedButLive.length} CLOSED row(s) advertise `
       + `a live Status, ${openButDone.length} OPEN row(s) advertise Done, and ${closedUnboarded.length} `
@@ -242,7 +278,6 @@ export function fetchBoardItems({ run = defaultRun, fetchReady = fetchReadyIssue
       + `that reads Statuses, which is why it is counted separately (#1228).\n`
       + `${statusCensus(items)}\n`);
   }
-  return items;
 }
 
 /**
@@ -291,6 +326,11 @@ export function readyRowsMissingStatus(items: BoardItem[], readyIssueNumbers: nu
   return { absentFromItems, boardedWithoutStatus };
 }
 
+type AbsentRowsClassification = {
+    offBoard: number[]; boardedButNotEnumerated: number[]; undecided: number[];
+    undecidedReason: string | null;
+};
+
 /**
  * One request per absent row, and only on the refusal path, so a clean snapshot costs nothing. `readTouchedItems` is the same per-issue read a scoped mutation already makes, so there is no second way of asking. It names the Project in its request, so an item on some other project cannot fool it, and it refuses a list shorter than its own `totalCount` rather than reading it as off the board.
  * A failed read is `undecided`, loudly, never one arm or the other, and both arms still refuse: the read only says which cause to name.
@@ -301,66 +341,85 @@ export function readyRowsMissingStatus(items: BoardItem[], readyIssueNumbers: nu
  * @param deps.readTouched the per-issue read
  * @returns the rows off the board, the rows on the board but not yet enumerated, and the rows the read could not decide, with the reason it failed
  */
-export function classifyAbsentReadyRows(absentFromItems: number[], { request, readTouched = readTouchedItems }: { request: (args: string[]) => string; readTouched?: typeof readTouchedItems; }): {
-    offBoard: number[]; boardedButNotEnumerated: number[]; undecided: number[];
-    undecidedReason: string | null;
-} {
-  const none = { offBoard: [], boardedButNotEnumerated: [], undecided: [], undecidedReason: null };
-  if (absentFromItems.length === 0) return none;
+export function classifyAbsentReadyRows(absentFromItems: number[], { request, readTouched = readTouchedItems }: { request: (args: string[]) => string; readTouched?: typeof readTouchedItems; }): AbsentRowsClassification {
+  if (absentFromItems.length === 0) return noAbsentRows();
+  return readAbsentRows(absentFromItems, request, readTouched);
+}
+
+function readAbsentRows(absentFromItems: number[], request: (args: string[]) => string, readTouched: typeof readTouchedItems): AbsentRowsClassification {
   try {
     const { items, notOnBoard } = readTouched(absentFromItems, { request });
     return {
-      ...none,
+      ...noAbsentRows(),
       offBoard: notOnBoard,
       boardedButNotEnumerated: (items.map((i) => i.number).filter((n) => n !== null) as number[]),
     };
   } catch (cause) {
-    return { ...none, undecided: absentFromItems, undecidedReason: (cause as Error).message };
+    return { ...noAbsentRows(), undecided: absentFromItems, undecidedReason: (cause as Error).message };
   }
 }
+
+function noAbsentRows(): AbsentRowsClassification {
+  return { offBoard: [], boardedButNotEnumerated: [], undecided: [], undecidedReason: null };
+}
+
+type MissingStatusCauses = {
+    offBoard: number[]; boardedButNotEnumerated: number[]; boardedWithoutStatus: number[];
+    undecided: number[]; undecidedReason: string | null;
+};
 
 /**
  * The refusal, one line per cause, or null when every ready row is accounted for. It names each cause it actually found and no cause it did not: one sentence covering three populations once read as reassurance over the one that was a real board defect.
  *
- * @param found the ready rows each cause accounts for
- * @param found.offBoard rows with no item on the Project at all
- * @param found.boardedButNotEnumerated rows on the Project that the items connection did not yet enumerate
- * @param found.boardedWithoutStatus rows the items connection carried with no Status
- * @param found.undecided rows the discriminating read could not classify
- * @param found.undecidedReason why that read failed, or null
+ * @param causes the ready rows each cause accounts for
+ * @param causes.offBoard rows with no item on the Project at all
+ * @param causes.boardedButNotEnumerated rows on the Project that the items connection did not yet enumerate
+ * @param causes.boardedWithoutStatus rows the items connection carried with no Status
+ * @param causes.undecided rows the discriminating read could not classify
+ * @param causes.undecidedReason why that read failed, or null
  * @returns the refusal text, or null
  */
-export function missingStatusRefusal({ offBoard, boardedButNotEnumerated, boardedWithoutStatus, undecided,
-  undecidedReason }: {
-        offBoard: number[]; boardedButNotEnumerated: number[]; boardedWithoutStatus: number[];
-        undecided: number[]; undecidedReason: string | null;
-    }): string | null {
+export function missingStatusRefusal(causes: MissingStatusCauses): string | null {
+  const { offBoard, boardedButNotEnumerated, boardedWithoutStatus, undecided } = causes;
   const total = offBoard.length + boardedButNotEnumerated.length + boardedWithoutStatus.length
     + undecided.length;
   if (total === 0) return null;
-  const lines = [`board-snapshot: ${total} open ${READY_LABEL} row(s) are not accounted for by this `
-    + "snapshot -- refusing to report it as complete."];
-  if (offBoard.length > 0) {
-    lines.push(`  OFF THE BOARD -- THE BOARD IS WRONG, NOT THIS READ: ${numberList(offBoard)} have no item `
-      + `on Project ${PROJECT_NUMBER} at all, so every board read has been blind to them for as long as `
-      + "they have existed. Repair is on the BOARD (#2157).");
-  }
-  if (boardedButNotEnumerated.length > 0) {
-    lines.push(`  ON THE BOARD, NOT YET IN THIS QUERY'S PAGES -- THE READ IS SHORT: `
-      + `${numberList(boardedButNotEnumerated)} are items on Project ${PROJECT_NUMBER} by their own `
-      + "per-issue read, and GitHub's project index had not enumerated them here yet (#2157: measured at "
-      + "about 25 minutes behind the write, variable). Nothing to repair -- read again.");
-  }
-  if (boardedWithoutStatus.length > 0) {
-    lines.push(`  IN THIS READ WITH NO STATUS -- THE READ IS SHORT: ${numberList(boardedWithoutStatus)} `
-      + "came back as items with no Status (#747: fieldValues has no totalCount to check itself, so this "
-      + "is read against an independent population instead).");
-  }
-  if (undecided.length > 0) {
-    lines.push(`  CANNOT TELL off-board from short-read: ${numberList(undecided)} are absent from this `
-      + `read and the per-issue read that would say which was refused -- ${undecidedReason}`);
-  }
-  return lines.join("\n");
+  return [refusalHeaderLine(total), offBoardLine(offBoard), boardedNotEnumeratedLine(boardedButNotEnumerated),
+    boardedWithoutStatusLine(boardedWithoutStatus), undecidedLine(causes)]
+    .filter((line): line is string => line !== null).join("\n");
+}
+
+function refusalHeaderLine(total: number): string {
+  return `board-snapshot: ${total} open ${READY_LABEL} row(s) are not accounted for by this `
+    + "snapshot -- refusing to report it as complete.";
+}
+
+function offBoardLine(offBoard: number[]): string | null {
+  if (offBoard.length === 0) return null;
+  return `  OFF THE BOARD -- THE BOARD IS WRONG, NOT THIS READ: ${numberList(offBoard)} have no item `
+    + `on Project ${PROJECT_NUMBER} at all, so every board read has been blind to them for as long as `
+    + "they have existed. Repair is on the BOARD (#2157).";
+}
+
+function boardedNotEnumeratedLine(boardedButNotEnumerated: number[]): string | null {
+  if (boardedButNotEnumerated.length === 0) return null;
+  return `  ON THE BOARD, NOT YET IN THIS QUERY'S PAGES -- THE READ IS SHORT: `
+    + `${numberList(boardedButNotEnumerated)} are items on Project ${PROJECT_NUMBER} by their own `
+    + "per-issue read, and GitHub's project index had not enumerated them here yet (#2157: measured at "
+    + "about 25 minutes behind the write, variable). Nothing to repair -- read again.";
+}
+
+function boardedWithoutStatusLine(boardedWithoutStatus: number[]): string | null {
+  if (boardedWithoutStatus.length === 0) return null;
+  return `  IN THIS READ WITH NO STATUS -- THE READ IS SHORT: ${numberList(boardedWithoutStatus)} `
+    + "came back as items with no Status (#747: fieldValues has no totalCount to check itself, so this "
+    + "is read against an independent population instead).";
+}
+
+function undecidedLine({ undecided, undecidedReason }: MissingStatusCauses): string | null {
+  if (undecided.length === 0) return null;
+  return `  CANNOT TELL off-board from short-read: ${numberList(undecided)} are absent from this `
+    + `read and the per-issue read that would say which was refused -- ${undecidedReason}`;
 }
 
 function numberList(numbers: number[]) {
@@ -374,85 +433,25 @@ function numberList(numbers: number[]) {
  */
 function reportVocabularyDrift(offered: string[] | null) {
   if (offered === null) {
-    process.stderr.write("board-snapshot: the Status field's option list did not come back on any page, "
-      + "so the vocabulary drift check DID NOT RUN (#1996). This is a short read, not a clean board.\n");
+    process.stderr.write(unreadOptionListNotice());
     return;
   }
   const { missing } = vocabularyDrift(offered);
   if (missing.length === 0) return;
-  process.stderr.write(`board-snapshot: the Project's Status field does NOT offer `
+  process.stderr.write(driftNotice(missing, offered));
+}
+
+function unreadOptionListNotice(): string {
+  return "board-snapshot: the Status field's option list did not come back on any page, "
+    + "so the vocabulary drift check DID NOT RUN (#1996). This is a short read, not a clean board.\n";
+}
+
+function driftNotice(missing: string[], offered: string[]): string {
+  return `board-snapshot: the Project's Status field does NOT offer `
     + `${missing.map((m) => `"${m}"`).join(", ")}, which this code WRITES -- every such move is refused and `
     + `the row is left at whatever Status it had (#1996: measured 2026-09-22 with no "Done" on the board at `
     + `all, and 121 closed rows stranded at a live Status). The board offers: ${offered.join(", ")}. `
-    + `Repair is on the BOARD -- add the option to the Status field -- not here.\n`);
-}
-
-/**
- * One page of `gh api graphql`'s response, parsed into `BoardItem[]` plus pagination state. It throws on any shape it does not recognise, because a snapshot that silently records fewer items than the board holds looks complete.
- * `errors` is checked before `data` even on an exit-0 answer, because GraphQL can return data and errors together, with null nodes where the token could count an item but not read it, and that would read as an empty board.
- * A draft item has `content: null` and is recorded with `number: null` rather than dropped, since a snapshot that drops rows is the defect this file exists to prevent. A draft's state is null, never defaulted to OPEN, because `statusContradictions` treats an unknown state as neither offender rather than guessing.
- *
- * @param raw the page's raw text from `gh api graphql`
- * @returns the items, the Status option names (null when the page lacks the field), and the pagination state
- */
-function parsePage(raw: string): {
-    items: BoardItem[]; statusOptions: string[] | null; hasNextPage: boolean;
-    endCursor: string | null;
-} {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (cause) {
-    throw new Error(`board-snapshot: gh's response was not JSON -- refusing to guess. `
-      + `First 200 chars: ${raw.slice(0, 200)}`, { cause });
-  }
-  const errors = graphqlErrors(parsed);
-  if (errors) {
-    throw new Error(`board-snapshot: GraphQL returned an error alongside its response -- refusing to `
-      + `treat a partial answer as complete, even though the request otherwise succeeded. `
-      + `${describeGraphqlErrors(errors)}`);
-  }
-  const itemsNode = (parsed as any)?.data?.organization?.projectV2?.items;
-  if (!itemsNode || !Array.isArray(itemsNode.nodes) || !itemsNode.pageInfo) {
-    throw new Error(`board-snapshot: gh's response did not have the shape data.organization.projectV2.items -- `
-      + `refusing to guess. Got: ${JSON.stringify(parsed).slice(0, 300)}`);
-  }
-  const items = itemsNode.nodes.map((node: unknown, index: number) => {
-    const item = (node as any);
-    if (typeof item?.id !== "string") {
-      throw new Error(`board-snapshot: item ${index} has no id -- refusing to guess. `
-        + `Got: ${JSON.stringify(node).slice(0, 300)}`);
-    }
-    const statusValue = Array.isArray(item.fieldValues?.nodes)
-      ? item.fieldValues.nodes.find((v: any) => v?.field?.name === "Status")
-      : undefined;
-    return {
-      itemId: item.id,
-      number: typeof item.content?.number === "number" ? item.content.number : null,
-      title: typeof item.content?.title === "string" ? item.content.title : null,
-      status: typeof statusValue?.name === "string" ? statusValue.name : null,
-      state: typeof item.content?.state === "string" ? item.content.state : null,
-    };
-  });
-  return {
-    items,
-    statusOptions: statusOptionNames(parsed),
-    hasNextPage: itemsNode.pageInfo.hasNextPage === true,
-    endCursor: typeof itemsNode.pageInfo.endCursor === "string" ? itemsNode.pageInfo.endCursor : null,
-  };
-}
-
-/**
- * The live `Status` option names off one page, or null when the page did not carry the field. It returns null rather than an empty list, so a response that never contained the options is not reported as a board that lost its whole vocabulary.
- * It is its own function because the complexity gate holds `parsePage` at its limit.
- *
- * @param parsed the whole parsed GraphQL response
- * @returns the option names, or null when the response has no options list
- */
-function statusOptionNames(parsed: unknown): string[] | null {
-  const options = (parsed as any)?.data?.organization?.projectV2?.field?.options;
-  if (!Array.isArray(options)) return null;
-  return options.map((o: any) => o?.name).filter((n: unknown) => typeof n === "string");
+    + `Repair is on the BOARD -- add the option to the Status field -- not here.\n`;
 }
 
 /**

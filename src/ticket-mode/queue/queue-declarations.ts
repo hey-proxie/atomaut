@@ -1,6 +1,6 @@
 // @ts-check
 import { settledByPulls } from "../board-view/pull-settled.ts";
-import { earlierPullsOf, mergedUrlsOf, repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
+import { earlierPullsOf, mergedUrlsOf, partOfStepOf, repeatingStepOf, stepNamed, type PlanStep } from "../board-view/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -8,8 +8,23 @@ import { declarationOf, pullsNamedIn, saysCompletesOnMerge, saysNothingRemains, 
 import type { Keywords } from "../source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
-/** One merged pull request's body, read: its address, and what the body declares of the ticket (null for nothing). */
-export type ReadDeclaration = Readonly<{ url: string; declaration: Declaration | null }>;
+/** One merged pull request's body, read: its address, what the body declares of the ticket (null for nothing), and the step its `Part-of:` line names (HEY-353). */
+export type ReadDeclaration = Readonly<{ url: string; declaration: Declaration | null; partOf?: PlanStep | null }>;
+
+/** A merged pull request that is only a part of a step: what remains, and that step. */
+type Part = Readonly<{ remains: string; partOf: PlanStep }>;
+
+/**
+ * The part of a step that `declaration` and the `Part-of:` step `partOf` make, or null: a partial declaration that names that step and is no pass of a repeating step, which keeps its own rule. PURE.
+ * @param declaration the pull request's declaration, or null for none
+ * @param partOf the step its `Part-of:` line names, or null for none
+ */
+const partIn = (declaration: Declaration | null, partOf: PlanStep | null | undefined): Part | null =>
+  declaration?.kind === "partial" && partOf && passOf(declaration) === null ? { remains: declaration.remains, partOf } : null;
+
+/** The part of the latest step among `read`, or null when none is a part. PURE. */
+const latestPartOf = (read: readonly ReadDeclaration[]): Part | null =>
+  read.map(({ declaration, partOf }) => partIn(declaration, partOf)).filter((part) => part !== null).sort((a, b) => b.partOf.step - a.partOf.step)[0] ?? null;
 
 /**
  * The merged pull requests of a run, in the order the run lists them. PURE.
@@ -82,7 +97,8 @@ const namesLaterStep = (words: string): boolean => {
  * What a run's merged pull requests declare, from the bodies read. `closes` when any body closes the ticket, whatever a sibling's `Partial:` line says: a body that closes was reviewed against the whole ticket and the
  * tracker has completed it on that merge, while a sibling's `Partial: step 1 of 2` only says what that sibling delivered, and the merge order is not known. Else `partial`, with the first such body's words, when a body's
  * `Partial:` line names a plan step, or when the run has exactly one pull request and its body has a `Partial:` line; else `partial` when a body is a pass of a repeating step, with the last such body's words; else `none`. A run of several pull requests whose bodies say `Refs` with a `Partial:` line in free words is the brief's own
- * convention for pull requests that finish the ticket together (`worker-files.ts`: each `Partial:` names the run's other pull requests), so that is `none`, not a remainder. `merged` is what the tracker records merged;
+ * convention for pull requests that finish the ticket together (`worker-files.ts`: each `Partial:` names the run's other pull requests), so that is `none`, not a remainder.
+ * A body with a `Part-of:` line (HEY-353) is a part of a step: it is `partial` with that step as `partOf`, however many pull requests the run has, and its words never read as `Closes`. A sibling that names a step and is no part finishes that step, so it wins. `merged` is what the tracker records merged;
  * a `Partial:` line that only describes the run's own pull requests, all of which are in it ({@link finishesRun}), is read as `Closes`. PURE.
  * @param read the merged pull requests' bodies, as read
  * @param pullCount how many pull requests the run has
@@ -90,10 +106,13 @@ const namesLaterStep = (words: string): boolean => {
  */
 export function declare(read: readonly ReadDeclaration[], pullCount: number, merged: ReadonlySet<string> = new Set()): PullDeclared {
   const urls = read.map(({ url }) => url);
-  const declarations = read.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && finishesRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
+  const notParts = read.filter(({ declaration, partOf }) => partIn(declaration, partOf) === null);
+  const declarations = notParts.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && finishesRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
   if (declarations.some((declaration) => declaration?.kind === "closes")) return { kind: "closes", urls };
   const remains = declarations.map((declaration) => remainsOf(declaration, pullCount)).find((words) => words !== null);
   if (remains !== undefined && remains !== null) return { kind: "partial", remains, urls };
+  const part = latestPartOf(read);
+  if (part !== null) return { kind: "partial", ...part, urls };
   const pass = declarations.map(passOf).filter((words) => words !== null).at(-1);
   return pass === undefined ? { kind: "none", urls } : { kind: "partial", remains: pass, urls };
 }
@@ -112,7 +131,7 @@ function finishesRun(words: string, merged: ReadonlySet<string>): boolean {
 
 /**
  * What one merged pull request of a BLOCKER declares of the blocker's ticket `key`, by the grammar and the rule ({@link remainsOf}) {@link declare} reads a run's with: a `Partial:` line leaves the ticket open when it names a plan
- * step, a pass of a repeating one included, or the blocker has exactly one pull request (`pullCount`); sibling pull requests that finish the ticket together, each with free words, declare `none`. PURE.
+ * step, a pass of a repeating one included, the blocker has exactly one pull request (`pullCount`), or the body is a part of a step (HEY-353); sibling pull requests that finish the ticket together, each with free words, declare `none`. PURE.
  * @param body the pull request's body
  * @param key the blocker's ticket key
  * @param pullCount how many pull requests the blocker has
@@ -120,7 +139,7 @@ function finishesRun(words: string, merged: ReadonlySet<string>): boolean {
  */
 export function declaredByBlockerPull(body: string, key: string, pullCount: number, keywords: Keywords): BlockerPullDeclared {
   const declaration = declarationOf(body, key, keywords);
-  const remains = remainsOf(declaration, pullCount) ?? passOf(declaration);
+  const remains = partIn(declaration, partOfStepOf(body))?.remains ?? remainsOf(declaration, pullCount) ?? passOf(declaration);
   if (remains !== null) return { kind: "partial", remains };
   return { kind: declaration?.kind === "closes" ? "closes" : "none" };
 }

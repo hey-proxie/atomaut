@@ -15,8 +15,17 @@ import { syncAfterMergeChecks } from "./sweep.ts";
 import { AFTER_MERGE_CHECKS_HEADING } from "./plan-section.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
+import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 
 type Entries = Queue["entries"];
+
+/**
+ * A board running from `toolRoot` whose ticket `A11-605` listed one agent check, and whose run log holds merges of the commits `commits` in the tool's repository.
+ * @param toolRoot the tool folder the board runs from
+ * @param commits the merge commits of the ticket's pull requests
+ */
+const mergedBoard = (toolRoot: string, commits: readonly string[]) =>
+  world([merged("A11-605", ["The next workflow starts."])] as unknown as Entries, { toolRoot, runLog: { "A11-605": commits.map((commit, n) => ({ kind: "merged" as const, url: `https://github.com/${TOOL_REPOSITORY}/pull/${2323 + n}`, commit, at: 1 })) } });
 
 /**
  * A sweep over a temporary state directory, a queue holding `entries`, and a tracker whose comments are recorded (and refused while `refuse` is on); no `comment` at all when `comments` is false. Plan files are named
@@ -25,10 +34,12 @@ type Entries = Queue["entries"];
  * @param options the fixture's switches
  * @param options.comments whether the tracker can take comments at all
  * @param options.reviews the review state of each pull request, by its URL
+ * @param options.toolRoot the tool folder the board runs from
+ * @param options.runLog the run log of the queue
  */
-function world(entries: Entries, { comments = true, reviews = new Map<string, ReviewState>() } = {}) {
+function world(entries: Entries, { comments = true, reviews = new Map<string, ReviewState>(), toolRoot = "/tool", runLog = {} as NonNullable<Queue["runLog"]> } = {}) {
   const stateDir = tmpDir("after-merge-sweep-");
-  const queue = { entries };
+  const queue = { entries, runLog };
   const posted: { key: string; body: string }[] = [];
   const refuse = { on: false };
   const comment = async (key: string, body: string) => {
@@ -39,7 +50,7 @@ function world(entries: Entries, { comments = true, reviews = new Map<string, Re
   const codeHost: Pick<CodeHost, "readReviewState"> = { readReviewState: async (url) => reviews.get(url) ?? null };
   const clock = { at: 50_000 };
   const store = { get: () => queue as unknown as Queue, set: (next: Queue) => { Object.assign(queue, next); } };
-  const ctx = { settings: { stateDir, plan: PLAN, writer: null }, store, source, codeHost, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" } } as never;
+  const ctx = { settings: { stateDir, plan: PLAN, writer: null }, store, source, codeHost, now: () => clock.at, hook: { bin: join(toolRoot, "src", "bin.ts") } } as never;
   const path = afterMergeChecksPath(stateDir);
   const plan = (key: string, text: string) => {
     const dir = join(ticketDir({ stateDir } as never, key), "paths");
@@ -239,4 +250,46 @@ test("HEY-272: a close on a ticket the tracker does not have is tried three time
   for (let at = 0; at < 5; at += 1) await board.sweep();
   assert.equal(gone.calls.length, 3);
   assert.equal(board.checks()["A11-245#1"].posted, false);
+});
+
+/** What `work` writes to stderr, where the board's log goes, one entry a write. */
+async function stderrOf(work: () => Promise<void>): Promise<string[]> {
+  const real = process.stderr.write;
+  const written: string[] = [];
+  process.stderr.write = (chunk: unknown) => written.push(String(chunk)) > 0;
+  await work().finally(() => { process.stderr.write = real; });
+  return written;
+}
+
+test("HEY-355: a check whose merge commit the running version holds is queued a verifier run, though no acceptance file names its ticket", async () => {
+  const { root, released } = await toolRelease();
+  const board = mergedBoard(root, [released]);
+  await board.sweep();
+  const check = board.checks()["A11-605#1"];
+  assert.equal(check.waitingFor, undefined);
+  assert.equal(typeof check.verifier?.run, "string");
+});
+
+test("HEY-355: a ticket with a second merge the running version does not hold still waits for a release", async () => {
+  const { root, released, unreleased } = await toolRelease();
+  const board = mergedBoard(root, [released, unreleased]);
+  await board.sweep();
+  assert.equal(board.checks()["A11-605#1"].waitingFor, "release");
+  assert.equal(board.checks()["A11-605#1"].verifier, undefined);
+});
+
+test("HEY-355: a history that cannot be read leaves the check waiting for a release, and the log says why once over two sweeps", async () => {
+  const { root, released } = await toolRelease();
+  const unreadable = join(root, "..", "v9.9.9");
+  mkdirSync(unreadable);
+  writeFileSync(join(unreadable, "package.json"), JSON.stringify({ repository: `https://github.com/${TOOL_REPOSITORY}` }));
+  const board = mergedBoard(unreadable, [released]);
+  const written = await stderrOf(async () => {
+    await board.sweep();
+    await board.sweep();
+  });
+  const said = written.filter((line) => line.includes("history"));
+  assert.equal(board.checks()["A11-605#1"].waitingFor, "release");
+  assert.equal(said.length, 1);
+  assert.match(said[0], /git cannot read the history of v9\.9\.9/);
 });

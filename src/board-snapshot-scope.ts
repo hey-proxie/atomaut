@@ -6,20 +6,14 @@
  */
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { REPO } from "./project-identity.ts";
-import { rows } from "./plugins/rows.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
 import { refusalCause, PROJECT_UNREADABLE } from "./settle-closed-status.ts";
+import { HOME_CHECKOUT } from "./project-config.ts";
+import { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems, type BoardItem, type GhRequest } from "./board-snapshot/touched-item-reading.ts";
+export { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems } from "./board-snapshot/touched-item-reading.ts";
+export type { BoardItem, GhRequest } from "./board-snapshot/touched-item-reading.ts";
+export type { GraphqlError } from "./board-snapshot/graphql-error-reading.ts";
+export { graphqlErrorFromFailedRun, describeGraphqlErrors, graphqlErrors } from "./board-snapshot/graphql-error-reading.ts";
 
-/**
- * The board is the organization's Project, not a user's: a user-level Project stays behind when a repository moves.
- * The owner is read from the project declaration, not from the repository's name, which matches it only by accident.
- */
-export const PROJECT_OWNER = homeProjectDeclaration().boardOwner;
-/**
- * Change it together with `PROJECT_OWNER`: one changed alone reads as an empty board rather than a refused one.
- */
-export const PROJECT_NUMBER = homeProjectDeclaration().boardNumber;
 /**
  * #1352: the filesystem reads `commonGitDirOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.
  */
@@ -130,9 +124,14 @@ function launchCheckRefusal(command: string, { cwd, fs }: { cwd: string; fs: Git
   const dotGit = join(top, ".git");
   if (!fs.isDirectory(dotGit)) return null;
   const config = join(dotGit, "config");
-  const marked = fs.exists(config) && primaryMarkSet(fs.read(config));
+  const markClause = fs.exists(config) && primaryMarkSet(fs.read(config))
+    ? `, and it carries ${PRIMARY_MARK_KEY}=true, the fleet-driving primary checkout` : "";
+  return refusedLaunchText(command, top, markClause);
+}
+
+function refusedLaunchText(command: string, top: string, markClause: string): string {
   return `${command}: REFUSED -- launched from ${top}, which is not a linked worktree: its .git is a directory`
-    + (marked ? `, and it carries ${PRIMARY_MARK_KEY}=true, the fleet-driving primary checkout` : "")
+    + markClause
     + ". Policy scripts run from your own worktree, never the primary checkout or a plain clone (the 2026-09-11 "
     + "rule, #1352): what they write -- a board snapshot, an Acceptance run -- would land in a tree other sessions "
     + "share. Nothing was read or written. Run it from a worktree (`git worktree list` names them).";
@@ -145,11 +144,19 @@ function launchCheckRefusal(command: string, { cwd, fs }: { cwd: string; fs: Git
 function primaryMarkSet(configText: string): boolean {
   let inA11y = false;
   for (const line of configText.split("\n")) {
-    const section = /^\s*\[\s*([^\]\s]+)\s*\]\s*$/.exec(line);
-    if (section) { inA11y = section[1].toLowerCase() === "a11y"; continue; }
-    if (inA11y && /^\s*primarycheckout\s*=\s*true\s*$/i.test(line)) return true;
+    const section = sectionNameOf(line);
+    if (section !== null) {
+      inA11y = section.toLowerCase() === "a11y";
+    } else if (inA11y && /^\s*primarycheckout\s*=\s*true\s*$/i.test(line)) {
+      return true;
+    }
   }
   return false;
+}
+
+function sectionNameOf(line: string): string | null {
+  const section = /^\s*\[\s*([^\]\s]+)\s*\]\s*$/.exec(line);
+  return section === null ? null : section[1];
 }
 
 /**
@@ -163,18 +170,6 @@ export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | nul
     if (dirname(dir) === dir) return null;
   }
 }
-
-/**
- * One `gh` invocation without `gh` itself: its arguments in, its stdout out. `board-snapshot.ts` supplies a request that runs `gh` with these arguments. A failure throws with the failed process's stdout on `.stdout`, as `execFileSync` does, so GraphQL's own error is still read (#555).
- */
-export type GhRequest = (args: string[]) => string;
-
-/**
- * `state` is read so the health check can ask whether a CLOSED row still advertises live work.
- */
-export type BoardItem = { itemId: string, number: number | null, title: string | null, status: string | null, state: string | null };
-
-export type GraphqlError ={ type: string, message: string, path: string | null };
 
 /**
  * #1275: the SCOPED snapshots this process has taken, by the issue each one covers. Kept apart from
@@ -242,162 +237,29 @@ function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile,
     `#${issueNumbers.join(", #")}`);
   const takenAt = now();
   const path = `${SNAPSHOT_DIR}/${snapshotStamp(takenAt)}-issue-${issueNumbers.join("-")}.json`;
-  persistSnapshot(path, {
+  persistSnapshot(path, scopedSnapshotRecord({ issueNumbers, maxAgeMs, takenAt, items, notOnBoard }), { writeFile, mkdir });
+  return { path, items };
+}
+
+function scopedSnapshotRecord({ issueNumbers, maxAgeMs, takenAt, items, notOnBoard }: {
+        issueNumbers: number[]; maxAgeMs: number; takenAt: Date; items: BoardItem[]; notOnBoard: number[];
+    }) {
+  return {
     takenAt: takenAt.toISOString(),
-    takenBefore: `the board mutation of #${issueNumbers.join(", #")} -- SCOPED to the item(s) that mutation `
-      + "touches, not the whole board (#1275). A later mutation of the same item(s) in this process within "
-      + `${maxAgeMs / 1000}s reuses it; a mutation of any other item takes its own`,
+    takenBefore: takenBeforeText(issueNumbers, maxAgeMs),
     scope: { issues: issueNumbers },
     project: { owner: PROJECT_OWNER, number: PROJECT_NUMBER },
     items,
     notOnBoard,
-  }, { writeFile, mkdir });
-  return { path, items };
-}
-
-/**
- * #1275: THE ITEMS A MUTATION TOUCHES, ONE REQUEST EACH, AND NOTHING ELSE ON THE BOARD. No floor applies here: the
- * floor exists because `fieldValues` shares a 100-item page's budget, and one issue's `fieldValueByName` shares its
- * request with nothing. A failed request THROWS.
- * @param issueNumbers the issues to read, one request each
- * @param deps the request the items are read through
- * @param deps.request the code host's request, through which each item is read
- */
-export function readTouchedItems(issueNumbers: number[], { request }: { request: GhRequest; }): { items: BoardItem[]; notOnBoard: number[]; } {
-  const items: BoardItem[] = [];
-  const notOnBoard: number[] = [];
-  for (const issue of issueNumbers) {
-    let raw: string;
-    try {
-      raw = rows().touchedItemTextOf({ owner: PROJECT_OWNER, repo: REPO, project: PROJECT_NUMBER, issue, run: request });
-    } catch (cause) {
-      const graphqlDetail = graphqlErrorFromFailedRun(cause);
-      throw new Error(`board-snapshot: could not read Project ${PROJECT_NUMBER}'s item for #${issue} -- refusing `
-        + `to mutate without a snapshot. ${graphqlDetail ?? (cause as Error).message}`, { cause });
-    }
-    const item = parseTouchedItem(raw, issue);
-    if (item) items.push(item);
-    else notOnBoard.push(issue);
-  }
-  return { items, notOnBoard };
-}
-
-/**
- * `execFileSync` throws on a non-zero exit, but `gh api graphql` still writes the full response body --
- * `errors` included -- to stdout first, and Node's thrown error carries it verbatim on `.stdout`. So a non-zero exit
- * does not lose the API's answer, only nobody had read it yet. It returns `null` rather than throwing, so the caller
- * falls back to the plain exit failure instead of inventing a cause.
- * @param failure the thrown value from a failed `run()` call
- */
-export function graphqlErrorFromFailedRun(failure: unknown): string | null {
-  const stdout = (failure as any)?.stdout;
-  if (typeof stdout !== "string" || stdout.length === 0) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return null;
-  }
-  const errors = graphqlErrors(parsed);
-  return errors ? describeGraphqlErrors(errors) : null;
-}
-
-/**
- * One `type: message (path)` line per error, joined: the string every refusal below actually prints.
- * @param errors the errors GraphQL returned
- */
-export function describeGraphqlErrors(errors: GraphqlError[]) {
-  return errors.map((e) => `${e.type}${e.path ? ` (${e.path})` : ""}: ${e.message}`).join("; ");
-}
-
-/**
- * Extracts GraphQL's own `errors` array from a parsed response, if present. Its `type`, `message` and `path` tell apart
- * causes (no permission, wrong project id, user-vs-org shape, a rejected query) that otherwise read as the same
- * unactionable "could not read Project N items".
- * @param parsed the parsed response body, of any shape
- */
-export function graphqlErrors(parsed: unknown): GraphqlError[] | null {
-  const errors = (parsed as any)?.errors;
-  if (!Array.isArray(errors) || errors.length === 0) return null;
-  return errors.map((error: any) => ({
-    type: typeof error?.type === "string" ? error.type : "UNKNOWN",
-    message: typeof error?.message === "string" ? error.message : JSON.stringify(error).slice(0, 200),
-    path: Array.isArray(error?.path) ? error.path.join(".") : null,
-  }));
-}
-
-/**
- * #1275: one touched issue's item on this Project, or `null` when the issue is not on it. `null` is a recorded
- * outcome, not a refusal: the mutation still runs, and `moveProjectStatus` already reads the row as not on the board.
- * @param raw the touched issue's raw response text
- * @param issueNumber the issue the response is for
- */
-function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
-  const issue = touchedIssue(raw, issueNumber);
-  const node = issue.projectItems.nodes.find((n: any) => n?.project?.number === PROJECT_NUMBER);
-  if (node === undefined) return null;
-  if (typeof node?.id !== "string") {
-    throw new Error(`board-snapshot: #${issueNumber}'s item has no id -- refusing to guess. `
-      + `Got: ${JSON.stringify(node).slice(0, 300)}`);
-  }
-  return {
-    itemId: node.id,
-    number: issue.number,
-    title: typeof issue.title === "string" ? issue.title : null,
-    status: typeof node.fieldValueByName?.name === "string" ? node.fieldValueByName.name : null,
-    state: typeof issue.state === "string" ? issue.state : null,
   };
 }
 
-/**
- * Returns the `repository.issue` node of one touched issue's response. It throws on anything else: GraphQL's `errors`
- * are refused before `data` is trusted. The query asks for the organization's Project and checks only its presence,
- * since CI's token cannot read a user-owned one, and `totalCount` is checked so a short list refuses rather than
- * reads as not on the board.
- * @param raw the touched issue's raw response text
- * @param issueNumber the issue the response must be about
- */
-function touchedIssue(raw: string, issueNumber: number): any {
-  const parsed = parseTouchedResponse(raw, issueNumber);
-  const data = (parsed as any)?.data;
-  const issue = data?.repository?.issue;
-  const itemsNode = issue?.projectItems;
-  const isUnexpectedShape = typeof data?.organization?.projectV2?.id !== "string" || issue?.number !== issueNumber
-    || !Array.isArray(itemsNode?.nodes) || typeof itemsNode.totalCount !== "number";
-  if (isUnexpectedShape) {
-    throw new Error(`board-snapshot: gh's response for #${issueNumber} did not have the shape `
-      + "data.organization.projectV2 + data.repository.issue.projectItems for that issue -- refusing to guess. "
-      + `Got: ${JSON.stringify(parsed).slice(0, 300)}`);
-  }
-  if (itemsNode.nodes.length < itemsNode.totalCount) {
-    throw new Error(`board-snapshot: #${issueNumber}'s project items came back ${itemsNode.nodes.length} of `
-      + `${itemsNode.totalCount} -- refusing to read a partial list as "not on the board".`);
-  }
-  return issue;
+function takenBeforeText(issueNumbers: number[], maxAgeMs: number): string {
+  return `the board mutation of #${issueNumbers.join(", #")} -- SCOPED to the item(s) that mutation `
+    + "touches, not the whole board (#1275). A later mutation of the same item(s) in this process within "
+    + `${maxAgeMs / 1000}s reuses it; a mutation of any other item takes its own`;
 }
 
-/**
- * One touched issue's raw response, parsed. GraphQL's own `errors` are refused before `data` is trusted, since a 200
- * can carry both, and so can the non-zero exit's stdout.
- * @param raw the touched issue's raw response text
- * @param issueNumber the issue the response is for
- */
-function parseTouchedResponse(raw: string, issueNumber: number): unknown {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (cause) {
-    throw new Error(`board-snapshot: gh's response for #${issueNumber} was not JSON -- refusing to guess. `
-      + `First 200 chars: ${raw.slice(0, 200)}`, { cause });
-  }
-  const errors = graphqlErrors(parsed);
-  if (errors) {
-    throw new Error(`board-snapshot: could not read Project ${PROJECT_NUMBER}'s item for #${issueNumber} -- `
-      + "GraphQL returned an error alongside its response, and a partial answer is not a snapshot. "
-      + describeGraphqlErrors(errors));
-  }
-  return parsed;
-}
 
 /**
  * Runs `read` unless this process was already refused the Project, quoting the first refusal so `refusalCause` still
@@ -412,6 +274,10 @@ export function readUnlessProjectUnreadable<T>(read: () => T, subject: string): 
       + "this process was refused because this token cannot read the Project, so no request was made (#1425). "
       + `The earlier refusal: ${projectUnreadable.message}`, { cause: projectUnreadable });
   }
+  return readRecordingProjectRefusal(read);
+}
+
+function readRecordingProjectRefusal<T>(read: () => T): T {
   try {
     return read();
   } catch (error) {
@@ -462,6 +328,12 @@ export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { to
   return issues === null ? "full" : "scoped";
 }
 
+type ScopedSnapshotDeps = {
+  request: GhRequest; log: (line: string) => void; at: Date; now: () => Date; maxAgeMs: number;
+  stillValid: (snapshot: { path: string; takenAt: Date; } | undefined) => boolean;
+  writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void;
+};
+
 /**
  * #1275: THE SCOPED SNAPSHOT, THEN THE MUTATION. Reuses this process's snapshot of EVERY touched issue while each is
  * still valid, and otherwise reads and writes just those items. `stillValid` is the caller's, so the disk re-read and
@@ -479,25 +351,34 @@ export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { to
  * @param [context.writeFile] the write of the snapshot file, the default unless given
  * @param [context.mkdir] the make of the snapshot directory, the default unless given
  */
-export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: {
-        request: GhRequest; log: (line: string) => void; at: Date; now: () => Date; maxAgeMs: number;
-        stillValid: (snapshot: { path: string; takenAt: Date; } | undefined) => boolean;
-        writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void;
-    }): T {
+export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: ScopedSnapshotDeps): T {
   const touched = (touchedIssues(issues) as number[]);
   const held = touched.map((issue) => scopedSnapshots.get(issue));
   if (held.every((snapshot) => stillValid(snapshot))) {
-    const paths = [...new Set(held.map((snapshot) => (snapshot as { path: string }).path))];
-    log(`board-snapshot: reusing ${paths.join(", ")} for #${touched.join(", #")}, taken before an earlier `
-      + "mutation of the same item(s) in this process (#1275)");
+    log(reusedSnapshotLine(held, touched));
     return mutate();
   }
+  const path = takeScopedSnapshot(touched, { request, maxAgeMs, at, now, writeFile, mkdir });
+  log(writtenSnapshotLine(path, touched));
+  return mutate();
+}
+
+function writtenSnapshotLine(path: string, touched: number[]): string {
+  return `board-snapshot: wrote ${path} before mutating #${touched.join(", #")} -- scoped to the item(s) this `
+    + "mutation touches, not the whole board (#1275)";
+}
+
+function reusedSnapshotLine(held: ({ path: string; } | undefined)[], touched: number[]): string {
+  const paths = [...new Set(held.map((snapshot) => (snapshot as { path: string }).path))];
+  return `board-snapshot: reusing ${paths.join(", ")} for #${touched.join(", #")}, taken before an earlier `
+    + "mutation of the same item(s) in this process (#1275)";
+}
+
+function takeScopedSnapshot(touched: number[], { request, maxAgeMs, at, now, writeFile, mkdir }: Omit<ScopedSnapshotDeps, "log" | "stillValid">): string {
   const { path, items } = snapshotTouched(touched, { request, maxAgeMs, writeFile: writeFile ?? defaultWriteFile,
     mkdir: mkdir ?? defaultMkdir, now });
   for (const issue of touched) scopedSnapshots.set(issue, { path, takenAt: at, status: statusIn(items, issue) });
-  log(`board-snapshot: wrote ${path} before mutating #${touched.join(", #")} -- scoped to the item(s) this `
-    + "mutation touches, not the whole board (#1275)");
-  return mutate();
+  return path;
 }
 
 /**
@@ -540,19 +421,12 @@ function statusIn(items: BoardItem[], issue: number): string | null {
  * @param deps.mkdir the make of the snapshot directory
  * @returns the item's Status, or null when it is not on the board or has none set
  */
-export function scopedStatusOf(issue: number, { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: {
-        request: GhRequest; log: (line: string) => void; at: Date; now: () => Date; maxAgeMs: number;
-        stillValid: (snapshot: { path: string; takenAt: Date; } | undefined) => boolean;
-        writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void;
-    }): string | null {
+export function scopedStatusOf(issue: number, { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: ScopedSnapshotDeps): string | null {
   const held = scopedSnapshots.get(issue);
   if (held !== undefined && stillValid(held)) return held.status;
-  const { path, items } = snapshotTouched([issue], { request, maxAgeMs, writeFile: writeFile ?? defaultWriteFile,
-    mkdir: mkdir ?? defaultMkdir, now });
-  const status = statusIn(items, issue);
-  scopedSnapshots.set(issue, { path, takenAt: at, status });
+  const path = takeScopedSnapshot([issue], { request, maxAgeMs, at, now, writeFile, mkdir });
   log(`board-snapshot: wrote ${path} to read #${issue}'s Status before moving it -- the move reuses it (#1360)`);
-  return status;
+  return scopedSnapshots.get(issue)?.status ?? null;
 }
 
 /**

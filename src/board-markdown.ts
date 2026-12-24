@@ -102,17 +102,21 @@ const HANDLERS: BlockHandler[] = [fence, blank, rule, heading, table, quote,
 export function toHtml(md: string) {
   const lines = md.split("\n");
   const out: string[] = [];
-  for (let cursor = 0; cursor < lines.length;) {
-    const claimed = HANDLERS.reduce((hit: [string, number] | null, handler) => hit ?? handler(lines, cursor), null);
-    if (claimed) {
-      cursor = pushClaimed(claimed, out);
-      continue;
-    }
-    const para = [lines[cursor++]];
-    for (; cursor < lines.length && !startsBlock(lines[cursor], lines[cursor + 1] ?? ""); cursor++) para.push(lines[cursor]);
-    out.push(`<p>${inline(para.join(" "))}</p>`);
-  }
+  for (let cursor = 0; cursor < lines.length;) cursor = pushBlock(lines, cursor, out);
   return out.join("\n");
+}
+
+function pushBlock(lines: string[], start: number, out: string[]): number {
+  const claimed = HANDLERS.reduce((hit: [string, number] | null, handler) => hit ?? handler(lines, start), null);
+  return claimed ? pushClaimed(claimed, out) : pushParagraph(lines, start, out);
+}
+
+function pushParagraph(lines: string[], start: number, out: string[]): number {
+  let cursor = start;
+  const para = [lines[cursor++]];
+  for (; cursor < lines.length && !startsBlock(lines[cursor], lines[cursor + 1] ?? ""); cursor++) para.push(lines[cursor]);
+  out.push(`<p>${inline(para.join(" "))}</p>`);
+  return cursor;
 }
 
 function pushClaimed(claimed: [string, number], out: string[]): number {

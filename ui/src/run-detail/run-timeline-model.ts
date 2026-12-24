@@ -94,8 +94,12 @@ export function timelineOf(entry: RunEntry, log: readonly RunEvent[], now: numbe
   const events = runTimeline(entry, log);
   const startedAt = events.find((event) => event.kind === "started")?.at ?? entry.startedAt;
   const canceled = entry.trackerState === "canceled" || entry.trackerState === "duplicate";
-  return events.map((event, index) => rowOf(event, { now, startedAt, newest: index === events.length - 1, going: entry.phase !== "finished", canceled, planned: entry.planned === true })).reverse();
+  const newestAt = newestRunStepAt(events);
+  return events.map((event, index) => rowOf(event, { now, startedAt, newest: index === newestAt, going: entry.phase !== "finished", canceled, planned: entry.planned === true })).reverse();
 }
+
+/** Where the newest of the `events` that the run itself went through is. A held decision is a note about the run, so the finish before it stays the newest. PURE. */
+const newestRunStepAt = (events: readonly TimelineEvent[]): number => events.findLastIndex((event) => event.kind !== "decision-held");
 
 /**
  * The row of one event.
@@ -111,7 +115,7 @@ export function timelineOf(entry: RunEntry, log: readonly RunEvent[], now: numbe
 function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, planned }: Context): TimelineRow {
   const ago = agoOf(event.at, now);
   const note = event.rebuilt === true ? "from the run's times" : null;
-  return queuedRow(event, ago, note) ?? verdictRow(event, ago, note) ?? personRow(event, ago) ?? stateRow(event, ago, note) ?? processRow(event, ago) ?? endedRow(event, ago) ?? scopedRow(event, { now, startedAt, newest, going, canceled, planned });
+  return queuedRow(event, ago, note) ?? verdictRow(event, ago, note) ?? personRow(event, ago) ?? stateRow(event, ago, note) ?? heldRow(event, ago, note) ?? processRow(event, ago) ?? endedRow(event, ago) ?? scopedRow(event, { now, startedAt, newest, going, canceled, planned });
 }
 
 /** Why the board queued a run, by the reason of its event; a reason this page does not know says only that the board did. */
@@ -138,6 +142,14 @@ function queuedRow(event: TimelineEvent, ago: string, note: string | null): Time
     case "push-check": return { text: PUSH_CHECK_WORDS[event.step] ?? PUSH_CHECK_WORDS.failed, when: joined(ago, event.detail, note), tone: PUSH_CHECK_TONES[event.step] ?? "red" };
     default: return null;
   }
+}
+
+/** The row of a change of the Decisions no round could start for, sent `ago`: that the `event` holds it, with why, or that it no longer waits, with the `note` of a rebuilt event. Null for any other kind. PURE. */
+function heldRow(event: TimelineEvent, ago: string, note: string | null): TimelineRow | null {
+  if (event.kind !== "decision-held") return null;
+  return event.step === "held"
+    ? { text: "No round could start for a change of the ticket's Decisions", when: joined(event.why, event.reason, ago, note), tone: "amber" }
+    : { text: "The change of the ticket's Decisions no longer waits for a round", when: joined(ago, note), tone: "grey" };
 }
 
 /** The row of a Decisions round that ended with no worker, with each `approved` pull request and its head before `rest`. PURE. */

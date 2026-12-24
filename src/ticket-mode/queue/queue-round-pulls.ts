@@ -2,6 +2,7 @@
 import type { PullState } from "../source.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { briefsWorker, heldDecisionsOf, type HeldDecision } from "./held-decisions.ts";
 import { type ApprovedPull, logEvent, logHas, logOf, type RoundCause, type RunEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { decisionsOf } from "../ticket-decisions.ts";
@@ -144,12 +145,15 @@ export function logRoundDropped(queue: Queue, entry: Entry, read: Readonly<{ sta
 }
 
 /**
- * What the dropped round `entry` was to answer: the Decisions it gained while it waited, else what its `round` event in the log of `queue` says ({@link queuedRoundCause}). PURE.
+ * What the dropped round `entry` was to answer: the Decisions it gained while it waited, or that were held when it was queued ({@link heldForQueuedRound}), else what its `round` event in the log of `queue` says ({@link queuedRoundCause}). PURE.
  * @param queue the queue the round is in
  * @param entry the dropped round
  */
-const droppedCause = (queue: Queue, entry: Entry): Readonly<{ cause: RoundCause | null; reason: string | null }> =>
-  (entry.decisionsAsked === undefined ? queuedRoundCause(queue, entry.ticket.key) : { cause: "decisions", reason: entry.decisionsAsked });
+function droppedCause(queue: Queue, entry: Entry): Readonly<{ cause: RoundCause | null; reason: string | null }> {
+  if (entry.decisionsAsked !== undefined) return { cause: "decisions", reason: entry.decisionsAsked };
+  const held = heldForQueuedRound(queue, entry.ticket.key);
+  return held === null ? queuedRoundCause(queue, entry.ticket.key) : { cause: "decisions", reason: held.reason };
+}
 
 /**
  * Whether `event` queued a worker's round. A re-review and a talk session are logged as rounds and queue none. PURE.
@@ -167,6 +171,18 @@ function queuedRoundCause(queue: Queue, key: string): Readonly<{ cause: RoundCau
   const started = log.findLastIndex((event) => event.kind === "started");
   const queued = log.slice(started + 1).findLast(queuesWorker);
   return queued === undefined ? { cause: null, reason: null } : { cause: queued.cause, reason: queued.reason };
+}
+
+/**
+ * The decision that was held when the round of `key` still waiting to start was queued on `queue`, or null for none: that round was to answer it, and no worker has been given it. PURE.
+ * @param queue the queue holding the rounds
+ * @param key the ticket's key
+ */
+function heldForQueuedRound(queue: Queue, key: string): HeldDecision | null {
+  const log = logOf(queue, key);
+  const started = log.findLastIndex((event) => event.kind === "started");
+  const queued = log.findIndex((event, at) => at > started && briefsWorker(event));
+  return queued === -1 ? null : heldDecisionsOf(log.slice(0, queued)).open;
 }
 
 /**
