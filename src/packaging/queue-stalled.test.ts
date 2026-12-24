@@ -109,24 +109,24 @@ test("mergeTreeConflict: MUTATION TARGET -- real captured conflict output (PR #2
   + "every conflicting file and none of the trailer noise", () => {
   const stdout = [
     "43bb45c033083196df4059b2d6b668f60c140698",
-    "packages/agent-org/src/board-data.ts",
-    "packages/agent-org/src/board-document.ts",
+    "packages/agent-org/src/board/board-data.ts",
+    "packages/agent-org/src/board/board-document.ts",
     "scripts/board-only-check.mjs",
-    "packages/agent-org/src/board-report.ts",
+    "packages/agent-org/src/board/board-report.ts",
     "scripts/ci-changed.ts",
     "packages/guards/src/isolation-gate.ts",
     "",
-    "Auto-merging packages/agent-org/src/board-data.ts",
-    "CONFLICT (content): Merge conflict in packages/agent-org/src/board-data.ts",
-    "Auto-merging packages/agent-org/src/board-document.ts",
-    "CONFLICT (content): Merge conflict in packages/agent-org/src/board-document.ts",
+    "Auto-merging packages/agent-org/src/board/board-data.ts",
+    "CONFLICT (content): Merge conflict in packages/agent-org/src/board/board-data.ts",
+    "Auto-merging packages/agent-org/src/board/board-document.ts",
+    "CONFLICT (content): Merge conflict in packages/agent-org/src/board/board-document.ts",
     "",
   ].join("\n");
   const result = mergeTreeConflict("origin/main", "deadbeef", () => ({ status: 1, stdout }));
   assert.equal(result.conflict, true);
   assert.deepEqual(result.files, [
-    "packages/agent-org/src/board-data.ts", "packages/agent-org/src/board-document.ts", "scripts/board-only-check.mjs",
-    "packages/agent-org/src/board-report.ts", "scripts/ci-changed.ts", "packages/guards/src/isolation-gate.ts",
+    "packages/agent-org/src/board/board-data.ts", "packages/agent-org/src/board/board-document.ts", "scripts/board-only-check.mjs",
+    "packages/agent-org/src/board/board-report.ts", "scripts/ci-changed.ts", "packages/guards/src/isolation-gate.ts",
   ]);
 });
 
