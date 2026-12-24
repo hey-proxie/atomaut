@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, type ConfidenceReading } from "./provider-confidence.ts";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-10T08:00:00Z");

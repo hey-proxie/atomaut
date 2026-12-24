@@ -3,7 +3,7 @@
  */
 import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { loadLanes, inLane, MANAGERS_APP_LOGINS } from "../../lane-ownership.ts";
-import { decidedBy } from "../../decided-by.ts";
+import { decidedBy } from "../../decisions/decided-by.ts";
 import { sessionOf } from "../vocabulary.ts";
 
 /**

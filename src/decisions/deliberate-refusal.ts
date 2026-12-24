@@ -2,18 +2,18 @@
  * Keep this in its own file: `closes-mismatch-check.ts` is imported by the work gate's reads, and this file imports the merge guard, so putting both in one file made an import cycle that left `work-gate/reads.ts` asking for its own budget before it was initialised.
  */
 import { readFileSync } from "node:fs";
-import { acceptanceSourceOf } from "./acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceSourceOf } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { readSwitches } from "./decision-provider.ts";
-import { printDiagnostic, processState } from "./routes/triage-provider.ts";
-import { sourceLine } from "./acceptance-file.ts";
-import { lookup, lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
-import { mergeSafetyVerdict, lookupTestsFirstFacts } from "./merge-guard/safety-verdict.ts";
-import { approvalFactsOf } from "./ticket-port/approval-reads.ts";
-import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "./ticket-port/deliberate-refusal-reads.ts";
-import { ORG_LOGINS } from "./messaging/sources/readers.ts";
+import { printDiagnostic, processState } from "../routes/triage-provider.ts";
+import { sourceLine } from "../acceptance-file.ts";
+import { lookup, lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
+import { mergeSafetyVerdict, lookupTestsFirstFacts } from "../merge-guard/safety-verdict.ts";
+import { approvalFactsOf } from "../ticket-port/approval-reads.ts";
+import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "../ticket-port/deliberate-refusal-reads.ts";
+import { ORG_LOGINS } from "../messaging/sources/readers.ts";
 import {
   closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor, type ClosesFacts,
-} from "./closes-mismatch-check.ts";
+} from "../closes-mismatch-check.ts";
 
 /**
  * The key in a project's `.agent-org/decisions.json` that lets agent-org ask, from outside the project, what its `deliberateRefusals` job asks.

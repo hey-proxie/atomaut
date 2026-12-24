@@ -10,7 +10,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "./failure-ledger.ts";
-import { decisionLogPathFrom, decisionSwitchesPath, readSwitches, type DecisionDeps } from "./decision-provider.ts";
+import { decisionLogPathFrom, decisionSwitchesPath, readSwitches, type DecisionDeps } from "./decisions/decision-provider.ts";
 import { matchFailureClass, recordLabelOutcome, type ClassMatch, type Incident } from "./class-match.ts";
 import { homeHostConfig, stateEntryPath, type HostConfig } from "./host-config.ts";
 import { processState } from "./routes/triage-provider.ts";

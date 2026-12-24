@@ -9,7 +9,7 @@ import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
 import { announceBlocked, blockerVerdict } from "../pulls/arm-pr.ts";
 import { runOrOwn } from "../plugins/rows.ts";
 import { crossRepoRedVerdict } from "../pulls/cross-repo-red.ts";
-import { deliberateRefusalVerdict } from "../deliberate-refusal.ts";
+import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 
 /**
  * The decision for one pull request, with a warning printed for each hold lookalike first. The warnings never change the answer: this returns `sweepDecision`'s own result, so a lookalike on a green, unheld pull request still arms.

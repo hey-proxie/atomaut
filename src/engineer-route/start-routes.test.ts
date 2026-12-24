@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { decisionLogPathFrom } from "../decision-provider.ts";
+import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { type Routed } from "../routes/engineer-route.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { ROUTE_AHEAD, routesForStarts, spawnClaimer, type RouteKey } from "../wake/release-line-and-seats.ts";

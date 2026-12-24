@@ -6,11 +6,11 @@
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { projectRootOrRefuse } from "./lib/settings-root.ts";
-import { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "./host-config.ts";
-import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE, type Described, type ProviderQuestion, type TriageDeps } from "./routes/triage-provider.ts";
-import { OUTCOME_ASKED } from "./decision-provider/decision-log-reading.ts";
-export { decisionsIn, OUTCOME_ASKED, type LoggedDecision } from "./decision-provider/decision-log-reading.ts";
+import { projectRootOrRefuse } from "../lib/settings-root.ts";
+import { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "../host-config.ts";
+import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE, type Described, type ProviderQuestion, type TriageDeps } from "../routes/triage-provider.ts";
+import { OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
+export { decisionsIn, OUTCOME_ASKED, type LoggedDecision } from "../decision-provider/decision-log-reading.ts";
 
 export const DECISION_USES = Object.freeze(["model-routing", "wake-triage", "ci-failure-class", "failure-class-match", "duplicate-row", "review-depth", "spec-review", "orders-verifiable"] as const);
 export type DecisionUse = (typeof DECISION_USES)[number];

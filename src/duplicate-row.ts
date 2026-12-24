@@ -1,4 +1,4 @@
-import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decision-provider.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { readFileSync } from "node:fs";
 import { DUPLICATE_SIMILARITY, namesDifferentRepos, similarity, wordsOf } from "./board/board-truth-audit.ts";

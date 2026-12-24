@@ -2,7 +2,7 @@
  * The window's verdicts and report: the `window too small` line written to the decision log, the route's outcome line, and the report that reads the log's routes and windows and joins what the trace store measured.
  */
 import { readFileSync } from "node:fs";
-import { decisionLogPathFrom, recordOutcome, type DecisionDeps } from "../decision-provider.ts";
+import { decisionLogPathFrom, recordOutcome, type DecisionDeps } from "../decisions/decision-provider.ts";
 import { stateEntryPath } from "../host-config.ts";
 import type { measuresOf } from "../trace/haiku-tier-report.ts";
 import type { TraceEvent } from "../trace/store/event-types.ts";

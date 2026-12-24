@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { REPO } from "./project/project-identity.ts";
-import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom, type DecisionDeps } from "./decision-provider.ts";
+import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom, type DecisionDeps } from "./decisions/decision-provider.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "./failure-ledger.ts";
 import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host-config.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";

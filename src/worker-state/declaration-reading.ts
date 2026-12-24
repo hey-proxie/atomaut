@@ -1,7 +1,7 @@
 /**
  * Reads a worker's declaration against the claim it is made on: whether it is fresh, and whether what it names still holds. Pure: no file, no code host.
  */
-import { DEFAULT_ANSWERER } from "../decided-by.ts";
+import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 import type { ClaimContext, Declaration, DeclarationReading, PrFact, PrRef } from "./declaration-shapes.ts";
 
 /**

@@ -13,13 +13,13 @@ import {
   CLASS_ID, MIN_DECISIONS, MIN_UNDER_FLOOR_SHARE, fileLowConfidence, improvementArgv, improvementBody, improvementTitle, lowConfidenceQuestions, questionVerdict, regionFiles,
   windowText, type FilingIo,
 } from "./provider-low-confidence.ts";
-import { bodyFromArgv, fileRefusalReason } from "./row-file/issue-body-and-region-checks.ts";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { withoutKeys } from "./lib/without-keys.ts";
-import { HOME_CHECKOUT } from "./project/project-config.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
@@ -218,9 +218,9 @@ test("a use that is switched off is not filed even when another is on, and an em
 });
 
 test("the Region names files that exist, keyed because they are in another repository, for every use the provider has", () => {
-  const root = new URL("../", import.meta.url).pathname;
+  const root = new URL("../../", import.meta.url).pathname;
   for (const use of ["model-routing", "wake-triage", "ci-failure-class", "failure-class-match", "duplicate-row", "review-depth"]) assertRegionNamesRealFiles(root, use);
-  assert.deepEqual(regionFiles("some-future-use"), ["src/decision-provider.ts", "src/decision-provider.test.ts"]);
+  assert.deepEqual(regionFiles("some-future-use"), ["src/decisions/decision-provider.ts", "src/decisions/decision-provider.test.ts"]);
 });
 
 function assertRegionNamesRealFiles(root: string, use: string): void {
@@ -252,10 +252,10 @@ test("the Open-check is pasted from the formatter, the Acceptance names the ques
   const reading = readingOf(LOW);
   const [row] = lowConfidenceQuestions(reading);
   const body = improvementBody(row, reading);
-  assert.match(body, /\$ node src\/provider-confidence\.ts --since 1d\nProvider confidence, /);
-  assert.match(body, /pnpm exec rstest run --config scripts\/rstest\/rstest\.config\.\* src\/routes\/engineer-route\.test\.ts src\/decision-provider\.test\.ts/);
+  assert.match(body, /\$ node src\/decisions\/provider-confidence\.ts --since 1d\nProvider confidence, /);
+  assert.match(body, /pnpm exec rstest run --config scripts\/rstest\/rstest\.config\.\* src\/routes\/engineer-route\.test\.ts src\/decisions\/decision-provider\.test\.ts/);
   assert.doesNotMatch(body, /\bnpx\b|\bnpm (run|ci|install|test|exec)/, "the tool's remedies say pnpm (remedies-say-pnpm.test.ts)");
-  assert.match(body, /node src\/provider-low-confidence\.ts --question=model-routing\/score` run with `--since` set to a window that starts AFTER that release/);
+  assert.match(body, /node src\/decisions\/provider-low-confidence\.ts --question=model-routing\/score` run with `--since` set to a window that starts AFTER that release/);
 });
 
 test("the window is spelled the way `--since` reads it back", () => {

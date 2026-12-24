@@ -11,7 +11,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps } from "./decision-provider.ts";
+import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps } from "./decisions/decision-provider.ts";
 import { applyDecision, leaseItem, releaseItem, type ApplyResult, type LeaseResult } from "./decision-run/apply.ts";
 import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type Brief } from "./decision-run/brief.ts";
 import { DecisionClassError, loadClasses, type DecisionClass, type DecisionOrder } from "./decision-run/registry.ts";

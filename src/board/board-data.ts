@@ -14,7 +14,7 @@ import { READY_LABEL } from "../claims/claim-labels.ts";
 import { asListJson, readRowsSince, sincePageSize } from "../ticket-port/rows-since.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { rows } from "../plugins/rows.ts";
-import { foundByChairman } from "../found-by-chairman.ts";
+import { foundByChairman } from "../decisions/found-by-chairman.ts";
 import { HOURS_MS, reported } from "../board-data/recorded-entries.ts";
 import { issueRow, walkedTotalOf } from "../board-data/issue-listing.ts";
 export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "./board-gates.ts";

@@ -5,7 +5,7 @@ import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { IDLE_STATUSES } from "../claims/idle-claimant.ts";
 import { listingIsComplete } from "../agents/herdr-agents.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
-import { MANAGER_SEATS, decidedBy } from "../decided-by.ts";
+import { MANAGER_SEATS, decidedBy } from "../decisions/decided-by.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../hold-label.ts";
 
 export type Wait = import("../wait-condition.ts").Wait;

@@ -9,7 +9,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { stateEntryPath } from "../host-config.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";

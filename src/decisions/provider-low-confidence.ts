@@ -2,11 +2,11 @@
  * Host modules are imported when a command needs them, not at the top, because those modules resolve the host's checkout on import.
  */
 import { readFileSync, realpathSync } from "node:fs";
-import { rows } from "./plugins/rows.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import type { LabelledRowRead } from "./plugins/contracts/code-host-rows-classes.ts";
+import { rows } from "../plugins/rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { LabelledRowRead } from "../plugins/contracts/code-host-rows-classes.ts";
 import { pathToFileURL } from "node:url";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { confidenceReading, DEFAULT_WINDOW_MS, formatConfidenceReading, parseWindow, type ConfidenceReading, type ConfidenceRow } from "./provider-confidence.ts";
 
 /** The least decisions a question must have been asked in the window before its share means anything. */
@@ -46,7 +46,7 @@ const MODULE_OF_USE: Readonly<Record<string, string>> = {
   "model-routing": "routes/engineer-route", "wake-triage": "routes/triage-provider", "ci-failure-class": "ci/ci-failure-class",
   "failure-class-match": "class-match", "duplicate-row": "duplicate-row", "review-depth": "review/review-depth",
 };
-const ADAPTER = "decision-provider";
+const ADAPTER = "decisions/decision-provider";
 
 export const improvementTitle = (row: Pick<ConfidenceRow, "use" | "question">): string => `Raise the provider's confidence on ${questionKey(row)}`;
 
@@ -82,7 +82,7 @@ const flagText = (argv: readonly string[], name: string): string | undefined => 
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  refuseUnknownFlags(["--since", "--since=", "--log=", "--question=", "--file", "--session=", "--repo="], { entry: import.meta.url, command: "node src/provider-low-confidence.ts" });
+  refuseUnknownFlags(["--since", "--since=", "--log=", "--question=", "--file", "--session=", "--repo="], { entry: import.meta.url, command: "node src/decisions/provider-low-confidence.ts" });
   const reading = await liveReading(process.argv);
   const key = flagValue(argv, "question");
   if (key !== undefined) printCheck(reading, key);
@@ -183,7 +183,7 @@ export function lowConfidenceQuestions(reading: ConfidenceReading, { minDecision
 async function fileMode(argv: readonly string[], reading: ConfidenceReading, io: Pick<FilingIo, "uses" | "run" | "repo">): Promise<void> {
   const session = flagValue(argv, "session");
   if (session === undefined) cannotAsk("--file takes --session=<you>: a row filed as nobody has no owner to ask.");
-  const { runRowFile } = await import("./class-repeat.ts");
+  const { runRowFile } = await import("../class-repeat.ts");
   process.stdout.write(`${JSON.stringify(fileLowConfidence(reading, { ...io, fileRow: runRowFile, session }), null, 2)}\n`);
 }
 
@@ -277,7 +277,7 @@ function doneLines(row: ConfidenceRow): string[] {
   return [
     "## Done-when", "",
     "1. The Acceptance passes and the pull request is merged.",
-    `2. After a release carrying the merge and at least ${MIN_DECISIONS} decisions of \`${row.use}\` made on it, \`node src/provider-low-confidence.ts --question=${key}\` run with \`--since\` `
+    `2. After a release carrying the merge and at least ${MIN_DECISIONS} decisions of \`${row.use}\` made on it, \`node src/decisions/provider-low-confidence.ts --question=${key}\` run with \`--since\` `
       + "set to a window that starts AFTER that release exits 0, and its output is quoted on the row beside the reading above. Exit 1 is still low, and exit 2 is too few decisions to say: neither closes the row.", "",
   ];
 }
@@ -310,7 +310,7 @@ export function regionFiles(use: string): string[] {
  */
 function transcript(row: ConfidenceRow, reading: ConfidenceReading, windowText: string): string {
   const single: ConfidenceReading = { ...reading, decisions: row.asked, rows: [row] };
-  return [`$ node src/provider-confidence.ts --since ${windowText}`, formatConfidenceReading(single)].join("\n");
+  return [`$ node src/decisions/provider-confidence.ts --since ${windowText}`, formatConfidenceReading(single)].join("\n");
 }
 
 /**
@@ -350,7 +350,7 @@ function cannotAsk(message: string): never {
  * @param argv the command's arguments
  */
 async function liveTracker(argv: readonly string[]): Promise<{ run: Gh; repo: string }> {
-  const { homeProjectDeclaration } = await import("./project/project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const run: Gh = (args) => rows().runnerWith({ echo: false })(args);
   return { run, repo: flagValue(argv, "repo") ?? homeProjectDeclaration().repo };
 }
@@ -402,7 +402,7 @@ async function liveReading(argv: readonly string[]): Promise<ConfidenceReading> 
 async function logPathOf(argv: readonly string[]): Promise<string> {
   const logPath = flagValue(argv, "log");
   if (logPath !== undefined) return logPath;
-  const { stateEntryPath } = await import("./host-config.ts");
+  const { stateEntryPath } = await import("../host-config.ts");
   const { decisionLogPathFrom } = await import("./decision-provider.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
@@ -435,11 +435,11 @@ async function liveUses(): Promise<Set<string>> {
 }
 
 async function switchedUses(): Promise<Set<string>> {
-  const { homeHostConfig } = await import("./host-config.ts");
+  const { homeHostConfig } = await import("../host-config.ts");
   if (homeHostConfig().triage?.provider !== "jev") return new Set();
   const { decisionSwitchesPath, readSwitches } = await import("./decision-provider.ts");
-  const { processState } = await import("./routes/triage-provider.ts");
-  const { HOME_SETTINGS } = await import("./project/project-config.ts");
+  const { processState } = await import("../routes/triage-provider.ts");
+  const { HOME_SETTINGS } = await import("../project/project-config.ts");
   const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: () => {}, state: processState, read: readFileSync });
   return new Set(Object.entries(switches).filter(([, on]) => on === true).map(([use]) => use));
 }

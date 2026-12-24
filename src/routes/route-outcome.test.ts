@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { decisionSwitchesPath, recordOutcome } from "../decision-provider.ts";
+import { decisionSwitchesPath, recordOutcome } from "../decisions/decision-provider.ts";
 import { routeEngineer, windowReadings, type RouteRow } from "./engineer-route.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { recordClosedRow, ROUTE_OUTCOMES, routeOutcomeOf, rowLockPath, type RouteOutcome, type RouteOutcomeFacts } from "./route-outcome.ts";

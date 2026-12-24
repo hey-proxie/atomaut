@@ -2,7 +2,7 @@
  * Parses the command's words, flags and reading into a declaration or a named refusal. Pure: nothing is read from disk or from the code host.
  */
 import { DECLARED_STATES, type DeclaredState, type Declaration, type DoneWhenReading, type PrRef, type Refusal } from "./declaration-shapes.ts";
-import { DEFAULT_ANSWERER } from "../decided-by.ts";
+import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 
 const SESSION_NAME_SHAPE = /^[a-z][a-z0-9-]*$/;
 const PR_SHAPE = /^(?:([a-z][a-z0-9-]*))?#?(\d+)$/;

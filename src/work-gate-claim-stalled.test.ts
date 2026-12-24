@@ -71,7 +71,7 @@ import { claimRecordOf } from "./claims/claim-record.ts";
 
 
 
-import { decidedBy } from "./decided-by.ts";
+import { decidedBy } from "./decisions/decided-by.ts";
 
 
 

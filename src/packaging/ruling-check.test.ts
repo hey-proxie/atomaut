@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: `rulingOrdersNow` reads the items a ruling names and posts through the fake code host's rows (A11-160, step 6), and is handed a `run` that refuses.
 /**
- * `src/ruling-check.ts`, `src/ruling-record.ts` and their wiring in `work-gate.ts`, #2997: A RULING CARRIES ITS OWN CHECK THAT IT TOOK EFFECT, AND THE TICK
+ * `src/decisions/ruling-check.ts`, `src/decisions/ruling-record.ts` and their wiring in `work-gate.ts`, #2997: A RULING CARRIES ITS OWN CHECK THAT IT TOOK EFFECT, AND THE TICK
  * RE-READS IT UNTIL IT DOES.
  *
  * THE INCIDENT, REPLAYED (the chairman, 2026-10-02): `ceo` ruled the freeze over at 06:50Z, and at 10:40Z three rows still carried a `Not-before: 2026-10-03T18:2x`
@@ -18,8 +18,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { waitItemOf } from "../wait-condition.ts";
-import { parseCheck, evaluateCheck, evaluateChecks, settleRulings, DEFAULT_GRACE_MINUTES } from "../ruling-check.ts";
-import { recordRuling, readRulings, rulingTick, main as recordMain, RULINGS_FILE } from "../ruling-record.ts";
+import { parseCheck, evaluateCheck, evaluateChecks, settleRulings, DEFAULT_GRACE_MINUTES } from "../decisions/ruling-check.ts";
+import { recordRuling, readRulings, rulingTick, main as recordMain, RULINGS_FILE } from "../decisions/ruling-record.ts";
 import { rulingOrdersNow } from "../work-gate/org-health.ts";
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -41,7 +41,7 @@ function codeHost() {
   return { world, run };
 }
 
-const RECORD_CLI = fileURLToPath(new URL("../ruling-record.ts", import.meta.url));
+const RECORD_CLI = fileURLToPath(new URL("../decisions/ruling-record.ts", import.meta.url));
 const ROW_CHECK = 'no-open-row-body-matches "Not-before: 2026-10-03T18:2"';
 const PR_CHECK = "no-open-pr-label hold:ceo";
 const RULED_AT = "2026-10-02T10:40:00Z";

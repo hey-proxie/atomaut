@@ -40,7 +40,7 @@ import { AUDIENCE } from "../messaging/providers/provider-contract.ts";
 import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC, type Delivery, type PostResult } from "../decision-confidence-post.ts";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "../failure-ledger.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { parseWindow } from "../provider-confidence.ts";
+import { parseWindow } from "../decisions/provider-confidence.ts";
 import { rows } from "../plugins/rows.ts";
 import type { MessagingOn } from "../messaging/config.ts";
 
@@ -238,7 +238,7 @@ async function messengerDelivery({ config, now, defaultLedgerPath }: { config: M
 async function hostFacts(): Promise<{ providerDeclared: boolean; logPath: () => Promise<string> }> {
   const logPath = async (): Promise<string> => {
     const { stateEntryPath } = await import("../host-config.ts");
-    const { decisionLogPathFrom } = await import("../decision-provider.ts");
+    const { decisionLogPathFrom } = await import("../decisions/decision-provider.ts");
     return decisionLogPathFrom(stateEntryPath("wake-ledger"));
   };
   try {

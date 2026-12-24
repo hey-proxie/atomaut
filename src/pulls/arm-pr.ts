@@ -7,7 +7,7 @@ import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { armabilityOf } from "./pr-hold-state.ts";
 import { authorshipVerdict } from "../lane-ownership.ts";
-import { deliberateRefusalVerdict } from "../deliberate-refusal.ts";
+import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import { EXIT } from "../arm-pr/exit-codes.ts";
 import type { Run } from "../arm-pr/code-host-reads.ts";

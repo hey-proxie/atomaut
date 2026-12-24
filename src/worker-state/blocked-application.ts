@@ -5,7 +5,7 @@ import type { BlockerWriter } from "../ticket-port/port.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import { DEFAULT_ANSWERER, MANAGER_SEATS, decidedBy } from "../decided-by.ts";
+import { DEFAULT_ANSWERER, MANAGER_SEATS, decidedBy } from "../decisions/decided-by.ts";
 import type { Declaration, Gh, RowComment } from "./declaration-shapes.ts";
 
 /**

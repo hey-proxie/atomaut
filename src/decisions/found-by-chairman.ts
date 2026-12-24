@@ -1,6 +1,6 @@
 // @ts-check
-import type { FailureEntry } from "./failure-ledger.ts";
-import { verdictFor } from "./org-retro/journal-stats-and-verdicts.ts";
+import type { FailureEntry } from "../failure-ledger.ts";
+import { verdictFor } from "../org-retro/journal-stats-and-verdicts.ts";
 
 /** `ceo` and `product-manager` apply the label by hand, so a row they do not label is not counted. */
 export const LABEL = "found-by-chairman";

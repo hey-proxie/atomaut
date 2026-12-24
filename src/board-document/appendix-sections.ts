@@ -1,7 +1,7 @@
 /**
  * The appendix: every figure the body states, with its source, the evidence for each achievement, and the gate's own result.
  */
-import { foundByChairmanLine } from "../found-by-chairman.ts";
+import { foundByChairmanLine } from "../decisions/found-by-chairman.ts";
 import { MILESTONE, realPageCaptureAge, worstVerdict, outOfRelease, unclassified } from "../board/board-data.ts";
 import { inBody, longDate } from "./edition-body-sections.ts";
 import { throughputBackground } from "./appendix-background.ts";

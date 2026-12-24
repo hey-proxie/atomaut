@@ -71,7 +71,7 @@ export const COMMANDS = {
   "row-claim": "row-claim.ts",
   "session:claim": "claims/session-claim.ts",
   "row-file": "row-file.ts",
-  "ruling:record": "ruling-record.ts",
+  "ruling:record": "decisions/ruling-record.ts",
   "spawn:cycles": "wake.ts",
   "start": "install/service/service-cli.ts",
   "state:path": "state-path-command.ts",

@@ -73,7 +73,7 @@
     "messaging:chats": "node src/messaging/chats.ts",
     "messaging:watch": "node src/messaging/watch.ts",
     "messaging:pair": "node src/messaging/providers/pair.ts",
-    "ruling:record": "node src/ruling-record.ts",
+    "ruling:record": "node src/decisions/ruling-record.ts",
     "messaging:measure": "node src/messaging/selftest/measure.ts",
     "chairman:reply": "node src/messaging/replies/reply-cli.ts",
     "chairman:record": "node src/messaging/ledger/record.ts",

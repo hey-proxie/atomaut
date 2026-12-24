@@ -6,7 +6,7 @@ import { listingIsComplete } from "../agents/herdr-agents.ts";
 import { CLAIM_LABEL } from "./claim-labels.ts";
 import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { reviewerSeat, subjectMention } from "../review/review-attribution.ts";
-import { DEFAULT_ANSWERER, decidedBy } from "../decided-by.ts";
+import { DEFAULT_ANSWERER, decidedBy } from "../decisions/decided-by.ts";
 import type { DeclarationReading } from "../agents/worker-state.ts";
 
 const MINUTE_MS = 60_000;

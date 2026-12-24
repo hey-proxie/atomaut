@@ -3,14 +3,14 @@
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 /** The widest window a `Date` can start: 100,000,000 days, the range of JavaScript's time value. A wider one has no start to print, so it is refused and not turned into a `RangeError` at the end of the CLI. */
 export const MAX_WINDOW_MS = 8.64e15;
-/** The reading is DAILY, so a bare `node src/provider-confidence.ts` asks for the last day. */
+/** The reading is DAILY, so a bare `node src/decisions/provider-confidence.ts` asks for the last day. */
 export const DEFAULT_WINDOW_MS = MS_PER_DAY;
 /** The line numbers a formatted reading names before it says how many more there were. */
 const NAMED_LINES = 10;
@@ -82,7 +82,7 @@ const WINDOW_UNITS: Readonly<Record<string, number>> = { m: MS_PER_MINUTE, h: MS
 const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
 
 async function main(): Promise<void> {
-  refuseUnknownFlags(["--since", "--since=", "--log="], { entry: import.meta.url, command: "node src/provider-confidence.ts" });
+  refuseUnknownFlags(["--since", "--since=", "--log="], { entry: import.meta.url, command: "node src/decisions/provider-confidence.ts" });
   const windowMs = windowMsFromArgv(process.argv);
   const logPath = flagValue(process.argv, "log") ?? await hostLogPath();
   const reading = confidenceReading(readLog(logPath), { now: Date.now(), windowMs, declaredFloor: await declaredFloorOrNone() });
@@ -112,7 +112,7 @@ async function hostLogPath(): Promise<string> {
 }
 
 async function decisionLogPathOfHost(): Promise<string> {
-  const { stateEntryPath } = await import("./host-config.ts");
+  const { stateEntryPath } = await import("../host-config.ts");
   const { decisionLogPathFrom } = await import("./decision-provider.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
@@ -133,7 +133,7 @@ function readLog(path: string): string[] {
 /** The host's declared floor when it declares a provider; a host whose declaration cannot be read says so and shows no floor it did not see on a line. */
 async function declaredFloorOrNone(): Promise<number | undefined> {
   try {
-    const triage = (await import("./host-config.ts")).homeHostConfig().triage;
+    const triage = (await import("../host-config.ts")).homeHostConfig().triage;
     return triage?.provider === "jev" ? triage.minConfidence : undefined;
   } catch {
     process.stderr.write("atomaut: provider-confidence: the host declaration could not be read, so a floor is shown only where a log line named one\n");

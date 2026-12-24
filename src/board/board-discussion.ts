@@ -8,7 +8,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh, REPO } from "./board-data.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
-import { decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 
 export const EDITION_CATEGORY_SLUG = "board-editions";

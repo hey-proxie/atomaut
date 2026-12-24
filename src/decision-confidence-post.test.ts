@@ -13,7 +13,7 @@ import { createFakeProvider } from "./messaging/providers/fake-provider.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { confidenceReading } from "./provider-confidence.ts";
+import { confidenceReading } from "./decisions/provider-confidence.ts";
 import {
   CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, TRACKER_EPIC, postConfidenceReading, questionsOverTheLine, renderConfidencePost,
   type Delivery, type PostResult,

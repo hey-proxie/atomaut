@@ -10,7 +10,7 @@ import {
   CI_FAILURE_CLASSES, MAX_ERROR_LINES, classLine, classNote, classifyCiFailure, fallbackClass, readCiFailure, routeFor, trimErrorLines,
   SHARED_FAILURE_LABEL, holdSharedFailures, notedAs, readSignature, refreshFixed, sharedFailureGroups, sharedFailureTick, type CiFailure, type FailureSignature, type RedCheck, type CiFailureClass, type RedPr, type Run,
 } from "./ci-failure-class.ts";
-import { MAX_STATE_BYTES, type DecisionDeps } from "../decision-provider.ts";
+import { MAX_STATE_BYTES, type DecisionDeps } from "../decisions/decision-provider.ts";
 import { parseHostConfig } from "../host-config.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

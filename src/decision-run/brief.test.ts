@@ -24,7 +24,7 @@ import {
 } from "./brief.ts";
 import type { BriefInput } from "./brief.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
-import type { LoggedDecision } from "../decision-provider.ts";
+import type { LoggedDecision } from "../decisions/decision-provider.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 

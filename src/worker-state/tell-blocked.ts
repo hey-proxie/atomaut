@@ -2,7 +2,7 @@
  * The tick's side of a `blocked` worker: who is told to declare or decide, the instruction sent, and the memory of who was told.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { DEFAULT_ANSWERER } from "../decided-by.ts";
+import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 import { herdrAgentName, herdrRun } from "../agents/herdr-agents.ts";
 
 /** The host state entry remembering which `blocked` sessions were already told, so one stall is one instruction. */

@@ -4,7 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../decision-provider.ts";
+import { decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../decisions/decision-provider.ts";
 import { QUESTIONS, type Answers, type Route, type RouteRow } from "../routes/engineer-route.ts";
 import { parseHostConfig } from "../host-config.ts";
 import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";

@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/settings-root.ts";
-import { decisionSwitchesPath } from "../../decision-provider.ts";
+import { decisionSwitchesPath } from "../../decisions/decision-provider.ts";
 import { readProjectDeclaration } from "../../project/project-config.ts";
 import { homeRolesDir } from "../../project/project-roles.ts";
 import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";

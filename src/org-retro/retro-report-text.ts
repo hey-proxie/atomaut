@@ -4,7 +4,7 @@
  */
 import { ACCOUNT_LIMIT_LOG } from "../accounts/account-limit.ts";
 import { ledgerLine as handFixLine } from "../hand-fix-ledger.ts";
-import { correctionsLine } from "../found-by-chairman.ts";
+import { correctionsLine } from "../decisions/found-by-chairman.ts";
 import { BLOCKING_FILE } from "../blocking-impact.ts";
 import { renderDora, doraDeclarations } from "../dora.ts";
 import { unwaitedLines } from "../unwaited-stock-rows.ts";

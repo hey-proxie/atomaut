@@ -8,7 +8,7 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { DEFAULT_ANSWERER } from "../decided-by.ts";
+import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 import { main } from "../worker-state/command.ts";
 
 /** {@link DEFAULT_ANSWERER} is defined in `decided-by.ts`, a leaf the gate's readers can import without this file; re-exported here for the modules that name it from `worker-state`. */

@@ -7,7 +7,7 @@ import { defaultRun, repoNow, readWithFirstWaveTogether } from "./reads/read-mem
 import { readAgents } from "../agents/herdr-agents.ts";
 import { readLatestMerge, readTeamAccess, readReleaseRuns, readReleaseFailures } from "../org-health/sweep-readings.ts";
 import { readFleetBuildIncidents } from "../org-health/fleet-build-readings.ts";
-import { readRulings, unreadableLine, rulingTick } from "../ruling-record.ts";
+import { readRulings, unreadableLine, rulingTick } from "../decisions/ruling-record.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { waitItemOf, parseWaits, isItemWait } from "../wait-condition.ts";
 import { rows } from "../plugins/rows.ts";

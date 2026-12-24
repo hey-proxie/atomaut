@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closesVerdictOf } from "./closes-mismatch-check.ts";
+import { closesVerdictOf } from "../closes-mismatch-check.ts";
 import { deliberateRefusalVerdict } from "./deliberate-refusal.ts";
-import { REPO } from "./project/project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 
 const BRANCH = "agent/a-pull-request-that-4770";
 const HEAD = "a".repeat(40);

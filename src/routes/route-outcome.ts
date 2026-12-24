@@ -1,6 +1,6 @@
 import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
-import type { DecisionDeps } from "../decision-provider.ts";
-import { readSwitches } from "../decision-provider.ts";
+import type { DecisionDeps } from "../decisions/decision-provider.ts";
+import { readSwitches } from "../decisions/decision-provider.ts";
 import { recordRouteOutcome, windowReadings } from "./engineer-route.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 import { EFFORT_UNKNOWN, summarise } from "../trace/haiku-tier-report.ts";

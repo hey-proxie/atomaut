@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh as runGh } from "../merge-guard/lookups.ts";
 import { commentsSince } from "../ticket-port/comments-since.ts";

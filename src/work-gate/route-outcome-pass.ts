@@ -1,5 +1,5 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
-import { decisionLogPathFrom, decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
+import { decisionLogPathFrom, decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { ESCALATION_USE } from "../routes/engineer-escalation.ts";
 import { windowReadings } from "../routes/engineer-route.ts";
 import { stateEntryPath } from "../host-config.ts";
