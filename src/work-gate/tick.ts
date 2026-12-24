@@ -72,18 +72,20 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
  *
  * @param rows the rows the stall pass reads
  * @param claimedComments the comments of the claimed rows
- * @param prs the open pull requests
- * @param otherScopes the other repositories' lanes, already read this tick (#3566): their open lists are not asked again
- * @param seams the seams `claimStallsNow` is given beside the facts: its `run`, its pacing and the stubs of its reads
- * @param waitFacts the wait facts this tick read, so a holder's body `Waiting-for:` is read against the same facts the ready rows are
+ * @param options the open pull requests, the other repositories' lanes, the seams and the wait facts
+ * @param options.prs the open pull requests
+ * @param options.otherScopes the other repositories' lanes, already read this tick (#3566): their open lists are not asked again
+ * @param options.seams the seams `claimStallsNow` is given beside the facts: its `run`, its pacing and the stubs of its reads
+ * @param options.waitFacts the wait facts this tick read, so a holder's body `Waiting-for:` is read against the same facts the ready rows are
  */
-export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1], prs: Parameters<typeof claimStallsNow>[2], otherScopes: ReturnType<typeof readOtherScopes>,
-  seams: Pick<NonNullable<Parameters<typeof claimStallsNow>[3]>, "tick" | "merged" | "elsewhere" | "log"> & { run?: (args: string[], repo?: string) => string; openRowsPaced?: boolean; } = {},
-  waitFacts: import("../wait-condition.ts").WaitFacts | null = null): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
+export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1],
+  { prs, otherScopes, seams = {}, waitFacts = null }: { prs: Parameters<typeof claimStallsNow>[2]["prs"]; otherScopes: ReturnType<typeof readOtherScopes>;
+    seams?: Pick<NonNullable<Parameters<typeof claimStallsNow>[2]>, "tick" | "merged" | "elsewhere" | "log"> &{ run?: (args: string[], repo?: string) => string; openRowsPaced?: boolean; };
+    waitFacts?: import("../wait-condition.ts").WaitFacts | null; }): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
   let claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined;
   const { run, openRowsPaced = false, ...stubs } = seams;
-  const claimStalls = claimStallsNow(rows, claimedComments, prs, { onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,
-    elsewhere: () => readElsewherePrs(undefined, undefined, otherScopes), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts, ...stubs });
+  const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,
+    elsewhere: () => readElsewherePrs(undefined, { known: otherScopes }), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts, ...stubs });
   return { claimStalls, claimFacts };
 }
 
@@ -268,7 +270,7 @@ function sayUndeclaredFamily(label: string, log: (line: string) => void): void {
  */
 function closedRowsOf({ key, numbers, many, run, log }: { key: string; numbers: number[]; many: boolean; run: (args: string[], repo?: string) => string; log: (line: string) => void; }): KeyedClosedClaimedRow[] | null {
   const tracker = key === "" ? undefined : homeProjectDeclaration().tracker.find((t) => t.key === key);
-  const read = tracker === undefined && key !== "" ? null : readClosedClaimedRows(numbers, run, tracker, log);
+  const read = tracker === undefined && key !== "" ? null : readClosedClaimedRows(numbers, { run, tracker, log });
   if (read === null) {
     sayUnreadTracker({ key, tracker, many, log });
     return null;

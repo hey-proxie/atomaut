@@ -33,16 +33,25 @@ export type Guard = (path: string) => string;
  * @param budget the entries this pass may still remove
  */
 export function removeWithin(dir: string, guard: Guard, budget: Budget): boolean {
-  for (;;) {
-    if (budget.left === 0) return false;
-    const batch = takeEntries(guard(dir), budget.left);
-    if (batch.length === 0) break;
-    const removed = batch.every((entry) => spendEntry({ dir, entry, guard, budget }));
-    if (!removed) return false;
-  }
+  if (!emptyWithin({ dir, guard, budget })) return false;
   rmdirSync(guard(dir));
   budget.spend();
   return true;
+}
+
+function emptyWithin({ dir, guard, budget }: { dir: string; guard: Guard; budget: Budget; }): boolean {
+  for (;;) {
+    const step = removeBatch({ dir, guard, budget });
+    if (step !== "removed") return step === "empty";
+  }
+}
+
+function removeBatch({ dir, guard, budget }: { dir: string; guard: Guard; budget: Budget; }): "empty" | "removed" | "stopped" {
+  if (budget.left === 0) return "stopped";
+  const batch = takeEntries(guard(dir), budget.left);
+  if (batch.length === 0) return "empty";
+  const removed = batch.every((entry) => spendEntry({ dir, entry, guard, budget }));
+  return removed ? "removed" : "stopped";
 }
 
 function spendEntry({ dir, entry, guard, budget }: { dir: string; entry: Dirent; guard: Guard; budget: Budget; }): boolean {
@@ -70,9 +79,14 @@ function takeEntries(dir: string, limit: number): Dirent[] {
 function drainStream(stream: ReturnType<typeof opendirSync>, limit: number): Dirent[] {
   const taken: Dirent[] = [];
   while (taken.length < limit) {
-    const entry = stream.readSync();
-    if (entry === null) break;
-    taken.push(entry);
+    if (!pushNextEntry(stream, taken)) break;
   }
   return taken;
+}
+
+function pushNextEntry(stream: ReturnType<typeof opendirSync>, taken: Dirent[]): boolean {
+  const entry = stream.readSync();
+  if (entry === null) return false;
+  taken.push(entry);
+  return true;
 }

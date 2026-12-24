@@ -171,7 +171,7 @@ test("HEY-149: readMessagingConfig and trackerRepo refuse a blank root and read 
 test("HEY-149: updatePrimary refuses a blank root before git, and readPrimaryDrift answers null and runs no git", () => {
   const asked: string[][] = [];
   const run = (args: string[]): string => { asked.push(args); return ""; };
-  assertRefused(() => updatePrimary("", run), "primary:update");
+  assertRefused(() => updatePrimary("", { run: run }), "primary:update");
   assert.equal(readPrimaryDrift("", run), null);
   assert.deepEqual(asked, []);
 });

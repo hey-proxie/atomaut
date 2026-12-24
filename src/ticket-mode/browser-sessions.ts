@@ -30,37 +30,47 @@ const hash = (value: string) => createHash("sha256").update(value).digest("hex")
  */
 export function browserSessions(path: string, now: () => number = Date.now): BrowserSessions {
   const expiries = existsSync(path) ? readExpiries(path) : new Map<string, number>();
-  const save = () => {
-    mkdirSync(dirname(path), { recursive: true });
-    const next = `${path}.${process.pid}.tmp`;
-    writeFileSync(next, `${JSON.stringify(Object.fromEntries(expiries), null, 2)}\n`, { mode: 0o600 });
-    renameSync(next, path);
-  };
   return {
-    open() {
-      const session = randomBytes(24).toString("hex");
-      for (const [key, expires] of expiries) if (expires <= now()) expiries.delete(key);
-      expiries.set(hash(session), now() + SESSION_SECONDS * 1000);
-      save();
-      return session;
-    },
-    holds(value) {
-      const expires = expiries.get(hash(value));
-      return expires !== undefined && expires > now();
-    },
+    open: () => openSession(path, expiries, now),
+    holds: (value) => holdsSession(expiries, value, now),
   };
+}
+
+function openSession(path: string, expiries: Map<string, number>, now: () => number): string {
+  const session = randomBytes(24).toString("hex");
+  for (const [key, expires] of expiries) if (expires <= now()) expiries.delete(key);
+  expiries.set(hash(session), now() + SESSION_SECONDS * 1000);
+  saveExpiries(path, expiries);
+  return session;
+}
+
+function holdsSession(expiries: Map<string, number>, value: string, now: () => number): boolean {
+  const expires = expiries.get(hash(value));
+  return expires !== undefined && expires > now();
+}
+
+function saveExpiries(path: string, expiries: Map<string, number>): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const next = `${path}.${process.pid}.tmp`;
+  writeFileSync(next, `${JSON.stringify(Object.fromEntries(expiries), null, 2)}\n`, { mode: 0o600 });
+  renameSync(next, path);
 }
 
 function readExpiries(path: string): Map<string, number> {
   const refuse = () => new Error(`${path} does not hold the board's browser sessions: delete it, which unpairs every browser, and pair again with atomaut ticket:pair`);
-  let saved: unknown;
-  try {
-    saved = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    throw refuse();
-  }
+  const read = readSavedJson(path);
+  if (read === undefined) throw refuse();
+  const saved = read.value;
   if (saved === null || typeof saved !== "object" || Array.isArray(saved)) throw refuse();
   const entries = Object.entries(saved);
   if (!entries.every(([hashed, expires]) => /^[0-9a-f]{64}$/.test(hashed) && Number.isFinite(expires))) throw refuse();
   return new Map(entries as [string, number][]);
+}
+
+function readSavedJson(path: string): { value: unknown } | undefined {
+  try {
+    return { value: JSON.parse(readFileSync(path, "utf8")) };
+  } catch {
+    return undefined;
+  }
 }

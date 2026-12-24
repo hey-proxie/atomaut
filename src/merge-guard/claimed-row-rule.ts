@@ -19,13 +19,17 @@ export function closingClaimReasons(closes: { number: number; title?: string; la
   for (const issue of closes) {
     const decision = decideClaim(issue.labels, session ?? "");
     if (!decision.proceed) {
-      reasons.push(`WOULD CLOSE #${issue.number}${issue.title ? ` "${issue.title}"` : ""}, but `
-        + `${decision.reason}.\n`
-        + "  Arming this PR closes that row whether or not you hold it. Confirm with whoever does, or\n"
-        + "  wait -- or pass `--allow-claimed-close=<their session>` if you have already confirmed.");
+      reasons.push(wouldCloseReason(issue, decision.reason));
     }
   }
   return reasons;
+}
+
+function wouldCloseReason(issue: Readonly<{ number: number; title?: string }>, why: unknown): string {
+  return `WOULD CLOSE #${issue.number}${issue.title ? ` "${issue.title}"` : ""}, but `
+    + `${why}.\n`
+    + "  Arming this PR closes that row whether or not you hold it. Confirm with whoever does, or\n"
+    + "  wait -- or pass `--allow-claimed-close=<their session>` if you have already confirmed.";
 }
 
 /**
@@ -40,16 +44,17 @@ export function closingClaimReasons(closes: { number: number; title?: string; la
  */
 export function applyAllowClaimedClose(verdict: { reasons: string[]; }, closes: { number: number; labels: string[]; }[], allowClaimedClose: string | null): { overridden: string[]; remaining: string[]; } {
   const covered = allowClaimedClose ? claimedCloseCoveredBy(closes, allowClaimedClose) : new Set();
-  const issueNumberOf = (reason: string) => {
-    const match = /^WOULD CLOSE #(\d+)/.exec(reason);
-    return match ? Number(match[1]) : null;
-  };
   const isCoveredCollision = (reason: string) =>
     reasonKind(reason) === "CLAIMED_BY_ANOTHER_SESSION" && covered.has(issueNumberOf(reason));
   return {
     overridden: verdict.reasons.filter(isCoveredCollision),
     remaining: verdict.reasons.filter((r) => !isCoveredCollision(r)),
   };
+}
+
+function issueNumberOf(reason: string): number | null {
+  const match = /^WOULD CLOSE #(\d+)/.exec(reason);
+  return match ? Number(match[1]) : null;
 }
 
 /**

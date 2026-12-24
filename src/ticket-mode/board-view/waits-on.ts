@@ -161,21 +161,30 @@ export function stackBlockersOf(entry: ViewEntry, entries: readonly ViewEntry[] 
  * @param entries every run on the board
  */
 export function waitersOn(key: string, entries: readonly ViewEntry[]): ReadonlySet<string> {
-  const board = boardOf(entries);
-  const waitedBy = new Map<string, string[]>();
-  for (const entry of entries) {
-    for (const target of directWaits(entry, board)) {
-      const waiters = waitedBy.get(target) ?? [];
-      waiters.push(entry.ticket.key);
-      waitedBy.set(target, waiters);
-    }
-  }
+  const waitedBy = waitedByOf(entries);
   const found = new Set<string>();
   const toFollow = [...(waitedBy.get(key) ?? [])];
   for (let waiter = toFollow.pop(); waiter !== undefined; waiter = toFollow.pop()) {
-    if (waiter === key || found.has(waiter)) continue;
-    found.add(waiter);
-    toFollow.push(...(waitedBy.get(waiter) ?? []));
+    if (waiter !== key) toFollow.push(...unfoundWaitersOf(waiter, found, waitedBy));
   }
   return found;
+}
+
+function waitedByOf(entries: readonly ViewEntry[]): Map<string, string[]> {
+  const board = boardOf(entries);
+  const waitedBy = new Map<string, string[]>();
+  for (const entry of entries) for (const target of directWaits(entry, board)) addWaiter(waitedBy, target, entry.ticket.key);
+  return waitedBy;
+}
+
+function addWaiter(waitedBy: Map<string, string[]>, target: string, waiter: string): void {
+  const waiters = waitedBy.get(target) ?? [];
+  waiters.push(waiter);
+  waitedBy.set(target, waiters);
+}
+
+function unfoundWaitersOf(waiter: string, found: Set<string>, waitedBy: ReadonlyMap<string, readonly string[]>): readonly string[] {
+  if (found.has(waiter)) return [];
+  found.add(waiter);
+  return waitedBy.get(waiter) ?? [];
 }

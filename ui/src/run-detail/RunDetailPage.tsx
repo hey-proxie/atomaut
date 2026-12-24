@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
-import { usePoll } from "../api/use-poll.ts";
+import { useEffect, useRef, type ReactNode } from "react";
+import { usePoll, type Poll } from "../api/use-poll.ts";
 import type { QueueEntryView, QueueView, RunDetailEntry } from "../api/types.ts";
 import { DetailSkeleton } from "../lifecycle/Skeleton.tsx";
-import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
+import { Lifecycle, type LifecycleView } from "../lifecycle/Lifecycle.tsx";
 import { FailureBanner } from "../runs/FailureBanner.tsx";
 import { failedPublishSentence, NOT_PUBLISHED, publishState, showsPublish } from "../runs/publish-model.ts";
 import { useDismissable, usePublish } from "../runs/use-publish.ts";
@@ -45,21 +45,28 @@ export function RunDetailPage({ runKey }: Readonly<{ runKey: string }>) {
 function Content({ runKey }: Readonly<{ runKey: string }>) {
   const { queue, connection, client } = useShell();
   const full = usePoll<QueueEntryView>(client.queueEntry(runKey), { connection, isEmpty: () => false, repeat: false });
+  useReadFullOnQueue(queue, full);
+  const skeleton = <DetailSkeleton label={LOADING} />;
+  const gone = queue.cached ? skeleton : <RunGone />;
+  return (
+    <Lifecycle view={queue} skeleton={skeleton} empty={gone} connection={connection?.name ?? ""}>
+      {(data) => runEntryOf({ data, full, runKey, gone })}
+    </Lifecycle>
+  );
+}
+
+function useReadFullOnQueue(queue: LifecycleView<QueueView>, full: Poll<QueueEntryView>): void {
   const answered = useRef(queue.data);
   useEffect(() => {
     if (answered.current !== queue.data) full.refresh();
     answered.current = queue.data;
   }, [queue.data]);
-  const skeleton = <DetailSkeleton label={LOADING} />;
-  const gone = queue.cached ? skeleton : <RunGone />;
-  return (
-    <Lifecycle view={queue} skeleton={skeleton} empty={gone} connection={connection?.name ?? ""}>
-      {(data) => {
-        const entry = data.entries.find((candidate) => candidate.ticket.key === runKey);
-        return entry === undefined ? gone : <RunDetail entry={detailOf(entry, full.data)} queue={data} log={logOf(data, full.data, runKey)} checks={full.data?.afterMergeChecks} unreadable={full.data?.afterMergeUnreadable} />;
-      }}
-    </Lifecycle>
-  );
+}
+
+function runEntryOf({ data, full, runKey, gone }: Readonly<{ data: QueueView; full: Poll<QueueEntryView>; runKey: string; gone: ReactNode }>): ReactNode {
+  const entry = data.entries.find((candidate) => candidate.ticket.key === runKey);
+  if (entry === undefined) return gone;
+  return <RunDetail entry={detailOf(entry, full.data)} queue={data} log={logOf(data, full.data, runKey)} checks={full.data?.afterMergeChecks} unreadable={full.data?.afterMergeUnreadable} />;
 }
 
 /** The panel the board draws for a run that is not on the queue: it was dismissed or removed, and what it left behind was left as it was. */
@@ -73,6 +80,23 @@ function RunGone() {
   );
 }
 
+type Shell = ReturnType<typeof useShell>;
+
+type RunPresses = ReturnType<typeof useRunPresses>;
+
+type Board = ReturnType<typeof boardOf>;
+
+type RunParts = Readonly<{
+  shell: Shell;
+  entry: RunDetailEntry;
+  queue: QueueView;
+  board: Board;
+  presses: RunPresses;
+  log: QueueEntryView["runLog"];
+  checks: QueueEntryView["afterMergeChecks"];
+  unreadable: QueueEntryView["afterMergeUnreadable"];
+}>;
+
 /**
  * One run, drawn as the board its status maps to. A press of a verb posts it and has the shell read the queue again; Talk to it is its own press, which says in the banner why herdr did not open.
  * The verbs wait while the instance cannot be reached, and while the queue drawn is the tab's kept copy.
@@ -85,52 +109,117 @@ function RunGone() {
  * @param props.unreadable the reason the after-merge checks cannot be read, when they cannot
  */
 function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: RunDetailEntry; queue: QueueView; log: QueueEntryView["runLog"]; checks: QueueEntryView["afterMergeChecks"]; unreadable: QueueEntryView["afterMergeUnreadable"] }>) {
-  const { client, config, connection, unreachable, queue: read } = useShell();
+  const shell = useShell();
+  const presses = useRunPresses(shell, entry, queue);
+  const board = boardOf(entry, queue);
+  return (
+    <>
+      <RunBanners shell={shell} entry={entry} queue={queue} board={board} presses={presses} />
+      <RunColumns shell={shell} entry={entry} queue={queue} board={board} presses={presses} log={log} checks={checks} unreadable={unreadable} />
+    </>
+  );
+}
+
+function useRunPresses({ client, config, connection, queue: read }: Shell, entry: RunDetailEntry, queue: QueueView) {
   const inputs = { client, connection, config, refresh: read.refresh };
   const actions = useRunActions(inputs);
   const talk = useTalk(inputs);
   const publisher = usePublish(inputs);
   const followTerminal = useFollowTerminal(inputs, entry, useQueueReadAt(read, queue));
-  const board = boardOf(entry, queue);
-  const headerActions = headerActionsOf(entry, queue);
   const publishes = showsPublish(config);
   const failedRun = useDismissable(publishes ? failedPublishSentence(queue, entry.ticket.key) : null);
-  const clear = () => {
+  return { actions, talk, publisher, followTerminal, failedRun, publishes };
+}
+
+function RunBanners({ shell, entry, queue, board, presses }: Pick<RunParts, "shell" | "entry" | "queue" | "board" | "presses">) {
+  const clear = clearPresses(presses);
+  const controls = headerControlsOf({ shell, entry, queue, presses, clear });
+  return (
+    <>
+      <Breadcrumb runKey={entry.ticket.key} />
+      <FailureBanner {...failureOf(presses)} onRetry={retryAfterClear(clear, shell.queue.refresh)} onDismiss={clear} />
+      <RunHeader entry={entry} queue={queue} board={board} now={Date.now()} controls={controls} />
+    </>
+  );
+}
+
+function RunColumns({ shell, entry, queue, board, presses, log, checks, unreadable }: RunParts) {
+  return (
+    <div className="run-columns">
+      <RunMain shell={shell} entry={entry} queue={queue} board={board} presses={presses} log={log} checks={checks} unreadable={unreadable} />
+      <Properties entry={entry} values={propertiesOf(entry, queue)} />
+    </div>
+  );
+}
+
+function RunMain({ shell, entry, queue, board, presses, log, checks, unreadable }: RunParts) {
+  return (
+    <div className="detail-main">
+      <Callout board={board} callout={calloutOf(entry, queue, board)} merge={mergeRowOf(entry, queue, { publishes: presses.publishes, terminal: shell.config?.terminal ?? null, connection: shell.connection })} />
+      <RunDisclosures disclosures={disclosuresOf(entry, { queue, publisher: shell.config?.publisher })} />
+      <Steps steps={stepsOf(entry)} />
+      <PullRequests rows={pullRowsOf(entry)} board={board} />
+      <AfterMergeChecks rows={checkRowsOf(checks, Date.now())} unreadable={unreadable} />
+      <Timeline rows={timelineOf(entry, log, Date.now())} />
+    </div>
+  );
+}
+
+function clearPresses({ actions, talk, publisher, failedRun }: RunPresses): () => void {
+  return () => {
     actions.clearRefusal();
     talk.clear();
     publisher.clearRefusal();
     failedRun.dismiss();
   };
-  const publishing = publishes ? publishState(entry, queue) : null;
-  const pressed = actions.refusal ?? talk.problem;
-  const notPublished = pressed === null ? (publisher.refusal ?? failedRun.shown) : null;
-  const controlsOf = (): HeaderControls => ({
+}
+
+function retryAfterClear(clear: () => void, refresh: () => void): () => void {
+  return () => {
+    clear();
+    refresh();
+  };
+}
+
+function failureOf(presses: RunPresses) {
+  const pressed = presses.actions.refusal ?? presses.talk.problem;
+  const notPublished = pressed === null ? (presses.publisher.refusal ?? presses.failedRun.shown) : null;
+  return { sentence: pressed ?? notPublished, title: pressed === null && notPublished !== null ? NOT_PUBLISHED : undefined };
+}
+
+function headerControlsOf({ shell, entry, queue, presses, clear }: Readonly<{ shell: Shell; entry: RunDetailEntry; queue: QueueView; presses: RunPresses; clear: () => void }>): HeaderControls {
+  const headerActions = headerActionsOf(entry, queue);
+  return {
     actions: headerActions,
-    terminalHref: terminalHrefOf(entry, headerActions, { terminal: config?.terminal ?? null, connection }),
-    followTerminal,
-    busy: actions.busy.has(entry.ticket.key) || talk.busy || publisher.busy,
-    disabled: unreachable !== null || read.cached,
-    publish: publishing === null ? null : { state: publishing, onPress: () => { clear(); void publisher.publish([entry.ticket.key]); } },
-    onPress: (verb) => {
-      clear(); if (verb === "talk") talk.press(entry); else actions.press(entry, verb); },
-  });
-  const controls = controlsOf();
-  return (
-    <>
-      <Breadcrumb runKey={entry.ticket.key} />
-      <FailureBanner sentence={pressed ?? notPublished} title={pressed === null && notPublished !== null ? NOT_PUBLISHED : undefined} onRetry={() => { clear(); inputs.refresh(); }} onDismiss={clear} />
-      <RunHeader entry={entry} queue={queue} board={board} now={Date.now()} controls={controls} />
-      <div className="run-columns">
-        <div className="detail-main">
-          <Callout board={board} callout={calloutOf(entry, queue, board)} merge={mergeRowOf(entry, queue, { publishes, terminal: config?.terminal ?? null, connection })} />
-          <RunDisclosures disclosures={disclosuresOf(entry, { queue, publisher: config?.publisher })} />
-          <Steps steps={stepsOf(entry)} />
-          <PullRequests rows={pullRowsOf(entry)} board={board} />
-          <AfterMergeChecks rows={checkRowsOf(checks, Date.now())} unreadable={unreadable} />
-          <Timeline rows={timelineOf(entry, log, Date.now())} />
-        </div>
-        <Properties entry={entry} values={propertiesOf(entry, queue)} />
-      </div>
-    </>
-  );
+    terminalHref: terminalHrefOf(entry, headerActions, { terminal: shell.config?.terminal ?? null, connection: shell.connection }),
+    followTerminal: presses.followTerminal,
+    busy: busyOf(entry, presses),
+    disabled: shell.unreachable !== null || shell.queue.cached,
+    publish: publishControl({ entry, queue, presses, clear }),
+    onPress: pressControl(entry, presses, clear),
+  };
+}
+
+function busyOf(entry: RunDetailEntry, presses: RunPresses): boolean {
+  return presses.actions.busy.has(entry.ticket.key) || presses.talk.busy || presses.publisher.busy;
+}
+
+function publishControl({ entry, queue, presses, clear }: Readonly<{ entry: RunDetailEntry; queue: QueueView; presses: RunPresses; clear: () => void }>): HeaderControls["publish"] {
+  const publishing = presses.publishes ? publishState(entry, queue) : null;
+  if (publishing === null) return null;
+  return {
+    state: publishing,
+    onPress: () => {
+      clear();
+      void presses.publisher.publish([entry.ticket.key]);
+    },
+  };
+}
+
+function pressControl(entry: RunDetailEntry, presses: RunPresses, clear: () => void): HeaderControls["onPress"] {
+  return (verb) => {
+    clear();
+    if (verb === "talk") presses.talk.press(entry);
+    else presses.actions.press(entry, verb);
+  };
 }

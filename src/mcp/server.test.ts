@@ -226,7 +226,7 @@ test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"doc
   codeHost.repoPaths.answers.set(repoPathKey("a11ign/agent-org", "docs/human-waits.md"), { repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: null, kind: "file", sha: "f".repeat(40), size: Buffer.byteLength(text), text });
   const deps = { source: {} as never, now: () => NOW, codeHost, repositories: async () => ["a11ign/agent-org", "a11ign/lab"] };
   const query = new URLSearchParams({ repo: "agent-org", path: "docs/human-waits.md" });
-  const board = await serveFakeBoard({ [`GET /api/repo-file?${query.toString()}`]: async () => (await mcpRoutes(deps, "GET", "/api/repo-file", {}, query))! }, boardKey(boardKeyPath(stateDir)));
+  const board = await serveFakeBoard({ [`GET /api/repo-file?${query.toString()}`]: async () => (await mcpRoutes(deps, { method: "GET", path: "/api/repo-file", body: {}, query }))! }, boardKey(boardKeyPath(stateDir)));
   const result = await closingAfter(board, () => callTool(hostFileOn(board.port, stateDir), "repo_file", { repo: "agent-org", path: "docs/human-waits.md" }));
   assert.equal(result.isError, false);
   assert.equal(result.content[0].text, `a11ign/agent-org:docs/human-waits.md at the default branch (fffffff): lines 1-3 of 3, ${Buffer.byteLength(text)} bytes\n# Human waits\n\nA11-462's follow-ups.`);

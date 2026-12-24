@@ -175,6 +175,14 @@ test("#4437: `codex` found in the home's `.local/bin` when the PATH does not hol
   assert.equal(seen.includes("/h/.local/bin/codex"), true);
 });
 
+function assertDaemonNotRunning(why: string, version: NonNullable<Parameters<typeof drift>[0]>["version"], said: RegExp) {
+  const [finding, ...rest] = drift({ ...TODAY, version });
+  assert.deepEqual(rest, [], why);
+  assert.equal(finding?.problem, "CODEX DAEMON NOT RUNNING", why);
+  assert.match(finding.detail, said, why);
+  assert.match(finding.detail, /UNKNOWN rather than yes/, why);
+}
+
 test("#4437: a daemon that is not running is a finding that says so, whichever way it answers", () => {
   const stopped = JSON.stringify({ status: "stopped", cliVersion: "0.157.0" });
   for (const [why, version, said] of [
@@ -183,11 +191,7 @@ test("#4437: a daemon that is not running is a finding that says so, whichever w
     ["it prints no JSON", "Error: no daemon\n", /not JSON/],
     ["it omits the daemon's version", JSON.stringify({ status: "running", cliVersion: "0.157.0" }), /did not report both/],
   ] as const) {
-    const [finding, ...rest] = drift({ ...TODAY, version });
-    assert.deepEqual(rest, [], why);
-    assert.equal(finding?.problem, "CODEX DAEMON NOT RUNNING", why);
-    assert.match(finding.detail, said, why);
-    assert.match(finding.detail, /UNKNOWN rather than yes/, why);
+    assertDaemonNotRunning(why, version, said);
   }
 });
 

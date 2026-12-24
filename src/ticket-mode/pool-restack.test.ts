@@ -25,19 +25,23 @@ const NEXT_HEAD = "b".repeat(40);
 const MOVED_HEAD = "c".repeat(40);
 
 /**
- * A finished run with `url` open, stacked on `blocker`'s branch.
- * @param key the ticket key of the run
- * @param url the address of the run's pull request
- * @param blocker the run below it in the stack
- * @param blocker.key the ticket key of the run below
- * @param blocker.branch the branch of the run below
- * @param over the fields laid over the run
+ * A finished run with `run.url` open, stacked on `run.blocker`'s branch.
+ * @param run the run to build
+ * @param run.key the ticket key of the run
+ * @param run.url the address of the run's pull request
+ * @param run.blocker the run below it in the stack
+ * @param run.blocker.key the ticket key of the run below
+ * @param run.blocker.branch the branch of the run below
+ * @param run.over the fields laid over the run
  */
-const stackedRun = (key: string, url: string, blocker: { key: string; branch: string }, over: Record<string, unknown> = {}): Entry => ({
-  ticket: { key, branch: `${key.toLowerCase()}-work` }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" },
-  blockers: [{ key: blocker.key, state: "started", status: "In Review", branch: blocker.branch, pulls: {} }],
-  stackBase: { key: blocker.key, repo: "agent-org", branch: blocker.branch, sha: "d".repeat(40) }, ...over,
-}) as unknown as Entry;
+const stackedRun = (run: Readonly<{ key: string; url: string; blocker: { key: string; branch: string }; over?: Record<string, unknown> }>): Entry => {
+  const { key, url, blocker, over = {} } = run;
+  return ({
+    ticket: { key, branch: `${key.toLowerCase()}-work` }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" },
+    blockers: [{ key: blocker.key, state: "started", status: "In Review", branch: blocker.branch, pulls: {} }],
+    stackBase: { key: blocker.key, repo: "agent-org", branch: blocker.branch, sha: "d".repeat(40) }, ...over,
+  }) as unknown as Entry;
+};
 
 /** The run of the bottom member, whose pull request merged. */
 const bottomRun = (): Entry => ({ ticket: { key: "A11-1" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: BOTTOM }] }, pullStates: { [BOTTOM]: "merged" } }) as unknown as Entry;
@@ -67,7 +71,7 @@ function world(over: { entries?: (entries: Record<"bottom" | "next", Entry>) => 
   host.pullAt(NEXT)!.head = NEXT_HEAD;
   const { headAfterUpdate } = over;
   const moving: CodeHost = headAfterUpdate === undefined ? host : { ...host, updateBranch: (url, head) => { host.pullAt(url)!.head = headAfterUpdate; return host.updateBranch!(url, head); } };
-  const entries = { bottom: bottomRun(), next: stackedRun("A11-2", NEXT, { key: "A11-1", branch: BOTTOM_BRANCH }, over.next) };
+  const entries = { bottom: bottomRun(), next: stackedRun({ key: "A11-2", url: NEXT, blocker: { key: "A11-1", branch: BOTTOM_BRANCH }, over: over.next }) };
   let queue: Queue = { entries: over.entries?.(entries) ?? [entries.bottom, entries.next] } as unknown as Queue;
   const ctx = {
     settings: { planner: null }, codeHost: over.codeHost?.(host) ?? moving, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(),
@@ -214,7 +218,7 @@ test("A11-248: a refusal is the card's note with GitHub's reason, and the next s
 });
 
 test("A11-248: with two members above, only the one directly above the merged member is restacked; the one above it follows its branch", async () => {
-  const top = stackedRun("A11-3", TOP, { key: "A11-2", branch: NEXT_BRANCH });
+  const top = stackedRun({ key: "A11-3", url: TOP, blocker: { key: "A11-2", branch: NEXT_BRANCH } });
   const { host, sweep, run } = world({ entries: ({ bottom, next }) => [bottom, next, top] });
   await sweep();
   assert.deepEqual(host.branchUpdates.asked.map(({ url }) => url), [NEXT], "#3 has an open member below it, so it is not asked about");
@@ -236,14 +240,33 @@ test("A11-248: a run whose blocker is not on the queue, or whose blocker's pull 
 /** What the board logs about its blocker while `act` runs, one entry per write to stderr. */
 async function logged(act: () => Promise<void>): Promise<string[]> {
   const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await captureStderr(lines, act);
+  return lines.filter((line) => line.includes(" its blocker "));
+}
+
+/**
+ * Keeps each write to stderr in `lines`, and restores stderr when `act` ends.
+ * @param lines the writes kept, one entry each
+ * @param act what runs while stderr is kept
+ */
+async function captureStderr(lines: string[], act: () => Promise<void>): Promise<void> {
+  const restore = keepStderr(lines);
   try {
     await act();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return lines.filter((line) => line.includes(" its blocker "));
+}
+
+/**
+ * Sends each write to stderr into `lines` instead.
+ * @param lines the writes kept, one entry each
+ * @returns the function that restores stderr
+ */
+function keepStderr(lines: string[]): () => void {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 test("A11-248: a blocker that is not on the queue, or has no pull request in the stack's repository, is said once in the log and the run is left alone", async () => {
@@ -345,7 +368,8 @@ test("A11-248: a note about a pull request's base comes first, and the pull requ
  * @param args the git arguments
  */
 const gitSync = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const commit = (cwd: string, file: string, text: string, message: string) => {
+const commit = (cwd: string, change: Readonly<{ file: string; text: string; message: string }>) => {
+  const { file, text, message } = change;
   writeFileSync(join(cwd, file), text);
   gitSync(cwd, ["add", file]);
   gitSync(cwd, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message]);
@@ -357,26 +381,26 @@ test("A11-248: the member above the restacked one follows its branch: agent-org'
   const seed = join(root, "seed");
   gitSync(root, ["init", "-q", "--bare", "-b", "main", origin]);
   gitSync(root, ["init", "-q", "-b", "main", seed]);
-  commit(seed, "base.txt", "base\n", "base");
+  commit(seed, { file: "base.txt", text: "base\n", message: "base" });
   gitSync(seed, ["remote", "add", "origin", origin]);
   gitSync(seed, ["push", "-q", "origin", "main"]);
   gitSync(seed, ["checkout", "-q", "-b", NEXT_BRANCH]);
-  commit(seed, "next.txt", "next\n", "the next member's work");
+  commit(seed, { file: "next.txt", text: "next\n", message: "the next member's work" });
   gitSync(seed, ["push", "-q", "origin", NEXT_BRANCH]);
   const clone = join(root, "clone");
   gitSync(root, ["clone", "-q", origin, clone]);
   const worktree = join(root, "worktrees", "A11-3", "agent-org");
   gitSync(clone, ["worktree", "add", "-q", "-b", "a11-3-work", worktree, `origin/${NEXT_BRANCH}`]);
   const sha = gitSync(clone, ["rev-parse", `origin/${NEXT_BRANCH}`]);
-  commit(worktree, "top.txt", "top\n", "the top member's work");
+  commit(worktree, { file: "top.txt", text: "top\n", message: "the top member's work" });
   gitSync(worktree, ["push", "-q", "origin", "HEAD:a11-3-work"]);
-  const top = stackedRun("A11-3", TOP, { key: "A11-2", branch: NEXT_BRANCH });
+  const top = stackedRun({ key: "A11-3", url: TOP, blocker: { key: "A11-2", branch: NEXT_BRANCH } });
   const { host, ctx, run, sweep } = world({ entries: ({ bottom, next }) => [bottom, next, { ...top, stackBase: { ...top.stackBase!, sha } }] });
   Object.assign(ctx, { git: defaultGit, settings: { clones: { "agent-org": clone }, worktreeRoot: join(root, "worktrees"), stateDir: join(root, "state") } });
 
   await sweep();
   assert.deepEqual(host.branchUpdates.asked.map(({ url }) => url), [NEXT], "atomaut restacked the member above the merged one");
-  commit(seed, "main.txt", "main moved\n", "main merged into the next member");
+  commit(seed, { file: "main.txt", text: "main moved\n", message: "main merged into the next member" });
   gitSync(seed, ["push", "-q", "origin", NEXT_BRANCH]);
   const moved = gitSync(seed, ["rev-parse", "HEAD"]);
 

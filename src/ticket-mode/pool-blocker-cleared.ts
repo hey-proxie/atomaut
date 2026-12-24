@@ -22,16 +22,32 @@ import type { NamingPull } from "../plugins/contracts/code-host.ts";
  */
 export function adoptNamedBlockers(ctx: PoolContext, read: ReadonlyMap<string, Readonly<Record<string, string>>>): void {
   const { store } = ctx;
-  for (const entry of store.get().entries) {
-    const urls = namedBlockers(entry, read.get(entry.ticket.key) ?? {});
-    if (urls.length === 0) continue;
-    const review = urls.flatMap((url) => {
-      const pull = parsePull(url);
-      return pull === null ? [] : [{ repo: pull.repo, url }];
-    });
-    update(ctx, (queue) => replace(queue, entry.ticket.key, (found) => ({ ...found, review })));
-    log(`${entry.ticket.key}: ${urls.map(pullLabel).join(", ")}, named in its reason, ${urls.length === 1 ? "has" : "have"} merged or closed`);
-  }
+  for (const entry of store.get().entries) adoptNamedBlockersOf(ctx, entry, read);
+}
+
+/**
+ * Record the named pull requests of one run as its review pull requests, if its reason names any.
+ * @param ctx the pool
+ * @param entry the run whose reason is read
+ * @param read the states the tracker reads now, by ticket key and then by pull request address
+ */
+function adoptNamedBlockersOf(ctx: PoolContext, entry: Entry, read: ReadonlyMap<string, Readonly<Record<string, string>>>): void {
+  const urls = namedBlockers(entry, read.get(entry.ticket.key) ?? {});
+  if (urls.length === 0) return;
+  const review = namedReviewPulls(urls);
+  update(ctx, (queue) => replace(queue, entry.ticket.key, (found) => ({ ...found, review })));
+  log(`${entry.ticket.key}: ${urls.map(pullLabel).join(", ")}, named in its reason, ${urls.length === 1 ? "has" : "have"} merged or closed`);
+}
+
+/**
+ * The repository and address of each named pull request whose address parses.
+ * @param urls the pull requests' addresses
+ */
+function namedReviewPulls(urls: readonly string[]): { repo: string; url: string }[] {
+  return urls.flatMap((url) => {
+    const pull = parsePull(url);
+    return pull === null ? [] : [{ repo: pull.repo, url }];
+  });
 }
 
 /** How long a key is left unasked after the code host was asked which pull requests name it: the search is rate-limited, and a run waits on a person's pull request for hours. */
@@ -144,7 +160,7 @@ const stateRecord = (pulls: readonly NamingPull[]): Record<string, NamingPull["s
  */
 const withMergedLogged = (queue: Queue, read: NamingRead): Queue =>
   read.pulls.filter(({ state, url }) => state === "merged" && !logHas(queue, read.key, (event) => event.kind === "merged" && event.url === url))
-    .reduce((logged, { url }) => logEvent(logged, read.key, read.now, { kind: "merged", url }), queue);
+    .reduce((logged, { url }) => logEvent(logged, read.key, { at: read.now, body: { kind: "merged", url } }), queue);
 
 /**
  * Close the workspace of each parked `needs-human` run, or run that stopped without an outcome, whose pull requests all merged (`isReleasable`), so the sweeps after this one queue its next step or complete its ticket.
@@ -153,11 +169,18 @@ const withMergedLogged = (queue: Queue, read: NamingRead): Queue =>
  * @param ctx the pool
  */
 export async function releaseMergedBlockers(ctx: PoolContext): Promise<void> {
-  for (const entry of ctx.store.get().entries.filter(isReleasable)) {
-    const key = entry.ticket.key;
-    const merged = `${entry.outcome?.kind === "needs-human" ? "the blocker cleared: " : ""}${mergedPullUrls(entry).map(pullLabel).join(", ")} merged`;
-    const closed = await attemptAsync(() => close(ctx, key));
-    if (closed.ok) log(`${key}: ${merged}; its workspace was closed`);
-    else log(`${key}: ${merged}, but its workspace could not be closed, and is tried again at the next refresh: ${messageOf(closed.error)}`);
-  }
+  for (const entry of ctx.store.get().entries.filter(isReleasable)) await releaseBlocker(ctx, entry);
+}
+
+/**
+ * Close the workspace of one releasable run, and log that its pull requests merged.
+ * @param ctx the pool
+ * @param entry the parked run whose pull requests all merged
+ */
+async function releaseBlocker(ctx: PoolContext, entry: Entry): Promise<void> {
+  const key = entry.ticket.key;
+  const merged = `${entry.outcome?.kind === "needs-human" ? "the blocker cleared: " : ""}${mergedPullUrls(entry).map(pullLabel).join(", ")} merged`;
+  const closed = await attemptAsync(() => close(ctx, key));
+  if (closed.ok) log(`${key}: ${merged}; its workspace was closed`);
+  else log(`${key}: ${merged}, but its workspace could not be closed, and is tried again at the next refresh: ${messageOf(closed.error)}`);
 }

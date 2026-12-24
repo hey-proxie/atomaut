@@ -52,16 +52,21 @@ export function reconcile(start: { candidates: number; noOpenPR: number; merged:
 export function renderInventory(facts: any) {
   const lines = [];
   for (const [owner, rows] of groupByOwner(facts)) {
-    const commits = rows.reduce((n: number, r: any) => n + r.ahead, 0);
-    lines.push(`### ${owner} — ${rows.length} branch(es), ${commits} commit(s) on no other ref`, "",
-      "| branch | commits | last commit | row | owner known from |", "|---|---|---|---|---|");
-    for (const row of [...rows].sort((a, b) => b.ahead - a.ahead)) {
-      lines.push(`| \`${row.branch}\` | ${row.ahead} | \`${row.lastCommit.sha}\` ${row.lastCommit.at} `
-        + `| ${row.rowState} | ${row.source} |`);
-    }
-    lines.push("");
+    lines.push(...ownerSectionLines(owner, rows));
   }
   return lines.join("\n");
+}
+
+function ownerSectionLines(owner: string, rows: ReturnType<typeof branchFacts>[]) {
+  const commits = rows.reduce((n, r) => n + r.ahead, 0);
+  const lines = [`### ${owner} — ${rows.length} branch(es), ${commits} commit(s) on no other ref`, "",
+    "| branch | commits | last commit | row | owner known from |", "|---|---|---|---|---|"];
+  for (const row of [...rows].sort((a, b) => b.ahead - a.ahead)) {
+    lines.push(`| \`${row.branch}\` | ${row.ahead} | \`${row.lastCommit.sha}\` ${row.lastCommit.at} `
+      + `| ${row.rowState} | ${row.source} |`);
+  }
+  lines.push("");
+  return lines;
 }
 
 /**
@@ -74,15 +79,17 @@ export function renderInventory(facts: any) {
  */
 export function groupByOwner(facts: ReturnType<typeof branchFacts>[]) {
   const groups = new Map();
-  for (const fact of facts) {
-    const key = fact.owner ?? "UNKNOWN -- nobody is recorded as owning this";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(fact);
-  }
+  for (const fact of facts) addToOwnerGroup(groups, fact);
   const RANK = { "row-label": 0, "claim-history": 0, "retired-role": 1, unknown: 2 };
   const rankOf = (rows: any[]) => Math.min(...rows.map((r) => (RANK as Record<string, number>)[r.source] ?? RANK.unknown));
   return [...groups.entries()]
     .sort((a, b) => rankOf(a[1]) - rankOf(b[1]) || b[1].length - a[1].length);
+}
+
+function addToOwnerGroup(groups: Map<string, ReturnType<typeof branchFacts>[]>, fact: ReturnType<typeof branchFacts>) {
+  const key = fact.owner ?? "UNKNOWN -- nobody is recorded as owning this";
+  if (!groups.has(key)) groups.set(key, []);
+  groups.get(key)?.push(fact);
 }
 
 /**
@@ -130,10 +137,7 @@ export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: {
 export function ownerOfBranch({ branch, row, timeline = [] }: {
         branch: string; row: { number: number; state: string; labels: string[]; isPullRequest?: boolean; } | null | undefined;
         timeline?: { event: string; label?: { name: string; }; }[];
-    }): {
-    owner: string | null;
-    source: "row-label" | "claim-history" | "retired-role" | "unknown";
-} {
+    }): { owner: string | null; source: "row-label" | "claim-history" | "retired-role" | "unknown"; } {
   const fromRow = row === null || row === undefined || row.isPullRequest ? null : sessionFromLabels(row.labels);
   if (fromRow !== null) return { owner: fromRow, source: "row-label" };
   const fromHistory = sessionFromTimeline(timeline);

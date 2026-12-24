@@ -13,9 +13,9 @@ type RunRecord = Readonly<{ tokens?: Entry["tokens"]; session?: string; outcomeR
  * @param move where the run ended and the repository it moves to
  * @param move.outcome how the run ended
  * @param move.repo the repository the run is moved to
- * @param now the time the run is queued again, in milliseconds
- * @param record what `finish` records of the run that ended
+ * @param move.now the time the run is queued again, in milliseconds
+ * @param move.record what `finish` records of the run that ended
  */
-export function reroute(queue: Queue, key: string, { outcome, repo }: Readonly<{ outcome: Outcome; repo: string }>, now: number, record: RunRecord = {}): Queue {
-  return replace(retry(finish(queue, key, { outcome, now, record }), key, now, "rerouted"), key, (entry) => (entry.phase === "queued" ? { ...entry, plannedRepo: repo } : entry));
+export function reroute(queue: Queue, key: string, { outcome, repo, now, record = {} }: Readonly<{ outcome: Outcome; repo: string; now: number; record?: RunRecord }>): Queue {
+  return replace(retry(finish(queue, key, { outcome, now, record }), key, { now, why: "rerouted" }), key, (entry) => (entry.phase === "queued" ? { ...entry, plannedRepo: repo } : entry));
 }

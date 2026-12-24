@@ -68,7 +68,7 @@ test("#3535 (4) CONTROL: the SAME row still OPEN yields neither the release nor 
     if (args[0] === "rev-list") return { status: 0, out: "0\n" };
     return { status: 0, out: "" };
   };
-  const openTick = (now: number) => claimStallsNow([open], [{ number: 3535, comments: [record("worker-3535")] }], [], {
+  const openTick = (now: number) => claimStallsNow([open], [{ number: 3535, comments: [record("worker-3535")] }], { prs: [],
     tick: (inputs: object) => claimStallTick({ ...inputs, io: { git, exists: () => true, mtime: () => NOW - 30_000 }, repo: REPO, now, stateDir: "/nonexistent",
       agents: [{ label: "worker-3535", status: "working" }], restartAt: null, ledger: () => "", log: () => {}, read: () => ({}), write: () => {} } as never),
     merged: () => [], elsewhere: () => ({ open: [], merged: [] }), log: () => {} }) as Order[];
@@ -323,7 +323,7 @@ test("#3535 (5) the read is counted in GH_READS as conditional on a listed worke
 test("#3535 the gate's `main` hands the follow-ups' closed claims to the orders: the read is not dropped between the wave and `decide`", () => {
   const main = workGateSource();
   assert.match(main, /const \{[^}]*\bclosedClaims\b[^}]*\} = readOpenRowFollowUps\(allOpen\)/, "read in the follow-ups' wave");
-  assert.match(main, /withClosedClaims\(claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, lanes\.prs, lanes\.otherScopes, \{ openRowsPaced: !lanes\.primaryRead \}, lanes\.waitReads\?\.facts \?\? null\), lanes\.closedClaims\)/, "and handed to the orders");
+  assert.match(main, /withClosedClaims\(claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, \{ prs: lanes\.prs, otherScopes: lanes\.otherScopes, seams: \{ openRowsPaced: !lanes\.primaryRead \}, waitFacts: lanes\.waitReads\?\.facts \?\? null \}\), lanes\.closedClaims\)/, "and handed to the orders");
   assert.match(main, /\.\.\.closedClaimsNow\(closedClaims, \{ trackerRepo: repoNow\(\), stateDir: REVIEWER_STATE_DIR \}\)/, "which turns them into orders beside the open claims' own");
 });
 

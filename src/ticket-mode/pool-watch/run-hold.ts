@@ -41,7 +41,7 @@ export async function pauseRunForHold(ctx: PoolContext, run: RunWatch, seen: str
  * @param seen the pane's status as it was read
  */
 async function watchAllowance(ctx: PoolContext, entry: Entry, seen: string): Promise<boolean> {
-  const read = await readAllowance(ctx, entry, runPlace(ctx, entry), seen);
+  const read = await readAllowance(ctx, entry, { place: runPlace(ctx, entry), seen });
   const current = ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key);
   if (current?.phase !== "running") return false;
   if (read.state === "unknown") return unreadAllowance(ctx, current, seen);
@@ -50,7 +50,7 @@ async function watchAllowance(ctx: PoolContext, entry: Entry, seen: string): Pro
 }
 
 async function unreadAllowance(ctx: PoolContext, current: Entry, seen: string): Promise<boolean> {
-  if (current.allowance !== undefined) await resumeAfterReset(ctx, current, runPlace(ctx, current), seen);
+  if (current.allowance !== undefined) await resumeAfterReset(ctx, current, { place: runPlace(ctx, current), seen });
   return current.allowance !== undefined;
 }
 
@@ -66,10 +66,10 @@ async function holdSpentAllowance(ctx: PoolContext, { entry, current, seen, spen
   const who = entry.batch ?? entry.ticket.key;
   if (current.allowance === undefined) log(`${who} is out of Claude allowance until ${new Date(spent.until).toISOString()}: held as Waiting: allowance, not ended ("${spent.text}")`);
   const at = ctx.now();
-  if (holdChanges(current, spent)) updateEach(ctx, runMembers(ctx, current), (queue, member) => holdAllowance(queue, member, spent, at));
+  if (holdChanges(current, spent)) updateEach(ctx, runMembers(ctx, current), (queue, member) => holdAllowance(queue, member, { spent, now: at }));
   const queue = ctx.store.get();
   if (holdStarts(queue, spent) !== queue) update(ctx, (latest) => holdStarts(latest, spent));
   const held = ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key);
-  if (held?.allowance !== undefined) await resumeAfterReset(ctx, held, runPlace(ctx, held), seen);
+  if (held?.allowance !== undefined) await resumeAfterReset(ctx, held, { place: runPlace(ctx, held), seen });
   return true;
 }

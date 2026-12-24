@@ -87,58 +87,81 @@ export function outsideTrunkOnHost(switches: Readonly<Record<string, boolean | u
  */
 export function liveDeps(over: Partial<Pick<OutsideTrunkDeps, "switches" | "force" | "say">> = {}): OutsideTrunkDeps {
   const say = over.say ?? printDiagnostic;
-  const statePath = (): string => process.env[STATE_PATH_ENV] ?? stateEntryPath("outside-trunk");
   return {
     switches: over.switches ?? readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: say, state: processState, read: readFileSync }),
-    force: over.force,
-    now: Date.now(),
-    say,
-    readState: () => {
-      let text: string;
-      try {
-        text = readFileSync(statePath(), "utf8");
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") say(`outside-trunk: the state could not be read (${firstLine(String(err))}), so it runs as a first run`);
-        return null;
-      }
-      try {
-        const parsed = JSON.parse(text) as Partial<OutsideTrunkState>;
-        if (typeof parsed.at === "number" && typeof parsed.checked === "object" && parsed.checked !== null) {
-          return { at: parsed.at, checked: parsed.checked, owed: Array.isArray(parsed.owed) ? parsed.owed.filter((sha): sha is string => typeof sha === "string") : [] };
-        }
-      } catch {
-        // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-        // the line below reports a state that is not one
-      }
-      say("outside-trunk: the state file is not a state, so it runs as a first run");
-      return null;
-    },
-    writeState: (state) => {
-      try {
-        const path = statePath();
-        if (!existsSync(dirname(path))) mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, JSON.stringify(state));
-      } catch (err) {
-        say(`outside-trunk: the state could not be written (${firstLine(String(err))}), so the next run asks the same commits again`);
-      }
-    },
-    commits: (minutes) => {
-      try {
-        const since = new Date(Date.now() - minutes * 60_000).toISOString();
-        const out = execFileSync("git", ["log", "--first-parent", "--reverse", "--format=%H", `--since=${since}`, "origin/main"], { cwd: HOME_CHECKOUT, encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" });
-        return out.split("\n").filter((line) => line !== "");
-      } catch {
-        return null;
-      }
-    },
-    run: (check) => {
-      const child = spawnSync(process.execPath, [here(check.script), ...check.args], { cwd: HOME_CHECKOUT, encoding: "utf8", timeout: CHILD_TIMEOUT_MS,
-        env: { ...process.env, GITHUB_REPOSITORY: homeProjectDeclaration().repo, SWEEP_RETRY_TRANSIENT: "1" } });
-      const said = firstLine(child.stderr) || firstLine(child.stdout);
-      return { name: check.name, code: child.status, line: `${check.name}: exit ${child.status ?? "none (timed out or not started)"}${said === "" ? "" : ` -- ${said}`}` };
-    },
+    force: over.force, now: Date.now(), say,
+    readState: () => readStateFrom(outsideTrunkStatePath, say),
+    writeState: (state) => writeStateTo(outsideTrunkStatePath, state, say),
+    commits: commitsSince,
+    run: runCheck,
   };
 }
+
+const outsideTrunkStatePath = (): string => process.env[STATE_PATH_ENV] ?? stateEntryPath("outside-trunk");
+
+const readStateFrom = (statePath: () => string, say: (line: string) => void): OutsideTrunkState | null => {
+  const text = readStateText(statePath, say);
+  if (text === null) return null;
+  const state = parseStateText(text);
+  if (state !== undefined) return state;
+  say("outside-trunk: the state file is not a state, so it runs as a first run");
+  return null;
+};
+
+const readStateText = (statePath: () => string, say: (line: string) => void): string | null => {
+  try {
+    return readFileSync(statePath(), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") say(`outside-trunk: the state could not be read (${firstLine(String(err))}), so it runs as a first run`);
+    return null;
+  }
+};
+
+const parseStateText = (text: string): OutsideTrunkState | undefined => {
+  try {
+    return stateOf(JSON.parse(text) as Partial<OutsideTrunkState>);
+  } catch {
+    return undefined;
+  }
+};
+
+const stateOf = (parsed: Partial<OutsideTrunkState>): OutsideTrunkState | undefined => {
+  if (typeof parsed.at !== "number" || typeof parsed.checked !== "object" || parsed.checked === null) return undefined;
+  return { at: parsed.at, checked: parsed.checked, owed: Array.isArray(parsed.owed) ? parsed.owed.filter((sha): sha is string => typeof sha === "string") : [] };
+};
+
+const writeStateTo = (statePath: () => string, state: OutsideTrunkState, say: (line: string) => void): void => {
+  try {
+    saveStateAt(statePath(), state);
+  } catch (err) {
+    say(`outside-trunk: the state could not be written (${firstLine(String(err))}), so the next run asks the same commits again`);
+  }
+};
+
+const saveStateAt = (path: string, state: OutsideTrunkState): void => {
+  if (!existsSync(dirname(path))) mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(state));
+};
+
+const commitsSince = (minutes: number): string[] | null => {
+  try {
+    return commitLinesSince(new Date(Date.now() - minutes * 60_000).toISOString());
+  } catch {
+    return null;
+  }
+};
+
+const commitLinesSince = (since: string): string[] => {
+  const out = execFileSync("git", ["log", "--first-parent", "--reverse", "--format=%H", `--since=${since}`, "origin/main"], { cwd: HOME_CHECKOUT, encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" });
+  return out.split("\n").filter((line) => line !== "");
+};
+
+const runCheck = (check: Check): Outcome => {
+  const child = spawnSync(process.execPath, [here(check.script), ...check.args], { cwd: HOME_CHECKOUT, encoding: "utf8", timeout: CHILD_TIMEOUT_MS,
+    env: { ...process.env, GITHUB_REPOSITORY: homeProjectDeclaration().repo, SWEEP_RETRY_TRANSIENT: "1" } });
+  const said = firstLine(child.stderr) || firstLine(child.stdout);
+  return { name: check.name, code: child.status, line: `${check.name}: exit ${child.status ?? "none (timed out or not started)"}${said === "" ? "" : ` -- ${said}`}` };
+};
 
 /**
  * Whether the flag is on. Anything but the boolean `true` is off. The flag is read with the same reader as `routing.haikuDefault`.
@@ -163,27 +186,52 @@ export function outsideTrunk(deps: OutsideTrunkDeps): OutsideTrunkResult {
   if (paced(state, deps)) return { ran: false, why: "paced" };
   const window = windowMinutes(state?.at ?? null, deps.now);
   const commits = deps.commits(window);
-  if (commits === null) {
-    deps.say(`outside-trunk: the commits of the last ${window}m could not be read, so nothing ran and nothing was marked answered`);
-    return { ran: false, why: "commits-unreadable" };
-  }
-  const checked: Record<string, true> = {};
-  for (const sha of commits) if (state?.checked[sha] === true) checked[sha] = true;
-  const everyone = [...new Set([...(state?.owed ?? []), ...commits])];
-  const owed = everyone.filter((sha) => checked[sha] !== true);
+  if (commits === null) return commitsUnreadable(window, deps);
+  return sweepCommits({ state, commits, window, deps });
+}
+
+const commitsUnreadable = (window: number, deps: OutsideTrunkDeps): OutsideTrunkResult => {
+  deps.say(`outside-trunk: the commits of the last ${window}m could not be read, so nothing ran and nothing was marked answered`);
+  return { ran: false, why: "commits-unreadable" };
+};
+
+const sweepCommits = ({ state, commits, window, deps }: { state: OutsideTrunkState | null; commits: string[]; window: number; deps: OutsideTrunkDeps }): OutsideTrunkResult => {
+  const checked = answeredBefore(state, commits);
+  const owed = unansweredOf(state, commits, checked);
   const asked = owed.slice(0, MAX_SHAS_PER_RUN);
   const outcomes: Outcome[] = [];
-  const note = (outcome: Outcome): Outcome => { deps.say(`outside-trunk: ${outcome.line}`); outcomes.push(outcome); return outcome; };
-  note(deps.run({ name: "close-rows-sweep", script: "close-rows-sweep.ts", args: [`--window=${window}`] }));
-  for (const sha of asked) {
-    const answered = commitChecks(sha).map((check) => note(deps.run(check)));
-    if (answered.every((o) => o.code === 0 || o.code === 1)) checked[sha] = true;
-  }
-  const kept = [...owed.slice(asked.length), ...asked.filter((sha) => checked[sha] !== true)];
-  note(deps.run({ name: "board:liveness", script: "board-schedule-liveness.ts", args: ["--post"] }));
-  deps.writeState({ at: deps.now, checked, owed: kept });
+  const runAndNote = runNoterOf(deps, outcomes);
+  runAndNote({ name: "close-rows-sweep", script: "close-rows-sweep.ts", args: [`--window=${window}`] });
+  for (const sha of asked) if (commitAnswered(sha, runAndNote)) checked[sha] = true;
+  runAndNote({ name: "board:liveness", script: "board-schedule-liveness.ts", args: ["--post"] });
+  deps.writeState({ at: deps.now, checked, owed: [...owed.slice(asked.length), ...asked.filter((sha) => checked[sha] !== true)] });
   return { ran: true, outcomes, skipped: owed.length - asked.length };
+};
+
+function runNoterOf(deps: OutsideTrunkDeps, outcomes: Outcome[]): (check: Check) => Outcome {
+  return (check) => {
+    const outcome = deps.run(check);
+    deps.say(`outside-trunk: ${outcome.line}`);
+    outcomes.push(outcome);
+    return outcome;
+  };
 }
+
+const answeredBefore = (state: OutsideTrunkState | null, commits: string[]): Record<string, true> => {
+  const checked: Record<string, true> = {};
+  for (const sha of commits) if (state?.checked[sha] === true) checked[sha] = true;
+  return checked;
+};
+
+const unansweredOf = (state: OutsideTrunkState | null, commits: string[], checked: Record<string, true>): string[] => {
+  const everyone = [...new Set([...(state?.owed ?? []), ...commits])];
+  return everyone.filter((sha) => checked[sha] !== true);
+};
+
+const commitAnswered = (sha: string, runAndNote: (check: Check) => Outcome): boolean => {
+  const answered = commitChecks(sha).map((check) => runAndNote(check));
+  return answered.every((o) => o.code === 0 || o.code === 1);
+};
 
 /**
  * Whether this run falls inside the pacing interval of the previous one and is held back, unless `force` says otherwise. A first run (no state) is never paced.

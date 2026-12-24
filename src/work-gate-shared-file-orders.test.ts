@@ -57,7 +57,7 @@ test("(1) the 13:41:48Z fixture: the owners of #149 and #150 are told, #148 -- f
 });
 
 test("(1) it reaches the tick: `perPullRequestOrders` carries the same orders, where `decide` reads them", () => {
-  const shared = (perPullRequestOrders(INCIDENT(), null, null, Date.now()) as Order[]).filter((o) => o.causeKey.includes("/shares/"));
+  const shared = (perPullRequestOrders(INCIDENT(), null, { baseTip: null, now: Date.now() }) as Order[]).filter((o) => o.causeKey.includes("/shares/"));
   assert.deepEqual(shared.map((o) => o.session), ["worker-3419", "worker-3414"]);
 });
 

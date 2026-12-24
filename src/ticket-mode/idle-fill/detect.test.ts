@@ -50,7 +50,7 @@ test("A11-559: two tickets whose files overlap are not both taken as disjoint: t
 });
 
 test("A11-559: a ticket whose Region overlaps a run at work comes after one that does not, and a ticket with no Region overlaps a run in its project's repository", () => {
-  const busy = markRunning(markStarting(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-90")], choice, 0)), new Map([["A11-90", ["agent-org:src/a.ts"]]])), "A11-90", 1), "A11-90", "w", "w:p");
+  const busy = markRunning(markStarting(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-90")], { choice, now: 0 })), new Map([["A11-90", ["agent-org:src/a.ts"]]])), "A11-90", { now: 1 }), "A11-90", { workspace: "w", pane: "w:p" });
   assert.deepEqual(chooseFill(request([regionOf("A11-1", "src/a.ts"), regionOf("A11-2", "src/b.ts")], 1, busy)).map(({ key }) => key), ["A11-2"]);
   const wide = ready("A11-3", { projectSummary: "github.com/a11ign/agent-org" });
   assert.deepEqual(chooseFill(request([wide, regionOf("A11-4", "docs/x.md")], 1, busy)).map(({ key }) => key), ["A11-4"]);

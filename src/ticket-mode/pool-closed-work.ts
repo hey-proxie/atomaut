@@ -52,16 +52,22 @@ const sweeping = new WeakSet<PoolContext>();
 export async function recordClosedWork(ctx: PoolContext): Promise<void> {
   if (ctx.codeHost.readClosedWork === undefined || sweeping.has(ctx)) return;
   sweeping.add(ctx);
-  const swept = await attemptAsync(async () => {
-    const held = heldPulls(ctx);
-    const guard = boardGuard(ctx.settings.stateDir, ctx.now);
-    const unposted = held.filter(({ key, record: kept }) => kept !== null && !isGone(guard, key)).slice(0, MAX_PER_REFRESH);
-    for (const pull of unposted) await post(ctx, pull, pull.record!);
-    const closed = await closedAmong(ctx, held.filter(({ record: kept }) => kept === null));
-    for (const pull of closed.slice(0, MAX_PER_REFRESH)) await keepClosedWork(ctx, pull);
-  });
+  const swept = await attemptAsync(() => sweepHeldPulls(ctx));
   if (!swept.ok) log(`closed pull requests could not be listed, and are asked about again at the next refresh: ${messageOf(swept.error)}`);
   sweeping.delete(ctx);
+}
+
+/**
+ * Post the comments still owed for held pull requests, then keep the work of the closed ones.
+ * @param ctx the pool's context, whose store, settings and code host the sweep reads
+ */
+async function sweepHeldPulls(ctx: PoolContext): Promise<void> {
+  const held = heldPulls(ctx);
+  const guard = boardGuard(ctx.settings.stateDir, ctx.now);
+  const unposted = held.filter(({ key, record: kept }) => kept !== null && !isGone(guard, key)).slice(0, MAX_PER_REFRESH);
+  for (const pull of unposted) await post(ctx, pull, pull.record!);
+  const closed = await closedAmong(ctx, held.filter(({ record: kept }) => kept === null));
+  for (const pull of closed.slice(0, MAX_PER_REFRESH)) await keepClosedWork(ctx, pull);
 }
 
 /**
@@ -92,14 +98,23 @@ async function closedAmong(ctx: PoolContext, held: readonly Held[]): Promise<Hel
  */
 async function post(ctx: PoolContext, held: Held, record: ClosedWorkRecord): Promise<void> {
   if (ctx.source.comment === undefined) return;
+  if (await postComment(ctx, held, record)) writeRecord(ctx, held, { ...record, posted: true });
+}
+
+/**
+ * Whether the record's comment is on the ticket. A refusal is logged, and false is returned.
+ * @param ctx the pool's context, which gives the code host and the ticket's comment
+ * @param held the pull request, with its ticket's key
+ * @param record the record whose comment is posted
+ */
+async function postComment(ctx: PoolContext, held: Held, record: ClosedWorkRecord): Promise<boolean> {
   try {
-    const comment = () => ctx.source.comment!(held.key, commentOf(record));
-    if ((await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), held.key, comment)) === GONE) return;
+    const posted = await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), held.key, () => ctx.source.comment!(held.key, commentOf(record)));
+    return posted !== GONE;
   } catch (err) {
     log(errorLine(`${held.key}: the work of closed pull request #${record.number} could not be posted as a comment, and is posted again at the next refresh: ${messageOf(err)}`, { code: "tracker-comment-failed", ticket: held.key }));
-    return;
+    return false;
   }
-  writeRecord(ctx, held, { ...record, posted: true });
 }
 
 /**
@@ -140,13 +155,7 @@ async function keepClosedWork(ctx: PoolContext, held: Held): Promise<void> {
  * @param url the closed pull request's address
  */
 async function readWork(ctx: PoolContext, key: string, url: string): Promise<ClosedWork | null> {
-  let work: ClosedWork | null = null;
-  let why = "the code host did not answer";
-  try {
-    work = await ctx.codeHost.readClosedWork!(url);
-  } catch (err) {
-    why = messageOf(err);
-  }
+  const { work, why } = await askCodeHost(ctx, url);
   const said = unreadable.get(ctx) ?? new Set<string>();
   unreadable.set(ctx, said);
   if (work !== null) said.delete(url);
@@ -155,6 +164,19 @@ async function readWork(ctx: PoolContext, key: string, url: string): Promise<Clo
     log(`${key}: what closed pull request ${url} held could not be read, and is asked again at the next refresh: ${why}`);
   }
   return work;
+}
+
+/**
+ * The code host's read of a closed pull request, with the reason it gave when it threw.
+ * @param ctx the pool's context, which gives the code host
+ * @param url the closed pull request's address
+ */
+async function askCodeHost(ctx: PoolContext, url: string): Promise<{ work: ClosedWork | null; why: string }> {
+  try {
+    return { work: await ctx.codeHost.readClosedWork!(url), why: "the code host did not answer" };
+  } catch (err) {
+    return { work: null, why: messageOf(err) };
+  }
 }
 
 /**

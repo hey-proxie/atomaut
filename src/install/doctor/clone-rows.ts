@@ -22,20 +22,28 @@ const REFUSED_BY_HOST = /not found|denied|permission|authentication|could not re
 /**
  * One row listing every live repository of the organisation this machine has no clone of (A11-355). It is a warning, not a failure: the board clones each one itself, on its own sweep and the moment a plan or a worker names it, so the
  * row says what is still to come and does not stop an install. A list the code host would not give is said too, and a row that finds none missing is green.
+ * @param settings The host file's ticket settings, or null when there are none.
+ * @param deps The doctor's dependencies, with the listing of the organisation's repositories.
  */
 export function organisationCloneCheck(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
   const list = deps.unclonedRepositories?.bind(deps);
   if (settings === null || list === undefined) return [];
   const name = "organisation clones";
   const reading = listingOf(() => list(settings.clones));
-  if ("unreadable" in reading) {
-    // The listing runs as the code host's account: a refusal is its login's to mend (A11-500).
-    return [withRepair(warned(name, `the organisation's repositories could not be listed (${reading.unreadable}), so doctor cannot say which have no clone`, "run `gh auth status`, and check the code host plugin in the host file"),
-      { item: "access", says: "run `gh auth status`, and mend the code host account's login" })];
-  }
+  if ("unreadable" in reading) return [unreadableListingRow(name, reading.unreadable)];
   if (reading.uncloned.length === 0) return [ok(name, "every live repository of the organisation has a clone")];
   return [warned(name, `${reading.uncloned.length} live ${reading.uncloned.length === 1 ? "repository" : "repositories"} of the organisation ${reading.uncloned.length === 1 ? "has" : "have"} no clone: ${reading.uncloned.join(", ")}`,
     "the board clones each one on its next sweep (every few minutes), and the moment a plan or a worker names it")];
+}
+
+/**
+ * The failing row for a listing the code host would not give. The listing runs as the code host's account: a refusal is its login's to mend (A11-500).
+ * @param name The row's name.
+ * @param unreadable Why the listing could not be read.
+ */
+function unreadableListingRow(name: string, unreadable: string): Check {
+  return withRepair(warned(name, `the organisation's repositories could not be listed (${unreadable}), so doctor cannot say which have no clone`, "run `gh auth status`, and check the code host plugin in the host file"),
+    { item: "access", says: "run `gh auth status`, and mend the code host account's login" });
 }
 
 type CloneListing = ReturnType<NonNullable<DoctorDeps["unclonedRepositories"]>>;
@@ -52,6 +60,8 @@ function listingOf(list: () => CloneListing): CloneListing {
 /**
  * One FAIL row for each `clones` entry whose key is no repository (A11-360): not a declared repository's key or name, and its git remote names none. Such an alias is read as a repository name by whatever lists the clone's
  * pull requests, and a name that is no repository is a listing that always fails. A host whose declaration cannot be read is told by {@link repositoryCloneChecks}, so it has none here.
+ * @param settings The host file's ticket settings, or null when there are none.
+ * @param deps The doctor's dependencies, with the declared repositories and the clones' remotes.
  */
 export async function cloneKeyChecks(settings: TicketSettings | null, deps: DoctorDeps): Promise<Check[]> {
   if (settings === null || deps.cloneRemotes === undefined) return [];
@@ -67,6 +77,8 @@ export async function cloneKeyChecks(settings: TicketSettings | null, deps: Doct
  * the clone is found from what that label reads back as, so a key the label cannot carry (`.github`, a key ending in `-<digits>`) is a repository whose pull requests are never reviewed, and a
  * declared repository with no clone under its key or its name is the same. The primary is reviewed from the tick's own checkout and needs no clone, so it has no row. A machine with no project
  * (a ticket-only host, `diagnose` asks nothing of it) declares no repository, so it has none; a declaration that cannot be read is one row that says so.
+ * @param settings The host file's ticket settings, or null when there are none.
+ * @param deps The doctor's dependencies, with the declared repositories.
  */
 export async function repositoryCloneChecks(settings: TicketSettings | null, deps: DoctorDeps): Promise<Check[]> {
   if (settings === null) return [];
@@ -74,7 +86,7 @@ export async function repositoryCloneChecks(settings: TicketSettings | null, dep
   if ("why" in read) return [failed("repository clones", `the project's repositories cannot be read (${read.why})`, "fix project.json, or set ATOMAUT_HOST to the host file of the project")];
   const { code } = read;
   const rows: Check[] = [];
-  for (const declared of code.filter(({ key }) => key !== "")) rows.push(await cloneCheckOf(declared, code, settings.clones, deps));
+  for (const declared of code.filter(({ key }) => key !== "")) rows.push(await cloneCheckOf({ declared, code, clones: settings.clones, deps }));
   return rows;
 }
 
@@ -86,19 +98,33 @@ async function declaredOrWhy(deps: DoctorDeps): Promise<{ code: readonly Declare
   }
 }
 
-/** The row for one declared repository: its key must read back from the reviewer's label, and a clone must be listed under the key or the repository's name. */
-async function cloneCheckOf({ key, repo }: DeclaredRepository, code: readonly DeclaredRepository[], clones: TicketSettings["clones"], deps: Pick<DoctorDeps, "repairs" | "currentRepositoryName">): Promise<Check> {
+type CloneCheckInput = { declared: DeclaredRepository; code: readonly DeclaredRepository[]; clones: TicketSettings["clones"]; deps: Pick<DoctorDeps, "repairs" | "currentRepositoryName"> };
+
+/**
+ * The row for one declared repository (`declared`, with the `code` it is declared in, the host's `clones` and the `deps` that answer for its name): its key must read back from the reviewer's label, and a clone must be listed under the key or the repository's name.
+ */
+async function cloneCheckOf({ declared, code, clones, deps }: CloneCheckInput): Promise<Check> {
+  const { key, repo } = declared;
   const name = `clone of ${repo}`;
   const label = reviewerSeat({ repoKey: key, number: 1 });
   const read = reviewerInstance(label)?.key;
-  if (read !== key) {
-    return failed(name, `its key \`${key}\` does not survive a reviewer's label: \`${label}\` reads back as ${read === undefined ? "no reviewer" : `the key \`${read}\``}, so no pull request of ${repo} is reviewed`,
-      `give ${repo} a key of lower-case letters, digits and hyphens that does not end in \`-<digits>\`, in \`code\` of project.json`);
-  }
+  if (read !== key) return unreadableKeyRow(declared, label, read);
   const found = cloneOfDeclared(clones, key, code);
   if ("tried" in found) return missingCloneCheck({ repo, tried: found.tried }, clones, deps);
   if (!isAbsolute(found.clone)) return failed(name, `${found.clone} is not an absolute path`, "name the clone by its absolute path in `clones` of the host file");
   return ok(name, `${found.clone}, found from the reviewer label \`${label}\``);
+}
+
+/**
+ * The failing row for a declared repository whose key does not survive a reviewer's label.
+ * @param declared The declared repository, with its key.
+ * @param label The reviewer's seat label the key was written into.
+ * @param read The key the label reads back as, or undefined when it reads back as no reviewer.
+ */
+function unreadableKeyRow(declared: DeclaredRepository, label: string, read: string | undefined): Check {
+  const { key, repo } = declared;
+  return failed(`clone of ${repo}`, `its key \`${key}\` does not survive a reviewer's label: \`${label}\` reads back as ${read === undefined ? "no reviewer" : `the key \`${read}\``}, so no pull request of ${repo} is reviewed`,
+    `give ${repo} a key of lower-case letters, digits and hyphens that does not end in \`-<digits>\`, in \`code\` of project.json`);
 }
 
 /**
@@ -159,9 +185,13 @@ function cloneRepair(repo: string, clones: TicketSettings["clones"], repairs: Re
       try {
         return { ok: true, line: `cloned ${repo}, held under \`${await repairs.cloneRepository(repo, clones)}\`` };
       } catch (err) {
-        const why = String((err as Error)?.message ?? err).split("\n")[0];
-        return { ok: false, line: `${REFUSED_BY_HOST.test(why) ? "left for a person (access): " : ""}the clone of ${repo} failed: ${why}` };
+        return { ok: false, line: cloneFailureLine(repo, err) };
       }
     },
   };
+}
+
+function cloneFailureLine(repo: string, err: unknown): string {
+  const why = String((err as Error)?.message ?? err).split("\n")[0];
+  return `${REFUSED_BY_HOST.test(why) ? "left for a person (access): " : ""}the clone of ${repo} failed: ${why}`;
 }

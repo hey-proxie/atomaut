@@ -209,7 +209,7 @@ function heldOrdersOf(input: DecideInput): DecidedOrders {
   orders.push(...claimedRowAmendedOrders(openRows, claimedComments));
   orders.push(...blockerClearedOrders(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }));
   orders.push(...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs, Date.now()));
-  orders.push(...perPullRequestOrders(prs, required, baseTip, { nowMs, recheck: recheckFlagOn({ asked: recheck }), rowReviewSkill: rowReviewSkillFlagOn({ asked: rowReviewSkill }), sameHeadRefail: sameHeadRefailFlagOn({ asked: sameHeadRefail }), identities }), ...closesUnresolvedOrders(prs));
+  orders.push(...perPullRequestOrders(prs, required, { baseTip, now: { nowMs, recheck: recheckFlagOn({ asked: recheck }), rowReviewSkill: rowReviewSkillFlagOn({ asked: rowReviewSkill }), sameHeadRefail: sameHeadRefailFlagOn({ asked: sameHeadRefail }), identities } }), ...closesUnresolvedOrders(prs));
   return orders;
 }
 
@@ -372,7 +372,7 @@ function reviewBlockedAfterRouting({ prs, required, identities, ownerRouting }: 
  * @returns the routed orders
  */
 function routedOrdersOf({ orders, ownerRouting, prs, identities, asks, wakes }: { orders: ReturnType<typeof decide>; ownerRouting: boolean; prs: any[]; identities?: DeclaredIdentities; asks: ReturnType<typeof ownerlessAsks>; wakes: Set<string>; }): ReturnType<typeof decide> {
-  return ownerRouting ? routeDeadOwnerRefusals(withholdOutsideFollowUps(orders, prs, identities ?? declaredIdentities(), asks, wakes), prs) : orders;
+  return ownerRouting ? routeDeadOwnerRefusals(withholdOutsideFollowUps(orders, prs, { declared: identities ?? declaredIdentities(), asks, wakes }), prs) : orders;
 }
 
 /**

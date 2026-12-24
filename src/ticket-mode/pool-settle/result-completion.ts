@@ -202,12 +202,12 @@ function retryWrite(attempt: WriteAttempt): void {
   const { ctx, entry, err, at, failures, firstAt, name } = attempt;
   logWrite(attempt, "retrying");
   ctx.writeRetries.set(name, { failures, firstAt, nextAt: at + writeWait(failures) });
-  updateEach(ctx, runMembers(ctx, entry), (queue, member) => noteWorking(queue, member, WRITE_RETRY_NOTE, at, at));
+  updateEach(ctx, runMembers(ctx, entry), (queue, member) => noteWorking(queue, member, { reason: WRITE_RETRY_NOTE, at, now: at }));
   log(errorLine(`${entry.ticket.key}'s result could not be recorded in the tracker (${messageOf(err)}): trying again in ${writeWait(failures) / MS_PER_SECOND} seconds, failure ${failures}`, { code: "tracker-write-failed", ticket: entry.ticket.key }));
 }
 
 function logWrite({ ctx, entry, err, at, failures }: WriteAttempt, step: TrackerWriteStep): void {
-  update(ctx, (queue) => logEvent(queue, entry.ticket.key, at, { kind: "tracker-write", step, failures, error: shortReason(messageOf(err)) ?? "no message" }));
+  update(ctx, (queue) => logEvent(queue, entry.ticket.key, { at, body: { kind: "tracker-write", step, failures, error: shortReason(messageOf(err)) ?? "no message" } }));
 }
 
 /**

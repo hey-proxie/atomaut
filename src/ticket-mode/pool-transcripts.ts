@@ -40,9 +40,8 @@ export function findFolderSession(root: string, folder: string): string | null {
   const cwd = `"cwd":${JSON.stringify(folder)}`;
   let newest: { id: string; at: number } | null = null;
   for (const name of readdirSync(dir).filter((n) => n.endsWith(".jsonl"))) {
-    const file = join(dir, name);
-    const at = statSync(file).mtimeMs;
-    if (newerThan(newest, at) && headOf(file).includes(cwd)) newest = { id: name.slice(0, -".jsonl".length), at };
+    const at = statSync(join(dir, name)).mtimeMs;
+    if (newerThan(newest, at) && headOf(join(dir, name)).includes(cwd)) newest = { id: name.slice(0, -".jsonl".length), at };
   }
   return newest?.id ?? null;
 }

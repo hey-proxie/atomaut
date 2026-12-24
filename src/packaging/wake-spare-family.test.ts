@@ -132,7 +132,7 @@ test("#2403: ONE spawn per tick still holds, and an instance that exists is OFFE
 
   const idle = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-12": "idle" });
   assert.deepEqual(withSpareInstances(REAL_ROSTER, idle), [...REAL_ROSTER, "worker-12"]);
-  assert.deepEqual(route("engineers", idle, withSpareInstances(REAL_ROSTER, idle)), { label: "worker-12" });
+  assert.deepEqual(route("engineers", idle, { roster: withSpareInstances(REAL_ROSTER, idle) }), { label: "worker-12" });
   const refused = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" });
   const offered = recordingHerdr();
   assert.deepEqual(deliver([ROW_ORDER], { agents: refused, roster: REAL_ROSTER }, { run: offered.run }).sent,

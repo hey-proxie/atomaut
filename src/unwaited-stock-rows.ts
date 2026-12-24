@@ -56,18 +56,23 @@ const firstLine = (err: unknown): string => String((err as any)?.message ?? err)
  * @param options.now the time of the reading, in milliseconds
  */
 export function unwaitedStockRows({ reader, now }: { reader: TrackerReader; now: number; }): UnwaitedStock {
-  let listed: StockRow[];
-  try {
-    listed = reader.listRows();
-  } catch (err) {
-    return { status: "unknown", reads: [`the open-row list (${firstLine(err)})`] };
-  }
+  const listing = listRowsOf(reader);
+  if ("unknown" in listing) return listing.unknown;
+  const listed = listing.rows;
   if (listed.length >= ROW_LIST_LIMIT) return { status: "unknown", reads: [`the open-row list (${listed.length} rows reached the ${ROW_LIST_LIMIT} limit, so it may be cut short)`] };
   const stock = listed.filter((row) => labelNames(row).some((label) => STOCK_LABELS.includes(label)));
   const unreadEdges = stock.filter((row) => row.blockedBy === undefined || row.blockedBy === null).map((row) => `the blocked-by edges of #${row.number}`);
   if (unreadEdges.length > 0) return { status: "unknown", reads: unreadEdges };
   const candidates = stock.filter((row) => !waits(row, now));
   return ageCandidates({ candidates, reader, now });
+}
+
+function listRowsOf(reader: TrackerReader): { rows: StockRow[] } | { unknown: UnwaitedStock } {
+  try {
+    return { rows: reader.listRows() };
+  } catch (err) {
+    return { unknown: { status: "unknown", reads: [`the open-row list (${firstLine(err)})`] } };
+  }
 }
 
 /**

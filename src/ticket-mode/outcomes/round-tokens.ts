@@ -31,19 +31,26 @@ type UsageRecord = { type?: string; timestamp?: string; message?: { id?: string;
 export function readTurns(file: string | null): TranscriptRead {
   if (file === null) return { unreadable: "no transcript was found for the run's Claude session" };
   if (!existsSync(file)) return { unreadable: `its transcript ${file} is missing` };
-  let text: string;
+  const read = transcriptTextOf(file);
+  if ("unreadable" in read) return read;
+  return turnsOf(read.text, file);
+}
+
+function transcriptTextOf(file: string): Readonly<{ text: string }> | Readonly<{ unreadable: string }> {
   try {
-    text = readFileSync(file, "utf8");
+    return { text: readFileSync(file, "utf8") };
   } catch (err) {
     return { unreadable: `its transcript ${file} could not be read (${(err as Error).message})` };
   }
+}
+
+function turnsOf(text: string, file: string): TranscriptRead {
   const lines = text.split("\n");
   const byMessage = new Map<string, Turn>();
   for (const [index, line] of lines.entries()) {
-    if (line.trim() === "") continue;
-    const turn = turnOf(line);
-    if (turn === "not-json" && index !== lines.length - 1) return { unreadable: `line ${index + 1} of its transcript ${file} is not JSON` };
+    const turn = line.trim() === "" ? null : turnOf(line);
     if (turn !== "not-json" && turn !== null) byMessage.set(turn.id, turn);
+    else if (turn === "not-json" && index !== lines.length - 1) return { unreadable: `line ${index + 1} of its transcript ${file} is not JSON` };
   }
   return { turns: [...byMessage.values()] };
 }
@@ -54,15 +61,19 @@ export function readTurns(file: string | null): TranscriptRead {
  * @param line one line of the transcript
  */
 function turnOf(line: string): Turn | null | "not-json" {
-  let record: UsageRecord;
-  try {
-    record = JSON.parse(line) as UsageRecord;
-  } catch {
-    return "not-json";
-  }
+  const record = recordOf(line);
+  if (record === "not-json") return "not-json";
   const id = record.type === "assistant" ? record.message?.id : undefined;
   if (id === undefined || record.message?.usage === undefined) return null;
   return { id, at: Date.parse(record.timestamp ?? ""), model: record.message.model ?? UNKNOWN_MODEL, tokens: tokensOf(record.message.usage) };
+}
+
+function recordOf(line: string): UsageRecord | "not-json" {
+  try {
+    return JSON.parse(line) as UsageRecord;
+  } catch {
+    return "not-json";
+  }
 }
 
 /** `a` and `b` added field by field. PURE. */

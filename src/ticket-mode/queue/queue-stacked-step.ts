@@ -61,7 +61,7 @@ export function answerStepReview(queue: Queue, key: string, now: number): Queue 
   const feedback = `Changes were requested on step ${base.step}'s pull request ${base.url} at ${head}. Answer them on step ${base.step}'s branch ${base.branch}, and push there; step ${base.step + 1} waits until you have.`;
   const held: Entry = { ...entry, stepBase: { ...base, changesRequested: { head, answered: true } } };
   const round: Entry = { ...onStepBelow(reviewRound(entry, [{ repo: base.repo, url: base.url }], now), base), feedback, rounds: (entry.rounds ?? 0) + 1, afterRound: held };
-  return logEvent({ ...queue, entries: [...queue.entries.filter((other) => other.ticket.key !== key), round] }, key, now, { kind: "round", cause: "feedback", reason: shortReason(feedback) });
+  return logEvent({ ...queue, entries: [...queue.entries.filter((other) => other.ticket.key !== key), round] }, key, { at: now, body: { kind: "round", cause: "feedback", reason: shortReason(feedback) } });
 }
 
 /** The review of the step below that the board may start a round for on the run `entry`, with the step base it is on: it is not answered at its head, and the run is a step queued and not started, with no worker, and a round of the board's own left. Null for any other. PURE. */

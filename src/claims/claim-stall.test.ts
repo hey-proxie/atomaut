@@ -50,7 +50,7 @@ test("a bare `#n` is read in the row's tracker and a qualified one in its own re
 function releasesOnThreeTicks(closed: object, said: string[]): (string | undefined)[][] {
   const restore = captureStderrInto(said);
   try {
-    return [1, 2, 3].map(() => withClosedClaims(claimStallsWithFacts([], [], [], [] as never), closed as never).claimStalls.map((order) => order.release?.why));
+    return [1, 2, 3].map(() => withClosedClaims(claimStallsWithFacts([], [], { prs: [], otherScopes: [] as never }), closed as never).claimStalls.map((order) => order.release?.why));
   } finally {
     restore();
   }

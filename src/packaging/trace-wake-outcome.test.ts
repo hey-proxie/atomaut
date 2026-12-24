@@ -26,10 +26,11 @@ const noHour = () => false;
  * A wake's window runs from its order to its last turn, so a call counts for it only inside that span.
  * @param id the wake's id, which its turns and outcome name
  * @param at the minute the wake was ordered, counted from the fixture's start
- * @param session the seat that was woken
- * @param cause the reason the wake was ordered
+ * @param options the seat that was woken, and the reason the wake was ordered
+ * @param options.session the seat that was woken
+ * @param options.cause the reason the wake was ordered
  */
-const wake = (id: string, at: number, session = "ceo", cause = "pr-green-unarmed"): TraceEvent => ({ id, kind: "wake", source: "wake-ledger", at: minute(at), session, row: null, pr: null, repo: null, cause, causeKey: null, wakeId: id });
+const wake = (id: string, at: number, { session = "ceo", cause = "pr-green-unarmed" } = {}): TraceEvent => ({ id, kind: "wake", source: "wake-ledger", at: minute(at), session, row: null, pr: null, repo: null, cause, causeKey: null, wakeId: id });
 /**
  * A turn of a wake; `repoWrite` false and `ghCommands` 0 are a turn the current reader built that did neither, `undefined` one stored before it.
  * @param wakeId the wake the turn belongs to
@@ -38,7 +39,7 @@ const wake = (id: string, at: number, session = "ceo", cause = "pr-green-unarmed
  */
 const turn = (wakeId: string, at: number, extra: Partial<TraceEvent> = {}): TraceEvent => ({ id: `turn:${wakeId}:${at}`, kind: "turn", source: "transcript", at: minute(at), session: "ceo", row: null, pr: null, repo: null, cause: null,
   causeKey: null, wakeId, transcript: `run-${wakeId}`, repoWrite: false, ghCommands: 0, ...extra });
-const call = (wakeId: string, at: number, command: string, exit = 0): TraceEvent => ({ id: `gh-call:${wakeId}:${at}:${command}`, kind: "gh_call", source: "gh-ledger", at: minute(at), session: "gh-ledger", row: null, pr: null, repo: null, cause: null,
+const call = (wakeId: string, at: number, { command, exit = 0 }: { command: string; exit?: number; }): TraceEvent => ({ id: `gh-call:${wakeId}:${at}:${command}`, kind: "gh_call", source: "gh-ledger", at: minute(at), session: "gh-ledger", row: null, pr: null, repo: null, cause: null,
   causeKey: null, wakeId: null, sessionId: `run-${wakeId}`, command, exit });
 const outcomeOf = (events: TraceEvent[], id: string, options: { sends?: ReturnType<typeof sendsOfLogs>; readable?: (from: number, to: number) => boolean; now?: number; } = {}) =>
   wakeOutcomes({ events, sends: options.sends ?? [], readable: options.readable ?? everyHour, now: options.now ?? NOW }).find((event) => event.id === id);
@@ -47,7 +48,7 @@ const closer = wake("closer", 300);
 
 test("a wake whose session issued a write verb in its window is `wrote`", () => {
   for (const verb of ["issue edit", "issue comment", "pr review"]) {
-    const events = [wake("w", 0), turn("w", 1), turn("w", 3), call("w", 2, "issue view"), call("w", 2, verb), closer];
+    const events = [wake("w", 0), turn("w", 1), turn("w", 3), call("w", 2, { command: "issue view" }), call("w", 2, { command: verb }), closer];
     assert.equal(outcomeOf(events, "w")?.outcome, "wrote", verb);
   }
 });
@@ -58,13 +59,13 @@ test("a write is `wrote` whichever source saw it: the turn's command text, or a 
 });
 
 test("a wake whose session issued only reads is `no-op`", () => {
-  const events = [wake("w", 0), turn("w", 1), turn("w", 3), call("w", 1, "issue view"), call("w", 2, "pr list"), call("w", 2, "auth git-credential"), closer];
+  const events = [wake("w", 0), turn("w", 1), turn("w", 3), call("w", 1, { command: "issue view" }), call("w", 2, { command: "pr list" }), call("w", 2, { command: "auth git-credential" }), closer];
   assert.equal(outcomeOf(events, "w")?.outcome, "no-op");
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1), closer], "w")?.outcome, "no-op", "a wake that issued no call at all, in an hour the ledger is whole for");
 });
 
 test("a wake whose session ran `prompt:session` to another session is `escalated`", () => {
-  const events = [wake("w", 0), turn("w", 1), turn("w", 3), call("w", 2, "issue view"), closer];
+  const events = [wake("w", 0), turn("w", 1), turn("w", 3), call("w", 2, { command: "issue view" }), closer];
   const sends = sendsOfLogs([`${JSON.stringify({ session: "orchestrator", sender: "ceo", sentAt: minute(2), prompt: "x", cleared: false })}\n`]);
   assert.equal(outcomeOf(events, "w", { sends })?.outcome, "escalated");
   const queued = sendsOfLogs([`${JSON.stringify({ id: "handoff/orchestrator/1", session: "orchestrator", prompt: attributed("take this", "ceo"), queuedAt: minute(2) })}\n`]);
@@ -74,25 +75,25 @@ test("a wake whose session ran `prompt:session` to another session is `escalated
 });
 
 test("a wake that wrote and escalated is `wrote`: the outcome says it wrote something", () => {
-  const events = [wake("w", 0), turn("w", 1), call("w", 1, "issue comment"), closer];
+  const events = [wake("w", 0), turn("w", 1), call("w", 1, { command: "issue comment" }), closer];
   const sends = sendsOfLogs([`${JSON.stringify({ session: "orchestrator", sender: "ceo", sentAt: minute(1) })}\n`]);
   assert.equal(outcomeOf(events, "w", { sends })?.outcome, "wrote");
 });
 
 test("a wake whose ledger cannot be read is `null`, not `no-op`", () => {
-  const events = [wake("w", 0), turn("w", 1), call("w", 1, "issue view"), closer];
+  const events = [wake("w", 0), turn("w", 1), call("w", 1, { command: "issue view" }), closer];
   assert.equal(outcomeOf(events, "w", { readable: noHour })?.outcome, null, "an hour the store does not hold whole");
   const sends = sendsOfLogs([`${JSON.stringify({ session: "orchestrator", sender: "ceo", sentAt: minute(1) })}\n`]);
   assert.equal(outcomeOf(events, "w", { readable: noHour, sends })?.outcome, null, "a send is no proof it did not also write, in a ledger with a hole");
-  assert.equal(outcomeOf([...events, call("w", 1, "pr review")], "w", { readable: noHour })?.outcome, "wrote");
-  assert.equal(outcomeOf([wake("w", 0), call("w", 1, "issue view"), closer], "w")?.outcome, undefined, "a wake with no turn in the store has no window to read: left absent");
+  assert.equal(outcomeOf([...events, call("w", 1, { command: "pr review" })], "w", { readable: noHour })?.outcome, "wrote");
+  assert.equal(outcomeOf([wake("w", 0), call("w", 1, { command: "issue view" }), closer], "w")?.outcome, undefined, "a wake with no turn in the store has no window to read: left absent");
 });
 
 test("a window that cannot rule out a write is `null`: a call the ledger keeps two words of, a turn stored before `repoWrite`, a send of an unnamed sender", () => {
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), call("w", 1, "api graphql"), closer], "w")?.outcome, null, "`gh api` may be a mutation");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), call("w", 1, { command: "api graphql" }), closer], "w")?.outcome, null, "`gh api` may be a mutation");
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { repoWrite: undefined }), closer], "w")?.outcome, null, "stored before the reader: absent says nothing");
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { transcript: undefined }), closer], "w")?.outcome, null, "no transcript id, no ledger lines to join");
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), call("w", 1, "issue comment", 1), closer], "w")?.outcome, null, "a write that failed is not told");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), call("w", 1, { command: "issue comment", exit: 1 }), closer], "w")?.outcome, null, "a write that failed is not told");
   const unnamed = sendsOfLogs([`${JSON.stringify({ id: "handoff/ceo/2", session: "ceo", prompt: attributed("who?", null), queuedAt: minute(1) })}\n`]);
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1), closer], "w", { sends: unnamed })?.outcome, null, "it may be this session's escalation");
 });
@@ -100,10 +101,10 @@ test("a window that cannot rule out a write is `null`: a call the ledger keeps t
 test("a window whose turns issued `gh` commands and whose ledger holds no call of the session is `null`: the ledger did not record it (the 2026-10-09 04:21 writes)", () => {
   const issued = (n: number) => ({ ghCommands: n });
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1, issued(2)), closer], "w")?.outcome, null, "two `gh` commands, no ledger line: not a no-op");
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, issued(2)), call("w", 1, "issue view"), closer], "w")?.outcome, "no-op", "the ledger recorded the session in the window");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, issued(2)), call("w", 1, { command: "issue view" }), closer], "w")?.outcome, "no-op", "the ledger recorded the session in the window");
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1, issued(0)), closer], "w")?.outcome, "no-op", "no `gh` command in the text and no line: nothing is missing");
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: undefined }), closer], "w")?.outcome, null, "stored before the reader: absent says nothing");
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, issued(2)), call("w", 400, "issue view"), closer], "w")?.outcome, null, "a call of another window does not vouch for this one");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, issued(2)), call("w", 400, { command: "issue view" }), closer], "w")?.outcome, null, "a call of another window does not vouch for this one");
 });
 
 test("a turn's `ghCommands`: a `gh` at the start of a command, in a pipeline, in a substitution, not a word in a path or a body", () => {
@@ -115,16 +116,16 @@ test("a turn's `ghCommands`: a `gh` at the start of a command, in a pipeline, in
 });
 
 test("a call outside the wake's own span is not its call", () => {
-  const events = [wake("w1", 0), turn("w1", 1), turn("w1", 3), wake("w2", 90), turn("w2", 91), turn("w2", 101), call("w2", 100, "issue comment"), closer];
+  const events = [wake("w1", 0), turn("w1", 1), turn("w1", 3), wake("w2", 90), turn("w2", 91), turn("w2", 101), call("w2", 100, { command: "issue comment" }), closer];
   assert.equal(outcomeOf(events, "w1")?.outcome, "no-op");
   assert.equal(outcomeOf(events, "w2")?.outcome, "wrote");
 });
 
 test("a window still open is left absent unless it has already written; a closed one is final", () => {
-  const open = [wake("w", 0), turn("w", 1), call("w", 1, "issue view")];
+  const open = [wake("w", 0), turn("w", 1), call("w", 1, { command: "issue view" })];
   assert.equal(outcomeOf(open, "w", { now: minute(1) + OUTCOME_QUIET_MS - 1 }), undefined, "inside the quiet period, with no later wake");
   assert.equal(outcomeOf(open, "w", { now: minute(1) + OUTCOME_QUIET_MS })?.outcome, "no-op", "quiet long enough");
-  assert.equal(outcomeOf([...open, call("w", 1, "pr merge")], "w", { now: minute(1) + 1 })?.outcome, "wrote", "a write is final at once");
+  assert.equal(outcomeOf([...open, call("w", 1, { command: "pr merge" })], "w", { now: minute(1) + 1 })?.outcome, "wrote", "a write is final at once");
 });
 
 test("the run id is the session id of the wake's first turn, and a settled wake is not rewritten", () => {
@@ -136,8 +137,8 @@ test("the run id is the session id of the wake's first turn, and a settled wake 
 
 test("an hour is whole only when, for each account with a call in it, the ledger has a count and the store holds every call it counted", () => {
   const account = (event: TraceEvent, name: string) => ({ ...event, account: name });
-  const stored = [account(call("a", 1, "issue view"), "leads"), account(call("a", 2, "issue view"), "leads"), account(call("b", 61, "issue view"), "leads"),
-    account(call("c", 121, "issue view"), "workers"), account(call("c", 122, "issue view"), "leads")];
+  const stored = [account(call("a", 1, { command: "issue view" }), "leads"), account(call("a", 2, { command: "issue view" }), "leads"), account(call("b", 61, { command: "issue view" }), "leads"),
+    account(call("c", 121, { command: "issue view" }), "workers"), account(call("c", 122, { command: "issue view" }), "leads")];
   const ledgerCalls = new Map([[`${hourOf(minute(0))}\tleads`, 2], [`${hourOf(minute(60))}\tleads`, 3], [`${hourOf(minute(120))}\tleads`, 1], [`${hourOf(minute(180))}\tleads`, 1]]);
   const whole = countedHours({ ledgerCalls, events: stored });
   assert.deepEqual([...whole], [hourOf(minute(0))], "12:00 has all 2; 13:00 has 1 of 3; 14:00 holds a workers call with no count; 15:00 is counted and absent");
@@ -167,12 +168,12 @@ test("a turn's `repoWrite`: a file edit or a commit or a push, not a scratch not
 
 test("trace prints the split per cause, `null` on its own line; the same events with the field removed print every wake under `null`", () => {
   const events = [
-    wake("a", 0, "ceo", "pr-green-unarmed"), turn("a", 1), call("a", 1, "pr merge"),
-    wake("b", 10, "ceo", "pr-green-unarmed"), turn("b", 11), call("b", 11, "pr view"),
-    wake("c", 20, "product-manager", "row-off-board"), turn("c", 21),
-    wake("d", 30, "product-manager", "row-off-board"), turn("d", 31, { repoWrite: undefined }),
-    wake("e", 40, "product-manager", "answer-owed"), turn("e", 41),
-    wake("z", 400, "ceo", "pr-green-unarmed"),
+    wake("a", 0, { session: "ceo", cause: "pr-green-unarmed" }), turn("a", 1), call("a", 1, { command: "pr merge" }),
+    wake("b", 10, { session: "ceo", cause: "pr-green-unarmed" }), turn("b", 11), call("b", 11, { command: "pr view" }),
+    wake("c", 20, { session: "product-manager", cause: "row-off-board" }), turn("c", 21),
+    wake("d", 30, { session: "product-manager", cause: "row-off-board" }), turn("d", 31, { repoWrite: undefined }),
+    wake("e", 40, { session: "product-manager", cause: "answer-owed" }), turn("e", 41),
+    wake("z", 400, { session: "ceo", cause: "pr-green-unarmed" }),
   ];
   const sends = sendsOfLogs([`${JSON.stringify({ session: "ceo", sender: "product-manager", sentAt: minute(41) })}\n`]);
   const settled = events.map((event) => wakeOutcomes({ events, sends, readable: everyHour, now: NOW }).find((corrected) => corrected.id === event.id) ?? event);
@@ -208,12 +209,12 @@ function host() {
   const store = openStore(join(dir, "events.ndjson"));
   const at = (time: string) => Date.parse(time);
   const events = [
-    { ...wake("a", 0, "ceo"), at: at("2026-10-10T12:00:05Z") }, { ...turn("a", 0, { transcript: "run-a" }), at: at("2026-10-10T12:01:30Z") },
-    { ...wake("a2", 0, "ceo"), at: at("2026-10-10T12:30:00Z") }, { ...turn("a2", 0, { transcript: "run-a2" }), at: at("2026-10-10T12:31:00Z") },
-    { ...wake("b", 0, "ceo"), at: at("2026-10-10T13:00:05Z") }, { ...turn("b", 0, { transcript: "run-b" }), at: at("2026-10-10T13:03:00Z") },
-    { ...wake("b2", 0, "ceo"), at: at("2026-10-10T13:30:00Z") },
-    { ...call("a", 0, "issue view"), at: at("2026-10-10T12:01:00Z"), account: "a11ign-ai-leads" },
-    { ...call("b", 0, "issue view"), at: at("2026-10-10T13:01:00Z"), account: "a11ign-ai-leads" },
+    { ...wake("a", 0, { session: "ceo" }), at: at("2026-10-10T12:00:05Z") }, { ...turn("a", 0, { transcript: "run-a" }), at: at("2026-10-10T12:01:30Z") },
+    { ...wake("a2", 0, { session: "ceo" }), at: at("2026-10-10T12:30:00Z") }, { ...turn("a2", 0, { transcript: "run-a2" }), at: at("2026-10-10T12:31:00Z") },
+    { ...wake("b", 0, { session: "ceo" }), at: at("2026-10-10T13:00:05Z") }, { ...turn("b", 0, { transcript: "run-b" }), at: at("2026-10-10T13:03:00Z") },
+    { ...wake("b2", 0, { session: "ceo" }), at: at("2026-10-10T13:30:00Z") },
+    { ...call("a", 0, { command: "issue view" }), at: at("2026-10-10T12:01:00Z"), account: "a11ign-ai-leads" },
+    { ...call("b", 0, { command: "issue view" }), at: at("2026-10-10T13:01:00Z"), account: "a11ign-ai-leads" },
   ] as TraceEvent[];
   appendToStore(store, events);
   const read = () => Object.fromEntries(readStore(store.path).filter((event) => event.kind === "wake").map((event) => [event.id, event]));
@@ -245,8 +246,8 @@ test("settling: the production readability scan ends for the final wake of a ses
   const hostFiles = host();
   const at = (time: string) => Date.parse(time);
   appendToStore(hostFiles.store, [
-    { ...wake("z", 0, "pm"), at: at("2026-10-10T12:10:00Z") }, { ...turn("z", 0, { transcript: "run-z", session: "pm" }), at: at("2026-10-10T12:11:00Z") },
-    { ...wake("n", 0, "qa"), at: Number.NaN }, { ...turn("n", 0, { transcript: "run-n", session: "qa" }), at: at("2026-10-10T12:12:00Z") },
+    { ...wake("z", 0, { session: "pm" }), at: at("2026-10-10T12:10:00Z") }, { ...turn("z", 0, { transcript: "run-z", session: "pm" }), at: at("2026-10-10T12:11:00Z") },
+    { ...wake("n", 0, { session: "qa" }), at: Number.NaN }, { ...turn("n", 0, { transcript: "run-n", session: "qa" }), at: at("2026-10-10T12:12:00Z") },
   ] as TraceEvent[]);
   const started = Date.now();
   const done = settleWakeOutcomes({ store: hostFiles.store, ghLedgers: [hostFiles.ledger], promptLogs: hostFiles.logs, now: at("2026-10-10T18:00:00Z") });

@@ -45,9 +45,9 @@ export function clearOverStaleBlocks(ctx: PoolContext): void {
 
 function clearOverNotes(ctx: PoolContext, entry: Entry): void {
   const over = entry.phase === "finished" && (openPulls(entry).length === 0 || SETTLED.has(entry.trackerState ?? ""));
-  if (over && isStaleBlockNote(entry.handedBack)) update(ctx, (queue) => recordStaleBlock(queue, entry.ticket.key, null, ctx.now()));
-  if (over && entry.mergeNote !== undefined) update(ctx, (queue) => recordMergeNote(queue, entry.ticket.key, null, ctx.now()));
-  if (over && isReviewerDialogNote(entry.handedBack)) update(ctx, (queue) => recordReviewerDialog(queue, entry.ticket.key, null, ctx.now()));
+  if (over && isStaleBlockNote(entry.handedBack)) update(ctx, (queue) => recordStaleBlock(queue, entry.ticket.key, { note: null, now: ctx.now() }));
+  if (over && entry.mergeNote !== undefined) update(ctx, (queue) => recordMergeNote(queue, entry.ticket.key, { note: null, now: ctx.now() }));
+  if (over && isReviewerDialogNote(entry.handedBack)) update(ctx, (queue) => recordReviewerDialog(queue, entry.ticket.key, { note: null, now: ctx.now() }));
   if (over && isDecisionVerdictNote(entry.handedBack)) update(ctx, (queue) => recordDecisionVerdict(queue, { key: entry.ticket.key, note: null, now: ctx.now() }));
 }
 
@@ -58,7 +58,7 @@ function clearOverNotes(ctx: PoolContext, entry: Entry): void {
  * @param key the ticket key of the run
  */
 function flagStaleBlock(ctx: PoolContext, key: string): void {
-  flagHandedBack(ctx, key, (queue, entry, at) => recordStaleBlock(queue, key, staleBlockNote(entry, at), at));
+  flagHandedBack(ctx, key, (queue, entry, at) => recordStaleBlock(queue, key, { note: staleBlockNote(entry, at), now: at }));
 }
 
 /**
@@ -71,7 +71,7 @@ function flagMerge(ctx: PoolContext, key: string): void {
   const { now, store } = ctx;
   const entry = store.get().entries.find((e) => e.ticket.key === key);
   if (entry === undefined) return;
-  const next = recordMergeNote(store.get(), key, mergeNote(entry, now()), now());
+  const next = recordMergeNote(store.get(), key, { note: mergeNote(entry, now()), now: now() });
   if (next !== store.get()) update(ctx, () => next);
 }
 
@@ -95,7 +95,7 @@ type ReadNote = Readonly<{ noteOf: (entry: Entry, reads: PoolContext["pullReads"
 const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict };
 
 /** A reviewer stopped on a dialog it cannot answer (A11-221): the card quotes the dialog's first line. */
-const DIALOG_NOTE: ReadNote = { noteOf: reviewerDialogNote, record: (queue, { key, note, now }) => recordReviewerDialog(queue, key, note, now) };
+const DIALOG_NOTE: ReadNote = { noteOf: reviewerDialogNote, record: (queue, { key, note, now }) => recordReviewerDialog(queue, key, { note, now }) };
 
 /** How a pull request the watch read as no longer open ended. */
 export type EndedPull = "merged" | "closed";

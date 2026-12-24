@@ -34,7 +34,7 @@ test("A11-108: a scope holds the tickets it names: the person's, every one, the 
 });
 
 test("A11-108: the chips are the signed-in person, Anyone and Unassigned, then each other person with an open ticket by count and then name, each with its count", () => {
-  const chips = scopeChips(TICKETS, YOU, DAN);
+  const chips = scopeChips(TICKETS, YOU, { viewer: DAN });
   assert.deepEqual(chips.map((c) => [c.scope, c.text, c.count]), [
     [YOU, "Dan Beck (you)", 2],
     [ANYONE, "Anyone", 8],
@@ -46,14 +46,14 @@ test("A11-108: the chips are the signed-in person, Anyone and Unassigned, then e
 });
 
 test("A11-108: a person with no open ticket has no chip, while the person, Anyone and Unassigned always do, even at zero", () => {
-  const chips = scopeChips([{ key: "A-1", assignee: ANA }], YOU, DAN);
+  const chips = scopeChips([{ key: "A-1", assignee: ANA }], YOU, { viewer: DAN });
   assert.deepEqual(chips.map((c) => [c.scope, c.count]), [[YOU, 0], [ANYONE, 1], [UNASSIGNED, 0], ["ana", 1]]);
-  assert.deepEqual(scopeChips([{ key: "A-1", assignee: ANA }], ANYONE, null).map((c) => c.scope), [ANYONE, UNASSIGNED, "ana"],
+  assert.deepEqual(scopeChips([{ key: "A-1", assignee: ANA }], ANYONE, { viewer: null }).map((c) => c.scope), [ANYONE, UNASSIGNED, "ana"],
     "a tracker that cannot say who the person is has no chip for them");
 });
 
 test("A11-108: the counter names the chosen scope: the person's own words, unassigned, the other person, or Anyone's open words", () => {
-  const chips = scopeChips(TICKETS, YOU, DAN);
+  const chips = scopeChips(TICKETS, YOU, { viewer: DAN });
   assert.equal(scopeWord(YOU, chips, "open"), "assigned to you", "as the line read before the filter");
   assert.equal(scopeWord(UNASSIGNED, chips, "open"), "unassigned");
   assert.equal(scopeWord("ana", chips, "open"), "assigned to Ana Ruiz");
@@ -83,13 +83,13 @@ const HELD = { people: [{ id: "dan", name: "Dan Beck", count: 2 }, { id: "ana", 
 
 test("held counts: the chips count from who holds the tickets, not from the tickets the page has read so far", () => {
   const own = TICKETS.filter((t) => t.assignee?.id === "dan");
-  assert.deepEqual(scopeChips(own, YOU, DAN, HELD).map((c) => [c.scope, c.text, c.count]), [
+  assert.deepEqual(scopeChips(own, YOU, { viewer: DAN, held: HELD }).map((c) => [c.scope, c.text, c.count]), [
     [YOU, "Dan Beck (you)", 2], [ANYONE, "Anyone", 46], [UNASSIGNED, "Unassigned", 40], ["ana", "Ana Ruiz", 3], ["ben", "Ben Park", 1],
   ]);
 });
 
 test("held counts: with none, the chips count the tickets the page holds, as before", () => {
-  assert.deepEqual(scopeChips(TICKETS, YOU, DAN, null), scopeChips(TICKETS, YOU, DAN));
+  assert.deepEqual(scopeChips(TICKETS, YOU, { viewer: DAN, held: null }), scopeChips(TICKETS, YOU, { viewer: DAN }));
 });
 
 test("scopeToRead: the signed-in person's tickets are the first list, a scope is read once, and Anyone covers the rest", () => {
@@ -103,10 +103,10 @@ test("scopeToRead: the signed-in person's tickets are the first list, a scope is
 
 test("A11-123: the chosen person keeps a chip at 0 when the tickets hold none of theirs, named by a ticket of the wider list, and no one else is added", () => {
   const withoutBen = TICKETS.filter((t) => t.assignee?.id !== "ben");
-  const chips = scopeChips(withoutBen, "ben", DAN, null, TICKETS);
+  const chips = scopeChips(withoutBen, "ben", { viewer: DAN, held: null, universe: TICKETS });
   assert.deepEqual(chips.map((c) => [c.scope, c.text, c.count, c.pressed]), [
     [YOU, "Dan Beck (you)", 2, false], [ANYONE, "Anyone", 7, false], [UNASSIGNED, "Unassigned", 2, false], ["ana", "Ana Ruiz", 3, false], ["ben", "Ben Park", 0, true],
   ]);
-  assert.deepEqual(scopeChips(withoutBen, "ben", DAN).map((c) => c.scope), [YOU, ANYONE, UNASSIGNED, "ana"], "without the wider list, a person with no ticket here has no chip");
-  assert.deepEqual(scopeChips(withoutBen, "nobody", DAN, null, withoutBen).map((c) => c.scope), [YOU, ANYONE, UNASSIGNED, "ana"], "and a person no listed ticket names has none");
+  assert.deepEqual(scopeChips(withoutBen, "ben", { viewer: DAN }).map((c) => c.scope), [YOU, ANYONE, UNASSIGNED, "ana"], "without the wider list, a person with no ticket here has no chip");
+  assert.deepEqual(scopeChips(withoutBen, "nobody", { viewer: DAN, held: null, universe: withoutBen }).map((c) => c.scope), [YOU, ANYONE, UNASSIGNED, "ana"], "and a person no listed ticket names has none");
 });

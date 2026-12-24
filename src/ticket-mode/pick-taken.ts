@@ -16,11 +16,13 @@ export const inWork = (ticket: Readonly<{ status: string; statusType?: string }>
  * A taken ticket cannot be selected, so two instances never start one ticket. A ticket this instance ran is never taken, so one left In Progress after a finished run can be queued again.
  * A ticket with no claim is not taken either: one moved to In Progress by hand has nobody to name, which is the cost of the rule.
  * @param ticket the ticket as the tracker shows it, with its state and the type of that state
- * @param takenStates the state names that hold a ticket
- * @param claimant the name a run writes on its ticket as it starts, undefined when the ticket has no claim
- * @param self this instance's own claimant name
+ * @param options the state names that hold a ticket, the claimant and this instance's own name
+ * @param options.takenStates the state names that hold a ticket
+ * @param options.claimant the name a run writes on its ticket as it starts, undefined when the ticket has no claim
+ * @param options.self this instance's own claimant name
  */
-export function takenState(ticket: Readonly<{ status: string; statusType?: string }>, takenStates: readonly string[], claimant: string | undefined, self: string): string | null {
+export function takenState(ticket: Readonly<{ status: string; statusType?: string }>, options: { takenStates: readonly string[]; claimant: string | undefined; self: string }): string | null {
+  const { takenStates, claimant, self } = options;
   return inWork(ticket, takenStates) && claimant !== undefined && claimant !== self ? ticket.status : null;
 }
 

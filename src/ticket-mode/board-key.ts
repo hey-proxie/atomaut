@@ -28,12 +28,16 @@ const OWN_KEY: KeyRemedies = {
 /** The key in `path`, made first, with mode 600, when there is none. */
 export function boardKey(path: string): string {
   mkdirSync(dirname(path), { recursive: true });
+  createKeyFileIfMissing(path);
+  return readBoardKey(path);
+}
+
+function createKeyFileIfMissing(path: string): void {
   try {
     writeFileSync(path, `${randomBytes(KEY_BYTES).toString("hex")}\n`, { mode: 0o600, flag: "wx" });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
   }
-  return readBoardKey(path);
 }
 
 /**
@@ -43,20 +47,27 @@ export function boardKey(path: string): string {
  * @param remedies what to tell the person about a missing file, and about a file that is someone else's or holds no key
  */
 export function readBoardKey(path: string, owner: number | undefined = process.getuid?.(), remedies: KeyRemedies = OWN_KEY): string {
-  let fd: number;
+  const fd = openKeyFile(path, remedies);
   try {
-    fd = openSync(path, "r");
-  } catch {
-    throw new Error(`${path} does not exist: ${remedies.missing}`);
-  }
-  try {
-    const { mode, uid } = fstatSync(fd);
-    if (uid !== owner) throw new Error(`${path} belongs to another user: ${remedies.remake}`);
-    if ((mode & 0o077) !== 0) throw new Error(`${path} can be read by other users (mode ${(mode & 0o777).toString(8)}): run chmod 600 on it`);
-    const key = readFileSync(fd, "utf8").trim();
-    if (!KEY_SHAPE.test(key)) throw new Error(`${path} does not hold a board key: ${remedies.remake}`);
-    return key;
+    return readKeyFrom(fd, { path, owner, remedies });
   } finally {
     closeSync(fd);
   }
+}
+
+function openKeyFile(path: string, remedies: KeyRemedies): number {
+  try {
+    return openSync(path, "r");
+  } catch {
+    throw new Error(`${path} does not exist: ${remedies.missing}`);
+  }
+}
+
+function readKeyFrom(fd: number, file: Readonly<{ path: string; owner: number | undefined; remedies: KeyRemedies }>): string {
+  const { mode, uid } = fstatSync(fd);
+  if (uid !== file.owner) throw new Error(`${file.path} belongs to another user: ${file.remedies.remake}`);
+  if ((mode & 0o077) !== 0) throw new Error(`${file.path} can be read by other users (mode ${(mode & 0o777).toString(8)}): run chmod 600 on it`);
+  const key = readFileSync(fd, "utf8").trim();
+  if (!KEY_SHAPE.test(key)) throw new Error(`${file.path} does not hold a board key: ${file.remedies.remake}`);
+  return key;
 }

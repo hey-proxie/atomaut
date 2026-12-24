@@ -59,7 +59,7 @@ function runPool({ ticks, held, made }: PoolState) {
     dismiss: async (key: string) => { ticks.push(`dismiss ${key}`); },
     applyEdit: async (key: string) => { ticks.push(`apply-edit ${key}`); },
     discardEdit: (key: string) => { ticks.push(`discard-edit ${key}`); },
-    respond: async (key: string) => { ticks.push(`respond ${key}`); made().store.set(respondQueued(made().store.get(), key, 7)); },
+    respond: async (key: string) => { ticks.push(`respond ${key}`); made().store.set(respondQueued(made().store.get(), key, { now: 7 })); },
     stopWriterRun: (id: string) => { ticks.push(`stop-writer ${id}`); },
     remove: async (key: string) => { ticks.push(`remove ${key}`); made().store.set(removeQueued(made().store.get(), key)); },
   };
@@ -70,7 +70,7 @@ async function retryRun({ ticks, made }: PoolState, key: string) {
   const run = made().store.get().entries.find((e) => e.ticket.key === key);
   const refusal = run === undefined ? `${key} is not on the board` : retryRefusal(run);
   if (refusal !== null) throw new Error(`${refusal}, so it was not retried`);
-  made().store.set(retryQueued(made().store.get(), key, 7));
+  made().store.set(retryQueued(made().store.get(), key, { now: 7 }));
 }
 
 function quietPool() {

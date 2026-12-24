@@ -72,26 +72,47 @@ export function spentIn(said: Readonly<{ text: string; at: number; }>): SpentAll
  * @param writtenAt the moment the message was written, epoch ms
  */
 export function limitResetAt(text: string, writtenAt: number): number | null {
+  const reset = resetWordsOf(text);
+  if (reset === null) return null;
+  return resetAtOrNull(reset, writtenAt);
+}
+
+interface ResetWords {
+  monthName: string;
+  dayOfMonth: string;
+  hour: number;
+  minute: number;
+  timeZone: string;
+}
+
+function resetWordsOf(text: string): ResetWords | null {
   const match = LIMIT_MESSAGE.exec(String(text).replace(PANE_LEAD, "").trim());
   if (!match) return null;
   const [, monthName, dayOfMonth, clockHour, minute = "0", meridiem, timeZone] = match;
   if (Number(clockHour) < 1 || Number(clockHour) > 12) return null;
-  const hour = (Number(clockHour) % 12) + (meridiem === "pm" ? 12 : 0);
+  return { monthName, dayOfMonth, hour: (Number(clockHour) % 12) + (meridiem === "pm" ? 12 : 0), minute: Number(minute), timeZone };
+}
+
+function resetAtOrNull(reset: ResetWords, writtenAt: number): number | null {
   try {
-    const today = dateInZone(writtenAt, timeZone);
-    const at = (date: object) => zonedInstant({ ...today, ...date, hour, minute: Number(minute) }, timeZone);
-    if (!monthName) {
-      const sameDay = at({});
-      return sameDay > writtenAt ? sameDay : at({ day: today.day + 1 });
-    }
-    const month = MONTHS.indexOf(monthName);
-    if (month < 0) return null;
-    const dated = at({ month, day: Number(dayOfMonth) });
-    return dated > writtenAt ? dated : at({ year: today.year + 1, month, day: Number(dayOfMonth) });
+    return resetInstant(reset, writtenAt);
   } catch (err: any) {
     if (err instanceof RangeError) return null;
     throw err;
   }
+}
+
+function resetInstant({ monthName, dayOfMonth, hour, minute, timeZone }: ResetWords, writtenAt: number): number | null {
+  const today = dateInZone(writtenAt, timeZone);
+  const at = (date: object) => zonedInstant({ ...today, ...date, hour, minute }, timeZone);
+  if (!monthName) {
+    const sameDay = at({});
+    return sameDay > writtenAt ? sameDay : at({ day: today.day + 1 });
+  }
+  const month = MONTHS.indexOf(monthName);
+  if (month < 0) return null;
+  const dated = at({ month, day: Number(dayOfMonth) });
+  return dated > writtenAt ? dated : at({ year: today.year + 1, month, day: Number(dayOfMonth) });
 }
 
 function dateInZone(instant: number, timeZone: string): { year: number; month: number; day: number; } {
@@ -136,14 +157,18 @@ function zonedInstant({ year, month, day, hour, minute }: { year: number; month:
 export function lastSaidIn(path: string): { role: string; text: string; at: number; } | null {
   const fd = openSync(path, "r");
   try {
-    const size = fstatSync(fd).size;
-    const length = Math.min(size, TRANSCRIPT_TAIL_BYTES);
-    const buffer = Buffer.alloc(length);
-    readSync(fd, buffer, 0, length, size - length);
-    return lastSaidInTail(buffer.toString("utf8"));
+    return lastSaidInTail(readTail(fd));
   } finally {
     closeSync(fd);
   }
+}
+
+function readTail(fd: number): string {
+  const size = fstatSync(fd).size;
+  const length = Math.min(size, TRANSCRIPT_TAIL_BYTES);
+  const buffer = Buffer.alloc(length);
+  readSync(fd, buffer, 0, length, size - length);
+  return buffer.toString("utf8");
 }
 
 /**
@@ -153,15 +178,34 @@ export function lastSaidIn(path: string): { role: string; text: string; at: numb
  */
 export function lastSaidInTail(tail: string): { role: string; text: string; at: number; } | null {
   for (const line of tail.split("\n").reverse()) {
-    let entry: any;
-    try { entry = JSON.parse(line); } catch { continue; }
-    if (skipsEntry(entry)) continue;
-    const content = entry.message?.content;
-    const text = typeof content === "string" ? content
-      : (Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).join("") : "");
-    return { role: entry.type, text, at: Date.parse(entry.timestamp) };
+    const said = saidOn(line);
+    if (said !== null) return said;
   }
   return null;
+}
+
+interface TranscriptEntry {
+  type: string;
+  isSidechain?: boolean;
+  timestamp?: string;
+  message?: { content?: unknown; };
+}
+
+function saidOn(line: string): { role: string; text: string; at: number; } | null {
+  const entry = entryOf(line);
+  if (entry === null || skipsEntry(entry)) return null;
+  const content = entry.message?.content;
+  const text = typeof content === "string" ? content
+    : (Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).join("") : "");
+  return { role: entry.type, text, at: Date.parse(String(entry.timestamp)) };
+}
+
+function entryOf(line: string): TranscriptEntry | null {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -170,6 +214,6 @@ export function lastSaidInTail(tail: string): { role: string; text: string; at: 
  * @param entry the parsed transcript entry
  * @returns whether the entry is skipped
  */
-function skipsEntry(entry: any): boolean {
-  return (entry?.type !== "user" && entry?.type !== "assistant") || entry.isSidechain;
+function skipsEntry(entry: TranscriptEntry): boolean {
+  return (entry.type !== "user" && entry.type !== "assistant") || Boolean(entry.isSidechain);
 }

@@ -71,13 +71,15 @@ test("(1598 e) the shadow records agree / disagree / not-compared against the jo
   assert.equal(asked, 0, "off: the verdict was not asked for");
   const cases: [OrgSideVerdict["kind"], "pass" | "fail" | null, string][] = [["pass", "pass", "agree"], ["fail", "fail", "agree"], ["fail", "pass", "disagree"], ["pass", "fail", "disagree"],
     ["fail", null, "not-compared"], ["not-run", "pass", "not-compared"]];
-  for (const [kind, job, agreement] of cases) {
-    const shadow = shadowOwnedPathsVerdict(agentPr(), { switches: ON, job, verdictOf: verdictFor(kind) });
-    assert.ok(shadow.on);
-    assert.equal(shadow.blocks, false, "a shadow verdict holds nothing, even a fail");
-    assert.equal(shadow.agreement, agreement, `${kind} vs ${job}`);
-  }
+  for (const [kind, job, agreement] of cases) assertShadowRecords([kind, job, agreement], verdictFor(kind));
 });
+
+function assertShadowRecords([kind, job, agreement]: [OrgSideVerdict["kind"], "pass" | "fail" | null, string], verdictOf: () => OrgSideVerdict): void {
+  const shadow = shadowOwnedPathsVerdict(agentPr(), { switches: ON, job, verdictOf });
+  assert.ok(shadow.on);
+  assert.equal(shadow.blocks, false, "a shadow verdict holds nothing, even a fail");
+  assert.equal(shadow.agreement, agreement, `${kind} vs ${job}`);
+}
 
 test("(1598 f) the job's verdict is the `ownedPaths` check alone: its conclusion maps to pass/fail, and absence, a skip or another check's failure is null", () => {
   assert.equal(ownedPathsJobOf([{ name: "ownedPaths", conclusion: "SUCCESS" }]), "pass", "POSITIVE CONTROL");

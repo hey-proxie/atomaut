@@ -92,34 +92,34 @@ test("A11-213: the stamp is set when a head is first read blocked, kept across r
  * @param outcome how the run ended, reviewed by default
  */
 const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
-  const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { model: "sonnet", effort: "high" }, 0);
+  const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
 };
 const handedBackOf = (queue: Queue): string | undefined => queue.entries[0].handedBack;
 
 test("A11-213: a note becomes the run's handedBack and reads Needs you; a null note clears it, and clears no other hand-back", () => {
-  const flagged = recordStaleBlock(finishedQueue(), "A11-203", NOTE);
+  const flagged = recordStaleBlock(finishedQueue(), "A11-203", { note: NOTE });
   assert.equal(handedBackOf(flagged), NOTE);
   assert.equal(runStatus(flagged.entries[0] as ViewEntry), "needs-you");
   assert.equal(reasonOf(flagged.entries[0] as ViewEntry).line, `Off the escalation list: ${NOTE}`, "the card shows the note");
-  assert.equal(handedBackOf(recordStaleBlock(flagged, "A11-203", null)), undefined, "a push, an approval or a round clears the note it set");
+  assert.equal(handedBackOf(recordStaleBlock(flagged, "A11-203", { note: null })), undefined, "a push, an approval or a round clears the note it set");
   const capped = { ...finishedQueue(), entries: [{ ...finishedQueue().entries[0], handedBack: "The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped." }] } as Queue;
-  assert.equal(handedBackOf(recordStaleBlock(capped, "A11-203", null)), capped.entries[0].handedBack, "another hand-back is left alone when the block goes");
-  assert.equal(handedBackOf(recordStaleBlock(capped, "A11-203", NOTE)), capped.entries[0].handedBack, "and is not written over");
+  assert.equal(handedBackOf(recordStaleBlock(capped, "A11-203", { note: null })), capped.entries[0].handedBack, "another hand-back is left alone when the block goes");
+  assert.equal(handedBackOf(recordStaleBlock(capped, "A11-203", { note: NOTE })), capped.entries[0].handedBack, "and is not written over");
   assert.equal(isStaleBlockNote(NOTE), true);
   assert.equal(isStaleBlockNote("a11ign/control #132 conflicts with its base branch main."), false);
 });
 
 test("A11-213: a run that already reads Needs you for its own reason keeps its worker's words, and a failed, concluded or settled run is not flagged", () => {
   const disputed = finishedQueue({ kind: "needs-human", reason: `${PR} is blocked by a rule the ticket overrides` });
-  assert.equal(handedBackOf(recordStaleBlock(disputed, "A11-203", NOTE)), undefined, "the worker's reason is the card's line");
+  assert.equal(handedBackOf(recordStaleBlock(disputed, "A11-203", { note: NOTE })), undefined, "the worker's reason is the card's line");
   for (const outcome of [{ kind: "crashed", reason: "the pool restarted" }, { kind: "checked", reason: "nothing to change" }] as const) {
-    assert.equal(handedBackOf(recordStaleBlock(finishedQueue(outcome), "A11-203", NOTE)), undefined, `${outcome.kind} keeps its own reading`);
+    assert.equal(handedBackOf(recordStaleBlock(finishedQueue(outcome), "A11-203", { note: NOTE })), undefined, `${outcome.kind} keeps its own reading`);
   }
   const completed = { ...finishedQueue(), entries: [{ ...finishedQueue().entries[0], trackerState: "completed" }] } as Queue;
-  assert.equal(handedBackOf(recordStaleBlock(completed, "A11-203", NOTE)), undefined);
+  assert.equal(handedBackOf(recordStaleBlock(completed, "A11-203", { note: NOTE })), undefined);
   const published = { ...finishedQueue(), entries: [{ ...finishedQueue().entries[0], published: { link: null, at: 1 } }] } as Queue;
-  assert.equal(handedBackOf(recordStaleBlock(published, "A11-203", NOTE)), NOTE, "a published run waits on a merge, and is flagged");
+  assert.equal(handedBackOf(recordStaleBlock(published, "A11-203", { note: NOTE })), NOTE, "a published run waits on a merge, and is flagged");
 });
 
 async function assertFlagClearedWhen(settled: Readonly<{ pullStates?: Readonly<Record<string, string>>; trackerState?: string }>): Promise<void> {
@@ -345,7 +345,7 @@ test("A11-352: a note written before the reason was named goes, leaving the run 
 });
 
 test("A11-213: recordPullHeads keeps the stamp it is given", () => {
-  const queue = recordPullHeads(finishedQueue(), "A11-203", { [PR]: { ...BLOCKED, blockedSince: 42 } });
+  const queue = recordPullHeads(finishedQueue(), "A11-203", { heads: { [PR]: { ...BLOCKED, blockedSince: 42 } } });
   assert.equal(queue.entries[0].pullHeads?.[PR]?.blockedSince, 42);
 });
 

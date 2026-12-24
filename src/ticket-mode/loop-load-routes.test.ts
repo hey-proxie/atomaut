@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { portApartFrom, readRounds, ROUTES } from "../../scripts/loop-load.ts";
@@ -35,17 +35,26 @@ test("a throwaway instance's second port is never its first, though a port just 
   assert.equal(await portApartFrom(36991, async () => givenOut.shift() ?? 0), 40000);
 });
 
-test("no round starts after the read phase's time is up, so an instance that holds every read still ends the run", async () => {
-  const server = createServer((_request, response) => { setTimeout(() => response.end("{}"), 300); });
+async function listenOnLoopback(server: Server): Promise<number> {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const { port } = server.address() as { port: number };
+  return port;
+}
+
+async function assertRoundsEndInTime(port: number): Promise<void> {
+  const started = Date.now();
+  const { rounds, routes } = await readRounds(port, { rounds: 20, forMs: 500 });
+  assert.ok(rounds >= 1 && rounds <= 2, `${rounds} rounds`);
+  assert.ok(Date.now() - started < 3_000, "the run ended soon after its time was up");
+  assert.equal(routes.length, ROUTES.length);
+  assert.ok(routes.every((route) => route.p50Ms >= 250), "each read was timed as the stand-in held it");
+}
+
+test("no round starts after the read phase's time is up, so an instance that holds every read still ends the run", async () => {
+  const server = createServer((_request, response) => { setTimeout(() => response.end("{}"), 300); });
+  const port = await listenOnLoopback(server);
   try {
-    const started = Date.now();
-    const { rounds, routes } = await readRounds(port, { rounds: 20, forMs: 500 });
-    assert.ok(rounds >= 1 && rounds <= 2, `${rounds} rounds`);
-    assert.ok(Date.now() - started < 3_000, "the run ended soon after its time was up");
-    assert.equal(routes.length, ROUTES.length);
-    assert.ok(routes.every((route) => route.p50Ms >= 250), "each read was timed as the stand-in held it");
+    await assertRoundsEndInTime(port);
   } finally {
     await new Promise<void>((done) => { server.close(() => done()); });
   }

@@ -46,17 +46,19 @@ function walk(seeds: readonly string[]): Readonly<{ reached: Set<string>; cut: S
   const reached = new Set<string>();
   const cut = new Set<string>();
   const waiting = [...seeds];
-  while (waiting.length > 0) {
-    const file = waiting.pop()!;
-    if (reached.has(file) || !existsSync(join(CHECKOUT, file))) continue;
-    reached.add(file);
-    importsOf(file).forEach((next) => {
-      const edge = `${file} -> ${next}`;
-      if (edge in EDGE_EXCEPTIONS) cut.add(edge);
-      else waiting.push(next);
-    });
-  }
+  while (waiting.length > 0) visitNextModule(waiting, reached, cut);
   return { reached, cut };
+}
+
+function visitNextModule(waiting: string[], reached: Set<string>, cut: Set<string>): void {
+  const file = waiting.pop()!;
+  if (reached.has(file) || !existsSync(join(CHECKOUT, file))) return;
+  reached.add(file);
+  importsOf(file).forEach((next) => {
+    const edge = `${file} -> ${next}`;
+    if (edge in EDGE_EXCEPTIONS) cut.add(edge);
+    else waiting.push(next);
+  });
 }
 
 /** The modules `file` loads at run time, as paths from the checkout's root. */

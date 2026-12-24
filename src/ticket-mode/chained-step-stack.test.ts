@@ -42,7 +42,7 @@ function readBy(read: readonly Blocker[], ...entries: Entry[]): Queue {
 }
 
 const chainedOf = (queue: Queue): Entry => queue.entries.find((entry) => entry.ticket.key === "A11-528")!;
-const startedKeys = (queue: Queue): string[] => nextStarts(queue, 0, 4).map((entry) => entry.ticket.key);
+const startedKeys = (queue: Queue): string[] => nextStarts(queue, { load: 0, cores: 4 }).map((entry) => entry.ticket.key);
 const baseOf = (queue: Queue) => stackedOn(chainedOf(queue), queue.entries).map(({ key, url, branch }) => ({ key, url, branch }));
 
 test("HEY-184: a ticket chained on a blocker between steps waits for the step's pull request to merge; one recorded as stacked keeps its stack on the blocker's step branch, with the pull request that step has open", () => {

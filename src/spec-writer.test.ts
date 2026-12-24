@@ -49,13 +49,15 @@ test("DONE-WHEN 1c: no prompt file is a refusal that names the path, never a bui
 });
 
 test("the prompt carries three to five examples: two and six are refused, three and five are read", () => {
-  for (const exampleCount of [2, 6]) {
-    const read = readSpecWriterPrompt(checkoutWith(promptText(exampleCount)));
-    assert.equal(read.ok, false, `${exampleCount} examples`);
-    assert.match((read as { reason: string }).reason, /3.5 examples/);
-  }
+  for (const exampleCount of [2, 6]) assertExampleCountRefused(exampleCount);
   for (const n of [3, 5]) assert.equal(readSpecWriterPrompt(checkoutWith(promptText(n))).ok, true, `${n} examples`);
 });
+
+function assertExampleCountRefused(exampleCount: number) {
+  const read = readSpecWriterPrompt(checkoutWith(promptText(exampleCount)));
+  assert.equal(read.ok, false, `${exampleCount} examples`);
+  assert.match((read as { reason: string }).reason, /3.5 examples/);
+}
 
 test("DONE-WHEN 1a: tests that PASS on main are refused as `no behaviour change specified`", () => {
   const verdict = proveTestsFail(GREEN);
@@ -139,14 +141,16 @@ test("no prompt file: the model is never called and the row is refused", async (
 });
 
 test("a draft with no test file, or with no run command, is refused before anything is run", async () => {
-  for (const bad of [{ ...DRAFT, testFiles: [] }, { ...DRAFT, run: "" }]) {
-    const calls: string[] = [];
-    const result = await writeSpec({
-      row: 5116, intent: "x", checkout: checkoutWith(promptText(3)), enabled: true,
-      generate: () => bad, runOnMain: (c) => { calls.push(c); return RED; },
-      commitTests: () => { calls.push("commit"); }, promote: () => { calls.push("promote"); }, refuse: () => {},
-    });
-    assert.equal(result.status, "refused");
-    assert.deepEqual(calls, []);
-  }
+  for (const bad of [{ ...DRAFT, testFiles: [] }, { ...DRAFT, run: "" }]) await assertDraftRefusedBeforeRun(bad);
 });
+
+async function assertDraftRefusedBeforeRun(bad: SpecDraft) {
+  const calls: string[] = [];
+  const result = await writeSpec({
+    row: 5116, intent: "x", checkout: checkoutWith(promptText(3)), enabled: true,
+    generate: () => bad, runOnMain: (c) => { calls.push(c); return RED; },
+    commitTests: () => { calls.push("commit"); }, promote: () => { calls.push("promote"); }, refuse: () => {},
+  });
+  assert.equal(result.status, "refused");
+  assert.deepEqual(calls, []);
+}

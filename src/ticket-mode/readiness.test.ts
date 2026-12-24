@@ -109,6 +109,14 @@ test("A11-443: a call that fails is kept as failed and said, and is not tried ag
   assert.deepEqual(said, ["the readiness of A11-1 could not be scored: the model's answer could not be read (exit 1): claude: the allowance is spent"]);
 });
 
+async function assertMalformedRecordFailsClosed(what: string, record: unknown, why: RegExp) {
+  const dir = keptFile(JSON.stringify({ scores: { "A11-9": SCORED, "A11-1": record } }));
+  await assertFailsClosed(dir, why).catch((error: unknown) => {
+    throw new Error(`${what}: ${(error as Error).message}`);
+  });
+  await assertFailsClosed(dir, /bad record for A11-1/);
+}
+
 /** A state directory whose kept scores file holds `contents`, written as is. */
 function keptFile(contents: string): string {
   const dir = tmpDir("readiness-");
@@ -126,19 +134,23 @@ async function assertFailsClosed(dir: string, why: RegExp): Promise<void> {
   const before = readFileSync(readinessPath(dir));
   const { readiness, prompts, said } = scorer({ dir });
   const empty = ticketOf("A11-2", "");
-  for (let ask = 0; ask < 2; ask += 1) {
-    const [, answer] = post(readiness, [VAGUE, empty]);
-    for (const key of ["A11-1", "A11-2"]) {
-      const view = answer.scores[key];
-      assert.equal(view?.state, "failed", `${key} is failed, not scored again`);
-      assert.match((view as { reason: string }).reason, why);
-    }
-    await readiness.idle();
-  }
+  for (let ask = 0; ask < 2; ask += 1) await assertAskFailsBothWith(readiness, empty, why);
   assert.equal(prompts.length, 0, "the model is not asked");
   assert.deepEqual(readFileSync(readinessPath(dir)), before, "the file is left byte for byte as it was");
   assert.equal(said.length, 1, "the unreadable file is said once, not on every ask");
   assert.match(said[0]!, why);
+}
+
+async function assertAskFailsBothWith(readiness: ReturnType<typeof scorer>["readiness"], empty: Ticket, why: RegExp) {
+  const [, answer] = post(readiness, [VAGUE, empty]);
+  for (const key of ["A11-1", "A11-2"]) assertFailedWithReason(answer, key, why);
+  await readiness.idle();
+}
+
+function assertFailedWithReason(answer: ReadinessAnswer, key: string, why: RegExp) {
+  const view = answer.scores[key];
+  assert.equal(view?.state, "failed", `${key} is failed, not scored again`);
+  assert.match((view as { reason: string }).reason, why);
 }
 
 /** A scorer over a fresh state directory (or `dir`), asking a model that answers `reply` to every prompt, and what it was asked and said. */
@@ -158,7 +170,7 @@ function scorer({ reply = (): ExecResult => answered(LOW), dir = tmpDir("readine
  * @param options.on whether tickets.readiness is on
  */
 function post(readiness: ReturnType<typeof scorer>["readiness"], tickets: readonly Ticket[], { keys = tickets.map(({ key }) => key), on = true }: { keys?: readonly string[]; on?: boolean } = {}): [number, ReadinessAnswer] {
-  const answer = readinessRoute({ on, readiness, known: new Map(tickets.map((ticket) => [ticket.key, ticket])) }, "POST", "/api/readiness", { keys });
+  const answer = readinessRoute({ on, readiness, known: new Map(tickets.map((ticket) => [ticket.key, ticket])) }, { method: "POST", path: "/api/readiness", body: { keys } });
   assert.ok(answer !== undefined, "the route answers POST /api/readiness");
   return answer;
 }
@@ -206,13 +218,7 @@ const BAD_RECORDS: ReadonlyArray<readonly [string, unknown, RegExp]> = [
 ];
 
 test("A11-443: a kept scores file holding one malformed record, at any depth, fails closed: no model call, the file unchanged, the key and the field named", async () => {
-  for (const [what, record, why] of BAD_RECORDS) {
-    const dir = keptFile(JSON.stringify({ scores: { "A11-9": SCORED, "A11-1": record } }));
-    await assertFailsClosed(dir, why).catch((error: unknown) => {
-      throw new Error(`${what}: ${(error as Error).message}`);
-    });
-    await assertFailsClosed(dir, /bad record for A11-1/);
-  }
+  for (const [what, record, why] of BAD_RECORDS) await assertMalformedRecordFailsClosed(what, record, why);
 });
 
 test("A11-443: every record the scorer writes (scored, failed, and the empty description's) reads back as good", async () => {
@@ -269,8 +275,8 @@ test("A11-443: while tickets.readiness is off the route answers off and asks the
 test("A11-443: a ticket the page has no copy of is left out, keys that are not a list are refused, and another route is not this one's", () => {
   const { readiness } = scorer();
   assert.deepEqual(post(readiness, [], { keys: ["A11-9"] }), [200, { on: true, scores: {} }]);
-  assert.throws(() => readinessRoute({ on: true, readiness, known: new Map() }, "POST", "/api/readiness", { keys: "A11-1" }), /keys must be a list/);
-  assert.equal(readinessRoute({ on: true, readiness, known: new Map() }, "GET", "/api/readiness", {}), undefined);
+  assert.throws(() => readinessRoute({ on: true, readiness, known: new Map() }, { method: "POST", path: "/api/readiness", body: { keys: "A11-1" } }), /keys must be a list/);
+  assert.equal(readinessRoute({ on: true, readiness, known: new Map() }, { method: "GET", path: "/api/readiness", body: {} }), undefined);
 });
 
 test("A11-443: a score is a whole number from 0 to 100 with at most three one-line reasons, and a reply without one is none", () => {

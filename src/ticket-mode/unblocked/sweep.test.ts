@@ -83,8 +83,8 @@ type Parking = Readonly<{ tickets?: Ticket[]; queue?: (queue: Queue) => Queue; w
 
 const PARKED: Readonly<Record<string, Parking>> = {
   "do not queue": { tickets: [ticketOf("A-9", [LABEL, "do not queue"])], why: /it carries the label do not queue/ },
-  removed: { queue: (queue) => logEvent(logEvent(queue, "A-9", T0 - MINUTE, { kind: "queued", model: "m", effort: "e", planFirst: false }), "A-9", T0 - 1, { kind: "removed" }), why: /a person took it off the queue/ },
-  "needs-human": { queue: (queue) => logEvent(logEvent(queue, "A-9", T0 - MINUTE, { kind: "started", model: "m", effort: "e", instance: null }), "A-9", T0 - 1, { kind: "finished", outcome: "needs-human" }), why: /ended needs-human/ },
+  removed: { queue: (queue) => logEvent(logEvent(queue, "A-9", { at: T0 - MINUTE, body: { kind: "queued", model: "m", effort: "e", planFirst: false } }), "A-9", { at: T0 - 1, body: { kind: "removed" } }), why: /a person took it off the queue/ },
+  "needs-human": { queue: (queue) => logEvent(logEvent(queue, "A-9", { at: T0 - MINUTE, body: { kind: "started", model: "m", effort: "e", instance: null } }), "A-9", { at: T0 - 1, body: { kind: "finished", outcome: "needs-human" } }), why: /ended needs-human/ },
   claimed: { tickets: [ticketOf("A-9", [LABEL], { status: "In Progress", statusType: "unstarted" })], why: /holds it/ },
 };
 
@@ -143,7 +143,7 @@ test("HEY-171: a queue add that throws is a refusal, and the next pass tries no 
 test("HEY-171: a ticket already on the board is not queued again, and is no signal", async () => {
   const made = board();
   await sync(made);
-  made.store.set(enqueue(made.store.get(), [ticketOf("A-9")], { model: "sonnet", effort: "high" }, T0));
+  made.store.set(enqueue(made.store.get(), [ticketOf("A-9")], { choice: { model: "sonnet", effort: "high" }, now: T0 }));
   made.finish("A-1");
   later(made);
   await sync(made);
@@ -168,7 +168,7 @@ test("HEY-171: the tracker is asked at most every five minutes, and at once when
   await sync(made);
   await sync(made);
   assert.equal(made.world.reads, 1, "asked a moment ago");
-  made.store.set(logEvent(made.store.get(), "B-1", made.world.now + 1, { kind: "merged", url: "https://github.com/o/r/pull/1" }));
+  made.store.set(logEvent(made.store.get(), "B-1", { at: made.world.now + 1, body: { kind: "merged", url: "https://github.com/o/r/pull/1" } }));
   made.advance(2);
   await sync(made);
   assert.equal(made.world.reads, 2, "a merge since the last read");
@@ -240,7 +240,7 @@ function board(over: { claims?: Map<string, string>; add?: (keys: readonly strin
   const world = { tickets: [ticketOf("A-9")], blockers: new Map<string, Blocker[]>([["A-9", [blocker("A-1", "started")]]]), reads: 0, now: T0 };
   let queue: Queue = emptyQueue(3);
   const queueWritten = over.add ?? (async (keys: readonly string[]) => {
-    for (const key of keys) queue = enqueue(queue, [ticketOf(key)], { model: "sonnet", effort: "high" }, world.now);
+    for (const key of keys) queue = enqueue(queue, [ticketOf(key)], { choice: { model: "sonnet", effort: "high" }, now: world.now });
     return { queued: keys.length };
   });
   const calls: { keys: readonly string[]; after: unknown }[] = [];

@@ -132,7 +132,7 @@ const choice = { model: "opus", effort: "high" };
 const linkTo = (workspace: string, pane: string) => terminalLink(TERMINAL, { ticket: { key: "x" }, phase: "running", workspace, pane } as unknown as Parameters<typeof terminalLink>[1])!;
 
 test("A11-129: a terminal a run holds is live; a run that has ended says how and why, for a ticket, a new-ticket request or a publish; and a link no run holds is unknown", () => {
-  let queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticketOf("NBF-1")], choice, 1), "NBF-1", 2), "NBF-1", "w1", "w1:p1");
+  let queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticketOf("NBF-1")], { choice, now: 1 }), "NBF-1", { now: 2 }), "NBF-1", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(terminalRunOf(queue, TERMINAL, linkTo("w1", "w1:p1")), { state: "live" });
   queue = finish(queue, "NBF-1", { outcome: { kind: "crashed", reason: "its herdr workspace is gone" }, now: 5 });
   assert.deepEqual(terminalRunOf(queue, TERMINAL, linkTo("w1", "w1:p1")), { state: "ended", outcome: "failed", run: "NBF-1", kind: "ticket", reason: "its herdr workspace is gone" });

@@ -95,7 +95,7 @@ test("#484 port.ts names no `gh` call and imports no adapter", () => {
 });
 
 test("#484 no file under src/ticket-port spawns `gh` or imports an adapter: the adapter is the GitHub plugin's, and the delegate that keeps its path takes it from the code host", () => {
-  const files = readdirSync(HERE).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+  const files = readdirSync(HERE, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
   assert.ok(files.includes("port.ts") && files.includes("github-adapter.ts"), "the walk sees port.ts and the adapter's delegate: an empty walk would pass for the wrong reason");
   for (const file of files) assertNoGhAndNoAdapter(file);
 });

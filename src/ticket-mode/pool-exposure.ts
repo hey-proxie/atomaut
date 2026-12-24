@@ -36,13 +36,19 @@ export function reconcileExposure(ctx: PoolContext): Promise<void> | null {
 async function checkServes(ctx: PoolContext, check: () => Promise<readonly ServeCheck[]>): Promise<void> {
   const { exposure } = ctx;
   exposure.at = ctx.now();
+  const checks = await readServeChecks(check);
+  if (checks === null) return;
+  exposure.checks = checks;
+  say(exposure, checks);
+}
+
+async function readServeChecks(check: () => Promise<readonly ServeCheck[]>): Promise<readonly ServeCheck[] | null> {
   try {
-    exposure.checks = await check();
+    return await check();
   } catch (err) {
     log(`the serves could not be checked: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
-    return;
+    return null;
   }
-  say(exposure, exposure.checks);
 }
 
 /** Say each check's line once: the same line again is not said, and a service that is back in place forgets its last line, so a later loss is said.

@@ -29,7 +29,7 @@ function boardOf(over: (ticket: Ticket) => object = () => ({})) {
   const ticket = fakeTicket("A11-1", { description: DESCRIPTION });
   const tracker = createFakeTracker([ticket]);
   const queuePath = join(dir, "queue.json");
-  const queued = enqueue(emptyQueue(1), [ticket], { model: "sonnet", effort: "high" }, 0, null);
+  const queued = enqueue(emptyQueue(1), [ticket], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
   saveQueue(queuePath, { ...queued, entries: queued.entries.map((entry) => ({ ...entry, ...over(ticket) })) });
   const noop = () => {};
   const pool = { tick: async () => {}, reviewNewHeads: noop, stopWriterRun: noop, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {},

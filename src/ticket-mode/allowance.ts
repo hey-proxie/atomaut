@@ -48,6 +48,8 @@ const MISS_RETRY_MS = 60_000;
 type TranscriptRead = Readonly<{ size: number; mtimeMs: number; said: Readonly<{ spent: SpentAllowance | null; at: number }> | null }>;
 /** What one pool remembers of its workers' transcripts: where each session's is (a session's file does not move), when one was last looked for and not found, and what was last read of each. */
 type TranscriptMemory = Readonly<{ paths: Map<string, string>; misses: Map<string, number>; reads: Map<string, TranscriptRead> }>;
+type TranscriptSearch = Readonly<{ ctx: PoolContext; id: string; paths: Map<string, string>; misses: Map<string, number> }>;
+type ResumeDue = Readonly<{ entry: Entry; hold: AllowanceHold; seen: string; now: number; last: number | undefined }>;
 
 /** Each pool's memory of its transcripts, kept with the pool and dropped with it. */
 const memories = new WeakMap<PoolContext, TranscriptMemory>();
@@ -62,10 +64,12 @@ const memories = new WeakMap<PoolContext, TranscriptMemory>();
  *
  * @param ctx the pool's context, which reads the transcripts and the panes
  * @param entry the run's entry on the queue
- * @param place where the run's agent is in herdr
- * @param seen the agent's status as herdr reads it, such as `working`, `blocked` or `idle`
+ * @param options the run's agent and its status
+ * @param options.place where the run's agent is in herdr
+ * @param options.seen the agent's status as herdr reads it, such as `working`, `blocked` or `idle`
  */
-export async function readAllowance(ctx: PoolContext, entry: Entry, place: RunPlace, seen: string): Promise<AllowanceRead> {
+export async function readAllowance(ctx: PoolContext, entry: Entry, options: { place: RunPlace; seen: string }): Promise<AllowanceRead> {
+  const { place, seen } = options;
   if (seen === "working") return CLEAR;
   const said = await transcriptAllowance(ctx, entry);
   if (seen === "idle" || seen === "done" || saidStillSpent(said, ctx.now())) return said;
@@ -82,12 +86,18 @@ export async function readAllowance(ctx: PoolContext, entry: Entry, place: RunPl
  */
 async function paneAllowance(ctx: PoolContext, entry: Entry, place: RunPlace): Promise<AllowanceRead> {
   try {
-    const pane = await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], HERDR_CALL_MS);
-    const spent = spentOnLimitMenu(pane, ctx.now(), entry.allowance);
-    return spent === null ? CLEAR : spentRead(spent);
+    return readOfSpent(spentOnLimitMenu(await visiblePane(ctx, place), ctx.now(), entry.allowance));
   } catch {
     return UNKNOWN;
   }
+}
+
+function readOfSpent(spent: SpentAllowance | null): AllowanceRead {
+  return spent === null ? CLEAR : spentRead(spent);
+}
+
+async function visiblePane(ctx: PoolContext, place: RunPlace): Promise<string> {
+  return ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], HERDR_CALL_MS);
 }
 
 /**
@@ -116,13 +126,15 @@ export function spentOnLimitMenu(pane: string, now: number, held?: AllowanceHold
 async function transcriptAllowance(ctx: PoolContext, entry: Entry): Promise<AllowanceRead> {
   try {
     const path = transcriptOf(ctx, entry);
-    if (path === null) return UNKNOWN;
-    const { said } = await readTranscript(ctx, path);
-    if (said === null) return UNKNOWN;
-    return said.spent !== null && said.at >= (entry.startedAt ?? 0) ? spentRead(said.spent) : CLEAR;
+    return path === null ? UNKNOWN : allowanceSaid(entry, await readTranscript(ctx, path));
   } catch {
     return UNKNOWN;
   }
+}
+
+function allowanceSaid(entry: Entry, { said }: TranscriptRead): AllowanceRead {
+  if (said === null) return UNKNOWN;
+  return said.spent !== null && said.at >= (entry.startedAt ?? 0) ? spentRead(said.spent) : CLEAR;
 }
 
 /**
@@ -136,19 +148,21 @@ async function readTranscript(ctx: PoolContext, path: string): Promise<Transcrip
   const { reads } = memoryOf(ctx);
   const last = reads.get(path);
   if (last !== undefined && last.size === size && last.mtimeMs === mtimeMs) return last;
-  const length = Math.min(size, TRANSCRIPT_TAIL_BYTES);
-  const file = await open(path, "r");
-  let tail: string;
-  try {
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, size - length);
-    tail = buffer.toString("utf8", 0, bytesRead);
-  } finally {
-    await file.close();
-  }
-  const said = lastSaidInTail(tail);
+  const said = lastSaidInTail(await tailOf(path, size));
   const read = { size, mtimeMs, said: said === null ? null : { spent: said.role === "assistant" ? spentIn(said) : null, at: said.at } };
   remember(reads, path, read);
   return read;
+}
+
+async function tailOf(path: string, size: number): Promise<string> {
+  const length = Math.min(size, TRANSCRIPT_TAIL_BYTES);
+  const file = await open(path, "r");
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, size - length);
+    return buffer.toString("utf8", 0, bytesRead);
+  } finally {
+    await file.close();
+  }
 }
 
 /**
@@ -183,6 +197,10 @@ export function transcriptOf(ctx: PoolContext, entry: Entry): string | null {
   if (known !== undefined) return known;
   const missed = misses.get(id);
   if (missed !== undefined && ctx.now() - missed < MISS_RETRY_MS) return null;
+  return searchTranscript({ ctx, id, paths, misses });
+}
+
+function searchTranscript({ ctx, id, paths, misses }: TranscriptSearch): string | null {
   const found = findTranscript(ctx.transcripts, id);
   if (found === null) remember(misses, id, ctx.now());
   else remember(paths, id, found);
@@ -207,11 +225,14 @@ export const holdChanges = (entry: Entry, spent: SpentAllowance): boolean =>
  *
  * @param queue the board's queue, which holds the run
  * @param key the ticket key of the run to hold
- * @param spent the message and the reset the run is held until
- * @param now the clock, in milliseconds, which dates a new hold
+ * @param options the message and the reset the run is held until, and the clock
+ * @param options.spent the message and the reset the run is held until
+ * @param options.now the clock, in milliseconds, which dates a new hold
  */
-export const holdAllowance = (queue: Queue, key: string, spent: SpentAllowance, now: number): Queue =>
-  replace(queue, key, ({ prompt: _menu, ...entry }) => ({ ...entry, waiting: false, allowance: { until: spent.until, text: spent.text, since: entry.allowance?.since ?? now } }));
+export const holdAllowance = (queue: Queue, key: string, options: { spent: SpentAllowance; now: number }): Queue => {
+  const { spent, now } = options;
+  return replace(queue, key, ({ prompt: _menu, ...entry }) => ({ ...entry, waiting: false, allowance: { until: spent.until, text: spent.text, since: entry.allowance?.since ?? now } }));
+};
 
 /**
  * The run `key` is no longer out of allowance: its hold is dropped. PURE.
@@ -239,12 +260,14 @@ const resumes = new WeakMap<PoolContext, Map<string, number>>();
  *
  * @param ctx the pool's context, which sends the prompt
  * @param entry the run's entry on the queue
- * @param place where the run's agent is in herdr
- * @param seen the agent's status as herdr reads it
+ * @param options the run's agent and its status
+ * @param options.place where the run's agent is in herdr
+ * @param options.seen the agent's status as herdr reads it
  */
-export async function resumeAfterReset(ctx: PoolContext, entry: Entry, place: RunPlace, seen: string): Promise<void> {
+export async function resumeAfterReset(ctx: PoolContext, entry: Entry, options: { place: RunPlace; seen: string }): Promise<void> {
+  const { place, seen } = options;
   const now = ctx.now();
-  if (entry.allowance === undefined || !dueForResume(entry, entry.allowance, seen, now, resumesOf(ctx).get(place.name))) return;
+  if (entry.allowance === undefined || !dueForResume({ entry, hold: entry.allowance, seen, now, last: resumesOf(ctx).get(place.name) })) return;
   remember(resumesOf(ctx), place.name, now);
   if (seen !== "idle" && seen !== "done" && !(await cancelLimitMenu(ctx, place))) return;
   if (ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.phase !== "running") return;
@@ -263,15 +286,11 @@ function resumesOf(ctx: PoolContext): Map<string, number> {
  * Whether a held run is due to be told its allowance is back at `now`: its reset has passed by {@link ALLOWANCE_GRACE_MS}, no person is at its terminal, its agent is not working, and the board did not tell it within
  * {@link ALLOWANCE_RETRY_MS} (`last`). PURE.
  *
- * @param entry the run's entry on the queue
- * @param hold the allowance the run is held on
- * @param seen the agent's status as herdr reads it
- * @param now the clock, in milliseconds
- * @param last when the board last told the run, in milliseconds, if it has
+ * @param slot the run's entry on the queue, the allowance it is held on, the agent's status as herdr reads it, the clock in milliseconds, and when the board last told the run, if it has
  */
-function dueForResume(entry: Entry, hold: AllowanceHold, seen: string, now: number, last: number | undefined): boolean {
-  if (entry.talk === true || seen === "working" || stillSpent(hold.until, now)) return false;
-  return last === undefined || now - last >= ALLOWANCE_RETRY_MS;
+function dueForResume(slot: ResumeDue): boolean {
+  if (slot.entry.talk === true || slot.seen === "working" || stillSpent(slot.hold.until, slot.now)) return false;
+  return slot.last === undefined || slot.now - slot.last >= ALLOWANCE_RETRY_MS;
 }
 
 /**
@@ -283,6 +302,10 @@ function dueForResume(entry: Entry, hold: AllowanceHold, seen: string, now: numb
 async function cancelLimitMenu(ctx: PoolContext, place: RunPlace): Promise<boolean> {
   const screen = await readScreen(ctx, place);
   if (screen === null || !showsLimitMenu(screen)) return false;
+  return escapeLimitMenu(ctx, place);
+}
+
+async function escapeLimitMenu(ctx: PoolContext, place: RunPlace): Promise<boolean> {
   try {
     await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "send-keys", await agentTargetAsync(ctx, place), "esc"], HERDR_CALL_MS);
     return true;

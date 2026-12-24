@@ -3,18 +3,18 @@
 /** An incident is one standing event per episode: the same day, versions and screen write one ledger line. The roads the row does not name are tested too, because a wrong revert would strand reviewers on them. A healthy pane that prints `working directory clean` is not a picker. A Claude target the registry does not answer with a version, or cannot be asked, is no target, never a guess. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TRUST } from "./agent-tool-update/trust-fixture.ts";
 import { codexClientDaemonDrift } from "./codex-drift.ts";
 import { COMMANDS } from "./commands.ts";
 import { parseFailureLedger, recordFailures, type FailureEvent } from "./failure-ledger.ts";
-import { TOOL_DRIFT_KIND, hostSeams, judgeSmoke, plainDialogOnScreen, productOfSeat, toolsHeldBy, updateAgentTools, type Deps, type Options, type SmokeKind, type SmokeRaw, type Tool, type Versions } from "./agent-tool-update.ts";
+import { TOOL_DRIFT_KIND, judgeSmoke, plainDialogOnScreen, productOfSeat, toolsHeldBy, updateAgentTools, type Deps, type Options, type SmokeKind, type SmokeRaw, type Tool, type Versions } from "./agent-tool-update.ts";
 
 const OLD: Versions = { "codex-cli": "0.157.0", "codex-daemon": "0.162.1", "claude-code": "2.1.296" };
 const NEW = { "codex-cli": "0.162.1", "codex-daemon": "0.162.1", "claude-code": "2.1.296" } as const;
 const PROMPT = "OpenAI Codex\n\n› Ask Codex to do anything\n\n  ? for shortcuts";
-const TRUST = "Do you trust the files in this folder?\n\n  1. Yes, proceed\n  2. No, exit";
 
 type Log = { moves: string[], reverts: string[], smokes: SmokeKind[], recorded: FailureEvent[][], sleeps: number[] };
 
@@ -115,19 +115,22 @@ test("NEGATIVE CONTROL: a move whose smoke start shows a dialog is reverted and 
 test("the incident is a real ledger line: written, parseable, and not written a second time for the same episode", () => {
   const dir = mkdtempSync(join(tmpdir(), "agent-tool-update-"));
   try {
-    const ledger = join(dir, "failure-ledger");
-    const bad = { reviewer: { opened: true, started: true, pane: TRUST } } as const;
-    const first = updateAgentTools({ ...host({ screens: bad, ledger }).deps, dialogOf: plainDialogOnScreen });
-    assert.match(first.line, /1 tool-drift-interactive-prompt incident recorded/);
-    const entries = parseFailureLedger(readFileSync(ledger, "utf8"));
-    assert.equal(entries.length, 1);
-    assert.equal(entries[0].classKey, TOOL_DRIFT_KIND);
-    updateAgentTools({ ...host({ screens: bad, ledger }).deps, dialogOf: plainDialogOnScreen });
-    assert.equal(parseFailureLedger(readFileSync(ledger, "utf8")).length, 1);
+    assertIncidentIsALedgerLine(join(dir, "failure-ledger"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertIncidentIsALedgerLine(ledger: string) {
+  const bad = { reviewer: { opened: true, started: true, pane: TRUST } } as const;
+  const first = updateAgentTools({ ...host({ screens: bad, ledger }).deps, dialogOf: plainDialogOnScreen });
+  assert.match(first.line, /1 tool-drift-interactive-prompt incident recorded/);
+  const entries = parseFailureLedger(readFileSync(ledger, "utf8"));
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].classKey, TOOL_DRIFT_KIND);
+  updateAgentTools({ ...host({ screens: bad, ledger }).deps, dialogOf: plainDialogOnScreen });
+  assert.equal(parseFailureLedger(readFileSync(ledger, "utf8")).length, 1);
+}
 
 test("a worker's dialog reverts the Claude tool and names Claude's versions, not Codex's", () => {
   const claudeBehind = host({ start: { ...OLD, "claude-code": "2.1.296" }, target: { ...NEW, "claude-code": "2.1.297" },
@@ -212,6 +215,39 @@ test("the caller's own session is not held on, and an unreadable listing HOLDS t
 const CODEX_ONLY = { start: OLD, target: NEW } as const;
 const CLAUDE_ONLY = { start: OLD, target: { ...OLD, "claude-code": "2.1.297" } } as const;
 const BOTH = { start: OLD, target: { ...NEW, "claude-code": "2.1.297" } } as const;
+test("#665: only codex-cli to move and Claude seats mid-turn gives NO refusal, no wait, and the seat is not named", () => {
+  for (const seat of ["worker-agent-org-665", "worker-1", "ceo", "orchestrator", "product-manager"]) {
+    assertCodexMoveNotHeldBy(seat);
+  }
+  const control = run(host({ ...CODEX_ONLY, working: [["reviewer-1"]] }));
+  assert.equal(control.outcome, "busy", "control: the same move is held by a reviewer");
+});
+
+function assertCodexMoveNotHeldBy(seat: string) {
+  const codexMoving = host({ ...CODEX_ONLY, working: [[seat]] });
+  const result = run(codexMoving);
+  assert.equal(result.outcome, "kept", seat);
+  assert.deepEqual(codexMoving.log.moves, ["codex-cli->0.162.1"], seat);
+  assert.deepEqual(codexMoving.log.sleeps, [], `${seat} is not waited for`);
+  assert.doesNotMatch(result.line, new RegExp(seat));
+}
+
+test("#665: only claude-code to move and a reviewer mid-turn gives no refusal; the control is a worker, which is held", () => {
+  for (const seat of ["reviewer-1", "reviewer-agent-org-601", "reviewer"]) {
+    assertClaudeMoveNotHeldBy(seat);
+  }
+  const control = run(host({ ...CLAUDE_ONLY, working: [["worker-agent-org-665"]] }));
+  assert.equal(control.outcome, "busy");
+  assert.match(control.line, /REFUSED: worker-agent-org-665 \(runs claude, held for claude-code\) is mid-turn/);
+});
+
+function assertClaudeMoveNotHeldBy(seat: string) {
+  const { seated, result } = seatRun(CLAUDE_ONLY, seat);
+  assert.equal(result.outcome, "kept", seat);
+  assert.deepEqual(seated.log.moves, ["claude-code->2.1.297"], seat);
+  assert.deepEqual(seated.log.sleeps, []);
+}
+
 /**
  * One seat mid-turn while the move runs. The hold is the seats that run a tool this run moves.
  *
@@ -222,31 +258,6 @@ function seatRun(move: typeof CODEX_ONLY | typeof CLAUDE_ONLY, seat: string) {
   const seated = host({ ...move, working: [[seat]] });
   return { seated, result: run(seated) };
 }
-
-test("#665: only codex-cli to move and Claude seats mid-turn gives NO refusal, no wait, and the seat is not named", () => {
-  for (const seat of ["worker-agent-org-665", "worker-1", "ceo", "orchestrator", "product-manager"]) {
-    const codexMoving = host({ ...CODEX_ONLY, working: [[seat]] });
-    const result = run(codexMoving);
-    assert.equal(result.outcome, "kept", seat);
-    assert.deepEqual(codexMoving.log.moves, ["codex-cli->0.162.1"], seat);
-    assert.deepEqual(codexMoving.log.sleeps, [], `${seat} is not waited for`);
-    assert.doesNotMatch(result.line, new RegExp(seat));
-  }
-  const control = run(host({ ...CODEX_ONLY, working: [["reviewer-1"]] }));
-  assert.equal(control.outcome, "busy", "control: the same move is held by a reviewer");
-});
-
-test("#665: only claude-code to move and a reviewer mid-turn gives no refusal; the control is a worker, which is held", () => {
-  for (const seat of ["reviewer-1", "reviewer-agent-org-601", "reviewer"]) {
-    const { seated, result } = seatRun(CLAUDE_ONLY, seat);
-    assert.equal(result.outcome, "kept", seat);
-    assert.deepEqual(seated.log.moves, ["claude-code->2.1.297"], seat);
-    assert.deepEqual(seated.log.sleeps, []);
-  }
-  const control = run(host({ ...CLAUDE_ONLY, working: [["worker-agent-org-665"]] }));
-  assert.equal(control.outcome, "busy");
-  assert.match(control.line, /REFUSED: worker-agent-org-665 \(runs claude, held for claude-code\) is mid-turn/);
-});
 
 test("#665: both products moving, either seat mid-turn refuses naming that seat, and both seats refuse naming both", () => {
   const reviewer = run(host({ ...BOTH, working: [["reviewer-2"]] }));
@@ -265,14 +276,18 @@ test("#665: both products moving, either seat mid-turn refuses naming that seat,
 test("#665: a seat whose label matches neither rule is held for every tool being moved, whichever product moves, and says so", () => {
   for (const [name, move, tools] of [["codex", CODEX_ONLY, "codex-cli"], ["claude", CLAUDE_ONLY, "claude-code"], ["both", BOTH, "codex-cli, claude-code"]] as const) {
     for (const seat of ["mystery-seat", "smoke-reviewer-m1abc", "reviewerx"]) {
-      const unknownSeat = host({ ...move, working: [[seat]] });
-      const result = run(unknownSeat);
-      assert.equal(result.outcome, "busy", `${name}: ${seat}`);
-      assert.match(result.line, new RegExp(`REFUSED: ${seat} \\(product unknown, so held for ${tools}\\) is mid-turn`));
-      assert.deepEqual(unknownSeat.log.moves, []);
+      assertUnknownSeatHeld({ name, move, tools, seat });
     }
   }
 });
+
+function assertUnknownSeatHeld({ name, move, tools, seat }: { name: string; move: typeof CODEX_ONLY | typeof CLAUDE_ONLY | typeof BOTH; tools: string; seat: string; }) {
+  const unknownSeat = host({ ...move, working: [[seat]] });
+  const result = run(unknownSeat);
+  assert.equal(result.outcome, "busy", `${name}: ${seat}`);
+  assert.match(result.line, new RegExp(`REFUSED: ${seat} \\(product unknown, so held for ${tools}\\) is mid-turn`));
+  assert.deepEqual(unknownSeat.log.moves, []);
+}
 
 test("#665: a seat outside the hold set is not waited for while a named seat inside it is", () => {
   const mixed = host({ ...CODEX_ONLY, working: [["reviewer-1", "worker-1"], ["worker-1"]] });
@@ -378,100 +393,6 @@ test("the screen check: a dialog outranks a start that reported ready, and an or
   assert.equal(plainDialogOnScreen("On branch main\nnothing to commit, working directory clean\n› "), null);
   assert.equal(plainDialogOnScreen("Update available! 0.162.1 -> 0.163.0\n  1. Update now\n  2. Skip\nPress enter to continue"), "an update prompt");
   assert.equal(plainDialogOnScreen("Overwrite file? [y/n]"), "a confirmation prompt");
-});
-
-function scratchHome() {
-  const home = mkdtempSync(join(tmpdir(), "agent-tool-update-home-"));
-  return { home, done: () => rmSync(home, { recursive: true, force: true }) };
-}
-
-test("hostSeams.pinDaemon writes updater.autoUpdateEnabled=false, keeps every other key, and is idempotent; --check writes nothing", () => {
-  const { home, done } = scratchHome();
-  try {
-    const file = join(home, ".codex", "app-server-daemon", "settings.json");
-    const seams = hostSeams({ home });
-    assert.match(seams.pinDaemonReading(), /^ON \(.*settings\.json is missing, which is the default\)/);
-    assert.equal(existsSync(file), false, "a read does not write");
-    mkdirSync(join(home, ".codex", "app-server-daemon"), { recursive: true });
-    writeFileSync(file, JSON.stringify({ remoteControlEnabled: true, updater: { updateIntervalMinutes: 60 } }));
-    assert.match(seams.pinDaemon(), /^switched off/);
-    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { remoteControlEnabled: true, updater: { updateIntervalMinutes: 60, autoUpdateEnabled: false } });
-    assert.match(seams.pinDaemon(), /^already off/);
-    writeFileSync(file, "[1]");
-    assert.throws(() => seams.pinDaemon(), /is not a JSON object/);
-  } finally {
-    done();
-  }
-});
-
-test("hostSeams.revert repoints each `current` at the release directory for the version, and refuses a version with none", () => {
-  const { home, done } = scratchHome();
-  try {
-    const standalone = join(home, ".codex", "packages", "standalone");
-    mkdirSync(join(standalone, "releases", "0.157.0-x86_64-unknown-linux-musl"), { recursive: true });
-    mkdirSync(join(standalone, "releases", "0.162.1-x86_64-unknown-linux-musl"), { recursive: true });
-    symlinkSync(join(standalone, "releases", "0.162.1-x86_64-unknown-linux-musl"), join(standalone, "current"));
-    const versions = join(home, ".local", "share", "claude", "versions");
-    mkdirSync(join(versions, "2.1.295"), { recursive: true });
-    mkdirSync(join(home, ".local", "bin"), { recursive: true });
-    symlinkSync(join(versions, "2.1.296"), join(home, ".local", "bin", "claude"));
-    const seams = hostSeams({ home, runProgram: () => { throw new Error("no program may run for a symlink revert"); } });
-    seams.revert("codex-cli", "0.157.0");
-    assert.equal(readlinkSync(join(standalone, "current")), join(standalone, "releases", "0.157.0-x86_64-unknown-linux-musl"));
-    assert.equal(lstatSync(join(standalone, "current")).isSymbolicLink(), true);
-    assert.throws(() => seams.revert("codex-cli", "0.150.0"), /no release directory for 0\.150\.0/);
-    seams.revert("claude-code", "2.1.295");
-    assert.equal(readlinkSync(join(home, ".local", "bin", "claude")), join(versions, "2.1.295"));
-  } finally {
-    done();
-  }
-});
-
-test("hostSeams.targets: Codex's is the newer of the two updater files with the platform stripped; Claude's is the flag, else the registry", () => {
-  const { home, done } = scratchHome();
-  try {
-    for (const [dir, text] of [["standalone", "0.157.0-x86_64-unknown-linux-musl"], ["app-server-daemon", "0.162.1-x86_64-unknown-linux-musl\n"]]) {
-      mkdirSync(join(home, ".codex", "packages", dir), { recursive: true });
-      writeFileSync(join(home, ".codex", "packages", dir, "auto-update-version"), text);
-    }
-    const asked: string[] = [];
-    const seams = hostSeams({ home, runProgram: (program, args) => { asked.push(`${program} ${args.join(" ")}`); return JSON.stringify({ name: "@anthropic-ai/claude-code", version: "2.1.297" }); } });
-    assert.deepEqual(seams.targets("2.1.300"), { "codex-cli": "0.162.1", "codex-daemon": "0.162.1", "claude-code": "2.1.300" });
-    assert.deepEqual(asked, [], "a pinned Claude asks nobody");
-    assert.equal(seams.targets()["claude-code"], "2.1.297");
-    assert.deepEqual(asked, ["curl -fsS --max-time 20 https://registry.npmjs.org/@anthropic-ai/claude-code/latest"], "asked over curl, never npm");
-    const blank = hostSeams({ home, runProgram: () => "{}" });
-    assert.equal(blank.targets()["claude-code"], undefined);
-    const offline = hostSeams({ home, runProgram: () => { throw new Error("ENOTFOUND"); } });
-    assert.equal(offline.targets()["claude-code"], undefined);
-  } finally {
-    done();
-  }
-});
-
-test("hostSeams.smoke closes the scratch workspace on every road, and reports a start that never became ready with the screen", () => {
-  const calls: string[][] = [];
-  const answers = ({ startFails = false, readFails = false }: { startFails?: boolean; readFails?: boolean }) => (args: string[]): string => {
-    calls.push(args);
-    const verb = args.slice(2, 4).join(" ");
-    if (verb === "workspace create") return JSON.stringify({ result: { workspace: { workspace_id: "w9" }, root_pane: { pane_id: "p9" } } });
-    if (verb.startsWith("agent start")) { if (startFails) throw Object.assign(new Error("timed out"), { stderr: "agent not ready after 90000 ms" }); return "{}"; }
-    if (verb.startsWith("agent read")) { if (readFails) throw new Error("gone"); return TRUST; }
-    return "{}";
-  };
-  for (const [startFails, readFails] of [[false, false], [true, false], [false, true]] as const) {
-    calls.length = 0;
-    const raw = hostSeams({ home: "/nonexistent", herdr: answers({ startFails, readFails }) }).smoke("worker", ["--model", "x"]);
-    assert.ok(raw.opened);
-    assert.equal(raw.opened && raw.started, !startFails);
-    assert.equal(raw.opened && raw.pane, readFails ? null : TRUST);
-    assert.deepEqual(calls.at(-1)!.slice(0, 5), ["--session", "org", "workspace", "close", "w9"], "the scratch workspace is closed");
-    const start = calls.find((c) => c[2] === "agent" && c[3] === "start")!;
-    assert.equal(start[start.indexOf("--kind") + 1], "claude");
-    assert.deepEqual(start.slice(start.indexOf("--") + 1), ["--model", "x"], "the seat's own launch arguments follow herdr's `--`");
-  }
-  const none = hostSeams({ home: "/nonexistent", herdr: () => { throw new Error("herdr: no server"); } }).smoke("reviewer", []);
-  assert.equal(none.opened, false);
 });
 
 test("the command is registered under its name and runs the program", () => {

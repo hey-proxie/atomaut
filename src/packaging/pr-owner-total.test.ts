@@ -106,7 +106,7 @@ function assertNotConvincedOwner(cell: Cell): void {
 function assertRungServes(source: string, pr: Fixture, session: string): void {
   const [order] = ordersFor(pr, source === "ceo" ? null : "worker-31");
   assert.equal(order.session, session, source);
-  assert.equal(ownerOfPr(withPrOwners([pr], ROWS, () => (source === "ceo" ? null : "worker-31"), ENDED)[0]).source, source);
+  assert.equal(ownerOfPr(withPrOwners([pr], ROWS, { stampOf: () => (source === "ceo" ? null : "worker-31"), io: ENDED })[0]).source, source);
 }
 
 /**
@@ -159,7 +159,7 @@ const pullRequestFor = (cell: Cell, over: Fixture = {}) => prOf(BRANCHES[cell.br
  * @param stamp the session that stamped the PR's worktree, or null when none did
  */
 function ordersFor(pr: Fixture, stamp: string | null = null): Order[] {
-  return decide({ prs: withPrOwners([pr], ROWS, () => stamp, ENDED), readyRows: [], openRows: ROWS });
+  return decide({ prs: withPrOwners([pr], ROWS, { stampOf: () => stamp, io: ENDED }), readyRows: [], openRows: ROWS });
 }
 
 test("POSITIVE CONTROL: #2921's shape, a LABELLED DRAFT, goes to the session its label names", () => {
@@ -221,7 +221,7 @@ test("a live session HOLDING NO CLAIM is not named by its branch or its stamp: t
 
 test("a PR with its own label is never looked up: neither a row nor a stamp is read for it", () => {
   let reads = 0;
-  const [labelled] = withPrOwners([prOf("agent/worker-21", { labels: [{ name: "session:worker-7" }] })], ROWS, () => { reads += 1; return "worker-31"; });
+  const [labelled] = withPrOwners([prOf("agent/worker-21", { labels: [{ name: "session:worker-7" }] })], ROWS, { stampOf: () => { reads += 1; return "worker-31"; } });
   assert.equal(reads, 0);
   assert.equal("branchOwner" in labelled || "stampOwner" in labelled, false);
 });
@@ -229,9 +229,9 @@ test("a PR with its own label is never looked up: neither a row nor a stamp is r
 test("the stamp read is LAZY AND ONCE: not at all when every PR is owned, one `git worktree list` when one is not", () => {
   let reads = 0;
   const lookup = stampLookup(() => { reads += 1; return new Map([["agent/some-slug", "worker-31"]]); });
-  withPrOwners([prOf("agent/worker-21"), prOf("x", { labels: [{ name: "session:worker-7" }] })], ROWS, lookup);
+  withPrOwners([prOf("agent/worker-21"), prOf("x", { labels: [{ name: "session:worker-7" }] })], ROWS, { stampOf: lookup });
   assert.equal(reads, 0, "every PR already had an owner: the host was never asked");
-  withPrOwners([prOf("agent/some-slug"), prOf("agent/other-slug"), prOf("agent/third-slug")], ROWS, lookup);
+  withPrOwners([prOf("agent/some-slug"), prOf("agent/other-slug"), prOf("agent/third-slug")], ROWS, { stampOf: lookup });
   assert.equal(reads, 1, "three PRs reached the stamp rung and the host was read once");
 });
 

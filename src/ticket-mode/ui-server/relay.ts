@@ -31,9 +31,9 @@ type CallTarget = Readonly<{ name: string; path: string }>;
  */
 export async function workerLink(ctx: Relay, exchange: Exchange, worker: WorkerLink): Promise<void> {
   const { response, by } = exchange;
-  if (ctx.connections.get(worker.name) === undefined) return sendJson(response, 404, { error: `no connection ${worker.name}` });
-  if (by !== "browser") return sendJson(response, 403, { error: "only a paired browser is passed on to an instance" });
-  if (worker.link === null) return sendJson(response, 400, { error: "name the worker's address in the link parameter" });
+  if (ctx.connections.get(worker.name) === undefined) return sendJson(response, 404, { value: { error: `no connection ${worker.name}` } });
+  if (by !== "browser") return sendJson(response, 403, { value: { error: "only a paired browser is passed on to an instance" } });
+  if (worker.link === null) return sendJson(response, 400, { value: { error: "name the worker's address in the link parameter" } });
   return workerRedirect(ctx, response, { name: worker.name, link: worker.link });
 }
 
@@ -61,9 +61,9 @@ async function workerRedirect(ctx: Relay, response: ServerResponse, worker: Read
  * @param worker the connection the link is for, and the worker's address from the link parameter
  */
 async function terminalAddress(ctx: Relay, response: ServerResponse, worker: Readonly<{ name: string; link: string }>): Promise<string | null> {
-  const [status, config] = await proxy(ctx.connections, worker.name, { method: "GET", path: "/api/config", body: null }, ctx.forward);
+  const [status, config] = await proxy(ctx.connections, worker.name, { request: { method: "GET", path: "/api/config", body: null }, forward: ctx.forward });
   if (status !== 200) {
-    sendJson(response, status, config);
+    sendJson(response, status, { value: config });
     return null;
   }
   return configuredTarget(response, worker, config);
@@ -79,7 +79,7 @@ function configuredTarget(response: ServerResponse, worker: Readonly<{ name: str
   const template = (config as { terminal?: unknown }).terminal;
   const target = typeof template === "string" ? sameTerminal(worker.link, template) : null;
   if (target === null) {
-    sendJson(response, 400, { error: `that address is not ${worker.name}'s worker terminal` });
+    sendJson(response, 400, { value: { error: `that address is not ${worker.name}'s worker terminal` } });
     return null;
   }
   return target;
@@ -91,7 +91,7 @@ function configuredTarget(response: ServerResponse, worker: Readonly<{ name: str
  * @param name the connection the link is for
  */
 async function mintedCode(ctx: Relay, name: string): Promise<unknown> {
-  const [minted, answer] = await proxy(ctx.connections, name, { method: "POST", path: "/api/terminal-pair", body: "{}" }, ctx.forward);
+  const [minted, answer] = await proxy(ctx.connections, name, { request: { method: "POST", path: "/api/terminal-pair", body: "{}" }, forward: ctx.forward });
   return minted === 200 && typeof answer === "object" && answer !== null ? (answer as { code?: unknown }).code : undefined;
 }
 
@@ -104,13 +104,13 @@ async function mintedCode(ctx: Relay, name: string): Promise<unknown> {
  */
 export async function proxyConnection(ctx: Relay, exchange: Exchange, target: CallTarget): Promise<void> {
   const { request, response, by } = exchange;
-  if (ctx.connections.get(target.name) === undefined) return sendJson(response, 404, { error: `no connection ${target.name}` });
-  if (by !== "browser") return sendJson(response, 403, { error: "only a paired browser is passed on to an instance" });
-  if (target.path.split("?")[0] === "/api/terminal-pair") return sendJson(response, 403, { error: "a worker's pairing code comes from its worker link, not from a call" });
+  if (ctx.connections.get(target.name) === undefined) return sendJson(response, 404, { value: { error: `no connection ${target.name}` } });
+  if (by !== "browser") return sendJson(response, 403, { value: { error: "only a paired browser is passed on to an instance" } });
+  if (target.path.split("?")[0] === "/api/terminal-pair") return sendJson(response, 403, { value: { error: "a worker's pairing code comes from its worker link, not from a call" } });
   const read = await readCallBody(request, response);
   if (read === null) return;
-  const [status, value] = await proxy(ctx.connections, target.name, { method: request.method ?? "GET", path: target.path, body: read.body }, ctx.forward, ctx.lastKnown);
-  sendJson(response, status, value);
+  const [status, value] = await proxy(ctx.connections, target.name, { request: { method: request.method ?? "GET", path: target.path, body: read.body }, forward: ctx.forward, lastKnown: ctx.lastKnown });
+  sendJson(response, status, { value });
 }
 
 /**
@@ -123,7 +123,7 @@ async function readCallBody(request: IncomingMessage, response: ServerResponse):
     const body = request.method === "POST" ? JSON.stringify(await readJson(request, API_BODY_BYTES)) : null;
     return { body };
   } catch (err) {
-    sendJson(response, 400, { error: String((err as Error)?.message ?? err) });
+    sendJson(response, 400, { value: { error: String((err as Error)?.message ?? err) } });
     return null;
   }
 }

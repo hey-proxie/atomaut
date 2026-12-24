@@ -39,6 +39,10 @@ const defaultSpawn = (command: string, cwd: string): { status: number | null; st
  */
 export function verifyCheckoutOf(key: string, host: () => { clones?: Readonly<Record<string, string>>; } = homeHostConfig, code: () => readonly { key: string; repo: string; }[] = declaredCodeOrNone): string | undefined {
   if (key === "") return HOME_CHECKOUT;
+  return declaredCloneOf(key, host, code);
+}
+
+function declaredCloneOf(key: string, host: () => { clones?: Readonly<Record<string, string>>; }, code: () => readonly { key: string; repo: string; }[]): string | undefined {
   try {
     const found = cloneOfDeclared(host().clones, key, code());
     return "clone" in found ? found.clone : undefined;
@@ -61,24 +65,28 @@ export function verifyCheckoutOf(key: string, host: () => { clones?: Readonly<Re
  */
 export function withVerifyStamps(prs: any[], { checkout, git = defaultGit, read = readVerifyStamp }: { checkout: string | undefined; git?: (args: string[]) => string; read?: typeof readVerifyStamp; }) {
   if (checkout === undefined || !prs.some((pr) => pr?.isDraft === true)) return prs;
-  const stampOf: (pr: any) => VerifyReading = (pr): VerifyReading => {
-    const head = String(pr.headRefOid ?? "");
-    const { script, project } = verifyDeclaration(checkout);
-    if (script === null) return { state: VERIFY_STATE.NO_VERIFY, reasons: [], project };
-    const dir = head === "" ? null : worktreeAtHead({ checkout, head, git });
-    if (dir === null) {
-      return { state: VERIFY_STATE.RED, project, reasons: [`no worktree of ${project} is at head ${head.slice(0, SHORT_SHA)}, so there is no stamp for it`] };
-    }
-    return read({ dir, body: String(pr.body ?? "") });
-  };
-  const safely: (pr: any) => VerifyReading = (pr): VerifyReading => {
-    try {
-      return stampOf(pr);
-    } catch (cause) {
-      return { state: VERIFY_STATE.RED, project: basename(checkout), reasons: [`the stamp could not be read: ${(cause as any)?.message ?? cause}`] };
-    }
-  };
-  return prs.map((pr) => (pr?.isDraft === true ? { ...pr, verifyStamp: safely(pr) } : pr));
+  return prs.map((pr) => (pr?.isDraft === true ? { ...pr, verifyStamp: pullRequestStamp(pr, { checkout, git, read }) } : pr));
+}
+
+type VerifyGiven = { checkout: string; git: (args: string[]) => string; read: typeof readVerifyStamp; };
+
+function pullRequestStamp(pr: any, given: VerifyGiven): VerifyReading {
+  try {
+    return stampOfPullRequest(pr, given);
+  } catch (cause) {
+    return { state: VERIFY_STATE.RED, project: basename(given.checkout), reasons: [`the stamp could not be read: ${(cause as any)?.message ?? cause}`] };
+  }
+}
+
+function stampOfPullRequest(pr: any, { checkout, git, read }: VerifyGiven): VerifyReading {
+  const head = String(pr.headRefOid ?? "");
+  const { script, project } = verifyDeclaration(checkout);
+  if (script === null) return { state: VERIFY_STATE.NO_VERIFY, reasons: [], project };
+  const dir = head === "" ? null : worktreeAtHead({ checkout, head, git });
+  if (dir === null) {
+    return { state: VERIFY_STATE.RED, project, reasons: [`no worktree of ${project} is at head ${head.slice(0, SHORT_SHA)}, so there is no stamp for it`] };
+  }
+  return read({ dir, body: String(pr.body ?? "") });
 }
 
 /**
@@ -108,16 +116,20 @@ export function worktreeAtHead({ checkout, head, git }: { checkout: string; head
  * @param read reads a file's text, `readFileSync` by default
  */
 export function verifyDeclaration(dir: string, read: (path: string, encoding: "utf8") => string = readFileSync): { script: string | null; project: string; } {
-  let text;
-  try {
-    text = read(join(dir, "package.json"), "utf8");
-  } catch (cause) {
-    if ((cause as any)?.code === "ENOENT") return { script: null, project: basename(dir) };
-    throw new Error(`${join(dir, "package.json")} cannot be read: ${(cause as any)?.message ?? cause}`, { cause });
-  }
+  const text = packageJsonText(dir, read);
+  if (text === null) return { script: null, project: basename(dir) };
   const manifest = JSON.parse(text);
   const script = manifest?.scripts?.verify;
   return { script: typeof script === "string" && script !== "" ? script : null, project: String(manifest?.name ?? basename(dir)) };
+}
+
+function packageJsonText(dir: string, read: (path: string, encoding: "utf8") => string): string | null {
+  try {
+    return read(join(dir, "package.json"), "utf8");
+  } catch (cause) {
+    if ((cause as any)?.code === "ENOENT") return null;
+    throw new Error(`${join(dir, "package.json")} cannot be read: ${(cause as any)?.message ?? cause}`, { cause });
+  }
 }
 
 /**
@@ -132,14 +144,23 @@ export function verifyDeclaration(dir: string, read: (path: string, encoding: "u
 export function readVerifyStamp({ dir, body, spawn = defaultSpawn, read }: { dir: string; body: string; spawn?: typeof defaultSpawn; read?: Parameters<typeof verifyDeclaration>[1]; }): VerifyReading {
   const { script, project } = verifyDeclaration(dir, read);
   if (script === null) return { state: VERIFY_STATE.NO_VERIFY, reasons: [], project };
+  return checkBodyInScratch({ dir, body, script, project, spawn });
+}
+
+function checkBodyInScratch({ dir, body, script, project, spawn }: { dir: string; body: string; script: string; project: string; spawn: typeof defaultSpawn; }): VerifyReading {
   const scratch = mkdtempSync(join(tmpdir(), "verify-stamp-"));
   try {
-    const bodyFile = join(scratch, "body.md");
-    writeFileSync(bodyFile, body);
+    const bodyFile = writeBodyFile(scratch, body);
     return readingFromCheck(spawn(`${script} --check --draft-body=${bodyFile}`, dir), project);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+function writeBodyFile(scratch: string, body: string): string {
+  const bodyFile = join(scratch, "body.md");
+  writeFileSync(bodyFile, body);
+  return bodyFile;
 }
 
 /**

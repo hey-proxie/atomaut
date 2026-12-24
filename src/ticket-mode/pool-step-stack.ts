@@ -45,7 +45,7 @@ function queueNextSteps(ctx: PoolContext): void {
 
 /** Queue the step after `step`, which merged, for the run `key` in the pool `ctx`, and say so in the log. */
 function queueMergedStep(ctx: PoolContext, key: string, step: MergedStep): void {
-  update(ctx, (queue) => queueNextStep(queue, key, step, ctx.now()));
+  update(ctx, (queue) => queueNextStep(queue, key, { step, now: ctx.now() }));
   const counted = step.counted ? `the Partial line named no step; counted as step ${step.step} of ${step.of}; ` : `step ${step.step} of ${step.of} merged; `;
   log(`${key}: ${counted}step ${step.step + 1} queued`);
 }
@@ -83,7 +83,7 @@ function queueStackedSteps(ctx: PoolContext): void {
 
 /** Queue the step after the one the finished run `entry` finished, `step`, on its open pull request `base`, in the pool `ctx`, and say so in the log. */
 function queueStackedStep(ctx: PoolContext, { entry, step, base }: StackedStep): void {
-  update(ctx, (queue) => queueNextStep(queue, entry.ticket.key, step, ctx.now(), base));
+  update(ctx, (queue) => queueNextStep(queue, entry.ticket.key, { step, now: ctx.now(), base }));
   log(`${entry.ticket.key}: step ${step.step} of ${step.of} is open at ${pullLabel(base.url)} with green checks; step ${step.step + 1} queued on its branch ${base.branch}`);
 }
 

@@ -77,15 +77,23 @@ export const readOpenedPulls = (ticketDir: string): readonly OpenedPull[] => rea
 export function readOpenedRecord(ticketDir: string): OpenedRecord {
   const file = join(ticketDir, OPENED_FILE);
   if (!existsSync(file)) return { pulls: [], problem: null };
-  let text: string;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch (err) {
-    return { pulls: [], problem: `${OPENED_FILE} cannot be read (${String((err as Error)?.message ?? err).split("\n")[0]})` };
-  }
-  const lines = text.split("\n").filter((line) => line.trim() !== "");
+  const read = recordTextOf(file);
+  if ("problem" in read) return { pulls: [], problem: read.problem };
+  const lines = read.text.split("\n").filter((line) => line.trim() !== "");
   const pulls = lines.flatMap((line) => pullOf(line));
   return { pulls, problem: pulls.length === lines.length ? null : `${lines.length - pulls.length} of ${lines.length} lines of ${OPENED_FILE} are not a pull request` };
+}
+
+/**
+ * The text of the record file at `file`, or why it cannot be read.
+ * @param file the record's path
+ */
+function recordTextOf(file: string): { text: string } | { problem: string } {
+  try {
+    return { text: readFileSync(file, "utf8") };
+  } catch (err) {
+    return { problem: `${OPENED_FILE} cannot be read (${String((err as Error)?.message ?? err).split("\n")[0]})` };
+  }
 }
 
 /**

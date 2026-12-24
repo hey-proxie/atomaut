@@ -28,12 +28,14 @@ test("A11-259: a name ending in -<digits> gets a suffix that is no number, and i
   assert.equal(keyOf("lab-2"), "lab-2-repo");
   assert.equal(keyOf("pages.2024"), "pages-2024-repo");
   assert.equal(keyOf("lab2"), "lab2", "digits with no hyphen before them are not a number to the reader");
-  for (const name of ["lab-2", "pages.2024", "a-1-2", "v1.0"]) {
-    const key = keyOf(name);
-    assert.ok(isReviewerKey(key), `${name} -> ${key}`);
-    assert.deepEqual(reviewerInstance(reviewerSeat({ repoKey: key, number: 7 })), { key, number: 7 });
-  }
+  for (const name of ["lab-2", "pages.2024", "a-1-2", "v1.0"]) assertSeatReadsBack(name);
 });
+
+function assertSeatReadsBack(name: string): void {
+  const key = keyOf(name);
+  assert.ok(isReviewerKey(key), `${name} -> ${key}`);
+  assert.deepEqual(reviewerInstance(reviewerSeat({ repoKey: key, number: 7 })), { key, number: 7 });
+}
 
 test("A11-259: isReviewerKey refuses what reviewerInstance reads as another key", () => {
   for (const key of ["", "Foo", "a.b", "a_b", "lab-2", "a b"]) assert.equal(isReviewerKey(key), false, JSON.stringify(key));

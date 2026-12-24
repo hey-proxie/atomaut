@@ -8,7 +8,7 @@ export const ticketOf = (key: string): Ticket =>
   ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 
 /** A paused queue of `keys`, each queued. */
-export const queueOf = (...keys: readonly string[]): Queue => enqueue(emptyQueue(3), keys.map(ticketOf), { model: "opus", effort: "high" }, 0);
+export const queueOf = (...keys: readonly string[]): Queue => enqueue(emptyQueue(3), keys.map(ticketOf), { choice: { model: "opus", effort: "high" }, now: 0 });
 
 /** `queue` with `fields` set on the run of `key`: a new entry in a new queue, whatever the fields say. */
 export const withFields = (queue: Queue, key: string, fields: Partial<Entry>): Queue => replace(queue, key, (entry) => ({ ...entry, ...fields }));

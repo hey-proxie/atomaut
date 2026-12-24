@@ -128,7 +128,7 @@ async function servedBoard(tracker: ReturnType<typeof createFakeTracker>, host: 
   const deps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"] };
   const route = async (method: string, path: string, body: Record<string, unknown>) => {
     const [bare, query = ""] = path.split("?");
-    return (await mcpRoutes(deps, method, bare, body, new URLSearchParams(query))) ?? [404, { error: "no route" }] as const;
+    return (await mcpRoutes(deps, { method, path: bare, body, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }] as const;
   };
   return serveFakeBoard({ [ARM_ROUTE]: (body) => route("POST", ARM_ROUTE.slice(5), body), [RECORD_PATH]: () => route("GET", RECORD_PATH.slice(4), {}) }, KEY);
 }

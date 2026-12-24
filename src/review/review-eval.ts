@@ -1,21 +1,23 @@
-// agent-org#1268: THE REVIEWER'S SKILL IS PROVEN ON A LABELLED SET BEFORE IT IS SWITCHED ON, AND THE PROOF CAN BE RUN AGAIN.
-//
-// `src/skills/row-review/SKILL.md` is what a reviewer reviews with behind `review.rowReviewSkill`. Whether it makes the reviewer stop approving pull requests that skip a Done-when item,
-// copy a helper or "test" by regex is a MEASUREMENT, not an opinion, so this file holds the measurement: a set of merged pull requests whose verdict was read blind (a11ign#928,
-// comment 6133595219), each reviewed OFFLINE by the same reviewer model with the skill named, and the agreement printed.
-//
-// OFFLINE MEANS NOTHING IS POSTED. The reviewer is handed the pull request's title and body, the row it closes and the diff `baseRefOid...headRefOid` as FILES, and the tree at the head
-// as its working directory, in a read-only sandbox, and is told to run no `gh`. Nothing here writes to GitHub: `EvalDeps` has no operation that does.
-//
-// THE REVIEWER IS NOT TOLD THE ANSWER. The prompt carries no label, no merge state and no comment; a body that gives its own away would be a leak the set cannot show.
-//
-// A RUN THAT GIVES NO VERDICT IS A DISAGREEMENT, NEVER A SKIP: an `unread` pull request (a read that failed) and a reply with no parseable verdict both count against the
-// agreement, because a harness that dropped what it could not read would pass on the pull requests it did read.
-//
-// THE SKILL UNDER TEST IS THE CHECKOUT'S (`installSkill`), copied into each reviewed tree.
-//
-// NO `gh` CALL IS MADE IN THIS FILE. The reads and the reviewer are `EvalDeps`, supplied by `scripts/review-eval.ts`: a harness over closed pull requests is not the machinery's
-// ticket port (`gh-call-ratchet.test.ts`), and the tests hand in fixtures.
+/**
+ * agent-org#1268: THE REVIEWER'S SKILL IS PROVEN ON A LABELLED SET BEFORE IT IS SWITCHED ON, AND THE PROOF CAN BE RUN AGAIN.
+ *
+ * `src/skills/row-review/SKILL.md` is what a reviewer reviews with behind `review.rowReviewSkill`. Whether it makes the reviewer stop approving pull requests that skip a Done-when item,
+ * copy a helper or "test" by regex is a MEASUREMENT, not an opinion, so this file holds the measurement: a set of merged pull requests whose verdict was read blind (a11ign#928,
+ * comment 6133595219), each reviewed OFFLINE by the same reviewer model with the skill named, and the agreement printed.
+ *
+ * OFFLINE MEANS NOTHING IS POSTED. The reviewer is handed the pull request's title and body, the row it closes and the diff `baseRefOid...headRefOid` as FILES, and the tree at the head
+ * as its working directory, in a read-only sandbox, and is told to run no `gh`. Nothing here writes to GitHub: `EvalDeps` has no operation that does.
+ *
+ * THE REVIEWER IS NOT TOLD THE ANSWER. The prompt carries no label, no merge state and no comment; a body that gives its own away would be a leak the set cannot show.
+ *
+ * A RUN THAT GIVES NO VERDICT IS A DISAGREEMENT, NEVER A SKIP: an `unread` pull request (a read that failed) and a reply with no parseable verdict both count against the
+ * agreement, because a harness that dropped what it could not read would pass on the pull requests it did read.
+ *
+ * THE SKILL UNDER TEST IS THE CHECKOUT'S (`installSkill`), copied into each reviewed tree.
+ *
+ * NO `gh` CALL IS MADE IN THIS FILE. The reads and the reviewer are `EvalDeps`, supplied by `scripts/review-eval.ts`: a harness over closed pull requests is not the machinery's
+ * ticket port (`gh-call-ratchet.test.ts`), and the tests hand in fixtures.
+ */
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,27 +84,74 @@ export type Score = { agreed: number; total: number; negatives: { agreed: number
 
 export const USAGE = "usage: review-eval --set <name> [--require N/M] [--only agent-org#1243,...] [--jobs N] [--model M] [--effort E]  (each also as --flag=value)\n  sets: " + Object.keys(SETS).join(", ");
 
-/** The command. Returns the exit code: 0 pass or no requirement, 1 below the requirement, 2 a refusal. `argv` is what follows the script name. */
-export async function main(argv: readonly string[], deps: EvalDeps, { out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text), workDir, skillSource }: { out?: (text: string) => void; err?: (text: string) => void; workDir?: string; skillSource?: string; } = {}): Promise<number> {
-  const options = parseArgsOf(argv, err);
-  if (options === null) return 2;
-  const set = setOf(options, err);
-  if (set === null) return 2;
-  const asked = requireOf(options, err);
-  if (asked === null) return 2;
-  const chosen = chosenOf(options, set, err);
-  if (chosen === null) return 2;
-  const require = asked.require;
+/**
+ * The command. Returns the exit code: 0 pass or no requirement, 1 below the requirement, 2 a refusal. `argv` is what follows the script name.
+ * @param argv what follows the script name
+ * @param deps the reads and the reviewer the run is given
+ * @param io the seams the run reports through, and where its scratch trees and the skill come from
+ */
+export async function main(argv: readonly string[], deps: EvalDeps, io: MainIo = {}): Promise<number> {
+  const { out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text) } = io;
+  const plan = planOf(argv, err);
+  if (plan === null) return 2;
+  return runPlan(plan, deps, { out, workDir: io.workDir, skillSource: io.skillSource });
+}
+
+type MainIo = { out?: (text: string) => void; err?: (text: string) => void; workDir?: string; skillSource?: string; };
+
+type RunIo = { out: (text: string) => void; workDir?: string; skillSource?: string; };
+
+type Plan = { options: Map<string, string>; require: { need: number; of: number; } | null; chosen: EvalPr[]; };
+
+/**
+ * What the flags ask for, checked in turn: the arguments, the set, and the requirement. A refusal is said and ends the run before anything is read.
+ * @param argv what follows the script name
+ * @param err the seam a refusal is said through
+ * @returns the plan, or `null` when a refusal was said
+ */
+function planOf(argv: readonly string[], err: (text: string) => void): Plan | null {
+  const request = requestOf(argv, err);
+  if (request === null) return null;
+  const chosen = chosenOf(request.options, request.set, err);
+  if (chosen === null) return null;
+  const require = request.require;
   if (require !== null && require.of !== chosen.length) {
     err(`REFUSED: --require ${require.need}/${require.of} is asked of ${chosen.length} pull request(s); a subset cannot clear a requirement written for the set\n`);
-    return 2;
+    return null;
   }
-  const model = options.get("model") ?? REVIEWER_MODEL;
-  const effort = options.get("effort") ?? REVIEWER_EFFORT;
-  const work = workDir ?? mkdtempSync(join(tmpdir(), "review-eval-"));
-  const results = await pooled(chosen, Number(options.get("jobs") ?? "4"), (pr) => evaluateOne(pr, deps, { workDir: work, model, effort, skillSource }));
-  const scored = score(results, require);
-  out(report(results, scored, require, model, effort));
+  return { options: request.options, require, chosen };
+}
+
+/**
+ * The flags parsed, with the set they name and the requirement they ask, each checked in turn.
+ * @param argv what follows the script name
+ * @param err the seam a refusal is said through
+ * @returns the flags, the set and the requirement, or `null` when a refusal was said
+ */
+function requestOf(argv: readonly string[], err: (text: string) => void): { options: Map<string, string>; set: EvalPr[]; require: { need: number; of: number; } | null; } | null {
+  const options = parseArgsOf(argv, err);
+  if (options === null) return null;
+  const set = setOf(options, err);
+  if (set === null) return null;
+  const asked = requireOf(options, err);
+  if (asked === null) return null;
+  return { options, set, require: asked.require };
+}
+
+/**
+ * Runs the plan: each pull request is evaluated, and the report is written through `out`.
+ * @param plan what the flags asked for
+ * @param deps the reads and the reviewer the run is given
+ * @param io the report's seam, and where the scratch trees and the skill come from
+ * @returns the exit code
+ */
+async function runPlan(plan: Plan, deps: EvalDeps, io: RunIo): Promise<number> {
+  const model = plan.options.get("model") ?? REVIEWER_MODEL;
+  const effort = plan.options.get("effort") ?? REVIEWER_EFFORT;
+  const work = io.workDir ?? mkdtempSync(join(tmpdir(), "review-eval-"));
+  const results = await pooled(plan.chosen, Number(plan.options.get("jobs") ?? "4"), (pr) => evaluateOne(pr, deps, { workDir: work, model, effort, skillSource: io.skillSource }));
+  const scored = score(results, plan.require);
+  io.out(report(results, scored, { require: plan.require, model, effort }));
   return scored.pass === false ? 1 : 0;
 }
 
@@ -114,13 +163,31 @@ export async function main(argv: readonly string[], deps: EvalDeps, { out = (tex
  */
 function parseArgsOf(argv: readonly string[], err: (text: string) => void): Map<string, string> | null {
   const options = new Map<string, string>();
-  for (let at = 0; at < argv.length; at++) {
-    const arg = argv[at]; const found = /^--(set|require|only|jobs|model|effort)(?:=(.*))?$/.exec(arg);
-    const value = found === null ? undefined : found[2] ?? argv[++at];
-    if (found === null || value === undefined) { err(`REFUSED unknown or incomplete argument: ${arg}\n${USAGE}\n`); return null; }
-    options.set(found[1], value);
+  let at: number | null = 0;
+  while (at !== null && at < argv.length) at = takeFlag(argv, at, { options, err });
+  return at === null ? null : options;
+}
+
+type FlagSeams = { options: Map<string, string>; err: (text: string) => void; };
+
+/**
+ * Takes the flag at `at` into `options`, with its value after it or in the same argument.
+ * @param argv what follows the script name
+ * @param at the index of the flag
+ * @param seams the flags taken so far, and the seam a refusal is said through
+ * @returns the index of the next flag, or `null` when the argument was refused
+ */
+function takeFlag(argv: readonly string[], at: number, seams: FlagSeams): number | null {
+  const { options, err } = seams;
+  const arg = argv[at];
+  const found = /^--(set|require|only|jobs|model|effort)(?:=(.*))?$/.exec(arg);
+  const value = found === null ? undefined : found[2] ?? argv[at + 1];
+  if (found === null || value === undefined) {
+    err(`REFUSED unknown or incomplete argument: ${arg}\n${USAGE}\n`);
+    return null;
   }
-  return options;
+  options.set(found[1], value);
+  return found[2] === undefined ? at + 2 : at + 1;
 }
 
 /**
@@ -171,8 +238,16 @@ function chosenOf(options: Map<string, string>, set: EvalPr[], err: (text: strin
   return chosen;
 }
 
-/** The report, one line per pull request and then the agreement. */
-export function report(results: readonly Result[], scored: Score, require: { need: number; of: number; } | null, model: string, effort: string): string {
+type ReportRun = { require: { need: number; of: number; } | null; model: string; effort: string; };
+
+/**
+ * The report, one line per pull request and then the agreement.
+ * @param results the pull requests' results, one line each
+ * @param scored the agreement, as {@link score} gives it
+ * @param run the requirement asked, if any, and the reviewer's model and effort, which the report names
+ */
+export function report(results: readonly Result[], scored: Score, run: ReportRun): string {
+  const { require, model, effort } = run;
   const lines = results.map((r) => `${r.agreed ? "AGREE   " : "DISAGREE"} ${idOf(r.pr).padEnd(22)} blind: ${r.pr.label.padEnd(13)} reviewer: ${(r.got ?? "(none)").padEnd(13)} ${r.note}`);
   const need = require === null ? "" : `, required ${require.need}/${require.of} with every not-convinced agreeing`;
   return [`row-review eval (${model}, effort ${effort})`, ...lines,
@@ -184,6 +259,8 @@ export function report(results: readonly Result[], scored: Score, require: { nee
  * The agreement, and whether it clears `require`. THE REQUIREMENT HAS TWO PARTS, and the second is not optional: at least `need` agreements AND every pull request labelled
  * `not convinced` agreed, because the row's reason for being is the reviewer that approves what it should refuse (Done-when 1: "including all 5"). `pass` is `null` when no
  * requirement was asked for.
+ * @param results the pull requests' results
+ * @param require the requirement asked, or `null` when none was
  */
 export function score(results: readonly Result[], require: { need: number; of: number; } | null): Score {
   const negatives = results.filter((result) => result.pr.label === "not convinced");
@@ -204,28 +281,52 @@ async function pooled<T, R>(items: readonly T[], jobs: number, work: (item: T) =
   return out;
 }
 
-/** One pull request, through its own scratch directory under `workDir`. Never throws: a failed read is a `Result` with `got: null` and the reason. */
-export async function evaluateOne(pr: EvalPr, deps: EvalDeps, { workDir, model, effort, skillSource }: { workDir: string; model: string; effort: string; skillSource?: string; }): Promise<Result> {
-  const unread = (note: string): Result => ({ pr, got: null, agreed: false, note, reply: null });
+/**
+ * One pull request, through its own scratch directory under `workDir`. Never throws: a failed read is a `Result` with `got: null` and the reason.
+ * @param pr the pull request to evaluate
+ * @param deps the reads and the reviewer
+ * @param opts the scratch directory's parent, the reviewer's `model` and `effort`, and the `skillSource` to install
+ */
+export async function evaluateOne(pr: EvalPr, deps: EvalDeps, opts: EvaluateOptions): Promise<Result> {
   try {
-    const dir = mkdtempSync(join(workDir, `${idOf(pr).replace(/[^A-Za-z0-9]/g, "-")}-`));
-    const tree = join(dir, "head");
-    mkdirSync(tree);
-    const inputs = pr.recorded === undefined ? liveInputs(pr, deps) : recordedInputs(pr.recorded);
-    if (inputs === null) return unread("unread: the pull request's body names no row it closes");
-    const { pull, row } = inputs;
-    const diff = deps.readDiff(pr.repo, pull.baseRefOid, pull.headRefOid);
-    if (diff.trim() === "") return unread("unread: the diff is empty");
-    deps.checkout(pr.repo, pull.headRefOid, tree);
-    const skill = join(installSkill(tree, skillSource), "SKILL.md");
-    const reply = await deps.review({ cwd: tree, prompt: reviewPrompt({ ...writeInputs(dir, pull, row, diff), skill }), model, effort });
-    writeFileSync(join(dir, "review.md"), reply);
-    const got = verdictOf(reply);
-    if (got === null) return { pr, got, agreed: false, note: `no verdict in the reply (kept at ${join(dir, "review.md")})`, reply };
-    return { pr, got, agreed: got === pr.label, note: `kept at ${join(dir, "review.md")}`, reply };
+    return await reviewPullRequest(pr, deps, opts);
   } catch (error) {
-    return unread(`unread: ${String((error as Error).message).split("\n")[0]}`);
+    return unreadResult(pr, `unread: ${String((error as Error).message).split("\n")[0]}`);
   }
+}
+
+type WrittenInputs = { pr: PullRequest; row: Row; diff: string; };
+
+type EvaluateOptions = { workDir: string; model: string; effort: string; skillSource?: string; };
+
+async function reviewPullRequest(pr: EvalPr, deps: EvalDeps, opts: EvaluateOptions): Promise<Result> {
+  const { dir, tree } = scratchOf(pr, opts.workDir);
+  const inputs = pr.recorded === undefined ? liveInputs(pr, deps) : recordedInputs(pr.recorded);
+  if (inputs === null) return unreadResult(pr, "unread: the pull request's body names no row it closes");
+  const diff = deps.readDiff(pr.repo, inputs.pull.baseRefOid, inputs.pull.headRefOid);
+  if (diff.trim() === "") return unreadResult(pr, "unread: the diff is empty");
+  deps.checkout(pr.repo, inputs.pull.headRefOid, tree);
+  const skill = join(installSkill(tree, opts.skillSource), "SKILL.md");
+  const reply = await deps.review({ cwd: tree, prompt: reviewPrompt({ ...writeInputs(dir, { pr: inputs.pull, row: inputs.row, diff }), skill }), model: opts.model, effort: opts.effort });
+  writeFileSync(join(dir, "review.md"), reply);
+  return resultOf(pr, reply, join(dir, "review.md"));
+}
+
+function scratchOf(pr: EvalPr, workDir: string): { dir: string; tree: string; } {
+  const dir = mkdtempSync(join(workDir, `${idOf(pr).replace(/[^A-Za-z0-9]/g, "-")}-`));
+  const tree = join(dir, "head");
+  mkdirSync(tree);
+  return { dir, tree };
+}
+
+function unreadResult(pr: EvalPr, note: string): Result {
+  return { pr, got: null, agreed: false, note, reply: null };
+}
+
+function resultOf(pr: EvalPr, reply: string, kept: string): Result {
+  const got = verdictOf(reply);
+  if (got === null) return { pr, got, agreed: false, note: `no verdict in the reply (kept at ${kept})`, reply };
+  return { pr, got, agreed: got === pr.label, note: `kept at ${kept}`, reply };
 }
 
 /** The pull request `pr` and the row it closes as `deps` reads them now, or null when its body names no row. */
@@ -248,7 +349,11 @@ function titledOf(text: string): Row {
   return { title: first.replace(/^# /, ""), body: rest.join("\n").trim() };
 }
 
-/** Put the shipped skill under `<tree>/.agents/skills/row-review/`. Throws when a file of it cannot be copied, so an eval never runs without the skill it claims to prove. */
+/**
+ * Put the shipped skill under `<tree>/.agents/skills/row-review/`. Throws when a file of it cannot be copied, so an eval never runs without the skill it claims to prove.
+ * @param tree the checkout the skill is put in
+ * @param source the folder the skill is copied from
+ */
 export function installSkill(tree: string, source: string = SKILL_SOURCE): string {
   const target = join(tree, ".agents", "skills", "row-review");
   mkdirSync(target, { recursive: true });
@@ -260,6 +365,7 @@ export function installSkill(tree: string, source: string = SKILL_SOURCE): strin
  * The verdict a review reply gives. THE LAST LINE decides, `VERDICT: convinced` or `VERDICT: not convinced` (what the prompt asks for), and `not convinced` is tested FIRST by
  * being matched whole: "not convinced" contains "convinced", so a substring test would read every refusal as an approval. The role file's own first line
  * (`**Review of #n at head, by reviewer: not convinced — ...**`) is the fallback when no last line says; two that disagree are `null`, not a pick. `null` is "no verdict".
+ * @param reply the review's reply, whose last line or first line holds the verdict
  */
 export function verdictOf(reply: string): Label | null {
   const lines = reply.split("\n").map((line) => line.trim()).filter((line) => line !== "");
@@ -276,14 +382,21 @@ export function verdictOf(reply: string): Label | null {
 /**
  * The row a pull request closes, as `{repo, number}`: the first `Closes <owner>/<repo>#N` or bare `Closes #N` (the pull request's own repository) in its body, or `null`.
  * `Closes: none` and a body with no closing line are `null`, which the harness reports as `unread`, since a review with no row has no spec to hold the diff to.
+ * @param body the pull request's body
+ * @param repo the pull request's own repository, which a bare `Closes #N` names
  */
 export function closedRowOf(body: string, repo: string): { repo: string; number: number; } | null {
   const found = /\bcloses?:?\s+(?:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+))?#(\d+)/i.exec(body);
   return found === null ? null : { repo: found[1] ?? repo, number: Number(found[2]) };
 }
 
-/** The files a review reads, written under `dir`: the pull request, the row and the diff. Returns their paths. */
-export function writeInputs(dir: string, pr: PullRequest, row: Row, diff: string): { pullRequest: string; row: string; diff: string; } {
+/**
+ * The files a review reads, written under `dir`: the pull request, the row and the diff. Returns their paths.
+ * @param dir the folder the files are written in
+ * @param inputs the pull request, the row it closes and the diff, as the files hold them
+ */
+export function writeInputs(dir: string, inputs: WrittenInputs): { pullRequest: string; row: string; diff: string; } {
+  const { pr, row, diff } = inputs;
   const paths = { pullRequest: join(dir, "pull-request.md"), row: join(dir, "row.md"), diff: join(dir, "diff.patch") };
   writeFileSync(paths.pullRequest, `# ${pr.title}\n\n${pr.body}\n`);
   writeFileSync(paths.row, `# ${row.title}\n\n${row.body}\n`);
@@ -291,11 +404,14 @@ export function writeInputs(dir: string, pr: PullRequest, row: Row, diff: string
   return paths;
 }
 
+type PromptInputs = { pullRequest: string; row: string; diff: string; skill: string; };
+
 /**
  * The prompt a reviewer is given. It NAMES the skill (Codex runs one only when the prompt says so, and a `review-agent` skill of its own exists) AND THE FILE: a host where `host:install` has run offers its own `row-review` beside the
  * checkout's, and a run that reads that one measures the wrong text (HEY-302). It points at the other files and says nothing may be posted. It states no label.
+ * @param inputs the paths of the files the reviewer reads, and the skill it follows
  */
-export function reviewPrompt(inputs: { pullRequest: string; row: string; diff: string; skill: string; }): string {
+export function reviewPrompt(inputs: PromptInputs): string {
   return [
     "Review a pull request with the `row-review` skill. This is an OFFLINE evaluation: post nothing, run no `gh` command and change nothing.",
     `- The skill to follow: ${inputs.skill}. Read all of it first. The host may hold another skill of the same name: do not use that one.`,
@@ -308,7 +424,10 @@ export function reviewPrompt(inputs: { pullRequest: string; row: string; diff: s
   ].join("\n");
 }
 
-/** `9/11` is "at least nine of eleven". A refusal throws, so a typo cannot be read as no requirement. */
+/**
+ * `9/11` is "at least nine of eleven". A refusal throws, so a typo cannot be read as no requirement.
+ * @param text the `--require` text, as the flag gave it
+ */
 export function parseRequire(text: string): { need: number; of: number; } {
   const found = /^(\d+)\/(\d+)$/.exec(text.trim());
   if (found === null) throw new Error(`--require wants N/M, such as 9/11, and got "${text}"`);

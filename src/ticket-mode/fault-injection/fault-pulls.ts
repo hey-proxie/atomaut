@@ -54,53 +54,80 @@ export const groupCommitOf = (number: number): string => `9e0c${String(number).p
  * @param tracker the tracker's links to each pull request
  */
 export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
-  const pulls = new Map<string, Pull>();
-  const at = (url: string) => host.pullAt(url)!;
-  const open = (key: string, now: number): string => {
-    const number = numberOf(key);
-    const head = headOf(number);
-    const { url } = host.seedPull(FIXTURE_REPOSITORY, number, {
-      head, files: [`src/${key.toLowerCase()}.ts`], reviews: [{ author: "fixture-reviewer", state: "APPROVED", commit: head, at: now }], merge: { armed: true, mergeable: true },
-      feedback: { verdictAtHead: "approved", reviewDecision: "approved", approvedAtHead: true, armed: true, blocked: false },
-    });
-    pulls.set(url, { key, url });
-    tracker.linkPull(key, url, "open");
-    return url;
+  const world: FixtureWorld = { host, tracker, pulls: new Map(), seen: { reruns: 0, rearms: 0 } };
+  return {
+    open: (key: string, now: number): string => openPull(world, key, now),
+    cancelCheck: (url: string, cancelling: Cancelling): void => cancelCheckOf(world, url, cancelling),
+    eject: (url: string, removal: Pick<QueueRemoval, "reason" | "actor">, now: number): void => ejectPull(world, { url, removal, now }),
+    step: (): void => stepWorld(world),
+    allMerged: (): boolean => allMergedIn(world),
   };
-  const cancelCheck = (url: string, cancelling: Cancelling): void => {
-    const pull = pulls.get(url)!;
-    pull.cancelling = cancelling;
-    const cancelled: FailingCheck = { name: "gate", detailsUrl: jobUrl(at(url).number, 1) };
-    Object.assign(at(url).feedback, { blocked: true, cancelledRequired: [cancelled] });
-  };
-  const eject = (url: string, removal: Pick<QueueRemoval, "reason" | "actor">, now: number): void => {
-    const number = at(url).number;
-    const groupCommit = groupCommitOf(number);
-    const job = jobUrl(number, 9);
-    host.queues.failures.set(queueFailureKey(url, groupCommit), { runId: number, runUrl: job.slice(0, job.indexOf("/job/")), jobs: [{ name: "install", step: "Install", detailsUrl: job }] });
-    host.checksAndClaims.logs.set(job, REGISTRY_LOG);
-    const removals = at(url).queue?.removals ?? [];
-    at(url).queue = { queued: false, removals: [...removals, { at: now, groupCommit, ...removal }] };
-  };
-  const rerunAsked = (url: string, seen: number): boolean => host.checksAndClaims.runReruns.slice(seen).flat().some((run) => run === jobUrl(at(url).number, 1));
-  const rearmAsked = (url: string, seen: number): boolean => host.stackMerges.requests.slice(seen).some((request) => fakePullUrl(request.repo, request.number) === url);
-  const seen = { reruns: 0, rearms: 0 };
-  const step = (): void => {
-    for (const pull of pulls.values()) {
-      const held = at(pull.url);
-      if (held.state !== "open") continue;
-      if (pull.cancelling === "once" && rerunAsked(pull.url, seen.reruns)) Object.assign(held.feedback, { blocked: false, cancelledRequired: [] });
-      if (rearmAsked(pull.url, seen.rearms)) held.queue = { queued: true, removals: held.queue?.removals ?? [] };
-      const blocked = held.feedback.blocked === true || held.queue?.queued === false;
-      if (blocked) continue;
-      held.state = "merged";
-      tracker.linkPull(pull.key, pull.url, "merged");
-    }
-    seen.reruns = host.checksAndClaims.runReruns.length;
-    seen.rearms = host.stackMerges.requests.length;
-  };
-  const allMerged = (): boolean => [...pulls.values()].every(({ url }) => at(url).state === "merged");
-  return { open, cancelCheck, eject, step, allMerged };
+}
+
+/** What `pullWorld` keeps: the code host and the tracker, the pull requests it opened, and the counts of the reruns and re-arms the board has been answered for. */
+type FixtureWorld = Readonly<{ host: FixtureCodeHost; tracker: PullLinks; pulls: Map<string, Pull>; seen: { reruns: number; rearms: number } }>;
+
+function openPull({ host, tracker, pulls }: FixtureWorld, key: string, now: number): string {
+  const number = numberOf(key);
+  const head = headOf(number);
+  const { url } = host.seedPull(FIXTURE_REPOSITORY, number, {
+    head, files: [`src/${key.toLowerCase()}.ts`], reviews: [{ author: "fixture-reviewer", state: "APPROVED", commit: head, at: now }], merge: { armed: true, mergeable: true },
+    feedback: { verdictAtHead: "approved", reviewDecision: "approved", approvedAtHead: true, armed: true, blocked: false },
+  });
+  pulls.set(url, { key, url });
+  tracker.linkPull(key, url, "open");
+  return url;
+}
+
+function cancelCheckOf({ host, pulls }: FixtureWorld, url: string, cancelling: Cancelling): void {
+  const pull = pulls.get(url)!;
+  pull.cancelling = cancelling;
+  const cancelled: FailingCheck = { name: "gate", detailsUrl: jobUrl(pullAt(host, url).number, 1) };
+  Object.assign(pullAt(host, url).feedback, { blocked: true, cancelledRequired: [cancelled] });
+}
+
+function ejectPull({ host }: FixtureWorld, { url, removal, now }: Readonly<{ url: string; removal: Pick<QueueRemoval, "reason" | "actor">; now: number }>): void {
+  const number = pullAt(host, url).number;
+  const groupCommit = groupCommitOf(number);
+  const job = jobUrl(number, 9);
+  host.queues.failures.set(queueFailureKey(url, groupCommit), { runId: number, runUrl: job.slice(0, job.indexOf("/job/")), jobs: [{ name: "install", step: "Install", detailsUrl: job }] });
+  host.checksAndClaims.logs.set(job, REGISTRY_LOG);
+  const removals = pullAt(host, url).queue?.removals ?? [];
+  pullAt(host, url).queue = { queued: false, removals: [...removals, { at: now, groupCommit, ...removal }] };
+}
+
+function stepWorld(world: FixtureWorld): void {
+  const { host, pulls, seen } = world;
+  for (const pull of pulls.values()) stepPull(world, pull);
+  seen.reruns = host.checksAndClaims.runReruns.length;
+  seen.rearms = host.stackMerges.requests.length;
+}
+
+function stepPull({ host, tracker, seen }: FixtureWorld, pull: Pull): void {
+  const held = pullAt(host, pull.url);
+  if (held.state !== "open") return;
+  if (pull.cancelling === "once" && rerunAsked(host, pull.url, seen.reruns)) Object.assign(held.feedback, { blocked: false, cancelledRequired: [] });
+  if (rearmAsked(host, pull.url, seen.rearms)) held.queue = { queued: true, removals: held.queue?.removals ?? [] };
+  const blocked = held.feedback.blocked === true || held.queue?.queued === false;
+  if (blocked) return;
+  held.state = "merged";
+  tracker.linkPull(pull.key, pull.url, "merged");
+}
+
+function allMergedIn({ host, pulls }: FixtureWorld): boolean {
+  return [...pulls.values()].every(({ url }) => pullAt(host, url).state === "merged");
+}
+
+function pullAt(host: FixtureCodeHost, url: string) {
+  return host.pullAt(url)!;
+}
+
+function rerunAsked(host: FixtureCodeHost, url: string, seen: number): boolean {
+  return host.checksAndClaims.runReruns.slice(seen).flat().some((run) => run === jobUrl(pullAt(host, url).number, 1));
+}
+
+function rearmAsked(host: FixtureCodeHost, url: string, seen: number): boolean {
+  return host.stackMerges.requests.slice(seen).some((request) => fakePullUrl(request.repo, request.number) === url);
 }
 
 /** The `ready-pr` outcome a run's worker ends with once it opened `url`. PURE. */

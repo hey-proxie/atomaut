@@ -39,7 +39,7 @@ export function movePlannerRead(queue: Queue, key: string, read: TicketRead): Qu
  * @param key the ticket's key
  * @param now the time the answer was logged, in milliseconds
  */
-export const logAnswered = (queue: Queue, key: string, now: number): Queue => logEvent(queue, key, now, { kind: "answered", by: "answer" });
+export const logAnswered = (queue: Queue, key: string, now: number): Queue => logEvent(queue, key, { at: now, body: { kind: "answered", by: "answer" } });
 
 /**
  * Record that the answerer answered ticket `key`'s question, and log it, which counts it in the day's tally apart from a person's answers. A key not on the queue changes nothing. The agent was idle when it was told, so an idle pane with no new outcome is not a run that stopped until it is seen working on the answer (`stoppedWithNoOutcome`). PURE.
@@ -51,7 +51,7 @@ export const logAnswered = (queue: Queue, key: string, now: number): Queue => lo
 export function recordAutoAnswer(queue: Queue, key: string, answered: AutoAnswer): Queue {
   if (!queue.entries.some((entry) => entry.ticket.key === key)) return queue;
   const recorded = replace(queue, key, (entry) => ({ ...entry, autoAnswer: answered, seenWorking: false }));
-  return logEvent(recorded, key, answered.at, { kind: "auto-answered", answer: shortReason(answered.answer) ?? answered.answer, confidence: answered.confidence, sources: answered.sources.map(({ label }) => label) });
+  return logEvent(recorded, key, { at: answered.at, body: { kind: "auto-answered", answer: shortReason(answered.answer) ?? answered.answer, confidence: answered.confidence, sources: answered.sources.map(({ label }) => label) } });
 }
 
 /**
@@ -60,10 +60,11 @@ export function recordAutoAnswer(queue: Queue, key: string, answered: AutoAnswer
  *
  * @param queue the board's queue
  * @param key the ticket's key
- * @param now the time the person answered, in milliseconds
- * @param how `overruled` or `closed`, as the person's answer replaced or followed the automatic one
+ * @param options the person's answer, as it was timed and how it related to the automatic one
+ * @param options.now the time the person answered, in milliseconds
+ * @param options.how `overruled` or `closed`, as the person's answer replaced or followed the automatic one
  */
-export function recordPersonAfterAuto(queue: Queue, key: string, now: number, how: "overruled" | "closed"): Queue {
+export function recordPersonAfterAuto(queue: Queue, key: string, { now, how }: { now: number; how: "overruled" | "closed" }): Queue {
   return replace(queue, key, (entry) => {
     const answered = entry.autoAnswer;
     if (answered === undefined || answered.overruledAt !== undefined || answered.closedAt !== undefined) return entry;

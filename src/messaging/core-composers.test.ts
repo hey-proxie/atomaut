@@ -11,14 +11,14 @@ describe("the planner and the composers", () => {
   const event = { key: "k", kind: "request", severity: "info", firstSeenAt: START, text: "t", links: [], resolved: false, state: "", actions: [] };
 
   test("planNotification is pure: the same inputs give the same plan and touch nothing", () => {
-    const first = planNotification(event, undefined, START, config);
+    const first = planNotification(event, undefined, { nowMs: START, config });
     assert.deepEqual(first, { action: "send", kind: "first", audience: "ask" }, "a request is an ask (a11ign/a11ign#4742)");
-    assert.deepEqual(planNotification(event, undefined, START, config), first);
+    assert.deepEqual(planNotification(event, undefined, { nowMs: START, config }), first);
   });
 
   test("an over-long text is cut to maxText but the links are kept whole", () => {
     const withLink = { ...event, text: "w".repeat(500), links: ["https://example.test/keep-me"] };
-    const text = composeText(withLink, { action: "send", kind: "first" }, 100, 3);
+    const text = composeText(withLink, { action: "send", kind: "first" }, { maxText: 100, reminderMax: 3 });
     assert.equal(text.length, 100);
     assert.ok(text.endsWith("\nhttps://example.test/keep-me"));
     assert.ok(text.includes("…"));
@@ -28,13 +28,13 @@ describe("the planner and the composers", () => {
     const link = "https://github.com/a11ign/a11ign/issues/3229";
     const lines = ["What is happening: worker 4 is off", ...["Ask", "Only you because", "Checked", "How long", "Unblocks"].map((label) => `${label}: ${"w".repeat(80)}`)];
     const brief = { ...event, text: lines.join("\n"), links: [link] };
-    const whole = composeText(brief, { action: "send", kind: "first" }, 10_000, 3);
+    const whole = composeText(brief, { action: "send", kind: "first" }, { maxText: 10_000, reminderMax: 3 });
     assert.equal(whole, `${lines.join("\n")}\n${link}`, "POSITIVE CONTROL: with room, the text is the brief then the link, unchanged");
     const plans: Parameters<typeof composeText>[1][] = [{ action: "send", kind: "first" }, { action: "send", kind: "update" }, { action: "send", kind: "reminder", reminder: 2 }];
     for (const plan of plans) {
-      assertCutKeepsLink(composeText(brief, (plan), 200, 3), plan.kind, link);
+      assertCutKeepsLink(composeText(brief, (plan), { maxText: 200, reminderMax: 3 }), plan.kind, link);
     }
-    assert.ok(composeText(brief, { action: "send", kind: "first" }, 200, 3).startsWith("What is happening: worker 4 is off\n"));
+    assert.ok(composeText(brief, { action: "send", kind: "first" }, { maxText: 200, reminderMax: 3 }).startsWith("What is happening: worker 4 is off\n"));
   });
 
   test("the ledger holds the text AS SENT, link included, so a reading of it needs nothing rebuilt", async () => {

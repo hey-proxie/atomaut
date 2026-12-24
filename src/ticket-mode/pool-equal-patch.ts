@@ -40,10 +40,12 @@ const mayCarry = (state: ReviewState): boolean =>
  * An ended reviewer's verdict owed for the head is over once the approval carries, so nothing is re-posted, prompted or said as not posted.
  * @param ctx the pool's context
  * @param url the pull request
- * @param state the head's review state
- * @param remember writes the reviewer memory
+ * @param given the head's review state and the writer of the reviewer memory
+ * @param given.state the head's review state
+ * @param given.remember writes the reviewer memory
  */
-export async function carryEqualPatchApproval(ctx: PoolContext, url: string, state: ReviewState, remember: () => void): Promise<boolean> {
+export async function carryEqualPatchApproval(ctx: PoolContext, url: string, given: { state: ReviewState; remember: () => void }): Promise<boolean> {
+  const { state, remember } = given;
   const { head } = state;
   const key = `${url}@${head}`;
   const { carried } = ctx.reviewerMemory;

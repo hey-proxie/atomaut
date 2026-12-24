@@ -40,19 +40,19 @@ const bodies = (queue: Queue, key = "A") => logOf(queue, key).map(({ at: _at, ..
 
 /** Ticket A queued at 1 on a queue of two slots, started at 2 with the worker, and finished at 3 on `outcome`. */
 function finishedA(outcome: Outcome = ready): Queue {
-  const queued = enqueue(emptyQueue(2), [ticket("A")], choice, 1, null);
-  return finish(markRunning(markStarting(queued, "A", 2, worker), "A", "w1", "w1:p1"), "A", { outcome, now: 3 });
+  const queued = enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1, planFirst: null });
+  return finish(markRunning(markStarting(queued, "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome, now: 3 });
 }
 
 test("a ticket's life is logged as it happens: each event once, in order, with its time", () => {
-  let queue = enqueue(emptyQueue(2), [ticket("A")], choice, 1, { keys: new Set(["A"]), choice: { model: "opus", effort: "max" } });
-  queue = markStarting(queue, "A", 2, worker);
-  queue = planDone(markRunning(queue, "A", "w1", "w1:p1"), "A", { now: 3 });
-  queue = markStarting(queue, "A", 4, worker);
-  queue = finish(markRunning(queue, "A", "w2", "w2:p1"), "A", { outcome: ready, now: 5 });
-  queue = recordPullHeads(queue, "A", { [FIRST]: { head: "h1", approved: false, review: "changes-requested" } }, 6);
+  let queue = enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1, planFirst: { keys: new Set(["A"]), choice: { model: "opus", effort: "max" } } });
+  queue = markStarting(queue, "A", { now: 2, worker });
+  queue = planDone(markRunning(queue, "A", { workspace: "w1", pane: "w1:p1" }), "A", { now: 3 });
+  queue = markStarting(queue, "A", { now: 4, worker });
+  queue = finish(markRunning(queue, "A", { workspace: "w2", pane: "w2:p1" }), "A", { outcome: ready, now: 5 });
+  queue = recordPullHeads(queue, "A", { heads: { [FIRST]: { head: "h1", approved: false, review: "changes-requested" } }, now: 6 });
   queue = feedbackRound(recordPullStates(queue, new Map([["A", { [FIRST]: "open" }]]), 6), "A", { feedback: "the title is wrong\nand the body", now: 7 });
-  queue = finish(markRunning(markStarting(queue, "A", 8, worker), "A", "w3", "w3:p1"), "A", { outcome: { kind: "reviewed", prs: PRS }, now: 9 });
+  queue = finish(markRunning(markStarting(queue, "A", { now: 8, worker }), "A", { workspace: "w3", pane: "w3:p1" }), "A", { outcome: { kind: "reviewed", prs: PRS }, now: 9 });
   queue = recordPullStates(queue, new Map([["A", { [FIRST]: "merged", [SECOND]: "open" }]]), 10);
   queue = dismiss(queue, "A", 11);
   assert.equal(queue.entries.length, 0, "the entry is gone, and its log is not");
@@ -76,11 +76,11 @@ test("a ticket's life is logged as it happens: each event once, in order, with i
 test("a watch that reads the same heads and states again adds no event", () => {
   const heads = { [FIRST]: { head: "h1", approved: true, review: "approved" as const }, [SECOND]: { head: "h2", approved: false, review: "none" as const } };
   const states = new Map([["A", { [FIRST]: "merged" as const, [SECOND]: "open" as const }]]);
-  const once = recordPullStates(recordPullHeads(finishedA(), "A", heads, 4), states, 4);
-  const again = recordPullStates(recordPullHeads(once, "A", heads, 5), states, 5);
+  const once = recordPullStates(recordPullHeads(finishedA(), "A", { heads, now: 4 }), states, 4);
+  const again = recordPullStates(recordPullHeads(once, "A", { heads, now: 5 }), states, 5);
   assert.deepEqual(logOf(again, "A"), logOf(once, "A"));
   assert.deepEqual(bodies(once).slice(-2), [{ kind: "verdict", url: FIRST, head: "h1", review: "approved" }, { kind: "merged", url: FIRST }], "a review of none is no verdict");
-  const moved = recordPullHeads(again, "A", { [FIRST]: { head: "h3", approved: true, review: "approved" } }, 6);
+  const moved = recordPullHeads(again, "A", { heads: { [FIRST]: { head: "h3", approved: true, review: "approved" } }, now: 6 });
   assert.deepEqual(bodies(moved).at(-1), { kind: "verdict", url: FIRST, head: "h3", review: "approved" }, "the same review at a new head is a new verdict");
 });
 
@@ -93,19 +93,19 @@ test("a pull request already merged in the record when the log began is not logg
 
 test("a log keeps its last 200 events, and the logs of the 50 tickets that ended most recently", () => {
   let queue: Queue = emptyQueue(1);
-  for (let at = 0; at < RUN_LOG_MAX + 5; at += 1) queue = logEvent(queue, "A", at, { kind: "merged", url: `u${at}` });
+  for (let at = 0; at < RUN_LOG_MAX + 5; at += 1) queue = logEvent(queue, "A", { at, body: { kind: "merged", url: `u${at}` } });
   assert.equal(logOf(queue, "A").length, RUN_LOG_MAX);
   assert.deepEqual([logOf(queue, "A")[0].at, logOf(queue, "A").at(-1)?.at], [5, RUN_LOG_MAX + 4]);
   let ended: Queue = emptyQueue(1);
-  for (let n = 0; n < GONE_LOGS_MAX + 1; n += 1) ended = remove(enqueue(ended, [ticket(`T${n}`)], choice, n * 10), `T${n}`, n * 10 + 1);
+  for (let n = 0; n < GONE_LOGS_MAX + 1; n += 1) ended = remove(enqueue(ended, [ticket(`T${n}`)], { choice, now: n * 10 }), `T${n}`, n * 10 + 1);
   const left = Object.keys(ended.runLog ?? {});
   assert.equal(left.length, GONE_LOGS_MAX);
   assert.ok(!left.includes("T0") && left.includes("T1") && left.includes(`T${GONE_LOGS_MAX}`), "the oldest ended ticket's log is the one dropped");
 });
 
 test("a ticket still on the queue keeps its log, however many tickets have ended", () => {
-  let queue = enqueue(emptyQueue(1), [ticket("KEEP")], choice, 0);
-  for (let n = 0; n < GONE_LOGS_MAX + 2; n += 1) queue = remove(enqueue(queue, [ticket(`T${n}`)], choice, n + 1), `T${n}`, n + 1);
+  let queue = enqueue(emptyQueue(1), [ticket("KEEP")], { choice, now: 0 });
+  for (let n = 0; n < GONE_LOGS_MAX + 2; n += 1) queue = remove(enqueue(queue, [ticket(`T${n}`)], { choice, now: n + 1 }), `T${n}`, n + 1);
   assert.deepEqual(kinds(queue, "KEEP"), ["queued"]);
 });
 
@@ -118,7 +118,7 @@ test("the log is saved with the queue and read back unchanged", () => {
 });
 
 test("a transition given no time logs nothing, so a caller without a clock keeps its old signature", () => {
-  const queue = remove(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A");
+  const queue = remove(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A");
   assert.equal(queue.entries.length, 0);
   assert.deepEqual(kinds(queue), ["queued"], "only enqueue, which is given its time, logged: no removed");
   assert.deepEqual(kinds(dismiss(finishedA(), "A")), ["queued", "started", "pr-opened", "pr-opened", "finished"], "no dismissed");
@@ -126,57 +126,57 @@ test("a transition given no time logs nothing, so a caller without a clock keeps
 
 test("a log survives every way the board rebuilds a run, and a ticket queued again continues it", () => {
   const crashed = finishedA({ kind: "crashed", reason: "herdr went away" });
-  const retried = retry(crashed, "A", 10);
+  const retried = retry(crashed, "A", { now: 10 });
   assert.deepEqual(kinds(retried), ["queued", "started", "finished", "requeued"]);
   assert.deepEqual(bodies(retried).slice(2), [{ kind: "finished", outcome: "crashed", reason: "herdr went away" }, { kind: "requeued", why: "retry" }]);
-  const live = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A", 2, worker), "A", "w1", "w1:p1");
-  assert.deepEqual(bodies(requeueForUpdate(live, "A", "v2", 5)).at(-1), { kind: "requeued", why: "update" });
-  const planned = replan(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A", { model: "opus", effort: "max" }, [], undefined, 6);
+  const live = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" });
+  assert.deepEqual(bodies(requeueForUpdate(live, "A", { target: "v2", now: 5 })).at(-1), { kind: "requeued", why: "update" });
+  const planned = replan(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { plan: { model: "opus", effort: "max" }, previous: [], change: undefined, now: 6 });
   assert.deepEqual(bodies(planned).at(-1), { kind: "requeued", why: "replan" });
   const partial = finishedA({ kind: "ready-pr", prs: PRS, partial: "step 1 of 2: more" });
-  assert.deepEqual(bodies(queueNextStep(partial, "A", { step: 1, of: 2, prs: [FIRST] }, 7)).at(-1), { kind: "requeued", why: "next-step" });
+  assert.deepEqual(bodies(queueNextStep(partial, "A", { step: { step: 1, of: 2, prs: [FIRST] }, now: 7 })).at(-1), { kind: "requeued", why: "next-step" });
   const after = dismiss(finishedA(), "A", 5);
-  assert.deepEqual(kinds(retry(enqueue(after, [ticket("A")], choice, 8), "A", 9)), kinds(enqueue(after, [ticket("A")], choice, 8)), "retrying a queued entry changes nothing");
-  assert.deepEqual(kinds(enqueue(after, [ticket("A")], choice, 8)).slice(-2), ["dismissed", "queued"], "queued again reads after its earlier dismissal");
+  assert.deepEqual(kinds(retry(enqueue(after, [ticket("A")], { choice, now: 8 }), "A", { now: 9 })), kinds(enqueue(after, [ticket("A")], { choice, now: 8 })), "retrying a queued entry changes nothing");
+  assert.deepEqual(kinds(enqueue(after, [ticket("A")], { choice, now: 8 })).slice(-2), ["dismissed", "queued"], "queued again reads after its earlier dismissal");
 });
 
 test("a pull request the log has seen opened is not logged again when a later round names it", () => {
-  const queue = finish(markRunning(markStarting(retry(finishedA(), "A", 4), "A", 5, worker), "A", "w", "w:p"), "A", { outcome: { kind: "reviewed", prs: PRS }, now: 6 });
+  const queue = finish(markRunning(markStarting(retry(finishedA(), "A", { now: 4 }), "A", { now: 5, worker }), "A", { workspace: "w", pane: "w:p" }), "A", { outcome: { kind: "reviewed", prs: PRS }, now: 6 });
   assert.equal(logOf(queue, "A").filter((event) => event.kind === "pr-opened").length, 2);
   const again = finish(queue, "A", { outcome: { kind: "reviewed", prs: PRS }, now: 7 });
   assert.equal(logOf(again, "A").length, logOf(queue, "A").length, "finishing a run on the outcome it has already finished on is one ending");
 });
 
 test("a run that needs a person logs it once, and its answer when the person gives it", () => {
-  let queue = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A", 2, worker), "A", "w1", "w1:p1");
-  queue = observe(queue, "A", "blocked", "Allow this command?", 3);
-  queue = observe(queue, "A", "blocked", "Allow this command?", 4);
+  let queue = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" });
+  queue = observe(queue, "A", { status: "blocked", prompt: "Allow this command?", now: 3 });
+  queue = observe(queue, "A", { status: "blocked", prompt: "Allow this command?", now: 4 });
   assert.deepEqual(bodies(queue).slice(-1), [{ kind: "needs-you", reason: "Off the escalation list: Allow this command?" }]);
-  queue = observe(queue, "A", "working", undefined, 5);
-  queue = observe(queue, "A", "working", undefined, 6);
+  queue = observe(queue, "A", { status: "working", prompt: undefined, now: 5 });
+  queue = observe(queue, "A", { status: "working", prompt: undefined, now: 6 });
   assert.deepEqual(bodies(queue).slice(-1), [{ kind: "answered", by: "terminal" }]);
   assert.deepEqual(kinds(queue), ["queued", "started", "needs-you", "answered"]);
 
   const asked = finishedA({ kind: "needs-human", reason: "which of the two?\nsecond line" });
   assert.deepEqual(bodies(asked).slice(-2), [{ kind: "finished", outcome: "needs-human", reason: "which of the two?" }, { kind: "needs-you", reason: "Off the escalation list: which of the two?" }]);
   const withPull = finishedA({ kind: "needs-human", reason: "which?" });
-  const answered = respond({ ...withPull, entries: withPull.entries.map((entry) => ({ ...entry, review: PRS })) }, "A", 8);
+  const answered = respond({ ...withPull, entries: withPull.entries.map((entry) => ({ ...entry, review: PRS })) }, "A", { now: 8 });
   assert.deepEqual(bodies(answered).slice(-2), [{ kind: "answered", by: "respond" }, { kind: "round", cause: "asked", reason: null }]);
 });
 
 test("a start that is put back on the queue before its agent opens is not logged as a start, and a run that opens is, at the time it began", () => {
-  const queued = enqueue(emptyQueue(1), [ticket("A")], choice, 1);
-  const abandoned = planDone(markStarting(queued, "A", 2, worker), "A", { unattended: false, now: 3 });
+  const queued = enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 });
+  const abandoned = planDone(markStarting(queued, "A", { now: 2, worker }), "A", { unattended: false, now: 3 });
   assert.deepEqual(kinds(abandoned), ["queued", "planned"], "its plan had reached the ticket, so the run went back on the queue");
-  const refused = finish(markStarting(queued, "A", 2, worker), "A", { outcome: { kind: "needs-human", reason: "a decision is open" }, now: 3 });
+  const refused = finish(markStarting(queued, "A", { now: 2, worker }), "A", { outcome: { kind: "needs-human", reason: "a decision is open" }, now: 3 });
   assert.deepEqual(kinds(refused), ["queued", "finished", "needs-you"], "an open decision refuses the start before an agent opens");
-  const opened = markRunning(markStarting(queued, "A", 2, worker), "A", "w1", "w1:p1");
+  const opened = markRunning(markStarting(queued, "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(logOf(opened, "A").at(-1), { at: 2, kind: "started", model: "opus", effort: "high", instance: "agents" });
-  assert.equal(logOf(markRunning(opened, "A", "w1", "w1:p1"), "A").length, 2, "a run that is running already is not started again");
+  assert.equal(logOf(markRunning(opened, "A", { workspace: "w1", pane: "w1:p1" }), "A").length, 2, "a run that is running already is not started again");
 });
 
 test("a watch of a run that is no longer on the queue logs nothing for it", () => {
-  const gone = observe(emptyQueue(1), "NBL-1", "blocked", "Allow?", 5);
+  const gone = observe(emptyQueue(1), "NBL-1", { status: "blocked", prompt: "Allow?", now: 5 });
   assert.equal(gone.runLog, undefined);
 });
 
@@ -187,9 +187,9 @@ test("the board's hand-back at its cap of rounds (of a run it does not watch, he
   const handed = checkRound(parked, "A", { feedback: "still red", now: 9, heads: {} });
   assert.deepEqual([kinds(handed).slice(-1), needsYou(handed)], [["needs-you"], needsYou(parked) + 1]);
   assert.equal(needsYou(checkRound(handed, "A", { feedback: "still red", now: 10, heads: {} })), needsYou(handed), "the same words again is no new event");
-  const noted = recordStaleBlock(finishedA(), "A", "changes requested at h1 for 90 minutes with no push", 9);
+  const noted = recordStaleBlock(finishedA(), "A", { note: "changes requested at h1 for 90 minutes with no push", now: 9 });
   assert.deepEqual(bodies(noted).slice(-1), [{ kind: "needs-you", reason: "Off the escalation list: changes requested at h1 for 90 minutes with no push" }]);
-  assert.equal(logOf(recordStaleBlock(noted, "A", "changes requested at h1 for 90 minutes with no push", 10), "A").length, logOf(noted, "A").length);
+  assert.equal(logOf(recordStaleBlock(noted, "A", { note: "changes requested at h1 for 90 minutes with no push", now: 10 }), "A").length, logOf(noted, "A").length);
 });
 
 test("A11-343, A11-495: at its cap a watched run goes to the cap round's deciding agent: a planner round is logged and no person is needed; a run the board does not watch still hands back", () => {
@@ -220,7 +220,7 @@ test("a talk session and a publish are logged, and a talk session taken off the 
 });
 
 test("a ticket planned in a batch is logged as planned, with the ticket's address", () => {
-  const queue = batchPlanDone(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A", "a11ign/agent-org", [], 5);
+  const queue = batchPlanDone(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { repo: "a11ign/agent-org", waitMerged: [], now: 5 });
   assert.deepEqual(bodies(queue).at(-1), { kind: "planned", link: "https://linear.app/x/A" });
 });
 
@@ -265,7 +265,7 @@ test("a queued run the pool removes is logged as removed", async () => {
 });
 
 test("A11-559: markQueuedBy marks the newest queued event of each key it is given, and no other", () => {
-  const first = enqueue(enqueue(emptyQueue(2), [ticket("A11-1")], choice, 1), [ticket("A11-2")], choice, 2);
+  const first = enqueue(enqueue(emptyQueue(2), [ticket("A11-1")], { choice, now: 1 }), [ticket("A11-2")], { choice, now: 2 });
   const marked = markQueuedBy(first, ["A11-1"], { by: "board", reason: "idle-fill" });
   assert.deepEqual(logOf(marked, "A11-1"), [{ at: 1, kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", reason: "idle-fill" }]);
   assert.deepEqual(logOf(marked, "A11-2"), logOf(first, "A11-2"));

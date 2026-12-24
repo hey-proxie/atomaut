@@ -86,15 +86,15 @@ test("a failure that is not a refusal exits 1 with or without the variable, so l
 test("the variable never reaches the program: a command a worker runs under the instance keeps its own exit 2", () => {
   const given = { ...UNDER_LAUNCHD, PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" };
   for (const command of ["ticket:serve", "messaging:listen"]) {
-    assert.deepEqual(programEnv(command, given, () => "/unused.json"), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
+    assert.deepEqual(programEnv(command, given, { hostFile: () => "/unused.json" }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
   }
 });
 
 test("HEY-267: state:path is handed the host file and no gh account", () => {
   const given = { PATH: "/usr/bin" };
   const account = () => "/gh/workers";
-  assert.deepEqual(programEnv("state:path", given, () => "/h.json", account), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
-  assert.deepEqual(programEnv("state:path", { ATOMAUT_HOST: "/own.json" }, () => "/unused.json", account), { ATOMAUT_HOST: "/own.json" });
-  assert.deepEqual(programEnv("ticket:serve", given, () => "/h.json", account), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });
-  assert.deepEqual(programEnv("doctor", given, () => "/h.json", account), given);
+  assert.deepEqual(programEnv("state:path", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
+  assert.deepEqual(programEnv("state:path", { ATOMAUT_HOST: "/own.json" }, { hostFile: () => "/unused.json", ghConfigDir: account }), { ATOMAUT_HOST: "/own.json" });
+  assert.deepEqual(programEnv("ticket:serve", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });
+  assert.deepEqual(programEnv("doctor", given, { hostFile: () => "/h.json", ghConfigDir: account }), given);
 });

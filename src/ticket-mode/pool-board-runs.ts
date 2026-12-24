@@ -30,10 +30,12 @@ import { errorLine } from "./error-line.ts";
  * and keeps the tickets it made. A grill run's `needs-human` is its question, which it waits on (`askPerson`). A run whose request asked for it queues its tickets as it ends (A11-420).
  * @param ctx the pool
  * @param run the run whose agent went idle
- * @param place the run's folder and its other paths
- * @param text the outcome the run's agent wrote, as read
+ * @param given the run's folder and its other paths, and the outcome the run's agent wrote
+ * @param given.place the run's folder and its other paths
+ * @param given.text the outcome the run's agent wrote, as read
  */
-export async function finishWriter(ctx: PoolContext, run: WriterRun, place: RunPlace, text: string): Promise<void> {
+export async function finishWriter(ctx: PoolContext, run: WriterRun, given: Readonly<{ place: RunPlace; text: string }>): Promise<void> {
+  const { place, text } = given;
   const { finishing } = ctx;
   finishing.add(run.id);
   await settleOutcome(ctx, { run, place, text });
@@ -118,7 +120,7 @@ async function endWithTickets(ctx: PoolContext, run: WriterRun, { made, reason }
   const afterWriting = await queueAfterWriting(ctx, { run, tickets: made.tickets, failure });
   if (!writerAgentRunning(ctx, run.id)) return;
   closeWriter(ctx, run);
-  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, ctx.now()));
+  update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, now: ctx.now() }));
   retryWriterOnce(ctx, run.id, made.problems.length === 0 ? null : made.problems.join("; "));
 }
 
@@ -293,7 +295,7 @@ function endGrillSettled(ctx: PoolContext, run: WriterRun): void {
   const { now } = ctx;
   if (!writerAgentRunning(ctx, run.id)) return;
   closeWriter(ctx, run);
-  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: [] }, now()));
+  update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
 }
 
 /**
@@ -315,7 +317,7 @@ async function writeGrillAnswers(ctx: PoolContext, run: WriterRun, { key, fresh,
   if (!writerAgentRunning(ctx, run.id)) return;
   await source.updateTicketText(key, { description: settledDescription(fresh.description, answers) });
   closeWriter(ctx, run);
-  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: [] }, now()));
+  update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
 }
 
 /**
@@ -335,7 +337,7 @@ function askPerson(ctx: PoolContext, { run, place, reason }: Readonly<{ run: Wri
   const question = reason.slice(0, QUESTION_CHARS);
   writeFileSync(join(place.dir, WAITING_FILE), `${JSON.stringify({ question, at: now() })}\n`);
   renameSync(join(place.dir, OUTCOME_FILE), join(place.dir, ASKED_FILE));
-  update(ctx, (queue) => writerWaiting(queue, run.id, question, now()));
+  update(ctx, (queue) => writerWaiting(queue, run.id, { question, now: now() }));
 }
 
 /**
@@ -386,7 +388,7 @@ export function endWriter(ctx: PoolContext, run: WriterRun, failure: string): vo
   const filed = filedOf(ctx, run);
   closeWriter(ctx, run);
   const afterWriting = run.queueAfter === undefined ? undefined : notQueued(`the run failed (${failure})`);
-  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: filed.tickets, failure: joined(failure, filed.problem), afterWriting }, now()));
+  update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: filed.tickets, failure: joined(failure, filed.problem), afterWriting }, now: now() }));
   retryWriterOnce(ctx, run.id, filed.problem);
 }
 

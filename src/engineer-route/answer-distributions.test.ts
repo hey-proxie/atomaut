@@ -74,7 +74,7 @@ test("#4875 DONE-WHEN 1: the decision record keeps every question's FULL probabi
 test("#4875 `decide` keeps a distribution only when it is one this question could have: unknown keys, a value over 1 or a total well over 1 drop it whole, and an empty record is not given", async () => {
   const ask = async (mechanical: unknown, score: unknown) => {
     const rigged = rig({ triage: JEV, switches: ON, body: { answers: { ...reply({}).answers, mechanical, score } } });
-    return (await decide("model-routing", routeState(rowOf()), QUESTIONS, rigged.deps)).answers;
+    return (await decide("model-routing", { state: routeState(rowOf()), questions: QUESTIONS, deps: rigged.deps })).answers;
   };
   const choiceWith = (probabilities: unknown) => ({ type: "choice", choice: "yes", confidence: 0.95, probabilities });
   const scoreWith = (probabilities: unknown) => ({ type: "score", score: 1.04, confidence: 0.95, probabilities });

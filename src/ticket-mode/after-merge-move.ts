@@ -114,16 +114,20 @@ const alreadyMoved = (lines: readonly Line[], line: string): boolean => bulletsO
 function bulletsOf(lines: readonly Line[], part: Part | null): { start: number; end: number; text: string }[] {
   if (part === null) return [];
   const bullets: { start: number; end: number; text: string; indent: number }[] = [];
-  for (let at = part.heading + 1; at < part.end; at++) {
-    const { text, fenced } = lines[at];
-    const bullet = fenced ? null : BULLET.exec(text);
-    const last = bullets.at(-1);
-    const goesOn = last !== undefined && last.end === at && text.trim() !== "" && indentOf(text) > last.indent;
-    if (goesOn) last.end = at + 1;
-    else if (bullet !== null) bullets.push({ start: at, end: at + 1, text: bullet[2].trim(), indent: indentOf(text) });
-    else if (part.partless === true && isPlainLine(lines[at])) bullets.push({ start: at, end: at + 1, text: text.trim(), indent: indentOf(text) });
-  }
+  for (let at = part.heading + 1; at < part.end; at++) readBulletLine({ lines, at, bullets, partless: part.partless === true });
   return bullets.map(({ start, end, text }) => ({ start, end, text }));
+}
+
+function readBulletLine({ lines, at, bullets, partless }: {
+  lines: readonly Line[]; at: number; bullets: { start: number; end: number; text: string; indent: number }[]; partless: boolean;
+}): void {
+  const { text, fenced } = lines[at];
+  const bullet = fenced ? null : BULLET.exec(text);
+  const last = bullets.at(-1);
+  const goesOn = last !== undefined && last.end === at && text.trim() !== "" && indentOf(text) > last.indent;
+  if (goesOn) last.end = at + 1;
+  else if (bullet !== null) bullets.push({ start: at, end: at + 1, text: bullet[2].trim(), indent: indentOf(text) });
+  else if (partless && isPlainLine(lines[at])) bullets.push({ start: at, end: at + 1, text: text.trim(), indent: indentOf(text) });
 }
 
 /**
@@ -152,14 +156,22 @@ export function plannedMoves(plans: readonly string[], description: string): { m
   const before = bulletsOf(lines, part).map(({ text }) => text);
   const moves: Move[] = [];
   for (const bullet of plans.flatMap(movedBullets)) {
-    const move = moveOf(bullet);
-    if (typeof move === "string") return { refusal: `the plan's move to After merge is not one the board can write: ${move}` };
-    if (!before.includes(move.line) && !alreadyMoved(lines, move.line)) {
-      return { refusal: `the plan moves "${move.line}" to After merge, but the ticket holds no such line ${part?.partless === true ? "in its `## Done-when`" : "under its `### Before merge` heading"}` };
-    }
-    if (!moves.some(({ line }) => line === move.line)) moves.push(move);
+    const refusal = addPlannedMove(bullet, { moves, lines, part, before });
+    if (refusal !== null) return { refusal };
   }
   return { moves };
+}
+
+function addPlannedMove(bullet: string, { moves, lines, part, before }: {
+  moves: Move[]; lines: readonly Line[]; part: Part | null; before: string[];
+}): string | null {
+  const move = moveOf(bullet);
+  if (typeof move === "string") return `the plan's move to After merge is not one the board can write: ${move}`;
+  if (!before.includes(move.line) && !alreadyMoved(lines, move.line)) {
+    return `the plan moves "${move.line}" to After merge, but the ticket holds no such line ${part?.partless === true ? "in its `## Done-when`" : "under its `### Before merge` heading"}`;
+  }
+  if (!moves.some(({ line }) => line === move.line)) moves.push(move);
+  return null;
 }
 
 /** Every bullet under a `## Moved to After merge` heading in `plan`, outside a fence. PURE. */

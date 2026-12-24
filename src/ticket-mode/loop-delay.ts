@@ -43,6 +43,15 @@ export type LoopMonitor = Readonly<{
   stop: () => void;
 }>;
 
+type WindowsOptions = Readonly<{
+  samples: DelayHistogram;
+  now: () => number;
+  merged: () => RecordableHistogram;
+  merge: (into: RecordableHistogram, from: DelayHistogram) => void;
+  keepHour: boolean;
+  onWindow?: (reading: LoopReading) => void;
+}>;
+
 /**
  * A delay in ns as ms past the sampling timer, to one decimal place, and never below 0. PURE.
  * The histogram counts the whole gap between two samples, which is RESOLUTION_MS on an idle loop, so that gap is taken off.
@@ -75,61 +84,89 @@ export function startLoopMonitor({ histogram = () => monitorEventLoopDelay({ res
   merge = mergeHistogram, onWindow }: LoopMonitorDeps = {}): LoopMonitor {
   const samples = histogram();
   samples.enable();
-  let windowStart = now();
-  let kept: LoopReading | null = null;
-  let sinceStartMaxMs = 0;
-  const finished: { histogram: RecordableHistogram; endedAt: number }[] = [];
+  const windows = new LoopWindows({ samples, now, merged, merge, keepHour, onWindow });
+  const stopWindows = every(() => windows.endWindow(), LOOP_WINDOW_MS);
+  return { read: () => windows.readWindow(), readHour: () => windows.hourSpan(), stop: () => windows.stop(stopWindows) };
+}
 
-  const windowSoFar = (): LoopReading => {
-    const at = now();
-    const empty = samples.count === 0;
-    const maxMs = empty ? 0 : pastResolution(samples.max);
-    return { p50Ms: empty ? 0 : pastResolution(samples.percentile(50)), p99Ms: empty ? 0 : pastResolution(samples.percentile(99)), maxMs, windowMs: at - windowStart, sinceStartMaxMs, at };
-  };
-  const takeWindow = (): LoopReading => {
-    const live = windowSoFar();
-    sinceStartMaxMs = Math.max(sinceStartMaxMs, live.maxMs);
-    return { ...live, sinceStartMaxMs };
-  };
-  const keep = (endedAt: number): void => {
+/** The windows of one monitor: the running one, the last whole one, and the finished ones the hour merges. */
+class LoopWindows {
+  readonly #deps: WindowsOptions;
+  readonly #finished: { histogram: RecordableHistogram; endedAt: number }[] = [];
+  #windowStart: number;
+  #kept: LoopReading | null = null;
+  #sinceStartMaxMs = 0;
+
+  constructor(deps: WindowsOptions) {
+    this.#deps = deps;
+    this.#windowStart = deps.now();
+  }
+
+  endWindow(): void {
+    const kept = this.#takeWindow();
+    this.#kept = kept;
+    if (this.#deps.keepHour) this.#keepWindow(kept.at);
+    this.#deps.samples.reset();
+    this.#windowStart = kept.at;
+    this.#deps.onWindow?.(kept);
+  }
+
+  readWindow(): LoopReading {
+    const live = this.#takeWindow();
+    return this.#kept === null ? live : { ...this.#kept, sinceStartMaxMs: this.#sinceStartMaxMs };
+  }
+
+  hourSpan(): LoopSpan {
+    const all = this.#mergedHour();
+    const at = this.#deps.now();
+    const empty = all.count === 0;
+    return { p50Ms: empty ? 0 : pastResolution(all.percentile(50)), p99Ms: empty ? 0 : pastResolution(all.percentile(99)), maxMs: empty ? 0 : pastResolution(all.max), windowMs: at - this.#hourStart() };
+  }
+
+  stop(stopWindows: () => void): void {
+    stopWindows();
+    this.#deps.samples.disable();
+  }
+
+  #takeWindow(): LoopReading {
+    const live = this.#windowSoFar();
+    this.#sinceStartMaxMs = Math.max(this.#sinceStartMaxMs, live.maxMs);
+    return { ...live, sinceStartMaxMs: this.#sinceStartMaxMs };
+  }
+
+  #windowSoFar(): LoopReading {
+    const at = this.#deps.now();
+    const empty = this.#deps.samples.count === 0;
+    const maxMs = empty ? 0 : pastResolution(this.#deps.samples.max);
+    return { p50Ms: empty ? 0 : pastResolution(this.#deps.samples.percentile(50)), p99Ms: empty ? 0 : pastResolution(this.#deps.samples.percentile(99)), maxMs, windowMs: at - this.#windowStart, sinceStartMaxMs: this.#sinceStartMaxMs, at };
+  }
+
+  #keepWindow(endedAt: number): void {
     try {
-      const window = merged();
-      merge(window, samples);
-      finished.push({ histogram: window, endedAt });
-      if (finished.length > HOUR_WINDOWS) finished.shift();
+      this.#finished.push({ histogram: this.#mergedWindow(), endedAt });
+      if (this.#finished.length > HOUR_WINDOWS) this.#finished.shift();
     } catch {
       // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // The hour misses this minute; the minute's own reading was taken above.
     }
-  };
-  const stopWindows = every(() => {
-    kept = takeWindow();
-    if (keepHour) keep(kept.at);
-    samples.reset();
-    windowStart = kept.at;
-    onWindow?.(kept);
-  }, LOOP_WINDOW_MS);
+  }
 
-  const hour = (): LoopSpan => {
-    const all = merged();
-    for (const { histogram: window } of finished) merge(all, window as unknown as DelayHistogram);
-    merge(all, samples);
-    const at = now();
-    const empty = all.count === 0;
-    return { p50Ms: empty ? 0 : pastResolution(all.percentile(50)), p99Ms: empty ? 0 : pastResolution(all.percentile(99)), maxMs: empty ? 0 : pastResolution(all.max), windowMs: at - (finished[0] === undefined ? windowStart : finished[0].endedAt - LOOP_WINDOW_MS) };
-  };
+  #mergedWindow(): RecordableHistogram {
+    const window = this.#deps.merged();
+    this.#deps.merge(window, this.#deps.samples);
+    return window;
+  }
 
-  return {
-    read: () => {
-      const live = takeWindow();
-      return kept === null ? live : { ...kept, sinceStartMaxMs };
-    },
-    readHour: hour,
-    stop: () => {
-      stopWindows();
-      samples.disable();
-    },
-  };
+  #mergedHour(): RecordableHistogram {
+    const all = this.#deps.merged();
+    for (const { histogram: window } of this.#finished) this.#deps.merge(all, window as unknown as DelayHistogram);
+    this.#deps.merge(all, this.#deps.samples);
+    return all;
+  }
+
+  #hourStart(): number {
+    return this.#finished[0] === undefined ? this.#windowStart : this.#finished[0].endedAt - LOOP_WINDOW_MS;
+  }
 }
 
 /**

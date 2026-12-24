@@ -6,12 +6,12 @@
  * Every git call here runs with `sandboxGitEnv`: an inherited `GIT_DIR` would make this module list another repository's root files as ours.
  */
 import { execFileSync } from "node:child_process";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { defaultTree, rootFilesOnMain } from "./region-paths/root-file-reading.ts";
+import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "./region-paths/region-declaration-shapes.ts";
 
-/** The tree a region is read against by default: the project's checkout, or the worker's own tree when the host declares no project (`isTicketOnlyHost`). */
-const defaultTree = (): string => (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? process.cwd() : HOME_CHECKOUT);
+export { rootFilesOnMain } from "./region-paths/root-file-reading.ts";
 
 const topLevelCache: Map<string, string[]> = new Map();
 
@@ -113,37 +113,18 @@ export function unrecognisedRegionPaths(body: string): string[] {
   const shaped = section.matchAll(/(?:^|[\s`"'(])([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g);
   const out: string[] = [];
   for (const [, token] of shaped) {
-    if (declared.has(token)) continue;
-    if (declared.has(`${token}/`)) continue;
-    if ([...declared].some((d) => d.endsWith("/") && token.startsWith(d))) continue;
+    if (isCoveredByDeclaration(token, declared)) continue;
     if (!out.includes(token)) out.push(token);
   }
   return out;
 }
 
-/**
- * #975: A ROOT-LEVEL FILE NAMED IN A REGION IS A DECLARATION -- `package.json`, `CLAUDE.md`, `README.md`.
- *
- * `PATH_IN_PROSE` needs one of four prefixes, so a Region naming the repository's most-edited files declared
- * NOTHING for them and the claim-time overlap check was blind to them. Measured on 2026-09-11: 10 of 66 open
- * rows named a root file the parser dropped, found while matching #921's Region to PR #973.
- *
- * ANCHORED TO THE TREE, not to "any word with a dot". A candidate counts only when `origin/main` has a file
- * of that name at the root, so `evidence.json` in prose about a capture declares nothing, while
- * `eslint.config.js` does. That is the same discipline `DIRECTORY_ITEM` has: a rule a person can check against
- * something real, rather than a shape that happens to look like a path.
- *
- * #2959: A ROOT DOTFILE (`.gitignore`, `.npmrc`, `.pnpmfile.cjs`) IS A CANDIDATE TOO. The first alternative
- * takes a leading dot with NO extension required (`.gitignore` has none), and ends on a word character so a
- * sentence's closing full stop is not swallowed into the name. Measured on #2897: the Region listed `.gitignore`,
- * the old shape could not begin with a dot, and `pr:open` refused the row's own file. A dotfile one level down
- * (`scripts/.gitignore`) and `./.gitignore` still do not match: the character before the dot must be a delimiter.
- */
-const ROOT_FILE_CANDIDATE = /(?:^|[\s`"'([])(\.[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?|[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z0-9]{1,10})(?=$|[\s`"',.;:)\]])/g;
+function isCoveredByDeclaration(token: string, declared: Set<string>): boolean {
+  if (declared.has(token) || declared.has(`${token}/`)) return true;
+  return [...declared].some((d) => d.endsWith("/") && token.startsWith(d));
+}
 
-export type RootFileReading = { files: Set<string>, source: "origin/main" | "HEAD" | null };
-
-let rootFilesReading: RootFileReading | null = null;
+export type { RootFileReading } from "./region-paths/root-file-reading.ts";
 
 const REGION_HEADING = /^\s*#{1,6}\s*Region\s*:?\s*(.*)$/i;
 const REGION_INLINE = /^\s*(?:\*\*|__)?Region:(?:\*\*|__)?\s*(.*)$/i;
@@ -165,15 +146,20 @@ const EXCLUSION_LABEL = /^\s*(?:\*\*|__)[^\n]*?(?<![A-Za-z0-9])(?:deliberately (
 export function extractRegionSection(body: string): string | null {
   const lines = body.split(/\r\n|\r|\n/);
   for (const [index, line] of lines.entries()) {
-    const heading = REGION_HEADING.exec(line);
-    if (heading) {
-      const inline = heading[1].trim();
-      return inline.length > 0 ? inline : withoutExclusionParagraphs(linesUntilNextHeading(lines, index + 1)).join("\n");
-    }
-    const plain = REGION_INLINE.exec(line);
-    if (plain) return plain[1].trim();
+    const section = regionSectionOnLine({ lines, index, line });
+    if (section !== null) return section;
   }
   return null;
+}
+
+function regionSectionOnLine({ lines, index, line }: { lines: string[]; index: number; line: string; }): string | null {
+  const heading = REGION_HEADING.exec(line);
+  if (heading) {
+    const inline = heading[1].trim();
+    return inline.length > 0 ? inline : withoutExclusionParagraphs(linesUntilNextHeading(lines, index + 1)).join("\n");
+  }
+  const plain = REGION_INLINE.exec(line);
+  return plain ? plain[1].trim() : null;
 }
 
 /**
@@ -184,15 +170,22 @@ export function extractRegionSection(body: string): string | null {
  * @param lines @returns {string[]}
  */
 function withoutExclusionParagraphs(lines: string[]): string[] {
-  let inFence = false;
-  let inExclusion = false;
+  let state: ExclusionState = { inFence: false, inExclusion: false };
   return lines.filter((line) => {
-    if (FENCE_LINE.test(line)) { inFence = !inFence; inExclusion = false; return true; }
-    if (inFence) return true;
-    if (line.trim() === "") { inExclusion = false; return true; }
-    if (EXCLUSION_LABEL.test(line)) inExclusion = true;
-    return !inExclusion;
+    const step = nextExclusionState(state, line);
+    state = step.state;
+    return step.keep;
   });
+}
+
+type ExclusionState = { inFence: boolean; inExclusion: boolean; };
+
+function nextExclusionState(previous: ExclusionState, line: string): { state: ExclusionState; keep: boolean; } {
+  if (FENCE_LINE.test(line)) return { state: { inFence: !previous.inFence, inExclusion: false }, keep: true };
+  if (previous.inFence) return { state: previous, keep: true };
+  if (line.trim() === "") return { state: { inFence: false, inExclusion: false }, keep: true };
+  const inExclusion = previous.inExclusion || EXCLUSION_LABEL.test(line);
+  return { state: { inFence: false, inExclusion }, keep: !inExclusion };
 }
 
 /**
@@ -231,84 +224,6 @@ export function declaresNoCommit(body: string): boolean {
   const section = extractRegionSection(body);
   return section !== null && NOT_A_COMMIT.test(section);
 }
-
-/**
- * #2707: A BARE ROOT-LEVEL FILE WITH NEITHER A DOT NOR A SLASH -- `CODEOWNERS`, `LICENSE`.
- * `ROOT_FILE_CANDIDATE` requires a dot-extension, so a name with none never matches it; `FENCED_PATH_ITEM`
- * requires a `/`, so a single top-level word inside a fence never matches that either. Fenced or not, a
- * name like this fell through both.
- *
- * STANDALONE, the same discipline `DIRECTORY_ITEM` and `FENCED_PATH_ITEM` carry: the WHOLE LINE, bar a
- * list bullet or backticks -- so "the fix touches CODEOWNERS" is prose, not a declaration. Deliberately
- * NOT split on `,`/`and`/`or` the way `DIRECTORY_ITEM` is: a directory's trailing `/` keeps a sentence like
- * "under `docs/`, and `scripts/` for the helper" from isolating either name, but a bare word has no such
- * marker -- "CODEOWNERS and the lane sync test" would split into exactly `CODEOWNERS` plus prose, and
- * anchoring alone cannot tell that apart from a real one-line declaration. One name per line is what #2707
- * itself asks for; a comma- or `and`-joined list of bare names is not a shape this rule takes on.
- *
- * ANCHORED TO THE TREE, `ROOT_FILE_CANDIDATE`'s own discipline: matching this shape is not enough, the
- * name must be one of `known`'s real root files, so an invented or misspelled bare word (`FOOBAR`)
- * declares nothing and this cannot turn a Region's ordinary single-word line into a false declaration.
- * No dot in the character class -- a dotted root file is `ROOT_FILE_CANDIDATE`'s to declare, not this
- * one's, so the two rules never compete over the same name.
- */
-const BARE_ROOT_ITEM = /^(?:[-*+]\s+)?`?([A-Za-z0-9][A-Za-z0-9_-]*)`?$/;
-
-/**
- * #941: a STANDALONE directory item -- a whole line, or a whole item of a list on one line (split at `,`,
- * `;`, `and`, `or`), that is exactly one path ending in `/`, bar a list bullet or backticks. `PATH_IN_PROSE`
- * needs a file extension, so `packages/control/ansible/` never matched it and vanished: on 2026-09-11, 14 of
- * 60 open rows with a Region declared nothing at all, 12 of them for this reason -- 5 written a directory
- * per line, 7 as one line of comma-separated directories.
- *
- * STANDALONE ONLY: an item with any other word in it -- "`scripts/` for the helper" -- is prose, not a
- * declaration. The Region's prose was read as a declaration twice on 2026-09-11 (#848, #920), and a prefix
- * must not reopen that.
- *
- * ANY ROOT, not a list of them. The standalone rule is what keeps prose out; a hand-written list of roots
- * only drops the ones nobody typed. The first version listed `packages|scripts|docs|.github` and read
- * `examples/`, `data/` and `.claude/skills/` as `[]` -- #941's own defect for three of the eight roots
- * the tree tracks (worker-judge's review of #945). `region-paths.test.ts` checks every tracked root.
- */
-const DIRECTORY_ITEM = /^(?:[-*+]\s+)?`?((?:[a-z0-9][a-z0-9-]*:)?(?:[A-Za-z0-9_.-]+\/)+)`?$/;
-
-/**
- * #999: A FENCED LINE UNDER `## Region` IS A DECLARATION, NOT PROSE TO PATTERN-MATCH.
- *
- * `PATH_IN_PROSE` requires an extension of two to four letters, so a file that has none was never SEEN --
- * not dropped with a message, never a path at all. The live instance is #911, whose subject is
- * `scripts/git-hooks/pre-push`: its Region names that file and the test beside it, and `declaredRegionFiles`
- * returned ONE entry, the test. The file the row was actually about was invisible to every consumer of the
- * Region, `fileOverlapReason` (B4) included.
- *
- * Measured on `origin/main` at `40e36ba4`: 11 tracked files under the four declarable prefixes have no
- * extension, and FOUR are the git hooks -- `pre-push`, `pre-commit`, `post-checkout`,
- * `reference-transaction`. Those are files rows change. A hook's filename is its contract with git, so
- * renaming one to suit a parser is not available: `pre-push.sh` is run by nothing.
- *
- * WHY THE FENCE, AND NOT A LOOSER `PATH_IN_PROSE`. Deleting `\.[A-Za-z]{2,4}` from that regex is the
- * obvious fix and it is the wrong one: it runs over PROSE as well, so every mention of a directory --
- * `packages/lab/src`, `docs/adr` -- would become a declared FILE, silently undoing #941/#945's prefix rule
- * in the same direction as the bug. The Region's prose has already been read as a declaration twice
- * (#848, #920). A fenced block is structured: a line inside it is something a person wrote AS a path, in
- * the section whose whole purpose is naming paths, which is the one place the guess is not a guess.
- *
- * STANDALONE, the same discipline `DIRECTORY_ITEM` carries: the whole line is one path, bar a list bullet
- * or backticks. `scripts/git-hooks/pre-push and the test beside it` is prose that happens to sit in a
- * fence, and it declares nothing here.
- *
- * A `/` IS REQUIRED, which is what keeps this from reading any fenced word as a path. A root-level file
- * has none, and needs none: #975's `ROOT_FILE_CANDIDATE` already declares those, ANCHORED to the tree.
- * These are deliberately NOT anchored -- a row routinely declares a file it is about to CREATE (#911's own
- * test file did not exist when its Region was written), and a rule that reads the tree would refuse
- * exactly the new files a Region exists to reserve.
- */
-const FENCE_LINE = /^\s*(?:```|~~~)/;
-/**
- * An item may name another repository by its declared key, as in `nvda-worker:src/x.ts`; a bare path belongs to the project's first repository. The prefix needs a `/` or a `.` after the colon, so a fenced `npm:test` is not a path.
- * A trailing parenthetical such as `(new)` is a note, not part of the path, and nothing else may follow the path; prose still declares nothing.
- */
-const FENCED_PATH_ITEM = /^(?:[-*+]\s+)?`?((?:[a-z0-9][a-z0-9-]*:(?=[^:]*[/.])[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*|[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+))`?(?:\s+\([^()]*\))?$/;
 
 /**
  * `.` and `..` name no directory in the tree: `../x/` is outside it and `./` is all of it.
@@ -395,16 +310,24 @@ export function declaredRegionFiles(body: string, { rootFiles: known = rootFiles
   const section = extractRegionSection(body);
   if (section === null) return null;
   const roots = [...section.matchAll(ROOT_FILE_CANDIDATE)].map((m) => m[1]).filter((name) => known.has(name));
-  const lineItems = section.split(/\r\n|\r|\n/).flatMap((line) => line.split(LIST_SEPARATOR));
-  const directories = lineItems
+  const directories = standaloneDirectoryEntries(section);
+  const bareRoots = bareRootEntries(section, known);
+  return [...new Set([...regionPathsFromBody(section), ...directories, ...roots, ...bareRoots, ...fencedPaths(section)])];
+}
+
+function standaloneDirectoryEntries(section: string): string[] {
+  return section.split(/\r\n|\r|\n/)
+    .flatMap((line) => line.split(LIST_SEPARATOR))
     .map((item) => DIRECTORY_ITEM.exec(item.trim())?.[1])
     .filter((path) => path !== undefined)
     .filter(isTreePath);
-  const bareRoots = section.split(/\r\n|\r|\n/)
+}
+
+function bareRootEntries(section: string, known: Set<string>): string[] {
+  return section.split(/\r\n|\r|\n/)
     .map((line) => BARE_ROOT_ITEM.exec(line.trim())?.[1])
     .filter((name) => name !== undefined)
     .filter((name) => known.has(name));
-  return [...new Set([...regionPathsFromBody(section), ...directories, ...roots, ...bareRoots, ...fencedPaths(section)])];
 }
 /**
  * Every path declared by a line inside a fenced block of `section`. Lines outside a fence are left to the
@@ -413,14 +336,24 @@ export function declaredRegionFiles(body: string, { rootFiles: known = rootFiles
  */
 function fencedPaths(section: string): string[] {
   const out = [];
-  let inFence = false;
-  for (const line of section.split(/\r\n|\r|\n/)) {
-    if (FENCE_LINE.test(line)) { inFence = !inFence; continue; }
-    if (!inFence) continue;
+  for (const line of linesInsideFences(section)) {
     const path = FENCED_PATH_ITEM.exec(line.trim())?.[1];
     if (path !== undefined && isTreePath(path)) out.push(path);
   }
   return out;
+}
+
+function linesInsideFences(section: string): string[] {
+  const inside: string[] = [];
+  let inFence = false;
+  for (const line of section.split(/\r\n|\r|\n/)) {
+    if (FENCE_LINE.test(line)) {
+      inFence = !inFence;
+    } else if (inFence) {
+      inside.push(line);
+    }
+  }
+  return inside;
 }
 
 /**
@@ -477,83 +410,18 @@ export function trackedTopLevelDirs({ checkout = defaultTree() }: { checkout?: s
   const known = topLevelCache.get(checkout);
   if (known) return known;
   const out = execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
-  const dirs = new Set<string>();
-  for (const line of out.split("\n")) {
-    const slash = line.indexOf("/");
-    if (slash > 0) dirs.add(line.slice(0, slash));
-  }
-  const sorted = ([...dirs] as string[]).sort();
+  const sorted = topLevelDirectoriesOf(out);
   topLevelCache.set(checkout, sorted);
   return sorted;
 }
 
-/**
- * The files the repository has at its root, AND WHICH REF ANSWERED -- #995.
- *
- * `origin/main` rather than the working tree: a Region declares a file of THIS project, and an untracked
- * scratch file beside the checkout is not one. It falls back to `HEAD` (a clone with no `origin/main` ref,
- * which a fresh worktree can be mid-fetch), then to nothing.
- *
- * ## Why it returns the SOURCE and not just the files
- *
- * It used to return a bare `Set`, so **a fallback read, a failed read and a successful read of a tree with
- * no root files were the same value.** A caller could not tell "this repository has no root-level files"
- * -- which cannot happen here; there are eleven -- from "I could not ask." The empty answer then silently
- * declared that no Region names a root-level file, which is the exact state #975 had just fixed the parser
- * to avoid. A guard that skips quietly is indistinguishable from one that never ran, and this repository
- * has recorded that shape four times.
- *
- * `source` is `null` only when NOTHING answered. A caller that needs to know can ask; `declaredRegionFiles`
- * does not, because its own contract is unchanged either way -- but the fact now exists to be asserted, and
- * `region-paths.test.ts` asserts it.
- *
- * ## Why a FAILED reading is not memoised
- *
- * The memo was on the value, and `new Set()` is truthy -- so one failed read poisoned the process: every
- * later call returned the cached empty set without retrying, and every root file stayed undeclarable for
- * the life of that process. A worktree read mid-fetch, or a `git` that failed once, was permanent. Only a
- * reading with a source is cached now; a failure is re-asked next call.
- *
- * ## Why a SUCCESSFUL reading is still memoised
- *
- * Measured on this checkout: `git ls-tree origin/main --` costs **25.1 ms** per call (20 calls). A claim
- * check reads several rows' Regions, and `row-reachability` reads every open row's -- 67 of them tonight,
- * which is 1.7 s of git for an answer that cannot change while the process runs, since the ref is
- * `origin/main` and not the working tree. A tree that gains a root file mid-process is a test writing a
- * fixture, which is why the reading is exported: a test passes its own `rootFiles` rather than fighting a
- * memo, and `declaredRegionFiles` has taken that option since #975.
- * `repoRoot` exists so the failure path can be DRIVEN rather than stubbed: point it at a directory git
- * cannot answer about and the reading really does come back with no source, through the same `execFileSync`
- * every other call uses. A stub would prove the branch is reachable, not that git's refusal reaches it.
- * A caller that names a root reads a different tree, so it neither fills nor reads the memo; a reading that nothing answered is not memoised either.
- * @param [options]
- * @param options.repoRoot `repoRoot` exists so the failure path can be DRIVEN rather than stubbed: point it at a directory git cannot answer about and the reading really does come back with no source, through the same `execFileSync` every other call uses.
- * @returns
- */
-export function rootFilesOnMain({ repoRoot }: { repoRoot?: string; } = {}): RootFileReading {
-  if (rootFilesReading && repoRoot === undefined) return rootFilesReading;
-  const repo = repoRoot ?? defaultTree();
-  for (const ref of (["origin/main", "HEAD"] as const)) {
-    const reading = refReading(repo, ref);
-    if (reading !== null) return repoRoot === undefined ? (rootFilesReading = reading) : reading;
+function topLevelDirectoriesOf(listing: string): string[] {
+  const dirs = new Set<string>();
+  for (const line of listing.split("\n")) {
+    const slash = line.indexOf("/");
+    if (slash > 0) dirs.add(line.slice(0, slash));
   }
-  return { files: new Set(), source: null };
-}
-
-/**
- * One ref's root files, or `null` when the ref cannot be read: an unreadable ref is "cannot say", and the next one may answer.
- * @param repo the repository to read
- * @param ref the ref to read
- */
-function refReading(repo: string, ref: "origin/main" | "HEAD"): { files: Set<string>; source: "origin/main" | "HEAD"; } | null {
-  try {
-    const listing = execFileSync("git", ["ls-tree", ref, "--"], { cwd: repo, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const names = listing.split("\n").filter((line) => line.includes(" blob ")).map((line) => line.slice(line.indexOf("\t") + 1).trim()).filter(Boolean);
-    return names.length === 0 ? null : { files: new Set(names), source: ref };
-  } catch (error) {
-    void error;
-    return null;
-  }
+  return ([...dirs] as string[]).sort();
 }
 
 /**
@@ -580,18 +448,28 @@ export function hasTemplateField(body: string, fieldName: string): boolean {
  * @param fieldName the exact label as it appears in a heading or an inline colon line, e.g. "Acceptance" or "Open-check"; matched case-insensitively, word-bounded
  */
 export function extractLabeledSection(body: string, fieldName: string): string | null {
+  const { heading, inline } = labelPatterns(fieldName);
+  const lines = body.split(/\r\n|\r|\n/);
+  for (const [index, line] of lines.entries()) {
+    const section = labeledSectionOnLine({ lines, index, line, heading, inline });
+    if (section !== null) return section;
+  }
+  return null;
+}
+
+function labelPatterns(fieldName: string): { heading: RegExp; inline: RegExp; } {
   const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const heading = new RegExp(`^\\s*#{1,6}\\s*${escaped}\\b(?::\\s*(.*))?.*$`, "i");
   const inline = new RegExp(`^\\s*(?:\\*\\*|__)?${escaped}:(?:\\*\\*|__)?\\s*(.*)$`, "i");
-  const lines = body.split(/\r\n|\r|\n/);
-  for (const [index, line] of lines.entries()) {
-    const headingMatch = heading.exec(line);
-    if (headingMatch) {
-      const trailingInline = (headingMatch[1] ?? "").trim();
-      return trailingInline.length > 0 ? trailingInline : linesUntilNextHeading(lines, index + 1).join("\n").trim();
-    }
-    const inlineMatch = inline.exec(line);
-    if (inlineMatch) return inlineMatch[1].trim();
+  return { heading, inline };
+}
+
+function labeledSectionOnLine({ lines, index, line, heading, inline }: { lines: string[]; index: number; line: string; heading: RegExp; inline: RegExp; }): string | null {
+  const headingMatch = heading.exec(line);
+  if (headingMatch) {
+    const trailingInline = (headingMatch[1] ?? "").trim();
+    return trailingInline.length > 0 ? trailingInline : linesUntilNextHeading(lines, index + 1).join("\n").trim();
   }
-  return null;
+  const inlineMatch = inline.exec(line);
+  return inlineMatch ? inlineMatch[1].trim() : null;
 }

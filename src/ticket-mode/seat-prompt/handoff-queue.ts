@@ -68,32 +68,49 @@ export const HANDOFF_STALE_MS = 2 * 60 * 60 * 1000;
  * @param read the file reader, `readFileSync` unless a test gives one
  */
 export function readHandoffs(path: string, read: (p: any, enc: any) => any = readFileSync): { id: string; session: string; prompt: string; queuedAt: number; decision?: boolean; fyi?: boolean; }[] {
-  let raw;
-  try {
-    raw = String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return [];
-    throw err;
-  }
-  const byId: Map<string, any> = new Map();
-  for (const line of raw.split("\n")) {
-    const text = line.trim();
-    if (!text) continue;
-    const entry = JSON.parse(text);
-    const retired = deliveredId(entry) ?? droppedId(entry);
-    if (retired !== null) { byId.delete(retired); continue; }
-    if (typeof entry.id !== "string" || typeof entry.session !== "string"
-      || typeof entry.prompt !== "string") {
-      throw new Error(`wake: queued order is missing id/session/prompt: ${text.slice(0, 120)}`);
-    }
-    const first = byId.get(entry.id);
-    if (!first) byId.set(entry.id, entry);
-    else if (declaresDecision(entry) && !declaresDecision(first)) {
-      byId.set(entry.id, { ...first, decision: true, fyi: false });
-    }
-  }
+  const raw = queueText(path, read);
+  const byId: Map<string, QueuedLine> = new Map();
+  for (const line of raw.split("\n")) foldHandoffLine(byId, line);
   return [...byId.values()];
 }
+
+function queueText(path: string, read: (p: string, enc: BufferEncoding) => unknown): string {
+  try {
+    return String(read(path, "utf8"));
+  } catch (err) {
+    if ((err as any)?.code === "ENOENT") return "";
+    throw err;
+  }
+}
+
+function foldHandoffLine(byId: Map<string, QueuedLine>, line: string): void {
+  const text = line.trim();
+  if (!text) return;
+  const entry = JSON.parse(text);
+  if (retireByLine(byId, entry)) return;
+  requireQueuedFields(entry, text);
+  const first = byId.get(entry.id);
+  if (!first) byId.set(entry.id, entry);
+  else if (declaresDecision(entry) && !declaresDecision(first)) {
+    byId.set(entry.id, { ...first, decision: true, fyi: false });
+  }
+}
+
+function retireByLine(byId: Map<string, QueuedLine>, entry: unknown): boolean {
+  const retired = deliveredId(entry) ?? droppedId(entry);
+  if (retired === null) return false;
+  byId.delete(retired);
+  return true;
+}
+
+function requireQueuedFields(entry: { id?: unknown; session?: unknown; prompt?: unknown }, text: string): void {
+  if (typeof entry.id !== "string" || typeof entry.session !== "string"
+    || typeof entry.prompt !== "string") {
+    throw new Error(`wake: queued order is missing id/session/prompt: ${text.slice(0, 120)}`);
+  }
+}
+
+type QueuedLine = { id: string; session: string; prompt: string; queuedAt: number; decision?: boolean; fyi?: boolean; };
 
 /**
  * WHAT IS ALREADY WAITING, PER TARGET -- the reading this row was filed for.
@@ -116,22 +133,23 @@ export function readHandoffs(path: string, read: (p: any, enc: any) => any = rea
  * @param now the time the waits are measured to, `Date.now()` by default
  */
 export function handoffBacklog(handoffs: readonly { session: string; queuedAt?: number; decision?: boolean; }[], now: number = Date.now()): { session: string; waiting: number; oldestMs: number; stale: number; decisions: number; }[] {
-  const bySession: Map<string, {
-      session: string; waiting: number; oldestMs: number; stale: number;
-      decisions: number;
-  }> = new Map();
-  for (const handoff of handoffs) {
-    const waited = Math.max(0, now - Number(handoff.queuedAt ?? now));
-    const row = bySession.get(handoff.session)
-      ?? { session: handoff.session, waiting: 0, oldestMs: 0, stale: 0, decisions: 0 };
-    row.waiting += 1;
-    if (declaresDecision(handoff)) row.decisions += 1;
-    row.oldestMs = Math.max(row.oldestMs, waited);
-    if (waited >= HANDOFF_STALE_MS) row.stale += 1;
-    bySession.set(handoff.session, row);
-  }
+  const bySession: Map<string, BacklogRow> = new Map();
+  for (const handoff of handoffs) addToBacklog(bySession, handoff, now);
   return [...bySession.values()]
     .sort((a, b) => b.oldestMs - a.oldestMs || a.session.localeCompare(b.session));
+}
+
+type BacklogRow = { session: string; waiting: number; oldestMs: number; stale: number; decisions: number; };
+
+function addToBacklog(bySession: Map<string, BacklogRow>, handoff: { session: string; queuedAt?: number; decision?: boolean; }, now: number): void {
+  const waited = Math.max(0, now - Number(handoff.queuedAt ?? now));
+  const row = bySession.get(handoff.session)
+    ?? { session: handoff.session, waiting: 0, oldestMs: 0, stale: 0, decisions: 0 };
+  row.waiting += 1;
+  if (declaresDecision(handoff)) row.decisions += 1;
+  row.oldestMs = Math.max(row.oldestMs, waited);
+  if (waited >= HANDOFF_STALE_MS) row.stale += 1;
+  bySession.set(handoff.session, row);
 }
 
 /**

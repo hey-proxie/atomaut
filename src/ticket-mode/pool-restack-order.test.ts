@@ -59,14 +59,23 @@ function conflictingStack(over: { codeHost?: (host: ReturnType<typeof createFake
 /** Run `act` with the board's log captured, and return the lines it wrote. */
 async function captureStderr(act: () => Promise<void>): Promise<string[]> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await runWhileRecording(written, act);
+  return written;
+}
+
+async function runWhileRecording(written: string[], act: () => Promise<void>): Promise<void> {
+  const restore = recordStderr(written);
   try {
     await act();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return written;
+}
+
+function recordStderr(written: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 test("A11-248: the watch restacks first, so the conflict round it starts is the restack's, naming the stack and the merged member", async () => {

@@ -57,6 +57,12 @@ test("A11-305: a review round's brief opens with the changed lines and the instr
   assert.ok(text.indexOf(DECISIONS_CHANGED) < text.indexOf("## The ticket\n"), "it comes before the ticket's own text");
 });
 
+function assertChangeNamed(name: string, text: string): void {
+  assert.equal(firstSection(text), "## The ticket's Decisions changed", `${name}: the change is the first section`);
+  assert.ok(text.includes(`+ ${NEW_LINE}`), `${name}: with the same diff`);
+  assert.match(text, /a `reviewed` with no push is allowed only when your final message quotes the new lines/, `${name}: and the end is held to it`);
+}
+
 test("A11-305: every kind of round names the change: a Respond round, a feedback round, a conflict round, an approved draft and a stand-off", () => {
   const kinds: [string, Partial<Parameters<typeof reviewBriefText>[0]>][] = [
     ["Respond", { asked: true }],
@@ -69,9 +75,7 @@ test("A11-305: every kind of round names the change: a Respond round, a feedback
   ];
   for (const [name, extra] of kinds) {
     const text = brief(extra);
-    assert.equal(firstSection(text), "## The ticket's Decisions changed", `${name}: the change is the first section`);
-    assert.ok(text.includes(`+ ${NEW_LINE}`), `${name}: with the same diff`);
-    assert.match(text, /a `reviewed` with no push is allowed only when your final message quotes the new lines/, `${name}: and the end is held to it`);
+    assertChangeNamed(name, text);
   }
 });
 

@@ -71,8 +71,8 @@ export function requeueFreshPlanner(queue: Queue, key: string, { copies, refusal
   const entry = find(queue, key);
   if (entry === undefined || !fallbackLeft(entry, "fresh-planner")) return queue;
   const record: Partial<Entry> = { ...withFallback({ fallbacks: entry.fallbacks }, "fresh-planner"), previousPlan: copies, planRefused: refusal };
-  if (entry.phase !== "finished") return requeueStopped(queue, key, at, { why: "fallback", record, drops: ["session", "batch"] });
-  const retried = retry(unpark(queue, key), key, at, "fallback");
+  if (entry.phase !== "finished") return requeueStopped(queue, key, { now: at, why: "fallback", record, drops: ["session", "batch"] });
+  const retried = retry(unpark(queue, key), key, { now: at, why: "fallback" });
   return find(retried, key)?.phase === "queued" ? replace(retried, key, (each) => ({ ...each, ...record })) : queue;
 }
 

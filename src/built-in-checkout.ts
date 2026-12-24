@@ -15,16 +15,22 @@ import { rowTracker } from "./row-tracker.ts";
  * @param body the row's body, which declares the files the row touches
  */
 export function builtInCheckoutOf(body: string): string | null {
-  let declaration: ReturnType<typeof homeProjectDeclaration>;
-  let host: ReturnType<typeof homeHostConfig>;
+  const configs = readHomeConfigs();
+  if (configs === null) return null;
+  const { declaration, host } = configs;
+  const { tracker } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
+  if (tracker.key === "") return null;
+  return host.clones?.[tracker.key] ?? null;
+}
+
+function readHomeConfigs(): {
+  declaration: ReturnType<typeof homeProjectDeclaration>;
+  host: ReturnType<typeof homeHostConfig>;
+} | null {
   try {
-    declaration = homeProjectDeclaration();
-    host = homeHostConfig();
+    return { declaration: homeProjectDeclaration(), host: homeHostConfig() };
   } catch (error) {
     if (error instanceof HostConfigRefusal || error instanceof ProjectDeclarationRefusal) return null;
     throw error;
   }
-  const { tracker } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
-  if (tracker.key === "") return null;
-  return host.clones?.[tracker.key] ?? null;
 }

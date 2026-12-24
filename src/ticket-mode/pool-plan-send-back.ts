@@ -169,11 +169,15 @@ function sentBefore(dir: string): SentBack {
   const path = join(dir, SENT_BACK_FILE);
   try {
     const held = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Partial<SentBack>) : {};
-    const count = typeof held.count === "number" ? held.count : 0;
-    return { count, afterMerge: typeof held.afterMerge === "number" ? held.afterMerge : count, refusals: Array.isArray(held.refusals) ? held.refusals.map(String) : [] };
+    return sentBackOf(held);
   } catch {
     return { count: 0, afterMerge: 0, refusals: [] };
   }
+}
+
+function sentBackOf(held: Partial<SentBack>): SentBack {
+  const count = typeof held.count === "number" ? held.count : 0;
+  return { count, afterMerge: typeof held.afterMerge === "number" ? held.afterMerge : count, refusals: Array.isArray(held.refusals) ? held.refusals.map(String) : [] };
 }
 
 /**
@@ -209,16 +213,20 @@ export async function sendBack(ctx: PoolContext, entry: Entry, refusals: readonl
 async function sendToPlanner(ctx: PoolContext, round: Round): Promise<string | null> {
   writeFileSync(round.file, sendBackText(round));
   const refused = await sendToAgentAsync(ctx, round.place, promptFor(round));
-  if (refused !== null) {
-    log(`${whoOf(round)}'s plan could not be sent back to its planner: ${refused}`);
-    return refused;
-  }
-  if (!sameRun(ctx, round.entry)) {
-    log(`${whoOf(round)}'s plan was sent back to its planner, but the run was stopped meanwhile, so the send is not counted`);
-    return null;
-  }
+  if (refused !== null) return logUnsentRound(round, refused);
+  if (!sameRun(ctx, round.entry)) return logStoppedRound(round);
   closeRound(ctx, round);
   log(`${whoOf(round)}'s plan: the board refused it (${namedRefusals(round.refusals)}), sent back to its planner (${round.shown} of ${MAX_SEND_BACKS})`);
+  return null;
+}
+
+function logUnsentRound(round: Round, refused: string): string {
+  log(`${whoOf(round)}'s plan could not be sent back to its planner: ${refused}`);
+  return refused;
+}
+
+function logStoppedRound(round: Round): null {
+  log(`${whoOf(round)}'s plan was sent back to its planner, but the run was stopped meanwhile, so the send is not counted`);
   return null;
 }
 

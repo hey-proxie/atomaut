@@ -82,7 +82,7 @@ export type Api = (method: string, path: string, given: Readonly<{ body: Json; q
  */
 export async function answerKeyed(request: IncomingMessage, response: ServerResponse, { port, key, api }: Readonly<{ port: number; key: string; api: Api }>): Promise<void> {
   const denied = deniedAnswer(request, port, key);
-  if (denied !== null) return sendJson(response, denied.status, { error: denied.error });
+  if (denied !== null) return sendJson(response, denied.status, { value: { error: denied.error } });
   return answerRoute(request, response, { port, api });
 }
 
@@ -101,7 +101,7 @@ async function answerRoute(request: IncomingMessage, response: ServerResponse, {
     const [status, value] = await api(request.method ?? "GET", url.pathname, { body: await bodyOf(request), query: url.searchParams });
     sendJsonFor(request, response, { status, value });
   } catch (err) {
-    sendJson(response, 400, { error: String((err as Error)?.message ?? err) });
+    sendJson(response, 400, { value: { error: String((err as Error)?.message ?? err) } });
   }
 }
 
@@ -147,22 +147,31 @@ export type ConfigView = Awaited<ReturnType<typeof configView>>;
 /**
  * `POST /api/readiness` (A11-443), from `board`'s own copies of the page's tickets, answered with the request's `method`, `path` and `body`. The request thread answers it itself, so the poll never carries every listed ticket's copy to the board thread,
  * whose `known` a forwarded call replaces while others are under way (`answerCall`). `undefined` for any other request, or a board with no scorer.
+ *
+ * @param board the board the answer is read from
+ * @param request the request, with its method, path and body
+ * @param request.method the request's method
+ * @param request.path the request's path
+ * @param request.body the request's parsed body
  */
-export function readinessAnswer(board: Pick<ReadBoard, "settings" | "known" | "readiness">, method: string, path: string, body: Json): [number, unknown] | undefined {
+export function readinessAnswer(board: Pick<ReadBoard, "settings" | "known" | "readiness">, request: Readonly<{ method: string; path: string; body: Json }>): [number, unknown] | undefined {
   if (board.readiness === undefined) return undefined;
-  return readinessRoute({ on: board.settings.readiness === true, readiness: board.readiness, known: board.known.tickets }, method, path, body);
+  const { method, path, body } = request;
+  return readinessRoute({ on: board.settings.readiness === true, readiness: board.readiness, known: board.known.tickets }, { method, path, body });
 }
 
 /**
  * The GET routes: the board's config, the Pick lists, the queue and the new-ticket requests. `undefined` when no route here names the request.
  *
  * @param board the board being read
- * @param method the request's method
- * @param path the request's path
- * @param query the request's query
+ * @param request the request, with its method, path and query string
+ * @param request.method the request's method
+ * @param request.path the request's path
+ * @param request.query the request's query
  * @returns the answer, or `undefined` when no route names the request
  */
-export async function readRoute(board: ReadBoard, method: string, path: string, query: URLSearchParams): Promise<[number, unknown] | undefined> {
+export async function readRoute(board: ReadBoard, request: Readonly<{ method: string; path: string; query: URLSearchParams }>): Promise<[number, unknown] | undefined> {
+  const { method, path, query } = request;
   const seams: ReadSeams = { board, method, path, query };
   return await pageReads(seams) ?? await scopeReads(seams) ?? await listingReads(seams) ?? await queueReads(seams) ?? await pageTailReads(seams) ?? await ledgerReads(seams);
 }
@@ -414,7 +423,7 @@ function writerViewOf(run: TicketWriterRun) {
  */
 function withTaken<T extends Ticket>(board: Pick<ReadBoard, "settings" | "store" | "known" | "claimant">, ticket: T): T & Readonly<{ taken?: string }> {
   const held = holdsRun(board, ticket.key);
-  const state = held ? null : takenState(ticket, board.settings.takenStates, board.known.claims.get(ticket.key), board.claimant());
+  const state = held ? null : takenState(ticket, { takenStates: board.settings.takenStates, claimant: board.known.claims.get(ticket.key), self: board.claimant() });
   return state === null ? ticket : { ...ticket, taken: state };
 }
 

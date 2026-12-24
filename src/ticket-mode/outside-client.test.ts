@@ -11,6 +11,20 @@ import { crashRetryAfter } from "./crash-retry.ts";
 /** Whether a run that crashed on `err` is started again by itself. */
 const isCrashRetryable = (err: unknown): boolean => crashRetryAfter(err, undefined, 0)?.retryAt !== undefined;
 
+/**
+ * Every rule that classifies a failure agrees with the failure's kind and whether it is transient.
+ * @param err the failure as a call throws it
+ * @param expected the kind the rules name, and whether the failure is transient
+ * @param expected.kind the failure kind the rules name
+ * @param expected.transient whether the failure is transient
+ */
+function assertClassifiedAs(err: unknown, expected: Readonly<{ kind: string; transient: boolean }>): void {
+  assert.equal(failureKindOf(err), expected.kind, String((err as Error).message));
+  assert.equal(isTransient(err), expected.transient, String((err as Error).message));
+  assert.equal(attachIsTransient(err), expected.transient, "the plan attach reads the same rule");
+  assert.equal(isCrashRetryable(err), expected.transient, "and so does a crashed run");
+}
+
 /** A connection reset as Node's `fetch` throws it. */
 const reset = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 
@@ -113,12 +127,7 @@ test("The one rule: the network, a 5xx and an open breaker are transient; a 429 
     [Object.assign(new Error("busy", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }), { status: 429 }), "network", true],
     [Object.assign(new Error("busy", { cause: { status: 503 } }), { status: 429 }), "server", true],
   ];
-  for (const [err, kind, transient] of cases) {
-    assert.equal(failureKindOf(err), kind, String((err as Error).message));
-    assert.equal(isTransient(err), transient, String((err as Error).message));
-    assert.equal(attachIsTransient(err), transient, "the plan attach reads the same rule");
-    assert.equal(isCrashRetryable(err), transient, "and so does a crashed run");
-  }
+  for (const [err, kind, transient] of cases) assertClassifiedAs(err, { kind, transient });
   assert.equal(isRetryableWrite(Object.assign(new Error("Linear answered 429"), { status: 429 })), true, "a result write waits out a 429 itself");
 });
 

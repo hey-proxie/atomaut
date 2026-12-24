@@ -98,14 +98,22 @@ class CommandReader {
   private readCode(closer: ")" | "`" | null): void {
     let depth = 0;
     while (this.at < this.text.length) {
-      const char = this.text[this.at];
-      const closesHere = char === closer && (closer === "`" || depth === 0);
-      if (closesHere) {
+      if (this.closesCodeHere(closer, depth)) {
         this.at += 1;
         return;
       }
-      depth += this.readCodeAt(char);
+      depth += this.readCodeAt(this.text[this.at]);
     }
+  }
+
+  /**
+   * Whether the character at the cursor closes the code read: `closer` at the top level, or the closing backquote.
+   * @param closer the character that closes the code read, null for the end of the command
+   * @param depth how many parentheses are open
+   */
+  private closesCodeHere(closer: ")" | "`" | null, depth: number): boolean {
+    const char = this.text[this.at];
+    return char === closer && (closer === "`" || depth === 0);
   }
 
   /** Read the code at the cursor, whose first character is `char`. How much it changed the depth of open parentheses. */

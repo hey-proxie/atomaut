@@ -43,8 +43,8 @@ function cloneWith(root: string, declaration: string | null): string {
 
 /** A queue of A11-1 running and A11-2 queued, both in `REPO` and both planned on the suppressions file, and a pool over the `clone`, whose time is the `clock`. */
 function pool(clone: string, clock = { at: 1_000_000 }) {
-  const planned = recordPaths(resumeQueue(enqueue(emptyQueue(2), [ticket("A11-1"), ticket("A11-2")], { model: "opus", effort: "high" }, 1)), new Map([["A11-1", [SUPPRESSIONS]], ["A11-2", [SUPPRESSIONS]]]));
-  const queue = markRunning(markStarting(planned, "A11-1", 2), "A11-1", "w1", "w1:p1");
+  const planned = recordPaths(resumeQueue(enqueue(emptyQueue(2), [ticket("A11-1"), ticket("A11-2")], { choice: { model: "opus", effort: "high" }, now: 1 })), new Map([["A11-1", [SUPPRESSIONS]], ["A11-2", [SUPPRESSIONS]]]));
+  const queue = markRunning(markStarting(planned, "A11-1", { now: 2 }), "A11-1", { workspace: "w1", pane: "w1:p1" });
   let held = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, projectRepo: REPO, regionPaths: [] })) };
   const ctx = { store: { get: () => held, set: (next: typeof held) => { held = next; } }, settings: { clones: { [REPO]: clone } }, git: defaultGit, readMs: 10_000, now: () => clock.at, recordSaid: new Set<string>() } as unknown as PoolContext;
   return { ctx, clock, entries: () => held.entries };

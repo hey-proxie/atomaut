@@ -139,7 +139,7 @@ test("A11-302: the 33 session checks of the board's list are each given a runner
   const byKey = new Map<string, string[]>();
   for (const [key, line] of BOARD_LINES_2026_10_25) byKey.set(key, [...(byKey.get(key) ?? []), line]);
   const listed = [...byKey].map(([key, lines]) => ({ ticket: { key }, finishedAt: NOW - 8 * DAY, afterMerge: lines.map((line) => ({ line, owner: null })) }));
-  const seeded = seedChecks(emptyChecks(), listed, NOW);
+  const seeded = seedChecks(emptyChecks(), listed, { now: NOW });
   const before: ChecksFile = { checks: Object.fromEntries(Object.values(seeded.checks).map((one) => [one.id, { ...one, runner: "session" as const, sentAt: NOW - 8 * DAY }])) };
   assert.equal(before && unmigratedChecks(before).length, 33);
   assert.equal(auditChecks(before, NOW).ok, false);
@@ -160,7 +160,7 @@ test("A11-302: the 33 session checks of the board's list are each given a runner
   assert.deepEqual(auditChecks(after, NOW), { ok: true, unmigrated: [], stale: [] }, "no open check is on the session, and every open org check is at most 3 days old (its clock is the migration's)");
   assert.equal(auditChecks(after, NOW + 4 * DAY).stale.length, 12, "four days on, the 12 agent checks nobody has settled are counted, as the pool bar counts them; the 14 board checks are inside their week");
   assert.equal(auditChecks(after, NOW + 8 * DAY).stale.length, 26, "and once the board's week is out, those it did not settle are counted too");
-  assert.equal(closeCheck(after, "A11-233#1", { result: "passed", evidence: "the person chose", by: "person" }, NOW).ok, true);
+  assert.equal(closeCheck(after, "A11-233#1", { request: { result: "passed", evidence: "the person chose", by: "person" }, now: NOW }).ok, true);
 });
 
 test("HEY-220: a verifier run may end read-again, naming the ISO time to read the check again, and the brief says never to pass on part of the data", () => {

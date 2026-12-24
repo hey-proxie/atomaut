@@ -75,6 +75,12 @@ test("a matching contract against this machine's host keys has no rows", () => {
   assert.deepEqual(rowsFor({}), []);
 });
 
+function assertMalformedDeclared(declared: unknown, why: RegExp): void {
+  const read = readPluginContract(INSTALL, reading(manifest({ agentOrg: declared })));
+  assert.equal(read.kind, "malformed", JSON.stringify(declared));
+  assert.match((read as { why: string }).why, why);
+}
+
 test("a field the reader cannot understand is malformed, and the reason names that field", () => {
   const cases: [unknown, RegExp][] = [
     ["x", /metadata\.agentOrg must be an object/],
@@ -88,11 +94,7 @@ test("a field the reader cannot understand is malformed, and the reason names th
     [{ ...DECLARED, needs: { connectors: ["mcp__linear__get_"] } }, /metadata\.agentOrg\.needs\.connectors must be/],
     [{ ...DECLARED, needs: { commands: [1] } }, /metadata\.agentOrg\.needs\.commands must be/],
   ];
-  for (const [declared, why] of cases) {
-    const read = readPluginContract(INSTALL, reading(manifest({ agentOrg: declared })));
-    assert.equal(read.kind, "malformed", JSON.stringify(declared));
-    assert.match((read as { why: string }).why, why);
-  }
+  for (const [declared, why] of cases) assertMalformedDeclared(declared, why);
 });
 
 test("a manifest with no name is malformed, since its skills cannot be told apart", () => {

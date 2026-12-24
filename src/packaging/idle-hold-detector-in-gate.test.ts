@@ -71,7 +71,7 @@ function tick({ prs, rows, at = NOW }: { prs: Record<string, unknown>[]; rows: R
   const calls: string[][] = [];
   const released: [number, string][] = [];
   const run = (args: string[]): string => { calls.push(args); throw new Error("refused"); };
-  const owners = withPrOwners(prs as never, rows as never, () => null);
+  const owners = withPrOwners(prs as never, rows as never, { stampOf: () => null });
   const decideArgs = { prs: owners, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs: owners, readyRows: [], openRows: rows } as never);
   const orders = orgHealthNow({ prsRead: prs, readyRead: [], openRowsRead: rows, decideArgs, decided } as never,

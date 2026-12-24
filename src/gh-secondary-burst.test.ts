@@ -27,7 +27,7 @@ import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { ghQueueTick } from "./gh-ledger/queue-tick.ts";
-import { poolLeftOfQueued, QUEUE_DIR, readQueue, refusalKind, retryDue, spawnQueued } from "./gh-ledger/retry-queue.ts";
+import { poolLeftOfQueued, QUEUE_DIR, readQueue, refusalKind, retryDue, spawnQueued, type PoolLeftOf, type QueuedCall } from "./gh-ledger/retry-queue.ts";
 import { corePoolProbe } from "./ticket-port/core-pool-probe.ts";
 import { poolProbeAnswer as probeOf } from "./packaging/rows-by-label-fixtures.ts";
 
@@ -145,12 +145,8 @@ async function pacedRun(env: Record<string, string>) {
   const starts = join(root, "pace", "account", "starts");
   const admitted = new Map<number, number>();
   const poll = setInterval(() => {
-    let lines: string[];
-    try {
-      lines = readFileSync(starts, "utf8").split("\n").filter((line) => line !== "");
-    } catch {
-      return;
-    }
+    const lines = admissionLinesOf(starts);
+    if (lines === null) return;
     const here = new Map<number, number>();
     for (const line of lines) here.set(Number(line), (here.get(Number(line)) ?? 0) + 1);
     for (const [ms, copies] of here) admitted.set(ms, Math.max(admitted.get(ms) ?? 0, copies));
@@ -165,6 +161,14 @@ async function pacedRun(env: Record<string, string>) {
   const events = readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
   const times = [...admitted].flatMap(([ms, copies]) => Array<number>(copies).fill(ms)).sort((a, b) => a - b);
   return { codes, events, admitted: times };
+}
+
+function admissionLinesOf(starts: string): string[] | null {
+  try {
+    return readFileSync(starts, "utf8").split("\n").filter((line) => line !== "");
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -189,11 +193,15 @@ function peakInFlight(events: string[]): number {
 function mostStartsInWindow(starts: number[]): number {
   let most = 0;
   for (let startIndex = 0; startIndex < starts.length; startIndex++) {
-    let inWindow = 0;
-    for (let j = startIndex; j < starts.length && starts[j] - starts[startIndex] < WINDOW_MS; j++) inWindow++;
-    most = Math.max(most, inWindow);
+    most = Math.max(most, startsInWindowFrom(starts, startIndex));
   }
   return most;
+}
+
+function startsInWindowFrom(starts: number[], startIndex: number): number {
+  let inWindow = 0;
+  for (let j = startIndex; j < starts.length && starts[j] - starts[startIndex] < WINDOW_MS; j++) inWindow++;
+  return inWindow;
 }
 
 test("(b) 40 calls from three producers at once never exceed the in-flight bound nor the per-window bound", async () => {
@@ -323,30 +331,64 @@ for (const [name, left, kind] of [
   });
 }
 
+function writeFakeGh({ bin, log, answer }: { bin: string; log: string; answer: string }): void {
+  mkdirSync(bin);
+  writeFileSync(answer, probeOf(4560));
+  writeFileSync(join(bin, "gh"), ["#!/bin/sh", `echo "$GH_CONFIG_DIR $*" >> "${log}"`, `cat "${answer}"`, ""].join("\n"), { mode: 0o755 });
+}
+
+function withPathPrefix(dir: string, run: () => void): void {
+  const restore = prependToPath(dir);
+  try {
+    run();
+  } finally {
+    restore();
+  }
+}
+
+function prependToPath(dir: string): () => void {
+  const savedPath = process.env.PATH;
+  process.env.PATH = `${dir}:${savedPath}`;
+  return () => {
+    process.env.PATH = savedPath;
+  };
+}
+
+function assertPoolReadings({ reading, call, cfg, log, answer }: { reading: PoolLeftOf; call: QueuedCall; cfg: string; log: string; answer: string }): void {
+  assert.equal(reading(call, INSTALLATION_REFUSAL), 4560, "the core pool's reading");
+  assert.equal(readFileSync(log, "utf8").split("\n")[0], `${cfg} api user -i`, "the core probe, as the account whose queue this is");
+  assert.equal(reading(call, "GraphQL: API rate limit exceeded for user ID 1"), 4560, "a GraphQL refusal reads the GraphQL pool");
+  assert.match(readFileSync(log, "utf8"), /api graphql/, "and sends the GraphQL probe");
+  writeFileSync(answer, "");
+  assert.equal(reading(call, INSTALLATION_REFUSAL), null, "no answer is no reading, never a zero");
+}
+
 test("(e) the gate's pool reader sends the wrapper's probe as the entry's account, and reads the pool it answers, or nothing", () => {
   const root = tmpDir("gh-secondary-reader-");
   const bin = join(root, "bin");
-  mkdirSync(bin);
   const log = join(root, "calls.log");
   const answer = join(root, "answer");
-  writeFileSync(answer, probeOf(4560));
-  writeFileSync(join(bin, "gh"), ["#!/bin/sh", `echo "$GH_CONFIG_DIR $*" >> "${log}"`, `cat "${answer}"`, ""].join("\n"), { mode: 0o755 });
+  writeFakeGh({ bin, log, answer });
   const cfg = join(root, "cfg");
   const call = queuedCall(join(cfg, QUEUE_DIR));
   const reading = poolLeftOfQueued(spawnQueued);
-  const savedPath = process.env.PATH;
-  process.env.PATH = `${bin}:${savedPath}`;
-  try {
-    assert.equal(reading(call, INSTALLATION_REFUSAL), 4560, "the core pool's reading");
-    assert.equal(readFileSync(log, "utf8").split("\n")[0], `${cfg} api user -i`, "the core probe, as the account whose queue this is");
-    assert.equal(reading(call, "GraphQL: API rate limit exceeded for user ID 1"), 4560, "a GraphQL refusal reads the GraphQL pool");
-    assert.match(readFileSync(log, "utf8"), /api graphql/, "and sends the GraphQL probe");
-    writeFileSync(answer, "");
-    assert.equal(reading(call, INSTALLATION_REFUSAL), null, "no answer is no reading, never a zero");
-  } finally {
-    process.env.PATH = savedPath;
-  }
+  withPathPrefix(bin, () => assertPoolReadings({ reading, call, cfg, log, answer }));
 });
+
+function withRowlessCodeHost(run: () => void): void {
+  try {
+    substituteCodeHost({ ...createFakeCodeHost(), rows: undefined });
+    run();
+  } finally {
+    forgetActivation();
+  }
+}
+
+function assertNoReadingWithoutHost({ reading, call, asked }: { reading: PoolLeftOf; call: QueuedCall; asked: string[][] }): void {
+  assert.equal(reading(call, INSTALLATION_REFUSAL), null, "the host asked has no rows, so there is no core probe to send: no reading, not a throw");
+  assert.equal(reading(call, "GraphQL: API rate limit exceeded for user ID 1"), null, "nor a GraphQL probe: it is the code host's too, and a GraphQL refusal gets no reading, not a throw");
+  assert.deepEqual(asked, [], "and nothing was sent");
+}
 
 test("(g) A11-160: both pools' probes are the code host's, so a code host that cannot be loaded gives no reading for either, and nothing is sent", () => {
   const call = queuedCall(join(tmpDir("gh-secondary-no-host-"), QUEUE_DIR));
@@ -355,13 +397,6 @@ test("(g) A11-160: both pools' probes are the code host's, so a code host that c
     asked.push(argv);
     return { status: 0, stderr: "", stdout: probeOf(4560) };
   });
-  try {
-    substituteCodeHost({ ...createFakeCodeHost(), rows: undefined });
-    assert.equal(reading(call, INSTALLATION_REFUSAL), null, "the host asked has no rows, so there is no core probe to send: no reading, not a throw");
-    assert.equal(reading(call, "GraphQL: API rate limit exceeded for user ID 1"), null, "nor a GraphQL probe: it is the code host's too, and a GraphQL refusal gets no reading, not a throw");
-    assert.deepEqual(asked, [], "and nothing was sent");
-  } finally {
-    forgetActivation();
-  }
+  withRowlessCodeHost(() => assertNoReadingWithoutHost({ reading, call, asked }));
   assert.equal(reading(call, "GraphQL: API rate limit exceeded for user ID 1"), 4560, "CONTROL: with the code host back, the same refusal reads the GraphQL pool");
 });

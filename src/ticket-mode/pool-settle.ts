@@ -95,7 +95,7 @@ function settleCheckoutLost(ctx: PoolContext, entry: Entry, outcome: Outcome): b
 function settleEndRungs(ctx: PoolContext, entry: Entry, outcome: Outcome): void {
   if (outcome.kind === "done") return void completeDone(ctx, entry, outcome).catch(settleFailed(entry));
   if (outcome.kind === "wrong-repo") return settleWrongRepo(ctx, entry, outcome);
-  if (mayAnswer(ctx.settings.autoAnswer, entry, outcome)) return void answerBeforeParking(ctx, entry, outcome, (current) => end(ctx, current, outcome)).catch(settleFailed(entry));
+  if (mayAnswer(ctx.settings.autoAnswer, entry, outcome)) return void answerBeforeParking(ctx, entry, { outcome, park: (current) => end(ctx, current, outcome) }).catch(settleFailed(entry));
   if (outcome.kind !== "planned") return end(ctx, entry, outcome);
   if (!isPlanning(ctx, entry)) return refuseOnce(ctx, entry, { refusal: "the worker wrote a planned outcome, but its run was not a planning run" });
   const attach = entry.batch === undefined ? attachPlan(ctx, entry) : attachBatch(ctx, entry);
@@ -120,7 +120,7 @@ function noteStillWorking(ctx: PoolContext, entry: Entry, { reason, waitingOn, w
   writeRetries.delete(runPlace(ctx, entry).name);
   const path = join(runPlace(ctx, entry).dir, OUTCOME_FILE);
   const at = existsSync(path) ? statSync(path).mtimeMs : now();
-  updateEach(ctx, runMembers(ctx, entry), (queue, member) => noteWorking(queue, member, reason, at, now(), { waitingOn, waits, until }));
+  updateEach(ctx, runMembers(ctx, entry), (queue, member) => noteWorking(queue, member, { reason, at, now: now(), wait: { waitingOn, waits, until } }));
 }
 
 /**
@@ -341,7 +341,7 @@ function endCheckedPush(ctx: PoolContext, entry: Entry, { outcome, checked, woke
   const logged = checked.ok
     ? { kind: "push-check" as const, step: woken ? "passed" as const : "failed" as const, detail: woken ? checked.repos.join(", ") : `the push of ${checked.repos.join(", ")} worked, but herdr would not take the worker the message` }
     : { kind: "push-check" as const, step: "failed" as const, detail: checked.error };
-  update(ctx, (queue) => logEvent(queue, key, now(), logged));
+  update(ctx, (queue) => logEvent(queue, key, { at: now(), body: logged }));
   recordPushCheck(ctx, key, checked);
   if (woken) return log(`${key}: the board's push worked, so the worker is told access is fine and no card is raised`);
   end(ctx, entry, checked.ok ? outcome : { ...outcome, reason: reasonWithGitError(outcome.reason, checked.error) });
@@ -359,7 +359,7 @@ async function settlePullSettled(ctx: PoolContext, entry: Entry, settling: Reado
   const { key, branch } = entry.ticket;
   const woken = await wakeWith(ctx, entry, pullSettledPrompt(state, url, { key, branch }));
   if (!sameRun(ctx, entry)) return;
-  update(ctx, (queue) => logEvent(queue, key, ctx.now(), { kind: "push-check", step: state === "queued" ? "pull-queued" : "pull-merged", detail: url ?? "" }));
+  update(ctx, (queue) => logEvent(queue, key, { at: ctx.now(), body: { kind: "push-check", step: state === "queued" ? "pull-queued" : "pull-merged", detail: url ?? "" } }));
   const pull = url === undefined ? "its pull request" : url;
   if (woken) return log(`${key}: the push was refused because ${pull} ${state === "queued" ? "is in the merge queue" : "has merged"}; no repository is held, and the worker is told`);
   end(ctx, entry, { ...outcome, reason: `${outcome.reason}\n\nThe board found ${pull} ${state === "queued" ? "in the merge queue" : "merged"}: that is why the push was refused, it is not lost access, and the repository is not held.` });

@@ -12,10 +12,11 @@ const MERGED_PULL_SELECT = "number title body author{login}";
  * The newest-updated closed rows of `repo`, `perPage` of them, as the issues endpoint lists them (pull requests included); `extra` narrows the listing.
  * @param repo the repository, as owner/name
  * @param perPage how many rows one listing takes
- * @param extra the arguments that narrow the listing
- * @param projection the `jq` filter that keeps what each row carries
+ * @param request the arguments that narrow the listing, and the projection
+ * @param request.extra the arguments that narrow the listing
+ * @param request.projection the `jq` filter that keeps what each row carries
  */
-const closedListingArgs = (repo: string, perPage: number, extra: readonly string[], projection: string): string[] =>
+const closedListingArgs = (repo: string, perPage: number, { extra, projection }: { extra: readonly string[]; projection: string }): string[] =>
   ["api", "--method", "GET", `repos/${repo}/issues`, "-f", "state=closed", "-f", "sort=updated", "-f", "direction=desc", "-f", `per_page=${perPage}`, ...extra, "--jq", projection];
 
 const isStrings = (labels: unknown[]): string[] => labels.filter((label): label is string => typeof label === "string");
@@ -29,7 +30,7 @@ const isStrings = (labels: unknown[]): string[] => labels.filter((label): label 
  * @param request.run runs a `gh` call and returns its text
  */
 export function closedClassRowsOf({ repo, classLabel, perPage, run }: { repo: string; classLabel: string | null; perPage: number; run: RowsRun }): ClosedClassRowRead[] | null {
-  const text = run(closedListingArgs(repo, perPage, classLabel === null ? [] : ["-f", `labels=${classLabel}`], CLOSED_ROW_PROJECTION));
+  const text = run(closedListingArgs(repo, perPage, { extra: classLabel === null ? [] : ["-f", `labels=${classLabel}`], projection: CLOSED_ROW_PROJECTION }));
   const entries = jsonOrNull(text);
   if (!Array.isArray(entries)) return null;
   if (entries.some((entry) => typeof entry?.number !== "number" || !Array.isArray(entry.labels))) return null;
@@ -52,7 +53,7 @@ function jsonOrNull(text: string): unknown {
 }
 
 export function closedRowsTitledOf({ repo, perPage, run }: { repo: string; perPage: number; run: RowsRun }): ClosedRowTitled[] | null {
-  const entries = JSON.parse(run(closedListingArgs(repo, perPage, [], TITLED_ROW_PROJECTION)));
+  const entries = JSON.parse(run(closedListingArgs(repo, perPage, { extra: [], projection: TITLED_ROW_PROJECTION })));
   if (!Array.isArray(entries)) return null;
   return entries.filter((entry) => entry?.state === "closed" && entry.pull_request !== true && typeof entry.number === "number" && typeof entry.title === "string" && Array.isArray(entry.labels))
     .map((entry) => ({ number: entry.number, title: entry.title, labels: isStrings(entry.labels) }));

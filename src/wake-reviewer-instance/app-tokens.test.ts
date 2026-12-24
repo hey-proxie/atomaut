@@ -134,7 +134,7 @@ test("#1348 (3): the per-tick refresh mints for a live INSIDE reviewer with a ch
   const agents = [{ label: "reviewer-1" }, { label: "reviewer-2" }, { label: "reviewer-3" }, { label: "reviewer-4" }, { label: "worker-1" }];
   const registry = { "reviewer-2": { spawnedAt: 0, trust: OUTSIDE } };
   const stub = stubMinter(dir);
-  const failures = refreshLiveReviewerTokens(agents, registry, (t) => ensureReviewerToken(t, APP, { now: NOW_MS, script: stub.script }), { tree });
+  const failures = refreshLiveReviewerTokens(agents, registry, { mint: (t) => ensureReviewerToken(t, APP, { now: NOW_MS, script: stub.script }), seams: { tree } });
   assert.deepEqual(failures, []);
   assert.deepEqual(stub.calls(), [APP_KEY], "one mint, for reviewer-1 alone");
   assert.equal(readFileSync(join(tree("reviewer-1"), "node_modules/.cache/app-tokens/reviewer.token"), "utf8"), `${NOW_MS / 1000 + 3600} minted-token\n`);
@@ -147,14 +147,14 @@ test("#1348 (3a): a failed refresh is RETURNED, labelled, so `main` can say whic
   const dir = tmpDirForFile("reviewer-token-tick-fail-");
   const tree = (label: string) => join(dir, label);
   mkdirSync(tree("reviewer-1"));
-  const failures = refreshLiveReviewerTokens([{ label: "reviewer-1" }], {}, (t) => ensureReviewerToken(t, APP, { now: NOW_MS, script: stubMinter(dir, { fail: true }).script }), { tree });
+  const failures = refreshLiveReviewerTokens([{ label: "reviewer-1" }], {}, { mint: (t) => ensureReviewerToken(t, APP, { now: NOW_MS, script: stubMinter(dir, { fail: true }).script }), seams: { tree } });
   assert.equal(failures.length, 1);
   assert.match(failures[0], /^reviewer-1: the reviewer's app token could not be minted: .*stub refusal/);
 });
 
 test("#1348 (3b): `main` hands `deliver` the refresh, once, and the same minter the spawn uses (a SOURCE pin on this one wire: `main` is not driven whole by any test)", () => {
   const source = moduleSource("wake.ts");
-  assert.equal(source.split("reviewerRefresh: (live) => refreshLiveReviewerTokens(live, wiring.reviewer.reviewerRegistry, wiring.reviewer.reviewerMint),").length - 1, 1, "one wire, in `main`");
+  assert.equal(source.split("reviewerRefresh: (live) => refreshLiveReviewerTokens(live, wiring.reviewer.reviewerRegistry, { mint: wiring.reviewer.reviewerMint }),").length - 1, 1, "one wire, in `main`");
   assert.equal(source.split("reviewerToken: wiring.reviewer.reviewerMint,").length - 1, 1, "the spawn's minter is the same one");
 });
 

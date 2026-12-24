@@ -15,7 +15,7 @@ export type LinearCalls = Readonly<{
   query: <T>(text: string, variables: Record<string, unknown>) => Promise<T>;
   issue: <T>(identifier: string, fields: string) => Promise<T | null>;
   create: <T>(creation: Create<T>) => Promise<T | null>;
-  setState: (identifier: string, id: string, stateId: string, state: string) => Promise<void>;
+  setState: (identifier: string, id: string, target: Readonly<{ stateId: string; state: string }>) => Promise<void>;
   noSuchTicket: (identifier: string) => Error;
 }>;
 
@@ -48,7 +48,7 @@ const RELATED_FIELDS_WITH_IDS = "id relations(includeArchived: true) { nodes { i
 export const trackerWritesOf = (calls: LinearCalls, filing: Filing): Required<Pick<TicketSource, "createTicket" | "setState" | "link" | "unlink">> => ({
   createTicket: (input) => createTicketIn(calls, input, filing),
   setState: (identifier, state) => setStateOf(calls, identifier, state),
-  link: (identifier, other, kind) => linkIssues(calls, identifier, other, kind),
+  link: (identifier, other, kind) => linkIssues(calls, identifier, { other, kind }),
   unlink: (identifier, other, kind) => unlinkIssues(calls, identifier, { other, kind }),
 });
 
@@ -72,10 +72,11 @@ export async function unlinkIssues(calls: LinearCalls, identifier: string, { oth
  * `addBlockers` stores a blocker. A relation Linear already has writes nothing and answers `added: false`. THROWS for a key with no ticket and when Linear refuses.
  * @param calls the calls to Linear
  * @param identifier the ticket the relation starts from
- * @param other the key of the ticket it relates to
- * @param kind the kind of relation
+ * @param link the other ticket and the kind of relation
+ * @param link.other the key of the ticket it relates to
+ * @param link.kind the kind of relation
  */
-export async function linkIssues(calls: LinearCalls, identifier: string, other: string, kind: LinkKind): Promise<Readonly<{ added: boolean }>> {
+export async function linkIssues(calls: LinearCalls, identifier: string, { other, kind }: Readonly<{ other: string; kind: LinkKind }>): Promise<Readonly<{ added: boolean }>> {
   const found = await calls.issue<Related>(identifier, RELATED_FIELDS);
   if (found === null) throw calls.noSuchTicket(identifier);
   const target = await calls.issue<{ id: string }>(other, "id");
@@ -114,7 +115,7 @@ export async function setStateOf(calls: LinearCalls, identifier: string, state: 
   if (from === state) return { from, to: state };
   const target = found.team.states.nodes.find(({ name }) => name === state);
   if (target === undefined) throw new Error(`${identifier}'s team has no state named ${state}: its states are ${found.team.states.nodes.map(({ name }) => name).join(", ")}`);
-  await calls.setState(identifier, found.id, target.id, state);
+  await calls.setState(identifier, found.id, { stateId: target.id, state });
   return { from, to: state };
 }
 

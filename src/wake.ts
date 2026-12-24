@@ -186,7 +186,7 @@ function deliveryTools(wiring: TickWiring): Partial<DeliverOptions> {
   return {
     record: wiring.routed.record, unavailable: wiring.handoffs.unavailable, clock: wiring.handoffs.clock,
     relane: relaneFacts(wiring.paths.ledgerPath), reviewerToken: wiring.reviewer.reviewerMint,
-    reviewerRefresh: (live) => refreshLiveReviewerTokens(live, wiring.reviewer.reviewerRegistry, wiring.reviewer.reviewerMint),
+    reviewerRefresh: (live) => refreshLiveReviewerTokens(live, wiring.reviewer.reviewerRegistry, { mint: wiring.reviewer.reviewerMint }),
     serve: (order) => wiring.ready.served.get(order.causeKey) ?? null, accountPause: wiring.gate.accountPause, goneSeats: wiring.handoffs.handed.goneSeats,
   };
 }
@@ -212,7 +212,7 @@ function deliveryClaims(wiring: TickWiring): Partial<DeliverOptions> {
   const { ledgerPath, hostLayout } = wiring.paths;
   return {
     claimer: claimerFor({ spares: wiring.ready.spares, ledgerPath, hostLayout, routes: escalatedRoutes(claimOrdersText(ledgerPath), wiring.ready.routes) }),
-    launch: hostLayout, registerReviewer: (session, trust) => registerReviewer(reviewerPathsFrom(ledgerPath), session, Date.now(), trust),
+    launch: hostLayout, registerReviewer: (session, trust) => registerReviewer(reviewerPathsFrom(ledgerPath), session, { now: Date.now(), trust }),
     registry: () => readReviewerRegistry(reviewerPathsFrom(ledgerPath).registry),
     endRun: (causeKey, at) => writeFileSync(ledgerPath, `${at}\t${RESET}\t${causeKey}\n`, { flag: "a" }),
   };

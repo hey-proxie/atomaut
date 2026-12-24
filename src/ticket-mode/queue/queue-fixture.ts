@@ -13,7 +13,7 @@ export const choice = { model: "opus", effort: "high" };
 export const keys = (queue: Queue) => queue.entries.map((e) => e.ticket.key);
 
 /** Ticket A queued on a two-slot queue, not started. */
-export const queuedA = () => enqueue(emptyQueue(2), [ticket("A")], choice, 1);
+export const queuedA = () => enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1 });
 
 export const planChoice = { model: "opus", effort: "max" };
 
@@ -32,7 +32,7 @@ export const readyToMerge = (fields: Record<string, unknown> = {}) => endedWith(
  * @param fields the entry's own fields, set over run A once it has ended
  */
 export function endedWith(outcome: Outcome, fields: Record<string, unknown> = {}): Queue {
-  const queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A"), ticket("B")], choice, 1), "A", 2), "A", "w1", "w1:p1");
+  const queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A"), ticket("B")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   const ended = finish(queue, "A", { outcome, now: 3, record: { tokens: { input: 1, output: 2 }, session: "s1" } });
   return { ...ended, entries: ended.entries.map((e) => (e.ticket.key === "A" ? { ...e, ...fields } : e)) };
 }

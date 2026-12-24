@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 import type { Client } from "../api/client.ts";
 import type { ViewConnection, WritersView } from "../api/types.ts";
-import { usePoll } from "../api/use-poll.ts";
+import { type Poll, type PollState, usePoll } from "../api/use-poll.ts";
 
 type Runs = WritersView["runs"];
 type Run = Runs[number];
@@ -55,50 +55,122 @@ const holds = (runs: Runs, id: string): boolean => runs.some((run) => run.id ===
  */
 export function useWriterRuns({ client, connection, tickets, enabled }: Readonly<{ client: Client; connection: ViewConnection | null; tickets: Readonly<{ refresh: () => void }>; enabled: boolean }>): WriterRuns {
   const poll = usePoll(client.writer, { connection, isEmpty: (view) => view.runs.length === 0, enabled });
+  const kept = useAnsweredRuns();
+  const state = useRunState();
+  const polled = poll.data?.runs ?? null;
+  usePruneAnswered(polled, kept.answered, kept.setAnswered);
+  usePruneGone(polled, state.gone, state.setGone);
+  useDismissedReset(poll.state, state.setDismissedRead);
+  useRefreshTicketsOnNew(polled, tickets);
+  return runsView({ client, poll, polled, kept, state });
+}
+
+type Setter<S> = Dispatch<SetStateAction<S>>;
+
+type AnsweredRuns = Readonly<{ answered: Runs; setAnswered: Setter<Runs>; learn: (run: Run) => void }>;
+
+type RunState = Readonly<{
+  refusal: string | null;
+  setRefusal: Setter<string | null>;
+  dismissedRead: string | null;
+  setDismissedRead: Setter<string | null>;
+  acting: ReadonlySet<string>;
+  setActing: Setter<ReadonlySet<string>>;
+  gone: ReadonlySet<string>;
+  setGone: Setter<ReadonlySet<string>>;
+}>;
+
+function useAnsweredRuns(): AnsweredRuns {
   const [answered, setAnswered] = useState<Runs>([]);
   const learn = useCallback((run: Run) => setAnswered((before) => [...before.filter(({ id }) => id !== run.id), run]), []);
+  return { answered, setAnswered, learn };
+}
+
+function useRunState(): RunState {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [dismissedRead, setDismissedRead] = useState<string | null>(null);
   const [acting, setActing] = useState<ReadonlySet<string>>(new Set());
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-  const polled = poll.data?.runs ?? null;
+  return { refusal, setRefusal, dismissedRead, setDismissedRead, acting, setActing, gone, setGone };
+}
 
+function usePruneAnswered(polled: Runs | null, answered: Runs, setAnswered: Setter<Runs>): void {
   useEffect(() => {
     if (polled !== null && answered.some((run) => holds(polled, run.id))) setAnswered((before) => before.filter((run) => !holds(polled, run.id)));
   }, [polled, answered]);
+}
+
+function usePruneGone(polled: Runs | null, gone: ReadonlySet<string>, setGone: Setter<ReadonlySet<string>>): void {
   useEffect(() => {
     if (polled !== null && [...gone].some((id) => !holds(polled, id))) setGone((before) => new Set([...before].filter((id) => holds(polled, id))));
   }, [polled, gone]);
-  useEffect(() => {
-    if (poll.state !== "error") setDismissedRead(null);
-  }, [poll.state]);
-  const listed = polled === null ? answered : [...polled, ...answered.filter((run) => !holds(polled, run.id))];
-  const runs = listed.filter((run) => !gone.has(run.id));
-  useRefreshTicketsOnNew(polled, tickets);
+}
 
-  const failure = refusal ?? (poll.state === "error" && poll.refusal !== dismissedRead ? poll.refusal : null);
-  const act = async (key: string, call: () => ReturnType<typeof client.stopWriterRun>, afterwards: () => void = () => undefined) => {
-    if (acting.has(key)) return;
-    setActing((before) => new Set(before).add(key));
-    const answer = await call();
-    setActing((before) => new Set([...before].filter((other) => other !== key)));
-    if (!answer.ok) return setRefusal(answer.refusal);
-    setRefusal(null);
-    afterwards();
+function useDismissedReset(pollState: PollState, setDismissedRead: Setter<string | null>): void {
+  useEffect(() => {
+    if (pollState !== "error") setDismissedRead(null);
+  }, [pollState]);
+}
+
+function runsView({ client, poll, polled, kept, state }: Readonly<{ client: Client; poll: Poll<WritersView>; polled: Runs | null; kept: AnsweredRuns; state: RunState }>): WriterRuns {
+  const listed = polled === null ? kept.answered : [...polled, ...kept.answered.filter((run) => !holds(polled, run.id))];
+  const runs = listed.filter((run) => !state.gone.has(run.id));
+  const failure = state.refusal ?? (poll.state === "error" && poll.refusal !== state.dismissedRead ? poll.refusal : null);
+  return {
+    runs, readAt: poll.readAt, cached: poll.cached, failure, refusal: state.refusal, acting: state.acting, learn: kept.learn,
+    ...writerActions({ client, poll, state, runs }),
+  };
+}
+
+function writerActions({ client, poll, state, runs }: Readonly<{ client: Client; poll: Poll<WritersView>; state: RunState; runs: Runs }>): Pick<WriterRuns, "retry" | "dismissFailure" | "dismissRefusal" | "stop" | "dismiss" | "dismissFinished"> {
+  const finishedIds = runs.filter((run) => run.phase === "finished").map((run) => run.id);
+  const act = (key: string, call: () => ReturnType<Client["stopWriterRun"]>, afterwards: () => void = () => undefined) => runWriterAction({ key, call, afterwards, poll, state });
+  return {
+    retry: retryRead(poll, state),
+    dismissFailure: dismissReadFailure(poll, state),
+    dismissRefusal: () => state.setRefusal(null),
+    stop: (id) => void act(id, () => client.stopWriterRun(id)),
+    dismiss: (id) => void act(id, () => client.dismissWriterRun(id), () => leaveRuns(state, [id])),
+    dismissFinished: () => void act(ALL_FINISHED, () => client.dismissFinishedWriterRuns(finishedIds), () => leaveRuns(state, finishedIds)),
+  };
+}
+
+function retryRead(poll: Poll<WritersView>, state: RunState): () => void {
+  return () => {
+    state.setRefusal(null);
+    state.setDismissedRead(null);
     poll.refresh();
   };
-  const leave = (ids: readonly string[]) => setGone((before) => new Set([...before, ...ids]));
-  const finishedIds = runs.filter((run) => run.phase === "finished").map((run) => run.id);
-  return {
-    runs, readAt: poll.readAt, cached: poll.cached, failure, refusal, acting,
-    retry: () => { setRefusal(null); setDismissedRead(null); poll.refresh(); },
-    dismissFailure: () => { setRefusal(null); setDismissedRead(poll.refusal); },
-    dismissRefusal: () => setRefusal(null),
-    stop: (id) => void act(id, () => client.stopWriterRun(id)),
-    dismiss: (id) => void act(id, () => client.dismissWriterRun(id), () => leave([id])),
-    dismissFinished: () => void act(ALL_FINISHED, () => client.dismissFinishedWriterRuns(finishedIds), () => leave(finishedIds)),
-    learn,
+}
+
+function dismissReadFailure(poll: Poll<WritersView>, state: RunState): () => void {
+  return () => {
+    state.setRefusal(null);
+    state.setDismissedRead(poll.refusal);
   };
+}
+
+function leaveRuns(state: RunState, ids: readonly string[]): void {
+  state.setGone((before) => new Set([...before, ...ids]));
+}
+
+type WriterAction = Readonly<{
+  key: string;
+  call: () => ReturnType<Client["stopWriterRun"]>;
+  afterwards: () => void;
+  poll: Poll<WritersView>;
+  state: RunState;
+}>;
+
+async function runWriterAction({ key, call, afterwards, poll, state }: WriterAction): Promise<void> {
+  if (state.acting.has(key)) return;
+  state.setActing((before) => new Set(before).add(key));
+  const answer = await call();
+  state.setActing((before) => new Set([...before].filter((other) => other !== key)));
+  if (!answer.ok) return state.setRefusal(answer.refusal);
+  state.setRefusal(null);
+  afterwards();
+  poll.refresh();
 }
 
 /**

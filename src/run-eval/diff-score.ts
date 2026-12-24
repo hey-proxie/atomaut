@@ -25,19 +25,19 @@ const isChangedLine = (line: string): boolean => line.startsWith("+") || line.st
  */
 export function readDiff(diff: string): ReadDiff {
   const files = new Map<string, string[]>();
-  let lines: string[] | null = null;
-  let inHunk = false;
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("diff --git ")) {
-      lines = openFileOfHeader(files, line);
-      inHunk = false;
-    } else if (line.startsWith("@@")) {
-      inHunk = true;
-    } else if (inHunk && lines !== null && isChangedLine(line)) {
-      noteChanged(lines, line);
-    }
-  }
+  let state: DiffReadState = { lines: null, inHunk: false };
+  for (const line of diff.split("\n")) state = readDiffLine(files, state, line);
   return files;
+}
+
+/** Where the reading of a diff stands: the changed lines of the file the last header named, and whether a hunk is open. */
+type DiffReadState = { lines: string[] | null; inHunk: boolean; };
+
+function readDiffLine(files: Map<string, string[]>, state: DiffReadState, line: string): DiffReadState {
+  if (line.startsWith("diff --git ")) return { lines: openFileOfHeader(files, line), inHunk: false };
+  if (line.startsWith("@@")) return { ...state, inHunk: true };
+  if (state.inHunk && state.lines !== null && isChangedLine(line)) noteChanged(state.lines, line);
+  return state;
 }
 
 function noteChanged(lines: string[], line: string): void {

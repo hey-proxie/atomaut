@@ -67,7 +67,7 @@ test("a remembered choice that names no chip filters nothing, so a renamed label
 
 test("the rows are made from every listed ticket, so filtering a part of the list keeps the same chips", () => {
   const part = TICKETS.slice(1, 2);
-  assert.deepEqual(keys(withLabels(part, new Set([labelChoice("Goal", null)]), TICKETS)), [], "A-2 has a Goal");
+  assert.deepEqual(keys(withLabels(part, new Set([labelChoice("Goal", null)]), { listed: TICKETS })), [], "A-2 has a Goal");
   const rows = labelRows(TICKETS, new Set([labelChoice("Goal", "Fleet")]));
   assert.equal(meetsLabels(TICKETS[0], rows), true);
   assert.equal(meetsLabels(TICKETS[1], rows), false);
@@ -93,7 +93,7 @@ test("A11-123: a chosen label the wider list holds but the listed tickets do not
     [UNGROUPED, [["Bug", 0, true]]],
   ], "each row is drawn for its chosen chip alone, at 0");
   assert.ok(rows.every((r) => !r.all), "All reads as not pressed while a chip in its row is");
-  assert.deepEqual(keys(withLabels(listed, chosen, listed, TICKETS)), [], "the listed ticket has neither, so the choice empties the list");
+  assert.deepEqual(keys(withLabels(listed, chosen, { listed, universe: TICKETS })), [], "the listed ticket has neither, so the choice empties the list");
 });
 
 test("A11-123: a chosen (no <group>) the wider list holds but the listed tickets do not is kept at 0 beside their own chips", () => {
@@ -101,12 +101,12 @@ test("A11-123: a chosen (no <group>) the wider list holds but the listed tickets
   const rows = labelRows(listed, new Set([labelChoice("Goal", null)]), TICKETS);
   const goal = rows.find((r) => r.group === "Goal")!;
   assert.deepEqual(goal.chips.map((c) => [c.text, c.count, c.pressed]), [["Ticket mode", 1, false], ["(no Goal)", 0, true]]);
-  assert.deepEqual(keys(withLabels(listed, new Set([labelChoice("Goal", null)]), listed, TICKETS)), []);
+  assert.deepEqual(keys(withLabels(listed, new Set([labelChoice("Goal", null)]), { listed, universe: TICKETS })), []);
 });
 
 test("A11-123: a choice that no ticket of the wider list carries is still ignored, and adds no chip or row", () => {
   const listed = TICKETS.slice(1, 2);
   const stale = new Set([labelChoice("Gone", "Fleet"), labelChoice("Goal", "Renamed")]);
   assert.deepEqual(labelRows(listed, stale, TICKETS).map((r) => [r.name, r.chips.map((c) => c.pressed)]), labelRows(listed, new Set()).map((r) => [r.name, r.chips.map((c) => c.pressed)]));
-  assert.deepEqual(keys(withLabels(listed, stale, listed, TICKETS)), keys(listed));
+  assert.deepEqual(keys(withLabels(listed, stale, { listed, universe: TICKETS })), keys(listed));
 });

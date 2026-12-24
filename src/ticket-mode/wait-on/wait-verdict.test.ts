@@ -15,7 +15,7 @@ const ci = (status: Settled, over: Partial<CiRun> = {}): Reading => ({
   wait: { kind: "ciRun", repository: "a11ign/x", runId: 9 }, status,
   run: { status: status === "pending" ? "in_progress" : "completed", conclusion: status === "finished" ? "success" : status === "failed" ? "failure" : null, url: "https://github.com/a11ign/x/actions/runs/9", name: "ci", jobs: { done: 3, total: 5 }, ...over },
 });
-const pull = (status: Settled, state: "OPEN" | "MERGED" | "CLOSED", review: "APPROVED" | "CHANGES_REQUESTED" | null = null, until: "merged" | "reviewed" = "merged"): Reading => ({ wait: { kind: "pullRequest", url: PULL, until }, status, pull: { state, review } });
+const pull = (status: Settled, state: "OPEN" | "MERGED" | "CLOSED", { review = null, until = "merged" }: { review?: "APPROVED" | "CHANGES_REQUESTED" | null; until?: "merged" | "reviewed" } = {}): Reading => ({ wait: { kind: "pullRequest", url: PULL, until }, status, pull: { state, review } });
 const ticket = (status: Settled, stateType: string): Reading => ({ wait: { kind: "ticket", key: "A11-243", until: "done" }, status, stateType });
 const unreadable: Reading = { wait: { kind: "fleetJob", id: "fj-2" }, status: "unreadable", why: "fleet job status fj-2 did not answer in 30 s" };
 
@@ -65,9 +65,9 @@ test("A11-245: a wait with no items is pending, because none was declared", () =
 test("A11-245: a pull request, a ticket and a CI run in each state read as a sentence naming the item and what happened", () => {
   assert.equal(lineOf(pull("failed", "CLOSED")), `pull request ${PULL} was closed without merging`);
   assert.equal(lineOf(pull("pending", "OPEN")), `pull request ${PULL} is still open`);
-  assert.equal(lineOf(pull("pending", "OPEN", null, "reviewed")), `pull request ${PULL} is still open and has no review on its current head`);
-  assert.equal(lineOf(pull("finished", "OPEN", "APPROVED", "reviewed")), `pull request ${PULL} has an approving review on its current head`);
-  assert.equal(lineOf(pull("finished", "OPEN", "CHANGES_REQUESTED", "reviewed")), `pull request ${PULL} has a review asking for changes on its current head`);
+  assert.equal(lineOf(pull("pending", "OPEN", { review: null, until: "reviewed" })), `pull request ${PULL} is still open and has no review on its current head`);
+  assert.equal(lineOf(pull("finished", "OPEN", { review: "APPROVED", until: "reviewed" })), `pull request ${PULL} has an approving review on its current head`);
+  assert.equal(lineOf(pull("finished", "OPEN", { review: "CHANGES_REQUESTED", until: "reviewed" })), `pull request ${PULL} has a review asking for changes on its current head`);
   assert.equal(lineOf(ticket("failed", "canceled")), "ticket A11-243 is canceled");
   assert.equal(lineOf(ticket("failed", "duplicate")), "ticket A11-243 is marked a duplicate", "a duplicate is said as it is (A11-497)");
   assert.equal(lineOf(ticket("pending", "started")), "ticket A11-243 is not done (started)");

@@ -128,7 +128,7 @@ async function heldBy(ctx: PoolContext, tickets: readonly Ticket[]): Promise<Rea
   if (ctx.source.claims === undefined || tickets.length === 0) return new Map();
   const claims = await ctx.source.claims(tickets.map(({ key }) => key));
   const self = claimantOf(ctx.settings);
-  const others = tickets.filter((ticket) => takenState(ticket, ctx.settings.takenStates, claims.get(ticket.key), self) !== null);
+  const others = tickets.filter((ticket) => takenState(ticket, { takenStates: ctx.settings.takenStates, claimant: claims.get(ticket.key), self }) !== null);
   return new Map(others.map((ticket) => [ticket.key, claims.get(ticket.key) ?? ""]));
 }
 

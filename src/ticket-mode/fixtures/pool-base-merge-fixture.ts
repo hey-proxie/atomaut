@@ -46,10 +46,10 @@ const commit = ({ cwd, file, text, message }: { cwd: string; file: string; text:
  *
  * @param more the fields of the entry that differ from the queued one
  */
-export const nextStepQueue = (more: Partial<Entry> = {}): Queue => nextStepQueued(KEY, URL, NOW, more);
+export const nextStepQueue = (more: Partial<Entry> = {}): Queue => nextStepQueued(KEY, URL, { now: NOW, more });
 
 /** The ticket finished on its own pull request #7. */
-export const finishedOnPull = (): Queue => finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, NOW - 10);
+export const finishedOnPull = (): Queue => finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, { at: NOW - 10 });
 
 /** What the board said to the log while `run` ran. */
 export async function logged(run: () => Promise<void>): Promise<string> {
@@ -87,7 +87,7 @@ export const HANDED = "The pull requests keep getting feedback: the board answer
  * @param more the fields of the entry that differ from the handed one
  */
 export const reviewedHandedToAPerson = (more: Partial<Entry> = {}): Queue =>
-  replace(finishedWith(KEY, { kind: "reviewed", prs: [{ repo: "agent-org", url: URL }] }, NOW - 10), KEY, (entry) => ({ ...entry, handedBack: HANDED, ...more }));
+  replace(finishedWith(KEY, { kind: "reviewed", prs: [{ repo: "agent-org", url: URL }] }, { at: NOW - 10 }), KEY, (entry) => ({ ...entry, handedBack: HANDED, ...more }));
 
 /** The world of a run handed to a person whose pull request has a real conflict, watched until the board has decided it (`held`, once the files are listed). */
 export async function heldConflict() {

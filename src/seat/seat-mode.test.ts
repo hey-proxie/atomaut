@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `read` is a stub and `diagnostic` collects lines; nothing here spawns a process, reads the real tree or reaches a tracker.
 /**
  * agent-org#902: A PROJECT CHOOSES, PER WAKE CLASS, A STANDING SEAT OR A ONE-SHOT RUN, AND EVERY DOUBT READS `seat`.
@@ -15,7 +16,28 @@ import type { SeatModeDeps } from "./seat-mode.ts";
 const PATH = "/project/.agent-org/seats.json";
 const KNOWN = new Set(["answer-owed", "review-requested"]);
 
-/** A deps whose file holds `text` (or is absent when `text` is null, or fails with `code`). */
+function assertNotAnObjectIsSeat(text: string): void {
+  const rigged = deps(text);
+  assert.equal(seatModeOf("answer-owed", rigged.deps), "seat", text);
+  assert.equal(rigged.lines.length, 1, text);
+  assert.ok(rigged.lines[0].includes(PATH), text);
+}
+
+function assertOtherValueKeepsItsOwn(value: unknown): void {
+  const rigged = deps(JSON.stringify({ "answer-owed": value, "review-requested": "run" }));
+  assert.equal(seatModeOf("answer-owed", rigged.deps), "seat", JSON.stringify(value));
+  assert.equal(seatModeOf("review-requested", rigged.deps), "run", JSON.stringify(value));
+  assert.equal(rigged.lines.length, 1, JSON.stringify(value));
+  assert.ok(rigged.lines[0].includes(PATH));
+  assert.ok(rigged.lines[0].includes("answer-owed"), "it names the cause the caller asked about");
+}
+
+/**
+ * A deps whose file holds `text` (or is absent when `text` is null, or fails with `code`).
+ *
+ * @param text the file's text, null when the file is absent, or an error code to fail the read with
+ * @param over the deps to replace in the default
+ */
 function deps(text: string | null | { code: string }, over: Partial<SeatModeDeps> = {}): { deps: SeatModeDeps; lines: string[]; reads: string[] } {
   const lines: string[] = [];
   const reads: string[] = [];
@@ -70,10 +92,7 @@ test("NEGATIVE CONTROL: malformed JSON turns EVERY class to seat, and the line n
 
 test("NEGATIVE CONTROL: JSON that is not an object (array, string, null, number) is seat for every class", () => {
   for (const text of ["[\"run\"]", "\"run\"", "null", "7"]) {
-    const rigged = deps(text);
-    assert.equal(seatModeOf("answer-owed", rigged.deps), "seat", text);
-    assert.equal(rigged.lines.length, 1, text);
-    assert.ok(rigged.lines[0].includes(PATH), text);
+    assertNotAnObjectIsSeat(text);
   }
 });
 
@@ -86,12 +105,7 @@ test("NEGATIVE CONTROL: a file that exists and cannot be read is seat and says w
 
 test("NEGATIVE CONTROL: a value other than seat/run is seat for that cause, and its neighbour keeps its own value", () => {
   for (const value of ["Run", "RUN", "one-shot", "", true, 1, null, ["run"], { mode: "run" }]) {
-    const rigged = deps(JSON.stringify({ "answer-owed": value, "review-requested": "run" }));
-    assert.equal(seatModeOf("answer-owed", rigged.deps), "seat", JSON.stringify(value));
-    assert.equal(seatModeOf("review-requested", rigged.deps), "run", JSON.stringify(value));
-    assert.equal(rigged.lines.length, 1, JSON.stringify(value));
-    assert.ok(rigged.lines[0].includes(PATH));
-    assert.ok(rigged.lines[0].includes("answer-owed"), "it names the cause the caller asked about");
+    assertOtherValueKeepsItsOwn(value);
   }
 });
 
@@ -115,7 +129,6 @@ test("NEGATIVE CONTROL: names that live on Object.prototype are not causes the f
   const known = new Set(["constructor", "__proto__", "toString"]);
   const rigged = deps("{}", { known });
   for (const cause of known) assert.equal(seatModeOf(cause, rigged.deps), "seat", cause);
-  // ...and a file that really does name one of them as an own key is read like any other cause.
   const named = deps("{\"constructor\": \"run\"}", { known });
   assert.equal(seatModeOf("constructor", named.deps), "run");
 });

@@ -8,14 +8,23 @@ import { poolFixture } from "./pool-fixture.ts";
 /** Run `act` with the board's log captured, and return the lines it wrote. */
 async function captureStderr(act: () => Promise<void>): Promise<string[]> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await runWhileRecording(written, act);
+  return written;
+}
+
+async function runWhileRecording(written: string[], act: () => Promise<void>): Promise<void> {
+  const restore = recordStderr(written);
   try {
     await act();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return written;
+}
+
+function recordStderr(written: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 test("a run the board opens is logged once as `start: <key> started in <workspace>`, a line of the start kind", async () => {

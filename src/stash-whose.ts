@@ -41,22 +41,33 @@ const EXIT = { DONE: 0, CANNOT_ASK: 2 };
 
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "pnpm run stash:whose" });
-  let raw: string;
+  const raw = readStashList();
+  if (raw === null) process.exit(EXIT.CANNOT_ASK);
+  const entries = parseStashEntries(raw);
+  process.stdout.write(`${stashLines(entries).join("\n")}\n`);
+  process.exit(EXIT.DONE);
+}
+
+/**
+ * The raw `git stash list`, or null when git cannot say what is there (already reported on stderr).
+ */
+function readStashList(): string | null {
   try {
-    raw = execFileSync("git", ["stash", "list", "--format=%gd%x09%s"],
+    return execFileSync("git", ["stash", "list", "--format=%gd%x09%s"],
       { encoding: "utf8", env: sandboxGitEnv() });
   } catch (error) {
     process.stderr.write("CANNOT SAY what is in the stash: `git stash list` failed. This is "
       + `INCONCLUSIVE, not "no stashes" -- the two need opposite responses. ${
         (error as Error).message}\n`);
-    process.exit(EXIT.CANNOT_ASK);
+    return null;
   }
-  const entries = raw.split("\n").filter(Boolean).map((line) => {
+}
+
+function parseStashEntries(raw: string): { ref: string; subject: string; }[] {
+  return raw.split("\n").filter(Boolean).map((line) => {
     const [ref, ...rest] = line.split("\t");
     return { ref, subject: rest.join("\t") };
   });
-  process.stdout.write(`${stashLines(entries).join("\n")}\n`);
-  process.exit(EXIT.DONE);
 }
 
 /**

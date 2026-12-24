@@ -75,7 +75,7 @@ function stateReader(cli: Cli, names: Names): StateOf {
     if ("why" in self) throw new Error(self.why);
     const read = serveConfig(cli);
     if ("why" in read) throw new Error(read.why);
-    return path === undefined ? portState(read.config, self.name, port, local) : pathState(read.config, self.name, port, local, path);
+    return path === undefined ? portState(read.config, self.name, { port, local }) : pathState(read.config, self.name, { port, local, path });
   };
 }
 

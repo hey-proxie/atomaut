@@ -40,17 +40,28 @@ function start(count: number, { opened = false, states = {} }: { opened?: boolea
 
 const pullsOfWorld = (world: World): string[] => [...(world.entry.review ?? []), ...(world.entry.opened ?? [])].map(({ url }) => url);
 
+function endsReached(make: () => World, want: readonly string[]): Set<string> {
+  const reached = new Set<string>();
+  for (let seed = 1; seed <= SEQUENCES && reached.size < want.length; seed += 1) assertSequenceSettles(seed, make()).forEach((end) => reached.add(end));
+  return reached;
+}
+
 /** Runs one random sequence from the seed `seed` and the start state `from`, asserting each settle against the model, and returns the ends it came to. */
 function assertSequenceSettles(seed: number, from: World): World["ends"] {
   const random = generator(seed);
   const world: World = { ...from, states: { ...from.states }, ends: new Set() };
   const pulls = pullsOfWorld(world);
   for (let step = 0; step < EVENTS_PER_SEQUENCE; step += 1) {
-    const event = EVENTS[Math.floor(random() * EVENTS.length)];
-    world.states = happened(world.states, event, pulls[Math.floor(random() * pulls.length)]);
-    assertSettlesOnce(world, `seed ${seed}, event ${step} (${event})`);
+    world.states = playRandomEvent({ world, random, pulls, where: `seed ${seed}, event ${step}` });
   }
   return world.ends;
+}
+
+function playRandomEvent({ world, random, pulls, where }: { world: World; random: () => number; pulls: string[]; where: string }): Record<string, PullState> {
+  const event = EVENTS[Math.floor(random() * EVENTS.length)];
+  const states = happened(world.states, event, pulls[Math.floor(random() * pulls.length)]);
+  assertSettlesOnce({ ...world, states }, `${where} (${event})`);
+  return states;
 }
 
 /**
@@ -125,9 +136,7 @@ const reachable = (world: World): readonly string[] => (Object.values(world.stat
 test("A11-437: from every start state of the settle, merged, closed and needs-a-person are each reachable", () => {
   for (const [name, make] of Object.entries(START_STATES)) {
     const want = reachable(make());
-    const reached = new Set<string>();
-    for (let seed = 1; seed <= SEQUENCES && reached.size < want.length; seed += 1) assertSequenceSettles(seed, make()).forEach((end) => reached.add(end));
-    assert.deepEqual([...reached].sort(), [...want], `from ${name}`);
+    assert.deepEqual([...endsReached(make, want)].sort(), [...want], `from ${name}`);
   }
 });
 

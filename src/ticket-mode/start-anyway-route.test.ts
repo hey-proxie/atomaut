@@ -28,9 +28,9 @@ function routed(source: (endHolder: () => void) => Partial<TicketSource> = () =>
 
 /** HEY-1 running on a file, HEY-2 queued behind it, HEY-3 queued on a file of its own. */
 function heldQueue(): Queue {
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), ["HEY-1", "HEY-2", "HEY-3"].map(ticket), { model: "opus", effort: "high" }, 1)),
+  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), ["HEY-1", "HEY-2", "HEY-3"].map(ticket), { choice: { model: "opus", effort: "high" }, now: 1 })),
     new Map([["HEY-1", ["app:src/a.ts"]], ["HEY-2", ["app:src/a.ts"]], ["HEY-3", ["app:src/b.ts"]]]));
-  return markRunning(markStarting(queued, "HEY-1", 2), "HEY-1", "w1", "w1:p1");
+  return markRunning(markStarting(queued, "HEY-1", { now: 2 }), "HEY-1", { workspace: "w1", pane: "w1:p1" });
 }
 
 test("HEY-297: the reason is recorded in the ticket's Decisions with what was passed, and the run starts", async () => {

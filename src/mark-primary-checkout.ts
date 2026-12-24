@@ -16,33 +16,52 @@ function main() {
   refuseUnknownFlags(["--set", "--unset"], { entry: import.meta.url, command: "mark-primary-checkout" });
   const set = process.argv.includes("--set");
   const unset = process.argv.includes("--unset");
-  if (set && unset) {
-    process.stderr.write("mark-primary-checkout: --set and --unset together say nothing. Pick one.\n");
-    process.exit(2);
-  }
+  if (set && unset) refuseBothFlags();
   if (set) execFileSync("git", ["config", "--local", KEY, "true"], { env: sandboxGitEnv() });
-  if (unset) try {
+  if (unset) unsetMark();
+  reportMark();
+}
+
+function refuseBothFlags() {
+  process.stderr.write("mark-primary-checkout: --set and --unset together say nothing. Pick one.\n");
+  process.exit(2);
+}
+
+function unsetMark() {
+  try {
     execFileSync("git", ["config", "--local", "--unset", KEY], { env: sandboxGitEnv() });
   } catch {
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // `--unset` on an absent key exits 5, which is the state being asked for
   }
+}
 
+function reportMark() {
   const linked = isLinkedWorktree();
   const marked = isMarked() && !linked;
   if (linked) {
-    process.stdout.write("This is a LINKED WORKTREE, so it is never the primary — even though it shares\n"
-      + "  `.git/config` with the checkout it was created from and inherits the mark from there.\n"
-      + "  The hooks require BOTH the mark and a real `.git` directory, and so does this.\n");
+    process.stdout.write(linkedWorktreeReport());
     return;
   }
-  process.stdout.write(marked
-    ? `This checkout IS marked as the primary (${KEY}=true).\n`
-      + "  `pre-commit` refuses commits here and `post-checkout` keeps it detached at origin/main.\n"
-    : `This checkout is NOT marked as the primary (${KEY} unset).\n`
-      + "  The primary-checkout guards are INERT here. That is correct for a worktree, the lab, a worker\n"
-      + "  or a colleague's clone — and wrong for the machine that drives the fleet.\n"
-      + "  Mark it with:  pnpm run primary:mark --set\n");
+  process.stdout.write(marked ? markedReport() : unmarkedReport());
+}
+
+function linkedWorktreeReport(): string {
+  return "This is a LINKED WORKTREE, so it is never the primary — even though it shares\n"
+    + "  `.git/config` with the checkout it was created from and inherits the mark from there.\n"
+    + "  The hooks require BOTH the mark and a real `.git` directory, and so does this.\n";
+}
+
+function markedReport(): string {
+  return `This checkout IS marked as the primary (${KEY}=true).\n`
+    + "  `pre-commit` refuses commits here and `post-checkout` keeps it detached at origin/main.\n";
+}
+
+function unmarkedReport(): string {
+  return `This checkout is NOT marked as the primary (${KEY} unset).\n`
+    + "  The primary-checkout guards are INERT here. That is correct for a worktree, the lab, a worker\n"
+    + "  or a colleague's clone — and wrong for the machine that drives the fleet.\n"
+    + "  Mark it with:  pnpm run primary:mark --set\n";
 }
 
 /**

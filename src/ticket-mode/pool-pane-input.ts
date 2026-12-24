@@ -281,6 +281,6 @@ function record(ctx: PoolContext, entry: Entry, typed: Readonly<{ pane: string; 
   log(`${by === "person" ? "operator" : "board"}: ${key} pane ${pane}: typed ${sent}`);
   const held = ctx.store.get().entries.find((each) => each.ticket.key === key);
   const at = ctx.now();
-  const noted = (queue: Queue, member: string): Queue => logEvent(answersIdle ? idleCleared(queue, member) : queue, member, at, { kind: "pane-input", by, sent });
+  const noted = (queue: Queue, member: string): Queue => logEvent(answersIdle ? idleCleared(queue, member) : queue, member, { at, body: { kind: "pane-input", by, sent } });
   updateEach(ctx, held === undefined ? [entry] : runMembers(ctx, held), noted);
 }

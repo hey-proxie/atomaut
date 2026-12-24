@@ -190,7 +190,7 @@ function deliverOneOrder(gateOrder: GateOrder, state: DeliveryState): RoutedTarg
  * @returns the order to route, its continuation and restart, or `null` when the cause is capped and recorded
  */
 function routedOrderOf(gateOrder: GateOrder, state: DeliveryState): RoutedOrder | null {
-  const continuation = continuationOf(gateOrder, state.live, state.roster, state.claimOrders);
+  const continuation = continuationOf(gateOrder, state.live, { roster: state.roster, claimOrders: state.claimOrders });
   const order = continuation?.escalated ? escalatedContinuation(gateOrder, continuation) : gateOrder;
   const already = state.counts?.get(order.causeKey) ?? 0;
   const restart = already >= MAX_DELIVERIES && isAbsentReviewerSeat(order.session, { registry: state.registry?.() ?? {}, agents: state.agents });
@@ -223,7 +223,7 @@ function serveByRunOrSay(order: GateOrder, state: DeliveryState): boolean {
  * @returns the placed target, or `null` when the order is refused and said
  */
 function placedTargetOrSay(order: GateOrder, state: DeliveryState): RoutedTarget | null {
-  const target = targetFor(order, state.live, state.roster, { run: state.spawnRun, spawned: state.spawned, ineligibleReason: state.ineligibleReason, env: state.env, registerSpawn: state.registerSpawn, drained: state.drained, startHold: state.starts.hold, claimable: state.claimable, claimer: state.claimer, memory: state.memory, hostLoad: state.hostLoad, claimRefused: state.claimRefused, oneShot: state.oneShot, ceoOneShot: state.ceoOneShot, reviewerEnv: state.reviewerEnv, reviewerToken: state.reviewerToken, registerReviewer: state.registerReviewer, checkout: state.checkout, registry: state.registry, codexConfig: state.codexConfig, relane: state.relane, goneSeats: state.gone, toolchain: state.toolchain, accountPause: state.accountPause });
+  const target = targetFor(order, state.live, { roster: state.roster, deps: { run: state.spawnRun, spawned: state.spawned, ineligibleReason: state.ineligibleReason, env: state.env, registerSpawn: state.registerSpawn, drained: state.drained, startHold: state.starts.hold, claimable: state.claimable, claimer: state.claimer, memory: state.memory, hostLoad: state.hostLoad, claimRefused: state.claimRefused, oneShot: state.oneShot, ceoOneShot: state.ceoOneShot, reviewerEnv: state.reviewerEnv, reviewerToken: state.reviewerToken, registerReviewer: state.registerReviewer, checkout: state.checkout, registry: state.registry, codexConfig: state.codexConfig, relane: state.relane, goneSeats: state.gone, toolchain: state.toolchain, accountPause: state.accountPause } });
   if ("refusal" in target) {
     settleRefusal(order, target.refusal, state);
     return null;

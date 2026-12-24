@@ -75,13 +75,31 @@ export function readDialogLines(pane: string | null): DialogLines | null {
   const raw = paneLines(pane).slice(-WINDOW);
   const tail = menuTail(raw);
   if (tail === null) return null;
-  const { end, hinted } = tail;
+  return dialogFromTail(raw, tail);
+}
+
+function dialogFromTail(raw: string[], { end, hinted }: { end: number; hinted: boolean; }): DialogLines | null {
   const lines = raw.map((line) => (line === "" || isFrame(line) ? null : parsed(line)));
+  const found = optionRunOf(lines, end);
+  if (found === null) return null;
+  if (!found.selector && !hinted) return null;
+  return dialogFromOptions({ raw, lines, run: found.run, end });
+}
+
+/**
+ * The option run and whether it is a selector menu: a numbered run is preferred over a bare selector run.
+ *
+ * @param lines the parsed lines, blanks and frames as `null`
+ * @param end the index of the menu's last non-tail line
+ */
+function optionRunOf(lines: (Line | null)[], end: number): { run: number[]; selector: boolean; } | null {
   const numbered = numberedRun(lines, end);
   const run = numbered ?? selectorRun(lines, end);
   if (run === null) return null;
-  const selector = numbered !== null && run.some((at) => lines[at]?.marker === true);
-  if (!selector && !hinted) return null;
+  return { run, selector: numbered !== null && run.some((at) => lines[at]?.marker === true) };
+}
+
+function dialogFromOptions({ raw, lines, run, end }: { raw: string[]; lines: (Line | null)[]; run: number[]; end: number; }): DialogLines | null {
   const { paragraph, aboveAt } = questionParagraph(raw, lines, run[0]);
   if (paragraph.length === 0) return null;
   const choices = choiceTexts({ raw, lines, run, end });
@@ -195,14 +213,20 @@ function numberedRun(lines: (Line | null)[], end: number): number[] | null {
  */
 function numbersBelow(lines: (Line | null)[], last: number, lastNumber: number): number[] | null {
   const found = [last];
-  for (let want = lastNumber - 1, at = last - 1; want >= 1; want--) {
-    while (at >= 0 && isUnnumberedText(lines[at])) at--;
-    const line = at >= 0 ? lines[at] : null;
-    if (line === null || line === undefined || line.number !== want) return null;
-    if (!gapContinues({ lines, from: at + 1, to: found[0], line })) return null;
-    found.unshift(at--);
+  for (let want = lastNumber - 1; want >= 1; want--) {
+    if (!extendRunUpward(lines, found, want)) return null;
   }
   return found;
+}
+
+function extendRunUpward(lines: (Line | null)[], run: number[], want: number): boolean {
+  let at = run[0] - 1;
+  while (at >= 0 && isUnnumberedText(lines[at])) at--;
+  const line = at >= 0 ? lines[at] : null;
+  if (line === null || line === undefined || line.number !== want) return false;
+  if (!gapContinues({ lines, from: at + 1, to: run[0], line })) return false;
+  run.unshift(at);
+  return true;
 }
 
 function gapContinues({ lines, from, to, line }: { lines: (Line | null)[]; from: number; to: number; line: Line; }): boolean {

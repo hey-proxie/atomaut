@@ -39,31 +39,50 @@ const isEntry = (candidate: unknown): candidate is DueEntry => {
  * @param path the due-index file to read
  */
 export const readDueIndex = (path: string): DueIndexRead => {
-  let text: string;
+  const text = readIndexText(path);
+  return typeof text === "string" ? indexFromText(text) : text;
+};
+
+function readIndexText(path: string): string | DueIndexRead {
   try {
-    text = readFileSync(path, "utf8");
+    return readFileSync(path, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing", index: {} };
     return { status: "corrupt", index: null, reason: `unreadable: ${(error as Error).message}` };
   }
-  let parsed: unknown;
+}
+
+function indexFromText(text: string): DueIndexRead {
+  const parsed = parseIndexJson(text);
+  if ("reason" in parsed) return { status: "corrupt", index: null, reason: parsed.reason };
+  return indexFromParsed(parsed.value);
+}
+
+function parseIndexJson(text: string): { value: unknown } | { reason: string } {
   try {
-    parsed = JSON.parse(text);
+    return { value: JSON.parse(text) };
   } catch (error) {
-    return { status: "corrupt", index: null, reason: `not JSON: ${(error as Error).message}` };
+    return { reason: `not JSON: ${(error as Error).message}` };
   }
+}
+
+function indexFromParsed(parsed: unknown): DueIndexRead {
   const repos = (parsed as { version?: unknown, repos?: unknown } | null)?.repos;
   const isMalformedIndex = (parsed as { version?: unknown } | null)?.version !== VERSION || typeof repos !== "object" || repos === null || Array.isArray(repos);
   if (isMalformedIndex) {
     return { status: "corrupt", index: null, reason: `not a version ${VERSION} due-index` };
   }
+  return indexOfRepos(repos);
+}
+
+function indexOfRepos(repos: object): DueIndexRead {
   const index: DueIndex = {};
   for (const [repo, entries] of Object.entries(repos)) {
     if (!Array.isArray(entries) || !entries.every(isEntry)) return { status: "corrupt", index: null, reason: `malformed entries for ${repo}` };
     index[repo] = entries.map(({ number, dueAtMs, kind }) => ({ number, dueAtMs, kind }));
   }
   return { status: "ok", index };
-};
+}
 
 /**
  * REPLACES `repo`'s entries (a row that left the lists leaves the index) and keeps every other repository's. The file is written whole to a

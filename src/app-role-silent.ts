@@ -90,7 +90,10 @@ function noteLedgerLine({ line, home, since, calls, appInWindow, lastApp, newest
   const app = appOf(entry);
   if (app !== null && (lastApp.get(app) ?? "") < entry.time) lastApp.set(app, entry.time);
   if (at <= since) return;
-  const role = roleOfCall(app, entry, home);
+  countCall({ role: roleOfCall(app, entry, home), app, calls, appInWindow });
+}
+
+function countCall({ role, app, calls, appInWindow }: { role: GithubRole; app: GithubRole | null; calls: Map<GithubRole, number>; appInWindow: Set<GithubRole>; }): void {
   calls.set(role, (calls.get(role) ?? 0) + 1);
   if (app !== null) appInWindow.add(app);
 }

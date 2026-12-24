@@ -17,7 +17,7 @@ const TOOL_ROOT = dirname(SRC);
 /** The writers of the host's identity files, each of which takes its directories from the host it is given. */
 const WRITERS = ["hostIdentityInstall", "rerenderGhWrapper", "tickRerenderGhWrapper", "writeGhWrapper", "ownedIdentityFiles", "hostUnitsInstall", "startupGhWrapper"];
 /** Something that makes a temporary directory a fixture can live in. */
-const MAKES_A_FIXTURE = /\btmpDir\s*\(|\bmkdtemp(?:Sync)?\s*\(|\bscratch\s*\(/;
+const MAKES_A_FIXTURE = /\btmpDir(?:ForFile)?\s*\(|\bmkdtemp(?:Sync)?\s*\(|\bscratch\s*\(/;
 
 /**
  * The calls in one test file's code that take no fixture: an identity writer called with no arguments, or with arguments in a file that makes no temporary

@@ -164,25 +164,29 @@ test("(c) --limit over 50 (every spelling), 0 and a missing value are refused be
     ["--limit", "51"], ["--limit=51"], ["-L", "51"], ["-L51"], ["--limit", "1000"], ["--limit", "0"], ["--limit", "-5"], ["--limit", "abc"],
     ["--limit", "50", "--limit", "51"], ["--limit"], ["-L"],
   ];
-  for (const flags of refused) {
-    const rig = host();
-    const result = rig.run("project", "item-list", "1", "--owner", "a11ign", ...flags);
-    assert.notEqual(result.status, 0, `refused: ${flags.join(" ")}`);
-    assert.match(result.stderr, /refusing 'gh project item-list'/, flags.join(" "));
-    assert.equal(rig.calls(), "", `no call: ${flags.join(" ")}`);
-    assert.deepEqual(rig.lines(), [], `no line: ${flags.join(" ")}`);
-  }
+  for (const flags of refused) assertRefusedBeforeCall(flags);
 });
+
+function assertRefusedBeforeCall(flags: string[]) {
+  const rig = host();
+  const result = rig.run("project", "item-list", "1", "--owner", "a11ign", ...flags);
+  assert.notEqual(result.status, 0, `refused: ${flags.join(" ")}`);
+  assert.match(result.stderr, /refusing 'gh project item-list'/, flags.join(" "));
+  assert.equal(rig.calls(), "", `no call: ${flags.join(" ")}`);
+  assert.deepEqual(rig.lines(), [], `no line: ${flags.join(" ")}`);
+}
 
 test("(c) a limit of 50 or less in every spelling is allowed", () => {
   const allowed: string[][] = [["--limit", "50"], ["--limit=50"], ["-L", "50"], ["-L50"], ["--limit", "1"], ["--limit=050"]];
-  for (const flags of allowed) {
-    const rig = host();
-    const result = rig.run("project", "item-list", "1", "--owner", "a11ign", ...flags);
-    assert.equal(result.status, 0, `allowed: ${flags.join(" ")}: ${result.stderr}`);
-    assert.notEqual(rig.calls(), "", `reached the stub: ${flags.join(" ")}`);
-  }
+  for (const flags of allowed) assertReachesStub(flags);
 });
+
+function assertReachesStub(flags: string[]) {
+  const rig = host();
+  const result = rig.run("project", "item-list", "1", "--owner", "a11ign", ...flags);
+  assert.equal(result.status, 0, `allowed: ${flags.join(" ")}: ${result.stderr}`);
+  assert.notEqual(rig.calls(), "", `reached the stub: ${flags.join(" ")}`);
+}
 
 test("(d) project item-add and issue view are untouched: they reach the stub without GH_DEBUG and keep their lines", () => {
   const rig = host();

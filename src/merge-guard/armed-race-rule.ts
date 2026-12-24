@@ -22,21 +22,26 @@ const reads = delegates("openPullsOfBranch", "behindByOf");
  */
 export function lookupArmedPrStatus(branchName: string,
   { run, requiredContexts = lookupRequiredContexts, checkRuns = lookupCheckRuns }: { run?: (args: string[]) => string; requiredContexts?: typeof lookupRequiredContexts; checkRuns?: typeof lookupCheckRuns; } = {}): { number: number | null; armed: boolean; green: boolean | null; behindBy: number | null; reviewDecision?: string | null; } | null {
-  return lookup(() => {
-    const prs = reads.openPullsOfBranch({ repo: REPO, branch: branchName, run });
-    if (prs.length === 0) return { number: null, armed: false, green: false, behindBy: null };
-    const pr = prs[0];
-    if (!pr.armed) return { number: pr.number, armed: false, green: false, behindBy: null };
-    const required = requiredContexts();
-    const runs = checkRuns(pr.headRefOid);
-    if (required === null || runs === null) {
-      return { number: pr.number, armed: true, green: null, behindBy: null };
-    }
-    const reasons = checkReasons({ headRefOid: pr.headRefOid }, required, runs);
-    const green = reasons.length === 0;
-    const behindBy = green ? lookup(() => reads.behindByOf({ repo: REPO, head: pr.headRefOid, run })) : null;
-    return { number: pr.number, armed: true, green, behindBy, reviewDecision: pr.reviewDecision };
-  });
+  return lookup(() => armedPrStatusOf(branchName, { run, requiredContexts, checkRuns }));
+}
+
+type ArmedPrReaders = { run?: (args: string[]) => string; requiredContexts: typeof lookupRequiredContexts; checkRuns: typeof lookupCheckRuns; };
+
+function armedPrStatusOf(branchName: string, readers: ArmedPrReaders) {
+  const prs = reads.openPullsOfBranch({ repo: REPO, branch: branchName, run: readers.run });
+  if (prs.length === 0) return { number: null, armed: false, green: false, behindBy: null };
+  const pr = prs[0];
+  if (!pr.armed) return { number: pr.number, armed: false, green: false, behindBy: null };
+  return armedPrReading(pr, readers);
+}
+
+function armedPrReading(pr: ReturnType<typeof reads.openPullsOfBranch>[number], { run, requiredContexts, checkRuns }: ArmedPrReaders) {
+  const required = requiredContexts();
+  const runs = checkRuns(pr.headRefOid);
+  if (required === null || runs === null) return { number: pr.number, armed: true, green: null, behindBy: null };
+  const green = checkReasons({ headRefOid: pr.headRefOid }, required, runs).length === 0;
+  const behindBy = green ? lookup(() => reads.behindByOf({ repo: REPO, head: pr.headRefOid, run })) : null;
+  return { number: pr.number, armed: true, green, behindBy, reviewDecision: pr.reviewDecision };
 }
 
 /**

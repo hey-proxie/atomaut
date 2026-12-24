@@ -57,7 +57,7 @@ function poolRouter(over: { instances?: Record<string, { spawnedAt: number; rows
     lookup: ((name: string) => { asked.push(name); return over.lookup ? over.lookup(name) : []; }) as never,
     warn: over.warn ?? (() => undefined),
   });
-  return { asked, routed: route(POOL, live, withSpareInstances(engineerRoles(), live), ineligibleReason) };
+  return { asked, routed: route(POOL, live, { roster: withSpareInstances(engineerRoles(), live), ineligibleReason }) };
 }
 
 test("#2407 (2) ACCEPTANCE: an idle spare that has held a row is skipped by the pool, and the refusal names why", () => {

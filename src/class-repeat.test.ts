@@ -33,12 +33,13 @@ const REPO = "a11ign/a11ign";
 const closedAgo = (agoMs: number): string => new Date(NOW - agoMs).toISOString();
 /**
  * A closed row of the tracker.
- * @param number the row's number
- * @param labels the labels the row carries
- * @param agoMs how long before `NOW` the row was closed, in milliseconds
- * @param over the fields that differ from the defaults
+ * @param fields the row's fields
+ * @param fields.number the row's number
+ * @param fields.labels the labels the row carries
+ * @param fields.agoMs how long before `NOW` the row was closed, in milliseconds
+ * @param fields.over the fields that differ from the defaults
  */
-const closed = (number: number, labels: string[], agoMs: number, over: Partial<FakeRow> = {}): Partial<FakeRow> => ({ number, state: "CLOSED", closedAt: closedAgo(agoMs), labels, ...over });
+const closed = ({ number, labels, agoMs, over = {} }: { number: number; labels: string[]; agoMs: number; over?: Partial<FakeRow>; }): Partial<FakeRow> => ({ number, state: "CLOSED", closedAt: closedAgo(agoMs), labels, ...over });
 
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it. */
 const NO_GH = (): string => { throw new Error("the fake code host runs nothing"); };
@@ -79,7 +80,7 @@ function tracker(issues: Partial<FakeRow>[], { notAListing = false, fail = "" }:
  */
 const readingsOf = (issues: Partial<FakeRow>[], io: object = {}) => classRepeatReadings({ now: NOW, classRepeat: factOf(issues, io) });
 
-const TWO_IN_X = [closed(11, ["class:x"], 10 * MINUTE), closed(10, ["bug", "class:x"], 3 * DAY)];
+const TWO_IN_X = [closed({ number: 11, labels: ["class:x"], agoMs: 10 * MINUTE }), closed({ number: 10, labels: ["bug", "class:x"], agoMs: 3 * DAY })];
 
 test("two closed rows under one class trip the reading, and the order names the class, its guard and both rows", () => {
   const [reading, ...rest] = readingsOf(TWO_IN_X);
@@ -101,13 +102,13 @@ test("ONE closed row under a class does not trip it (the twin of the case above,
 });
 
 test("two rows under DIFFERENT classes do not trip it", () => {
-  const split = [closed(11, ["class:x"], 10 * MINUTE), closed(10, ["class:z"], 5 * MINUTE)];
+  const split = [closed({ number: 11, labels: ["class:x"], agoMs: 10 * MINUTE }), closed({ number: 10, labels: ["class:z"], agoMs: 5 * MINUTE })];
   assert.equal(readingsOf(split)[0].status, "clear");
-  assert.equal(readingsOf([...split, closed(9, ["class:z"], 4 * DAY)])[0].status, "tripped", "a second z row trips it, so the case above is not vacuous");
+  assert.equal(readingsOf([...split, closed({ number: 9, labels: ["class:z"], agoMs: 4 * DAY })])[0].status, "tripped", "a second z row trips it, so the case above is not vacuous");
 });
 
 test("a label naming a class absent from the index is reported as an unknown class, and trips nothing", () => {
-  const typo = [closed(21, ["class:xx"], 10 * MINUTE), closed(20, ["class:xx"], 2 * DAY)];
+  const typo = [closed({ number: 21, labels: ["class:xx"], agoMs: 10 * MINUTE }), closed({ number: 20, labels: ["class:xx"], agoMs: 2 * DAY })];
   const [reading, ...rest] = readingsOf(typo);
   assert.equal(rest.length, 0);
   assert.equal(reading.status, "unknown", "two rows under a label no class owns are not a repeat, and not clear either");
@@ -117,7 +118,7 @@ test("a label naming a class absent from the index is reported as an unknown cla
 });
 
 test("a typo does not hide a repeat: the real class trips and the stranger is still named", () => {
-  const readings = readingsOf([...TWO_IN_X, closed(30, ["class:xx"], 5 * MINUTE)]);
+  const readings = readingsOf([...TWO_IN_X, closed({ number: 30, labels: ["class:xx"], agoMs: 5 * MINUTE })]);
   assert.deepEqual(readings.map((r) => r.status), ["tripped"]);
   assert.match(readings[0].detail, /unknown class/);
   assert.ok(readings[0].detail.includes("`class:xx`"));
@@ -132,14 +133,18 @@ test("a refused read of the labels or the file is unknown, never 'no repeats'", 
     "the index is not JSON": factOf(TWO_IN_X, { index: "not json" }),
   };
   for (const [what, fact] of Object.entries(refusals)) {
-    assert.ok("unreadable" in fact, `${what}: the fact says it was not read`);
-    const [reading, ...rest] = classRepeatReadings({ now: NOW, classRepeat: fact });
-    assert.equal(rest.length, 0, what);
-    assert.equal(reading.status, "unknown", what);
-    assert.deepEqual(orgHealthOrders([reading]), [], what);
+    assertRefusalIsUnknown(what, fact);
   }
   assert.equal(classRepeatReadings({ now: NOW, classRepeat: null })[0].status, "unknown", "a null fact is a refused read too");
 });
+
+function assertRefusalIsUnknown(what: string, fact: ClassRepeatFact): void {
+  assert.ok("unreadable" in fact, `${what}: the fact says it was not read`);
+  const [reading, ...rest] = classRepeatReadings({ now: NOW, classRepeat: fact });
+  assert.equal(rest.length, 0, what);
+  assert.equal(reading.status, "unknown", what);
+  assert.deepEqual(orgHealthOrders([reading]), [], what);
+}
 
 test("a failure on the PER-CLASS read is unknown too, not the cheap read's answer", () => {
   const { world } = tracker(TWO_IN_X);
@@ -155,7 +160,7 @@ test("the same newest row is not offered twice; a third row is a new offer", () 
   assert.equal(later.discriminator, first.discriminator, "inside the window the same newest row is the same key, which the ledger delivers once");
   const after = classRepeatReadings({ now: NOW + 3 * 60 * MINUTE, classRepeat: factOf(TWO_IN_X, { now: NOW + 3 * 60 * MINUTE }) });
   assert.deepEqual(after.map((r) => r.status), ["clear"], "past the window the offer is over, so it is not re-sent when the ledger's TTL lapses");
-  const third = readingsOf([closed(12, ["class:x"], 2 * MINUTE), ...TWO_IN_X])[0];
+  const third = readingsOf([closed({ number: 12, labels: ["class:x"], agoMs: 2 * MINUTE }), ...TWO_IN_X])[0];
   assert.equal(third.status, "tripped");
   assert.notEqual(third.discriminator, first.discriminator, "a third row is a new newest row, so a new key");
   assert.match(third.detail, /#12/);
@@ -164,27 +169,27 @@ test("the same newest row is not offered twice; a third row is a new offer", () 
 test("the window is strictly under the judgment TTL and its edge is exact", () => {
   const TWO_HOURS = 2 * 60 * MINUTE;
   assert.ok(CLASS_REPEAT_WINDOW_MS < TWO_HOURS, "a window of the TTL or more would order the same key twice");
-  const atEdge = [closed(11, ["class:x"], CLASS_REPEAT_WINDOW_MS), closed(10, ["class:x"], DAY)];
-  const pastEdge = [closed(11, ["class:x"], CLASS_REPEAT_WINDOW_MS + 1), closed(10, ["class:x"], DAY)];
+  const atEdge = [closed({ number: 11, labels: ["class:x"], agoMs: CLASS_REPEAT_WINDOW_MS }), closed({ number: 10, labels: ["class:x"], agoMs: DAY })];
+  const pastEdge = [closed({ number: 11, labels: ["class:x"], agoMs: CLASS_REPEAT_WINDOW_MS + 1 }), closed({ number: 10, labels: ["class:x"], agoMs: DAY })];
   assert.equal(readingsOf(atEdge)[0].status, "tripped");
   assert.equal(readingsOf(pastEdge)[0].status, "clear");
 });
 
 test("an OPEN row under the label is not counted", () => {
-  const withOpen = [closed(11, ["class:x"], 10 * MINUTE), closed(10, ["class:x"], 3 * DAY, { state: "OPEN", closedAt: null })];
+  const withOpen = [closed({ number: 11, labels: ["class:x"], agoMs: 10 * MINUTE }), closed({ number: 10, labels: ["class:x"], agoMs: 3 * DAY, over: { state: "OPEN", closedAt: null } })];
   assert.equal(readingsOf(withOpen)[0].status, "clear");
-  assert.equal(readingsOf([...withOpen, closed(9, ["class:x"], 4 * DAY)])[0].status, "tripped", "a second CLOSED row does");
+  assert.equal(readingsOf([...withOpen, closed({ number: 9, labels: ["class:x"], agoMs: 4 * DAY })])[0].status, "tripped", "a second CLOSED row does");
 });
 
 test("a pull request carrying the label is not an instance: it is not a row of the tracker's world", () => {
-  const { world } = tracker([closed(11, ["class:x"], 10 * MINUTE)]);
+  const { world } = tracker([closed({ number: 11, labels: ["class:x"], agoMs: 10 * MINUTE })]);
   world.pulls.set(10, { number: 10, body: "", headRefName: "b", labels: ["class:x"], isDraft: false, armed: false, merged: true, mergedAt: closedAgo(3 * DAY), createdAt: closedAgo(4 * DAY), comments: [] });
   const [reading] = classRepeatReadings({ now: NOW, classRepeat: readClassRepeat(NO_GH, REPO, { root: "/project", read: () => INDEX, now: NOW }) });
   assert.equal(reading.status, "clear");
 });
 
 test("a repeat in a class nobody has touched for days is not offered, and costs no per-class read", () => {
-  const stale = [closed(11, ["class:x"], 2 * DAY), closed(10, ["class:x"], 3 * DAY)];
+  const stale = [closed({ number: 11, labels: ["class:x"], agoMs: 2 * DAY }), closed({ number: 10, labels: ["class:x"], agoMs: 3 * DAY })];
   const quiet = tracker(stale);
   const fact = readClassRepeat(quiet.run, REPO, { root: "/project", read: () => INDEX, now: NOW });
   assert.equal(classRepeatReadings({ now: NOW, classRepeat: fact })[0].status, "clear");
@@ -195,28 +200,28 @@ test("a repeat in a class nobody has touched for days is not offered, and costs 
 });
 
 test("a class repeated over all time is counted over all time, not over the newest page", () => {
-  const fillers = Array.from({ length: 100 }, (_, i) => closed(100 + i, ["bug"], DAY + i * MINUTE));
-  const old = [closed(11, ["class:x"], 5 * MINUTE), closed(2, ["class:x"], 60 * DAY), closed(1, ["class:x"], 90 * DAY), ...fillers];
+  const fillers = Array.from({ length: 100 }, (_, i) => closed({ number: 100 + i, labels: ["bug"], agoMs: DAY + i * MINUTE }));
+  const old = [closed({ number: 11, labels: ["class:x"], agoMs: 5 * MINUTE }), closed({ number: 2, labels: ["class:x"], agoMs: 60 * DAY }), closed({ number: 1, labels: ["class:x"], agoMs: 90 * DAY }), ...fillers];
   const [reading] = classRepeatReadings({ now: NOW, classRepeat: readClassRepeat(tracker(old).run, REPO, { root: "/project", read: () => INDEX, now: NOW }) });
   assert.equal(reading.status, "tripped");
   assert.ok(reading.detail.includes("3 closed rows") && reading.detail.includes("#11, #2, #1"));
 });
 
 test("which class has the most instances is printed beside the offer", () => {
-  const rows = [...TWO_IN_X, closed(40, ["class:z"], 8 * DAY), closed(41, ["class:z"], 9 * DAY), closed(42, ["class:z"], 10 * DAY), closed(43, ["class:y"], 11 * DAY)];
+  const rows = [...TWO_IN_X, closed({ number: 40, labels: ["class:z"], agoMs: 8 * DAY }), closed({ number: 41, labels: ["class:z"], agoMs: 9 * DAY }), closed({ number: 42, labels: ["class:z"], agoMs: 10 * DAY }), closed({ number: 43, labels: ["class:y"], agoMs: 11 * DAY })];
   const [reading] = readingsOf(rows);
   assert.equal(reading.status, "tripped");
   assert.match(reading.detail, /most first: z 3, x 2, y 1/);
 });
 
 test("a class with no guard says so, and is still a repeat", () => {
-  const [reading] = readingsOf([closed(11, ["class:y"], MINUTE), closed(10, ["class:y"], DAY)]);
+  const [reading] = readingsOf([closed({ number: 11, labels: ["class:y"], agoMs: MINUTE }), closed({ number: 10, labels: ["class:y"], agoMs: DAY })]);
   assert.equal(reading.status, "tripped");
   assert.match(reading.detail, /NONE IN FORCE \(none in force; ordered on #9\)/);
 });
 
 test("two classes repeating in one tick are two readings with their own keys", () => {
-  const rows = [...TWO_IN_X, closed(51, ["class:z"], 20 * MINUTE), closed(50, ["class:z"], 6 * DAY)];
+  const rows = [...TWO_IN_X, closed({ number: 51, labels: ["class:z"], agoMs: 20 * MINUTE }), closed({ number: 50, labels: ["class:z"], agoMs: 6 * DAY })];
   const readings = readingsOf(rows);
   assert.equal(readings.length, 2);
   assert.equal(new Set(readings.map((r) => r.discriminator)).size, 2);

@@ -15,17 +15,33 @@ const APPROVED_AT = "h1";
 const REBASED = "h2";
 const MINUTE = 60_000;
 
+async function assertCarriesNothing(over: Parameters<typeof rebasedRun>[0]): Promise<void> {
+  const run = await rebasedRun(over);
+  await captured(() => run.pool.reviewNewHeads());
+  assert.equal(run.memory().carried.size, 0, JSON.stringify(over));
+  assert.equal(run.armAsks(), 0, JSON.stringify(over));
+}
+
 /** Run `act` with the board's log captured, and return the lines it wrote. */
 async function captured(act: () => Promise<unknown>): Promise<string> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await withStderrRedirected(written, act);
+  return written.join("");
+}
+
+async function withStderrRedirected(written: string[], act: () => Promise<unknown>): Promise<void> {
+  const write = redirectStderr(written);
   try {
     await act();
   } finally {
     process.stderr.write = write;
   }
-  return written.join("");
+}
+
+function redirectStderr(written: string[]): typeof process.stderr.write {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return write;
 }
 
 /**
@@ -108,12 +124,7 @@ test("A11-482 control: a rebased head whose patch differs gets its reviewer, as 
 });
 
 test("A11-482 control: a block at an equal patch, and an approval its account's newest review dismissed, carry nothing", async () => {
-  for (const over of [{ review: "CHANGES_REQUESTED" }, { dismissed: true }]) {
-    const run = await rebasedRun(over);
-    await captured(() => run.pool.reviewNewHeads());
-    assert.equal(run.memory().carried.size, 0, JSON.stringify(over));
-    assert.equal(run.armAsks(), 0, JSON.stringify(over));
-  }
+  for (const over of [{ review: "CHANGES_REQUESTED" }, { dismissed: true }]) await assertCarriesNothing(over);
 });
 
 test("A11-482 control: a patch read that cannot answer carries nothing, and is asked again once five minutes have passed, not on every look", async () => {

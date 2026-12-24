@@ -90,7 +90,7 @@ export function concisePane(read: PaneRead, status: string): string {
   const head = headLine(read, status, lines.length);
   if (read.text === null) return `${head}: ${read.why ?? "the board has no pane for it"}.`;
   const shown = lines.map((line) => (line.length > LINE_CHARS ? `${line.slice(0, LINE_CHARS - 1)}…` : line));
-  return fitLines([`${head}:`, ...noteLines(read)].join("\n"), shown, CONCISE_BYTES, { fromEnd: true });
+  return fitLines([`${head}:`, ...noteLines(read)].join("\n"), shown, { limit: CONCISE_BYTES, fromEnd: true });
 }
 
 /**

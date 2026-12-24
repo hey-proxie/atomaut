@@ -151,35 +151,46 @@ function fileOf(path: string): string {
 function trySwap(target: string, dirs: readonly string[], beforeSwap: () => void): "unchanged" | "written" | "raced" {
   const before = textOf(target);
   const { config, changed } = withTrusted(parsed(before), dirs);
-  if (!changed) return "unchanged";
+  return changed ? swapIn({ target, before, config, beforeSwap }) : "unchanged";
+}
+
+function swapIn({ target, before, config, beforeSwap }: Readonly<{ target: string; before: string | null; config: ClaudeConfig; beforeSwap: () => void }>): "written" | "raced" {
   const temp = join(dirname(target), `.claude.json.agent-org-${process.pid}-${Date.now()}.tmp`);
   const mode = before === null ? OWNER_ONLY : statSync(target).mode & PERMISSION_BITS;
   try {
     writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { mode });
-    beforeSwap();
-    if (textOf(target) !== before) {
-      rmSync(temp, { force: true });
-      return "raced";
-    }
-    renameSync(temp, target);
-    return "written";
+    return renameUnlessRaced({ target, temp, before, beforeSwap });
   } catch (err) {
     rmSync(temp, { force: true });
     throw err;
   }
 }
 
+/** Runs `beforeSwap`, then renames `temp` over `target` if `target` still reads as `before`; otherwise removes `temp` and reports `"raced"`. */
+function renameUnlessRaced({ target, temp, before, beforeSwap }: Readonly<{ target: string; temp: string; before: string | null; beforeSwap: () => void }>): "written" | "raced" {
+  beforeSwap();
+  if (textOf(target) !== before) {
+    rmSync(temp, { force: true });
+    return "raced";
+  }
+  renameSync(temp, target);
+  return "written";
+}
+
 /** The config `text` holds: none for no file. Throws when it is not a JSON object, so it is never overwritten. */
 function parsed(text: string | null): ClaudeConfig {
   if (text === null) return {};
-  let value: unknown;
+  const value = parseJson(text);
+  if (!isRecord(value)) throw new Error("it does not hold a JSON object, so it was left as it is");
+  return value;
+}
+
+function parseJson(text: string): unknown {
   try {
-    value = JSON.parse(text);
+    return JSON.parse(text);
   } catch (err) {
     throw new Error(`it could not be read as JSON (${err instanceof Error ? err.message : String(err)}), so it was left as it is`, { cause: err });
   }
-  if (!isRecord(value)) throw new Error("it does not hold a JSON object, so it was left as it is");
-  return value;
 }
 
 /**
@@ -191,12 +202,20 @@ export function withTrusted(config: ClaudeConfig, dirs: readonly string[]): { co
   const projects: Record<string, unknown> = isRecord(config.projects) ? { ...config.projects } : {};
   let changed = false;
   for (const dir of dirs.map((each) => resolve(each))) {
-    const entry = projects[dir];
-    if (isRecord(entry) && entry.hasTrustDialogAccepted === true) continue;
-    projects[dir] = { ...(isRecord(entry) ? entry : {}), hasTrustDialogAccepted: true };
-    changed = true;
+    if (!isTrustAccepted(projects[dir])) {
+      projects[dir] = withTrustAccepted(projects[dir]);
+      changed = true;
+    }
   }
   return { config: changed ? { ...config, projects } : config, changed };
+}
+
+function isTrustAccepted(entry: unknown): boolean {
+  return isRecord(entry) && entry.hasTrustDialogAccepted === true;
+}
+
+function withTrustAccepted(entry: unknown): Record<string, unknown> {
+  return { ...(isRecord(entry) ? entry : {}), hasTrustDialogAccepted: true };
 }
 
 /** The global config Claude Code reads: `$CLAUDE_CONFIG_DIR/.claude.json` when `env` sets that, else `.claude.json` in `home`. PURE. */

@@ -27,7 +27,7 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 /** The tracker a pool is built over by default: the tracker contract's in-memory fake, holding no ticket (A11-159). */
 const source: TicketSource = createFakeTracker();
 const at = (ms: number) => new Date(ms).toISOString();
-const review = (login: string, state: string, commit: string, ms: number) => ({ author: { login }, state, commit: { oid: commit }, submittedAt: at(ms) });
+const review = ({ login, state, commit, ms }: { login: string; state: string; commit: string; ms: number; }) => ({ author: { login }, state, commit: { oid: commit }, submittedAt: at(ms) });
 
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }];
 
@@ -37,6 +37,18 @@ type Status = { id: number; context: string; created_at: string; description: st
 /** The claim entries among a pull request's head `statuses`, in the order they were written. */
 const claimEntriesOf = (statuses: readonly Status[]) =>
   statuses.filter((status) => status.context === "agent-org/review").map((status) => ({ id: status.id, description: status.description, created: Date.parse(status.created_at) }));
+
+type Made = ReturnType<typeof setup>;
+
+async function watchVerdictRun(reviews: unknown[]): Promise<Made> {
+  const reviewer = fakePort();
+  const gh = ghFor({ head: "h1", reviews });
+  const made = await readyPrRun(gh, reviewer.port);
+  made.fakeHerdr.calls.length = 0;
+  await made.pool.watchFeedback();
+  await roundStarted();
+  return made;
+}
 
 /** A reviewer port that records each start and reports none live, so only the pool's own once-per-head memory stops a second start. */
 function fakePort() {
@@ -104,7 +116,7 @@ function ghFor(pr: { head: string; reviews?: unknown[]; outside?: boolean; check
 function setup(github: ReturnType<typeof ghFor>, port: ReviewerPort, tickets: Record<string, unknown> = { drafts: false, reviewer: "atomic" }) {
   const root = tmpDir("ticket-reviewer-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state"), tickets });
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0, null));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const fakeHerdr = herdr(status);
@@ -133,6 +145,22 @@ function herdr(status: Map<string, string>) {
 
 /** Let the tick that a feedback round wakes, which `watchFeedback` does not wait for, start the round. */
 const roundStarted = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+function assertNoRound(made: Made, verdict: string): void {
+  const run = made.entry("NBF-1");
+  assert.equal(run.phase, "finished", `${verdict}: no round starts`);
+  assert.equal(made.fakeHerdr.calls.some((args) => args.includes("start")), false, `${verdict}: no worker starts`);
+}
+
+function assertResumedRound(made: Made): void {
+  const run = made.entry("NBF-1");
+  assert.deepEqual([run.phase, run.rounds], ["running", 1]);
+  assert.equal(run.feedback, `${REVIEWER_LOGIN} requested changes on ${PR_URL} at h1: fix what its review found, then push.`);
+  const start = made.fakeHerdr.calls.find((args) => args.includes("start"))!;
+  const tail = start.slice(start.indexOf("--") + 1);
+  assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"], "the same worker's session");
+  assert.match(readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8"), /feedback round for NBF-1/);
+}
 
 test("a drafts-off run opens no draft and reaches the reviewer with no Approve", async () => {
   const reviewer = fakePort();
@@ -164,29 +192,14 @@ test("the reviewer is started once per ready head: a second watch on the same he
 
 test("a not-convinced verdict resumes the same worker for a round with the reviewer's line, and a convinced one starts no round", async () => {
   const cases: [string, unknown[], boolean][] = [
-    ["changes requested", [review(REVIEWER_LOGIN, "CHANGES_REQUESTED", "h1", 200)], true],
-    ["approved", [review(REVIEWER_LOGIN, "APPROVED", "h1", 200)], false],
+    ["changes requested", [review({ login: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", ms: 200 })], true],
+    ["approved", [review({ login: REVIEWER_LOGIN, state: "APPROVED", commit: "h1", ms: 200 })], false],
     ["no verdict yet", [], false],
   ];
   for (const [verdict, reviews, resumes] of cases) {
-    const reviewer = fakePort();
-    const gh = ghFor({ head: "h1", reviews });
-    const made = await readyPrRun(gh, reviewer.port);
-    made.fakeHerdr.calls.length = 0;
-    await made.pool.watchFeedback();
-    await roundStarted();
-    const run = made.entry("NBF-1");
-    if (!resumes) {
-      assert.equal(run.phase, "finished", `${verdict}: no round starts`);
-      assert.equal(made.fakeHerdr.calls.some((args) => args.includes("start")), false, `${verdict}: no worker starts`);
-      continue;
-    }
-    assert.deepEqual([run.phase, run.rounds], ["running", 1]);
-    assert.equal(run.feedback, `${REVIEWER_LOGIN} requested changes on ${PR_URL} at h1: fix what its review found, then push.`);
-    const start = made.fakeHerdr.calls.find((args) => args.includes("start"))!;
-    const tail = start.slice(start.indexOf("--") + 1);
-    assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"], "the same worker's session");
-    assert.match(readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8"), /feedback round for NBF-1/);
+    const made = await watchVerdictRun(reviews);
+    if (resumes) assertResumedRound(made);
+    else assertNoRound(made, verdict);
   }
 });
 
@@ -253,14 +266,14 @@ test("A11-235: the look each head's newest start had is kept on disk, written on
 });
 
 test("A11-119: the reviewer's word on a head, and the newest word on an earlier one, read off its reviews only", () => {
-  const review = (state: string, commit: string, at: number, author = REVIEWER_LOGIN) => ({ author, state, commit, at });
-  const reviews = [review("CHANGES_REQUESTED", "68bd2e8d", 1), review("APPROVED", "68bd2e8d", 3, "a-person"), review("COMMENTED", "91bf0677", 4), review("DISMISSED", "91bf0677", 2)];
+  const review = ({ state, commit, at, author = REVIEWER_LOGIN }: { state: string; commit: string; at: number; author?: string; }) => ({ author, state, commit, at });
+  const reviews = [review({ state: "CHANGES_REQUESTED", commit: "68bd2e8d", at: 1 }), review({ state: "APPROVED", commit: "68bd2e8d", at: 3, author: "a-person" }), review({ state: "COMMENTED", commit: "91bf0677", at: 4 }), review({ state: "DISMISSED", commit: "91bf0677", at: 2 })];
   assert.equal(reviewWordAt(reviews, "91bf0677"), "dismissed", "a comment is no verdict, the dismissal is the newest verdict on that head");
   assert.equal(reviewWordAt(reviews, "68bd2e8d"), "changes requested", "a person's approval is not the reviewer's");
   assert.equal(reviewWordAt(reviews, "abcdef12"), null);
   assert.deepEqual(earlierReviewWord(reviews, "91bf0677"), { head: "68bd2e8d", word: "changes requested" });
   assert.deepEqual(earlierReviewWord(reviews, "68bd2e8d"), { head: "91bf0677", word: "dismissed" }, "the newest on any other head");
-  assert.equal(earlierReviewWord([review("CHANGES_REQUESTED", "68bd2e8d", 1)], "68bd2e8d"), null, "a head is never earlier than itself");
+  assert.equal(earlierReviewWord([review({ state: "CHANGES_REQUESTED", commit: "68bd2e8d", at: 1 })], "68bd2e8d"), null, "a head is never earlier than itself");
 });
 
 test("A11-160: the gate judges a pull request for the code host plugin: the fields the reviewer reads by, who is the org's own, and whether the checks settled, as the gate decides each", async () => {
@@ -278,18 +291,18 @@ test("A11-160: the gate judges a pull request for the code host plugin: the fiel
 test("A11-340: a cancelled run of a check is a duplicate while the check has another run, and decides nothing then; a check with only cancelled runs, or another run still going or red, is not settled", async () => {
   await loadReviewerGate();
   const judge = gateReviewJudge();
-  const run = (name: string, conclusion: string | null, runId: number, minute: number) =>
+  const run = ({ name, conclusion, runId, minute }: { name: string; conclusion: string | null; runId: number; minute: number; }) =>
     ({ name, status: conclusion === null ? "IN_PROGRESS" : "COMPLETED", conclusion, startedAt: `2026-10-27T02:${minute}:00Z`, completedAt: conclusion === null ? null : `2026-10-27T02:${minute}:30Z`, detailsUrl: `https://github.com/o/r/actions/runs/${runId}/job/1` });
   const settled = (...rollup: unknown[]) => judge.settledOf({ statusCheckRollup: rollup }, null);
-  assert.equal(settled(run("gate", "SUCCESS", 200, 26), run("gate", "CANCELLED", 201, 27)), true, "a cancelled duplicate that is newer by run id and by time");
-  assert.equal(settled(run("gate", "CANCELLED", 201, 27), run("gate", "SUCCESS", 200, 26)), true, "whatever the order the rollup lists them in");
-  assert.equal(settled(run("gate", "SUCCESS", 200, 26), run("gate", "CANCELLED", 199, 27)), true, "and one from the superseded push");
-  assert.equal(settled(run("gate", "CANCELLED", 201, 27)), false, "a check whose only run was cancelled has not passed");
-  assert.equal(settled(run("gate", "CANCELLED", 199, 25), run("gate", null, 200, 26)), false, "the run that replaced the cancelled one is still going");
-  assert.equal(settled(run("gate", "CANCELLED", 199, 25), run("gate", "FAILURE", 200, 26)), false, "or it failed");
-  assert.equal(settled(run("gate", "SUCCESS", 200, 26), run("python", "CANCELLED", 201, 27)), false, "a cancelled run of one check is no pass for another");
-  assert.equal(settled(run("gate", "CANCELLED", 201, 27), { context: "gate", state: "SUCCESS" }), false, "a commit status is known by its context, and is no other run of a check run's name");
-  assert.equal(judge.settledOf({ statusCheckRollup: [run("gate", "SUCCESS", 200, 26), run("gate", "CANCELLED", 201, 27), run("python", "CANCELLED", 202, 27)] }, ["gate"]), true, "only the required checks count, with the duplicate set aside");
+  assert.equal(settled(run({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), run({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 })), true, "a cancelled duplicate that is newer by run id and by time");
+  assert.equal(settled(run({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 }), run({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 })), true, "whatever the order the rollup lists them in");
+  assert.equal(settled(run({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), run({ name: "gate", conclusion: "CANCELLED", runId: 199, minute: 27 })), true, "and one from the superseded push");
+  assert.equal(settled(run({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 })), false, "a check whose only run was cancelled has not passed");
+  assert.equal(settled(run({ name: "gate", conclusion: "CANCELLED", runId: 199, minute: 25 }), run({ name: "gate", conclusion: null, runId: 200, minute: 26 })), false, "the run that replaced the cancelled one is still going");
+  assert.equal(settled(run({ name: "gate", conclusion: "CANCELLED", runId: 199, minute: 25 }), run({ name: "gate", conclusion: "FAILURE", runId: 200, minute: 26 })), false, "or it failed");
+  assert.equal(settled(run({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), run({ name: "python", conclusion: "CANCELLED", runId: 201, minute: 27 })), false, "a cancelled run of one check is no pass for another");
+  assert.equal(settled(run({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 }), { context: "gate", state: "SUCCESS" }), false, "a commit status is known by its context, and is no other run of a check run's name");
+  assert.equal(judge.settledOf({ statusCheckRollup: [run({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), run({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 }), run({ name: "python", conclusion: "CANCELLED", runId: 202, minute: 27 })] }, ["gate"]), true, "only the required checks count, with the duplicate set aside");
 });
 
 test("A11-360: the repositories the pool sweeps are the clones' real repositories, so a clone behind an alias key sweeps `.github` and never `a11ign/github`", async () => {

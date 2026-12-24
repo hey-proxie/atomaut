@@ -168,15 +168,19 @@ test("one row two merges is ONE incident per reading; two rows are two", () => {
 test("events are keyed row-not-finishable with the ref: one line per episode, a later merge on the row is another", () => {
   const dir = mkdtempSync(join(tmpdir(), "merged-row-open-"));
   try {
-    const logPath = join(dir, FAILURE_LEDGER_FILE);
-    const record = (prs: NamingPr[], now: number) => recordFailures({ logPath, events: mergedRowOpenEvents(mergedRowOpenIncidents({ rows: [row()], mergedPrs: prs, now })), now });
-    assert.equal(record([merged()], NOW).appended, 1);
-    assert.equal(record([merged()], NOW + 24 * 60 * MIN).appended, 0, "the same merge seen on the next daily pass is one standing event");
-    assert.equal(record([merged(), merged({ number: 12, mergedAt: ago(-100) })], NOW + 24 * 60 * MIN + 200 * MIN).appended, 1, "a later merge naming the row is a second episode");
-    const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
-    assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"], [ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#12"]]);
+    assertOneLinePerEpisode(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+function assertOneLinePerEpisode(dir: string): void {
+  const logPath = join(dir, FAILURE_LEDGER_FILE);
+  const record = (prs: NamingPr[], now: number) => recordFailures({ logPath, events: mergedRowOpenEvents(mergedRowOpenIncidents({ rows: [row()], mergedPrs: prs, now })), now });
+  assert.equal(record([merged()], NOW).appended, 1);
+  assert.equal(record([merged()], NOW + 24 * 60 * MIN).appended, 0, "the same merge seen on the next daily pass is one standing event");
+  assert.equal(record([merged(), merged({ number: 12, mergedAt: ago(-100) })], NOW + 24 * 60 * MIN + 200 * MIN).appended, 1, "a later merge naming the row is a second episode");
+  const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
+  assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"], [ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#12"]]);
+}
 
 test("the summary is the count and the first three refs; an unread population is null, never 0", () => {
   const many = incidents([1, 2, 3, 4, 5].map((n) => row({ number: 4000 + n })), [merged({ body: [1, 2, 3, 4, 5].map((n) => `Closes ${TRACKER}#${4000 + n}`).join("\n") })]);
@@ -286,16 +290,20 @@ test("the report prints the count and the first three refs, and unknown when the
 test("the daily tick records the incidents once per episode in the failure ledger, and a pass with none records nothing", () => {
   const dir = mkdtempSync(join(tmpdir(), "merged-row-open-tick-"));
   try {
-    const inputs = { ...emptyReads, mergedRowOpen: incidents([row()], [merged()]) };
-    const tick = (reads: typeof inputs, now: number) => retrospectiveTick({ now, stateDir: dir, log: () => {}, read: () => reads, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
-    assert.equal(tick({ ...inputs, mergedRowOpen: [] }, NOW).length, 1);
-    assert.equal(readFileSyncOrEmpty(join(dir, FAILURE_LEDGER_FILE)), "", "nothing found, nothing recorded");
-    tick(inputs, NOW);
-    tick(inputs, NOW + 5 * MIN);
-    const entries = parseFailureLedger(readFileSyncOrEmpty(join(dir, FAILURE_LEDGER_FILE)));
-    assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"]]);
+    assertTickRecordsOncePerEpisode(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+function assertTickRecordsOncePerEpisode(dir: string): void {
+  const inputs = { ...emptyReads, mergedRowOpen: incidents([row()], [merged()]) };
+  const tick = (reads: typeof inputs, now: number) => retrospectiveTick({ now, stateDir: dir, log: () => {}, read: () => reads, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
+  assert.equal(tick({ ...inputs, mergedRowOpen: [] }, NOW).length, 1);
+  assert.equal(readFileSyncOrEmpty(join(dir, FAILURE_LEDGER_FILE)), "", "nothing found, nothing recorded");
+  tick(inputs, NOW);
+  tick(inputs, NOW + 5 * MIN);
+  const entries = parseFailureLedger(readFileSyncOrEmpty(join(dir, FAILURE_LEDGER_FILE)));
+  assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"]]);
+}
 
 function readFileSyncOrEmpty(path: string): string {
   try { return readFileSync(path, "utf8"); } catch (error: any) { if (error?.code === "ENOENT") return ""; throw error; }

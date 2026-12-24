@@ -32,18 +32,18 @@ const pr5041 = (over: Record<string, unknown> = {}) => ({
   number: 5041, headRefOid: "5041cafe1234abcd", isDraft: false, statusCheckRollup: RED, headRefName: "agent/scheduler-search-mitigation",
   author: { login: CHAIRMAN }, labels: [], closingIssuesReferences: [], ...over,
 });
-const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof LIVE = LIVE) => withPrOwners([pr], rows as never, () => null, io)[0];
+const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof LIVE = LIVE) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
 
 test("a chairman-authored pull request with no label and a branch naming no row is named ceo by the chairman-author rung, and is not recorded", () => {
   const pr = owned(pr5041());
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "chairman-author" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), []);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 });
 
 test("CONTROL: the same pull request authored by the worker account still reaches ceo's last rung and IS recorded", () => {
   const pr = owned(pr5041({ author: { login: WORKER_ACCOUNT } }));
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "ceo" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5041" }]);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5041" }]);
 });
 
 test("CONTROL: a person who is not the chairman, a lookalike login and a pull request with no author are not the chairman", () => {
@@ -57,7 +57,7 @@ function assertNotChairmanAuthored(author: { login: string } | undefined) {
   const pr = owned(pr5041({ author }));
   assert.equal(isChairmanAuthoredPr(pr), false, JSON.stringify(author));
   assert.equal(ownerOfPr(pr).source, "ceo", JSON.stringify(author));
-  assert.equal(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign").length, 1, JSON.stringify(author));
+  assert.equal(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }).length, 1, JSON.stringify(author));
 }
 
 test("CONTROL: a chairman's pull request carrying a live session label still names that session", () => {

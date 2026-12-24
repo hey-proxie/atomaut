@@ -40,17 +40,28 @@ const crossOrigin = (from: URL, next: URL): boolean => from.origin !== next.orig
  */
 export function freshFetchWith(timeoutMs: number = FRESH_FETCH_TIMEOUT_MS, lookup?: LookupFunction): Fetch {
   return async (input, init) => {
-    let url = new URL(input instanceof Request ? input.url : String(input));
-    let call: RequestInit | undefined = init;
-    for (let redirects = 0; ; redirects += 1) {
-      const { response, body } = await once(url, call, { timeoutMs, lookup });
-      const status = response.statusCode ?? 0;
-      const to = response.headers.location;
-      if (REDIRECTED.has(status) && to !== undefined && redirects < MAX_REDIRECTS) { ({ url, call } = redirectOf({ url, call, status, to })); continue; }
-      if (REDIRECTED.has(status) && to !== undefined) throw failed(new Error(`more than ${MAX_REDIRECTS} redirects`));
-      return answerOf(response, body, status);
-    }
+    let step = await hopFrom({ url: new URL(input instanceof Request ? input.url : String(input)), call: init, redirects: 0 }, { timeoutMs, lookup });
+    while ("next" in step) step = await hopFrom(step.next, { timeoutMs, lookup });
+    return step.done;
   };
+}
+
+/** One request of a call, and how many redirects the call has followed to reach it. */
+type Hop = { url: URL; call: RequestInit | undefined; redirects: number };
+type Hopped = { done: Response } | { next: Hop };
+
+async function hopFrom(hop: Hop, connecting: Connecting): Promise<Hopped> {
+  const { response, body } = await once(hop.url, hop.call, connecting);
+  const next = nextHopOf(response, hop);
+  return next === null ? { done: answerOf(response, body, response.statusCode ?? 0) } : { next };
+}
+
+function nextHopOf(response: IncomingMessage, hop: Hop): Hop | null {
+  const status = response.statusCode ?? 0;
+  const to = response.headers.location;
+  if (!REDIRECTED.has(status) || to === undefined) return null;
+  if (hop.redirects >= MAX_REDIRECTS) throw failed(new Error(`more than ${MAX_REDIRECTS} redirects`));
+  return { ...redirectOf({ url: hop.url, call: hop.call, status, to }), redirects: hop.redirects + 1 };
 }
 
 function redirectOf({ url, call, status, to }: { url: URL; call: RequestInit | undefined; status: number; to: string }): { url: URL; call: RequestInit | undefined } {
@@ -89,17 +100,21 @@ function once(url: URL, init: RequestInit | undefined, { timeoutMs, lookup }: Co
     const clock = callClock({ tls: url.protocol === "https:", named: isIP(url.hostname.replace(/^\[|\]$/g, "")) === 0 });
     const call = requestOf(url, init, { bytes, lookup });
     notePhases(call, clock);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const onAbort = (): void => stop(signal?.reason);
-    const done = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
-    const fail = (error: unknown): void => { done(); reject(error); };
-    const stop = (error: unknown): void => { fail(error); call.destroy(); };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    timer = setTimeout(() => stop(failed(timedOut(clock.timedOut(timeoutMs)))), timeoutMs);
-    call.on("error", (error) => fail(failed(error)));
-    call.on("response", (response) => readWhole(response).then((body) => { done(); resolve({ response, body }); }, (error: unknown) => fail(failed(error))));
+    armCall(call, { signal, timeoutMs, clock, resolve, reject });
     call.end(bytes);
   });
+}
+
+function armCall(call: ClientRequest, { signal, timeoutMs, clock, resolve, reject }: { signal: AbortSignal | undefined; timeoutMs: number; clock: CallClock; resolve: (answer: Answer) => void; reject: (reason: unknown) => void }): void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onAbort = (): void => stop(signal?.reason);
+  const done = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
+  const fail = (error: unknown): void => { done(); reject(error); };
+  const stop = (error: unknown): void => { fail(error); call.destroy(); };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  timer = setTimeout(() => stop(failed(timedOut(clock.timedOut(timeoutMs)))), timeoutMs);
+  call.on("error", (error) => fail(failed(error)));
+  call.on("response", (response) => readWhole(response).then((body) => { done(); resolve({ response, body }); }, (error: unknown) => fail(failed(error))));
 }
 
 /** The request of one call to `url` as `init` says, carrying `bytes`, not yet sent, on a connection of its own, its host looked up with `lookup` when one is given. */

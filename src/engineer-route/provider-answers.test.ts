@@ -104,7 +104,7 @@ test("the routing request validates against the API's shape: the score carries `
 test("CONTROL: the same request with the score's `criteria` left off is the API's HTTP 422, every question falls back with it, and the log says so", async () => {
   const rigged = rig({ triage: JEV, switches: ON, body: RECORDED_200, validates: true });
   const noLevels = { ...QUESTIONS, score: { ...QUESTIONS.score, levels: undefined as never } };
-  const decision = await decide("model-routing", routeState(rowOf()), noLevels, rigged.deps);
+  const decision = await decide("model-routing", { state: routeState(rowOf()), questions: noLevels, deps: rigged.deps });
   assert.deepEqual([decision.via, decision.reason], ["none", "the API answered HTTP 422"]);
   assert.match(violation(rigged.sent[0])!, /^score\.criteria/);
   assert.deepEqual(Object.values(decision.answers).map((a) => a.fellBack), [true, true, true, true], "one invalid question rejects the whole request");

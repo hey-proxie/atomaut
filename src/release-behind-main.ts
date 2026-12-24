@@ -90,12 +90,19 @@ export function repoVerdict(fact: RepoFact, now: number): Verdict {
   const declared = counting.filter((c) => c.declared !== null);
   const behind = counting.filter((c) => c.declared === null);
   const limits = limitsText(fact);
-  if (behind.length === 0) {
-    const note = `${repo}: nothing unreleased counts since ${releaseText(fact.release)}${declaredText(declared)}${limits ? ` (${limits})` : ""}`;
-    return { repo, verdict: fact.unexamined > 0 ? "unknown" : "clear", detail: fact.unexamined > 0 ? `${note}; the rest are unread` : note };
-  }
+  if (behind.length === 0) return nothingBehindVerdict({ fact, declared, limits });
   const [oldest, ...more] = behind;
   if (now - oldest.at <= BEHIND_AFTER_MS) return { repo, verdict: "clear", detail: `${repo}: the oldest unreleased commit ${commitText(oldest)} is under 24 h old` };
+  return behindVerdict({ fact, now, oldest, more, declared, limits });
+}
+
+function nothingBehindVerdict({ fact, declared, limits }: { fact: Extract<RepoFact, { release: unknown; }>; declared: Commit[]; limits: string; }): Verdict {
+  const note = `${fact.repo}: nothing unreleased counts since ${releaseText(fact.release)}${declaredText(declared)}${limits ? ` (${limits})` : ""}`;
+  return { repo: fact.repo, verdict: fact.unexamined > 0 ? "unknown" : "clear", detail: fact.unexamined > 0 ? `${note}; the rest are unread` : note };
+}
+
+function behindVerdict({ fact, now, oldest, more, declared, limits }: { fact: Extract<RepoFact, { release: unknown; }>; now: number; oldest: Commit; more: Commit[]; declared: Commit[]; limits: string; }): Verdict {
+  const { repo } = fact;
   return { repo, verdict: "tripped", firstTrippedAt: oldest.at + BEHIND_AFTER_MS, discriminator: `${repo}@${oldest.sha}`,
     detail: `${repo} is BEHIND ITS OWN main: latest release ${releaseText(fact.release)}; oldest unreleased commit on a releasable path ${commitText(oldest)}, `
       + `${daysOld(now - oldest.at)} days old; ${more.length} more unreleased${more.length > 0 ? ` (${more.slice(0, SHOWN).map((c) => c.sha.slice(0, SHORT_SHA)).join(", ")}${more.length > SHOWN ? ", ..." : ""})` : ""}${declaredText(declared)}${limits ? ` (${limits})` : ""}` };
@@ -175,11 +182,11 @@ function tagRelease(gh: Gh, repo: string): Release | null {
  */
 function readCommits(gh: Gh, repository: Repository, release: Release | null): Extract<RepoFact, { release: unknown; }> {
   const since = release === null ? null : release.at;
-  const listed = repository.releasablePaths.map((path) => pathCommits(gh, repository.repo, path, since));
+  const listed = repository.releasablePaths.map((path) => pathCommits({ gh, repo: repository.repo, path, since }));
   const bySha = new Map(listed.flatMap((listing) => listing.commits).filter((c) => since === null || c.at > since).map((c) => [c.sha, c]));
   const oldestFirst = [...bySha.values()].sort((a, b) => a.at - b.at);
   const commits = oldestFirst.slice(0, MAX_EXAMINED).map((commit) => {
-    const touches = touchesShipped(gh, repository.repo, commit.sha, repository.releasablePaths);
+    const touches = touchesShipped({ gh, repo: repository.repo, sha: commit.sha, releasablePaths: repository.releasablePaths });
     return { sha: commit.sha, at: commit.at, touches, ...(touches ? pullOf(gh, repository.repo, commit.sha) : { pr: null, declared: null }) };
   });
   return { repo: repository.repo, release, commits, unexamined: oldestFirst.length - commits.length, truncated: listed.some((listing) => listing.truncated) };
@@ -207,13 +214,14 @@ export function noReleaseReason(body: string): string | null {
 }
 
 /**
- * @param gh runs a `gh` command and returns its output
- * @param repo the repository the commit is in
- * @param sha the commit's full sha
- * @param releasablePaths the paths whose files ship
+ * @param input the commit and the paths whose files ship
+ * @param input.gh runs a `gh` command and returns its output
+ * @param input.repo the repository the commit is in
+ * @param input.sha the commit's full sha
+ * @param input.releasablePaths the paths whose files ship
  * @returns the commit touches a shipped file, a cut file list counting as yes
  */
-function touchesShipped(gh: Gh, repo: string, sha: string, releasablePaths: string[]): boolean {
+function touchesShipped({ gh, repo, sha, releasablePaths }: { gh: Gh; repo: string; sha: string; releasablePaths: string[]; }): boolean {
   const files = rows().commitFilesOf({ repo, sha, run: gh });
   if (files.length >= FILE_LIST_LIMIT) return true;
   return files.some((f) => [f.filename, f.previous_filename].some((p) => typeof p === "string" && isShipped(p, releasablePaths)));
@@ -230,20 +238,36 @@ export function isShipped(path: string, releasablePaths: string[]): boolean {
 
 /**
  * ONE PATH'S COMMITS ON `main` made since the release, newest first, up to `MAX_PAGES` pages. A merge commit is left out: its own commits are listed and carry the pull request.
- * @param gh runs a `gh` command and returns its output
- * @param repo the repository
- * @param path the releasable path whose commits are listed
- * @param since the release's time in epoch ms, or null for every commit
+ * @param input the path to list and the release's time
+ * @param input.gh runs a `gh` command and returns its output
+ * @param input.repo the repository
+ * @param input.path the releasable path whose commits are listed
+ * @param input.since the release's time in epoch ms, or null for every commit
  */
-function pathCommits(gh: Gh, repo: string, path: string, since: number | null): { commits: { sha: string; at: number; }[]; truncated: boolean; } {
+function pathCommits({ gh, repo, path, since }: { gh: Gh; repo: string; path: string; since: number | null; }): { commits: { sha: string; at: number; }[]; truncated: boolean; } {
   const commits: { sha: string; at: number; }[] = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const listed = rows().pathCommitsPageOf({ repo, path, page, perPage: COMMIT_PAGE, since: since === null ? null : iso(since), run: gh });
-    if (listed.some((r) => !Number.isFinite(Date.parse(r.at)))) throw new Error(`${repo}: a commit under ${path} has no parseable time`);
-    commits.push(...listed.filter((r) => r.parents <= 1).map((r) => ({ sha: String(r.sha), at: Date.parse(r.at) })));
-    if (listed.length < COMMIT_PAGE) return { commits, truncated: false };
+    const full = appendPageOfCommits({ gh, repo, path, page, since, into: commits });
+    if (!full) return { commits, truncated: false };
   }
   return { commits, truncated: true };
+}
+
+/**
+ * @param input the page to read and the list it is added to
+ * @param input.gh runs a `gh` command and returns its output
+ * @param input.repo the repository
+ * @param input.path the releasable path whose commits are listed
+ * @param input.page the page number, from 1
+ * @param input.since the release's time in epoch ms, or null for every commit
+ * @param input.into the list the page's commits are added to
+ * @returns whether the page was full, so another page may follow
+ */
+function appendPageOfCommits({ gh, repo, path, page, since, into }: { gh: Gh; repo: string; path: string; page: number; since: number | null; into: { sha: string; at: number; }[]; }): boolean {
+  const listed = rows().pathCommitsPageOf({ repo, path, page, perPage: COMMIT_PAGE, since: since === null ? null : iso(since), run: gh });
+  if (listed.some((r) => !Number.isFinite(Date.parse(r.at)))) throw new Error(`${repo}: a commit under ${path} has no parseable time`);
+  into.push(...listed.filter((r) => r.parents <= 1).map((r) => ({ sha: String(r.sha), at: Date.parse(r.at) })));
+  return listed.length >= COMMIT_PAGE;
 }
 
 /**

@@ -79,7 +79,7 @@ function linesPairVerdict(copyBody: string, originalText: string, allowedLines: 
 function withoutCopyHeader(text: string): { body: string; complete: boolean; } {
   const lines = text.split("\n");
   const start = lines.findIndex((line) => COPY_HEADER_START.test(line));
-  const end = lines.indexOf(COPY_HEADER_END);
+  const end = lines.findIndex((line) => COPY_HEADER_END.test(line));
   if (start < 0 || end < start) return { body: text, complete: false };
   return { body: [...lines.slice(0, start), ...lines.slice(end + 1)].join("\n"), complete: true };
 }
@@ -153,7 +153,7 @@ function copyPairOf({ original, copy, copyText }: { original: string; copy: stri
  */
 function comparerOf({ read, toolRoot, copy, copyText }: { read: (path: string) => string; toolRoot: string; copy: string; copyText: string; }): string | null {
   const lines = copyText.split("\n");
-  const named = lines.slice(0, Math.max(lines.indexOf(COPY_HEADER_END), 0)).map((line) => COPY_COMPARED_IN.exec(line)?.[1]).find(Boolean);
+  const named = lines.slice(0, Math.max(lines.findIndex((line) => COPY_HEADER_END.test(line)), 0)).map((line) => COPY_COMPARED_IN.exec(line)?.[1]).find(Boolean);
   if (named === undefined) return null;
   const stem = copy.split("/").pop()?.replace(/\.[^.]+$/, "");
   const text = readOrNull(read, `${toolRoot}/${named}`);

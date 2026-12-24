@@ -212,16 +212,16 @@ export type TicketChecks = { refusal: string | null; notes: string[] };
  * changed files, read the way the body's checks read them.
  * @param mode the `gh pr` subcommand the create runs
  * @param rest the args handed to `gh pr <mode>`
- * @param body the ticket run's body, the checks read
- * @param ticket the ticket run's context: its key, tree and Region text
- * @param deps the git reads and the diff the checks use
- * @param deps.git runs `git` in the tree `pr:open` runs in
- * @param deps.base the `origin/<base>` the diff is read against
- * @param deps.diff the local tree's changed files, read the way the body's checks read them
- * @param deps.rootFiles the files at the root of the tree, when the caller has listed them
+ * @param given the ticket run's body and context, and the git reads and the diff the checks use
+ * @param given.body the ticket run's body, the checks read
+ * @param given.ticket the ticket run's context: its key, tree and Region text
+ * @param given.git runs `git` in the tree `pr:open` runs in
+ * @param given.base the `origin/<base>` the diff is read against
+ * @param given.diff the local tree's changed files, read the way the body's checks read them
+ * @param given.rootFiles the files at the root of the tree, when the caller has listed them
  */
-export function ticketChecks(mode: string, rest: string[], body: string, ticket: TicketContext,
-  { git, base, diff, rootFiles }: { git: (args: string[]) => string; base: string; diff: DiffReading; rootFiles?: Set<string>; }): TicketChecks {
+export function ticketChecks(mode: string, rest: string[], given: { body: string; ticket: TicketContext; git: (args: string[]) => string; base: string; diff: DiffReading; rootFiles?: Set<string>; }): TicketChecks {
+  const { body, ticket, git, base, diff, rootFiles } = given;
   const early = ownerRefusal(ticket, git) ?? ticketDraftRefusal(mode, rest, ticket) ?? ticketBaseRefusal(mode, rest, git);
   if (early !== null) return { refusal: early, notes: [] };
   return firstRefusal([
@@ -401,12 +401,13 @@ const PRE_REVIEW_LINE = /^\s*(?:[-*]\s+)?(?:\*\*|__)?Pre-PR review:(?:\*\*|__)?\
  * must record that it ran, last; with none, the list is exactly the one without it. `acceptance: false` leaves the acceptance report out: a host that
  * declares no project has no CI that reads an acceptance file, so a body is not refused for lacking one.
  * @param key the ticket's key
- * @param prReview the pre-PR review skill the machine names, or null
- * @param keywords the tracker's two words
- * @param options the report options
- * @param options.acceptance whether the acceptance report is listed, true by default
+ * @param given the pre-PR review skill the machine names and the tracker's two words, and the report options
+ * @param given.prReview the pre-PR review skill the machine names, or null
+ * @param given.keywords the tracker's two words
+ * @param given.acceptance whether the acceptance report is listed, true by default
  */
-export function ticketBodyReports(key: string, prReview: string | null, keywords: Keywords, { acceptance = true }: { acceptance?: boolean } = {}): BodyReport[] {
+export function ticketBodyReports(key: string, given: { prReview: string | null; keywords: Keywords; acceptance?: boolean }): BodyReport[] {
+  const { prReview, keywords, acceptance = true } = given;
   const reports: BodyReport[] = CI_BODY_REPORTS.filter((report) => acceptance || report.name !== "acceptance").map((report) => (report.name === "closes" ? { name: report.name, report: ({ body }) => ticketClosesReport(body, key, keywords) } : report));
   return prReview === null ? reports : [...reports, { name: "pr-review", report: ({ body }) => preReviewReport(body, prReview) }];
 }

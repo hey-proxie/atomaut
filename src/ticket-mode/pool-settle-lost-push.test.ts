@@ -51,7 +51,7 @@ async function handedBack(refusal: string | undefined, { merged = false }: { mer
   writeFileSync(join(ticketFolder(made.settings, KEY), REPO, ".git"), "gitdir: elsewhere\n");
   const queue = made.store.get();
   const opened = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === KEY ? { ...entry, opened: [{ repo: "hey-proxie/atomaut", url: PULL }] } : entry)) };
-  made.store.set(merged ? logEvent(opened, KEY, 1, { kind: "merged", url: PULL }) : opened);
+  made.store.set(merged ? logEvent(opened, KEY, { at: 1, body: { kind: "merged", url: PULL } }) : opened);
   writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(CLAIM));
   made.status.set(herdrName(KEY), "idle");
   await pool.tick();

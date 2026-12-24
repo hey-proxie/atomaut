@@ -102,9 +102,10 @@ test("ONE PREDICATE, TWO CALLERS -- the hole opened because `is this PR held` wa
   + "one copy was correct. A second CORRECT copy would be the same shape with a longer fuse", () => {
   assert.equal(sweepDecision({ labels: ["hold:x"], checkRunCount: 9 }).arm,
     armabilityOf({ labels: ["hold:x"] }).arm);
-  assert.match(readTool("auto-arm-sweep.ts"), /from "\.\/pr-hold-state\.ts"/);
+  assert.match(readTool("auto-arm-sweep.ts"), /from "\.\/auto-arm\/sweep-decision\.ts"/);
+  assert.match(readTool("auto-arm/sweep-decision.ts"), /from "\.\.\/pr-hold-state\.ts"/);
   assert.match(readTool("arm-pr.ts"), /from "\.\/pr-hold-state\.ts"/);
-  assert.equal(/labels\.filter\(\(l\) => l\.startsWith\("session:"\)\)/.test(readTool("auto-arm-sweep.ts")),
+  assert.equal(/labels\.filter\(\(l\) => l\.startsWith\("session:"\)\)/.test(readTool("auto-arm-sweep.ts") + readTool("auto-arm/sweep-decision.ts")),
     false, "the sweep must not carry its own copy of the predicate any more");
 });
 

@@ -81,6 +81,11 @@ export const REFUSED_CLAIM_IS_AN_ANSWER = "If you cannot claim the row (already 
  */
 export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim on it is not a blocker: review the pull request.";
 
+type AddressedOptions = LaunchFacts & {
+  spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; blocking?: BlockingRecord | null; now?: number; model?: string;
+  families?: readonly import("../../arm-pr.ts").SpareFamily[]; briefRole?: string;
+};
+
 /**
  * The prompt as the woken session receives it: the order's text, prefixed with who it is. A woken session knows the work but not its own name, so `<you>` is substituted rather than explained, and it is told who to escalate to, since an agent that blocks on a human it cannot reach has stopped.
  * An engineer is also sent to read its brief, since a spawned one starts knowing nothing of the acceptance standard.
@@ -109,21 +114,25 @@ export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim 
  */
 export function addressed(order: { session: string; prompt: string; title?: string; causeKey?: string; cause?: string; }, label: string,
   { spawned, followUp = false, context, orderId, blocking = null, now = Date.now(), engineers = engineerRoles(), families = SPARE_FAMILIES,
-    briefRole = "engineer", model, ...launch }: LaunchFacts & {
-      spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; blocking?: BlockingRecord | null; now?: number; model?: string;
-      families?: readonly import("../../arm-pr.ts").SpareFamily[]; briefRole?: string;
-  } = {}) {
-  const prompt = spawned ? spawnedPrompt(order, spawned)
-    : order.prompt.replaceAll("<you>", label).replaceAll(LAUNCH_PLACEHOLDER, launchAdvice(label, launch))
-      .replaceAll(CONTEXT_PLACEHOLDER, contextSentence(context));
+    briefRole = "engineer", model, ...launch }: AddressedOptions = {}) {
+  const prompt = spawned ? spawnedPrompt(order, spawned) : orderPrompt({ order, label, context, launch });
   if (followUp && !spawned) return `${FOLLOW_UP_HEADER(label, { orderId, cause: order.cause })}${staleReadingsClause(label, context)}\n\n${prompt}`;
-  const identity = `You are \`${label}\`, an org session in this repository. Use that name wherever a command `
-    + `asks which session you are (\`--session=${label}\`).\n\n`;
+  const identity = identityLine(label);
   if (spawned) {
     const brief = briefRole === "engineer" ? engineerBriefSentenceOfHome() : briefRoleSentence(briefRole);
     return `${identity}${prompt}\n\n${brief}${calmTail(spawned.row)}${tripsTail(spawned.row)}${blastTail(spawned.row, blocking, now)}${haikuBriefTail(model)}`;
   }
   return `${identity}${prompt}\n\n${engineerBriefLine(label, engineers, families)}${autonomyParagraphs(order, label)}`;
+}
+
+function orderPrompt({ order, label, context, launch }: { order: { prompt: string; }; label: string; context: string | undefined; launch: LaunchFacts; }) {
+  return order.prompt.replaceAll("<you>", label).replaceAll(LAUNCH_PLACEHOLDER, launchAdvice(label, launch))
+    .replaceAll(CONTEXT_PLACEHOLDER, contextSentence(context));
+}
+
+function identityLine(label: string) {
+  return `You are \`${label}\`, an org session in this repository. Use that name wherever a command `
+    + `asks which session you are (\`--session=${label}\`).\n\n`;
 }
 
 /**
@@ -173,15 +182,17 @@ export function rowMention({ key, number }: RowRef): string {
 export function adoptedNote(claimed: ClaimedRow): string {
   if (claimed.adopted === undefined) return "";
   const { from, dirty, unpushed, replaces } = claimed.adopted;
-  if (replaces) {
-    return `\n\nTHIS WORKTREE IS NOT EMPTY, AND ITS PULL REQUEST WAS CLOSED UNMERGED (#3892). It is \`${from}\`'s, on \`${claimed.branch}\`, which \`origin\` already holds; it has ${dirty} changed `
-      + `file(s) and ${unpushed} unpushed commit(s). READ THE ROW FIRST for why the pull request was closed, then \`git log origin/main..HEAD\`: the replacement is this work, `
-      + "brought up to date and opened with `atomaut pr:open` from this workspace. Do not delete or rename the branch.";
-  }
+  if (replaces) return closedPullRequestNote({ branch: claimed.branch, from, dirty, unpushed });
   return `\n\nTHIS WORKTREE IS NOT EMPTY. It is \`${from}\`'s, taken back when that claim stopped moving, and it holds ${dirty} changed `
     + `file(s) and ${unpushed} commit(s) that exist nowhere else. READ \`git status\` AND \`git log origin/main..HEAD\` FIRST and `
     + "continue what is there; do not redo it from the row. If it is wrong or finished, say so on the row and commit or push what is "
     + "worth keeping before you change direction.";
+}
+
+function closedPullRequestNote({ branch, from, dirty, unpushed }: { branch: string; from: string; dirty: number; unpushed: number; }) {
+  return `\n\nTHIS WORKTREE IS NOT EMPTY, AND ITS PULL REQUEST WAS CLOSED UNMERGED (#3892). It is \`${from}\`'s, on \`${branch}\`, which \`origin\` already holds; it has ${dirty} changed `
+    + `file(s) and ${unpushed} unpushed commit(s). READ THE ROW FIRST for why the pull request was closed, then \`git log origin/main..HEAD\`: the replacement is this work, `
+    + "brought up to date and opened with `atomaut pr:open` from this workspace. Do not delete or rename the branch.";
 }
 
 /**
@@ -195,7 +206,11 @@ export function autonomyParagraphs(order: { session: string; cause?: string; }, 
   return "Work autonomously to the end: nobody is at this terminal to answer you. If something genuinely "
     + `blocks you, say so on the row and message \`${escalationFor(label)}\` -- never stop and wait on a `
     + `human. ${isReviewerOrder(order) ? REVIEWER_CLAIMS_NO_ROW : REFUSED_CLAIM_IS_AN_ANSWER}\n\n`
-    + "ENDING YOUR TURN WITH A QUESTION IS THE SAME AS STOPPING. Nobody reads this terminal, so "
+    + endOfTurnParagraph();
+}
+
+function endOfTurnParagraph() {
+  return "ENDING YOUR TURN WITH A QUESTION IS THE SAME AS STOPPING. Nobody reads this terminal, so "
     + "\"want me to file it?\" and not filing it are the same outcome -- except the first also looks "
     + "like progress. IF THE ACTION IS IN YOUR LANE, TAKE IT AND REPORT WHAT YOU DID.\n"
     + "IF IT IS GENUINELY NOT YOURS, that is not a question either: say what you would do, name who "

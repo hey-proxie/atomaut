@@ -97,9 +97,9 @@ test("`answer:<session>` beside `parked` and no `Waiting-for:` is named as befor
 
 test("a parked row whose readable condition is TRUE is un-parked by the tick exactly as before: `parked` itself no longer counts as a wait standing", () => {
   const parked = row({ body: "Waiting-for: closed #4000\n" });
-  const verdict = readSatisfaction(parked, closedRef, LATE_CLOCK);
+  const verdict = readSatisfaction(parked, closedRef, { now: LATE_CLOCK });
   assert.equal(verdict.verdict, "satisfied");
-  const open = readSatisfaction(parked, openRef, LATE_CLOCK);
+  const open = readSatisfaction(parked, openRef, { now: LATE_CLOCK });
   assert.deepEqual(open, { verdict: "untouched", reason: "`Waiting-for: closed #4000` is not true" });
 });
 

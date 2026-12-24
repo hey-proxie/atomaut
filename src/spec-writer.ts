@@ -85,6 +85,10 @@ export async function writeSpec(input: WriteSpecInput): Promise<SpecResult> {
   const prompt = readSpecWriterPrompt(input.checkout);
   if (!prompt.ok) return refused(input, prompt.reason);
   const draft = await input.generate(prompt.prompt, input.intent);
+  return proveThenPromote(input, draft);
+}
+
+async function proveThenPromote(input: WriteSpecInput, draft: SpecDraft): Promise<SpecResult> {
   const fault = draftFault(draft);
   if (fault) return refused(input, `#${input.row}: ${fault}`);
   const proof = proveTestsFail(await input.runOnMain(draft.run));
@@ -125,17 +129,21 @@ function bounded(output: string): string {
  * @param checkout the project's checkout directory, where the prompt file is read from
  */
 export function readSpecWriterPrompt(checkout: string): { ok: true; prompt: string } | { ok: false; reason: string } {
-  let prompt: string;
-  try {
-    prompt = readFileSync(join(checkout, SPEC_WRITER_PROMPT_PATH), "utf8");
-  } catch (cause) {
-    return { ok: false, reason: `the spec writer's prompt ${SPEC_WRITER_PROMPT_PATH} cannot be read (${(cause as Error).message}); there is no built-in prompt` };
-  }
-  const examples = (prompt.match(EXAMPLE_HEADING) ?? []).length;
+  const text = readPromptText(checkout);
+  if (!text.ok) return text;
+  const examples = (text.prompt.match(EXAMPLE_HEADING) ?? []).length;
   if (examples < MIN_EXAMPLES || examples > MAX_EXAMPLES) {
     return { ok: false, reason: `${SPEC_WRITER_PROMPT_PATH} carries ${examples} examples; the spec writer's prompt holds ${MIN_EXAMPLES}–${MAX_EXAMPLES} examples of rows Haiku merged first time` };
   }
-  return { ok: true, prompt };
+  return { ok: true, prompt: text.prompt };
+}
+
+function readPromptText(checkout: string): { ok: true; prompt: string } | { ok: false; reason: string } {
+  try {
+    return { ok: true, prompt: readFileSync(join(checkout, SPEC_WRITER_PROMPT_PATH), "utf8") };
+  } catch (cause) {
+    return { ok: false, reason: `the spec writer's prompt ${SPEC_WRITER_PROMPT_PATH} cannot be read (${(cause as Error).message}); there is no built-in prompt` };
+  }
 }
 
 async function refused(input: WriteSpecInput, reason: string): Promise<SpecResult> {

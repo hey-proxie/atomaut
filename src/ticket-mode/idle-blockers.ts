@@ -26,22 +26,33 @@ export type IdleBlockerDeps = Readonly<{
  * @param deps the board's tracker reads, queue, saved choice and log, as {@link IdleBlockerDeps} names them
  */
 export function idleBlockerSweep(deps: IdleBlockerDeps): () => Promise<void> {
-  const said = new Set<string>();
-  const sayOnce = (line: string): void => {
-    if (said.has(line)) return;
-    said.add(line);
-    deps.log(line);
-  };
+  const sayOnce = sayOnceOf(deps);
   let running = false;
   return async () => {
     if (running) return;
     running = true;
-    try {
-      for (const idle of idleBlockers(deps.store.get().entries)) await act(deps, idle, sayOnce);
-    } finally {
+    await sweepTickets(deps, sayOnce).finally(() => {
       running = false;
+    });
+  };
+}
+
+/**
+ * The board's logger, which writes each line only the first time it is given.
+ * @param deps the board's log, as {@link IdleBlockerDeps} names it
+ */
+function sayOnceOf(deps: IdleBlockerDeps): (line: string) => void {
+  const said = new Set<string>();
+  return (line) => {
+    if (!said.has(line)) {
+      said.add(line);
+      deps.log(line);
     }
   };
+}
+
+async function sweepTickets(deps: IdleBlockerDeps, sayOnce: (line: string) => void): Promise<void> {
+  for (const idle of idleBlockers(deps.store.get().entries)) await act(deps, idle, sayOnce);
 }
 
 /**
@@ -90,22 +101,38 @@ async function queueIdle(deps: IdleBlockerDeps, idle: IdleBlocker, sayOnce: (lin
   const ticket = await deps.source.read(idle.key);
   if (ticket === null) throw new Error("the tracker has no such ticket");
   if (ticket.statusType !== STARTED) return;
-  const claimant = deps.source.claims === undefined ? undefined : (await deps.source.claims([idle.key])).get(idle.key);
-  const taken = takenState(ticket, deps.takenStates, claimant, deps.claimant());
-  if (taken !== null) {
-    sayOnce(`${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but ${claimant} claimed it and it is ${taken}, so another instance holds it and the board leaves it`);
+  const claimant = await claimantOf(deps, idle.key);
+  const reason = leftAloneReason({ deps, idle, ticket, claimant });
+  if (reason !== null) {
+    sayOnce(reason);
     return;
   }
-  if (claimant === undefined) {
-    sayOnce(`${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but no instance claimed it (it was moved to ${ticket.status} by hand, or its run was dismissed), so the board leaves it to a person`);
-    return;
-  }
-  if (dismissedLast(deps.store.get(), idle.key)) {
-    sayOnce(`${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but a person dismissed its run, so the board leaves it to a person`);
-    return;
-  }
+  queueOnSavedChoice(deps, idle, ticket);
+}
+
+async function claimantOf(deps: IdleBlockerDeps, key: string): Promise<string | undefined> {
+  return deps.source.claims === undefined ? undefined : (await deps.source.claims([key])).get(key);
+}
+
+function queueOnSavedChoice(deps: IdleBlockerDeps, idle: IdleBlocker, ticket: Ticket): void {
   if (idleBlockerOf(idle.key, deps.store.get().entries)?.action !== "queue") return;
   const choice = deps.runChoice();
   deps.queueTickets([ticket], choice, { plan: false });
   deps.log(`${idle.key}: it has open work and no run and blocks ${idle.blocks.join(", ")}, so the board queued it on ${choice.model} at ${choice.effort}`);
+}
+
+/**
+ * Why the board leaves the ticket alone, as the line that says so, or null when nothing holds it back. PURE over the reads it is given.
+ * @param reads the reads the decision is made on
+ * @param reads.deps the board's tracker reads, queue, saved choice and log, as {@link IdleBlockerDeps} names them
+ * @param reads.idle the ticket's blocker decision, as {@link idleBlockers} gives it
+ * @param reads.ticket the ticket as the tracker answered now
+ * @param reads.claimant the name its latest claim has, or undefined when it has none
+ */
+function leftAloneReason({ deps, idle, ticket, claimant }: Readonly<{ deps: IdleBlockerDeps; idle: IdleBlocker; ticket: Ticket; claimant: string | undefined }>): string | null {
+  const taken = takenState(ticket, { takenStates: deps.takenStates, claimant, self: deps.claimant() });
+  if (taken !== null) return `${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but ${claimant} claimed it and it is ${taken}, so another instance holds it and the board leaves it`;
+  if (claimant === undefined) return `${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but no instance claimed it (it was moved to ${ticket.status} by hand, or its run was dismissed), so the board leaves it to a person`;
+  if (dismissedLast(deps.store.get(), idle.key)) return `${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but a person dismissed its run, so the board leaves it to a person`;
+  return null;
 }

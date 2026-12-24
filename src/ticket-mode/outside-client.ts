@@ -234,65 +234,119 @@ const isServiceFailing = (kind: FailureKind | null): boolean => kind !== null &&
 export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient {
   const { ledger = callOutcomes, now = Date.now, sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); }), attemptMs = ATTEMPT_MS, retryWaitsMs = RETRY_WAITS_MS,
     breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS, writes = boardWrites } = deps;
+  const env: CallEnv = { ledger, now, sleep, attemptMs, retryWaitsMs, writes, breakerOf: breakersOf(breakerFailures, breakerOpenMs, now), outageOf: outagesOf(outageCountedOnceMs, now) };
+  return { call: (service, attempt, options = {}) => callService(env, { service, attempt, options }) };
+}
+
+type CallEnv = Readonly<{
+  ledger: CallLedger;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  attemptMs: Readonly<Record<OutsideService, number>>;
+  retryWaitsMs: readonly number[];
+  writes: PersonWrites;
+  breakerOf: (service: OutsideService) => Breaker;
+  outageOf: (service: OutsideService) => Outage;
+}>;
+
+type FirstFailure = { at: number | null };
+
+type Round<T> = Readonly<{ done: true; value: T }> | Readonly<{ done: false }>;
+
+type AttemptState<T> = Readonly<{
+  env: CallEnv;
+  watch: WatchedCall;
+  service: OutsideService;
+  breaker: Breaker;
+  outage: Outage;
+  brief: boolean;
+  first: FirstFailure;
+  attempt: (signal: AbortSignal) => Promise<T>;
+  options: CallOptions<T>;
+  tries: number;
+}>;
+
+async function callService<T>(env: CallEnv, request: Readonly<{ service: OutsideService; attempt: (signal: AbortSignal) => Promise<T>; options: CallOptions<T> }>): Promise<T> {
+  const watch = watchCall(request.service);
+  try {
+    return await attemptedUntilSettled({ env, watch, service: request.service }, request.attempt, request.options);
+  } finally {
+    watch.ended();
+  }
+}
+
+async function attemptedUntilSettled<T>(to: Readonly<{ env: CallEnv; watch: WatchedCall; service: OutsideService }>, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<T> {
+  const { env, watch, service } = to;
+  const breaker = env.breakerOf(service);
+  const outage = env.outageOf(service);
+  const first: FirstFailure = { at: null };
+  const base = { env, watch, service, breaker, outage, brief: outage.brief(), first, attempt, options };
+  for (let tries = 0; ; tries += 1) {
+    const round = await attemptRound({ ...base, tries });
+    if (round.done) return round.value;
+  }
+}
+
+async function attemptRound<T>(round: AttemptState<T>): Promise<Round<T>> {
+  const { refusal, probe } = await admission({ writes: round.env.writes, service: round.service, breaker: round.breaker });
+  if (refusal !== null) {
+    refusedPartWay(round, refusal);
+    throw refusal;
+  }
+  const tried = await tryOnce({ service: round.service, ms: round.options.attemptMs ?? round.env.attemptMs[round.service], attempt: round.attempt, options: round.options });
+  return settleAttempt(round, { tried, once: probe || round.options.once });
+}
+
+function refusedPartWay<T>(round: AttemptState<T>, refusal: ServiceUnavailable): void {
+  round.watch.tried(refusal);
+  if (round.tries === 0 || round.brief) return;
+  round.env.ledger.count(round.service, true);
+  round.outage.begin(round.first.at ?? round.env.now());
+}
+
+async function settleAttempt<T>(round: AttemptState<T>, settled: Readonly<{ tried: Tried<T>; once: boolean | undefined }>): Promise<Round<T>> {
+  const { tried } = settled;
+  const retry = recordAttempt(round, settled);
+  tellAttempt({ onAttempt: round.options.onAttempt, tried, failed: tried.failure !== null, retry, waits: round.env.retryWaitsMs, tries: round.tries });
+  if (!retry && tried.threw) throw tried.failure;
+  if (!retry) return { done: true, value: tried.value as T };
+  if (!tried.threw) await round.options.release?.(tried.value as T).catch(() => undefined);
+  await round.env.sleep(round.env.retryWaitsMs[round.tries]);
+  return { done: false };
+}
+
+function recordAttempt<T>(round: AttemptState<T>, settled: Readonly<{ tried: Tried<T>; once: boolean | undefined }>): boolean {
+  const { tried, once } = settled;
+  const { first } = round;
+  round.watch.tried(tried.failure);
+  if (tried.failure !== null) first.at ??= round.env.now();
+  round.breaker.note(tried.kind);
+  if (!isServiceFailing(tried.kind)) round.outage.end();
+  const retry = willRetry({ kind: tried.kind, once, tries: round.tries, waits: round.env.retryWaitsMs });
+  if (retry) round.env.ledger.observe(round.service, tried.failure !== null);
+  else endedCall(round, tried);
+  return retry;
+}
+
+function endedCall<T>(round: AttemptState<T>, ended: Pick<Tried<T>, "failure" | "kind">): void {
+  const failed = ended.failure !== null;
+  const outageGoesOn = failed && isServiceFailing(ended.kind);
+  if (outageGoesOn && round.brief) {
+    round.env.ledger.observe(round.service, true);
+    return;
+  }
+  round.env.ledger.record(round.service, failed);
+  if (outageGoesOn) round.outage.begin(round.first.at ?? round.env.now());
+}
+
+function breakersOf(limit: number, openMs: number, now: () => number): (service: OutsideService) => Breaker {
   const breakers = new Map<OutsideService, Breaker>();
-  const breakerOf = (service: OutsideService): Breaker => breakers.get(service) ?? breakers.set(service, breakerFor(service, breakerFailures, breakerOpenMs, now)).get(service) as Breaker;
+  return (service) => breakers.get(service) ?? breakers.set(service, breakerFor({ service, limit, openMs, now })).get(service) as Breaker;
+}
+
+function outagesOf(countedOnceMs: number, now: () => number): (service: OutsideService) => Outage {
   const outages = new Map<OutsideService, Outage>();
-  const outageOf = (service: OutsideService): Outage => outages.get(service) ?? outages.set(service, outageFor(outageCountedOnceMs, now)).get(service) as Outage;
-
-  async function call<T>(service: OutsideService, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T> = {}): Promise<T> {
-    const watch = watchCall(service);
-    try {
-      return await attemptedUntilSettled({ watch, service }, attempt, options);
-    } finally {
-      watch.ended();
-    }
-  }
-
-  async function attemptedUntilSettled<T>(to: Readonly<{ watch: WatchedCall; service: OutsideService }>, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<T> {
-    const { watch, service } = to;
-    const breaker = breakerOf(service);
-    const outage = outageOf(service);
-    const startedInBriefOutage = outage.brief();
-    let firstFailedAt: number | null = null;
-    const ended = ({ failure, kind }: Pick<Tried<T>, "failure" | "kind">): void => {
-      const failed = failure !== null;
-      const outageGoesOn = failed && isServiceFailing(kind);
-      if (outageGoesOn && startedInBriefOutage) {
-        ledger.observe(service, true);
-        return;
-      }
-      ledger.record(service, failed);
-      if (outageGoesOn) outage.begin(firstFailedAt ?? now());
-    };
-    const refusedPartWay = (tries: number, refusal: ServiceUnavailable): void => {
-      watch.tried(refusal);
-      if (tries === 0 || startedInBriefOutage) return;
-      ledger.count(service, true);
-      outage.begin(firstFailedAt ?? now());
-    };
-    for (let tries = 0; ; tries += 1) {
-      const { refusal, probe } = await admission({ writes, service, breaker });
-      if (refusal !== null) {
-        refusedPartWay(tries, refusal);
-        throw refusal;
-      }
-      const tried = await tryOnce(service, options.attemptMs ?? attemptMs[service], attempt, options);
-      const failed = tried.failure !== null;
-      watch.tried(tried.failure);
-      if (failed) firstFailedAt ??= now();
-      breaker.note(tried.kind);
-      if (!isServiceFailing(tried.kind)) outage.end();
-      const retry = willRetry({ kind: tried.kind, once: probe || options.once, tries, waits: retryWaitsMs });
-      if (retry) ledger.observe(service, failed);
-      else ended(tried);
-      tellAttempt({ onAttempt: options.onAttempt, tried, failed, retry, waits: retryWaitsMs, tries });
-      if (!retry && tried.threw) throw tried.failure;
-      if (!retry) return tried.value as T;
-      if (!tried.threw) await options.release?.(tried.value as T).catch(() => undefined);
-      await sleep(retryWaitsMs[tries]);
-    }
-  }
-  return { call };
+  return (service) => outages.get(service) ?? outages.set(service, outageFor(countedOnceMs, now)).get(service) as Outage;
 }
 
 /**
@@ -335,15 +389,19 @@ function tellAttempt<T>({ onAttempt, tried, failed, retry, waits, tries }: { onA
   onAttempt?.({ failed, failure: tried.failure, kind: tried.kind, threw: tried.threw, retryInMs: retry ? waits[tries] : null });
 }
 
-async function tryOnce<T>(service: OutsideService, ms: number, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<Tried<T>> {
+async function tryOnce<T>(to: Readonly<{ service: OutsideService; ms: number; attempt: (signal: AbortSignal) => Promise<T>; options: CallOptions<T> }>): Promise<Tried<T>> {
   try {
-    const value = await cut(service, ms, attempt);
-    const failure = answerFailure(service, value, options);
-    const kind = failure === null ? null : failureKindOf(failure);
-    return kind === null || kind === "refused" ? { value, failure: null, kind: null, threw: false } : { value, failure, kind, threw: false };
+    const value = await cut(to.service, to.ms, to.attempt);
+    return triedAnswer(to.service, value, to.options);
   } catch (err) {
     return { failure: err, kind: failureKindOf(err), threw: true };
   }
+}
+
+function triedAnswer<T>(service: OutsideService, value: T, options: CallOptions<T>): Tried<T> {
+  const failure = answerFailure(service, value, options);
+  const kind = failure === null ? null : failureKindOf(failure);
+  return kind === null || kind === "refused" ? { value, failure: null, kind: null, threw: false } : { value, failure, kind, threw: false };
 }
 
 /**
@@ -390,12 +448,10 @@ function outageFor(countedOnceMs: number, now: () => number): Outage {
 
 /**
  * A breaker that opens after `limit` failed attempts in a row and refuses calls for `openMs`; the first call after that goes through, and opens it again at once if it fails too.
- * @param service the service the breaker guards
- * @param limit how many failed attempts in a row open it
- * @param openMs how long an open breaker refuses calls, in ms
- * @param now the clock the breaker reads, in ms since the epoch
+ * @param to the service the breaker guards, how many failed attempts in a row open it, how long an open breaker refuses calls in ms, and the clock the breaker reads, in ms since the epoch
  */
-function breakerFor(service: OutsideService, limit: number, openMs: number, now: () => number): Breaker {
+function breakerFor(to: Readonly<{ service: OutsideService; limit: number; openMs: number; now: () => number }>): Breaker {
+  const { service, limit, openMs, now } = to;
   let failures = 0;
   let openUntil = 0;
   return {

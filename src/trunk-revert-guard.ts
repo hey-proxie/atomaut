@@ -23,63 +23,90 @@ export const EXIT = { PASS: 0, REFUSE: 1, CANNOT_ASK: 2 };
 function main() {
   refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/trunk-revert-guard.ts" });
 
+  const merge = mergeFlagOrExit();
+  fetchOriginOrExit();
+  const parents = mergeParentsOrExit(merge);
+  if (!parents) passNotAMerge(merge);
+
+  const deleted = deletedPathsOrExit(parents.p1, merge);
+  if (deleted.length === 0) passNoDeletions(merge);
+
+  const unexplained = unexplainedOnBranch(parents, deleted);
+  if (unexplained.length === 0) passExplained(merge, deleted.length);
+  refuseUnexplained(merge, unexplained);
+}
+
+function unexplainedOnBranch(parents: { p1: string; p2: string; }, deleted: string[]): string[] {
+  const touched = branchTouchedPaths(parents.p1, parents.p2, { paths: deleted });
+  return unexplainedDeletions({ deletedPaths: deleted, branchTouchedPaths: touched });
+}
+
+function mergeFlagOrExit(): string {
   const merge = flagValue(process.argv, "merge");
   if (!merge) {
     console.error("CANNOT ASK: need --merge=<sha>.\n  node packages/agent-org/src/trunk-revert-guard.ts --merge=<sha>");
     process.exit(EXIT.CANNOT_ASK);
   }
+  return merge;
+}
 
+function fetchOriginOrExit() {
   try {
     execFileSync("git", ["fetch", "origin", "--quiet"], { stdio: "pipe", env: sandboxGitEnv() });
   } catch (cause) {
     console.error(`CANNOT ASK: git fetch origin failed -- ${cause instanceof Error ? cause.message : cause}`);
     process.exit(EXIT.CANNOT_ASK);
   }
+}
 
-  let parents;
+function mergeParentsOrExit(merge: string): { p1: string; p2: string; } | null {
   try {
-    parents = mergeParents(merge);
+    return mergeParents(merge);
   } catch (cause) {
     console.error(`CANNOT ASK: resolving ${merge}'s parents failed -- `
       + `${cause instanceof Error ? cause.message : cause}`);
     process.exit(EXIT.CANNOT_ASK);
   }
+}
 
-  if (!parents) {
-    console.log(`TRUNK-REVERT-GUARD: ${merge} is not a two-parent merge commit -- nothing to check `
-      + "(this guard is about CONFLICT RESOLUTION, which only a merge can have).");
-    process.exit(EXIT.PASS);
-  }
-
-  const { p1, p2 } = parents;
-  let deleted;
+function deletedPathsOrExit(p1: string, merge: string): string[] {
   try {
-    deleted = deletedPaths(p1, merge);
+    return deletedPaths(p1, merge);
   } catch (cause) {
     console.error(`CANNOT ASK: diffing ${p1}..${merge} failed -- `
       + `${cause instanceof Error ? cause.message : cause}`);
     process.exit(EXIT.CANNOT_ASK);
   }
+}
 
-  if (deleted.length === 0) {
-    console.log(`TRUNK-REVERT-GUARD: ${merge} deletes nothing relative to its first parent -- PASS. `
-      + "(Content reverts without deletion are out of scope for this check -- see the script's own header.)");
-    process.exit(EXIT.PASS);
-  }
+function passNotAMerge(merge: string): never {
+  console.log(`TRUNK-REVERT-GUARD: ${merge} is not a two-parent merge commit -- nothing to check `
+    + "(this guard is about CONFLICT RESOLUTION, which only a merge can have).");
+  process.exit(EXIT.PASS);
+}
 
-  const touched = branchTouchedPaths(p1, p2, deleted);
-  const unexplained = unexplainedDeletions({ deletedPaths: deleted, branchTouchedPaths: touched });
+function passNoDeletions(merge: string): never {
+  console.log(`TRUNK-REVERT-GUARD: ${merge} deletes nothing relative to its first parent -- PASS. `
+    + "(Content reverts without deletion are out of scope for this check -- see the script's own header.)");
+  process.exit(EXIT.PASS);
+}
 
-  if (unexplained.length === 0) {
-    console.log(`TRUNK-REVERT-GUARD: ${merge} deletes ${deleted.length} path(s), and every one is `
-      + "explained by a real commit on the branch that touched it -- PASS.");
-    process.exit(EXIT.PASS);
-  }
+function passExplained(merge: string, deletedCount: number): never {
+  console.log(`TRUNK-REVERT-GUARD: ${merge} deletes ${deletedCount} path(s), and every one is `
+    + "explained by a real commit on the branch that touched it -- PASS.");
+  process.exit(EXIT.PASS);
+}
 
+function refuseUnexplained(merge: string, unexplained: string[]): never {
   console.error(`TRUNK-REVERT-GUARD: REFUSING ${merge} -- ${unexplained.length} deleted path(s) that no `
     + "non-merge commit on the branch ever touched, which can only be an artefact of how a merge conflict "
     + "was resolved:");
   for (const p of unexplained) console.error(`  ${p}`);
+  printRemedy(merge);
+  process.exit(EXIT.REFUSE);
+}
+
+function printRemedy(merge: string) {
   console.error("Content reverts without a matching deletion are out of scope for this check -- see the "
     + "script's own header.");
   console.error("#2356: NOTHING REVERTS THIS MERGE -- the org fixes forward. This refusal wakes a fixer through "
@@ -87,17 +114,18 @@ function main() {
     + "deletion was accidental (the #232 shape), restore them in a NEW pull request "
     + `(\`git checkout ${merge}^1 -- <path>\` for each) and say so on the merged one. If it was `
     + "deliberate, no action is needed here.");
-  process.exit(EXIT.REFUSE);
 }
 
 /**
  * Paths any NON-MERGE commit unique to the branch (reachable from `p2`, not from `p1`) actually touched. Merge commits are left out on purpose: a sync merge proves nothing about intent, and counting it would let the incident explain itself.
  * @param p1 the merge's first parent
  * @param p2 the merge's second parent, the branch
- * @param paths the deleted paths to look up
- * @param git_ runs a git command and returns its output, `git` by default
+ * @param options the deleted paths to look up, and the git runner
+ * @param options.paths the deleted paths to look up
+ * @param options.git_ runs a git command and returns its output, `git` by default
  */
-export function branchTouchedPaths(p1: string, p2: string, paths: string[], git_ = git) {
+export function branchTouchedPaths(p1: string, p2: string, options: { paths: string[]; git_?: typeof git; }) {
+  const { paths, git_ = git } = options;
   const touched = new Set<string>();
   for (const path of paths) {
     const log = git_(["log", "--no-merges", "--oneline", `${p1}..${p2}`, "--", path]);

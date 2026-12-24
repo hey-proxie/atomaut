@@ -62,7 +62,7 @@ export const recordedRound = (ends: ReadonlyMap<string, RoundEnd>, key: string):
 export function reportedUnread(queue: Queue, options: { ends: ReadonlyMap<string, RoundEnd>; key: string; at: number }): Queue {
   const { ends, key, at } = options;
   const roundEnd = ends.get(key);
-  return roundEnd !== undefined && "unread" in roundEnd ? logEvent(queue, key, at, { kind: "outcome-unread", reason: shortReason(roundEnd.unread) ?? roundEnd.unread }) : queue;
+  return roundEnd !== undefined && "unread" in roundEnd ? logEvent(queue, key, { at, body: { kind: "outcome-unread", reason: shortReason(roundEnd.unread) ?? roundEnd.unread } }) : queue;
 }
 
 /**

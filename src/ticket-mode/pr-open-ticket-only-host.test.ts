@@ -90,8 +90,8 @@ test("diffBaseOf: `--base` wins, then the branch origin/HEAD names, then main", 
 
 test("ticketBodyReports: the acceptance report is CI's by default and left out when no project's CI reads one", () => {
   const names = (reports: ReturnType<typeof ticketBodyReports>) => reports.map((report) => report.name);
-  assert.ok(names(ticketBodyReports("NBF-1", null, DEFAULT_KEYWORDS)).includes("acceptance"));
-  assert.ok(!names(ticketBodyReports("NBF-1", null, DEFAULT_KEYWORDS, { acceptance: false })).includes("acceptance"));
+  assert.ok(names(ticketBodyReports("NBF-1", { prReview: null, keywords: DEFAULT_KEYWORDS })).includes("acceptance"));
+  assert.ok(!names(ticketBodyReports("NBF-1", { prReview: null, keywords: DEFAULT_KEYWORDS, acceptance: false })).includes("acceptance"));
 });
 
 test("the region read in a ticket run on a ticket-only host reads the worker's own tree, there being no project checkout", () => {

@@ -1,6 +1,6 @@
 // @ts-check
 /** The sweep never lists or removes a huge directory in one go: it reads the directory as a stream and takes a bounded number of entries a pass. */
-import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, type Dirent, type Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { type Budget, removeWithin } from "./bounded-removal.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -55,20 +55,32 @@ export function sweepLegacyTmp(ctx: PoolContext, budget: Budget): void {
   const config = ctx.deps.legacyTmp;
   const uid = config?.uid ?? process.getuid?.();
   if (config === undefined || uid === undefined || budget.left === 0) return;
-  const state = ctx.legacySweep;
+  sweepOrLog({ ctx, config, uid, budget });
+}
+
+function sweepOrLog({ ctx, config, uid, budget }: { ctx: PoolContext; config: LegacyTmp; uid: number; budget: Budget }): void {
   try {
-    const pass: Pass = { config, uid, dev: lstatSync(config.root).dev, now: ctx.now(), budget, keep: keptBase(config.root, ctx.runTmpBase), open: openOnce(config), guard: underRoot(config.root) };
-    const pending = state.doomed.splice(0);
-    takeLegacy(pass, pending, state);
-    state.doomed.push(...pending.filter((name) => !state.doomed.includes(name) && existsSync(join(config.root, name))));
-    if (budget.left === 0) return;
-    const { names, ended } = namesFrom(config.root, state.skip, LEGACY_EXAMINED_PER_PASS);
-    const gone = takeLegacy(pass, names, state);
-    const next = state.skip + names.length - gone;
-    state.skip = ended || next > LEGACY_CURSOR_LIMIT ? 0 : next;
+    sweepPass({ ctx, config, uid, budget });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`${config.root} could not be swept: ${(err as Error).message.split("\n")[0]}`);
   }
+}
+
+function sweepPass({ ctx, config, uid, budget }: { ctx: PoolContext; config: LegacyTmp; uid: number; budget: Budget }): void {
+  const state = ctx.legacySweep;
+  const pass: Pass = { config, uid, dev: lstatSync(config.root).dev, now: ctx.now(), budget, keep: keptBase(config.root, ctx.runTmpBase), open: openOnce(config), guard: underRoot(config.root) };
+  finishDoomed(pass, state);
+  if (budget.left === 0) return;
+  const { names, ended } = namesFrom(config.root, state.skip, LEGACY_EXAMINED_PER_PASS);
+  const gone = takeLegacy(pass, names, state);
+  const next = state.skip + names.length - gone;
+  state.skip = ended || next > LEGACY_CURSOR_LIMIT ? 0 : next;
+}
+
+function finishDoomed(pass: Pass, state: LegacySweepState): void {
+  const pending = state.doomed.splice(0);
+  takeLegacy(pass, pending, state);
+  state.doomed.push(...pending.filter((name) => !state.doomed.includes(name) && existsSync(join(pass.config.root, name))));
 }
 
 /**
@@ -88,12 +100,8 @@ function openOnce(config: LegacyTmp): () => Set<string> | null {
 
 /** The names the processes of `procRoot` hold open, stand in, or listen on under `root`, as the entries' own names, or null when `/proc` cannot be listed ("nobody holds it" and "could not look" are not the same answer). */
 export function openEntriesOf(root: string, procRoot = "/proc"): Set<string> | null {
-  let pids: string[];
-  try {
-    pids = readdirSync(procRoot).filter((name) => /^\d+$/.test(name));
-  } catch {
-    return null;
-  }
+  const pids = pidsOf(procRoot);
+  if (pids === null) return null;
   const prefix = `${resolve(root)}${sep}`;
   const held = new Set<string>();
   const note = (target: string): void => { if (target.startsWith(prefix)) held.add(target.slice(prefix.length).split(sep)[0]!); };
@@ -102,6 +110,14 @@ export function openEntriesOf(root: string, procRoot = "/proc"): Set<string> | n
   }
   boundSocketEntries(root, procRoot, note);
   return held;
+}
+
+function pidsOf(procRoot: string): string[] | null {
+  try {
+    return readdirSync(procRoot).filter((name) => /^\d+$/.test(name));
+  } catch {
+    return null;
+  }
 }
 
 function openNamesOfDir(dir: string, note: (target: string) => void): void {
@@ -135,15 +151,19 @@ function fdNamesOf(dir: string): string[] {
  * @param note the function each name under `root` is given to
  */
 function boundSocketEntries(root: string, procRoot: string, note: (target: string) => void): void {
-  let table: string;
-  try {
-    table = readFileSync(join(procRoot, "net", "unix"), "utf8");
-  } catch {
-    return;
-  }
+  const table = unixSocketTableOf(procRoot);
+  if (table === null) return;
   for (const line of table.split("\n")) {
     const path = line.trim().split(/\s+/).at(-1);
     if (path !== undefined && path.startsWith(`${resolve(root)}${sep}`)) note(path);
+  }
+}
+
+function unixSocketTableOf(procRoot: string): string | null {
+  try {
+    return readFileSync(join(procRoot, "net", "unix"), "utf8");
+  } catch {
+    return null;
   }
 }
 
@@ -164,16 +184,8 @@ function keptBase(root: string, base: string | undefined): ReadonlySet<string> {
  * @param state the sweep's state, which keeps the half-removed trees
  */
 function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepState): number {
-  const { config: { root }, uid, dev, now, budget, keep } = pass;
-  const legacy = names.filter((name) => {
-    try {
-      const info = lstatSync(join(root, name));
-      const old = !keep.has(name) && isLegacy(name, info, { uid, dev, now });
-      return old && !(info.isDirectory() && !name.startsWith(DOOMED_PREFIX) && stillInUse(join(root, name), now));
-    } catch {
-      return false;
-    }
-  });
+  const { budget } = pass;
+  const legacy = names.filter((name) => isTakeable(name, pass));
   const open = legacy.length === 0 ? null : pass.open();
   let gone = 0;
   for (const name of legacy.filter((each) => open?.has(each) === false)) {
@@ -181,6 +193,20 @@ function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepStat
     if (takeOne({ pass, name, state })) gone += 1;
   }
   return gone;
+}
+
+function isTakeable(name: string, pass: Pass): boolean {
+  try {
+    return takeableEntry(name, lstatSync(join(pass.config.root, name)), pass);
+  } catch {
+    return false;
+  }
+}
+
+function takeableEntry(name: string, info: Stats, pass: Pass): boolean {
+  const { config: { root }, uid, dev, now, keep } = pass;
+  const old = !keep.has(name) && isLegacy(name, info, { uid, dev, now });
+  return old && !(info.isDirectory() && !name.startsWith(DOOMED_PREFIX) && stillInUse(join(root, name), now));
 }
 
 function takeOne({ pass, name, state }: { pass: Pass; name: string; state: LegacySweepState }): boolean {
@@ -231,12 +257,16 @@ function stillInUse(path: string, now: number): boolean {
 
 function idleBelow({ stream, path, now }: { stream: ReturnType<typeof opendirSync>; path: string; now: number }): boolean {
   for (let read = 0; read < CHILDREN_READ; read++) {
-    const child = stream.readSync();
-    if (child === null) return false;
-    const info = lstatSync(join(path, child.name));
-    if (info.isSocket() || info.isFIFO() || now - info.mtimeMs < LEGACY_MIN_AGE_MS) return true;
+    const verdict = childVerdict(stream.readSync(), path, now);
+    if (verdict !== "idle") return verdict === "active";
   }
   return false;
+}
+
+function childVerdict(child: Dirent | null, path: string, now: number): "end" | "active" | "idle" {
+  if (child === null) return "end";
+  const info = lstatSync(join(path, child.name));
+  return info.isSocket() || info.isFIFO() || now - info.mtimeMs < LEGACY_MIN_AGE_MS ? "active" : "idle";
 }
 
 /**
@@ -250,13 +280,17 @@ function take(pass: Pass, name: string, state: LegacySweepState): void {
   const { config: { root }, budget, guard } = pass;
   const path = join(root, name);
   if (!lstatSync(path).isDirectory()) {
-    unlinkSync(guard(path));
-    budget.spend();
+    unlinkEntry(pass, path);
     return;
   }
   const doomed = name.startsWith(DOOMED_PREFIX) ? name : `${DOOMED_PREFIX}${name}`;
   if (doomed !== name) renameSync(guard(path), guard(join(root, doomed)));
   if (!removeWithin(join(root, doomed), guard, budget)) state.doomed.push(doomed);
+}
+
+function unlinkEntry(pass: Pass, path: string): void {
+  unlinkSync(pass.guard(path));
+  pass.budget.spend();
 }
 
 /**
@@ -278,9 +312,14 @@ function namesFrom(root: string, skip: number, take: number): { names: string[];
 function readNames({ stream, skip, take }: { stream: ReturnType<typeof opendirSync>; skip: number; take: number }): { names: string[]; ended: boolean } {
   const names: string[] = [];
   for (let seen = 0; seen < skip + take; seen++) {
-    const entry = stream.readSync();
-    if (entry === null) return { names, ended: true };
-    if (seen >= skip) names.push(entry.name);
+    if (readNameInto({ stream, names, keep: seen >= skip })) return { names, ended: true };
   }
   return { names, ended: false };
+}
+
+function readNameInto({ stream, names, keep }: { stream: ReturnType<typeof opendirSync>; names: string[]; keep: boolean }): boolean {
+  const entry = stream.readSync();
+  if (entry === null) return true;
+  if (keep) names.push(entry.name);
+  return false;
 }

@@ -38,27 +38,30 @@ const rowName = (row: RowReference) => `${row.repo ?? ""}#${row.number}`;
  * @param given.rows the rows the body's `Closes` names; empty for `Closes: none`, or when that line is missing or malformed, which `closes` refuses in its own words
  * @param given.rowLabels reads a row's label names and throws when the read is refused; absent when the caller cannot ask
  */
-export function defectClassReport({ body, rows, rowLabels }: {
-        body: string | null | undefined; rows: RowReference[];
-        rowLabels?: (row: RowReference) => string[];
-    }): { ok: boolean; line: string; } {
+export function defectClassReport({ body, rows, rowLabels }: { body: string | null | undefined; rows: RowReference[]; rowLabels?: (row: RowReference) => string[]; }): { ok: boolean; line: string; } {
   if (rows.length === 0) return { ok: true, line: "CLASS: not required -- the body closes no row" };
   const reading = classLinesIn(body);
-  if (reading.declared.length === 1 && reading.malformed.length === 0) {
-    const [only] = reading.declared;
-    return { ok: true, line: `CLASS: ${only.id}` };
-  }
-  if (rowLabels === undefined) {
-    return { ok: true, line: `CLASS: NOT CHECKED -- no reader of ${rows.map(rowName).join(", ")}'s labels here, so whether it is a defect row is not known` };
-  }
+  if (reading.declared.length === 1 && reading.malformed.length === 0) return onlyClassLine(reading.declared);
+  if (rowLabels === undefined) return notCheckedLine(rows);
   const { defects, unreadable } = readDefects(rows, rowLabels);
   if (defects.length > 0) return { ok: false, line: refusalLine(reading, defects) };
-  if (unreadable.length > 0) {
-    const which = unreadable.map(({ row, why }) => `${rowName(row)} (${why})`).join(", ");
-    return { ok: false, line: `CLASS: UNKNOWN -- could not read the labels of ${which}, so whether this PR closes a defect row is not known. `
-      + "That is a refusal, not a pass; retry once GitHub answers." };
-  }
+  if (unreadable.length > 0) return unreadableLine(unreadable);
   return { ok: true, line: `CLASS: not required -- ${rows.map(rowName).join(", ")} carries no \`${DEFECT_LABEL}\` label` };
+}
+
+function onlyClassLine(declared: ClassDeclaration[]): { ok: boolean; line: string; } {
+  const [only] = declared;
+  return { ok: true, line: `CLASS: ${only.id}` };
+}
+
+function notCheckedLine(rows: RowReference[]): { ok: boolean; line: string; } {
+  return { ok: true, line: `CLASS: NOT CHECKED -- no reader of ${rows.map(rowName).join(", ")}'s labels here, so whether it is a defect row is not known` };
+}
+
+function unreadableLine(unreadable: { row: RowReference; why: string; }[]): { ok: boolean; line: string; } {
+  const which = unreadable.map(({ row, why }) => `${rowName(row)} (${why})`).join(", ");
+  return { ok: false, line: `CLASS: UNKNOWN -- could not read the labels of ${which}, so whether this PR closes a defect row is not known. `
+    + "That is a refusal, not a pass; retry once GitHub answers." };
 }
 
 /**
@@ -110,15 +113,17 @@ function refusalLine(reading: { declared: ClassDeclaration[]; malformed: string[
 export function classLinesIn(body: string | null | undefined): { declared: ClassDeclaration[]; malformed: string[]; } {
   const declared: ClassDeclaration[] = [];
   const malformed: string[] = [];
-  for (const line of String(body ?? "").split(/\r\n|\r|\n/)) {
-    const named = CLASS_LINE.exec(line);
-    if (!named) continue;
-    const value = named[1].trim();
-    const none = NONE_SHAPE.exec(value);
-    const shaped = none ? null : CLASS_SHAPE.exec(value);
-    if (none) declared.push({ id: "none", reason: none[1].trim() });
-    else if (shaped) declared.push({ id: shaped[1], where: shaped[2].trim(), guard: shaped[3].trim() });
-    else malformed.push(line.trim());
-  }
+  for (const line of String(body ?? "").split(/\r\n|\r|\n/)) recordClassLine(line, declared, malformed);
   return { declared, malformed };
+}
+
+function recordClassLine(line: string, declared: ClassDeclaration[], malformed: string[]): void {
+  const named = CLASS_LINE.exec(line);
+  if (!named) return;
+  const value = named[1].trim();
+  const none = NONE_SHAPE.exec(value);
+  const shaped = none ? null : CLASS_SHAPE.exec(value);
+  if (none) declared.push({ id: "none", reason: none[1].trim() });
+  else if (shaped) declared.push({ id: shaped[1], where: shaped[2].trim(), guard: shaped[3].trim() });
+  else malformed.push(line.trim());
 }

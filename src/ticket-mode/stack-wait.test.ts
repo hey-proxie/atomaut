@@ -80,7 +80,7 @@ test("both notes reach the run's card, in the note the runs page draws", () => {
 
 const queued = (key: string, over: Partial<Entry> = {}): Entry => ({ ticket: { key }, phase: "queued", model: "opus", repos: [], ...over }) as unknown as Entry;
 const queueOf = (entries: Entry[], max = 1): Queue => ({ entries, max, paused: false });
-const startOrder = (entries: Entry[], max: number) => nextStarts(queueOf(entries, max), 0, 14).map((entry) => entry.ticket.key);
+const startOrder = (entries: Entry[], max: number) => nextStarts(queueOf(entries, max), { load: 0, cores: 14 }).map((entry) => entry.ticket.key);
 
 test("a queued run with a pull request stacked on it starts before the other queued runs of its model", () => {
   const first = queued("A11-1");

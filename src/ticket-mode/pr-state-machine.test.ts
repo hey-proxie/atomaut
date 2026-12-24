@@ -1,10 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cancelledStep, checkStep, MAX_CANCELLED_RERUNS, RED_RERUNS_PER_HEAD, takenRerun, type CancelledTries, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
 import type { CheckHead } from "./board-view/view-types-and-filters.ts";
 
 const MINUTE = 60_000;
+const TICKET_MODE = fileURLToPath(new URL("./", import.meta.url));
+const MODULE_FOLDER = fileURLToPath(new URL("./pr-state-machine/", import.meta.url));
+const ORIGINAL_FILE = fileURLToPath(new URL("./pr-state-machine.ts", import.meta.url));
+const IMPORT_FROM = /\b(?:import|export)\b[^;"]*?\bfrom\s*"([^"]+)"|^\s*import\s*"([^"]+)"/gmu;
 const CHECK = "suite";
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/1/job/2";
 const SEQUENCES = 400;
@@ -123,8 +129,7 @@ class CheckWorld {
     };
     const first = checkStep(this.#record, { on: "watch", read, now: this.#now });
     if (first.do === "end") {
-      this.ends.add(first.as);
-      this.#record = undefined;
+      this.#endAs(first.as);
       return;
     }
     const step = this.#perform(this.#readFor(first));
@@ -133,14 +138,21 @@ class CheckWorld {
     this.#record = recordOf(step) ?? (this.#record?.head === this.#head ? this.#record : undefined);
   }
 
+  #endAs(end: "merged" | "closed"): void {
+    this.ends.add(end);
+    this.#record = undefined;
+  }
+
   /** The step a watch comes to once the logs or the replies `step` asks for are read, as `pool-checks.ts` reads them. */
   #readFor(step: CheckStep): CheckStep {
-    if (step.do === "read-logs") {
-      const check = this.#readCheck();
-      const reds = check.infrastructure === null ? { own: [check], infrastructure: [], outside: 0 } : { own: [], infrastructure: [check], outside: 0 };
-      return checkStep(this.#record, { on: "logs", head: this.#head, reds, now: this.#now });
-    }
+    if (step.do === "read-logs") return this.#logsStep();
     return step.do === "read-replies" ? this.#readReplies() : step;
+  }
+
+  #logsStep(): CheckStep {
+    const check = this.#readCheck();
+    const reds = check.infrastructure === null ? { own: [check], infrastructure: [], outside: 0 } : { own: [], infrastructure: [check], outside: 0 };
+    return checkStep(this.#record, { on: "logs", head: this.#head, reds, now: this.#now });
   }
 
   /** The red check as the board reads it. */
@@ -186,13 +198,17 @@ class CheckWorld {
     }
     if (step.do !== "rerun") return;
     if (this.#refuses()) {
-      this.#lastWait = "could not rerun it (HTTP 403)";
-      this.#tries.set(this.#head, { ...tries, refused: tries.refused + 1 });
+      this.#recordRefused(tries);
       return;
     }
     this.#tries.set(this.#head, { ...tries, taken: tries.taken + 1 });
     countRerun(this.#cancelledReruns, this.#head);
     this.#check = "running";
+  }
+
+  #recordRefused(tries: CancelledTries): void {
+    this.#lastWait = "could not rerun it (HTTP 403)";
+    this.#tries.set(this.#head, { ...tries, refused: tries.refused + 1 });
   }
 
   /** Asserts the bounds and the reason after a watch: reruns of the red check and of the cancelled runs stay within their bounds at the head, and a wait shows why. `where` names the seed and event. */
@@ -221,17 +237,25 @@ class CheckWorld {
   }
 }
 
+function endsReachedFrom(record: CheckHead | undefined): Set<string> {
+  const reached = new Set<string>(record?.step === "named" ? ["needs-a-person"] : []);
+  for (let seed = 1; seed <= SEQUENCES && reached.size < 3; seed += 1) assertSequenceWithinBounds(seed, record).forEach((end) => reached.add(end));
+  return reached;
+}
+
 /** Runs one random sequence from the seed `seed` and the board's `record`, asserting the bounds and the reasons after every watch, and returns the ends it came to. */
 function assertSequenceWithinBounds(seed: number, record?: CheckHead): Set<string> {
   const random = generator(seed);
   const world = new CheckWorld(record);
-  for (let index = 0; index < EVENTS_PER_SEQUENCE; index += 1) {
-    const event = EVENTS[Math.floor(random() * EVENTS.length)];
-    world.happen(event, random);
-    world.watch();
-    world.assertWithinBounds(`seed ${seed}, event ${index} (${event})`);
-  }
+  for (let index = 0; index < EVENTS_PER_SEQUENCE; index += 1) assertEventWithinBounds({ world, random, seed, index });
   return world.ends;
+}
+
+function assertEventWithinBounds({ world, random, seed, index }: { world: CheckWorld; random: () => number; seed: number; index: number }): void {
+  const event = EVENTS[Math.floor(random() * EVENTS.length)];
+  world.happen(event, random);
+  world.watch();
+  world.assertWithinBounds(`seed ${seed}, event ${index} (${event})`);
 }
 
 /**
@@ -264,28 +288,58 @@ const START_STATES: Readonly<Record<string, CheckHead | undefined>> = {
 };
 
 test("A11-437: from every start state, merged, closed and needs-a-person are each reachable", () => {
-  for (const [name, record] of Object.entries(START_STATES)) {
-    const reached = new Set<string>(record?.step === "named" ? ["needs-a-person"] : []);
-    for (let seed = 1; seed <= SEQUENCES && reached.size < 3; seed += 1) assertSequenceWithinBounds(seed, record).forEach((end) => reached.add(end));
-    assert.deepEqual([...reached].sort(), ["closed", "merged", "needs-a-person"], `from ${name}`);
-  }
+  for (const [name, record] of Object.entries(START_STATES)) assert.deepEqual([...endsReachedFrom(record)].sort(), ["closed", "merged", "needs-a-person"], `from ${name}`);
 });
 
 test("A11-437: the transition functions read no file, network or clock: the module imports only types, words and pure helpers", () => {
-  const source = readFileSync(new URL("./pr-state-machine.ts", import.meta.url), "utf8");
-  const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gmu)].map(([, from]) => from);
-  assert.deepEqual(imports, ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./failure-words.ts", "./board-view/pull-settled.ts", "./source.ts", "../lib/without-keys.ts"]);
-  assert.doesNotMatch(source, /Date\.now|new Date\(|performance\.now|process\.|fetch\(|node:/u, "no clock, environment, network or node module");
-  const realNow = Date.now;
-  Date.now = () => { throw new Error("the transition read the clock"); };
+  const files = transitionFiles();
+  assert.deepEqual([...new Set(files.flatMap(importedFromTicketMode))].sort(), [...TRANSITION_IMPORTS].sort());
+  for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), /Date\.now|new Date\(|performance\.now|process\.|fetch\(|node:/u, "no clock, environment, network or node module");
+  assertTransitionsWithClockBanned();
+});
+
+const TRANSITION_IMPORTS = ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./failure-words.ts", "./board-view/pull-settled.ts", "./source.ts", "../lib/without-keys.ts"];
+
+function transitionFiles(): string[] {
+  const modules = readdirSync(MODULE_FOLDER).filter((name) => name.endsWith(".ts")).sort().map((name) => join(MODULE_FOLDER, name));
+  return [ORIGINAL_FILE, ...modules];
+}
+
+function importedFromTicketMode(file: string): string[] {
+  const specs = [...readFileSync(file, "utf8").matchAll(IMPORT_FROM)].map(([, from, bare]) => from ?? bare);
+  return specs.flatMap((spec) => {
+    if (!spec.startsWith(".")) return [spec];
+    const target = resolve(dirname(file), spec);
+    if (target === ORIGINAL_FILE || isInsideFolder(target)) return [];
+    const rel = relative(TICKET_MODE, target);
+    return [rel.startsWith("..") ? rel : `./${rel}`];
+  });
+}
+
+function isInsideFolder(target: string): boolean {
+  return !relative(MODULE_FOLDER, target).startsWith("..");
+}
+
+function assertTransitionsWithClockBanned(): void {
+  const restore = banClock();
   try {
-    const step = checkStep(undefined, { on: "watch", read: { head: HEAD, failing: [CHECK], failures: [{ name: CHECK, detailsUrl: JOB }], failedAt: 1, pendingRequired: [] }, now: 2 });
-    assert.equal(step.do, "read-logs");
+    assertRedCheckReadsLogs();
     assert.equal(cancelledStep({ taken: 0, refused: 0, stopped: false }, false).do, "rerun");
   } finally {
-    Date.now = realNow;
+    restore();
   }
-});
+}
+
+function assertRedCheckReadsLogs(): void {
+  const step = checkStep(undefined, { on: "watch", read: { head: HEAD, failing: [CHECK], failures: [{ name: CHECK, detailsUrl: JOB }], failedAt: 1, pendingRequired: [] }, now: 2 });
+  assert.equal(step.do, "read-logs");
+}
+
+function banClock(): () => void {
+  const realNow = Date.now;
+  Date.now = () => { throw new Error("the transition read the clock"); };
+  return () => { Date.now = realNow; };
+}
 
 test("A11-437: the bounds: a check red at a head is rerun before a round, a person is named after the rerun a reply asked for, and the cancelled runs are rerun twice and then stopped", () => {
   const read = { head: HEAD, failing: [CHECK], failures: [{ name: CHECK, detailsUrl: JOB }], failedAt: 1, pendingRequired: [] };

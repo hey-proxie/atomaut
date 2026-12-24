@@ -1,0 +1,82 @@
+// @ts-check
+
+/**
+ * The worker settings: the settings file a worker runs under, the flags it starts with, and the host's programs a worker may not write.
+ */
+
+import { join } from "node:path";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-dir.ts";
+import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import { trackerRenamedTools } from "../../plugins/registry.ts";
+import { newNamesOf, type RenamedTools } from "../../plugins/renamed-tools.ts";
+
+/** The host's programs a worker may not write, by name in its bin directory: the routing `gh` and the launcher `atomaut`. Their writers are the host's (`host:install`). */
+export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;
+/**
+ * The bin directory the installer uses when `host.json` names none.
+ * @param home the user's home directory, which the default bin directory is under
+ */
+export const defaultBinDir = (home: string): string => join(home, ".local", "bin");
+/** The paths of the host's protected programs in `binDir`. */
+export const protectedPaths = (binDir: string): string[] => PROTECTED_PROGRAMS.map((name) => join(binDir, name));
+
+/** The hook command a settings file names: this tool's `ticket:hook`, by absolute path, so it runs without the tool on `PATH`. */
+export type HookCommand = Readonly<{ node: string; bin: string }>;
+
+/**
+ * The ticket folder's `.claude/settings.local.json`. `readDirs` are the person's repositories, which the worker reads but never changes.
+ * `plugins` are enabled here because a worker starts in the ticket's folder, where no project settings of the person's apply. A new-ticket run
+ * (`writer`, the tracker's create tool, under its old name and any `renamed` one) also records each ticket it creates, as the creation returns (`ticket:hook post-tool-use`), so the board can check its outcome. Any other run records, the same way, the pull request a Bash command of its own opens.
+ * The rules live in this file, not only in flags: a session herdr restores after its own restart runs as a bare `claude --resume`, which keeps none of the flags, so the permission mode, the model and both hooks are read from this file again; the flags repeat them for the first start.
+ * @param given the settings' inputs, as one object
+ * @param given.model the model the worker runs on
+ * @param given.ticketDir the ticket's own folder, where the settings file is written
+ * @param given.readDirs the person's repositories, which the worker reads but never changes
+ * @param given.hook the hook command the settings file names
+ * @param given.plugins the plugins enabled for the worker
+ * @param given.writer the tracker's create tool, for a new-ticket run, or null for any other run
+ * @param given.renamed the tracker's tool names, under their old and new names
+ */
+export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer = null, renamed = trackerRenamedTools() }: {
+  model: string; ticketDir: string; readDirs: readonly string[]; hook: HookCommand; plugins?: readonly string[]; writer?: Pick<TrackerWriting, "createTool"> | null;
+  renamed?: RenamedTools;
+}): Record<string, unknown> {
+  return {
+    autoMemoryEnabled: false,
+    model,
+    permissions: { defaultMode: "bypassPermissions", additionalDirectories: [ticketDir, ...readDirs] },
+    ...(plugins.length > 0 ? { enabledPlugins: Object.fromEntries(plugins.map((plugin) => [plugin, true])) } : {}),
+    hooks: workerHooks({ hook, ticketDir, writer, renamed }),
+  };
+}
+
+function workerHooks({ hook, ticketDir, writer, renamed }: { hook: HookCommand; ticketDir: string; writer: Pick<TrackerWriting, "createTool"> | null; renamed: RenamedTools }): Record<string, unknown> {
+  const command = (event: string) => ({ type: "command", command: hook.node, args: [hook.bin, "ticket:hook", event, ticketDir], timeout: 30 });
+  return {
+    Stop: [{ hooks: [command("stop")] }],
+    PreToolUse: [{ matcher: "*", hooks: [command("pre-tool-use")] }],
+    PostToolUse: [{ matcher: writer === null ? "Bash" : [writer.createTool, ...newNamesOf(writer.createTool, renamed)].join("|"), hooks: [command("post-tool-use")] }],
+  };
+}
+
+/**
+ * The flags after the first prompt. `resume` is a Claude session to continue, the worker's own conversation, rather than a new one. `hostFile` is the host file the run is handed.
+ * `--disallowedTools` is last, so a list never swallows a flag after it (`wake.ts`'s seat flags say why).
+ * @param given the flags' inputs, as one object
+ * @param given.name the run's name
+ * @param given.model the model the worker runs on
+ * @param given.effort the effort level the worker runs at
+ * @param given.addDirs the directories the worker may add
+ * @param given.resume the Claude session to continue, or undefined for a new one
+ * @param given.hostFile the host file the run is handed, when it is
+ */
+export function workerFlags({ name, model, effort, addDirs, resume, hostFile }: { name: string; model: string; effort: string; addDirs: readonly string[]; resume?: string; hostFile?: string | undefined }): string[] {
+  return [...(resume ? ["--resume", resume] : []), "--model", model, "--effort", effort, "--name", name, ...addDirs.flatMap((dir) => ["--add-dir", dir]),
+    ...hostFileSettings(hostFile), "--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion"];
+}
+
+/**
+ * The board's host file `hostFile`, set in Claude Code's own settings for the run (HEY-258): it wins over the `ATOMAUT_HOST` the pane inherits from a herdr server, which a restart is needed to change. None
+ * without a host file. PURE.
+ */
+const hostFileSettings = (hostFile: string | undefined): string[] => (hostFile === undefined ? [] : ["--settings", JSON.stringify({ env: { [HOST_FILE_ENV]: hostFile } })]);

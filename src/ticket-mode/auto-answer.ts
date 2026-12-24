@@ -97,22 +97,32 @@ export type SourceReads = Readonly<{ entry: Entry; parent: Readonly<{ key: strin
  */
 export function sourcesFor({ entry, parent, ticketDir, folder, others }: SourceReads): readonly Source[] {
   const { ticket } = entry;
-  const files = (dir: string, owner: string): Source[] =>
-    markdownIn(dir).filter((path) => basename(path) !== "brief.md").map((path) => ({ label: `${owner}'s file ${basename(path)}`, text: textOf(path) }));
-  const docs = entry.repos.flatMap((repo) => REPO_DOCS.flatMap((name) => {
-    const path = join(folder, repo, name);
-    return existsSync(path) ? [{ label: `${repo}'s ${name}`, text: textOf(path) }] : [];
-  }));
-  const decided = others.flatMap((other) => {
-    const decisions = other.ticket.key === ticket.key ? null : decisionsOf(other.ticket.description);
-    return decisions === null ? [] : [{ label: `the Decisions of ${other.ticket.key}`, url: other.ticket.url, text: decisions }];
-  });
+  const docs = repoDocsOf(entry.repos, folder);
+  const decided = decisionSourcesOf(others, ticket);
   const all: Source[] = [
     { label: `the ticket ${ticket.key}`, url: ticket.url, text: ticket.description },
     ...(parent === null ? [] : [{ label: `the parent ticket ${parent.key}`, url: parent.url, text: parent.description }]),
-    ...files(ticketDir, ticket.key), ...(parent === null ? [] : files(join(ticketDir, "parent"), parent.key)), ...docs, ...decided,
+    ...sourceFilesIn(ticketDir, ticket.key), ...(parent === null ? [] : sourceFilesIn(join(ticketDir, "parent"), parent.key)), ...docs, ...decided,
   ];
   return withinBudget(all.filter(({ text }) => text.trim() !== "").map((source) => ({ ...source, text: cut(source.text, SOURCE_CHARS) })));
+}
+
+function sourceFilesIn(dir: string, owner: string): Source[] {
+  return markdownIn(dir).filter((path) => basename(path) !== "brief.md").map((path) => ({ label: `${owner}'s file ${basename(path)}`, text: textOf(path) }));
+}
+
+function repoDocsOf(repos: Entry["repos"], folder: string): Source[] {
+  return repos.flatMap((repo) => REPO_DOCS.flatMap((name) => {
+    const path = join(folder, repo, name);
+    return existsSync(path) ? [{ label: `${repo}'s ${name}`, text: textOf(path) }] : [];
+  }));
+}
+
+function decisionSourcesOf(others: readonly Entry[], ticket: Entry["ticket"]): Source[] {
+  return others.flatMap((other) => {
+    const decisions = other.ticket.key === ticket.key ? null : decisionsOf(other.ticket.description);
+    return decisions === null ? [] : [{ label: `the Decisions of ${other.ticket.key}`, url: other.ticket.url, text: decisions }];
+  });
 }
 
 /**
@@ -125,7 +135,7 @@ function withinBudget(sources: readonly Source[]): readonly Source[] {
   for (const source of sources) {
     spent += source.text.length;
     if (spent > SOURCES_CHARS) break;
-    kept.push(source);
+    else kept.push(source);
   }
   return kept;
 }
@@ -148,6 +158,10 @@ function textOf(path: string): string {
  */
 function markdownIn(dir: string): readonly string[] {
   if (!existsSync(dir)) return [];
+  return listMarkdown(dir);
+}
+
+function listMarkdown(dir: string): readonly string[] {
   try {
     return readdirSync(dir).filter((name) => name.endsWith(".md")).sort().map((name) => join(dir, name));
   } catch (err) {
@@ -228,8 +242,12 @@ export function objectIn(text: string): unknown {
   const from = text.indexOf("{");
   const to = text.lastIndexOf("}");
   if (from === -1 || to < from) return null;
+  return parseOrNull(text.slice(from, to + 1));
+}
+
+function parseOrNull(json: string): unknown {
   try {
-    return JSON.parse(text.slice(from, to + 1));
+    return JSON.parse(json);
   } catch {
     return null;
   }

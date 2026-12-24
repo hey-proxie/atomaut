@@ -3,16 +3,11 @@ import { ownerOf, RUNNER_PREFIX } from "../done-when.ts";
 import { escalationItem } from "../escalation.ts";
 import { isBoardMoved, isMovedLine } from "../after-merge-move.ts";
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
-import { windowEnd, type ObserveSpec, type Watch } from "./observe.ts";
+import { windowEnd, type ObserveSpec } from "./observe.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { CheckRecord, ChecksFile, CheckResult, Closer, RecordedRunner, Runner } from "./check-record.ts";
 
-/** Who runs a check: the board, which watches for what the check names; an agent, in a verifier run after release; or a person, under Needs you, for an item of the escalation list. */
-export type Runner = "board" | "agent" | "person";
-/** A runner as a record on disk may hold it: `session` is no runner any more, since the person's session may read results as anyone can, and a record written before keeps it until the migration rewrites the record. */
-export type RecordedRunner = Runner | "session";
-/** Who closed a check: the board, a verifier run, a person on the ticket board, or, on an older record, the person's session. */
-export type Closer = RecordedRunner;
-export type CheckResult = "passed" | "failed" | "superseded";
+export type { CheckRecord, ChecksFile, CheckResult, CheckState, Closer, RecordedRunner, Runner } from "./check-record.ts";
 
 const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", person: "run by the person", session: "run by the session (retired)" };
 /**
@@ -26,60 +21,6 @@ export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[ru
  * @param owner the owner the line names, or null when it names none
  */
 export const namedOwner = (owner: string | null | undefined): string | null => (owner === null || owner === undefined || owner === RUNNER_PREFIX ? null : owner);
-
-export type CheckState = "open" | CheckResult;
-
-export type CheckRecord = Readonly<{
-  id: string;
-  key: string;
-  url: string | null;
-  line: string;
-  /** Who the line names to run it, read by `ownerOf` when the record was made; null when it names no one. */
-  owner: string | null;
-  runner: RecordedRunner;
-  /** Why no verifier run holds an open `agent` check, as the last sweep found it (HEY-25): no place is free, or its change is not installed. Absent while a run holds it, or while it waits on something its own fields say. */
-  waitingFor?: "run" | "release";
-  /** The escalation item (A11-257) a person check is on, as the plan's `## After-merge checks` section names it. */
-  escalation?: string;
-  /** What the board watches for to pass or fail the check by itself, as the plan names it (`observe.ts`): the spec, when the board began to watch, and what it had read since. */
-  observe?: Watch;
-  /** What would close the check, in one line, as the plan says; not the evidence it was closed with, which is `result`. */
-  evidence?: string;
-  /** Why the board handed its own check to a verifier run (A11-302): its window closed without it seeing what the check names, or it could not read the source. Absent for a check that was an agent's from the plan. */
-  handedOff?: string;
-  /** The verifier run that checks an `agent` check (A11-302): the writer run's id once it is queued, and how many runs have been queued for it. */
-  verifier?: Readonly<{ run: string | null; tries: number }>;
-  /** How long after its release the check may first be run (A11-361), in milliseconds: the plan's `Window:` for an `agent` check. Absent when the plan gave none, and the line's own words are read instead (`window.ts`). */
-  windowMs?: number;
-  /** When the check is due (A11-361): its delay after the change was first read as installed. Until then it is shown as due and given to no verifier run. Absent while the change is not installed, or when the check has no delay. Also set when a verifier run said to read the check again (HEY-220). */
-  dueAt?: number;
-  /** How many times a verifier run said to read the check again, and why the last did (HEY-220). Absent until one does. */
-  readAgain?: Readonly<{ times: number; why: string }>;
-  /** What a verifier run said this host lacks (A11-361): the capability, in the run's words, a check that cannot run here parks on. It stays open, fails nothing and files no ticket of its own: one ticket is filed for each capability (`request`, the writer run, or null for none), and a runner that has it takes the check (`routedTo`). */
-  needs?: Readonly<{ capability: string; why: string; request?: string | null; routedTo?: string }>;
-  /** How many migration passes (A11-302) have been queued for a check still on the retired runner: after two, the board gives it to an agent. */
-  migrating?: Readonly<{ tries: number }>;
-  /** What the one-time migration (A11-302) did to the record: the runner it was read as, and when. */
-  migrated?: Readonly<{ from: RecordedRunner | "unnamed"; at: number }>;
-  /** When the check was listed: its run's finish, or the sweep that copied it when the run has none. */
-  listedAt: number;
-  /** When the check was shown to the person: the first sweep that listed it under Needs you. A record written before A11-302 may hold the time the session's queue listed it. Absent while it has not been shown. */
-  sentAt?: number;
-  /** When a Needs-you check fell overdue, once (7 days after it was shown). Absent while it is not overdue. */
-  overdueAt?: number;
-  state: CheckState;
-  /** The one line of evidence a pass or a fail was closed with, or the reason a check was superseded. */
-  result?: string;
-  closedBy?: Closer;
-  closedAt?: number;
-  /** True once the close is posted on the ticket, or while it is being posted; false when the tracker cannot post it. Absent while it is still to be posted. */
-  posted?: boolean;
-  /** A failed check's follow-up, once decided: the writer request it was filed by, or null when none is filed. Absent while it is undecided. */
-  followUp?: string | null;
-}>;
-
-/** What `after-merge-checks.json` holds: each check by its id. */
-export type ChecksFile = Readonly<{ checks: Readonly<Record<string, CheckRecord>> }>;
 
 export const emptyChecks = (): ChecksFile => ({ checks: {} });
 
@@ -250,20 +191,20 @@ function isUnseeded(checks: ChecksFile["checks"], run: ListedRun, listed: Listed
  * A check outlives its run: a listed line is copied once into a record of its own, which stays open until its runner closes it with one line of evidence.
  * @param file the checks on record
  * @param runs the runs whose listed lines are copied
- * @param now the time of the seeding
- * @param planned the planned checks of each ticket, by ticket key
+ * @param seeding the time of the seeding, and the planned checks
+ * @param seeding.now the time of the seeding
+ * @param seeding.planned the planned checks of each ticket, by ticket key
  */
-export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], now: number, planned: ReadonlyMap<string, readonly PlannedCheck[]> = new Map()): ChecksFile {
+export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], seeding: { now: number; planned?: ReadonlyMap<string, readonly PlannedCheck[]> }): ChecksFile {
+  const { now, planned = new Map() } = seeding;
   const checks: Record<string, CheckRecord> = { ...file.checks };
-  let added = 0;
   for (const run of runs) {
     for (const listed of listedLines(run).filter((each) => isUnseeded(checks, run, each))) {
       const id = idOfListed(checks, run, listed);
       checks[id] = recordOf({ id, line: listed.line }, run, { now, planned });
-      added += 1;
     }
   }
-  return added === 0 ? file : { checks };
+  return ticketsToSeed(file, runs).size === 0 ? file : { checks };
 }
 
 /**
@@ -307,13 +248,12 @@ const CLOSER_WORDS: Readonly<Record<Closer, string>> = { board: "the board", age
  * Close an open check with its result and evidence. A check closed already is refused (409), naming how it closed, and so is a check the file does not hold (404). PURE.
  * @param file the checks on record
  * @param id the id of the check
- * @param request the close the runner asks for
- * @param request.result the result the check closes with
- * @param request.evidence the one line of evidence, or the reason when superseded
- * @param request.by who closes the check
- * @param now the time of the close
+ * @param options the close the runner asks for, and the time of it
+ * @param options.request the close the runner asks for: the result the check closes with, the one line of evidence (or the reason when superseded), and who closes the check
+ * @param options.now the time of the close
  */
-export function closeCheck(file: ChecksFile, id: string, { result, evidence, by }: CloseRequest, now: number): Transition {
+export function closeCheck(file: ChecksFile, id: string, options: { request: CloseRequest; now: number }): Transition {
+  const { request: { result, evidence, by }, now } = options;
   const check = file.checks[id];
   if (check === undefined) return refused(404, `no After-merge check ${id}`);
   if (check.state !== "open") return refused(409, `${id} is already ${check.state}, closed by ${CLOSER_WORDS[check.closedBy ?? "person"]}: ${check.result ?? ""}`);

@@ -23,6 +23,10 @@ export const REVIEWER_STATE_DIR = stateEntryPath("");
 export function readReenqueueState(dir: string = REVIEWER_STATE_DIR, log: (line: string) => void = (line) => process.stderr.write(line)): CanaryState {
   const path = `${dir}/${CANARY_STATE_FILE}`;
   if (!existsSync(path)) return emptyCanaryState();
+  return parseStateFile(path, log);
+}
+
+function parseStateFile(path: string, log: (line: string) => void): CanaryState {
   try {
     return parseCanaryState(readFileSync(path, "utf8"));
   } catch (error) {

@@ -24,19 +24,24 @@ export async function writePlanBlockers(ctx: PoolContext, key: string, blockers:
     log(`${blockers.join(", ")} could not be recorded as blocking ${key}: this tracker takes no blockers, so the queue does not order them`);
     return [];
   }
-  const add = source.addBlockers.bind(source);
-  const attempt = async (keys: readonly string[]): Promise<boolean> => {
-    try {
-      await add(key, keys);
-      return true;
-    } catch (err) {
-      log(`${keys.join(", ")} could not be recorded as blocking ${key}: ${messageOf(err)}`);
-      return false;
-    }
-  };
+  return recordEachBlocker({ add: source.addBlockers.bind(source), key, blockers });
+}
+
+async function recordEachBlocker({ add, key, blockers }: { add: (key: string, blockerKeys: readonly string[]) => Promise<void>; key: string; blockers: readonly string[] }): Promise<readonly string[]> {
+  const attempt = (keys: readonly string[]) => tryRecordBlockers({ add, key, keys });
   if (await attempt(blockers)) return blockers;
   if (blockers.length === 1) return [];
   const each = [];
   for (const blocker of blockers) if (await attempt([blocker])) each.push(blocker);
   return each;
+}
+
+async function tryRecordBlockers({ add, key, keys }: { add: (key: string, blockerKeys: readonly string[]) => Promise<void>; key: string; keys: readonly string[] }): Promise<boolean> {
+  try {
+    await add(key, keys);
+    return true;
+  } catch (err) {
+    log(`${keys.join(", ")} could not be recorded as blocking ${key}: ${messageOf(err)}`);
+    return false;
+  }
 }

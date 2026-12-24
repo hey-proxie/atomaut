@@ -34,58 +34,90 @@ const hidden = (): boolean => document.visibilityState === "hidden";
  * @param options.maxWaitMs a function giving the longest wait, when it names less than the backoff
  */
 export function startPolling<T>({ read, onAnswer, repeat = true, maxWaitMs }: PollerOptions<T>): Poller<T> {
-  let failuresInARow = 0;
-  let settled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let inFlight: Readonly<{ controller: AbortController; answer: Promise<Answer<T> | null> }> | undefined;
+  const run = new PollRun({ read, onAnswer, repeat, maxWaitMs });
+  run.listenForWake();
+  if (!hidden()) void run.readNow();
+  return {
+    refresh: () => run.refresh(),
+    stop: () => run.stop(),
+  };
+}
 
-  const cancelTimer = () => {
-    clearTimeout(timer);
-    timer = undefined;
-  };
-  const scheduleNext = () => {
-    cancelTimer();
-    if (!hidden()) timer = setTimeout(readNow, Math.min(nextDelay(failuresInARow), maxWaitMs?.() ?? Infinity));
-  };
-  async function settle(controller: AbortController): Promise<Answer<T> | null> {
+type InFlight<T> = Readonly<{ controller: AbortController; answer: Promise<Answer<T> | null> }>;
+
+class PollRun<T> {
+  private readonly read: PollerOptions<T>["read"];
+  private readonly onAnswer: PollerOptions<T>["onAnswer"];
+  private readonly repeat: boolean;
+  private readonly maxWaitMs: PollerOptions<T>["maxWaitMs"];
+  private failuresInARow = 0;
+  private settled = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private inFlight: InFlight<T> | undefined;
+  private readonly wakeUp = (): void => this.readAfterWaking();
+  private readonly onVisibility = (): void => (hidden() ? this.cancelTimer() : this.wakeUp());
+
+  constructor({ read, onAnswer, repeat, maxWaitMs }: PollerOptions<T> & Readonly<{ repeat: boolean }>) {
+    this.read = read;
+    this.onAnswer = onAnswer;
+    this.repeat = repeat;
+    this.maxWaitMs = maxWaitMs;
+  }
+
+  listenForWake(): void {
+    document.addEventListener("visibilitychange", this.onVisibility);
+    window.addEventListener("focus", this.wakeUp);
+  }
+
+  stop(): void {
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    window.removeEventListener("focus", this.wakeUp);
+    this.cancelTimer();
+    this.inFlight?.controller.abort();
+  }
+
+  refresh(): Promise<Answer<T> | null> {
+    this.failuresInARow = 0;
+    return this.readNow();
+  }
+
+  readNow(): Promise<Answer<T> | null> {
+    this.cancelTimer();
+    if (this.inFlight !== undefined) return this.inFlight.answer;
+    const controller = new AbortController();
+    const answer = this.settle(controller);
+    this.inFlight = { controller, answer };
+    return answer;
+  }
+
+  private cancelTimer(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private scheduleNext(): void {
+    this.cancelTimer();
+    if (hidden()) return;
+    const { maxWaitMs } = this;
+    const wait = Math.min(nextDelay(this.failuresInARow), maxWaitMs?.() ?? Infinity);
+    this.timer = setTimeout(() => this.readNow(), wait);
+  }
+
+  private async settle(controller: AbortController): Promise<Answer<T> | null> {
+    const { read, onAnswer, repeat } = this;
     const answer = await read(controller.signal).catch(failedToSend);
     if (controller.signal.aborted) return null;
-    inFlight = undefined;
-    failuresInARow = answer.ok ? 0 : failuresInARow + 1;
-    settled = !repeat && answer.ok;
+    this.inFlight = undefined;
+    this.failuresInARow = answer.ok ? 0 : this.failuresInARow + 1;
+    this.settled = !repeat && answer.ok;
     onAnswer(answer);
-    if (!settled) scheduleNext();
+    if (!this.settled) this.scheduleNext();
     return answer;
   }
-  const readAfterWaking = () => {
-    if (hidden() || settled) return;
-    failuresInARow = 0;
-    void readNow();
-  };
-  function readNow(): Promise<Answer<T> | null> {
-    cancelTimer();
-    if (inFlight !== undefined) return inFlight.answer;
-    const controller = new AbortController();
-    const answer = settle(controller);
-    inFlight = { controller, answer };
-    return answer;
-  }
-  const refresh = (): Promise<Answer<T> | null> => {
-    failuresInARow = 0;
-    return readNow();
-  };
-  const onVisibility = () => (hidden() ? cancelTimer() : readAfterWaking());
 
-  document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("focus", readAfterWaking);
-  if (!hidden()) void readNow();
-  return {
-    refresh,
-    stop: () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("focus", readAfterWaking);
-      cancelTimer();
-      inFlight?.controller.abort();
-    },
-  };
+  private readAfterWaking(): void {
+    if (hidden() || this.settled) return;
+    this.failuresInARow = 0;
+    void this.readNow();
+  }
 }

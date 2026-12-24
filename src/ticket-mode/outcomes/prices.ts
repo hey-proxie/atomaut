@@ -43,7 +43,7 @@ export const PRICES: (Rates & { prefix?: string; model?: string; source?: string
  * @param cacheReadRate dollars per million for the cache-read tokens in place of the model's own: how `trace cost` reads a turn the way Claude Code's own display does
  */
 export function costOf(model: string | undefined, tokens: Tokens, cacheReadRate?: number): number | null {
-  return costAt(PRICES, model, tokens, cacheReadRate);
+  return costAt(PRICES, model, { tokens, cacheReadRate });
 }
 
 /**
@@ -51,10 +51,12 @@ export function costOf(model: string | undefined, tokens: Tokens, cacheReadRate?
  * any other row by its exact `model`.
  * @param prices the price rows the turn is matched against
  * @param model the turn's model, when it names one
- * @param tokens the turn's tokens
- * @param cacheReadRate dollars per million for the cache-read tokens in place of the model's own: how `trace cost` reads a turn the way Claude Code's own display does
+ * @param turn the turn's tokens, and how its cache reads are priced
+ * @param turn.tokens the turn's tokens
+ * @param turn.cacheReadRate dollars per million for the cache-read tokens in place of the model's own: how `trace cost` reads a turn the way Claude Code's own display does
  */
-export function costAt(prices: readonly PriceRow[], model: string | undefined, tokens: Tokens, cacheReadRate?: number): number | null {
+export function costAt(prices: readonly PriceRow[], model: string | undefined, turn: { tokens: Tokens; cacheReadRate?: number }): number | null {
+  const { tokens, cacheReadRate } = turn;
   const price = prices.find((entry) => (entry.model === undefined ? model?.startsWith(entry.prefix ?? "") : model === entry.model));
   if (!price) return null;
   if (price.maxPrompt !== undefined && tokens.input + tokens.cacheRead + tokens.cacheWrite5m + tokens.cacheWrite1h > price.maxPrompt) return null;

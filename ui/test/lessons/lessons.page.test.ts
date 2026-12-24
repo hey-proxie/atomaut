@@ -50,7 +50,7 @@ async function serveLessons(context: BrowserContext, stateDir: string): Promise<
   await context.route(/\/api\/lessons(\/[a-z]+)?$/, (route) => {
     const request = route.request();
     const path = /(\/api\/lessons(?:\/[a-z]+)?)$/.exec(request.url())?.[1] ?? "";
-    const [status, body] = lessonsRoute({ stateDir, on: true }, request.method(), path, request.postDataJSON() ?? {}) ?? [404, { error: "no route" }];
+    const [status, body] = lessonsRoute({ stateDir, on: true }, { method: request.method(), path, body: request.postDataJSON() ?? {} }) ?? [404, { error: "no route" }];
     return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   });
 }

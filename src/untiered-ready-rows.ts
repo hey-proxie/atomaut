@@ -64,23 +64,28 @@ export function untieredReadyRows({ trackers }: { trackers: TrackerReader[]; }):
   const rows: UntieredRow[] = [];
   const apart: UntieredRow[] = [];
   const refused: string[] = [];
-  for (const tracker of trackers) {
-    const where = tracker.repo;
-    let listed: ReadyRow[];
-    try {
-      listed = tracker.listRows();
-    } catch (err) {
-      refused.push(`the ready rows of ${where} (${firstLine(err)})`);
-      continue;
-    }
-    if (listed.length >= ROW_LIST_LIMIT) {
-      refused.push(`the ready rows of ${where} (${listed.length} rows reached the ${ROW_LIST_LIMIT} limit, so the list may be cut short)`);
-      continue;
-    }
-    for (const row of listed) noteReadyRow({ row, tracker, refused, rows, apart });
-  }
+  for (const tracker of trackers) noteTrackerReadyRows({ tracker, refused, rows, apart });
   if (refused.length > 0) return { status: "unknown", reads: refused };
   return { status: "read", count: rows.length, rows, apart };
+}
+
+function noteTrackerReadyRows({ tracker, refused, rows, apart }: { tracker: TrackerReader; refused: string[]; rows: UntieredRow[]; apart: UntieredRow[]; }): void {
+  const where = tracker.repo;
+  const listed = listedReadyRowsOf({ tracker, where, refused });
+  if (listed.length >= ROW_LIST_LIMIT) {
+    refused.push(`the ready rows of ${where} (${listed.length} rows reached the ${ROW_LIST_LIMIT} limit, so the list may be cut short)`);
+    return;
+  }
+  for (const row of listed) noteReadyRow({ row, tracker, refused, rows, apart });
+}
+
+function listedReadyRowsOf({ tracker, where, refused }: { tracker: TrackerReader; where: string; refused: string[]; }): ReadyRow[] {
+  try {
+    return tracker.listRows();
+  } catch (err) {
+    refused.push(`the ready rows of ${where} (${firstLine(err)})`);
+    return [];
+  }
 }
 
 /**

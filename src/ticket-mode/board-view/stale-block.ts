@@ -78,7 +78,7 @@ export function staleBlocks(entry: ViewEntry, now: number): readonly StaleBlock[
   return openPulls(entry).flatMap(({ url }) => {
     const head = entry.pullHeads?.[url];
     const stood = head !== undefined && head.review === "changes-requested" && head.blockedSince !== undefined && now - head.blockedSince > limit;
-    return head === undefined || !stood || standoffHolds(entry, entry.standoff, url, head.head, now) ? [] : [{ url, head: head.head }];
+    return head === undefined || !stood || standoffHolds(entry, entry.standoff, { url, head: head.head, now }) ? [] : [{ url, head: head.head }];
   });
 }
 
@@ -87,11 +87,13 @@ export function staleBlocks(entry: ViewEntry, now: number): readonly StaleBlock[
  * the worker next, an amended one to the reviewer). A stand-off whose rounds have both ended, or whose round failed, holds nothing: the flag fires once the block has stood the limit, as it always did. PURE.
  * @param entry the run the pull request belongs to
  * @param standoff the stand-off the run holds, if any
- * @param url the address of the pull request
- * @param head the commit the pull request is at
- * @param now the time of this look
+ * @param look the pull request's address, the commit it is at, and the time of this look
+ * @param look.url the address of the pull request
+ * @param look.head the commit the pull request is at
+ * @param look.now the time of this look
  */
-function standoffHolds(entry: ViewEntry, standoff: ViewStandoff | undefined, url: string, head: string, now: number): boolean {
+function standoffHolds(entry: ViewEntry, standoff: ViewStandoff | undefined, look: { url: string; head: string; now: number }): boolean {
+  const { url, head, now } = look;
   if (!isStandoffOf(standoff, url, head)) return false;
   if (standoff.stage === "open") return isWatched(entry);
   return standoff.stage === "planned" && now - (standoff.decidedAt ?? 0) <= STALE_BLOCK_MINUTES * 60_000;

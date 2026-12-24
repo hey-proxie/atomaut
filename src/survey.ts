@@ -128,14 +128,19 @@ function firstLine(cause: unknown): string {
  */
 export function runRead(task: ReadTask, { cwd, readFile }: { cwd: string; readFile: typeof readFileSync; }): Result {
   try {
-    const lines = (readFile(join(cwd, task.path), "utf8") as string).split("\n");
-    const offset = task.offset ?? 1;
-    const limit = task.limit ?? DEFAULT_READ_LIMIT;
-    const slice = lines.slice(offset - 1, offset - 1 + limit);
-    return { task, ok: true, output: slice.map((line, i) => `${offset + i}\t${line}`).join("\n") };
+    const text = readFile(join(cwd, task.path), "utf8") as string;
+    return { task, ok: true, output: numberedRange(text, task) };
   } catch (cause) {
     return { task, ok: false, error: firstLine(cause) };
   }
+}
+
+function numberedRange(text: string, task: ReadTask): string {
+  const lines = text.split("\n");
+  const offset = task.offset ?? 1;
+  const limit = task.limit ?? DEFAULT_READ_LIMIT;
+  const slice = lines.slice(offset - 1, offset - 1 + limit);
+  return slice.map((line, i) => `${offset + i}\t${line}`).join("\n");
 }
 
 /**

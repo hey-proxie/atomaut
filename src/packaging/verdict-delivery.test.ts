@@ -31,12 +31,12 @@ afterEach(() => forgetActivation());
  *
  * @param pr the pull request number the verdict is for
  * @param head the commit the review is of
- * @param verdict the verdict word
- * @param options the optional parts of the block
+ * @param options the verdict word, and the optional parts of the block
+ * @param options.verdict the verdict word
  * @param options.bullet whether the first line carries the bullet Codex puts before the first line of its final message
  * @param options.body the body text that follows the verdict line
  */
-function pane(pr: number, head: string, verdict: string, { bullet = false, body = "**Review body**" }: { bullet?: boolean; body?: string } = {}): string {
+function pane(pr: number, head: string, { verdict, bullet = false, body = "**Review body**" }: { verdict: string; bullet?: boolean; body?: string }): string {
   return ["some review output", `${bullet ? "• " : ""}BEGIN REVIEW VERDICT #${pr} at ${head}`, `verdict: ${verdict}`, body, `END REVIEW VERDICT #${pr}`].join("\n");
 }
 
@@ -52,17 +52,17 @@ function verdictComment(pr: number, head8: string, verdict: string) {
 }
 
 test("#1649 (1) THE DROP: the strict reader rejects a bulleted block; the delivery reader reads it, and the body keeps its own bullet", () => {
-  const block = pane(1615, HEAD, "convinced", { bullet: true, body: "• a bullet in the body" });
+  const block = pane(1615, HEAD, { verdict: "convinced", bullet: true, body: "• a bullet in the body" });
   assert.equal(outsideVerdictBlock(block, 1615), null, "the strict reader is what dropped #1615's verdict");
   assert.deepEqual(outsideVerdictBlock(block, 1615, { bulleted: true }), { head: HEAD, verdict: "convinced", body: "• a bullet in the body" });
-  assert.equal(outsideVerdictBlock(pane(1615, HEAD, "convinced"), 1615, { bulleted: true })?.verdict, "convinced", "an unbulleted block reads the same");
+  assert.equal(outsideVerdictBlock(pane(1615, HEAD, { verdict: "convinced" }), 1615, { bulleted: true })?.verdict, "convinced", "an unbulleted block reads the same");
 });
 
 test("#1649 (2) THE FLAG: OFF does not post a bulleted block; ON posts it once, through the door, as the reviewer", () => {
   const calls: string[][] = [];
   const door: DoorRun = (_file, args) => { calls.push(args); };
   const outside = [{ session: "reviewer-1650", pr: 1650 }];
-  const read = () => pane(1650, HEAD, "not-convinced", { bullet: true });
+  const read = () => pane(1650, HEAD, { verdict: "not-convinced", bullet: true });
   assert.deepEqual(postOutsideVerdicts({ outside, read, env: () => ({}), door: "door", run: door }), [], "the flag is OFF by default: the strict reader");
   assert.equal(calls.length, 0);
   const posted = postOutsideVerdicts({ outside, read, env: () => ({}), door: "door", run: door, delivery: true });
@@ -180,15 +180,15 @@ test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and post
   const calls: string[][] = [];
   const door: DoorRun = (_file, args) => { calls.push(args); };
   const run = (args: string[]) => {
-    if (args.includes("read")) return pane(1654, HEAD, "convinced", { bullet: true });
+    if (args.includes("read")) return pane(1654, HEAD, { verdict: "convinced", bullet: true });
     throw new Error(`unexpected herdr call: ${args.join(" ")}`);
   };
-  assert.deepEqual(postOutsideVerdictsOf(registry, run, door, dir), [], "the flag is OFF: the strict reader posts nothing, and says nothing");
+  assert.deepEqual(postOutsideVerdictsOf(registry, run, { doorRun: door, dir }), [], "the flag is OFF: the strict reader posts nothing, and says nothing");
   assert.equal(calls.length, 0);
   assert.throws(() => readFileSync(join(dir, VERDICT_LEDGER_FILE), "utf8"), "the flag is OFF: no record is written");
 
   switchDeliveryOn(dir);
-  assert.deepEqual(postOutsideVerdictsOf(registry, run, door, dir), [`posted the convinced verdict for #1654 at ${SHORT_HEAD} from outside reviewer reviewer-1654`]);
+  assert.deepEqual(postOutsideVerdictsOf(registry, run, { doorRun: door, dir }), [`posted the convinced verdict for #1654 at ${SHORT_HEAD} from outside reviewer reviewer-1654`]);
   assert.equal(calls.length, 1, "ON: the bulleted block is posted through the door");
   const ledger = parseVerdictLedger(readFileSync(join(dir, VERDICT_LEDGER_FILE), "utf8"));
   assert.deepEqual(Object.keys(ledger), [`reviewer-1654@${HEAD}`], "ON: the bulleted block is recorded");
@@ -197,7 +197,7 @@ test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and post
 
   const quiet = tmpDir("verdict-wake-quiet-");
   switchDeliveryOn(quiet);
-  assert.deepEqual(postOutsideVerdictsOf(registry, () => "no verdict in this pane", door, quiet), []);
+  assert.deepEqual(postOutsideVerdictsOf(registry, () => "no verdict in this pane", { doorRun: door, dir: quiet }), []);
   assert.throws(() => readFileSync(join(quiet, VERDICT_LEDGER_FILE), "utf8"), "a pane with no block writes no record");
 });
 

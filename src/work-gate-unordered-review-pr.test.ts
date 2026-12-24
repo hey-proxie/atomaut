@@ -24,7 +24,7 @@ const prOf = (over: Pr = {}): Pr => ({
   mergeStateStatus: "BLOCKED", headRefName: "agent/some-slug-3993", labels: [{ name: "session:worker-3993" }], closingIssuesReferences: [], comments: [], reviews: [],
   author: { login: "a11ign-ai-workers" }, reviewDecision: "REVIEW_REQUIRED", ...over,
 });
-const ordersOf = (pr: Pr, nowMs = NOW): Order[] => perPullRequestOrders([pr], REQUIRED, null, nowMs) as Order[];
+const ordersOf = (pr: Pr, nowMs = NOW): Order[] => perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: nowMs }) as Order[];
 const unordered = (pr: Pr, nowMs = NOW): Order[] => ordersOf(pr, nowMs).filter((o) => o.causeKey.includes("/unordered/"));
 
 test("(1) the chairman's fixture: ready, REVIEW_REQUIRED, green, `gate` PRESENT -> `reviewer-<n>/draft-awaiting-verdict` on the first tick, and nothing else", () => {
@@ -58,7 +58,7 @@ test("(2b) the order names the reading it could and could not make, and the reme
 });
 
 test("(2c) an unread required list: a settled-green rollup is offered to its reviewer, so the unordered order does not fire (the list is not read for this alone)", () => {
-  const orders = perPullRequestOrders([prOf()], null, null, NOW) as Order[];
+  const orders = perPullRequestOrders([prOf()], null, { baseTip: null, now: NOW }) as Order[];
   assert.deepEqual(orders.map((o) => o.cause), ["draft-awaiting-verdict"]);
 });
 
@@ -126,6 +126,6 @@ test("(6) one per head: a new head is a new key, the same head the same key; asc
   const key = (head: string) => unordered(prOf({ headRefOid: head }))[0].causeKey;
   assert.equal(key("ab698778cafe0000"), key("ab698778deadbeef"));
   assert.notEqual(key("ab698778cafe0000"), key("fedc4321cafe0000"));
-  const two = perPullRequestOrders([prOf({ number: 9 }), prOf({ number: 3 })], REQUIRED, null, NOW) as Order[];
+  const two = perPullRequestOrders([prOf({ number: 9 }), prOf({ number: 3 })], REQUIRED, { baseTip: null, now: NOW }) as Order[];
   assert.deepEqual(two.filter((o) => o.causeKey.includes("/unordered/")).map((o) => o.causeKey.split("/")[2]), ["pr-3", "pr-9"]);
 });

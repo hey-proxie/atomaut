@@ -38,6 +38,12 @@ type Reply = { status?: number; body?: unknown; throws?: boolean; hangs?: boolea
 const choice = (value: string, confidence: number) => ({ answers: { class: { type: "choice", choice: value, probabilities: {}, confidence } } });
 const sent = (call: { init: any }) => JSON.parse(call.init.body);
 
+async function assertSwitchedOffNoAsk(switches: DecisionDeps["switches"]): Promise<void> {
+  const rigged = rig({ triage: JEV, switches });
+  const matched = await matchFailureClass(KIND_MATCH, INDEX, rigged.deps);
+  assert.deepEqual([matched.classId, matched.via, matched.reason, rigged.net.calls.length, rigged.reads, rigged.log()], ["main-red", "none", "the use is switched off", 0, [], []]);
+}
+
 function rig(opts: { triage?: unknown, switches?: DecisionDeps["switches"], reply?: Reply | Reply[], readKey?: (path: string) => string } = {}) {
   const dir = tmpDir("class-match-");
   const net = fakeFetch(opts.reply ?? { body: choice("copy-drift", 0.95) });
@@ -90,11 +96,7 @@ test("the key missing: the kind rule, no throw, fetch zero times, ONE diagnostic
 });
 
 test("the use switched off (absent, or false): the provider is not asked even with a key, and a kind still places", async () => {
-  for (const switches of [{}, { "failure-class-match": false }] as const) {
-    const rigged = rig({ triage: JEV, switches });
-    const matched = await matchFailureClass(KIND_MATCH, INDEX, rigged.deps);
-    assert.deepEqual([matched.classId, matched.via, matched.reason, rigged.net.calls.length, rigged.reads, rigged.log()], ["main-red", "none", "the use is switched off", 0, [], []]);
-  }
+  for (const switches of [{}, { "failure-class-match": false }] as const) await assertSwitchedOffNoAsk(switches);
 });
 
 test("provider on: a confident answer classes an incident whose kind places nowhere, with one request carrying only the trimmed state and the class choices", async () => {
@@ -133,17 +135,19 @@ test("a confidence under the floor is the rule's answer: none-of-these for an un
   assert.equal((await matchFailureClass(INCIDENT, INDEX, rig({ triage: JEV, reply: { body: choice("copy-drift", FLOOR) } }).deps)).classId, "copy-drift");
 });
 
+async function assertReplyTakesRule(reply: Reply): Promise<void> {
+  const rigged = rig({ triage: JEV, reply });
+  const miss = await matchFailureClass(INCIDENT, INDEX, rigged.deps);
+  const hit = await matchFailureClass(KIND_MATCH, INDEX, rigged.deps);
+  assert.deepEqual([miss.classId, hit.classId, rigged.net.calls.length], [null, "main-red", 2], JSON.stringify(reply));
+}
+
 test("a refusal, a timeout, a thrown fetch and a malformed or invented answer all take the rule, with no throw", async () => {
   const replies: Reply[] = [
     { status: 401 }, { status: 503 }, { hangs: true }, { throws: true }, { body: null }, { body: { answers: {} } },
     { body: choice("not-a-class", 0.99) }, { body: { answers: { class: { type: "choice", choice: "copy-drift" } } } }, { body: choice("copy-drift", 7) },
   ];
-  for (const reply of replies) {
-    const rigged = rig({ triage: JEV, reply });
-    const miss = await matchFailureClass(INCIDENT, INDEX, rigged.deps);
-    const hit = await matchFailureClass(KIND_MATCH, INDEX, rigged.deps);
-    assert.deepEqual([miss.classId, hit.classId, rigged.net.calls.length], [null, "main-red", 2], JSON.stringify(reply));
-  }
+  for (const reply of replies) await assertReplyTakesRule(reply);
 });
 
 test("the rule: the class id, or any declared kind, matches exactly; a near miss, an empty kind and a class named none-of-these do not", () => {
@@ -254,6 +258,15 @@ const COPY_DRIFT_ROWS: [number, string][] = [
   [4607, "Stuck pr-checks-failing: lab#52 (the lab status page, a11ign#4567) is red and nothing has fixed it"],
 ];
 
+async function groupCopyDriftRow({ number, title, answering, groups }: { number: number, title: string, answering: typeof fetch, groups: { grouped: Map<string, number[]>, ruleOnly: Map<string, number[]> } }): Promise<void> {
+  const incident: Incident = { kind: "defect", title, cause: "" };
+  const on = rig({ triage: JEV }).deps;
+  const viaProvider = await classifyIncident(incident, INDEX, { ...on, fetch: answering });
+  const viaRule = await classifyIncident(incident, INDEX, rig().deps);
+  if (viaProvider.label !== null) groups.grouped.set(viaProvider.label, [...(groups.grouped.get(viaProvider.label) ?? []), number]);
+  if (viaRule.label !== null) groups.ruleOnly.set(viaRule.label, [...(groups.ruleOnly.get(viaRule.label) ?? []), number]);
+}
+
 test("replay of the 2026-10-09 copy-drift rows: the kind rule groups none of them, a fake answer groups the six that are copy drift and not #4607", async () => {
   const answering = (async (_url: string, init: any) => {
     const title: string = JSON.parse(init.body).state.title;
@@ -262,14 +275,7 @@ test("replay of the 2026-10-09 copy-drift rows: the kind rule groups none of the
   }) as unknown as typeof fetch;
   const grouped = new Map<string, number[]>();
   const ruleOnly = new Map<string, number[]>();
-  for (const [number, title] of COPY_DRIFT_ROWS) {
-    const incident: Incident = { kind: "defect", title, cause: "" };
-    const on = rig({ triage: JEV }).deps;
-    const viaProvider = await classifyIncident(incident, INDEX, { ...on, fetch: answering });
-    const viaRule = await classifyIncident(incident, INDEX, rig().deps);
-    if (viaProvider.label !== null) grouped.set(viaProvider.label, [...(grouped.get(viaProvider.label) ?? []), number]);
-    if (viaRule.label !== null) ruleOnly.set(viaRule.label, [...(ruleOnly.get(viaRule.label) ?? []), number]);
-  }
+  for (const [number, title] of COPY_DRIFT_ROWS) await groupCopyDriftRow({ number, title, answering, groups: { grouped, ruleOnly } });
   assert.deepEqual([...ruleOnly], []);
   assert.deepEqual([...grouped], [["class:copy-drift", [4370, 4371, 4515, 4557, 4569, 4582]]]);
 });
@@ -410,6 +416,12 @@ test("the child with no provider labels nothing and a refused label call does no
   assert.match(lines.join(""), /could not label #10 as class:copy-drift \(HTTP 422\)/);
 });
 
+async function readAndSettle(read: () => unknown): Promise<void> {
+  read();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
 test("the whole path, on the 2026-10-09 rows: the tick queues three at a time, the child labels the six copy-drift rows and not #4607", async () => {
   const rows = COPY_DRIFT_ROWS.map(([number, title]) => ({ number, title }));
   const dir = tmpDir("class-match-e2e-");
@@ -427,7 +439,7 @@ test("the whole path, on the 2026-10-09 rows: the tick queues three at a time, t
     ask: (repo, batch) => { void labelUnclassedRows(batch, { run: NO_GH, repo, index, deps, statePath, now: () => 1 }).then((a) => labelled.push(...Object.entries(a).filter(([, label]) => label !== null).map(([n]) => Number(n)))); },
   };
   const read = () => readClassRepeat(NO_GH, "o/r", { root: dir, read: () => CLASS_INDEX, match, log: () => {}, now: 0 });
-  for (let i = 0; i < 4; i += 1) { read(); await new Promise((resolve) => setImmediate(resolve)); await new Promise((resolve) => setTimeout(resolve, 20)); }
+  for (let i = 0; i < 4; i += 1) await readAndSettle(read);
   assert.deepEqual(labelled.sort(), [4370, 4371, 4515, 4557, 4569, 4582]);
   const edited = [...world.rows.values()].filter((row) => row.labels.includes("class:copy-drift")).map((row) => row.number).sort();
   assert.deepEqual(edited, labelled);

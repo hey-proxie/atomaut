@@ -50,12 +50,16 @@ export function writeLocalReview(path: string, tree: string, record: LocalReview
  */
 export function readLocalReviews(path: string, read: (path: string) => string = (p) => readFileSync(p, "utf8")): LocalReviewRecords {
   try {
-    const parsed: unknown = JSON.parse(read(path));
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return Object.fromEntries(Object.entries(parsed).filter(([, record]) => isRecord(record)));
+    return parseRecords(read(path));
   } catch {
     return {};
   }
+}
+
+function parseRecords(text: string): LocalReviewRecords {
+  const parsed: unknown = JSON.parse(text);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  return Object.fromEntries(Object.entries(parsed).filter(([, record]) => isRecord(record)));
 }
 
 /**
@@ -80,6 +84,8 @@ export type LocalReviewVerdict = Readonly<{ refusal: string | null; note: string
  */
 export const short = (sha: string): string => sha.slice(0, 8);
 
+const REVIEW_HOW = "Run `atomaut ticket:review-local` in this worktree after your last commit (with `--base <branch>` for a stacked pull request), fix each blocking finding, commit, and run it again";
+
 /**
  * THE CHECK (PURE), made only on a run the pool marked with the local review on: a create needs a review of this tree at `head`, its current commit. A convinced one passes, and a not convinced
  * one refuses: its blocking findings are fixed before the pull request opens. One with no verdict passes only when the body has a `## Local review` section that says the reviewer could not run, so a host whose reviewer is down does not hold every worker.
@@ -92,25 +98,26 @@ export const short = (sha: string): string => sha.slice(0, 8);
  * @param check.key the ticket's key
  */
 export function localReviewCheck({ record, head, base, body, key }: { record: LocalReviewRecord | null; head: string | null; base: string; body: string; key: string }): LocalReviewVerdict {
-  const how = "Run `atomaut ticket:review-local` in this worktree after your last commit (with `--base <branch>` for a stacked pull request), fix each blocking finding, commit, and run it again";
   if (head === null) return { refusal: `pr-open: REFUSED -- this tree's commit could not be read, so ${key}'s local review cannot be checked against it. Nothing was sent to GitHub (A11-440).`, note: null };
-  if (record === null) {
-    return { refusal: `pr-open: REFUSED -- this machine has the reviewer review a worker's local diff before its pull request opens (\`tickets.localReview\`), and no review of this tree ran for ${key}. `
-      + `${how}. Nothing was sent to GitHub (A11-440).`, note: null };
-  }
-  if (record.head !== head) {
-    return { refusal: `pr-open: REFUSED -- the last local review of this tree was at ${short(record.head)}, and it is now at ${short(head)}: a commit since then has not been reviewed. `
-      + `${how}. Nothing was sent to GitHub (A11-440).`, note: null };
-  }
-  if (record.base !== base) {
-    return { refusal: `pr-open: REFUSED -- the local review at ${short(head)} read the diff against ${record.base}, and this pull request's diff is against ${base}. `
-      + `${how}, with the same \`--base\` you give pr:open. Nothing was sent to GitHub (A11-440).`, note: null };
-  }
+  if (record === null) return { refusal: `pr-open: REFUSED -- this machine has the reviewer review a worker's local diff before its pull request opens (\`tickets.localReview\`), and no review of this tree ran for ${key}. `
+    + `${REVIEW_HOW}. Nothing was sent to GitHub (A11-440).`, note: null };
+  const stale = staleRefusal(record, head, base);
+  if (stale !== null) return { refusal: stale, note: null };
+  return verdictOfReview(record, head, body);
+}
+
+function staleRefusal(record: LocalReviewRecord, head: string, base: string): string | null {
+  if (record.head !== head) return `pr-open: REFUSED -- the last local review of this tree was at ${short(record.head)}, and it is now at ${short(head)}: a commit since then has not been reviewed. `
+    + `${REVIEW_HOW}. Nothing was sent to GitHub (A11-440).`;
+  if (record.base !== base) return `pr-open: REFUSED -- the local review at ${short(head)} read the diff against ${record.base}, and this pull request's diff is against ${base}. `
+    + `${REVIEW_HOW}, with the same \`--base\` you give pr:open. Nothing was sent to GitHub (A11-440).`;
+  return null;
+}
+
+function verdictOfReview(record: LocalReviewRecord, head: string, body: string): LocalReviewVerdict {
   if (record.verdict === "convinced") return { refusal: null, note: `LOCAL-REVIEW: convinced at ${short(head)}` };
-  if (record.verdict === "not convinced") {
-    return { refusal: `pr-open: REFUSED -- the local review at ${short(head)} was not convinced${record.review === null ? "" : ` (its findings: ${record.review})`}. Fix each blocking finding with a test, `
-      + `commit, and run \`atomaut ticket:review-local\` again: the pull request opens once a review of the current commit is convinced. Nothing was sent to GitHub (A11-440).`, note: null };
-  }
+  if (record.verdict === "not convinced") return { refusal: `pr-open: REFUSED -- the local review at ${short(head)} was not convinced${record.review === null ? "" : ` (its findings: ${record.review})`}. Fix each blocking finding with a test, `
+    + `commit, and run \`atomaut ticket:review-local\` again: the pull request opens once a review of the current commit is convinced. Nothing was sent to GitHub (A11-440).`, note: null };
   const why = record.problem === undefined ? "" : ` (${record.problem})`;
   if (!LOCAL_REVIEW_SECTION.test(body)) {
     return { refusal: `pr-open: REFUSED -- the local review at ${short(head)} gave no verdict${why}, and the body has no \`## Local review\` section. Run it again, or say there that the reviewer `

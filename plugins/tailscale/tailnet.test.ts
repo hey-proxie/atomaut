@@ -46,8 +46,8 @@ test("serve and remove are built for one port each, and no builder names funnel 
 test("the agents host's serve config reads as its entries: the :443 Funnel, and :8443 plain", () => {
   const entries = parseServeStatus(AGENTS_HOST);
   assert.ok(entries);
-  assert.deepEqual(portState(entries, "agents.tail1234.ts.net", 443, 8787), { kind: "foreign", proxy: null, funnel: true });
-  assert.deepEqual(portState(entries, "agents.tail1234.ts.net", 8443, 8788), { kind: "ours", proxy: "http://127.0.0.1:8788", funnel: false });
+  assert.deepEqual(portState(entries, "agents.tail1234.ts.net", { port: 443, local: 8787 }), { kind: "foreign", proxy: null, funnel: true });
+  assert.deepEqual(portState(entries, "agents.tail1234.ts.net", { port: 8443, local: 8788 }), { kind: "ours", proxy: "http://127.0.0.1:8788", funnel: false });
   assert.deepEqual(parseServeStatus(""), { web: {}, funnel: {} }, "empty output is an empty config");
   assert.equal(parseServeStatus("not json"), null);
 });
@@ -56,17 +56,17 @@ test("a port is free, this board's own, foreign, or on Funnel, against the loopb
   const name = "agents.tail1234.ts.net";
   const free = parseServeStatus("{}");
   assert.ok(free);
-  assert.deepEqual(portState(free, name, 9443, 4748), { kind: "free", proxy: null, funnel: false });
+  assert.deepEqual(portState(free, name, { port: 9443, local: 4748 }), { kind: "free", proxy: null, funnel: false });
   const ours = parseServeStatus(JSON.stringify({ Web: { [`${name}:9443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:4748" } } } } }));
   assert.ok(ours);
-  assert.equal(portState(ours, name, 9443, 4748).kind, "ours");
-  assert.equal(portState(ours, name, 9443, 4749).kind, "foreign", "the same port proxying to another loopback port is not this board's");
+  assert.equal(portState(ours, name, { port: 9443, local: 4748 }).kind, "ours");
+  assert.equal(portState(ours, name, { port: 9443, local: 4749 }).kind, "foreign", "the same port proxying to another loopback port is not this board's");
   const extra = parseServeStatus(JSON.stringify({ Web: { [`${name}:9443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:4748" }, "/x": { Proxy: "http://127.0.0.1:9" } } } } }));
   assert.ok(extra);
-  assert.equal(portState(extra, name, 9443, 4748).kind, "foreign", "an extra handler is another entry");
+  assert.equal(portState(extra, name, { port: 9443, local: 4748 }).kind, "foreign", "an extra handler is another entry");
   const funnelOnOurs = parseServeStatus(JSON.stringify({ Web: { [`${name}:9443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:4748" } } } }, AllowFunnel: { [`${name}:9443`]: true } }));
   assert.ok(funnelOnOurs);
-  assert.deepEqual(portState(funnelOnOurs, name, 9443, 4748), { kind: "ours", proxy: "http://127.0.0.1:4748", funnel: true });
+  assert.deepEqual(portState(funnelOnOurs, name, { port: 9443, local: 4748 }), { kind: "ours", proxy: "http://127.0.0.1:4748", funnel: true });
 });
 
 test("a serve config whose Web or AllowFunnel is not an object is refused, not read as an empty config", () => {
@@ -80,10 +80,10 @@ test("a Funnel flag that is not exactly false is read as Funnel on, so a malform
   const name = "agents.tail1234.ts.net";
   const web = { [`${name}:9443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:4748" } } } };
   const flagged = (flag: unknown) => parseServeStatus(JSON.stringify({ Web: web, AllowFunnel: { [`${name}:9443`]: flag } }));
-  assert.equal(portState(flagged(false)!, name, 9443, 4748).funnel, false, "an explicit false is private");
-  assert.equal(portState(flagged(true)!, name, 9443, 4748).funnel, true);
-  assert.equal(portState(flagged("yes")!, name, 9443, 4748).funnel, true, "a flag that is some other value is on");
-  assert.equal(portState(flagged(null)!, name, 9443, 4748).funnel, true, "a null flag is on");
+  assert.equal(portState(flagged(false)!, name, { port: 9443, local: 4748 }).funnel, false, "an explicit false is private");
+  assert.equal(portState(flagged(true)!, name, { port: 9443, local: 4748 }).funnel, true);
+  assert.equal(portState(flagged("yes")!, name, { port: 9443, local: 4748 }).funnel, true, "a flag that is some other value is on");
+  assert.equal(portState(flagged(null)!, name, { port: 9443, local: 4748 }).funnel, true, "a null flag is on");
 });
 
 test("the Host and Origin values the board answers to on the tailnet name the public port, and the bare name only at 443", () => {
@@ -136,14 +136,14 @@ test("one path of a tailnet port is free, the receiver's own (a trailing slash o
   const name = "agents.tail1234.ts.net";
   const entries = parseServeStatus(AGENTS_HOST);
   assert.ok(entries);
-  assert.deepEqual(pathState(entries, name, 443, 8787, "/webhook"), { kind: "ours", proxy: "http://127.0.0.1:8787", funnel: true });
-  assert.deepEqual(pathState(entries, name, 443, 9100, "/webhook"), { kind: "foreign", proxy: "http://127.0.0.1:8787", funnel: true }, "another loopback port behind the path");
-  assert.deepEqual(pathState(entries, name, 443, 8787, "/other"), { kind: "free", proxy: null, funnel: true }, "Funnel is on for the port, whatever path is asked");
-  assert.deepEqual(pathState(entries, name, 8443, 8788, "/"), { kind: "ours", proxy: "http://127.0.0.1:8788", funnel: false });
+  assert.deepEqual(pathState(entries, name, { port: 443, local: 8787, path: "/webhook" }), { kind: "ours", proxy: "http://127.0.0.1:8787", funnel: true });
+  assert.deepEqual(pathState(entries, name, { port: 443, local: 9100, path: "/webhook" }), { kind: "foreign", proxy: "http://127.0.0.1:8787", funnel: true }, "another loopback port behind the path");
+  assert.deepEqual(pathState(entries, name, { port: 443, local: 8787, path: "/other" }), { kind: "free", proxy: null, funnel: true }, "Funnel is on for the port, whatever path is asked");
+  assert.deepEqual(pathState(entries, name, { port: 8443, local: 8788, path: "/" }), { kind: "ours", proxy: "http://127.0.0.1:8788", funnel: false });
   const slashed = parseServeStatus(JSON.stringify({ Web: { [`${name}:443`]: { Handlers: { "/webhook": { Proxy: "http://127.0.0.1:8787/" } } } }, AllowFunnel: { [`${name}:443`]: true } }));
   assert.ok(slashed);
-  assert.equal(pathState(slashed, name, 443, 8787, "/webhook").kind, "ours");
+  assert.equal(pathState(slashed, name, { port: 443, local: 8787, path: "/webhook" }).kind, "ours");
   const filePath = parseServeStatus(JSON.stringify({ Web: { [`${name}:443`]: { Handlers: { "/webhook": { Path: "/var/www" } } } } }));
   assert.ok(filePath);
-  assert.deepEqual(pathState(filePath, name, 443, 8787, "/webhook"), { kind: "foreign", proxy: null, funnel: false }, "a file-path handler is not the receiver");
+  assert.deepEqual(pathState(filePath, name, { port: 443, local: 8787, path: "/webhook" }), { kind: "foreign", proxy: null, funnel: false }, "a file-path handler is not the receiver");
 });

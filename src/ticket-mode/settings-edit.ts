@@ -309,10 +309,12 @@ async function verdictOf(request: VerdictRequest): Promise<string | null> {
  * A save: the preview again, with the file's `base` and the dangerous keys named, then the backup and the replacement. It is refused when the file changed since the page read it, or a dangerous key is not confirmed, so no script skips the page's second step.
  * @param options the file locations and the file operations
  * @param file the file to change
- * @param changes the changes to save
- * @param answer the file's base as the page read it, and the dangerous keys it confirmed
+ * @param request the changes to save and the answer to them
+ * @param request.changes the changes to save
+ * @param request.answer the file's base as the page read it, and the dangerous keys it confirmed
  */
-export async function saveEdit(options: EditOptions, file: EditFile, changes: readonly Change[], answer: Readonly<{ base: string; confirmed?: readonly string[] }>): Promise<Readonly<{ file: EditFile; changes: readonly ChangeShown[]; backup: string; note: string | null }>> {
+export async function saveEdit(options: EditOptions, file: EditFile, request: Readonly<{ changes: readonly Change[]; answer: Readonly<{ base: string; confirmed?: readonly string[] }> }>): Promise<Readonly<{ file: EditFile; changes: readonly ChangeShown[]; backup: string; note: string | null }>> {
+  const { changes, answer } = request;
   const fs = options.fs ?? NODE_FS;
   const plan = await planned({ options, file, changes, fs });
   if (answer.base !== plan.base) throw new SettingsEditRefusal("the file changed since you looked: read it again");

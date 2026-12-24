@@ -45,14 +45,21 @@ export type BlockingLedger = Readonly<{
  * The frames of the seams and the wrappers come first, so the default ten could stop before the code that asked.
  */
 const ownStack = (): string => {
-  const { stackTraceLimit } = Error;
-  Error.stackTraceLimit = 30;
+  const restore = raiseStackLimit();
   try {
     return new Error("call site").stack ?? "";
   } finally {
-    Error.stackTraceLimit = stackTraceLimit;
+    restore();
   }
 };
+
+function raiseStackLimit(): () => void {
+  const { stackTraceLimit } = Error;
+  Error.stackTraceLimit = 30;
+  return () => {
+    Error.stackTraceLimit = stackTraceLimit;
+  };
+}
 
 const round = (ms: number): number => Math.round(ms * 10) / 10;
 
@@ -68,60 +75,89 @@ const round = (ms: number): number => Math.round(ms * 10) / 10;
  * @param deps.onCall told of every call as it is counted: the request thread counts the ones made after it listens (A11-282)
  */
 export function createBlockingLedger({ now = () => performance.now(), err = (line) => process.stderr.write(line), name = "atomaut", stack = ownStack, onCall }: LedgerDeps = {}): BlockingLedger {
-  const sites = new Map<string, { site: string; program: string; count: number; totalMs: number; maxMs: number }>();
-  let uninstall: (() => void) | null = null;
+  const ledger: LedgerParts = { now, err, name, stack, onCall, sites: new Map() };
+  const wrap = <F extends (...args: never[]) => unknown>(kind: SyncSpawn, original: F): F => wrapSpawn(ledger, kind, original);
+  return { wrap, install: spawnInstaller(ledger), worst: (count) => worstSites(ledger.sites, count) };
+}
 
-  function install(): () => void {
+/** The state one ledger keeps: its clock, its output, its call listener, and its accounts by call site. */
+type LedgerParts = Readonly<{
+  now: () => number;
+  err: (line: string) => void;
+  name: string;
+  stack: () => string;
+  onCall: LedgerDeps["onCall"];
+  sites: Map<string, SiteAccount>;
+}>;
+
+type SiteAccount = { site: string; program: string; count: number; totalMs: number; maxMs: number };
+
+function spawnInstaller(ledger: LedgerParts): () => () => void {
+  let uninstall: (() => void) | null = null;
+  return function install(): () => void {
     if (uninstall !== null) return uninstall;
-    const originals = Object.fromEntries(SYNC_SPAWNS.map((kind) => [kind, childProcess[kind]])) as Pick<typeof childProcess, SyncSpawn>;
-    const target = childProcess as Record<SyncSpawn, unknown>;
-    for (const kind of SYNC_SPAWNS) target[kind] = wrap(kind, originals[kind]);
-    syncBuiltinESMExports();
+    const restoreSpawns = patchSpawns(ledger);
     uninstall = () => {
-      for (const kind of SYNC_SPAWNS) target[kind] = originals[kind];
-      syncBuiltinESMExports();
+      restoreSpawns();
       uninstall = null;
     };
     return uninstall;
-  }
+  };
+}
 
-  function wrap<F extends (...args: never[]) => unknown>(kind: SyncSpawn, original: F): F {
-    return function timed(this: unknown, ...args: Parameters<F>): ReturnType<F> {
-      const started = now();
-      try {
-        return original.apply(this, args) as ReturnType<F>;
-      } finally {
-        count(kind, args[0], now() - started);
-      }
-    } as F;
-  }
+function patchSpawns(ledger: LedgerParts): () => void {
+  const originals = Object.fromEntries(SYNC_SPAWNS.map((kind) => [kind, childProcess[kind]])) as Pick<typeof childProcess, SyncSpawn>;
+  const target = childProcess as Record<SyncSpawn, unknown>;
+  for (const kind of SYNC_SPAWNS) target[kind] = wrapSpawn(ledger, kind, originals[kind]);
+  syncBuiltinESMExports();
+  return () => restoreSpawns(originals);
+}
 
-  function count(kind: SyncSpawn, first: unknown, ms: number): void {
+function restoreSpawns(originals: Pick<typeof childProcess, SyncSpawn>): void {
+  const target = childProcess as Record<SyncSpawn, unknown>;
+  for (const kind of SYNC_SPAWNS) target[kind] = originals[kind];
+  syncBuiltinESMExports();
+}
+
+function wrapSpawn<F extends (...args: never[]) => unknown>(ledger: LedgerParts, kind: SyncSpawn, original: F): F {
+  const { now } = ledger;
+  return function timed(this: unknown, ...args: Parameters<F>): ReturnType<F> {
+    const started = now();
     try {
-      record(callSiteOf(stack()), programOf(kind, first), ms);
-    } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // Measuring is never worth changing what the spawn answered.
+      return original.apply(this, args) as ReturnType<F>;
+    } finally {
+      countSpawn(ledger, { kind, first: args[0], ms: now() - started });
     }
-  }
+  } as F;
+}
 
-  function record(site: string, program: string, ms: number): void {
-    const key = `${site} ${program}`;
-    const account = sites.get(key) ?? { site, program, count: 0, totalMs: 0, maxMs: 0 };
-    account.count += 1;
-    account.totalMs += ms;
-    account.maxMs = Math.max(account.maxMs, ms);
-    sites.set(key, account);
-    if (ms >= HOLD_MS) err(`${name}: a synchronous ${program} held the loop ${Math.round(ms)} ms, at ${site}\n`);
-    onCall?.({ site, program, ms });
+function countSpawn(ledger: LedgerParts, { kind, first, ms }: Readonly<{ kind: SyncSpawn; first: unknown; ms: number }>): void {
+  const { stack } = ledger;
+  try {
+    recordCall(ledger, { site: callSiteOf(stack()), program: programOf(kind, first), ms });
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // Measuring is never worth changing what the spawn answered.
   }
+}
 
-  const worst = (count: number): readonly BlockingSite[] => [...sites.values()]
+function recordCall(ledger: LedgerParts, { site, program, ms }: Readonly<{ site: string; program: string; ms: number }>): void {
+  const { sites, err, name, onCall } = ledger;
+  const key = `${site} ${program}`;
+  const account = sites.get(key) ?? { site, program, count: 0, totalMs: 0, maxMs: 0 };
+  account.count += 1;
+  account.totalMs += ms;
+  account.maxMs = Math.max(account.maxMs, ms);
+  sites.set(key, account);
+  if (ms >= HOLD_MS) err(`${name}: a synchronous ${program} held the loop ${Math.round(ms)} ms, at ${site}\n`);
+  onCall?.({ site, program, ms });
+}
+
+function worstSites(sites: Map<string, SiteAccount>, count: number): readonly BlockingSite[] {
+  return [...sites.values()]
     .sort((a, b) => b.totalMs - a.totalMs)
     .slice(0, count)
     .map((account) => ({ ...account, totalMs: round(account.totalMs), maxMs: round(account.maxMs) }));
-
-  return { wrap, install, worst };
 }
 
 /**
@@ -132,13 +168,18 @@ export function createBlockingLedger({ now = () => performance.now(), err = (lin
  */
 export function callSiteOf(stack: string, root: string = CHECKOUT, own: string = HERE): string {
   for (const line of stack.split("\n").slice(1)) {
-    const frame = frameOf(line);
-    if (frame === null || frame.file.startsWith("node:") || frame.file === own) continue;
-    const path = frame.file.startsWith("/") ? relative(root, frame.file) : frame.file;
-    if (SEAMS.includes(path)) continue;
-    return `${path}:${frame.line}`;
+    const site = siteOfFrame(line, root, own);
+    if (site !== null) return site;
   }
   return "unknown";
+}
+
+function siteOfFrame(line: string, root: string, own: string): string | null {
+  const frame = frameOf(line);
+  if (frame === null || frame.file.startsWith("node:") || frame.file === own) return null;
+  const path = frame.file.startsWith("/") ? relative(root, frame.file) : frame.file;
+  if (SEAMS.includes(path)) return null;
+  return `${path}:${frame.line}`;
 }
 
 /**

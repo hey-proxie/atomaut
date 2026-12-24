@@ -75,14 +75,26 @@ function bodyAt(args: string[], argIndex: number): string | null {
  * @param body the body text to check, which may span several lines
  */
 export function leakRefusalReason(body: string): string | null {
-  const offenders: Array<{ line: string; leak: { name: string; value: string; }; }> = [];
+  const offenders = offendersIn(body);
+  if (offenders.length === 0) return null;
+  return refusalNaming(offenders);
+}
+
+type Offender = { line: string; leak: { name: string; value: string; }; };
+
+/** Each leak in `body` with the line it is on, the tracker's exempt addresses left out. */
+function offendersIn(body: string): Offender[] {
+  const offenders: Offender[] = [];
   for (const line of body.split("\n")) {
     allLeaksIn(line.replace(/\s+/g, " ")).forEach((leak) => {
       if (leak.name === "private LAN IPv4 address" && isTrackerExemptAddress(leak.value)) return;
       offenders.push({ line, leak });
     });
   }
-  if (offenders.length === 0) return null;
+  return offenders;
+}
+
+function refusalNaming(offenders: readonly Offender[]): string {
   const named = offenders
     .map(({ line, leak }) => `  ${leak.name}: "${leak.value}"\n    in: ${line.trim()}`)
     .join("\n");

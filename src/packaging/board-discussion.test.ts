@@ -156,7 +156,7 @@ test("#1302: no edition script computes its own day -- each imports editionDay, 
     assert.match(edition(file), /\beditionDay\(/, `${file} must take its day from editionDay`);
   };
   for (const file of editionScripts) assertTakesDayFromEditionDay(file);
-  const boardScripts = readdirSync(TOOL_SRC).filter((f) => /^board-.*\.ts$/.test(f) && f !== "board-discussion.ts");
+  const boardScripts = readdirSync(TOOL_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /^board-.*(?<!\.test|\.test\.support)\.ts$/.test(f) && f !== "board-discussion.ts");
   assert.ok(["board-schedule-liveness.ts", "board-summary-check.ts", "board-report.ts"].every((f) => boardScripts.includes(f)),
     `POSITIVE CONTROL: the glob reaches the files named above -- it found ${boardScripts.join(", ")}`);
   const assertComputesNoDay = (path: string) => {

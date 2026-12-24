@@ -130,14 +130,14 @@ function readCallsFile(path: string, deps: Pick<PluginDeps, "readFile" | "repair
     return { text: deps.readFile(path) };
   } catch (err) {
     if (isMissing(err)) return ok(CALLS_ROW, "the board has recorded no call to Linear yet");
-    return unknownCalls(CALLS_ROW, `${CALLS_FILE} could not be read (${err instanceof Error ? err.message : String(err)}), so whether the board's calls to Linear fail is unknown`, path, deps.repairs);
+    return unknownCalls(CALLS_ROW, `${CALLS_FILE} could not be read (${err instanceof Error ? err.message : String(err)}), so whether the board's calls to Linear fail is unknown`, { path, repairs: deps.repairs });
   }
 }
 
 /** The row for the calls count written as `text`, as it reads at `now`; `file` is where it is kept, and the repairs to offer for one that is no count. */
 function countsCheck(text: string, now: number, file: Readonly<{ path: string; repairs: PluginRepairs | undefined }>): PluginCheck {
   const counts = readCounts(text);
-  if (counts === null) return unknownCalls(CALLS_ROW, `${CALLS_FILE} is not a count of calls, so whether the board's calls to Linear fail is unknown`, file.path, file.repairs);
+  if (counts === null) return unknownCalls(CALLS_ROW, `${CALLS_FILE} is not a count of calls, so whether the board's calls to Linear fail is unknown`, file);
   if (now - counts.at >= counts.windowMs) return ok(CALLS_ROW, "the board has made no call to Linear in the last hour");
   const said = describeCounts(counts);
   return isFlagged(counts)
@@ -149,10 +149,11 @@ function countsCheck(text: string, now: number, file: Readonly<{ path: string; r
  *
  * @param name the calls count's row name
  * @param detail why the row fails
- * @param path the calls count's file
- * @param repairs the repairs this run has, when it has any
+ * @param file the calls count's file, and the repairs this run has
+ * @param file.path the calls count's file
+ * @param file.repairs the repairs this run has, when it has any
  */
-function unknownCalls(name: string, detail: string, path: string, repairs: PluginRepairs | undefined): PluginCheck {
+function unknownCalls(name: string, detail: string, { path, repairs }: Readonly<{ path: string; repairs: PluginRepairs | undefined }>): PluginCheck {
   const row = failed(name, detail, UNKNOWN_FIX);
   return repairs === undefined ? row : { ...row, repair: repairs.guarded(`move ${path} aside, so the board writes it afresh`, () => `moved ${path} to ${repairs.moveAside(path)}`) };
 }

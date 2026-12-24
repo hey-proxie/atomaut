@@ -40,26 +40,38 @@ export type PreflightResult = Readonly<{ ok: true }> | Readonly<{ ok: false; nam
  * @param now the clock
  */
 export function createGate(list: readonly Preflight[], exec: PreflightExec, now: () => number = Date.now) {
-  let settled: { at: number; result: PreflightResult } | null = null;
-  let asking: Promise<PreflightResult> | null = null;
-  let since: number | null = null;
+  return new Gate(list, exec, now);
+}
 
-  async function check(): Promise<PreflightResult> {
-    if (list.length === 0) return { ok: true };
-    if (settled !== null && now() - settled.at < (settled.result.ok ? PASS_FRESH_MS : FAIL_RETRY_MS)) return settled.result;
-    asking ??= runPreflights(list, exec).then((result) => {
-      settled = { at: now(), result };
-      since = result.ok ? null : (since ?? now());
+/** The gate: what it remembers between asks is the last pass or failure, the ask under way, and since when it has failed. */
+class Gate {
+  private readonly list: readonly Preflight[];
+  private readonly exec: PreflightExec;
+  private readonly now: () => number;
+  private settled: { at: number; result: PreflightResult } | null = null;
+  private asking: Promise<PreflightResult> | null = null;
+  private since: number | null = null;
+
+  constructor(list: readonly Preflight[], exec: PreflightExec, now: () => number) {
+    this.list = list;
+    this.exec = exec;
+    this.now = now;
+  }
+
+  async check(): Promise<PreflightResult> {
+    if (this.list.length === 0) return { ok: true };
+    if (this.settled !== null && this.now() - this.settled.at < (this.settled.result.ok ? PASS_FRESH_MS : FAIL_RETRY_MS)) return this.settled.result;
+    this.asking ??= runPreflights(this.list, this.exec).then((result) => {
+      this.settled = { at: this.now(), result };
+      this.since = result.ok ? null : (this.since ?? this.now());
       return result;
-    }).finally(() => { asking = null; });
-    return asking;
+    }).finally(() => { this.asking = null; });
+    return this.asking;
   }
 
-  function held(): Held | null {
-    return settled !== null && !settled.result.ok && since !== null ? { name: settled.result.name, reason: settled.result.reason, since } : null;
+  held(): Held | null {
+    return this.settled !== null && !this.settled.result.ok && this.since !== null ? { name: this.settled.result.name, reason: this.settled.result.reason, since: this.since } : null;
   }
-
-  return { check, held };
 }
 
 /**
@@ -68,16 +80,26 @@ export function createGate(list: readonly Preflight[], exec: PreflightExec, now:
  * @param exec the executor that runs one command
  */
 export async function runPreflights(list: readonly Preflight[], exec: PreflightExec): Promise<PreflightResult> {
-  for (const { name, run, timeoutSeconds } of list) {
-    let result: PreflightRun;
-    try {
-      result = await exec(run, timeoutSeconds * 1000);
-    } catch (err) {
-      return { ok: false, name, reason: String((err as Error)?.message ?? err).split("\n")[0].slice(0, REASON_CHARS) };
-    }
-    if (result.status !== 0 || result.timedOut) return { ok: false, name, reason: reasonOf(result, timeoutSeconds) };
+  for (const command of list) {
+    const failure = await failedCommand(command, exec);
+    if (failure !== null) return failure;
   }
   return { ok: true };
+}
+
+async function failedCommand({ name, run, timeoutSeconds }: Preflight, exec: PreflightExec): Promise<Extract<PreflightResult, { ok: false }> | null> {
+  const outcome = await executeOrCatch(run, timeoutSeconds * 1000, exec);
+  if ("error" in outcome) return { ok: false, name, reason: String((outcome.error as Error)?.message ?? outcome.error).split("\n")[0].slice(0, REASON_CHARS) };
+  if (outcome.ran.status !== 0 || outcome.ran.timedOut) return { ok: false, name, reason: reasonOf(outcome.ran, timeoutSeconds) };
+  return null;
+}
+
+async function executeOrCatch(command: string, timeoutMs: number, exec: PreflightExec): Promise<{ ran: PreflightRun } | { error: unknown }> {
+  try {
+    return { ran: await exec(command, timeoutMs) };
+  } catch (error) {
+    return { error };
+  }
 }
 
 /**

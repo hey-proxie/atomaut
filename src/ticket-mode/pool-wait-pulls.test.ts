@@ -242,13 +242,7 @@ test("A11-358: a record of opened pull requests that cannot be read is said in t
   assert.deepEqual(run.run().opened, [lab]);
   writeFileSync(join(run.dir, OPENED_FILE), `${JSON.stringify(lab)}\n{torn`);
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  try {
-    await run.passes(3);
-  } finally {
-    process.stderr.write = write;
-  }
+  await passesCapturingStderr(run.passes, written);
   const said = written.filter((text) => text.includes("1 of 2 lines of opened-pulls.jsonl are not a pull request"));
   assert.equal(said.length, 1, "said once, however many reads it takes");
   assert.match(said[0], /NBF-1: 1 of 2 lines of opened-pulls\.jsonl are not a pull request, so a pull request it opened since the last read may not be watched; the pull requests already recorded still are/);
@@ -268,6 +262,36 @@ test("A11-282: the worker is told of a blocked pull request through herdrAsync, 
   assert.equal(run.prompts().length, 0, "and none through the synchronous call that holds the board thread");
   assert.equal(run.run().working?.fed?.[run.url]?.sig, "head-60|changes", "the board records what it told");
 });
+
+/**
+ * Run three passes of the run with stderr kept in `written`.
+ * @param passes the run's passes, each of a count
+ * @param written the array the stderr writes are pushed to
+ */
+async function passesCapturingStderr(passes: (count: number) => Promise<void>, written: string[]): Promise<void> {
+  const restore = captureStderr(written);
+  try {
+    await passes(3);
+  } finally {
+    restore();
+  }
+}
+
+/**
+ * Keep what is written to stderr in `written` for the time the passes take.
+ * @param written the array the writes are pushed to
+ * @returns the function that puts stderr back
+ */
+function captureStderr(written: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => {
+    written.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  return () => {
+    process.stderr.write = write;
+  };
+}
 
 /** NBF-1 whose changes-requested review has stood an hour untold (herdr refused the prompt each time), then asked again with an answer that is held until `release`: the watch is waiting on herdr with the run's end ready. */
 async function promptHeldWithTheRunDue() {

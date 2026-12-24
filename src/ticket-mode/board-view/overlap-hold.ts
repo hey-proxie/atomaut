@@ -187,17 +187,29 @@ const rawOverlapHits = (entry: ViewEntry, entries: readonly ViewEntry[]): Overla
 function hitsFor(entry: ViewEntry, entries: readonly ViewEntry[], waitsOnIt: (holder: ViewEntry) => boolean): OverlapHit[] {
   const mine = claimOf(entry);
   if (isEmpty(mine)) return [];
-  const repos = reposOf(mine);
-  const sharing = entries.flatMap((other): OverlapHit[] => {
+  const query: HitQuery = { entry, mine, entries, waitsOnIt };
+  const sharing = sharingHits(query);
+  const hits = [...sharing, ...unreadHits(query, sharing)];
+  return isSmallReviewOverlap(hits) ? [] : hits;
+}
+
+type HitQuery = Readonly<{ entry: ViewEntry; mine: Claim; entries: readonly ViewEntry[]; waitsOnIt: (holder: ViewEntry) => boolean }>;
+
+function sharingHits(query: HitQuery): OverlapHit[] {
+  const { entry, mine, entries, waitsOnIt } = query;
+  return entries.flatMap((other): OverlapHit[] => {
     const found = competes(entry, other) ? overlapWith(entry, mine, other) : null;
     return found !== null && !waitsOnIt(other) ? [{ holder: other, ...found }] : [];
   });
-  const unread = entries.flatMap((other): OverlapHit[] => {
+}
+
+function unreadHits(query: HitQuery, sharing: readonly OverlapHit[]): OverlapHit[] {
+  const { entry, mine, entries, waitsOnIt } = query;
+  const repos = reposOf(mine);
+  return entries.flatMap((other): OverlapHit[] => {
     const found = mine.repoWide === null && competes(entry, other) && !sharing.some(({ holder }) => holder === other) ? unreadWith(other, repos) : null;
     return found !== null && !waitsOnIt(other) ? [{ holder: other, ...found }] : [];
   });
-  const hits = [...sharing, ...unread];
-  return isSmallReviewOverlap(hits) ? [] : hits;
 }
 
 /**
@@ -210,15 +222,18 @@ function hitsFor(entry: ViewEntry, entries: readonly ViewEntry[], waitsOnIt: (ho
 function overlapWith(entry: ViewEntry, mine: Claim, holder: ViewEntry): Overlapping | null {
   const theirs = holderClaimOf(holder);
   const repoWide = mine.repoWide ?? theirs.repoWide;
-  if (repoWide !== null) {
-    const touchesRepo = (claim: Claim): boolean => claim.repoWide === repoWide || claim.paths.some((path) => repoPath(path)[0] === repoWide);
-    const meets = mine.repoWide === null || theirs.repoWide !== null || isLive(holder);
-    return meets && touchesRepo(mine) && touchesRepo(theirs) ? { repo: repoWide, shared: [], wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: null, overlaps: [], repoWide } } : null;
-  }
+  if (repoWide !== null) return meetsInRepo({ mine, theirs, holder, repoWide }) ? { repo: repoWide, shared: [], wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: null, overlaps: [], repoWide } } : null;
   const path = mine.paths.find((own) => theirs.paths.some((held) => pathsOverlap(own, held)));
   if (path === undefined) return null;
   const overlaps = overlapsBetween(mine.paths, theirs.paths, { waiting: entry.ticket.key, holder: holder.ticket.key });
   return { repo: repoPath(path)[0], shared: sharedPaths(mine.paths, theirs.paths), wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: repoPath(path)[1], overlaps } };
+}
+
+function meetsInRepo(query: Readonly<{ mine: Claim; theirs: Claim; holder: ViewEntry; repoWide: string }>): boolean {
+  const { mine, theirs, holder, repoWide } = query;
+  const touchesRepo = (claim: Claim): boolean => claim.repoWide === repoWide || claim.paths.some((path) => repoPath(path)[0] === repoWide);
+  const meets = mine.repoWide === null || theirs.repoWide !== null || isLive(holder);
+  return meets && touchesRepo(mine) && touchesRepo(theirs);
 }
 
 /** What `entry` holds against the runs queued behind it: the files of its reservation where it stands in for one (`reservedFiles`, HEY-319), else what its work holds ({@link workClaimOf}). PURE. */

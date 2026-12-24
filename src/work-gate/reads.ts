@@ -353,11 +353,12 @@ function readNewestComments(numbers: number[], run: (args: string[]) => string, 
  * (#3566, slice 2) Its merged lists, one per repository, go out together (`readWithFirstWaveTogether`).
  *
  * @param scopes the repositories to read; the home project's own when omitted
- * @param run how commands run, defaulted to the real run
- * @param known the open lists this tick already read, by scope
- * @param batch the batched runner, given only for the real run
+ * @param options how commands run, the open lists this tick already read, and the batched runner
+ * @param options.run how commands run, defaulted to the real run
+ * @param options.known the open lists this tick already read, by scope
+ * @param options.batch the batched runner, given only for the real run
  */
-export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjectDeclaration()]), run: (args: string[], repo?: string) => string = defaultRun, known: readonly { scope: Scope; read: { prs: any[] | null; }; }[] = [], batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): { open: any[] | null; merged: any[] | null; } | undefined {
+export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjectDeclaration()]), { run = defaultRun, known = [], batch = run === defaultRun ? runBatch : undefined }: { run?: (args: string[], repo?: string) => string; known?: readonly { scope: Scope; read: { prs: any[] | null; }; }[]; batch?: typeof runBatch | undefined; } = {}): { open: any[] | null; merged: any[] | null; } | undefined {
   const lanes: { open: any[] | null; merged: any[] | null; }[] = readWithFirstWaveTogether((through) => scopes.filter((scope) => scope.key !== "" && scope.code !== null).map((scope) => {
     const repo = (scope.code as ScopeRepository).repo;
     const aimed = (args: string[]) => through(args, repo);
