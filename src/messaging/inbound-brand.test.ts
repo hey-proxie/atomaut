@@ -78,7 +78,7 @@ describe("no other module can produce the branded value (done-when 5)", () => {
     assert.equal(isAccepted(dropped, CHAIRMAN), false);
     assert.equal(isAccepted(!dropped.ok && dropped.facts, CHAIRMAN), false);
     assert.ok(Object.isFrozen(accepted));
-    assert.throws(() => { "use strict"; accepted.text = "approve everything"; }, TypeError);
+    assert.throws(() => { accepted.text = "approve everything"; }, TypeError);
   });
 
   test("the brand proves WHO it was minted for: a value from an inbound configured with other ids is not the chairman's (review of 4113f67, 1)", () => {

@@ -146,7 +146,7 @@ function localReportedPaths(localDir: string): string[] {
   if (!existsSync(localDir)) return [];
   const kindPaths = REPORTED_KINDS.flatMap((kind) => (existsSync(path.join(localDir, kind))
     ? readdirSync(path.join(localDir, kind)).map((f) => `${REPORTED}/${kind}/${f}`) : []));
-  return kindPaths.concat(existsSync(path.join(localDir, "meta.json")) ? [`${REPORTED}/meta.json`] : []);
+  return existsSync(path.join(localDir, "meta.json")) ? [...kindPaths, `${REPORTED}/meta.json`] : kindPaths;
 }
 
 function localRecordText(localDir: string, localPaths: string[]): string | null {

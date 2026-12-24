@@ -109,7 +109,7 @@ function trackedFilesUnder(prefix: string): number {
 export function unrecognisedRegionPaths(body: string): string[] {
   const section = extractRegionSection(body);
   if (section === null) return [];
-  const declared = new Set(declaredRegionFiles(body) ?? []);
+  const declared = new Set(declaredRegionFiles(body));
   const shaped = section.matchAll(/(?:^|[\s`"'(])([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g);
   const out: string[] = [];
   for (const [, token] of shaped) {

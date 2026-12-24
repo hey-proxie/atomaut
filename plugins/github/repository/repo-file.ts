@@ -108,5 +108,5 @@ function strictUtf8(bytes: Uint8Array): string | null {
  * read as binary too, which names it rather than answer it. PURE.
  */
 function rawTextOf(raw: string): string | null {
-  return raw.includes("\u0000") || raw.includes("�") ? null : raw;
+  return raw.includes("\0") || raw.includes("�") ? null : raw;
 }

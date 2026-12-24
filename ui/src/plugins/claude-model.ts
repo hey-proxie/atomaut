@@ -84,7 +84,7 @@ const SKILL_IN_TEXT = /(?<![\w.:-])[A-Za-z][\w-]*:[A-Za-z][\w-]*/g;
  * @param text the run's text
  * @param plugin the name of the plugin whose skills are looked for
  */
-export const skillsNamedIn = (text: string, plugin: string): string[] => [...new Set(text.match(SKILL_IN_TEXT) ?? [])].filter((token) => token.startsWith(`${plugin}:`));
+export const skillsNamedIn = (text: string, plugin: string): string[] => [...new Set(text.match(SKILL_IN_TEXT))].filter((token) => token.startsWith(`${plugin}:`));
 
 /**
  * What a job's host key holds, as text, or null when it is not set.

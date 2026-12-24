@@ -171,7 +171,7 @@ function pinDaemonOff(daemonState: string): string {
 function writeDaemonSettingsOff({ daemonState, file, settings }: { daemonState: string; file: string; settings: ReturnType<typeof readDaemonSettings> }): void {
   mkdirSync(daemonState, { recursive: true });
   const tmp = `${file}.agent-tool-update`;
-  writeFileSync(tmp, `${JSON.stringify({ ...settings, updater: { ...(settings.updater ?? {}), autoUpdateEnabled: false } }, null, 2)}\n`);
+  writeFileSync(tmp, `${JSON.stringify({ ...settings, updater: { ...settings.updater, autoUpdateEnabled: false } }, null, 2)}\n`);
   renameSync(tmp, file);
 }
 

@@ -68,7 +68,7 @@ export function countedHours({ ledgerCalls, events }: { ledgerCalls: Map<string,
   const hours = new Set([...ledgerCalls.keys(), ...stored.keys()].map((key) => key.split("\t")[0]));
   const short = new Set([...stored].filter(([key, calls]) => calls > 0 && !ledgerCalls.has(key)).map(([key]) => key.split("\t")[0]));
   for (const [key, calls] of ledgerCalls) if ((stored.get(key) ?? 0) < calls) short.add(key.split("\t")[0]);
-  return new Set([...hours].filter((hour) => !short.has(hour)));
+  return hours.difference(short);
 }
 
 function callsPerHourAndAccount(events: TraceEvent[]): Map<string, number> {

@@ -29,7 +29,7 @@ export function recordsReads(mountInfo: string | null, path: string): boolean {
 /** The mount point and options of one `line` of `mountinfo`, which writes a space in a path as `\040`. PURE. */
 function mountOf(line: string): Mount {
   const fields = line.split(" ");
-  const point = (fields[4] ?? "").replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 8)));
+  const point = (fields[4] ?? "").replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 8)));
   return { point, options: (fields[5] ?? "").split(",") };
 }
 

@@ -102,7 +102,7 @@ function writtenSettings({ host, clones, tickets, planned, terminal, stepped, ca
   const providers = providersWith(tickets, blocksOf({ planned, terminal }));
   for (const [block, set] of Object.entries(stepped)) if (Object.keys(set).length > 0) providers[block] = { ...fill(providers[block], {}), ...set };
   const { pluginKeys, prReview } = conventionSettings(profile, plugin, contract);
-  return { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...(notes?.keys ?? {}), capture: capture || undefined }) };
+  return { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...notes?.keys, capture: capture || undefined }) };
 }
 
 

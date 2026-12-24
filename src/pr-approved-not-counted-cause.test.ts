@@ -96,6 +96,6 @@ test("(7) the new cause is `decide`'s, through the gate at its own clock, and it
   const decided = decide({ prs: [prOf({ reviews: APPROVED_AT_HEAD })], readyRows: [], required: REQUIRED, nowMs: NOW }) as Order[];
   assert.deepEqual(decided.filter((o) => o.cause === "pr-approval-not-counted").map((o) => o.session), ["ceo"]);
   assert.equal(decided.some((o) => o.cause === "draft-awaiting-verdict"), false);
-  const two = ordersOf(prOf({ reviews: APPROVED_AT_HEAD })).concat(ordersOf(prOf({ reviews: APPROVED_AT_HEAD, number: 1250 })));
+  const two = [...ordersOf(prOf({ reviews: APPROVED_AT_HEAD })), ...ordersOf(prOf({ reviews: APPROVED_AT_HEAD, number: 1250 }))];
   assert.equal(new Set(two.map((o) => o.causeKey)).size, 2);
 });

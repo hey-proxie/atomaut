@@ -57,7 +57,7 @@ export async function runsInProgressAsync(detailsUrls: readonly string[], head: 
   let running = false;
   for await (const found of inProgressByRepo(wanted, head, gh)) {
     if (found === null) return null;
-    running = running || found;
+    running ||= found;
   }
   return running;
 }

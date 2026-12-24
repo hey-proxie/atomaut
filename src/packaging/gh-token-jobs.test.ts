@@ -70,7 +70,7 @@ function jobs(ciText: string): Job[] {
  * @param line one line of a ci.yml
  */
 function readJobLine(found: Job[], cur: Job | null, line: string): Job | null {
-  const head = line.match(/^ {2}([a-zA-Z][\w-]*):\s*$/);
+  const head = /^ {2}([a-zA-Z][\w-]*):\s*$/.exec(line);
   const job = head ? openJob(found, cur, head[1]) : cur;
   if (job === null) return null;
   if (/GH_TOKEN:/.test(line)) job.hasToken = true;

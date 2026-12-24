@@ -70,7 +70,7 @@ function recordOf(url: string, pull: HeldPull, pulls: ReadonlyMap<string, HeldPu
 
 function overlappingOf(url: string, pull: HeldPull, pulls: ReadonlyMap<string, HeldPull>) {
   const files = new Set(pull.files);
-  return [...pulls.entries()]
+  return [...pulls]
     .filter(([other, held]) => other !== url && held.repository === pull.repository && held.state === "open")
     .map(([other, held]) => ({ url: other, number: held.number, title: `Pull request ${held.number}`, branch: branchOf(held), sharedFiles: held.files.filter((path) => files.has(path)) }))
     .filter(({ sharedFiles }) => sharedFiles.length > 0)

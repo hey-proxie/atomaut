@@ -295,7 +295,7 @@ test("with the real programs: ffplay is fed the audio on its input, and an inter
   const { provider } = voice({ over: { processes: real, findProgram: (name) => (name === "ffplay" ? player : null) } });
   script(`cat > '${received}'`);
   await provider.send({ text: "heard" });
-  assert.equal(readFileSync(received, "latin1"), `${"\u0000".repeat(LEAD_IN_BYTES)}AAAAA`, "the lead-in's silence, then the speech");
+  assert.equal(readFileSync(received, "latin1"), `${"\0".repeat(LEAD_IN_BYTES)}AAAAA`, "the lead-in's silence, then the speech");
   script("exec sleep 30");
   const sending = provider.send({ text: "cut off" });
   const stateFile = join(scratch, `state-${next - 1}`, "voice", "player.json");

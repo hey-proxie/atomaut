@@ -119,8 +119,8 @@ function constraintLines(body: string): string[] {
 export function constraintsAfterClaim(comments: { body?: string; id?: string; }[]): { body?: string; id?: string; }[] {
   const list = comments ?? [];
   let claimedAt = -1;
-  for (let i = 0; i < list.length; i += 1) {
-    if ((list[i]?.body ?? "").includes(CLAIM_RECORD_MARKER)) claimedAt = i;
+  for (const [i, comment] of list.entries()) {
+    if ((comment?.body ?? "").includes(CLAIM_RECORD_MARKER)) claimedAt = i;
   }
   return list.slice(claimedAt + 1).filter((c) => hasConstraintHeading(c?.body ?? ""));
 }

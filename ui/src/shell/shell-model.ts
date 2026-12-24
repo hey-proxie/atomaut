@@ -228,7 +228,7 @@ export function ticketsOfGoal(tickets: readonly TicketView[], goal: string): Tic
 }
 
 /** The Projects entry for the signed-in person's own tickets in every project: no project can be named this, so it is never mistaken for one. */
-export const MY_TICKETS = "\u0000my-tickets";
+export const MY_TICKETS = "\0my-tickets";
 export const MY_TICKETS_LABEL = "My tickets, all projects";
 
 /**

@@ -15,7 +15,7 @@ test("the bun binary is read out of the release zip, deflated or stored, by its 
 
 test("a zip that is cut short, damaged or without bun is refused, never written as a bun that will not start", () => {
   const zip = makeZip({ "bun-linux-x64/bun": BINARY }, { store: true });
-  assert.throws(() => zipEntry(zip.subarray(0, zip.length - 30), "bun"), /not a zip file/);
+  assert.throws(() => zipEntry(zip.subarray(0, -30), "bun"), /not a zip file/);
   const corrupt = Buffer.from(zip);
   corrupt[60] ^= 0xff;
   assert.throws(() => zipEntry(corrupt, "bun"), /does not match its checksum/);

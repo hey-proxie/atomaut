@@ -253,7 +253,7 @@ export function hotspotFiles(prs: any[], limit: number = 5) {
   for (const pr of prs) {
     for (const file of pr.files ?? []) recordTouch(touchedBy, file.path, pr.number);
   }
-  return [...touchedBy.entries()]
+  return [...touchedBy]
     .map(([path, prNumbers]) => ({ path, prCount: prNumbers.size }))
     .sort((a, b) => b.prCount - a.prCount || a.path.localeCompare(b.path))
     .slice(0, limit);
