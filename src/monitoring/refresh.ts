@@ -4,18 +4,24 @@
  * @module
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultPlace, type Place } from "./install.ts";
 import { secretPatterns } from "./journal.ts";
 import { receiveConfig, vectorConfig } from "./render.ts";
 
 const UNIT = "monitoring-vector.service";
+/** Left in the collector's folder from the moment its files are replaced until it has restarted on them, so that an update cut off in between restarts it the next time. */
+const RESTART_OWED = "restart.owed";
+/** How long a restarted collector is given to stop again before it is believed: a restart succeeds as soon as the process is forked. */
+const SETTLE_MS = 10_000;
 
 export interface RefreshSeams {
   /** Runs `command` with `args`. It throws, with what the command printed, when the command fails. */
   run(command: string, args: readonly string[]): void;
   say(line: string): void;
+  /** Waits long enough for a collector that cannot run to have stopped. */
+  settle(): void;
 }
 
 /** One configuration file of the collector: its path, what it holds now (null when it is missing) and what this release renders for it. */
@@ -24,6 +30,7 @@ type Config = Readonly<{ path: string; installed: string | null; rendered: strin
 const liveSeams: RefreshSeams = {
   run: runQuietly,
   say: (line) => console.log(line),
+  settle: () => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SETTLE_MS),
 };
 
 /** Replaces the rules of the collector installed in `place`, when they are not this release's, and restarts it if it runs, running and saying through `seams`. It does nothing on a host with no collector: an uninstall leaves the folder behind, so the unit counts too. */
@@ -31,9 +38,12 @@ export function refreshRules(place: Place = defaultPlace(), seams: RefreshSeams 
   const unit = join(place.unitDir, UNIT);
   if (!existsSync(unit) || !existsSync(join(place.dir, "vector.yaml"))) return;
   const configs = configsOf(place.dir, readFileSync(unit, "utf8"));
-  if (configs.every(({ installed, rendered }) => installed === rendered)) return;
-  putValidated(configs, join(place.dir, "vector"), seams);
-  restartOrPutBack(configs, seams);
+  const owed = join(place.dir, RESTART_OWED);
+  const replaced = configs.filter(({ installed, rendered }) => installed !== rendered);
+  if (replaced.length === 0 && !existsSync(owed)) return;
+  if (replaced.length > 0) putValidated(configs, { binary: join(place.dir, "vector"), owed }, seams);
+  restartOrPutBack(replaced, owed, seams);
+  rmSync(owed, { force: true });
   seams.say(`the monitoring rules in ${place.dir} were replaced with this release's, and ${UNIT} was restarted if it was running`);
 }
 
@@ -46,31 +56,75 @@ function configsOf(dir: string, unit: string): Config[] {
   });
 }
 
-/** Writes each of `configs` beside the running one, has the installed Vector at `binary` validate them all through `seams`, and only then moves them into place: a refused file never waits for the next restart. */
-function putValidated(configs: readonly Config[], binary: string, seams: RefreshSeams): void {
-  const beside = configs.map(({ path }) => path.replace(/\.yaml$/, ".new.yaml"));
+/** Writes each of `configs` beside the running one, has the installed Vector at `binary` validate them all through `seams`, and only then moves them into place and notes at `owed` that a restart is due: a refused file never waits for the next restart. The names are not the installer's, which may run at the same time. */
+function putValidated(configs: readonly Config[], { binary, owed }: Readonly<{ binary: string; owed: string }>, seams: RefreshSeams): void {
+  const beside = configs.map(({ path }) => path.replace(/\.yaml$/, ".refresh.yaml"));
+  const validate = () => seams.run(binary, ["validate", "--no-environment", ...beside]);
   try {
-    validated(configs, beside, () => seams.run(binary, ["validate", "--no-environment", ...beside]));
+    validated(configs, beside, validate);
+    moveIntoPlace(configs, beside, owed);
   } finally {
     beside.forEach((path) => rmSync(path, { force: true }));
   }
 }
 
-/** Writes what each of `configs` renders at its path in `beside`, asks `validate`, and moves each file into place once it has not thrown. */
+/** Writes what each of `configs` renders at its path in `beside`, then asks `validate`, which throws for a refused file. */
 function validated(configs: readonly Config[], beside: readonly string[], validate: () => void): void {
   configs.forEach(({ rendered }, index) => writeFileSync(beside[index] as string, rendered));
   validate();
-  configs.forEach(({ path }, index) => renameSync(beside[index] as string, path));
 }
 
-/** Restarts the collector if it runs, through `seams`. A restart that fails puts what `configs` held back, so that the next update finds the rules old and tries again. */
-function restartOrPutBack(configs: readonly Config[], seams: RefreshSeams): void {
+/** Moves each file of `beside` over that of `configs`, keeping what was there as `<name>.yaml.bak`, once `owed` says that a restart is due. */
+function moveIntoPlace(configs: readonly Config[], beside: readonly string[], owed: string): void {
+  writeFileSync(owed, "");
+  configs.forEach(({ path, installed, rendered }, index) => {
+    if (installed !== null && installed !== rendered) copyFileSync(path, `${path}.bak`);
+    renameSync(beside[index] as string, path);
+  });
+}
+
+/** Restarts the collector, through `seams`. A restart that fails puts what `replaced` held back and takes `owed` away, so that the next update finds the rules old and tries again. */
+function restartOrPutBack(replaced: readonly Config[], owed: string, seams: RefreshSeams): void {
+  const wasRunning = isActive(seams);
+  const restart = wasRunning ? restartRunning : restartStopped;
   try {
-    seams.run("systemctl", ["--user", "try-restart", UNIT]);
+    restart(seams);
   } catch (error) {
-    configs.forEach(putBack);
+    recover({ replaced, owed, wasRunning }, seams);
     throw error;
   }
+}
+
+/** A collector that was not running stays so: `try-restart`, run through `seams`, starts only one that systemd is already restarting. */
+function restartStopped(seams: RefreshSeams): void {
+  seams.run("systemctl", ["--user", "try-restart", UNIT]);
+}
+
+/** Restarts a running collector through `seams` and asks again after a wait: `seams.run` throws for one that is not active, which took the files and then stopped. */
+function restartRunning(seams: RefreshSeams): void {
+  restartStopped(seams);
+  seams.settle();
+  seams.run("systemctl", ["--user", "is-active", UNIT]);
+}
+
+/** After a failed restart: the old files of `replaced` go back and `owed` goes, and a collector that `wasRunning` is started on them through `seams`. With nothing replaced, the restart stays owed. */
+function recover({ replaced, owed, wasRunning }: Readonly<{ replaced: readonly Config[]; owed: string; wasRunning: boolean }>, seams: RefreshSeams): void {
+  if (replaced.length > 0) putBackAll(replaced, owed);
+  if (wasRunning) seams.run("systemctl", ["--user", "restart", UNIT]);
+}
+
+function isActive(seams: RefreshSeams): boolean {
+  try {
+    seams.run("systemctl", ["--user", "is-active", UNIT]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function putBackAll(replaced: readonly Config[], owed: string): void {
+  replaced.forEach(putBack);
+  rmSync(owed, { force: true });
 }
 
 function putBack({ path, installed }: Config): void {
