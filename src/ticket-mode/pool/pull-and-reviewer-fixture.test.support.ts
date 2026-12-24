@@ -1,4 +1,7 @@
 /** The pull requests, feedback reads, ready and draft runs, publishing and reviewer fakes the watch and sweep tests share. */
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
+import { stackedRepoStandIn } from "./stacked-repo-stand-in.test.support.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -54,8 +57,23 @@ export function stackedRun(prefix: string, git: PoolDeps["git"] = defaultGit) {
   return { ...made, clone, worktree, branchedAt, setRun: stackedSetRun(made), moveBlocker: moveBlockerOn(clone) };
 }
 
+/**
+ * {@link stackedRun} over repositories kept in memory, which starts no program.
+ * @param around wraps the stand-in's `git`, to act as the pool asks it something
+ */
+export function stackedRunOverStandIn(around: (git: Git) => Git = (git) => git) {
+  const repo = stackedRepoStandIn();
+  const folder = tmpDir("ticket-pool-stack-");
+  const [clone, worktreeRoot] = [join(folder, "clone"), join(folder, "tickets")];
+  const worktree = worktreePath(worktreeRoot, "NBF-2", "nbl-ui-netbox");
+  [clone, worktree].forEach((path) => mkdirSync(path, { recursive: true }));
+  const made = setup(3, ["NBF-2"], { tickets: { worktreeRoot }, clones: { "nbl-ui-netbox": clone }, git: around(repo.git) });
+  writeStackBase(stackBaseFile(made.settings, "NBF-2"), { repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: repo.branchedAt });
+  return { ...made, repo, clone, worktree, branchedAt: repo.branchedAt, setRun: stackedSetRun(made), moveBlocker: repo.moveBlocker };
+}
+
 /** The repositories of {@link stackedRun}, built once per file: the origin, the clone with both branches pushed, and NBF-2's worktree. */
-const stackedRepository = copiedRepository("ticket-pool-stack-", (root) => {
+export const stackedRepository = copiedRepository("ticket-pool-stack-", (root) => {
   const { clone } = originAndCloneIn(root);
   const branchedAt = blockerBranch(clone);
   const worktreeRoot = join(root, "tickets");
@@ -82,7 +100,7 @@ function stackedSetRun(made: ReturnType<typeof setup>) {
     ? { ...e, blockers: [BLOCKER], ...fields } : e)) });
 }
 
-function moveBlockerOn(clone: string) {
+export function moveBlockerOn(clone: string) {
   return (file: string, text: string) => {
     const head = commitTo(clone, { file: file, text: text, message: `blocker: ${file}` });
     gitIn(clone, ["push", "-q", "origin", "nbf-1-fit"]);
