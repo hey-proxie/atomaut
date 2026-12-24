@@ -37,10 +37,10 @@ export type Changes = Readonly<{
   pending: Pending | null;
   /** True while a change is being made, and until the plugins read after it have answered: the page then holds the file as it is, and not as it was. */
   busy: boolean;
-  /** Does what the plugin's plan says, asking first where the backend's controls name a sentence to confirm. */
-  act: (action: PluginAction, plugin: Plugin, concern: Concern, answer: PluginsAnswer) => void;
-  /** Stores a secret typed on the page (A11-445). The value goes in this one request and is kept nowhere on the page. */
-  storeSecret: (plugin: Plugin, concern: Concern, setting: string, value: string, answer: PluginsAnswer) => void;
+  /** Does what the plugin's plan says, asking first where the backend's controls name a sentence to confirm. `answer` is the plugins read the page holds. */
+  act: (action: PluginAction, plugin: Plugin, { concern, answer }: Readonly<{ concern: Concern; answer: PluginsAnswer }>) => void;
+  /** Stores a secret typed on the page (A11-445). The value goes in this one request and is kept nowhere on the page. `answer` is the plugins read the page holds. */
+  storeSecret: (plugin: Plugin, concern: Concern, { setting, value, answer }: Readonly<{ setting: string; value: string; answer: PluginsAnswer }>) => void;
   /** Previews a change to the host file, asks first when it names a dangerous key, and saves it. `base` is the file as the page last read it: a file that has changed since is the conflict. The change is made of the list as the page read it, so a file that has changed since would lose what changed in it. */
   change: (changes: readonly Change[], said: string, base: string | undefined) => void;
   confirm: (given: Given) => void;
@@ -86,8 +86,8 @@ export function useChanges({ client, read, held, started }: Inputs): Changes {
   const deps = { client, read, started, state };
   return {
     notice: state.notice, switched: state.switched, pending: state.pending, busy: state.busy || (state.after !== null && state.after === held.answer && held.state === "ready"),
-    act: (action, plugin, concern, answer) => startAction(deps, { action, plugin, concern, answer }),
-    storeSecret: (plugin, concern, setting, value, answer) => startSecretStore(deps, { plugin, concern, setting, value, answer }),
+    act: (action, plugin, { concern, answer }) => startAction(deps, { action, plugin, concern, answer }),
+    storeSecret: (plugin, concern, { setting, value, answer }) => startSecretStore(deps, { plugin, concern, setting, value, answer }),
     change: (changes, said, base) => startSettingsChange(deps, { changes, said, base }),
     clear: () => state.setNotice(null), cancel: () => state.setPending(null),
     confirm: (given) => confirmPending(deps, given),

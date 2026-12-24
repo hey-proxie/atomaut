@@ -285,7 +285,7 @@ describe("no horizontal overflow, and the screenshots", () => {
   it("fits with a long project name and a long goal at 390px, in the chips and the scope sheet", async () => {
     const long = "a-project-with-a-very-long-name-that-has-no-break-in-it-at-all-and-keeps-going";
     const stand: Stand = { instances: { here: { config: config(), tickets: [ticket({ key: "A11-1", project: long, goals: [long]})] } } };
-    const { fit } = await look(browser, { route: "/tickets", url: `${site.origin}/tickets` }, SCREENS[1], (context) => serveInstance(context, { stand }).then(() => undefined));
+    const { fit } = await look(browser, { route: "/tickets", url: `${site.origin}/tickets` }, { screen: SCREENS[1], prepare: (context) => serveInstance(context, { stand }).then(() => undefined) });
     expect(fit.scrollWidth).toBeLessThanOrEqual(fit.clientWidth);
   });
 });

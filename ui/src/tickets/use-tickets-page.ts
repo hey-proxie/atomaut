@@ -57,7 +57,7 @@ export function useList(state: FilterState): ListView {
   const shell = useShell();
   const { config, allTickets, projectTickets, scope, project } = shell;
   const inScope = shell.tickets.data ?? [];
-  const kept = shownTickets(projectTickets, inScope, state.filters, planPatternOf(config));
+  const kept = shownTickets(projectTickets, inScope, { filters: state.filters, plan: planPatternOf(config) });
   const projectOfAll = project === null ? allTickets : ofPicked(allTickets, project);
   const source: SegmentSource | null = config === null ? null : { ofProject: projectOfAll, all: allTickets, scope, config, held: shell.held, scopesRead: shell.scopesRead };
   return {

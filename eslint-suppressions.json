@@ -154,55 +154,6 @@
       "count": 2
     }
   },
-  "scripts/board-restart-check.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "scripts/board-update-check.ts": {
-    "max-lines-per-function": {
-      "count": 5
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "scripts/check-changed.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "scripts/loop-load.ts": {
-    "max-lines-per-function": {
-      "count": 5
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "scripts/loop-watch.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "scripts/rstest/import-graph.ts": {
-    "max-params": {
-      "count": 2
-    }
-  },
-  "scripts/rstest/select-tests.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "scripts/run-eval.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/acceptance-file.test.ts": {
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -1520,17 +1471,6 @@
       "count": 1
     }
   },
-  "src/packaging/prune-worktrees.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 7
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 54
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
   "src/packaging/public-claim.test.ts": {
     "clean-code-book/max-block-statements": {
       "count": 2
@@ -1815,72 +1755,6 @@
     },
     "max-lines-per-function": {
       "count": 4
-    }
-  },
-  "src/prune-tmp-janitor.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 7
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 3
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
-  "src/prune-tmp.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 18
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 8
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 11
-    },
-    "max-params": {
-      "count": 2
-    }
-  },
-  "src/prune-worktrees-closed-row.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/prune-worktrees-commits-only.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
-  "src/prune-worktrees-open-pr.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 10
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/prune-worktrees.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 31
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 11
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 13
-    },
-    "max-params": {
-      "count": 3
     }
   },
   "src/public-interface.test.ts": {
@@ -2328,17 +2202,6 @@
   "src/state-label-exactly-one.test.ts": {
     "clean-code-book/error-handling-is-one-thing": {
       "count": 20
-    }
-  },
-  "src/stranded-branches.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 15
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 5
     }
   },
   "src/suite-slots.ts": {
@@ -5447,11 +5310,6 @@
       "count": 2
     }
   },
-  "ui/dev/instance-proxy.test.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "ui/src/api/poller.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -5462,29 +5320,9 @@
       "count": 1
     }
   },
-  "ui/src/notifications/notifications-harness.tsx": {
-    "max-params": {
-      "count": 2
-    }
-  },
-  "ui/src/notifications/notifications-queueing.test.tsx": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "ui/src/plugins/PluginsPage.tsx": {
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "ui/src/plugins/claude-model.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "ui/src/plugins/use-changes.ts": {
-    "max-params": {
-      "count": 4
     }
   },
   "ui/src/run-detail/RunDetailPage.tsx": {
@@ -5495,11 +5333,6 @@
   "ui/src/run-detail/use-talk.ts": {
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "ui/src/search/SearchPalette.tsx": {
-    "max-lines-per-function": {
-      "count": 5
     }
   },
   "ui/src/shell/ShellProvider.tsx": {
@@ -5517,19 +5350,9 @@
       "count": 1
     }
   },
-  "ui/src/shell/shell-model.ts": {
-    "max-params": {
-      "count": 2
-    }
-  },
   "ui/src/shell/use-scope-reads.ts": {
     "max-lines-per-function": {
       "count": 3
-    }
-  },
-  "ui/src/tickets/tickets-model.ts": {
-    "max-params": {
-      "count": 1
     }
   },
   "ui/test/cutover/keyboard.ts": {
@@ -5537,35 +5360,10 @@
       "count": 3
     }
   },
-  "ui/test/plugins/plugins.page.test.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "ui/test/responsive/baselines.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "ui/test/responsive/layout.ts": {
     "max-lines-per-function": {
       "count": 2
     },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "ui/test/responsive/screens.ts": {
-    "max-params": {
-      "count": 2
-    }
-  },
-  "ui/test/runs/runs-stand.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "ui/test/screenshots.ts": {
     "max-params": {
       "count": 1
     }

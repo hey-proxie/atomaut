@@ -29,10 +29,11 @@ export type Outcome = Readonly<{ kind: "matched"; share: number }> | Readonly<{ 
  * that differs by more than `DIFFERENCE_THRESHOLD`, and a capture with no baseline, naming the command that makes it.
  * @param name the baseline's file name in `dir`
  * @param capture the new capture, as PNG bytes
- * @param mode where the comparison runs and whether it writes the baseline
- * @param dir the folder the baselines are in
+ * @param options where the comparison runs and whether it writes the baseline, and the folder the baselines are in
+ * @param options.mode where the comparison runs and whether it writes the baseline
+ * @param options.dir the folder the baselines are in
  */
-export function compareWithBaseline(name: string, capture: Buffer, mode: Mode = MODE, dir: string = BASELINE_DIR): Outcome {
+export function compareWithBaseline(name: string, capture: Buffer, { mode = MODE, dir = BASELINE_DIR }: { mode?: Mode; dir?: string } = {}): Outcome {
   const file = join(dir, name);
   if (mode.platform !== "linux") return skipOffLinux(name, mode.platform);
   if (mode.update) return writeBaseline(file, capture);

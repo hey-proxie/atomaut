@@ -211,7 +211,7 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
       setScopeChoice(next);
       reads.readScope(next);
     },
-    contextParents: contextParentsOf(allTickets, reads.parents, config.data, scope), runningRuns: queue.data === null ? null : runningCount(queue.data), ticketCount: tickets.data === null ? null : projectTickets.length,
+    contextParents: contextParentsOf(allTickets, reads.parents, { config: config.data, scope }), runningRuns: queue.data === null ? null : runningCount(queue.data), ticketCount: tickets.data === null ? null : projectTickets.length,
     projects, project,
     chooseProject: (name) => {
       setRememberedProject(name);
@@ -244,7 +244,7 @@ function picksOf({ projectsOn, projectNames, rememberedProject, configData, scop
 function derivedOf({ ticketsData, ticketsReadData, extra, configData, picked, projectNames, read, rememberedProject }: Readonly<{ ticketsData: TicketView[] | null; ticketsReadData: TicketView[] | null; extra: readonly TicketView[]; configData: ConfigView | null; picked: string | null; projectNames: readonly string[] | null; read: ReadonlySet<string>; rememberedProject: string | null; }>) {
   const allTickets = mergedTickets(ticketsReadData ?? [], extra);
   const counted = projectCounts(ticketsData ?? []);
-  const projects = picked === null ? counted : pickerEntries(projectNames ?? [], ticketsData ?? [], ticketsInScope(ticketsReadData ?? [], configData, YOU).length, read);
+  const projects = picked === null ? counted : pickerEntries(projectNames ?? [], ticketsData ?? [], { mine: ticketsInScope(ticketsReadData ?? [], configData, YOU).length, read });
   const project = picked ?? chosenProject(counted, rememberedProject);
   const projectTickets = ofPicked(ticketsData ?? [], project);
   return { allTickets, projects, project, projectTickets, goals: goalEntries(projectTickets) };
