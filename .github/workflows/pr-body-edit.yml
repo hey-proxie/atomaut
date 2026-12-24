@@ -1,16 +1,16 @@
 name: pr-body-edit
 
 # A BODY EDIT STARTS NO `ci` RUN; IT REPAIRS THE ONE THAT FAILED ON THE BODY (A11-403). `ci.yml` used to run on `edited`, because the `no-release:` line that excuses a change with no changeset is added by editing the pull request body,
-# and the `changeset` job must re-read it. But a worker edits the body seconds after its push, so one push started two `ci` runs in one concurrency group: the second cancelled the first, and the board's rerun of the first cancelled the second
+# and the `changeset` job must re-read it, as `test-titles` must a `Tests-removed:` line. But a worker edits the body seconds after its push, so one push started two `ci` runs in one concurrency group: the second cancelled the first, and the board's rerun of the first cancelled the second
 # (a11ign/agent-org#2017, runs 41399910129 and 41399933489, 2026-11-02). Two runs of one head are two `gate` checks, and a cancelled one keeps the pull request BLOCKED with nothing left to act on.
 #
 # THIS WORKFLOW KEEPS THE REPAIR AND DROPS THE SECOND RUN. It runs only when the BODY changed (`github.event.changes.body`: a title edit or a retarget is an `edited` event too, and neither can change what the body checks read). It starts no suite.
-# It finds the `ci` run of the head, waits for that run to complete, and reruns its failed jobs only when the body is the ONLY thing that failed: the `changeset` job, or the Closes check, which is a step of `suite (1)` (and `gate`, which
+# It finds the `ci` run of the head, waits for that run to complete, and reruns its failed jobs only when the body is the ONLY thing that failed: the `changeset` job, the `test-titles` job, or the Closes check, which is a step of `suite (1)` (and `gate`, which
 # follows them). A run with any other red job is left alone: a body edit cannot turn that green, a rerun would repeat a real failure (and read to the board as a failure again at the same head), and the push that fixes it starts a run
-# of its own. The rerun reads the body live (`changeset-required.yml` and the Closes step fetch it; a rerun replays the event payload it started with, so the payload's body would still be the old one).
+# of its own. The rerun reads the body live (`changeset-required.yml`, `test-titles` and the Closes step fetch it; a rerun replays the event payload it started with, so the payload's body would still be the old one).
 #
 # KNOWN GAPS, recorded in A11-403: only red-to-green is repaired. A body edit that REMOVES a `no-release:` line from a green head starts no run, so `gate` stays green until the `merge_group` run, where `changeset` succeeds without
-# evaluating; the Closes check is a `pull_request` step too. A retargeted pull request keeps the `gate` of its old base for the same reason.
+# evaluating; a removed `Tests-removed:` line is the same; the Closes check is a `pull_request` step too. A retargeted pull request keeps the `gate` of its old base for the same reason.
 #
 # NO JOB OF THIS FILE IS NAMED `gate`, and none is required: a run of it that is cancelled (a newer body edit supersedes it, its own group below) or that gives up blocks no merge. That is why the repair is not a second job in `ci.yml`,
 # and not a second `gate` in this file: a non-green `gate` beside a green one blocks a merge (#2017), so an old red one could block for ever.
@@ -79,16 +79,16 @@ jobs:
             echo "pr-body-edit: ci run $run_id of ${head:0:8} concluded $conclusion, so a body edit has nothing to repair (a cancelled run is the board's to rerun)"
             exit 0
           fi
-          # The jobs a body edit can turn green: `changeset` (the shared check reads the body) and the Closes check, a step of `suite (1)`. `gate` fails with them and is not counted. Rerun only when at least one of them
+          # The jobs a body edit can turn green: `changeset` and `test-titles` (each reads the body) and the Closes check, a step of `suite (1)`. `gate` fails with them and is not counted. Rerun only when at least one of them
           # failed AND nothing else did, because `--failed` reruns every failed job.
           failed=$(gh api "repos/$REPOSITORY/actions/runs/$run_id/jobs?per_page=100" --jq '
             [.jobs[] | select(.conclusion == "failure")
-              | if .name == "changeset / changeset-required" or (.name == "suite (1)" and ([.steps[] | select(.conclusion == "failure" and (.name | startswith("The declared Closes")))] | length > 0)) then "body"
+              | if .name == "changeset / changeset-required" or .name == "test-titles" or (.name == "suite (1)" and ([.steps[] | select(.conclusion == "failure" and (.name | startswith("The declared Closes")))] | length > 0)) then "body"
                 elif .name == "gate" then empty
                 else "other" end] | "\(map(select(. == "body")) | length) \(map(select(. == "other")) | length)"')
           read -r body_failed other_failed <<<"$failed"
           if [ "$body_failed" -eq 0 ]; then
-            echo "pr-body-edit: ci run $run_id of ${head:0:8} failed, but not in the changeset check or the Closes check, so the body is not what failed it"
+            echo "pr-body-edit: ci run $run_id of ${head:0:8} failed, but not in the changeset check, the test-titles check or the Closes check, so the body is not what failed it"
             exit 0
           fi
           if [ "$other_failed" -gt 0 ]; then
@@ -101,5 +101,5 @@ jobs:
             echo "pr-body-edit: the branch moved on to ${head:0:8} while waiting, so ci run $run_id is not rerun"
             exit 0
           fi
-          echo "pr-body-edit: ci run $run_id of ${head:0:8} failed in the changeset or the Closes check; rerunning its failed jobs (only the body's checks and gate failed), which read the body live"
+          echo "pr-body-edit: ci run $run_id of ${head:0:8} failed in the changeset, the test-titles or the Closes check; rerunning its failed jobs (only the body's checks and gate failed), which read the body live"
           gh run rerun "$run_id" --repo "$REPOSITORY" --failed
