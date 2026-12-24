@@ -13,11 +13,14 @@ import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { SecretFileRefusal } from "../../src/messaging/secret.ts";
 import { create, doctorChecks, onboardSteps, pair } from "./index.ts";
 
+/** The pauses the plugin asked its injected clock for. None is waited out: what the pauses are and when is `send.test.ts`'s. */
+const pauses: number[] = [];
+
 /**
- * The deps a telegram test gives the plugin: the fake's, with core's real messaging helpers, which the fake does not hand (they load the messaging files).
+ * The deps a telegram test gives the plugin: the fake's, with core's real messaging helpers, which the fake does not hand (they load the messaging files), on a clock that waits for nothing.
  * @param over the fields that replace the fake's seams, such as fetch or mode
  */
-const telegramDeps = (over: Partial<PluginDeps> = {}): PluginDeps => fakePluginDeps({ messaging: messagingHelpers(), ...over });
+const telegramDeps = (over: Partial<PluginDeps> = {}): PluginDeps => fakePluginDeps({ messaging: messagingHelpers(async (ms) => void pauses.push(ms)), ...over });
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 
@@ -69,6 +72,7 @@ test("the provider the plugin builds passes the messaging contract's suite, send
   const { passed, skipped } = await runMessagingConformance(provider);
   assert.ok(passed.includes("send-returns-message-ref") && passed.includes("actions-are-accepted"));
   assert.deepEqual(skipped.map(({ check }) => check), ["poll-returns-updates-and-honours-abort", ...NOT_DECLARED_OF_1_2], "a sender does not poll");
+  assert.ok(pauses.length > 0, "a long text's parts are spaced on the clock the plugin was given");
   assert.equal(provider.capabilities.conversation, false);
   assert.equal(provider.listen, undefined, "and offers no inbound loop");
   assert.ok(fake.urls.every((url) => url.startsWith(`https://api.telegram.org/bot${TOKEN}/`)));

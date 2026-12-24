@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * When the board takes a quick look at its runs, after herdr said something changed (HEY-281). A look follows the first event by {@link GATHER_MS}, so a burst makes one, and starts at most once in {@link BETWEEN_MS}. Two looks never overlap: an event during one causes one more after it.
+ * When the board takes a quick look at its runs, after herdr said something changed (HEY-281). A look follows the first event by `gatherMs` of its {@link LookTiming}, so a burst makes one, and starts at most once in `betweenMs`. Two looks never overlap: an event during one causes one more after it.
  *
  * A LOOK RUNS IN TWO PLACES ONLY. Between passes it holds the pass's `busy`, as a pass does, and a pass asked for meanwhile runs when it ends. While a pass waits for runs to open it runs beside the starts, and the pass does not end
  * before it does. At any other point of a pass it waits for the next of these two moments, because the rest of a pass stops, moves and restarts runs.
@@ -9,8 +9,10 @@ import { homedir } from "node:os";
 import { herdrSocket } from "../../install/terminal.ts";
 import { herdrEvents, type HerdrEvents } from "./subscription.ts";
 
-const GATHER_MS = 300;
-const BETWEEN_MS = 1_000;
+/** How long after the first event a look starts, and how far apart two looks start at least. */
+export type LookTiming = Readonly<{ gatherMs: number; betweenMs: number }>;
+
+const TIMING: LookTiming = { gatherMs: 300, betweenMs: 1_000 };
 
 /** What a look runs against: the pass it fits around, what a look does, the pass asked for while it ran, and where a failed look is said. */
 export type LookSeams = Readonly<{
@@ -29,14 +31,17 @@ export class Looks {
   private waiting = false;
   private starting = 0;
   private passed = false;
-  private lastAt = -BETWEEN_MS;
+  private lastAt: number;
   private unsubscribe: (() => void) | undefined;
   private readonly events: HerdrEvents | undefined;
+  private readonly timing: LookTiming;
   /** When a look last declined a safety prompt, by herdr name: the same dialog, still on screen a moment later, is not declined and counted again. */
   readonly declined = new Map<string, number>();
 
-  constructor(events: HerdrEvents | undefined) {
+  constructor(events: HerdrEvents | undefined, timing: LookTiming = TIMING) {
     this.events = events;
+    this.timing = timing;
+    this.lastAt = -timing.betweenMs;
   }
 
   fit(seams: LookSeams): void {
@@ -94,7 +99,7 @@ export class Looks {
 
   private schedule(): void {
     if (this.timer !== undefined || this.seams === undefined) return;
-    const wait = Math.max(GATHER_MS, this.lastAt + BETWEEN_MS - performance.now());
+    const wait = Math.max(this.timing.gatherMs, this.lastAt + this.timing.betweenMs - performance.now());
     this.timer = setTimeout(() => this.fire(), wait);
     this.timer.unref();
   }
@@ -127,7 +132,7 @@ export class Looks {
 }
 
 /** What of a pool's dependencies says which events it hears. */
-type Heard = Readonly<{ herdrEvents?: HerdrEvents; herdr?: unknown; herdrAsync?: unknown; settings: Readonly<{ herdrSession: string }> }>;
+type Heard = Readonly<{ herdrEvents?: HerdrEvents; lookTiming?: LookTiming; herdr?: unknown; herdrAsync?: unknown; settings: Readonly<{ herdrSession: string }> }>;
 
 /**
  * The quick looks of the pool given `deps`, saying a lost subscription to `log`. The events are the caller's, or those of the board's own herdr session on its socket. `HERDR_SOCKET_PATH` is not used, because it can name
@@ -135,5 +140,5 @@ type Heard = Readonly<{ herdrEvents?: HerdrEvents; herdr?: unknown; herdrAsync?:
  */
 export function looksOf(deps: Heard, log: (line: string) => void): Looks {
   const isGiven = deps.herdrEvents !== undefined || deps.herdr !== undefined || deps.herdrAsync !== undefined;
-  return new Looks(isGiven ? deps.herdrEvents : herdrEvents({ path: herdrSocket(process.env, homedir(), deps.settings.herdrSession), log }));
+  return new Looks(isGiven ? deps.herdrEvents : herdrEvents({ path: herdrSocket(process.env, homedir(), deps.settings.herdrSession), log }), deps.lookTiming);
 }

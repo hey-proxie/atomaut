@@ -142,10 +142,32 @@ testEach("a source that fails costs only its part, which says so", [
   assert.match(text, keeps);
 });
 
+/**
+ * Runs `work` with every timer of {@link PART_MS} due at once, and answers how many were set: the other sources answer without a timer, so they still beat it.
+ * @param work what runs while the timers are due at once
+ */
+async function withPartTimeDue<T>(work: () => Promise<T>): Promise<{ result: T; timers: number }> {
+  const real = globalThis.setTimeout;
+  let timers = 0;
+  globalThis.setTimeout = ((done: () => void, ms: number) => real(done, ms === PART_MS && ++timers ? 0 : ms)) as typeof setTimeout;
+  const result = await thenRestore(work, real);
+  return { result, timers };
+}
+
+/** `work`, with `real` put back as the global `setTimeout` however it ends. */
+async function thenRestore<T>(work: () => Promise<T>, real: typeof setTimeout): Promise<T> {
+  try {
+    return await work();
+  } finally {
+    globalThis.setTimeout = real;
+  }
+}
+
 test("a source that does not answer in time says so and the rest answers", async () => {
   const inner = fakeBoard(ROUTES);
   const board: BoardClient = { ...inner, read: (path) => (path === "/api/host" ? new Promise(() => {}) : inner.read(path)) };
-  const { text } = await toolOf(board).call({});
+  const { result: { text }, timers } = await withPartTimeDue(() => toolOf(board).call({}));
+  assert.ok(timers > 0, "each source is waited for PART_MS and no other time");
   assert.match(text, new RegExp(`Host: unknown \\(/api/host: no answer within ${PART_MS / 1000} s`));
   assert.match(text, /needs you: 1/);
 });

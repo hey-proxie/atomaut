@@ -21,6 +21,7 @@ import type { ClaudeLoginReads } from "../claude-login.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { HealthFigures } from "../health-figures.ts";
 import type { HerdrEvents } from "../herdr-events/subscription.ts";
+import type { LookTiming } from "../herdr-events/looks.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import type { ProcessSeams } from "../run-scope/end-left-processes.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.ts";
@@ -50,6 +51,8 @@ export type PoolDeps = Readonly<{
   herdrAsync?: HerdrAsync;
   /** herdr's events, which hint the pool to look at its runs (HEY-281). Absent, the session's socket is subscribed to, unless the pool was given a herdr of its own: then none is. */
   herdrEvents?: HerdrEvents;
+  /** When a look those events cause starts; the board's own timing when absent. A test gives a short one where no wait is what it tests. */
+  lookTiming?: LookTiming;
   /** The host file the worker's `ticket:worktree` reads; `$ATOMAUT_HOST` when absent. */
   hostFile?: string;
   /** Whether the run's host file can be read, asked before each start (HEY-258); the instance passes the machine's. Absent: no check, as in the tests whose host file does not exist. */
