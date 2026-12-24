@@ -15,10 +15,19 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
+import { gitStandIn, type Repository } from "./git-stand-in.test.support.ts";
 
 const REPO = "agent-org";
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() });
+
+/** The committed files read for A11-444 through a git that answers from `repository`, in a worktree folder under `root` that holds only its `.git`. */
+async function readWith(root: string, repository: Repository) {
+  mkdirSync(join(root, "A11-444", REPO, ".git"), { recursive: true });
+  const { ctx, entry } = setup(root);
+  await readCommittedFiles({ ...ctx, git: gitStandIn(() => repository) } as PoolContext, [entry("A11-444")]);
+  return entry("A11-444").committedFiles;
+}
 
 /** A queue with A11-444 running (its repository known) beside A11-450 queued, and a context that reads worktrees under `root`. */
 function setup(root: string) {
@@ -123,3 +132,13 @@ test("A11-452: a later read that finds no commit clears the files, and a list th
   assert.equal(recordCommittedFiles(emptied, new Map([["A11-444", null]])).entries.find((each) => each.ticket.key === "A11-444")?.committedFiles, undefined, "an unread worktree keeps none");
   assert.equal(entry("A11-444").committedFiles, undefined);
 });
+
+const WORKTREE: Repository = { head: "a".repeat(40), branch: "a11-444", refs: { "origin/main": "b".repeat(40) } };
+
+test("A11-452: a worktree that does not know its default branch as origin/HEAD is diffed from origin/main", inTemp(async (root) => {
+  assert.deepEqual(await readWith(root, { ...WORKTREE, committed: ["src/a.ts"] }), [`${REPO}:src/a.ts`]);
+}));
+
+test("A11-533: a file renamed and not committed is held under its new path", inTemp(async (root) => {
+  assert.deepEqual(await readWith(root, { ...WORKTREE, status: ["R  src/old.ts -> src/new.ts"] }), [`${REPO}:src/new.ts`]);
+}));

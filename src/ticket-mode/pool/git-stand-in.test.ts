@@ -28,5 +28,5 @@ test("the git stand-in fails an unknown ref as git does", async () => {
 
 test("the git stand-in refuses by name a command it does not know, or cannot answer from data, and never answers it with nothing", async () => {
   await assert.rejects(gitStandIn()("/nowhere", ["gc", "--auto"]), /does not know `git gc --auto`/);
-  await assert.rejects(inRepository("/repo", ["push", "origin", "HEAD:ticket"]), /cannot answer `git push origin HEAD:ticket`/);
+  await assert.rejects(inRepository("/repo", ["push", "--force", "origin", "HEAD:ticket"]), /cannot answer `git push --force origin HEAD:ticket`/);
 });
