@@ -8,6 +8,7 @@ import { stampWorktree } from "../../worktree-owner.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree-removal.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -65,10 +66,14 @@ export function unknownStatusFixture(prefix: string): { root: string, wt: string
  */
 export function initRepo(prefix: string): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  initRepoAt(root);
+  return root;
+}
+
+function initRepoAt(root: string): void {
   git(root, "init", "--quiet", "-b", "main");
   git(root, "config", "user.email", "t@example.invalid");
   git(root, "config", "user.name", "Fixture");
-  return root;
 }
 
 /**
@@ -90,9 +95,12 @@ export function commitFile(dir: string, spec: { file: string, content: string, m
  * `refs/remotes/origin/main` is set directly, with no real remote, so "merged" is a fact this fixture controls, not something inferred from a network round-trip.
  * The checked-out `main` of the primary must advance too, or a later cherry-pick lands on the stale base and forks origin/main away from it.
  * The cherry-picked commit needs a different parent from its source commit, since cherry-picking onto the identical parent reuses the same timestamps and gives the same SHA, which is a fast-forward and not a cherry-pick.
+ * Like every `build...Fixture` here, it is built once per file and each call answers a copy of its own, in a new folder.
  */
-export function buildFixtureRepo() {
-  const root = initRepo("a11y-prune-fixture-");
+export const buildFixtureRepo = copiedRepository("a11y-prune-fixture-", fixtureRepoIn);
+
+function fixtureRepoIn(root: string) {
+  initRepoAt(root);
   commitFile(root, { file: "base.txt", content: "base\n", message: "base" });
   const baseSha = headOf(root);
   git(root, "update-ref", "refs/remotes/origin/main", baseSha);
@@ -178,8 +186,10 @@ export const runCli = (repoRoot: string, ...args: string[]) => {
   }
 };
 
-export function buildStrandedFixture() {
-  const root = primaryAtOrigin("a11y-stranded-", { file: "base.txt", content: "base\n", message: "base" });
+export const buildStrandedFixture = copiedRepository("a11y-stranded-", strandedRepoIn);
+
+function strandedRepoIn(root: string): string {
+  primaryAtOrigin(root, { file: "base.txt", content: "base\n", message: "base" });
   addLiveTree(root);
   addRetiredTree(root);
   addNoiseTree(root);
@@ -206,31 +216,35 @@ function addNoiseTree(root: string): void {
 }
 
 /**
- * A primary whose one commit, `file` with `content`, is `origin/main`. Returns its root.
+ * Makes `root` a primary whose one commit, `file` with `content`, is `origin/main`.
  *
- * @param prefix the prefix of the temporary directory the primary is made in
+ * @param root the existing directory the primary is made in
  * @param spec the file and content of the one commit, and its message
  * @param spec.file the path of the file committed
  * @param spec.content the text written to that file
  * @param spec.message the commit message
  */
-export function primaryAtOrigin(prefix: string, spec: { file: string, content: string, message: string }): string {
-  const root = initRepo(prefix);
+export function primaryAtOrigin(root: string, spec: { file: string, content: string, message: string }): void {
+  initRepoAt(root);
   commitFile(root, spec);
   git(root, "update-ref", "refs/remotes/origin/main", headOf(root));
-  return root;
 }
 
 export const RECORDS = ["runs/board-snapshots/a.json", "runs/board-snapshots/b.json", "runs/c.json"];
 
 /** A primary that ignores `/runs`, ONE merged and clean linked worktree, and `files` planted in its `runs/`. */
 export function buildRecordsFixture(files: string[]) {
-  const root = primaryAtOrigin("a11y-prune-records-", { file: ".gitignore", content: "/runs\n", message: "base" });
-  const worktree = join(root, "wt-records");
-  git(root, "worktree", "add", "--quiet", "-b", "agent/records", worktree);
+  const { root, worktree } = recordsRepo();
   for (const file of files) plantRecord(worktree, file);
   return { root, worktree };
 }
+
+const recordsRepo = copiedRepository("a11y-prune-records-", (root) => {
+  primaryAtOrigin(root, { file: ".gitignore", content: "/runs\n", message: "base" });
+  const worktree = join(root, "wt-records");
+  git(root, "worktree", "add", "--quiet", "-b", "agent/records", worktree);
+  return { root, worktree };
+});
 
 export function plantRecord(checkout: string, file: string) {
   mkdirSync(dirname(join(checkout, file)), { recursive: true });
@@ -240,9 +254,10 @@ export function plantRecord(checkout: string, file: string) {
 /**
  * `buildHeldFixture`, plus a stamped detached tree whose own commit has merged. Standing trees are detached and reused across rows, so one is held on what it is, not on where its HEAD sits.
  */
-export function buildStandingFixture() {
-  const fixture = buildHeldFixture();
-  const { root } = fixture;
+export const buildStandingFixture = copiedRepository("a11y-prune-standing-", standingRepoIn);
+
+function standingRepoIn(root: string) {
+  const fixture = heldRepoIn(root);
   const { standing, tip } = commitStandingWork(root, fixture.mainTip);
   git(root, "merge", "--no-ff", "--quiet", "-m", "Merge pull request #2149", tip);
   git(root, "update-ref", "refs/remotes/origin/main", git(root, "rev-parse", "HEAD").trim());
@@ -263,8 +278,10 @@ function commitStandingWork(root: string, mainTip: string): { standing: string, 
 /**
  * The `.a11y-owner` entry must stay ignored, or every stamped tree reads DIRTY and never reaches the held check. A delivered tip is a second parent of main's merge, never a point on main's own line, while the held tree reads the same zero commits ahead, so that count cannot tell them apart. An unstamped tree is left unstamped, since `worktree-owner.ts` will not invent an owner and inventing one would name whoever ran the prune. Both halves are asserted in every test that asserts either, since an emptiness assertion about the held tree is only worth reading beside a tree that is still removed.
  */
-export function buildHeldFixture() {
-  const root = primaryAtOrigin("a11y-prune-held-", { file: ".gitignore", content: "node_modules\n.a11y-owner\n", message: "base" });
+export const buildHeldFixture = copiedRepository("a11y-prune-held-", heldRepoIn);
+
+function heldRepoIn(root: string) {
+  primaryAtOrigin(root, { file: ".gitignore", content: "node_modules\n.a11y-owner\n", message: "base" });
   const delivered = addDeliveredWork(root);
   const mainTip = mergeDelivered(root, delivered);
   const held = addHeldTree(root, mainTip);
@@ -305,8 +322,10 @@ function addHeldTree(root: string, mainTip: string): string {
 /**
  * A worktree's own `.gitignore` is pinned at its checkout commit, so the primary's rules decide, never `--untracked-files=no`, which would hide a brand-new file nobody added. On the host the symlinks point into the primary's `node_modules`, so a recursive delete that followed one would empty it. The link target holds a file, so a delete that followed the link would show.
  */
-export function buildPinnedIgnoreFixture() {
-  const { root, baseSha } = pinnedPrimary();
+export const buildPinnedIgnoreFixture = copiedRepository("a11y-prune-pinned-ignore-", pinnedIgnoreRepoIn);
+
+function pinnedIgnoreRepoIn(root: string) {
+  const baseSha = pinnedPrimary(root);
   const { pinned, genuine, alsoModified } = pinnedWorktrees(root, baseSha);
   const linkTarget = sharedNodeModules(root, [pinned, alsoModified]);
   writeFileSync(join(genuine, "notes.txt"), "work nobody has added yet\n");
@@ -315,15 +334,15 @@ export function buildPinnedIgnoreFixture() {
   return { root, pinned, genuine, alsoModified, linkTarget };
 }
 
-function pinnedPrimary(): { root: string, baseSha: string } {
-  const root = initRepo("a11y-prune-pinned-ignore-");
+function pinnedPrimary(root: string): string {
+  initRepoAt(root);
   writeFileSync(join(root, "base.txt"), "base\n");
   writeFileSync(join(root, ".gitignore"), "node_modules/\n");
   git(root, "add", "base.txt", ".gitignore");
   git(root, "commit", "-q", "-m", "base, with the anchored ignore rule");
   const baseSha = git(root, "rev-parse", "HEAD").trim();
   git(root, "update-ref", "refs/remotes/origin/main", baseSha);
-  return { root, baseSha };
+  return baseSha;
 }
 
 function pinnedWorktrees(root: string, baseSha: string): { pinned: string, genuine: string, alsoModified: string } {
