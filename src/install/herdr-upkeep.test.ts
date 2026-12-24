@@ -92,7 +92,7 @@ test("A11-184: an integration that fails to install, or installs and is still no
   assert.deepEqual(stuck.run().failed, ["`herdr integration install claude` ran, but herdr's claude integration is still outdated (v8 < v10)"]);
   const unreadable = world({ fail: ["integration status"] });
   const { failed } = unreadable.run();
-  assert.match(failed[0], /^could not read `herdr integration status` \(herdr: integration status refused\), so herdr's claude, codex and opencode integrations were not checked$/);
+  assert.match(failed[0], /^could not read `herdr integration status` \(herdr: integration status refused\), so herdr's integrations were not checked$/);
   assert.equal(unreadable.statuses.length, 1, "the plugins and the status file are still done");
 });
 

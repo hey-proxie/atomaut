@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { onboard, OnboardRefusal } from "../onboard.ts";
 import { trimmed, TERMINAL, options, PLUGINS, hostOf, deps } from "./onboard-world-fixture.ts";
@@ -54,6 +54,15 @@ test("A11-184: onboard installs herdr's claude, codex and opencode integrations,
   await onboard(options({ repos: [off.repo], terminal: false, verbose: true }), off.deps);
   assert.deepEqual(off.ran.filter((line) => line.startsWith("herdr")), ["herdr integration install claude", "herdr integration install codex", "herdr integration install opencode"], "--no-terminal does not skip them");
   assert.ok(off.printed.includes("  ✓ herdr knows Claude, Codex and OpenCode"));
+});
+
+test("HEY-341: onboard on a machine without opencode installs only claude's and codex's integrations, and does not mention OpenCode", async () => {
+  const harness = deps();
+  rmSync(join(harness.home, ".config", "opencode"), { recursive: true });
+  await onboard(options({ repos: [harness.repo], verbose: true }), harness.deps);
+  assert.deepEqual(harness.ran.filter((line) => line.startsWith("herdr integration")), ["herdr integration install claude", "herdr integration install codex"]);
+  assert.ok(harness.printed.includes("  ✓ herdr knows Claude and Codex"), harness.printed.join("\n"));
+  assert.deepEqual(harness.printed.filter((line) => /opencode/i.test(line)), []);
 });
 
 test("A11-184: an integration that does not install is said with its reason and the command to run, and onboard still finishes", async () => {

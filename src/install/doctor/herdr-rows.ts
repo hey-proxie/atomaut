@@ -14,7 +14,8 @@ import type { HerdrPlace } from "../herdr-place.ts";
 import { registeredCheck } from "./service-rows.ts";
 import { startRepair, toolRepair, updateRepair } from "./atomaut-repairs.ts";
 import { herdrCopiesChecks } from "../herdr-copies.ts";
-import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, herdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, type InstalledPlugin, isInstallCommand, describeMissing, pluginUninstallCommand, type PluginEntries } from "../herdr-upkeep.ts";
+import { wantedIntegrations } from "../herdr-integrations-wanted.ts";
+import { integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, herdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, type InstalledPlugin, isInstallCommand, describeMissing, pluginUninstallCommand, type PluginEntries } from "../herdr-upkeep.ts";
 import { unknownToHerdr } from "../herdr-status.ts";
 
 /**
@@ -120,13 +121,14 @@ export function herdrUpkeepChecks(deps: DoctorDeps): Check[] {
 }
 
 function herdrIntegrationChecks(deps: DoctorDeps): Check[] {
-  const installAll = `run ${HERDR_INTEGRATIONS.map((name) => `\`${integrationInstallCommand(name)}\``).join(" and ")}`;
+  const wanted = wantedIntegrations(deps);
+  const installAll = `run ${wanted.map((name) => `\`${integrationInstallCommand(name)}\``).join(" and ")}`;
   const read = deps.herdrIntegrations();
   if (read.status !== 0) {
     const why = (read.stderr || read.stdout).trim().split("\n")[0] || `exit ${read.status}`;
-    return [withRepair(failed("herdr integrations", `\`herdr integration status\` cannot be read: ${why}`, installAll), integrationsRepair(HERDR_INTEGRATIONS, deps))];
+    return [withRepair(failed("herdr integrations", `\`herdr integration status\` cannot be read: ${why}`, installAll), integrationsRepair(wanted, deps))];
   }
-  return integrationStates(read.stdout).map((state) => integrationCheck(state, deps));
+  return integrationStates(read.stdout).filter(({ name }) => wanted.includes(name)).map((state) => integrationCheck(state, deps));
 }
 
 /**

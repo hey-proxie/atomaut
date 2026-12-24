@@ -140,7 +140,7 @@ async function heldAnswer({ url, at, port, started }: { url: string; at: string;
 async function startAnswer({ url, at, state, port, record, now }: { url: string; at: string; state: ReviewState | null; port: ReviewerPort; record: OnDemandGiven["record"]; now: () => number }): Promise<{ code: number; out: string }> {
   const launched = await port.start({ pr: url, head: at });
   if ("refusal" in launched) return { code: 1, out: `ticket:review: ${launched.refusal}` };
-  record(launched.label, `${url}@${at}`, { head: at, unclaimed: launched.unclaimed, look: { at: now(), body: String(state?.view.body ?? "") } });
+  record(launched.label, `${url}@${at}`, { head: at, unclaimed: launched.unclaimed, look: { at: now(), body: String(state?.view.body ?? ""), seat: launched.label } });
   return { code: 0, out: `ticket:review: ${startedWords(launched, url, at)}` };
 }
 

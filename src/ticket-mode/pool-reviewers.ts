@@ -22,7 +22,7 @@ export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, rev
 export type { ReviewedHead } from "./pool-reviewers/reviewer-start-attempts.ts";
 export { namedCommitOf, sayOnce, oneLookAtATime } from "./pool-reviewers/rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./pool-reviewers/unposted-verdicts.ts";
-export { showStartRefusals, startFor, recordReview } from "./pool-reviewers/reviewer-look.ts";
+export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./pool-reviewers/reviewer-look.ts";
 
 /**
  * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): the first `not-convinced` verdict on each head asks

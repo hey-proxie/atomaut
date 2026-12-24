@@ -11,14 +11,22 @@ import { allowanceHolds, keptSlots } from "../queue.ts";
 import { noteFillCompleted, noteFillEarly, noteFillHolding } from "../pool-figures.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
+import { isRebootHeld } from "../pool-drain.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { loginSentence } from "../claude-login.ts";
 import type { Wait } from "../host-pressure/pool-fit.ts";
 
 /** Why a pass starts nothing on purpose (`holding` in the health figures): a restart does not mend either. */
 export const DRAINING = "an update is draining, so no run starts until it has applied";
+export const REBOOTING = "the host is draining for a kernel reboot, so no run starts";
 const STOPPING = "the instance is stopping, so no run starts";
 export const PREFLIGHT_FAILING = "a command of tickets.preflight fails, so no run starts";
+
+/** Whether the pool `ctx` starts nothing more, asked after a wait: the instance is stopping, or the host is draining for a reboot. */
+export const isShutToStarts = (ctx: PoolContext): boolean => ctx.fillState.isStopping() || isRebootHeld(ctx);
+
+/** Runs `start`, unless a reboot holds the starts of the pool `ctx`: the run then stays queued. Asked at the start itself, since a wait came before it. */
+export const unlessRebootHeld = (ctx: PoolContext, start: () => Promise<void>): Promise<void> => (isRebootHeld(ctx) ? Promise.resolve() : start());
 
 /** The most queued runs a line says the reason of. */
 const WHY_LISTED = 8;
@@ -87,6 +95,19 @@ function queuedWithFreeSlots(queue: Queue): Entry[] {
  */
 function heldNote(entry: Entry, queue: Queue, now: number): string {
   return startReadHold(entry, now, SAID_ONCE) ?? repoHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
+}
+
+/**
+ * A pass of a draining host: it starts nothing, and is a completed pass that ended early on purpose, with `holding` in the health figures and `said` in the log.
+ * @param ctx the pool being filled
+ * @param holding why it holds, as the health figures say it
+ * @param said why it holds, as the log says it
+ */
+export function holdForDrain(ctx: PoolContext, holding: string, said: string): void {
+  noteFillHolding(ctx, holding);
+  noteFillCompleted(ctx);
+  noteFillEarly(ctx, holding);
+  saidWhyIdle(ctx, said);
 }
 
 /**

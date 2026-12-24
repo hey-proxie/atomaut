@@ -1,6 +1,7 @@
 import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../src/plugins/contracts/code-host.ts";
 import type { CommentReview, ReviewCommentMatcher } from "../../src/plugins/contracts/review-comments.ts";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
+import { writtenByNamed, type Authored } from "./account-match.ts";
 import type { AsyncGh } from "./gh.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";
 import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time, type Check } from "./pull-check-reading.ts";
@@ -18,7 +19,7 @@ const VERDICT_REVIEWS: ReadonlySet<string> = new Set(["APPROVED", "CHANGES_REQUE
 /** GitHub's review decisions, as the board words them. */
 export const REVIEW_DECISIONS: Readonly<Record<string, ReviewDecision>> = { APPROVED: "approved", CHANGES_REQUESTED: "changes-requested", REVIEW_REQUIRED: "review-required" };
 
-type Login = { login?: string } | null;
+type Login = NonNullable<Authored["author"]> | null;
 
 /**
  * {@link readOwnLogin} without holding the process still.
@@ -292,7 +293,10 @@ type RedChecks = ReturnType<typeof failingChecks>;
 /** What the feedback on one pull request is read from: the query's node, what is asked, and the checks of its head with the ones that failed. */
 type Reading = Readonly<{ pr: Record<string, any>; ask: FeedbackAsk; others: (author: Login) => boolean; head: string | null; contexts: Check[]; rollupCut: boolean; red: RedChecks; flowRequires: readonly string[] }>;
 
-const othersOf = (ask: FeedbackAsk) => (author: Login): boolean => author?.login !== undefined && author.login !== ask.self && !ask.alsoIgnore.includes(author.login);
+const othersOf = (ask: FeedbackAsk) => (author: Login): boolean => isOtherThan(author, [ask.self, ...ask.alsoIgnore]);
+
+/** Whether `author` has a login and is none of the accounts `leftOut`, an App under either of GitHub's spellings. */
+const isOtherThan = (author: Login, leftOut: readonly string[]): boolean => author?.login !== undefined && !writtenByNamed({ author }, leftOut);
 
 function activityOf(reading: Reading): Pick<PullFeedback, "state" | "feedbackAt" | "authors" | "failing" | "failures" | "failedAt"> {
   const items = feedbackItems(reading.pr, reading.others);
@@ -374,7 +378,7 @@ function reviewDecisionOf(pr: Record<string, any>): { reviewDecision?: ReviewDec
 
 /** What the newest review that rules on `head` says of the head of `pr`, counting every author but the workers' own `self`, which does not count for readiness. */
 function verdictAtHeadOf(pr: Record<string, any>, head: string | null, self: string): "approved" | "changes-requested" | null {
-  return head === null ? null : verdictAt(pr.reviews?.nodes ?? [], head, (author) => author?.login !== undefined && author.login !== self);
+  return head === null ? null : verdictAt(pr.reviews?.nodes ?? [], head, (author) => isOtherThan(author, [self]));
 }
 
 /**

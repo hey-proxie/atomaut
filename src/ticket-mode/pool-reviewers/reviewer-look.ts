@@ -23,7 +23,7 @@ import { unpostedOf, keepRefusedAsk, closeEndedReviewer, keptAskAnswer, awaitsAn
 import { recordReviewBeside } from "./review-token-record.ts";
 import { type Verdict } from "../../review/review-verdict.ts";
 
-export { recordReview } from "./review-token-record.ts";
+export { recordReview, reviewsRecorded } from "./review-token-record.ts";
 
 /** A dialog a reviewer is stopped on (A11-496): its first line, and whether one fresh reviewer may be tried in its place. */
 type StuckDialog = Readonly<{ first: string; restart: boolean }>;

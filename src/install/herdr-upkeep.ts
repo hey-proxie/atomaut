@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * module: keep herdr's side of an install current -- its claude, codex and opencode integrations, and the herdr plugins atomaut installed (A11-184).
+ * module: keep herdr's side of an install current -- its claude, codex and (where opencode is) opencode integrations, and the herdr plugins atomaut installed (A11-184).
  *
  * HERDR'S INTEGRATIONS ARE HOW IT KNOWS AN AGENT'S STATE (working, done, blocked) AND RESUMES ITS SESSION AFTER A RESTART, and the board reads agent status from herdr. They are versioned by
  * herdr, so a herdr upgrade leaves them `outdated (v8 < v10)` until `herdr integration install <name>` runs again; nothing did, until this module. Likewise `devswha/herdr-web-ui` was
@@ -76,17 +76,14 @@ export { herdrStatusPath, readHerdrStatus, writeHerdrStatus, type HerdrStatus, t
 
 export type { HerdrUpkeepDeps, PluginReinstallDeps } from "./herdr-upkeep/upkeep-seams.ts";
 
-/**
- * What upkeep did, as `update` logs it: a line for each change, and a line for each step that failed. `newFailures` counts the plugin steps that failed for the first time in this run (each also
- * recorded in the status file): the update run that sees one exits 1, and a later run held on the same tag does not.
- */
+/** What upkeep did, as `update` logs it: a line for each change, and a line for each step that failed. `newFailures` counts the plugin steps that failed for the first time in this run (each also recorded in the status file): the update run that sees one exits 1, and a later run held on the same tag does not. */
 export type HerdrUpkeep = Readonly<{ said: readonly string[]; failed: readonly string[]; newFailures: number }>;
 
 /** What upkeep did, from what the run said in `lines`: its new failures counted. */
 const upkeepOf = (lines: Lines): HerdrUpkeep => ({ said: lines.said, failed: lines.failed, newFailures: lines.newlyFailed.length });
 
 /**
- * Called at the end of every `update`. Re-installs the `claude` and `codex` integrations when herdr says either is outdated or missing, moves each installed plugin of `HERDR_PLUGINS` to its newest
+ * Called at the end of every `update`. Re-installs each integration this host wants when herdr says it is outdated or missing, moves each installed plugin of `HERDR_PLUGINS` to its newest
  * release tag, restarts the TERMINAL service when the web UI moved or was reinstalled (only if it was running, or a refused restart is owed), and records the newest versions for `doctor`. herdr itself and the instance are never
  * restarted. Never throws. Says nothing when there is nothing to change, so a quiet ten-minute run adds no line to the log, and nothing at all on a machine where herdr cannot start.
  * @param deps what upkeep runs
@@ -119,10 +116,10 @@ function keepCurrent(deps: HerdrUpkeepDeps, lines: Lines): void {
 function keepIntegrations(deps: HerdrUpkeepDeps, lines: Lines): void {
   const read = integrationsNow(deps);
   if ("why" in read) {
-    lines.failed.push(`could not read \`herdr integration status\` (${read.why}), so herdr's claude, codex and opencode integrations were not checked`);
+    lines.failed.push(`could not read \`herdr integration status\` (${read.why}), so herdr's integrations were not checked`);
     return;
   }
-  for (const before of read.states.filter((state) => state.state !== "current" && !unknownToHerdr(state))) reinstallIntegration(deps, lines, before);
+  for (const before of read.states.filter((state) => deps.integrations().includes(state.name) && state.state !== "current" && !unknownToHerdr(state))) reinstallIntegration(deps, lines, before);
 }
 
 /**

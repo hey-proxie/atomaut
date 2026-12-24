@@ -137,6 +137,7 @@ export function deps(over: Partial<OnboardDeps> = {}, answers: string[] = [], ru
   const home = tmpDir("onboard-");
   const repo = join(home, "src", "nbl-ui-netbox");
   mkdirSync(repo, { recursive: true });
+  mkdirSync(join(home, ".config", "opencode"), { recursive: true });
   const seen = newSeen();
   const value: OnboardDeps = {
     ...fakeMachine(home, seen), ...fakeReads(), ...fakeWrites(seen), ...fakeAnswers(seen, answers), ...fakeCatalog(seen),

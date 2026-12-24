@@ -1,0 +1,35 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- a record in a temp dir; nothing is spawned
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { holdStands, readRebootHold, rebootHoldPath, rebootHoldStore } from "./reboot-hold.ts";
+
+test("the hold round-trips, is gone once cleared, and a corrupt one is unreadable", () => {
+  const dir = tmpDir("reboot-hold-");
+  const store = rebootHoldStore({ stateDir: () => dir, bootId: () => "boot-1" });
+  assert.deepEqual(readRebootHold(rebootHoldPath(dir)), { kind: "none" });
+  store.write(10, 20);
+  assert.deepEqual(readRebootHold(rebootHoldPath(dir)), { kind: "held", hold: { since: 10, until: 20, bootId: "boot-1" } });
+  writeFileSync(rebootHoldPath(dir), "{torn");
+  assert.equal(readRebootHold(rebootHoldPath(dir)).kind, "unreadable");
+  writeFileSync(rebootHoldPath(dir), "null");
+  assert.equal(readRebootHold(rebootHoldPath(dir)).kind, "unreadable");
+  store.clear();
+  assert.deepEqual(readRebootHold(rebootHoldPath(dir)), { kind: "none" });
+});
+
+test("it stands before `until` on the same boot only", () => {
+  const hold = { since: 10, until: 20, bootId: "boot-1" };
+  assert.equal(holdStands(hold, 19, "boot-1"), true);
+  assert.equal(holdStands(hold, 20, "boot-1"), false);
+  assert.equal(holdStands(hold, 19, "boot-2"), false);
+  assert.equal(holdStands(hold, 19, null), false);
+});
+
+test("a write without a state directory or a boot id throws, so the reboot does not go on unheld", () => {
+  assert.throws(() => rebootHoldStore({ stateDir: () => null, bootId: () => "b" }).write(1, 2), /state directory is unknown/);
+  assert.throws(() => rebootHoldStore({ stateDir: () => tmpDir("reboot-hold-"), bootId: () => null }).write(1, 2), /boot's id/);
+});

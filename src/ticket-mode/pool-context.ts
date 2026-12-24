@@ -114,6 +114,8 @@ export type PoolContext = Readonly<{
   reviewerOn: boolean;
   reviewerFile: string;
   reviewerMemory: ReviewerMemory;
+  /** The seats' heads as the pool last read them from, or wrote them to, the reviewer memory file (HEY-341): one the file says otherwise, another process wrote. */
+  reviewerFileHeads: Map<string, string>;
   reviewer: ReviewerPort | undefined;
   /** The reviewer plugin was asked about and is off, or on (A11-161): what the board says of reviews. */
   reviewerState: ReviewerState;
@@ -256,12 +258,12 @@ function seamsOf(deps: PoolDeps, store: QueueStore) {
 }
 
 function reviewersOf(deps: PoolDeps, store: QueueStore, settings: TicketSettings) {
-  const { reviewerFile, reviewerMemory } = reviewerMemoryOf(deps, store);
+  const { reviewerFile, reviewerMemory, reviewerFileHeads } = reviewerMemoryOf(deps, store);
   const { reviewer, reviewerState } = reviewerGateOf(deps);
   const { started: reviewerStarted, resumed: reviewerResumed, reposts: reviewerReposts, rereviewed: reviewerRereviewed } = reviewerMemory;
   const feedbackIgnores = settings.reviewer === null ? [] : [reviewerLogin()];
   return {
-    feedbackIgnores, reviewerFile, reviewerMemory, reviewer, reviewerState,
+    feedbackIgnores, reviewerFile, reviewerMemory, reviewerFileHeads, reviewer, reviewerState,
     reviewerStarted, reviewerResumed, reviewerReposts, reviewerRereviewed,
   };
 }
@@ -346,7 +348,7 @@ function reviewerMemoryOf(deps: PoolDeps, store: QueueStore) {
   if (remembered !== undefined && !remembered.unreadable && reviewerMemory !== remembered.memory) moveFileAtStart(reviewerFile, store.get().repoMoves);
   if (deps.reviewerHeads !== undefined) { for (const [label, head] of reviewerMemory.heads) deps.reviewerHeads.set(label, head); reviewerMemory.heads = deps.reviewerHeads; }
   if (deps.reviewerSeen !== undefined) { for (const [instance, at] of reviewerMemory.seen) deps.reviewerSeen.set(instance, at); reviewerMemory.seen = deps.reviewerSeen; }
-  return { reviewerFile, reviewerMemory };
+  return { reviewerFile, reviewerMemory, reviewerFileHeads: new Map(reviewerMemory.heads) };
 }
 
 /**

@@ -6,7 +6,7 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:capture -- capture one route of the board at a size, as a PNG: a throwaway instance and board on free ports, paired, captured, and removed
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { createConnection, createServer } from "node:net";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -43,6 +43,10 @@ export type Shot = Readonly<{ url: string; origin: string; cookie: Readonly<{ na
 /** What a capture runs with: the checkout, the requirements, and the things it starts, asks and writes. Tests inject each. */
 export type CaptureDeps = Readonly<{
   checkout: string;
+  /** The root of the atomaut checkout the working directory is in ({@link checkoutAround}), or null when it is in none. */
+  workingCheckout: () => string | null;
+  /** Says one line to the person, beside the PNG's path, which alone goes to stdout. */
+  note: (line: string) => void;
   env: Readonly<Record<string, string | undefined>>;
   chromium: () => ChromiumReport;
   /** Where the board's build is (`ui-build.ts`), or null when there is none: the board is its missing-build page then, which has no page to capture. */
@@ -118,21 +122,16 @@ function failCapture(message: string): never {
 
 /**
  * Captures `request`'s route, and returns the file written. Starts the throwaway instance and board, pairs, shoots, and stops both and removes the
- * throwaway directory whether it worked or not. REFUSES, before anything starts, when a Chromium build is missing.
+ * throwaway directory whether it worked or not. REFUSES, before anything starts, when the working directory is in another checkout or a Chromium build is missing.
+ * A capture that wrote a file notes which checkout's board it shows.
  * Both Chromium builds must start, and a refusal names the command that installs what is missing. A capture never installs anything or asks for root. A process that exits without running
  * this `finally` (a signal's exit) still ends the children and removes the directory, because `exit` runs synchronously and a signal ends through it.
  * @param request the route, the size, where the PNG goes and the queue, if any
  * @param deps the checkout, the requirements, and the things the capture starts, asks and writes
  */
 export async function captureRoute(request: CaptureRequest, deps: CaptureDeps): Promise<string> {
-  refuseMissingBuilds(deps);
+  refuseBeforeStart(request.route, deps);
   return captureInThrowaway(request, deps);
-}
-
-function refuseMissingBuilds(deps: CaptureDeps): void {
-  const problems = chromiumProblems(deps.chromium());
-  if (problems.length > 0) throw new CaptureRefusal(problems.join("\n"));
-  if (deps.build() === null) throw new CaptureRefusal("this checkout has no board UI build to capture (the board answers its missing-build page): `pnpm ui:build` makes it");
 }
 
 async function captureInThrowaway(request: CaptureRequest, deps: CaptureDeps): Promise<string> {
@@ -140,8 +139,7 @@ async function captureInThrowaway(request: CaptureRequest, deps: CaptureDeps): P
   const children: Running[] = [];
   const stopExitCleanup = cleanUpOnExit(dir, children, deps);
   try {
-    const started = await startThrowaway({ dir, children, request, deps });
-    return await pairAndShoot(started, request, deps);
+    return await captureFromThrowaway({ dir, children }, request, deps);
   } finally {
     stopExitCleanup();
     await endThrowaway(dir, children, deps);
@@ -162,6 +160,47 @@ function cleanUpOnExit(dir: string, children: Running[], deps: CaptureDeps): () 
 async function endThrowaway(dir: string, children: Running[], deps: CaptureDeps): Promise<void> {
   await Promise.all(children.map((child) => child.stop()));
   deps.remove(dir);
+}
+
+/**
+ * REFUSES, before anything starts, a capture that would show another checkout's board, or that this machine or checkout cannot make.
+ * @param route the route asked for
+ * @param deps the checkout and the requirements
+ */
+function refuseBeforeStart(route: string, deps: CaptureDeps): void {
+  refuseAnotherCheckout(route, deps);
+  refuseMissingBuilds(deps);
+}
+
+/**
+ * REFUSES when the working directory is in a checkout other than the one this command runs from: the PNG would show the running checkout's board and not the changes beside the person,
+ * as the installed `atomaut` does from a worktree (HEY-349). Outside any checkout nothing is refused.
+ * @param route the route asked for, which the command to run instead names
+ * @param deps the running checkout and the lookup of the one the working directory is in
+ */
+function refuseAnotherCheckout(route: string, deps: CaptureDeps): void {
+  const working = deps.workingCheckout();
+  if (working === null || realpathSync(working) === realpathSync(deps.checkout)) return;
+  throw new CaptureRefusal(`this would capture ${deps.checkout}, not ${working}, which you are in. From ${working}, run "pnpm ui:build && node src/bin.ts ticket:capture ${route}", `
+    + `with the same flags (a new checkout needs "pnpm --dir ui install --frozen-lockfile --ignore-scripts" first)`);
+}
+
+function refuseMissingBuilds(deps: CaptureDeps): void {
+  const problems = chromiumProblems(deps.chromium());
+  if (problems.length > 0) throw new CaptureRefusal(problems.join("\n"));
+  if (deps.build() === null) throw new CaptureRefusal("this checkout has no board UI build to capture (the board answers its missing-build page): `pnpm ui:build` makes it");
+}
+
+/**
+ * Starts the throwaway board, captures the route from it, and notes whose board it was. @returns the file written.
+ * @param throwaway the throwaway directory, and the children started so far, which the caller stops
+ * @param request the route and size of the capture, and where the PNG goes
+ * @param deps the things the capture starts, asks and writes
+ */
+async function captureFromThrowaway(throwaway: Readonly<{ dir: string; children: Running[] }>, request: CaptureRequest, deps: CaptureDeps): Promise<string> {
+  const written = await pairAndShoot(await startThrowaway({ ...throwaway, request, deps }), request, deps);
+  deps.note(`captured the board of ${deps.checkout}`);
+  return written;
 }
 
 /**
@@ -293,12 +332,19 @@ async function answersYet({ port, child, name, deps }: PortWait): Promise<boolea
 
 /** The real dependencies: this checkout, the environment, the machine's Chromium, a throwaway directory, free ports and the real children. */
 export function defaultCaptureDeps(): CaptureDeps {
-  return { ...machineDeps(), ...processDeps() };
+  return { ...checkoutDeps(), ...machineDeps(), ...processDeps() };
 }
 
-function machineDeps(): Pick<CaptureDeps, "checkout" | "env" | "chromium" | "build" | "tmp" | "copyQueue" | "remove"> {
+function checkoutDeps(): Pick<CaptureDeps, "checkout" | "workingCheckout" | "note"> {
   return {
     checkout: TOOL_ROOT,
+    workingCheckout: () => checkoutAround(process.cwd()),
+    note: (line) => process.stderr.write(`ticket:capture: ${line}\n`),
+  };
+}
+
+function machineDeps(): Pick<CaptureDeps, "env" | "chromium" | "build" | "tmp" | "copyQueue" | "remove"> {
+  return {
     env: process.env,
     chromium: () => chromiumReport(),
     build: () => findBuild(buildCandidates()),
@@ -318,6 +364,28 @@ function processDeps(): Pick<CaptureDeps, "freePort" | "spawn" | "listening" | "
     now: () => Date.now(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
   };
+}
+
+/**
+ * The root of the atomaut checkout `from` is in: the nearest folder, from `from` up, that holds this command's source and a `package.json` named `atomaut`. Null when there is none.
+ * A `package.json` beside the source that cannot be parsed throws, so a checkout in the middle of a merge is never passed over in silence.
+ * @param from the folder to look up from
+ */
+export function checkoutAround(from: string): string | null {
+  for (let dir = resolve(from); ; dir = dirname(dir)) {
+    if (isCheckout(dir)) return dir;
+    if (dir === dirname(dir)) return null;
+  }
+}
+
+/**
+ * Whether `dir` is the root of an atomaut checkout.
+ * @param dir the folder to look at
+ */
+function isCheckout(dir: string): boolean {
+  const manifest = join(dir, "package.json");
+  if (!existsSync(join(dir, "src", "ticket-mode", "capture-command.ts")) || !existsSync(manifest)) return false;
+  return (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name === "atomaut";
 }
 
 /**

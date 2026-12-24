@@ -81,7 +81,7 @@ export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node",
   const store = storeOf(queuedWith({ keys, max, descriptions, planFirst }));
   const { status, herdr, claudeStarts } = herdrFakes();
   const deps = (over: Partial<PoolDeps>): PoolDeps => ({ settings, source: tracker, hook, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }),
-    transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, paneClaudeStart: (pane) => claudeStarts.get(pane) ?? null,
+    transcriptsRoot: join(root, "transcripts"), codexSessionsRoot: join(root, "codex-sessions"), wait: async () => {}, pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, paneClaudeStart: (pane) => claudeStarts.get(pane) ?? null,
     ...optionalDepsOf({ privateTmpBase, drain, startUpdate }), ...over });
   const pool = createSettledPool(store, deps({}));
   return { root, settings, store, status, herdr, claudeStarts, pool, calls, deps, restart: (over: Partial<PoolDeps>) => createSettledPool(store, deps(over)), entry: (key: string) => store.get().entries.find((e) => e.ticket.key === key)! };

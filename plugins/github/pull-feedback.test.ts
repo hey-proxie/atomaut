@@ -372,3 +372,52 @@ test("HEY-278: a cancelled check is listed for each run whose newest attempt of 
   const read = await readPullFeedback(URL, "me", { snapshots: answering(pullWith({ checks })).run });
   assert.deepEqual(read?.cancelled, [{ name: "bench", detailsUrl: jobUrl(5, 1) }, { name: "ui", detailsUrl: jobUrl(6, 4) }]);
 });
+
+const BOARD_APP = "atomaut-scheduler[bot]";
+
+/**
+ * An author as GraphQL answers: an App is a `Bot` under its bare name, a person a `User`.
+ * @param login the login GraphQL gives the author
+ */
+const bot = (login: string) => ({ login, __typename: "Bot" });
+const user = (login: string) => ({ login, __typename: "User" });
+const reviewAtHead = (state: string, author: { login: string; __typename: string }) => ({ state, submittedAt: at(30), author, commit: { oid: "h2" } });
+
+test("HEY-352: what the board's own App posted is no feedback, though gh names it with [bot] and GraphQL without", async () => {
+  const board = bot("atomaut-scheduler");
+  const own = await readPullFeedback(URL, BOARD_APP, { snapshots: answering(pullWith({
+    reviews: [{ state: "COMMENTED", submittedAt: at(5), author: board }],
+    comments: [{ createdAt: at(10), author: board }],
+    threads: [{ createdAt: at(20), author: board }],
+  })).run });
+  assert.deepEqual([own?.feedbackAt, own?.authors], [null, []]);
+});
+
+test("HEY-352: a request by another App under the board's newer record is still the feedback", async () => {
+  const read = await readPullFeedback(URL, BOARD_APP, { snapshots: answering(pullWith({ comments: [
+    { createdAt: at(10), body: "<!-- dependabot-auto:red -->", author: bot("octo-sts") },
+    { createdAt: at(20), body: "rereview: still not convinced", author: bot("atomaut-scheduler") },
+  ] })).run });
+  assert.deepEqual([read?.feedbackAt, read?.authors], [ms(10), ["octo-sts"]]);
+});
+
+test("HEY-352: a person who holds the App's bare name is not the App", async () => {
+  const read = await readPullFeedback(URL, BOARD_APP, { snapshots: answering(pullWith({ comments: [{ createdAt: at(10), author: user("atomaut-scheduler") }] })).run });
+  assert.deepEqual([read?.feedbackAt, read?.authors], [ms(10), ["atomaut-scheduler"]]);
+});
+
+test("HEY-352: an ignored App is left out under either spelling when it is named with [bot], and by its bare name as before", async () => {
+  const authorsLeft = async (ignored: string, author: { login: string; __typename: string }) =>
+    (await readPullFeedback(URL, "me", { snapshots: answering(pullWith({ comments: [{ createdAt: at(10), author }] })).run, alsoIgnore: [ignored] }))?.authors;
+  assert.deepEqual(await authorsLeft("a11ign-reviewer[bot]", bot("a11ign-reviewer")), []);
+  assert.deepEqual(await authorsLeft("a11ign-reviewer[bot]", bot("a11ign-reviewer[bot]")), []);
+  assert.deepEqual(await authorsLeft("a11ign-reviewer", bot("a11ign-reviewer")), []);
+});
+
+test("HEY-352: the board's App rules on no head, and an ignored reviewer App's verdict still counts", async () => {
+  const read = async (login: string) => (await readPullFeedback(URL, BOARD_APP, { snapshots: answering(pullWith({ head: "h2", reviews: [reviewAtHead("APPROVED", bot(login))] })).run, alsoIgnore: ["a11ign-reviewer[bot]"] }));
+  const own = await read("atomaut-scheduler");
+  assert.deepEqual([own?.approvedAtHead, own?.verdictAtHead], [false, null]);
+  const reviewers = await read("a11ign-reviewer");
+  assert.deepEqual([reviewers?.approvedAtHead, reviewers?.verdictAtHead], [false, "approved"]);
+});

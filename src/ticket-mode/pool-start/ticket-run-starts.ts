@@ -28,6 +28,7 @@ import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { type Ticket } from "../source.ts";
 import type { PoolContext } from "../pool-context.ts";
+import { isShutToStarts, unlessRebootHeld } from "./start-holds.ts";
 import { settleStart } from "./start-dialogs.ts";
 import { startAgent } from "./agent-pane-start.ts";
 import { heldMergeOnce, mergeBeforeRound, NO_MERGE, withConflict } from "./stacked-round-merge.ts";
@@ -152,8 +153,17 @@ export function talkTo(ctx: PoolContext, key: string): void {
  * @param queuedBatch the queued runs of the batch
  */
 export async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Promise<void> {
-  const { now } = ctx;
   const batch = await withoutSettled(ctx, queuedBatch);
+  await unlessRebootHeld(ctx, () => beginBatch(ctx, batch));
+}
+
+/**
+ * Records the runs of a batch as starting and opens their one planning run, or each alone when fewer than two are left to plan.
+ * @param ctx the pool
+ * @param batch the queued runs of the batch that are still wanted
+ */
+async function beginBatch(ctx: PoolContext, batch: readonly Entry[]): Promise<void> {
+  const { now } = ctx;
   updateEach(ctx, batch, (queue, key) => recordToolPin(markStarting(queue, key, { now: now(), worker: workerOf(ctx) }), [key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   await openBatchOrCrash(ctx, batch);
@@ -209,7 +219,7 @@ async function startEachAlone(ctx: PoolContext, members: readonly Entry[]): Prom
  */
 export async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   const { now } = ctx;
-  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || ctx.fillState.isStopping()) return;
+  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || isShutToStarts(ctx)) return;
   if (queued.batch !== undefined) update(ctx, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
   update(ctx, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, { now: now(), worker: workerOf(ctx) }), [entry.ticket.key], toolPinOf(ctx)));

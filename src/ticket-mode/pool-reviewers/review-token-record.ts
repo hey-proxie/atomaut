@@ -13,6 +13,12 @@ import { log, messageOf, update } from "../pool-state.ts";
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();
 
+/** The records of reviews under way, of every pool: nothing waits for one but {@link reviewsRecorded}. */
+const reviewRecords = new Set<Promise<void>>();
+
+/** Settles once the reviews being recorded now are on their records (HEY-341): for a test, which must not remove a pool's state folder while one is still to be written there. */
+export const reviewsRecorded = (): Promise<unknown> => Promise.all(reviewRecords);
+
 /**
  * {@link recordReview}, not waited for: the reviewer's sessions are read from disk, and the look that saw the verdict goes on to close the reviewer meanwhile. One review is read once at a time.
  * @param ctx the pool
@@ -24,9 +30,17 @@ export function recordReviewBeside(ctx: PoolContext, seen: SeenReview): void {
   const key = `${seen.pr}@${seen.head}@${seen.posted}`;
   if (busy.has(key)) return;
   busy.add(key);
-  void recordReview(ctx, seen)
-    .catch((err: unknown) => log(`${seen.pr}: the reviewer's tokens for its review at ${seen.head.slice(0, 8)} could not be recorded (${messageOf(err)})`))
-    .finally(() => busy.delete(key));
+  keepUntilSettled(recordReviewSaying(ctx, seen).finally(() => busy.delete(key)));
+}
+
+function recordReviewSaying(ctx: PoolContext, seen: SeenReview): Promise<void> {
+  return recordReview(ctx, seen)
+    .catch((err: unknown) => log(`${seen.pr}: the reviewer's tokens for its review at ${seen.head.slice(0, 8)} could not be recorded (${messageOf(err)})`));
+}
+
+function keepUntilSettled(recorded: Promise<void>): void {
+  const record: Promise<void> = recorded.finally(() => reviewRecords.delete(record));
+  reviewRecords.add(record);
 }
 
 /**
@@ -54,7 +68,12 @@ export async function recordReview(ctx: PoolContext, seen: SeenReview): Promise<
  * @param seen the review the board sees, at its head
  */
 async function readTurnsOf(ctx: PoolContext, run: NonNullable<Entry["outcomeRun"]>, seen: SeenReview): Promise<TranscriptRead> {
-  const label = [...ctx.reviewerMemory.heads].find(([, head]) => head === seen.head)?.[0];
+  const label = seatOfReview(ctx, seen);
   if (label === undefined) return { unreadable: `the board holds no reviewer seat for ${seen.pr} at ${seen.head.slice(0, 8)}` };
   return reviewerTurns({ dir: ctx.codexSessions, label, after: reviewTurnsAfter(run, seen.pr), now: ctx.now() });
+}
+
+/** The seat of the reviewer of the head `head` of `pr`: the one its start kept in `looks`, or the one `heads` says holds the head, for a reviewer the pool did not start. */
+function seatOfReview({ reviewerMemory: { heads, looks } }: PoolContext, { pr, head }: SeenReview): string | undefined {
+  return looks.get(`${pr}@${head}`)?.seat ?? [...heads].find(([, held]) => held === head)?.[0];
 }

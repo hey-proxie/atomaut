@@ -82,7 +82,8 @@ export const READY_SELECTOR = "main .shell-page h1";
 /**
  * The host file a throwaway instance and board start from. Only the machine facts a capture needs: this checkout as its one repository, the two ports, a
  * local exposure, the tracker's key read from a file, and the state and bin folders inside the throwaway directory, so no real host file, key or `gh`
- * wrapper is read or written. It is built in code, not copied from a fixture, so the test that loads it through `readTicketSettings` (`capture.test.ts`) breaks when a key is renamed. PURE.
+ * wrapper is read or written. It is built in code, not copied from a fixture, so the test that loads it through `readTicketSettings` (`capture.test.ts`) breaks when a key is renamed.
+ * It is a ticket-only host (`hasTicketOnlyShape`): it writes no `primary` and no `projects`, so the Settings page reads it as a machine that declares no project, with no refusal. PURE.
  * @param given the machine facts of the throwaway host
  * @param given.checkout this checkout, the one repository
  * @param given.stateDir the state folder inside the throwaway directory
@@ -96,7 +97,6 @@ export function captureHost({ checkout, stateDir, binDir, port, uiPort, keyPath 
 }>): Record<string, unknown> {
   return {
     schema: 1,
-    projects: {},
     binDir,
     clones: { "agent-org": checkout },
     stateDir,

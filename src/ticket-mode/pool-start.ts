@@ -4,8 +4,8 @@ import { type Entry, leaveBatch } from "./queue/queue-entries-and-outcomes.ts";
 import { closesOut, closesSettled } from "./pool-close.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { followOverlaps, recordStacks } from "./pool-overlap.ts";
-import { heldRuns, noteFillCompleted, noteFillEarly, noteFillHeld, noteFillHolding } from "./pool-figures.ts";
-import { isDraining } from "./pool-drain.ts";
+import { heldRuns, noteFillCompleted, noteFillHeld, noteFillHolding } from "./pool-figures.ts";
+import { isDraining, isRebootHeld } from "./pool-drain.ts";
 import { type Wait, fitGate, forgetBoardWaits, recordFitWaits } from "./host-pressure/pool-fit.ts";
 import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "./short-run-turn/start.ts";
 import { nextStarts } from "./queue.ts";
@@ -15,7 +15,7 @@ import { log, messageOf, updateEach } from "./pool-state.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { startBatch, startOne, startTalkBatch } from "./pool-start/ticket-run-starts.ts";
 import { startPublish, startWriter } from "./pool-start/writer-and-publish-starts.ts";
-import { DRAINING, deliberateHold, fitHold, holdForStop, PREFLIGHT_FAILING, preflightHold, saidWhyIdle, whyNothingStarts } from "./pool-start/start-holds.ts";
+import { DRAINING, deliberateHold, fitHold, holdForDrain, holdForStop, isShutToStarts, PREFLIGHT_FAILING, preflightHold, REBOOTING, saidWhyIdle, unlessRebootHeld, whyNothingStarts } from "./pool-start/start-holds.ts";
 
 export { readBlockers, headsToRead, readHeads, readPaths } from "./pool-start/blocker-and-plan-reads.ts";
 export { PREFLIGHT_FAILING, deliberateHold, whyNothingStarts } from "./pool-start/start-holds.ts";
@@ -25,7 +25,7 @@ export { answerStartDialog, isStartDialog, settleStart } from "./pool-start/star
 export { takeTicket, undoEarlyCompletion } from "./pool-start/tracker-start-writes.ts";
 
 /** How the short runs open (HEY-284): the publish, writer and preflight starts of `pool-start/`. */
-const STARTERS: Starters = { publish: (ctx) => startPublish(ctx), writer: (ctx, run) => startWriter(ctx, run), preflight: (ctx) => preflightHold(ctx) };
+const STARTERS: Starters = { publish: (ctx) => unlessRebootHeld(ctx, () => startPublish(ctx)), writer: (ctx, run) => unlessRebootHeld(ctx, () => startWriter(ctx, run)), preflight: (ctx) => preflightHold(ctx) };
 
 /**
  * Start what there is room for in the pool `ctx`, from what the board knows now (A11-364). It awaits no read of the tracker, the code host or a remote: those are made beside the pass (`pool-start-reads.ts`), and what they last recorded
@@ -39,7 +39,7 @@ const STARTERS: Starters = { publish: (ctx) => startPublish(ctx), writer: (ctx, 
  * What the overlap hold decides on is brought up to date from the queue alone, and a stack whose base is done is cleared.
  * A batch is planned together only while this machine's planner plans batches: otherwise each of its tickets is planned alone.
  * The instance may have been told to stop during the waits above: the stop counted the runs starting then, so a run this pass recorded now would be cut off by the exit.
- * A breaking update that is draining starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone. A draining pass is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board.
+ * A breaking update that is draining starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone. A drained kernel reboot holds them the same way (HEY-344), and is asked again before the starts that follow a wait. A draining pass is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board.
  * @param ctx the pool being filled
  */
 export function fill(ctx: PoolContext): Promise<void> {
@@ -73,7 +73,7 @@ function boardAfterSettle(ctx: PoolContext): Board | null {
   const at = ctx.now();
   if (ctx.fillState.isStopping()) return endPass(() => holdForStop(ctx));
   noteFillHeld(ctx, heldRuns(ctx.store.get(), at));
-  if (isDraining(ctx)) return endPass(() => holdForDrain(ctx));
+  if (isHeldForDrain(ctx)) return null;
   forgetBoardWaits(ctx);
   return { load, cores, at };
 }
@@ -83,11 +83,15 @@ function endPass(hold: () => void): null {
   return null;
 }
 
-function holdForDrain(ctx: PoolContext): void {
-  noteFillHolding(ctx, DRAINING);
-  noteFillCompleted(ctx);
-  noteFillEarly(ctx, DRAINING);
-  saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
+/**
+ * Whether the pool `ctx` drains, for an update or for a reboot: the pass has then said so, and starts nothing.
+ * @param ctx the pool being filled
+ */
+function isHeldForDrain(ctx: PoolContext): boolean {
+  if (isDraining(ctx)) holdForDrain(ctx, DRAINING, "an update is draining, so nothing starts until it has applied");
+  else if (isRebootHeld(ctx)) holdForDrain(ctx, REBOOTING, REBOOTING);
+  else return false;
+  return true;
 }
 
 /**
@@ -110,7 +114,7 @@ async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: 
 }
 
 async function openStarts(ctx: PoolContext, starts: readonly Entry[], held: string | null): Promise<void> {
-  if (held === null && !ctx.fillState.isStopping()) {
+  if (held === null && !isShutToStarts(ctx)) {
     recordStacks(ctx, starts);
     await openChosen(ctx, starts);
   }

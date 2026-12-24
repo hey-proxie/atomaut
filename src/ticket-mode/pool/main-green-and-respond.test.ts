@@ -317,5 +317,5 @@ test("a worker's brief has it capture a changed page on a machine with tickets.c
   const plain = await startedRun();
   assert.doesNotMatch(readFileSync(join(plain.dir, "brief.md"), "utf8"), /ticket:capture/);
   const capturing = await startedRun({ capture: true });
-  assert.match(readFileSync(join(capturing.dir, "brief.md"), "utf8"), /run `atomaut ticket:capture <route> --size 1280x800/);
+  assert.match(readFileSync(join(capturing.dir, "brief.md"), "utf8"), /pnpm ui:build && node src\/bin\.ts ticket:capture <route> --size 1280x800/);
 });

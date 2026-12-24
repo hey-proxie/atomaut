@@ -6,6 +6,7 @@
 import type { RunResult, ServiceState } from "./service.ts";
 import type { HerdrIntegration, HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "./herdr-upkeep.ts";
 import { herdrUpkeep } from "./herdr-upkeep.ts";
+import { wantedIntegrations } from "./herdr-integrations-wanted.ts";
 import { releaseLink } from "./terminal-release-fixture.ts";
 
 export const REPO = "devswha/herdr-web-ui";
@@ -64,6 +65,8 @@ export type Start = {
   /** Agents whose line `herdr integration status` does not print at all: a herdr build that predates them (PR review, 2026-12-06). */
   unlisted?: string[];
   release?: boolean; launcher?: boolean;
+  /** Where the host has opencode (HEY-341): its program on the PATH (the default), its config directory only, or nowhere. */
+  opencodeOn?: "path" | "config" | "nowhere";
 };
 
 /** What a world holds now: herdr's integrations, the web UI's ref, `plugins.json`'s entries, the build folders missing from the root, and whether it has a release. */
@@ -92,7 +95,7 @@ class HerdrWorld {
   deps(): HerdrUpkeepDeps {
     const { start } = this;
     return {
-      herdr: (args, env) => this.herdr(args, env), pluginsJson: () => this.pluginsText(),
+      herdr: (args, env) => this.herdr(args, env), pluginsJson: () => this.pluginsText(), integrations: () => wantedIntegrations({ env: { PATH: "/usr/bin:/bin" }, home: "/h", exists: (path) => this.exists(path) }),
       remoteTags: (repo) => { this.calls.push(`git ls-remote --tags ${repo}`); return start.remote ?? TAGS; },
       bunDir: () => (start.bun === undefined ? "/h/.bun/bin" : start.bun), path: "/usr/bin:/bin",
       exists: (path) => this.exists(path), realpath: releaseLink, pluginAction: (root, args, env) => this.pluginAction(root, args, env),
@@ -104,6 +107,7 @@ class HerdrWorld {
 
   /** Whether the plugin's root holds `path`: its release, its install step, or a build folder that is not missing. */
   private exists(path: string): boolean {
+    if (path.endsWith("/opencode")) return path === { path: "/usr/bin/opencode", config: "/h/.config/opencode", nowhere: null }[this.start.opencodeOn ?? "path"];
     if (path.endsWith("/from-source")) return false;
     if (path.includes("/.ovis/")) return this.state.release;
     if (path.endsWith("/scripts/plugin-launch.ts")) return this.start.launcher === true;

@@ -1,6 +1,7 @@
 // @ts-check
 import { homedir } from "node:os";
 import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "../install/update-drain.ts";
+import { holdStands, readBootId, readRebootHold, rebootHoldPath } from "../install/reboot-hold.ts";
 import { defaultServiceDeps, runAutoUpdateNow } from "../install/service.ts";
 import { herdrReason } from "../herdr-agents.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
@@ -37,6 +38,24 @@ const storeOf = (ctx: PoolContext): DrainStore => ctx.deps.drain ?? defaultDrain
  */
 export function isDraining(ctx: PoolContext): boolean {
   return storeOf(ctx).read().kind !== "none";
+}
+
+/** The pools that have said their reboot hold cannot be read. */
+const unreadableHoldSaid = new WeakSet<PoolContext>();
+
+/**
+ * Whether a drained kernel reboot holds the board's starts (HEY-344). A record that cannot be read does NOT hold, unlike an update's: nothing would repair it, and the reboot looks for live runs itself.
+ * @param ctx the pool's context: its state directory, clock and boot id
+ */
+export function isRebootHeld(ctx: PoolContext): boolean {
+  const read = readRebootHold(rebootHoldPath(ctx.settings.stateDir));
+  if (read.kind === "unreadable" && !unreadableHoldSaid.has(ctx)) {
+    unreadableHoldSaid.add(ctx);
+    log(`the reboot hold does not hold the board: ${read.why}`);
+  }
+  if (read.kind !== "held") return false;
+  const bootId = (ctx.deps.restartReads?.bootId ?? readBootId)();
+  return holdStands(read.hold, ctx.now(), typeof bootId === "string" ? bootId : null);
 }
 
 /**
