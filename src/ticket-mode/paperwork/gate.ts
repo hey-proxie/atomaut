@@ -9,7 +9,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { isReviewerAuthor, type Blocked } from "../reviewer-port/reviewer-port.ts";
-import type { PaperworkAnswer } from "./command-read.ts";
+import type { PaperworkAnswer, PaperworkReader } from "./command-read.ts";
 import { missEntries, missList } from "./list.ts";
 import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey, type SendBack } from "./send-backs.ts";
 
@@ -34,9 +34,10 @@ export async function paperworkHold(look: Look): Promise<string | null> {
   const blocked = ctx.reviewerReposts.get(key)?.blocked;
   if (blocked !== undefined && !isStaleHold(blocked, state)) return standingHold(url, blocked);
   const cleared = clearedOf(ctx);
-  const read = `${key} ${digestOf(state)}`;
-  if (ctx.deps.paperwork === undefined || cleared.has(read)) return lift(look, key);
-  return judge(look, await answerOf(look), { key, read, cleared });
+  const seenAs = `${key} ${digestOf(state)}`;
+  const reader = ctx.deps.paperwork;
+  if (reader === undefined || cleared.has(seenAs)) return lift(look, key);
+  return judge(look, await answerOf(look, reader), { key, seenAs, cleared });
 }
 
 /** The list a standing block of `url` holds in its `misses`, null for a block the reviewer wrote itself. PURE. */
@@ -49,20 +50,20 @@ function clearedOf(ctx: PoolContext): Set<string> {
   return cleared;
 }
 
-async function answerOf({ ctx, url }: Look): Promise<PaperworkAnswer> {
+async function answerOf({ ctx, url }: Look, reader: PaperworkReader): Promise<PaperworkAnswer> {
   try {
-    return await ctx.deps.paperwork!(url, heldBy(ctx, url)?.ticket.key ?? null);
+    return await reader(url, heldBy(ctx, url)?.ticket.key ?? null);
   } catch (error) {
     return { unread: messageOf(error) };
   }
 }
 
-/** What the `answer` of a read makes of the head `key` of `look`: held for its misses, else let go, and `read` added to `cleared` when nothing is missing. */
-function judge(look: Look, answer: PaperworkAnswer, { key, read, cleared }: Readonly<{ key: string; read: string; cleared: Set<string> }>): string | null {
+/** What the `answer` of a read makes of the head `key` of `look`: held for its misses, else let go, and `seenAs` added to `cleared` when nothing is missing. */
+function judge(look: Look, answer: PaperworkAnswer, { key, seenAs, cleared }: Readonly<{ key: string; seenAs: string; cleared: Set<string> }>): string | null {
   if ("unread" in answer) return unreadHead(look, key, answer.unread);
   if (answer.head !== look.state.head) return lift(look, key);
   if (answer.misses.length > 0) return hold(look, key, missEntries(answer.misses));
-  cleared.add(read);
+  cleared.add(seenAs);
   return lift(look, key);
 }
 

@@ -133,6 +133,7 @@ export const restartRefusalsOf = (ctx: PoolContext): Map<string, string> => {
 
 /**
  * Makes the `start` of a fresh reviewer for the head of `on`, unless {@link noRestartFor} or the caller's last look says the head is owed none now, which is answered as `skipped`.
+ * The paperwork (HEY-375) is read first, so the time that takes does not fall between the look and the start.
  * @param on the reviewed head, in the pool
  * @param on.ctx the pool
  * @param on.reviewer the reviewer port

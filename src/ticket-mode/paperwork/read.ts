@@ -71,12 +71,13 @@ async function originOf(clone: string, git: ReadSeams["git"]): Promise<string> {
   }
 }
 
-/** The merge base and the `head` of the pull request `view` describes, both fetched by `git` into its clone. */
+/** The merge base and the `head` of the pull request `view` describes, both fetched by `git` into its clone. A fetch is tried twice, since another read of the same clone may hold the base's ref. */
 async function fetchedCommits({ git }: Clone, { head, view }: ReviewState): Promise<Commits> {
   const { number, baseRefName } = view;
   if (typeof baseRefName !== "string") throw new Error("the pull request names no base branch");
   const tracked = `refs/remotes/origin/${baseRefName}`;
-  await git(["fetch", "--quiet", "--no-tags", "origin", `+refs/heads/${baseRefName}:${tracked}`, `refs/pull/${number}/head`]);
+  const fetch = () => git(["fetch", "--quiet", "--no-tags", "origin", `+refs/heads/${baseRefName}:${tracked}`, `refs/pull/${number}/head`]);
+  await fetch().catch(fetch);
   return { base: (await git(["merge-base", tracked, head])).trim(), head };
 }
 
