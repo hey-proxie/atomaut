@@ -3,7 +3,7 @@
  */
 import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { SIGNALS, MILESTONE_CLOCK_MINUTES } from "../../org-health/thresholds.ts";
 import { milestoneClockReading, orgHealthOrders } from "../../org-health/fleet-build-readings.ts";
 import { declaredClosedRows } from "../../row-claim/file-overlap-rule.ts";

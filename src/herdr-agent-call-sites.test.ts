@@ -24,7 +24,7 @@ import { assistantTimestamps, performRelease } from "./wake/ci-class-and-spares.
 import { substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { REPO as TRACKER } from "./project-identity.ts";
+import { REPO as TRACKER } from "./project/project-identity.ts";
 import { freeLimitMenuSeats, paneReader, sessionAllowance } from "./wake/exit-and-limits.ts";
 import { outsidePaneReader } from "./wake/fyi-delivery-and-limits.ts";
 

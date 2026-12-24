@@ -7,7 +7,7 @@ import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { absentSeats } from "../herdr-agents.ts";
-import { persistentRoles, roleBriefPath } from "../project-roles.ts";
+import { persistentRoles, roleBriefPath } from "../project/project-roles.ts";
 import { startAbsentSeats, SEAT_START_FLAGS, seatFirstPrompt } from "../wake/release-line-and-seats.ts";
 import { persistentSeatDrift, driftReport } from "../host-units.ts";
 import { persistentSeatNotes } from "../host-units/gh-wrapper-and-notes.ts";

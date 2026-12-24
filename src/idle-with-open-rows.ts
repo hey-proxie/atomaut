@@ -3,7 +3,7 @@
  * What counts as a reason is each row's own declared field, read by the gate's own readers (`waitingOn`, `parseWaits`, `STATE_LABELS`), never by a second regex here.
  */
 import { CLAIM_LABEL, STATE_LABELS } from "./claims/claim-labels.ts";
-import { SESSION_PREFIX, LANE_PREFIX } from "./project-vocabulary.ts";
+import { SESSION_PREFIX, LANE_PREFIX } from "./project/project-vocabulary.ts";
 import { waitingOn } from "./waiting-condition.ts";
 import { parseWaits } from "./wait-condition.ts";
 import { withoutKeys } from "./lib/without-keys.ts";

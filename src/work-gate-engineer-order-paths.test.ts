@@ -19,7 +19,7 @@ import { worktreeTargetReason } from "./row-claim.ts";
 import { addressed, launchAdvice, HOST_REPOS, PRIMARY_CHECKOUT } from "./wake/fyi-queue.ts";
 import { engineerRoles } from "./wake/pull-request-spawn-orders.ts";
 import { engineerBrief } from "./wake/session-endings.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
+import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { SPARE_FAMILIES } from "./pulls/arm-pr.ts";
 
 const PATH_RE = /\/[^\s`),;]+/g;

@@ -5,7 +5,7 @@ import { messageOf, flagAfter } from "./invocation-args.ts";
 import { execFileSync } from "node:child_process";
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/diff-base.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";

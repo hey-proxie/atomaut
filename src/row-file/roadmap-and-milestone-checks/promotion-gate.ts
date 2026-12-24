@@ -2,11 +2,11 @@
  * What must be true of a row before it is promoted or boarded: it is open and unclaimed, its body is one a session could claim, and the spec lint and the Region directories accept it. Also the spec lint flag that switches the lint on.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { HOME_SETTINGS, homeProjectDeclaration } from "../../project-config.ts";
+import { HOME_SETTINGS, homeProjectDeclaration } from "../../project/project-config.ts";
 import { projectRootOrRefuse } from "../../lib/settings-root.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { rows } from "../../plugins/rows.ts";
-import { REPO } from "../../project-identity.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import { templateFieldsReason } from "../../row-claim/template-fields-rule.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";

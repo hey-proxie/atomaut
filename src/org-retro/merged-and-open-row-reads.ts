@@ -6,7 +6,7 @@ import { CLAIM_LABEL, CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 import { lookupConsumerFile } from "../closes-mismatch-check.ts";
 import { inertOptionIncidents, type InertOptionReading, type MergedOptionPr } from "../inert-option-incident.ts";
 import { type MergedRowOpenIncident, mergedRowOpenIncidents, type NamingPr, type OpenRow } from "../merged-row-open-incident.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { asListJson, readMergedPullRequests, readRowsSince, sincePageSize, type SinceRead, WindowCutShort } from "../ticket-port/rows-since.ts";

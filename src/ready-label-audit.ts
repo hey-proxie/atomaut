@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { inScope, fetchOpenIssuesChecked, fetchReadyRowsWithBodies, fetchReportedOpenIssueNumbers } from "./ready-label-audit/tracker-walk.ts";

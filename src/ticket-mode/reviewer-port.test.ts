@@ -12,7 +12,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { reviewerOver } from "../plugins/fakes/reviewer.ts";
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { runActions, runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDir } from "./pool.ts";
 import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";

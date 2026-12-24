@@ -32,7 +32,7 @@ import {
 } from "../board/board-snapshot-scope.ts";
 import { refusalCause, PROJECT_UNREADABLE, settleClosedStatus } from "../settle-closed-status.ts";
 import { closureRequirementMessage, deriveClosureRequirements } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { forgetSlot, substituteHost } from "../plugins/code-host-slot.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

@@ -2,7 +2,7 @@
  * Which `lane:<owner>` labels a filed row's Region derives, read from the lane file the merge guard reads, so a typed label cannot disagree with it.
  */
 import { inLane } from "../lane-ownership.ts";
-import { LANE_ANY_LABEL, LANE_PREFIX } from "../project-vocabulary.ts";
+import { LANE_ANY_LABEL, LANE_PREFIX } from "../project/project-vocabulary.ts";
 
 /**
  * Which `lane:<owner>` labels this row's Region touches, read from the same lane file the merge guard reads, through its `inLane` predicate, so a hand-typed label

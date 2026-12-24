@@ -155,7 +155,7 @@ const PROBE = `import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const program = process.argv[1] ?? "";
 if (!program.endsWith("bin.ts")) {
-  const config = pathToFileURL(program.slice(0, program.lastIndexOf("/src/") + "/src/".length) + "project-config.ts").href;
+  const config = pathToFileURL(program.slice(0, program.lastIndexOf("/src/") + "/src/".length) + "project/project-config.ts").href;
   let line;
   try { line = "ROOT " + (await import(config)).HOME_CHECKOUT; } catch (cause) { line = "REFUSED " + cause.name; }
   appendFileSync(process.env.PROBE_OUT, line + "\\n");

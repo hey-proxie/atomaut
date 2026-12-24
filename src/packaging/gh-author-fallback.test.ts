@@ -18,7 +18,7 @@ import { parseHostConfig } from "../host-config.ts";
 import { authorFallbackTimes } from "../work-gate/causes/org-health-github-incident.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
-import { SUPPORTED_SCHEMA } from "../project-config.ts";
+import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 import { authorFallbackRefusalOn, REFUSE_AUTHOR_FALLBACK_FLAG } from "../../plugins/github/author-flag.ts";
 import { renderWrapper } from "../../plugins/github/wrapper.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";

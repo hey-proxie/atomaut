@@ -20,8 +20,8 @@ import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/settings-root.ts";
 import { decisionSwitchesPath } from "../../decision-provider.ts";
-import { readProjectDeclaration } from "../../project-config.ts";
-import { homeRolesDir } from "../../project-roles.ts";
+import { readProjectDeclaration } from "../../project/project-config.ts";
+import { homeRolesDir } from "../../project/project-roles.ts";
 import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";
 import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
@@ -35,7 +35,7 @@ import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gat
 const OUTSIDE_TRUNK = fileURLToPath(new URL("../../outside-trunk.ts", import.meta.url));
 const UPDATE_PRIMARY = fileURLToPath(new URL("../../update-primary.ts", import.meta.url));
 const WORK_GATE = fileURLToPath(new URL("../../work-gate.ts", import.meta.url));
-const PROJECT_ROLES = fileURLToPath(new URL("../../project-roles.ts", import.meta.url));
+const PROJECT_ROLES = fileURLToPath(new URL("../../project/project-roles.ts", import.meta.url));
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-only-host-readers-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

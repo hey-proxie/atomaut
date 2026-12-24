@@ -10,7 +10,7 @@ import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";

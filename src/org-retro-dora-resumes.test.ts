@@ -6,7 +6,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import * as retro_0 from "./org-retro.ts";
 import { readRepository } from "./dora.ts";
-import { parseProjectDeclaration } from "./project-config.ts";
+import { parseProjectDeclaration } from "./project/project-config.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";

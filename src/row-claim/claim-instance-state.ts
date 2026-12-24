@@ -3,14 +3,14 @@
  */
 import { writeFileSync, renameSync } from "node:fs";
 import { basename } from "node:path";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { activeDrain } from "../wake/release-line-and-seats.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { ledgerPathFrom } from "../wake/seat-reset.ts";
 import { isSpareRole } from "../wake/merge-queue-wait.ts";
 import { isPersistentRole, readSpareRegistry } from "../wake/fyi-delivery-and-limits.ts";
 import { lookupOtherHeldIssues } from "./own-pr-health-rule.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { type Tracker } from "./claim-runners-and-vocabulary.ts";
 import { recordClaimRefusal } from "./claim-refusal-and-check-logs.ts";
 import { trackerFor } from "./claim-status-report.ts";

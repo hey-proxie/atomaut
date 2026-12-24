@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../decision-provider.ts";
 import { QUESTIONS, type Answers, type Route, type RouteRow } from "../engineer-route.ts";
 import { parseHostConfig } from "../host-config.ts";
-import { ABSENT_ROUTING, type RoutingDeclaration } from "../project-config.ts";
+import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { freshState } from "../triage-provider.ts";
 

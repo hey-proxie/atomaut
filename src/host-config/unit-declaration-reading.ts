@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project-config.ts";
+import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { HostConfigRefusal, parseDeclarationJson, readDeclaration, requiredList, requiredObject, requiredString } from "./declaration-fields.ts";
 
 export type UnitsDeclaration = { prefix: string, boardReportWorkflow: string, own: string[] };

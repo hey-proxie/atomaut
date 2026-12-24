@@ -2,7 +2,7 @@
  * The fixtures of the pr:open ticket-mode tests: the ticket's constants, the run a test starts from, the `git` of its tree, and the `main` run a test drives with its seams.
  */
 import { acceptanceFileForBranch } from "../acceptance-file.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { DEFAULT_KEYWORDS } from "./source.ts";
 import { main } from "../pulls/pr-open.ts";
 import type { TicketContext } from "./pr-open-ticket.ts";

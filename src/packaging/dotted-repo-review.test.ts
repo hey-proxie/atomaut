@@ -29,7 +29,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { cloneOfKey } = await import("../claim-stall/stall-causes-and-claim-readings.ts");
 const { noReviewCheckoutFor, prepareReviewCheckout, removeReviewCheckout, reviewCloneOf } = await import("../wake/reviewer-tokens-and-checkouts.ts");
-const { cloneOfDeclared } = await import("../declared-clone.ts");
+const { cloneOfDeclared } = await import("../project/declared-clone.ts");
 const { verifyCheckoutOf } = await import("../verify-stamp.ts");
 const { reviewerInstance, reviewerSeat } = await import("../review/review-attribution.ts");
 

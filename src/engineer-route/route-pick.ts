@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { readSwitches, type Answer, type Question } from "../decision-provider.ts";
-import { ABSENT_ROUTING, homeProjectDeclaration, type RoutingDeclaration } from "../project-config.ts";
+import { ABSENT_ROUTING, homeProjectDeclaration, type RoutingDeclaration } from "../project/project-config.ts";
 import { printDiagnostic, processState } from "../triage-provider.ts";
 import { ROUTE_DATA } from "./route-criteria.ts";
 import { ROUTE_COST } from "./route-costs.ts";

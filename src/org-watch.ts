@@ -8,7 +8,7 @@
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { mainColour, redWindows, RUNS_PAGE_SIZE } from "./org-watch/main-colour-reading.ts";
 
 export { firstFailingAssertion, mainColour, redWindows, RUNS_PAGE_SIZE, runsHaveStopped } from "./org-watch/main-colour-reading.ts";

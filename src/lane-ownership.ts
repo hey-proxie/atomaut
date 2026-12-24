@@ -1,8 +1,8 @@
 // @ts-check
 
 import { readFileSync } from "node:fs";
-import { projectPath } from "./project-config.ts";
-import { LANES_FILE_PATH } from "./project-vocabulary.ts";
+import { projectPath } from "./project/project-config.ts";
+import { LANES_FILE_PATH } from "./project/project-vocabulary.ts";
 import { rows } from "./plugins/rows.ts";
 
 /**

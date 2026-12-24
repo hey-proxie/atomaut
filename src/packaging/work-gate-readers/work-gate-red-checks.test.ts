@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { SKIP_FIXTURE, decide } from "./work-gate-readers-fixture.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { blockingChecks } from "../../work-gate/pr-state.ts";
 import { HOLD_RED_JOBS } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";

@@ -135,7 +135,7 @@ async function mainRow(argv: string[]) {
  * The repository the rows of the home project are in, as owner/name.
  */
 async function homeRowRepo(): Promise<string> {
-  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   return homeProjectDeclaration().tracker[0].repo;
 }
 
@@ -305,7 +305,7 @@ async function mainAggregate() {
  * @param reading.since the earliest merge time
  */
 async function readMergePathsOfHome({ rowRepo, since }: { rowRepo: string; since: number; }) {
-  const { HOME_CHECKOUT } = await import("../project-config.ts");
+  const { HOME_CHECKOUT } = await import("../project/project-config.ts");
   return readMergePaths({ checkout: HOME_CHECKOUT, rowRepo, since });
 }
 
@@ -339,7 +339,7 @@ function wakesPerRowByWeek({ starts, pulls, rowRepo, claims, ledger, cache }: { 
  */
 async function readSources({ since, storePath, budget, log }: { since: number; storePath: string; budget: number; log: (line: string) => void; }) {
   log(budgetLine({ budget }));
-  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const declaration = homeProjectDeclaration();
   const rowRepo = declaration.tracker[0].repo;
   const cache = stateEntryPath("");
@@ -404,7 +404,7 @@ function writeSwimlane({ title, found }: { title: string; found: TraceEvent[]; }
  */
 async function mainIngest() {
   const { since, store: storePath } = parseIngestArgs(process.argv.slice(2));
-  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { report } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo, light: true });
   for (const line of ingestSummary(report)) console.log(line);
   const duplicates = report.rekeyed ? duplicateIds(storePath) : null;
@@ -464,7 +464,7 @@ function mainFreshness() {
 
 async function mainWakeCache() {
   const { since, until, store: storePath, json } = parseWakeCacheArgs(process.argv.slice(2));
-  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const rowRepo = homeProjectDeclaration().tracker[0].repo;
   const now = Date.now();
   const ledger = parseLedger(readFileSync(stateEntryPath("wake-ledger"), "utf8"));
@@ -476,7 +476,7 @@ async function mainWakeCache() {
 /** `--wake-outcomes`: ingest (which settles the outcomes of the wakes whose windows have closed), then print the split of the window's wakes. */
 async function mainWakeOutcomes() {
   const { since, until, store: storePath, json } = parseWakeOutcomesArgs(process.argv.slice(2));
-  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { store, report: ingested } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo });
   const split = outcomeSplit({ events: store.events, window: { from: since, to: until } });
   const reader = `reader: outcome and runId of each wake event, set by \`settleWakeOutcomes\` (src/trace/trace.ts) from the \`gh\` ledgers' lines in the store, the turns' command text and tool calls, and the two prompt:session logs; `

@@ -13,7 +13,7 @@ import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 import { budgetOf, meteredRun } from "./gh/gh-conditional.ts";
 import { BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral, type Deferral } from "./unpark-satisfied.ts";
 

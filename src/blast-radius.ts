@@ -4,7 +4,7 @@
  */
 import { declaredRegionFiles, regionCovers, regionCoversIn, splitRegionEntry } from "./region-paths.ts";
 import { claimedRegionsOf, lookupOpenPrFiles, NO_CODE_LEFT_LABEL } from "./row-claim/file-overlap-rule.ts";
-import { BACKLOG_LABEL } from "./project-vocabulary.ts";
+import { BACKLOG_LABEL } from "./project/project-vocabulary.ts";
 import { CLAIM_LABEL, READY_LABEL } from "./claims/claim-labels.ts";
 import { rows } from "./plugins/rows.ts";
 

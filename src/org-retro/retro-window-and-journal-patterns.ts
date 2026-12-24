@@ -11,9 +11,9 @@ import { type Agent, IDLE_CLAIMANT_MS, type IdlePr } from "../claims/idle-claima
 import { type SafetyCheckDenialReading, safetyCheckDenials } from "../safety-check-denial-incident.ts";
 import { readJsonObject, STALL_STATE_FILE, type StallState } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { readDora } from "../dora.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { type UnderspecifiedReading, underspecifiedReading, underspecifiedStops } from "../spec-lint.ts";
 import { commentsSince } from "../ticket-port/comments-since.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";

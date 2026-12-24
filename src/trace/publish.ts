@@ -99,7 +99,7 @@ export const traceRenderer = ({ calls, now }: { calls: number; now: number; }) =
 
 async function main() {
   const { out, maxAgeMs, recent, rows, calls } = parseArgs(process.argv.slice(2));
-  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const declaration = homeProjectDeclaration();
   const repos = [...new Set(declaration.code.map((entry: { repo: string; }) => entry.repo))];
   const now = Date.now();

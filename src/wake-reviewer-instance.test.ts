@@ -28,7 +28,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "./project-config.ts";
+import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { trackedTopLevelDirs } from "./region-paths.ts";
 import { deliver } from "./wake/fyi-queue.ts";
 import { route, SPAWN_CAUSES } from "./wake/exit-and-limits.ts";

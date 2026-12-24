@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { projectRootOrRefuse } from "../../lib/settings-root.ts";
-import { HOME_SETTINGS } from "../../project-config.ts";
+import { HOME_SETTINGS } from "../../project/project-config.ts";
 import { parseSpecYaml, type SpecValue } from "./spec-yaml-reading.ts";
 import { SpecUnreadable } from "./spec-unreadable.ts";
 

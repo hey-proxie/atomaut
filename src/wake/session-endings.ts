@@ -1,10 +1,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
-import { roleBriefPath } from "../project-roles.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { roleBriefPath } from "../project/project-roles.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { reviewerPathsFrom, type CheckoutDeps } from "./reviewer-tokens-and-checkouts.ts";
 import { authorOf, deliver, isAbsent, readReviewerEndings, waitedFor } from "./fyi-queue.ts";
 import { readSpareRegistry, type OrderClock, type SpareCycle } from "./fyi-delivery-and-limits.ts";

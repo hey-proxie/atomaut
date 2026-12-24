@@ -5,7 +5,7 @@
  */
 
 import { join } from "node:path";
-import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project-config.ts";
+import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
 import { equivalentHeads } from "../../review/review-verdict.ts";
 import { subjectMention } from "../../review/review-attribution.ts";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { route, engineerEligibility, b2Verdict } from "../../wake/exit-and-limits.ts";
 import { deliveryCounts, RESET, ledgerKeyOf } from "../../wake/seat-reset.ts";
 import { readLedger, ledgerLine } from "../../wake/session-endings.ts";
-import { REPO } from "../../project-identity.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { deliver, agents, ROSTER, refusalText, recordingHerdr, ROW_ORDER, forge } from "./stand-ins-fixture.ts";

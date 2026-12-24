@@ -17,7 +17,7 @@ import { incidentEvents } from "./claims/idle-claim-incident.ts";
 import { safetyCheckDenialEvents } from "./safety-check-denial-incident.ts";
 import { inertOptionEvents } from "./inert-option-incident.ts";
 import { mergedRowOpenEvents } from "./merged-row-open-incident.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { untieredReadyRows, ghReadyReader, untieredOffer, untieredSweepKey, parseUntieredMemory, UNTIERED_MEMORY_FILE, type UntieredRow } from "./untiered-ready-rows.ts";
 import { HAIKU_TIER_LABEL } from "./worker-profile.ts";
 import { READINGS_FILE, buildReport, ledgerEntries, readAll, readReadings, retroClasses, sharedFailureEvents } from "./org-retro/journal-stats-and-verdicts.ts";

@@ -56,6 +56,6 @@ test("a tree with no workspace file is left to the toolchain", () => {
 
 test("this repository passes, and an unreadable folder exits 2", () => {
   const said: string[] = [];
-  assert.equal(main(fileURLToPath(new URL("../", import.meta.url)), (line) => said.push(line)), 0, said.join("\n"));
+  assert.equal(main(fileURLToPath(new URL("../../", import.meta.url)), (line) => said.push(line)), 0, said.join("\n"));
   assert.equal(main("/nonexistent-hey-208-folder", (line) => said.push(line)), 2);
 });

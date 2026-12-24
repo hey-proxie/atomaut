@@ -31,7 +31,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const RESOLVER = `const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { hostConfigPath } = await import(${JSON.stringify(join(REPO, "src/host-config.ts"))});
-  const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project-config.ts"))});
+  const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const { hostFilePath } = await import(${JSON.stringify(join(REPO, "src/install/paths.ts"))});
   writeFileSync(process.env.HEY74_OUT, JSON.stringify({
     hosts: [hostConfigPath(), hostFilePath(), hostFilePath({ ...process.env, ATOMAUT_HOST: undefined })],

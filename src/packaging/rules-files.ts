@@ -3,7 +3,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 /** The host project's rules directory. atomaut carries no `.claude/rules/` of its own, so the tests that tie a mechanism to a rule read the rules the project agent-org serves. */
 export const RULES_DIR = join(HOME_CHECKOUT, ".claude/rules");

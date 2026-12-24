@@ -1,5 +1,5 @@
 /** The gate's release-behind-main facts, read at most once an hour through the gate's `gh`. */
-import { homeProjectDeclaration } from "../../../project-config.ts";
+import { homeProjectDeclaration } from "../../../project/project-config.ts";
 import { cachedReleaseBehind, npmRegistryRead, readReleaseBehind } from "../../../release-behind-main.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 import { defaultRun } from "./gh-runs.ts";

@@ -80,7 +80,7 @@ export type HostFile = { tool?: string; stateDir?: string; projects?: { checkout
  */
 export async function main(): Promise<number> {
   const home = homedir();
-  const { HOST_DECLARATION, resolveHomeCheckout } = await import("./project-config.ts");
+  const { HOST_DECLARATION, resolveHomeCheckout } = await import("./project/project-config.ts");
   const host = readJson<HostFile>(process.env.ATOMAUT_HOST ?? join(resolveHomeCheckout(), HOST_DECLARATION), {});
   if (!crashRecoverEnabled(host)) { process.stderr.write("crash-recover: host.crashRecover is false; nothing done\n"); return 0; }
   const ports = await realPorts(host, home);

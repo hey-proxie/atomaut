@@ -4,7 +4,7 @@
 import { armabilityOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
 import { authorshipVerdict } from "../lane-ownership.ts";
 import { PARITY } from "../review/review-attribution.ts";
-import { SESSION_PREFIX, BLOCKED_LABEL } from "../project-vocabulary.ts";
+import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
 import { announceBlocked, blockerVerdict } from "../pulls/arm-pr.ts";
 import { runOrOwn } from "../plugins/rows.ts";

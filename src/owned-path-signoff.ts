@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
+import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { isAcceptancePath } from "./acceptance-file.ts";
 import { isBrokenRed } from "./pulls/red-pr.ts";
 import type { OrgSideVerdict } from "./acceptance-commands.ts";

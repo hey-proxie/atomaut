@@ -7,7 +7,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { refusalCause, PROJECT_UNREADABLE } from "../settle-closed-status.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems, type BoardItem, type GhRequest } from "../board-snapshot/touched-item-reading.ts";
 export { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
 export type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.ts";

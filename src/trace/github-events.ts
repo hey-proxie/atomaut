@@ -1,5 +1,5 @@
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
-import { ANSWER_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import type { TraceEvent } from "./store.ts";
 
 const PAGE = 100;

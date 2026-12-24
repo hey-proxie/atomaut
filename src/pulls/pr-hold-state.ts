@@ -1,7 +1,7 @@
 // @ts-check
 import { conditionHolds, declaredWaitsOf, hoursSince, waitItemOf, MANUAL_WAIT_HOURS } from "../wait-condition.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { IDLE_STATUSES } from "../claims/idle-claimant.ts";
 import { listingIsComplete } from "../herdr-agents.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";

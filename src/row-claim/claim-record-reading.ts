@@ -1,10 +1,10 @@
 /**
  * Reads what a row's comment thread and labels say about its claim: the branch and worktree a claim recorded, and the session holding it.
  */
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { claimedScopeOf } from "../claims/claim-scope.ts";
 import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
 import type { CodeHostRows } from "../plugins/contracts/code-host-rows.ts";

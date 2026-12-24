@@ -6,7 +6,7 @@ import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
 import { HERDR_AGENT_NAME, herdrAgentName } from "../../src/herdr-agents.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
-import { REPO } from "../../src/project-identity.ts";
+import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";

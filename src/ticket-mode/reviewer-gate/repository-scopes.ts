@@ -4,8 +4,8 @@
  * @module
  */
 
-import { REPO } from "../../project-identity.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 
 export type ScopeRepository = { repo: string };
 

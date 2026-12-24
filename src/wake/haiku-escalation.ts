@@ -7,7 +7,7 @@ import { attempt } from "../lib/attempt.ts";
 import { HAIKU_DEFAULT_CI_FAILURES, type Routed } from "../engineer-route.ts";
 import { type Caps, DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, shouldEscalate } from "../engineer-escalation.ts";
 import { decisionLogPathFrom } from "../decision-provider.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import { firstLine } from "../herdr-agents.ts";

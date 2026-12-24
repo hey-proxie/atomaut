@@ -14,7 +14,7 @@ import { decisionLogPathFrom, decisionSwitchesPath, readSwitches, type DecisionD
 import { matchFailureClass, recordLabelOutcome, type ClassMatch, type Incident } from "./class-match.ts";
 import { homeHostConfig, stateEntryPath, type HostConfig } from "./host-config.ts";
 import { processState } from "./triage-provider.ts";
-import { HOME_SETTINGS, homeProjectDeclaration } from "./project-config.ts";
+import { HOME_SETTINGS, homeProjectDeclaration } from "./project/project-config.ts";
 import type { ClosedClassRowRead, ClosedRowTitled } from "./plugins/contracts/code-host-rows-classes.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";

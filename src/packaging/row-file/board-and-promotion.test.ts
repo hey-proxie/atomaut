@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { boardAndVerify } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { labelSetForPromotion, promoteArgvRefusal, promoteFromArgv, promoteRefusalReason, promoteRow, promotionLabelsSettled, unverifiedPromotionFields } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { REPO } from "../../project-identity.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";

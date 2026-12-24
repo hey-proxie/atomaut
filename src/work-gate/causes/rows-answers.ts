@@ -1,6 +1,6 @@
 import { waitingOn, todayIso, ANSWER_PREFIX, answersOwedBy, bareAnswerLabel } from "../../waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL, BLOCKED_LABEL } from "../../project-vocabulary.ts";
+import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL, BLOCKED_LABEL } from "../../project/project-vocabulary.ts";
 import { readUnlessRefused } from "../../ticket-port/rows-by-label.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
 import { type ConditionalReads, conditionalFor, defaultRun, isGhRun, keptClosedAnswers } from "../reads/read-memo-and-exit.ts";

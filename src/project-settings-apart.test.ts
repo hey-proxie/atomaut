@@ -11,8 +11,8 @@ import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";
 import { readMessagingConfig } from "./messaging/config.ts";
 import { trackerRepo } from "./messaging/ledger/state.ts";
 import { readTeamAccess } from "./org-health/sweep-readings.ts";
-import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project-config.ts";
-import { homeRolesDir, roleBriefPath } from "./project-roles.ts";
+import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project/project-config.ts";
+import { homeRolesDir, roleBriefPath } from "./project/project-roles.ts";
 import { updatePrimary } from "./update-primary.ts";
 
 const made: string[] = [];

@@ -15,7 +15,7 @@ import { testEach } from "./lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 
 afterEach(() => forgetActivation());
 

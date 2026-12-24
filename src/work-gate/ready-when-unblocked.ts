@@ -1,9 +1,9 @@
 /**
  * A leaf at load time: this file does not import `work-gate.ts`, which imports it, so the clearings and the not-startable list are passed in.
  */
-import { ANSWER_PREFIX, BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX, BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { githubIo, ineligibility, mergedClosersOf, PARKED } from "../unpark-satisfied.ts";
 import { waitingOn } from "../waiting-condition.ts";
 import { rows } from "../plugins/rows.ts";

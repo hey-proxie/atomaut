@@ -5,11 +5,11 @@
 import { refusalStatus } from "./lib/gh-status.ts";
 import { markerPathOf, readMarker, writeMarker, type WorkflowMarker } from "./trunk-red/trunk-marker-file.ts";
 import { summarizeTestLog, testIdentity } from "./parent-recheck-summary.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 import { subjectRef } from "./review/review-attribution.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
-import { SESSION_PREFIX } from "./project-vocabulary.ts";
+import { SESSION_PREFIX } from "./project/project-vocabulary.ts";
 import { inheritedAttribution, legParagraph, NIGHTLY_PARAGRAPH, NO_RECHECK_PARAGRAPH, OWN_ATTRIBUTION, OWN_INSTRUCTIONS, ROUTED_INSTRUCTIONS, RULING_PARAGRAPH, UNKNOWN_ATTRIBUTION } from "./trunk-red/order-prose.ts";
 
 /** The workflow whose newest run on `main` says whether `main` is red. */

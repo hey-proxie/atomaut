@@ -1,7 +1,7 @@
 /**
  * Where a row's waits come from: each source names the stretches it holds the row for, in the order they claim a moment.
  */
-import { ANSWER_PREFIX } from "../../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import type { TraceEvent } from "../store.ts";
 import { headsRun } from "./ci-waves.ts";
 import { byTime, reviewIdOf } from "./pulls.ts";

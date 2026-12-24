@@ -1,7 +1,7 @@
 /**
  * Who a pull request belongs to: the ladder `ownerOfPr` climbs, the words each rung says, and the sessions the ladder ends on when nobody can be named.
  */
-import { SESSION_PREFIX } from "../../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 import { AUTOMATION_WRITER_LOGIN, CHAIRMAN_LOGINS } from "../../../review/review-trust.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../../pulls/dependency-bot-login.ts";
 import { sessionOf } from "../../vocabulary.ts";

@@ -4,7 +4,7 @@
  * and `wake.ts` can both import it without one importing the other.
  */
 import { resolve } from "node:path";
-import { ANSWER_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { idleLimitMs, idleNudgePrompt, stoppedNudgePrompt, declareNudgePrompt, isStoppedHolder, redOwnPrs, redCheckNudgePrompt, unansweredNudgeNote } from "./idle-claimant.ts";
 import { herdrAgentName } from "../herdr-agents.ts";
 import { ownsPr, type Claim } from "../pulls/pr-ownership.ts";

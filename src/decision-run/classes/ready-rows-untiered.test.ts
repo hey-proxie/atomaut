@@ -18,7 +18,7 @@ import readyRows, {
 } from "./ready-rows-untiered.ts";
 import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
 import { serveByRun, type ServeOrder } from "../../serve-by-run.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { hasTierDecision } from "../../untiered-ready-rows.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 

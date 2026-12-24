@@ -6,7 +6,7 @@
  */
 
 import { rowsBeingFiled } from "../claims/claim-labels.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { CHILD_QUESTIONS, DAY_MS, QUESTIONS, type BoardFacts, type Finding, type OtherTracker } from "../board-truth-audit/board-truth-shapes.ts";
 import { epicsDone, outcomesClosedByNonBuild } from "../board-truth-audit/epic-outcome-questions.ts";

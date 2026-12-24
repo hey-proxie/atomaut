@@ -3,7 +3,7 @@
  */
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { stateEntryPath } from "../host-config.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 
 /** The refusal `gh-conditional.ts` throws for a read past the tick's cap (`refusalOf`): `gate-budget: refused \`gh <cause>\` at n/60 points`. Restated because the budget is the gate's; `unpark-satisfied.test.ts` makes `meteredRun` throw one and reads it with this. */
 export const BUDGET_REFUSAL = /^gate-budget: refused /;

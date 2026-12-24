@@ -16,7 +16,7 @@ import { blankComments } from "../lib/blank-comments.ts";
 import { localImports } from "../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const REPO = HOME_CHECKOUT;

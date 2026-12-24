@@ -5,12 +5,12 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
-import { BLOCKED_LABEL } from "../project-vocabulary.ts";
+import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 
 /**
  * The exit codes. Candidates are reported rather than blocked, as in this repo's other audits.

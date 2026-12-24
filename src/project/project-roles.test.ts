@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { persistentEntries, persistentRoles } from "./project-roles.ts";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const scratch = tmpDirForFile("roles-4740-");
 let files = 0;

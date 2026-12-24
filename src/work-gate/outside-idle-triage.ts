@@ -2,14 +2,14 @@
  * Files one triage row for each outside pull request idle for seven days, and reads back the rows already filed so each idle episode is filed once. Filing a row wakes no session.
  */
 import { subjectRef } from "../review/review-attribution.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { reviewTrustOf, OUTSIDE, type DeclaredIdentities } from "../review/review-trust.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts";
 import { createRow } from "../ticket-port/approved-unqueued-reads.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { ensureTriageLabel } from "../ticket-port/outside-idle-writes.ts";
 import { boardFiledRow } from "../ticket-port/board-filed-row.ts";
-import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project-vocabulary.ts";
+import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { attempt } from "../lib/attempt.ts";
 
 /**

@@ -24,7 +24,7 @@ import { queueWriter } from "../ticket-mode/queue.ts";
 import { spawnReviewer } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { atomicReviewerPort } from "../../plugins/atomic-reviewer/port.ts";
 import { answeredReviewDiff } from "../../plugins/atomic-reviewer/review-diff.test.support.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
 const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };

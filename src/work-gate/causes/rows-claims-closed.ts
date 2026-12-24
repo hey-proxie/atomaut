@@ -1,6 +1,6 @@
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { listingIsComplete, type ListedAgent } from "../../herdr-agents.ts";
 import { familyMember } from "../../pulls/arm-pr.ts";
 import { capturingStderr, defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";

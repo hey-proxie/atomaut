@@ -14,7 +14,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { collect, ROOT, HOURS_MS, issues, achievementsWhoseWorldMoved } from "./board-data.ts";
 import { toHtml } from "./board-markdown.ts";
 import { editionDay, editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { requirePublishedSummary, previewSummary } from "../board-document/summary-requirements.ts";
 import { requireBodyWithinCap } from "../board-document/body-word-cap.ts";
 import { requireLateEditionPermitted } from "../board-document/late-edition-gate.ts";

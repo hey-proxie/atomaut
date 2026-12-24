@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { checkReasons } from "./checks-rule.ts";
 import { delegates } from "../plugins/rows.ts";
 import { lookup, lookupRequiredContexts, lookupCheckRuns } from "./lookups.ts";

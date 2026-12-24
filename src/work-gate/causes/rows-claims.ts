@@ -7,7 +7,7 @@ import { subjectIdentity, subjectMention, subjectRef } from "../../review/review
 import { declaredRegionFiles } from "../../region-paths.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { missingTemplateFields } from "../../row-claim/template-fields-rule.ts";
-import { BLOCKED_LABEL } from "../../project-vocabulary.ts";
+import { BLOCKED_LABEL } from "../../project/project-vocabulary.ts";
 import { KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { worktreeOwner } from "../../worktree/worktree-owner.ts";

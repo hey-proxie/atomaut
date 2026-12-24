@@ -2,9 +2,9 @@
  * The one order that names every green, unheld, unarmed pull request, with the gate's count of the queue and the acceptance holds that keep
  * a pull request out of arming by hand.
  */
-import { REPO } from "../../../project-identity.ts";
+import { REPO } from "../../../project/project-identity.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
-import { SESSION_PREFIX } from "../../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 
 /**
  * agent-org#488: WHAT THE GATE KNOWS OF THE QUEUE WHEN IT SENDS `pr-green-unarmed`, which is the fork the order's own reasoning turns on.

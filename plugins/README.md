@@ -19,7 +19,7 @@ the only place the repository runs `tailscale`), and `telegram` (messaging: the 
 | `atomic` (`plugins/atomic-reviewer`) | reviewer | The gate's codex reviewer, started for each ready pull request in the tickets' herdr session; its port, seats, claims and verdict files are the plugin's, and the gate it drives stays core's |
 
 A plugin is a directory with a `package.json`, found by the registry; it is not a member of a pnpm workspace. This repository's `pnpm-workspace.yaml` lists only the root and holds pnpm settings (ADR 0023): its layout check
-(`src/layout-check.ts`, over `@hey-proxie/toolchain`'s `layout-check`, ADR 0043 Decision 7) requires one package at the root and no workspace that lists packages, and nothing needs the workspace, since a host links no plugin
+(`src/project/layout-check.ts`, over `@hey-proxie/toolchain`'s `layout-check`, ADR 0043 Decision 7) requires one package at the root and no workspace that lists packages, and nothing needs the workspace, since a host links no plugin
 and installs none of its dependencies (below).
 
 ## What a plugin package holds

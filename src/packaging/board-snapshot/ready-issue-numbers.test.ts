@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fetchReadyIssueNumbers } from "../../board/board-snapshot.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { REPO } from "../../project-identity.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { board, onBoard, readyOffBoard } from "./board-snapshot-fixture.ts";
 
 afterEach(() => forgetActivation());

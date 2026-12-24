@@ -4,7 +4,7 @@
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
-import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
+import { homeProjectDeclaration, toolRepoIn } from "../../project/project-config.ts";
 
 export const CAUSE = "ready-queue-empty";
 export const NONE_PROMOTABLE = "none-promotable";

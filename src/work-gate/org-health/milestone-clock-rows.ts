@@ -8,10 +8,10 @@ import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../regio
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { idleWithOpenRowsReading, IDLE_REASONS } from "../../idle-with-open-rows.ts";
 import { notBeforeDate } from "../../waiting-condition.ts";
-import { SESSION_PREFIX, LANE_PREFIX } from "../../project-vocabulary.ts";
+import { SESSION_PREFIX, LANE_PREFIX } from "../../project/project-vocabulary.ts";
 import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
 import { declaredClosedRows } from "../../row-claim/file-overlap-rule.ts";
-import { toolRepoIn } from "../../project-config.ts";
+import { toolRepoIn } from "../../project/project-config.ts";
 import { epochOrNull } from "./tick-read-scope.ts";
 
 /**

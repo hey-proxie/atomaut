@@ -23,7 +23,7 @@
     "./merge-guard-lookups": "./src/merge-guard/lookups.ts",
     "./newest-check-run": "./src/ci/newest-check-run.ts",
     "./pr-open": "./src/pulls/pr-open.ts",
-    "./project-config": "./src/project-config.ts",
+    "./project-config": "./src/project/project-config.ts",
     "./tree-wide-guard": "./src/lib/tree-wide-guard.ts",
     "./package.json": "./package.json"
   },

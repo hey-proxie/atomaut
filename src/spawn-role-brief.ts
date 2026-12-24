@@ -16,8 +16,8 @@
  */
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { HOME_SETTINGS } from "./project-config.ts";
-import { roleBriefPath } from "./project-roles.ts";
+import { HOME_SETTINGS } from "./project/project-config.ts";
+import { roleBriefPath } from "./project/project-roles.ts";
 
 /** The briefs a spawned seat can be sent to, by role name (the brief is `<role>.md` in the project's roles directory). */
 export const SPAWN_BRIEF_ROLES: readonly string[] = Object.freeze(["engineer", "orchestrator", "ceo"]);

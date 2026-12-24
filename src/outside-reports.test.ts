@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { parse } from "yaml";
 import { COMMANDS } from "./commands.ts";
-import { oneFolder } from "./project-config.ts";
+import { oneFolder } from "./project/project-config.ts";
 import { OUTSIDE_REPORTS_SWITCH, REPORTS, declaredReport, exitCodeOf, liveDeps, outsideReport, outsideReportsOn, scriptPathUsable, type OutsideReportsDeps } from "./outside-reports.ts";
 
 const ON = { [OUTSIDE_REPORTS_SWITCH]: true };

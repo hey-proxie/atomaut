@@ -8,7 +8,7 @@ import { decisionLogPathFrom, decisionSwitchesPath } from "../../decision-provid
 import { failingAssertionLines, type CiFailure, type Gh } from "../../ci/ci-failure-class.ts";
 import { CI_RERUN_LEDGER_FILE, rerunLedgerLine, rerunRedOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import { redRunOfHead, rerunFailedJobsOf } from "../../ticket-port/ci-reads.ts";
-import { HOME_SETTINGS } from "../../project-config.ts";
+import { HOME_SETTINGS } from "../../project/project-config.ts";
 import { firstLine } from "../../herdr-agents.ts";
 /**
  * #4888: THE RED-CHECK ORDER AND THE REVIEWER'S ORDER ARE EACH PUT TO THE PROVIDER, here, at the one async seam the tick has. `work-gate.ts` is synchronous end to end, so the gate cannot

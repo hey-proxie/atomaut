@@ -1,6 +1,6 @@
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { PROVENANCE as CHAIRMAN_ANSWER_PROVENANCE } from "../../messaging/answers/answer-provenance.ts";
-import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
+import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { CHAIRMAN_LOGINS, MAX_ROW_ORDERS_PER_TICK, labelledRows } from "../vocabulary.ts";

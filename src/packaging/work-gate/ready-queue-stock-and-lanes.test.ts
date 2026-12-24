@@ -7,7 +7,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { ownerOf, NOT_PICKABLE, NOT_STARTABLE, ROUTED_TO, PARKED_LABEL } from "../../work-gate/vocabulary.ts";
 import { readReadyRows, readPromotableRows } from "../../work-gate/reads.ts";
 import { partitionUnclaimed } from "../../work-gate/causes/rows-claims.ts";
-import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
+import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { testEach } from "../../lib/test-each.ts";

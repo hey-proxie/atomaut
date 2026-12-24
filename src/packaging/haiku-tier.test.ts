@@ -18,7 +18,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import { WindowCutShort } from "../ticket-port/window-cut-short.ts";
-import { REPO as REPO_OF_TRACKER } from "../project-identity.ts";
+import { REPO as REPO_OF_TRACKER } from "../project/project-identity.ts";
 import { closedRowOf, readClosedRows, windowStartOf, measuresOf, reportLines, stopRule, summarise, firstHaikuStart, median, CLOSED_ROWS_LIMIT, MIN_RATE_ROWS,
   type RowMeasures } from "../trace/haiku-tier-report.ts";
 

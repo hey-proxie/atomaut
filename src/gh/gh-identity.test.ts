@@ -17,7 +17,7 @@ process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host-config.ts");
 const { wrapperInputsOf } = await import("../plugins/host-place.ts");
 const { renderWrapper } = await import("../../plugins/github/wrapper.ts");
-const { SUPPORTED_SCHEMA } = await import("../project-config.ts");
+const { SUPPORTED_SCHEMA } = await import("../project/project-config.ts");
 
 const HOST = {
   schema: SUPPORTED_SCHEMA, home: "/home/h", binDir: "/home/h/bin", primary: "p", projects: [{ id: "p", checkout: "/home/h/p" }],

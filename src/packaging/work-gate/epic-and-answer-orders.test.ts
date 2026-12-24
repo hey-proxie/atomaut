@@ -10,7 +10,7 @@ import { readOpenRows } from "../../work-gate/reads.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../cause-declaration.ts";
 import { unfiledEpics, epicOrders, epicRowsOf } from "../../work-gate/causes/rows-epics.ts";
 import { answersOwed, answerOrders, withAnswerLabel, bareAnswerLabelOrders, readRowTimeline } from "../../work-gate/causes/rows-answers.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { seedWorld, noGh, epic, owedRow, doneEpic, decide } from "./gate-builders-fixture.ts";

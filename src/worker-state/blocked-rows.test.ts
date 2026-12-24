@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { ANSWER_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { readClaim, type ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import type { BlockerWriter, ItemRef } from "../ticket-port/port.ts";

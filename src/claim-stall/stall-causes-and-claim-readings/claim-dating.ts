@@ -4,7 +4,7 @@ import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 import type { ClaimRecord, RowComment } from "../../claims/claim-record.ts";
 import type { LabelEvent } from "../../claims/claim-provenance.ts";
 import { decidedBy } from "../../decided-by.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { PluginActivationRefusal } from "../../plugins/code-host-slot.ts";
 import { rows } from "../../plugins/rows.ts";

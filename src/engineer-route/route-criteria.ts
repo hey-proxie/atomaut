@@ -2,7 +2,7 @@
  * The guidance the provider is asked with: the five score levels, the three yes/no questions and each route's option, every one with the rows of ours that settled it, and the question set built from them.
  */
 import type { Question, ScoreLevels } from "../decision-provider.ts";
-import type { RouteGuidance } from "../project-config.ts";
+import type { RouteGuidance } from "../project/project-config.ts";
 import type { Answers, Route } from "./route-shapes.ts";
 
 /**

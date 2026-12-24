@@ -1,9 +1,9 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { projectRootOrRefuse } from "./lib/settings-root.ts";
+import { projectRootOrRefuse } from "../lib/settings-root.ts";
 import { HOME_SETTINGS, ProjectDeclarationRefusal } from "./project-config.ts";
-import { CLAUDE_EFFORTS } from "./worker-profile.ts";
+import { CLAUDE_EFFORTS } from "../worker-profile.ts";
 
 const SOURCE = ".agent-org/project.json";
 

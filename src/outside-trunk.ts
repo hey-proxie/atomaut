@@ -13,7 +13,7 @@ import { decisionSwitchesPath, readSwitches } from "./decision-provider.ts";
 import { stateEntryPath } from "./host-config.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "./project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "./project/project-config.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off; the revert is that key set to `false`, and the project's own jobs run either way. */

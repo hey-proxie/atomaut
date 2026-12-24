@@ -39,8 +39,8 @@ import {
   FLEET_QUESTION, LANES_FILE_PATH, LANE_ANY_LABEL, LANE_PREFIX, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL,
   OUT_OF_RELEASE_MILESTONE, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
   STARTED_LABEL, WAS_READY_LABEL, parseVocabulary,
-} from "../project-vocabulary.ts";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project-config.ts";
+} from "../project/project-vocabulary.ts";
+import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
 import { laneReason } from "../row-claim/runner-rule.ts";
 import { resourcePatternsFrom } from "../acceptance-commands/command-classes-and-declarations.ts";
@@ -249,9 +249,15 @@ test("the messaging sources' label literals equal the vocabulary's", () => {
 const WALK_SKIPS = new Set(["project-vocabulary.ts", "prefix-pins.ts"]);
 
 /** Every distinct (file, literal) the walk of `srcDir` finds, named relative to it. */
+/** The folders the layout refactor made from loose files of src: a file in one was a top-level file, so its entries keep the name it had. */
+const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project"];
+const asItWas = (rel: string): string => {
+  const [first, ...rest] = rel.split("/");
+  return MOVED_FOLDERS.includes(first) && rest.length > 0 ? rest.join("/") : rel;
+};
 function vocabularyEntries(srcDir: string): string[] {
   const found = walkForVocabularyHits(srcDir, WALK_SKIPS);
-  return Object.entries(found).flatMap(([path, hits]) => [...new Set(hits)].map((hit) => hitName(relative(srcDir, path), hit))).sort();
+  return Object.entries(found).flatMap(([path, hits]) => [...new Set(hits)].map((hit) => hitName(asItWas(relative(srcDir, path)), hit))).sort();
 }
 
 /** Walk `dir` for `.mjs` files (never `.test.`), absolute path -> its hits; `exclude`d filenames are skipped whole. */

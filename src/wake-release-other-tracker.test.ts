@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { performRelease } from "./wake/ci-class-and-spares.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
 type Request = Parameters<typeof performRelease>[0];

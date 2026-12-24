@@ -1,7 +1,7 @@
 /**
  * The freshness reading as a type and as the words it is told in: the one line `trace -- --freshness` prints, and the comment and order an incident sends, with the window the reading counts against.
  */
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import type { Deferral } from "./freshness-run.ts";
 import { INCIDENT_ROW } from "./freshness-effects.ts";
 import { QUIET_MS } from "./store.ts";

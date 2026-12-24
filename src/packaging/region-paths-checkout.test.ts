@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { regionPathsFromBody, trackedTopLevelDirs } from "../region-paths.ts";
 
 /**

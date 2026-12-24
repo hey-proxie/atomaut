@@ -10,7 +10,7 @@ import { deliver } from "./wake/fyi-queue.ts";
 import { spawnableRole, type ClaimedRow, type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
 import { SPAWN_CAUSES } from "./wake/exit-and-limits.ts";
 import { fleetOrLabAcceptance } from "./acceptance-commands/command-classes-and-declarations.ts";
-import { RESOURCES } from "./project-vocabulary.ts";
+import { RESOURCES } from "./project/project-vocabulary.ts";
 import { laneReason } from "./row-claim/runner-rule.ts";
 import { readStandIns, writeStandIn } from "./row-claim/lane-stand-in.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES, createCeoOneShot, ceoOneShotEnabled, withCeoOneShot } from "./ceo-one-shot.ts";

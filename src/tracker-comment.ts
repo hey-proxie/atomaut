@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { leakRefusalReason } from "./lib/leak-patterns.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 import type { CommentBodyRead } from "./plugins/contracts/code-host-rows-classes.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";

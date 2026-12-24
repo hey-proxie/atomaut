@@ -7,10 +7,10 @@ import { fileURLToPath } from "node:url";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseConsumerDeclarations, valueAtKey, valueMatches } from "./consumer-declaration.ts";
-import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, type ConsumerFileReader } from "./closes-mismatch-check.ts";
-import { extractClosesDeclaration } from "./acceptance-commands/acceptance-report-and-closure.ts";
-import { type ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, type ConsumerFileReader } from "../closes-mismatch-check.ts";
+import { extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { type ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const LABEL = "Consumer-declaration:";
 const CONSUMER = "a11ign/a11ign";
@@ -185,7 +185,7 @@ test("the step: a source with no text is skipped and says why; it is never read 
   assert.equal(refused?.exit, 1);
 });
 
-const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.meta.url));
+const CHECK_CLI = fileURLToPath(new URL("../closes-mismatch-check.ts", import.meta.url));
 
 /**
  * The CLI as CI runs it, with a fake `gh` first on PATH. The body is the acceptance source, because the temporary directory is no git repository and has no `.acceptance/` file to read.

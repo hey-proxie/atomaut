@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { ANSWER_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { BLOCKED_TOLD_FILE, WORKER_STATE_DIR, applyBlocked, blockedInstruction, parseDeclaration, readDeclarations, resolveBlockedRow, rulingOn, tellBlocked, type Declaration, type RowComment } from "../worker-state.ts";
 import { MANAGER_SEATS } from "../decided-by.ts";
 import { forgetActivation } from "../plugins/active.ts";

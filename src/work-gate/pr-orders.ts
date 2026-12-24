@@ -9,7 +9,7 @@ import { sharedFileOrders } from "./shared-file-orders.ts";
 import { toOrchestrator, type OwnerlessAsk } from "./ownerless-asks.ts";
 import { equivalentHeads } from "../review/review-verdict.ts";
 import { INSIDE, OUTSIDE, declaredIdentities, outsidePrompt, reviewTrustOf, type DeclaredIdentities, type ReviewTrust } from "../review/review-trust.ts";
-import { SESSION_PREFIX, BLOCKED_LABEL } from "../project-vocabulary.ts";
+import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import { labelsOf, HOUR_MS } from "./vocabulary.ts";
 import { conflictStateOf, CONFLICT_STATE, reviewStateOf, REVIEW_STATE } from "./pr-state.ts";
 import { reviewableHead, reviewWait, awaitingEvidence, AWAITING_EVIDENCE_LABEL, AWAITING_EVIDENCE_QUIET_HOURS, AWAITING_EVIDENCE_QUIET_MS } from "./causes/pr-reviews.ts";

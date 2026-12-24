@@ -72,7 +72,7 @@ function scratch(): string {
 
 const HOST_ENV = "ATOMAUT_HOST";
 if (process.env[HOST_ENV] === undefined) process.env[HOST_ENV] = writeSeededHostFile();
-const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project-config.ts");
+const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project/project-config.ts");
 const { hostUnitDrift, hostUnitsInstall, hostVariableAsRun, unitsWithoutHostEnv } = await import("../host-units.ts");
 const { parseHostConfig } = await import("../host-config.ts");
 const { substituteCodeHost } = await import("../plugins/active.ts");
@@ -80,7 +80,7 @@ const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 substituteCodeHost(createFakeCodeHost());
 
 test("the variable's name here is the one the tool reads", async () => {
-  const { HOST_ENV: toolsHostEnv } = await import("../project-config.ts");
+  const { HOST_ENV: toolsHostEnv } = await import("../project/project-config.ts");
   assert.equal(toolsHostEnv, HOST_ENV);
 });
 

@@ -16,7 +16,7 @@ import {
 import { bodyFromArgv, fileRefusalReason } from "./row-file/issue-body-and-region-checks.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
+import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

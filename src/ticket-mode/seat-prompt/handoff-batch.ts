@@ -6,7 +6,7 @@
  * @module
  */
 
-import { ANSWER_PREFIX } from "../../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { CONTEXT_PLACEHOLDER } from "./delivered-text.ts";
 import { FYI_STALE_MS, declaresDecision, isLeadSeat, waitedFor } from "./handoff-queue.ts";
 

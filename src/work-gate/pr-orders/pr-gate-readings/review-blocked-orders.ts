@@ -2,10 +2,10 @@
  * The orders for a pull request GitHub's review requirement is holding: one set order for the unlabelled ones and the ones no session works,
  * and one order per labelled refused pull request, with the words of its refusal's comparison to the head.
  */
-import { REPO } from "../../../project-identity.ts";
+import { REPO } from "../../../project/project-identity.ts";
 import { reviewerSeat, subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { REVIEW_STATE } from "../../pr-state.ts";
-import { SESSION_PREFIX } from "../../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 
 /**
  * #2084: ONE ORDER PER GREEN, UNHELD PULL REQUEST THAT GITHUB'S REVIEW REQUIREMENT IS HOLDING.

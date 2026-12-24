@@ -3,7 +3,7 @@
  * repository), the `--until` condition it may carry, and the usage text printed when the line names no pull request.
  */
 import { flagValue } from "../lib/cli-flags.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { parseWaits } from "../wait-condition.ts";
 import type { HeldPr } from "./host-reads.ts";
 

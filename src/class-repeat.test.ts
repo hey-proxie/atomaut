@@ -9,7 +9,7 @@ import {
 } from "./class-repeat.ts";
 import { SIGNALS } from "./org-health/thresholds.ts";
 import { classRepeatReadings, orgHealthOrders, orgHealthReadings, orgHealthTick } from "./org-health/fleet-build-readings.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
+import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";

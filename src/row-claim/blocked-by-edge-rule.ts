@@ -3,7 +3,7 @@
 import { waitingOn, todayIso } from "../waiting-condition.ts";
 import { lookup, gh } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 
 /**
  * `repo` is the tracker the row lives in: the one the project's declaration names for it, or the first when none is.

@@ -3,10 +3,10 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { REPO } from "../project-identity.ts";
-import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project-config.ts";
+import { REPO } from "../project/project-identity.ts";
+import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { projectRootOrRefuse } from "../lib/settings-root.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { testsFirstReadsOf, type TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 import { lookup } from "./lookups.ts";
 import { headTipMismatchReason } from "./head-tip-rule.ts";

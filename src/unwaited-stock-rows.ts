@@ -4,7 +4,7 @@
  */
 import { waitingOn } from "./waiting-condition.ts";
 import { parseWaits, namedDoneWhens } from "./wait-condition.ts";
-import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
+import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 

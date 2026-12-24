@@ -5,7 +5,7 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { homeHostConfig, stateEntryPath, type HostConfig } from "../host-config.ts";
 import type { Scope } from "../event-queue.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { writeTickScopes } from "../tick-scopes.ts";
 import { refreshTickSnapshot, type TickEvents } from "../tick-snapshot.ts";
 import { whatGhSaid } from "./tick-error-text.ts";
@@ -26,7 +26,7 @@ const PROCESS_ENV: HandedEnv = {
   },
 };
 
-type SnapshotRun = { declaration: () => import("../project-config.ts").ProjectDeclaration; configDir: string; refresh: typeof refreshTickSnapshot; env: HandedEnv; host: () => HostConfig | undefined; nowMs: number; };
+type SnapshotRun = { declaration: () => import("../project/project-config.ts").ProjectDeclaration; configDir: string; refresh: typeof refreshTickSnapshot; env: HandedEnv; host: () => HostConfig | undefined; nowMs: number; };
 
 /**
  * (#4148) THE TICK'S SNAPSHOT, refreshed once and BEFORE anything reads GitHub: one conditional REST probe pair per declared repository (a 304 costs no point), after which every
@@ -43,7 +43,7 @@ type SnapshotRun = { declaration: () => import("../project-config.ts").ProjectDe
  * @param deps.nowMs the number
  * @returns
  */
-export function refreshSnapshotOrSay({ declaration = homeProjectDeclaration, configDir = process.env.GH_CONFIG_DIR, refresh = refreshTickSnapshot, env = PROCESS_ENV, host = pollingHostOrUndefined, nowMs = Date.now() }: { declaration?: () => import("../project-config.ts").ProjectDeclaration; configDir?: string | undefined; refresh?: typeof refreshTickSnapshot; env?: HandedEnv; host?: () => HostConfig | undefined; nowMs?: number; } = {}): string {
+export function refreshSnapshotOrSay({ declaration = homeProjectDeclaration, configDir = process.env.GH_CONFIG_DIR, refresh = refreshTickSnapshot, env = PROCESS_ENV, host = pollingHostOrUndefined, nowMs = Date.now() }: { declaration?: () => import("../project/project-config.ts").ProjectDeclaration; configDir?: string | undefined; refresh?: typeof refreshTickSnapshot; env?: HandedEnv; host?: () => HostConfig | undefined; nowMs?: number; } = {}): string {
   env.unset("A11Y_TICK_SNAPSHOT");
   env.unset(TICK_SCOPES_ENV);
   if (configDir === undefined || configDir === "") return "SNAPSHOT OFF: GH_CONFIG_DIR is unset, so there is no account store to hold one; every read goes to GitHub this tick.";

@@ -51,7 +51,7 @@ export function ticketsRefusal(host: Json): string | null {
  */
 export async function projectRefusal(text: string, path: string): Promise<string | null> {
   return refusalOfAsync(async () => {
-    const { parseProjectDeclaration } = await import("../project-config.ts");
+    const { parseProjectDeclaration } = await import("../project/project-config.ts");
     parseProjectDeclaration(text, path);
   });
 }

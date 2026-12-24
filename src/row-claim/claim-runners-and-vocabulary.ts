@@ -3,7 +3,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { ANSWER_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";

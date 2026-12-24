@@ -2,7 +2,7 @@
  * The completion heartbeat: the last tick's epoch milliseconds, written to the tracker's Actions variable and to one standing comment, for readers off this host.
  */
 import { editComment } from "../ticket-port/approved-unqueued-reads.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { ghRun } from "./code-host-runner.ts";
 import { whatGhSaid } from "./tick-error-text.ts";

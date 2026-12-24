@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { declaredRegionFiles, hasTemplateField, regionCoversIn, splitRegionEntry } from "../region-paths.ts";

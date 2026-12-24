@@ -4,7 +4,7 @@
 import { fetchBoardItems, PROJECT_NUMBER } from "../board/board-snapshot.ts";
 import { REQUIRED_FIELDS, missingTemplateFields, templateFieldsReason } from "../row-claim/template-fields-rule.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL } from "../project-vocabulary.ts";
+import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { fetchOpenIssuesChecked, fetchReadyRowsWithBodies, rowName } from "./tracker-walk.ts";
 import type { LabelledIssue, ReadyRowWithBody } from "./tracker-walk.ts";
 

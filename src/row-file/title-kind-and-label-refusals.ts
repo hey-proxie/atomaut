@@ -4,14 +4,14 @@
 import { flagValue } from "../lib/cli-flags.ts";
 import { filedByLine } from "../row-claim.ts";
 import { PROJECT_NUMBER } from "../board/board-snapshot.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { DEFECT_LABEL } from "../defect-class-line.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { boardItemOf } from "../ticket-port/project-membership.ts";
 import { adopterRowKind } from "../work-gate/org-health.ts";
 import { rows } from "../plugins/rows.ts";
 import { READY_LABEL, STATE_LABELS } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE, LANE_PREFIX, LANES_FILE_PATH } from "../project-vocabulary.ts";
+import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE, LANE_PREFIX, LANES_FILE_PATH } from "../project/project-vocabulary.ts";
 import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KIND_LABELS, READY_FLAG, defaultRun, openRowTitled, titleFromArgv, type Tracker } from "./issue-body-and-region-checks.ts";
 import type { RoadmapField } from "./roadmap-value-reading.ts";
 export { laneLabelsFor } from "./region-lane-labels.ts";

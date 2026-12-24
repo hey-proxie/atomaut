@@ -4,9 +4,9 @@
  */
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
 import { splitRegionEntry } from "./region-paths.ts";
-import { toolRepoIn } from "./project-config.ts";
+import { toolRepoIn } from "./project/project-config.ts";
 
-export type Tracker = import("./project-config.ts").Tracker;
+export type Tracker = import("./project/project-config.ts").Tracker;
 
 /**
  * The tracker `entries` belong in. A product row goes to the home tracker, the first declared. An org row goes to the tracker declared under the tool's own key when there is one, else to the home tracker. A row whose every entry is in another declared `code` repository stays with the home tracker, because that work is not the tool's. A bare entry is not counted as another repository: a row written from inside the tool's own tree carries bare paths, and reading them as the home repository's would send the tool's own rows away. `unreadable` is set when the Region has no entries, so the caller can say the row went to the default tracker.

@@ -12,7 +12,7 @@ import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("prune-removal-log-"), "worktree-removals");
 

@@ -9,7 +9,7 @@ import { CLAIM_GUARD_HELD_KIND, SWEEP_WINDOW_RELEASED_KIND, UNCLASSIFIED_KIND, U
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { attempt } from "../lib/attempt.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, type FailureClass } from "./failure-class-index.ts";
 
 /**

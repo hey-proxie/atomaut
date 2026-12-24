@@ -10,7 +10,7 @@ import { rows } from "../plugins/rows.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import { holdersOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
 import { notBeforeDate, notBeforeIso, fleetHoldUntil, todayIso, ANSWER_PREFIX } from "../waiting-condition.ts";
-import { SESSION_PREFIX, BLOCKED_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project-vocabulary.ts";
+import { SESSION_PREFIX, BLOCKED_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { subjectMention } from "../review/review-attribution.ts";
 import { transcriptFiles, claudeTurns } from "../token-audit.ts";
 import { readFileSync, statSync } from "node:fs";

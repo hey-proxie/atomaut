@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { routeEngineer, isTestsFirst, type RouteRow } from "../engineer-route.ts";
-import { type RoutingDeclaration } from "../project-config.ts";
+import { type RoutingDeclaration } from "../project/project-config.ts";
 import { HAIKU_MODEL_ID } from "../worker-profile.ts";
 import { CHOICE, JEV, ON, at, bodyOf, reply, rig, routeReply, rowOf } from "./engineer-route-fixture.ts";
 

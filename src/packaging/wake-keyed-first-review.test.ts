@@ -37,7 +37,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { homeProjectDeclaration } = await import("../project-config.ts");
+const { homeProjectDeclaration } = await import("../project/project-config.ts");
 const { scopesOf } = await import("../work-gate/vocabulary.ts");
 const { readLanes, scopeTick } = await import("../work-gate/tick/tick-decisions-and-flags.ts");
 const { deliver } = await import("../wake/fyi-queue.ts");

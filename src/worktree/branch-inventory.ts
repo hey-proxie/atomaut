@@ -4,7 +4,7 @@
  * Classification and reconciliation over data somebody else fetched; `branch-inventory-report.ts` is the CLI, and it reads git and `gh`.
  * This file spawns nothing, so a test that imports it needs no token and the acceptance command runs without one.
  */
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 
 /**
  * Roles that no longer run, so a branch carrying one has no owner who can answer for it today. Such a branch is ranked below every live owner.

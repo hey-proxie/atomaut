@@ -14,7 +14,7 @@ import { decide, rowReviewSkillFlagOn } from "../work-gate/tick/tick-decisions-a
 import { FLAG_REGISTRY } from "../machinery-flag.ts";
 import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../org-health.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const NOW = Date.parse("2026-10-13T10:20:00Z");
 const HEAD = "1268face1268face1268face1268face1268face";

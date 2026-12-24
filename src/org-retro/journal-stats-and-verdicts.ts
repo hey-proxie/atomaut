@@ -13,7 +13,7 @@ import { rows } from "../plugins/rows.ts";
 import { correctionsPerDay } from "../found-by-chairman.ts";
 import { BLOCKING_FILE, deadlockSummary, type DeadlockSummary, parseRecord as parseBlockingRecord, topBlocker, type TopBlocker } from "../blocking-impact.ts";
 import { readDora, doraNumbers } from "../dora.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { unwaitedStockRows, ghTrackerReader } from "../unwaited-stock-rows.ts";
 import { untieredReadyRows, ghReadyReader } from "../untiered-ready-rows.ts";
 import type { UnderspecifiedReading } from "../spec-lint.ts";

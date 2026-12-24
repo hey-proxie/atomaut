@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 
 const ROLE_DOC = join(HOME_CHECKOUT, ".agent-org/roles/reviewer.md");

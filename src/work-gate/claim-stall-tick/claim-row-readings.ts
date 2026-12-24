@@ -9,7 +9,7 @@ import { claimFactsFrom, readClaim, Unreadable } from "../../claim-stall/stall-c
 import { nudgeDeliveredAt, nudgeKey } from "../../claims/claim-stall.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { type VerifiedCloseOrder } from "../../claims/idle-claimant.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { answersOwedBy } from "../../waiting-condition.ts";
 import { type WaitFacts } from "../../wait-condition.ts";
 import { readDeclarations, lastDeliveredTo, declarationReading } from "../../worker-state.ts";

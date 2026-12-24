@@ -6,7 +6,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
 import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
-import { BACKLOG_LABEL } from "../../project-vocabulary.ts";
+import { BACKLOG_LABEL } from "../../project/project-vocabulary.ts";
 import { defaultRun, sessionFromArgv } from "../issue-body-and-region-checks.ts";
 import { READY_STATUS, fetchIssueBoardStatus, sameLabel } from "../title-kind-and-label-refusals.ts";
 import { ensureLabelsOn, moveTrackerStatus, writeLabelSet } from "./board-writes.ts";

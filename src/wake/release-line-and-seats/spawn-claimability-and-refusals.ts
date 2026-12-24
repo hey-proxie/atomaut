@@ -3,8 +3,8 @@
  */
 import { createHash } from "node:crypto";
 import { readWithFirstWaveTogether, runBatch } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
-import { REPO } from "../../project-identity.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { lookupBlockedByEdge, blockedByEdgeReason } from "../../row-claim/blocked-by-edge-rule.ts";
 import { fileOverlapReason, lookupMyRegionFiles, lookupOpenPrFiles } from "../../row-claim/file-overlap-rule.ts";
 import { firstLine } from "../../herdr-agents.ts";

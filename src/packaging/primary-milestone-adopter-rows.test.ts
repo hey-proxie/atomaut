@@ -6,7 +6,7 @@ import { appendFiledBy } from "../row-file/issue-body-and-region-checks.ts";
 import { createIssue, primaryMilestoneRefusal, primaryMilestoneTitles } from "../row-file/roadmap-and-milestone-checks.ts";
 import { adopterRowKind, adopterFacingDeclared, milestoneClockFact } from "../work-gate/org-health.ts";
 import { milestoneClockReading } from "../org-health/fleet-build-readings.ts";
-import { parseProjectDeclaration } from "../project-config.ts";
+import { parseProjectDeclaration } from "../project/project-config.ts";
 import { declaredRegionFiles } from "../region-paths.ts";
 import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

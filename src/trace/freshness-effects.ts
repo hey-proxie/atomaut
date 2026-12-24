@@ -18,7 +18,7 @@ export function hostEffects(log: (line: string) => void): Effects {
 }
 
 async function commentOnIncidentRow(body: string) {
-  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { rows } = await import("../plugins/rows.ts");
   const repo = homeProjectDeclaration().tracker[0].repo;
   try {

@@ -26,7 +26,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { WORKER_STATE_DIR, readDeclarations, writeDeclaration } = await import("./worker-state.ts");
-const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project-vocabulary.ts");
+const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project/project-vocabulary.ts");
 const { MAX_REFUSALS, STOP_HOOK_BOUND_KIND, STOP_HOOK_DIR, claimedRowOf, main, pullsOfRepository, runHook } = await import("./worker-stop-hook.ts");
 const { forgetActivation, substituteCodeHost } = await import("./plugins/active.ts");
 const { createFakeCodeHost } = await import("./plugins/fakes/code-host.ts");

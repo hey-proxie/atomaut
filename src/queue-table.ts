@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { behindByCount } from "./queue-stalled.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { newestPerName } from "./ci/newest-check-run.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";

@@ -1,6 +1,6 @@
 /** Whether a claim's holder holds work that exists nowhere else: its worktree, its branch, and the clone worktrees of a merged pull request in another tracked repository. */
 
-import { cloneOfKey } from "../../clone-of-key.ts";
+import { cloneOfKey } from "../../project/clone-of-key.ts";
 import { ownsPr } from "../../pulls/pr-ownership.ts";
 import { Unreadable, mustGit, type HostReads } from "./git-reads.ts";
 

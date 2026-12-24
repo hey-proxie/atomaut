@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../../project-config.ts";
+import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../../project/project-config.ts";
 
 const CHILD = fileURLToPath(new URL("./pr-hold-cli-child.test.support.ts", import.meta.url));
 const CLI = fileURLToPath(new URL("../../pulls/pr-hold.ts", import.meta.url));

@@ -140,7 +140,7 @@ async function main() {
     process.stderr.write(`dora: --now=${nowFlag} is not a date this can read.\n`);
     process.exit(2);
   }
-  const { homeProjectDeclaration } = await import("./project-config.ts");
+  const { homeProjectDeclaration } = await import("./project/project-config.ts");
   process.stdout.write(`${renderDora(readDora({ repositories: homeProjectDeclaration().dora, now })).join("\n")}\n`);
 }
 

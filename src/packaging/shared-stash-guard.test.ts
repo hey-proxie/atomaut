@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { ownerOf, stashLines } from "../worktree/stash-whose.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 /**
  * Git has no pre-stash hook and `pre-commit` cannot see a stash, so this is the only hook that observes one; exiting non-zero in the prepared phase aborts it with the working tree untouched. It cannot stop a pop from applying the entry, only the final delete of `refs/stash`, and a kept pointer keeps the commit recoverable by its sha.

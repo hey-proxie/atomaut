@@ -1,7 +1,7 @@
 /**
  * Decides whether a claim may go past the rows and holders already taken (the B4 yield), and the reason it gives when it may not.
  */
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { readChairmanPriority, EMERGENCY_PRIORITY_LABEL, readEmergencyPriority, readEmergencyPriorityOption } from "../work-gate/causes/rows-offer.ts";
 import { CHAIRMAN_PRIORITY_LABEL } from "../work-gate/vocabulary.ts";
 import { lookup } from "../merge-guard/lookups.ts";

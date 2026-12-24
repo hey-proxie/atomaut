@@ -119,11 +119,11 @@ async function sessionOf(argv: string[], env: NodeJS.ProcessEnv): Promise<string
 /** Imported in this order, which is the order the modules load in. */
 async function loadSeamModules() {
   const { stateEntryPath } = await import("./host-config.ts");
-  const { homeProjectDeclaration } = await import("./project-config.ts");
+  const { homeProjectDeclaration } = await import("./project/project-config.ts");
   const { ownsPr } = await import("./pulls/pr-ownership.ts");
   const { closedRefsOf } = await import("./board/board-truth-audit.ts");
   const { declaredRegionFiles, splitRegionEntry } = await import("./region-paths.ts");
-  const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project-vocabulary.ts");
+  const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project/project-vocabulary.ts");
   return { stateEntryPath, homeProjectDeclaration, ownsPr, closedRefsOf, declaredRegionFiles, splitRegionEntry, ANSWER_PREFIX, SESSION_PREFIX };
 }
 

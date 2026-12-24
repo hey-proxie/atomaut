@@ -12,7 +12,7 @@ import { fallbackOf } from "../../plugins/atomic-reviewer/index.ts";
 const SCHEMA = defaultSchema();
 import { parseTicketSettings } from "./settings.ts";
 import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../host-config.ts";
-import { parseProjectDeclaration } from "../project-config.ts";
+import { parseProjectDeclaration } from "../project/project-config.ts";
 import { haikuBriefEnabled } from "../haiku-brief.ts";
 import { ceoOneShotEnabled } from "../ceo-one-shot.ts";
 import { orchestratorOneShotEnabled } from "../orchestrator-one-shot.ts";

@@ -87,7 +87,7 @@ export function main(argv: string[], deps: Partial<Parameters<typeof runCommand>
 
 /** The label that wakes the product manager, from the vocabulary: imported when asked, as `reply-cli.ts` does `host-config.ts`, so this file loads outside a configured host */
 async function vocabularyRerouteLabel(): Promise<string> {
-  const { ANSWER_PREFIX } = await import("../../project-vocabulary.ts");
+  const { ANSWER_PREFIX } = await import("../../project/project-vocabulary.ts");
   return `${ANSWER_PREFIX}${REROUTE_TO}`;
 }
 

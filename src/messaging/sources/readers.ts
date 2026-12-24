@@ -290,7 +290,7 @@ export async function readFixRow({ github, repo, key }: Repo & { key: string; })
  * @param issue.labels the labels the item carries
  */
 async function holderOf(issue: { labels?: unknown; }): Promise<string | undefined> {
-  const { SESSION_PREFIX } = await import("../../project-vocabulary.ts");
+  const { SESSION_PREFIX } = await import("../../project/project-vocabulary.ts");
   const labels = Array.isArray(issue.labels) ? issue.labels : [];
   const names = labels.map((label) => String(label?.name ?? "")).filter((name) => name.startsWith(SESSION_PREFIX) && name.length > SESSION_PREFIX.length);
   return names.length === 0 ? undefined : names[0].slice(SESSION_PREFIX.length);

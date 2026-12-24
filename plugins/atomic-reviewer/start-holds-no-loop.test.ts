@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { realExecAsync } from "../../src/plugins/real-seams.ts";
-import { REPO } from "../../src/project-identity.ts";
+import { REPO } from "../../src/project/project-identity.ts";
 
 const OWNER = REPO.split("/")[0];
 const CLONE_NAME = "mirror";

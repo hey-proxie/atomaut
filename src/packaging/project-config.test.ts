@@ -29,7 +29,7 @@ import {
   SUPPORTED_SCHEMA,
   parseProjectDeclaration,
   readProjectDeclaration,
-} from "../project-config.ts";
+} from "../project/project-config.ts";
 import { judgePin, type Declaration } from "../lib/pin-ratchet.ts";
 import { TOOL_ROOT } from "./copied-tool-fixture.ts";
 import { testEach } from "../lib/test-each.ts";
@@ -152,7 +152,7 @@ testEach("the reader gives the declaration's values", [
 test("the constants every importer reads are the declaration's values, read at import from the project the host file names", () => {
   withFixtureProject(SECOND_PROJECT, ({ hostPath }) => {
     const read = spawnSync(process.execPath, ["--input-type=module", "-e",
-      `const { REPO } = await import(${JSON.stringify(new URL("../project-identity.ts", import.meta.url).href)});`
+      `const { REPO } = await import(${JSON.stringify(new URL("../project/project-identity.ts", import.meta.url).href)});`
       + `const { PROJECT_OWNER, PROJECT_NUMBER } = await import(${JSON.stringify(new URL("../board/board-snapshot-scope.ts", import.meta.url).href)});`
       + "console.log(JSON.stringify({ REPO, PROJECT_OWNER, PROJECT_NUMBER }));"],
     { encoding: "utf8", env: { ...process.env, [HOST_ENV]: hostPath } });

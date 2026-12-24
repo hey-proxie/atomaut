@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT, HOST_ENV } from "../project-config.ts";
+import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
 import { snapshotDirFor } from "../board/board-snapshot-scope.ts";
@@ -22,25 +22,29 @@ const SRC =fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const CHILD_TIMEOUT_MS = 60_000;
 
 /** The one file allowed to spell it: `resolveHomeCheckout`'s `beside`, the in-tree answer when `$ATOMAUT_HOST` is unset. */
-const SELF = { file: "project-config.ts", reason: "it IS the one place the tool finds itself: `beside` is HOME_CHECKOUT's in-tree default" };
+const SELF = { file: "project/project-config.ts", reason: "it IS the one place the tool finds itself: `beside` is HOME_CHECKOUT's in-tree default" };
 
 /**
  * `import.meta.url` resolved three levels up: `resolve(dirname(fileURLToPath(import.meta.url)), "../../..")`, `new URL("../../..", import.meta.url)`
  * or the same with a trailing slash, `new URL("../../../", import.meta.url)` (#2879).
  */
-const UP_THREE_FROM_URL = /\bimport\.meta\.url\)\s*\)?,\s*"\.\.\/\.\.\/\.\."|\bnew URL\(\s*"\.\.\/\.\.\/\.\.\/?"\s*,\s*import\.meta\.url/;
+const UP_THREE_FROM_URL = /\bimport\.meta\.url\)\s*\)?,\s*"\.\.\/\.\.\/\.\.(\/\.\.)?"|\bnew URL\(\s*"\.\.\/\.\.\/\.\.(\/\.\.)?\/?"\s*,\s*import\.meta\.url/;
 
 function upThreeSpellings(source: string): boolean {
   return UP_THREE_FROM_URL.test(source);
 }
 
 /**
- * Non-test `.mjs` and `.ts` under `src` AND `src/lib`, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
+ * Non-test `.mjs` and `.ts` under `src`, folders and `src/lib` included, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
  */
-const nonTestModules = (): string[] =>
-  [".", "lib"].flatMap((dir) => readdirSync(join(SRC, dir))
-    .filter((name) => /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name))
-    .map((name) => join(dir, name)));
+/** The folders the layout refactor made from loose files of src: their modules were top-level modules, so they are read as those were, with their paths under the folder. */
+const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project"];
+const isModule = (name: string): boolean => /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name);
+const nonTestModules = (): string[] => [
+  ...readdirSync(SRC).filter(isModule),
+  ...readdirSync(join(SRC, "lib")).filter(isModule).map((name) => join("lib", name)),
+  ...MOVED_FOLDERS.flatMap((dir) => readdirSync(join(SRC, dir), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join(dir, name))),
+];
 
 test("POSITIVE CONTROL: the scan flags a fixture string of each of the three shapes", () => {
   assert.equal(upThreeSpellings('const R = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");'), true);

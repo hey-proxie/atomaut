@@ -4,7 +4,7 @@
  * into a scratch directory that has no project declaration, and a read at import would refuse there.
  */
 
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { GENERIC_LEAK_PATTERNS } from "./generic-leak-patterns.ts";
 
 export { GENERIC_LEAK_PATTERNS };

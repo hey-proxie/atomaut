@@ -3,7 +3,7 @@
 /**
  * A waiting condition must name what it waits on in a form a machine can evaluate, so that it clears itself; a sentence in prose never does.
  */
-import { ANSWER_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
+import { ANSWER_PREFIX, SESSION_PREFIX } from "./project/project-vocabulary.ts";
 import { nextNotBefore, readingsDeclared, roundTripsUtc } from "./reading-schedule.ts";
 import { fleetHoldUntil } from "./waiting-condition/fleet-hold-reading.ts";
 

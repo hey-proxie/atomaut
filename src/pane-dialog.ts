@@ -7,7 +7,7 @@ import { herdrAgentName } from "./herdr-agents.ts";
 import { dirname } from "node:path";
 import { TOOL_DRIFT_KIND } from "./agent-tool-update.ts";
 import { DEFAULT_ANSWERER, isLimitMenu, isWorkerSession } from "./worker-state.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { type Dialog, readDialog } from "./pane-dialog-read.ts";
 
 export { type Dialog, readDialog };

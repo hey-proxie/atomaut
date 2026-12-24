@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { type Answer, type Decision, recordOutcome } from "./decision-provider.ts";
-import type { RoutingDeclaration } from "./project-config.ts";
+import type { RoutingDeclaration } from "./project/project-config.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, clampWindow } from "./worker-profile.ts";
 import { QUESTIONS } from "./engineer-route/route-criteria.ts";
 import { fallbackRoute, isTestsFirst, regionFileCount, SMALL_ROW_FILES } from "./engineer-route/route-row-reading.ts";

@@ -50,7 +50,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 
 
 
-import { REPO as TRACKER_REPO } from "../../project-identity.ts";
+import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
 
 
 

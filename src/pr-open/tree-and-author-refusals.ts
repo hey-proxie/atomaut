@@ -7,9 +7,9 @@ import { repositoryOfEntry, rowBodyOrWhy, remoteSlugOf } from "./region-and-clai
 import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { declaredRegionFiles } from "../region-paths.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
-import { REPO } from "../project-identity.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { REPO } from "../project/project-identity.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
 import { isLiveSession } from "../pulls/arm-pr.ts";
 import { laneAuthorshipRefusal, loadLanes, reviewOnlyPathsIn } from "../lane-ownership.ts";

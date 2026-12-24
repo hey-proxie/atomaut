@@ -17,7 +17,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { labelsToStrip, stripClaimLabelsVia } from "./claims/claim-label-strip.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 import { rows } from "./plugins/rows.ts";
 import { readRowsSince } from "./ticket-port/rows-since.ts";
 import { ANSWER_PREFIX } from "./waiting-condition.ts";

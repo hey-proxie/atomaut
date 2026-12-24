@@ -5,7 +5,7 @@
  * a file with no `packages:` list, and `packages: []` makes changesets read a monorepo of no packages, so the file lists `.`. The toolchain would read that as `workspace-of-one`; this check leaves
  * the file out of the tree it hands over when its patterns are the root alone. A file that lists any other directory is handed over as it is, so a workspace of one NON-root package still fails.
  *
- * Run it as `node src/layout-check.ts` (exit 0 clean, 1 a layout failure, 2 unreadable), as `ci.yml`'s `typecheck` job does.
+ * Run it as `node src/project/layout-check.ts` (exit 0 clean, 1 a layout failure, 2 unreadable), as `ci.yml`'s `typecheck` job does.
  */
 import { pathToFileURL } from "node:url";
 import { checkLayoutTree, readLayoutTree, workspacePatternsOf, type LayoutResult, type LayoutTree } from "@hey-proxie/toolchain/layout-check";

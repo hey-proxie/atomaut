@@ -2,7 +2,7 @@
  * The shapes a route is written in: the route and its row, the provider's answers and probabilities, the dependencies a route reads, and the row id and log-line helpers the route modules share.
  */
 import type { DecisionDeps } from "../decision-provider.ts";
-import type { RouteName, RoutingDeclaration } from "../project-config.ts";
+import type { RouteName, RoutingDeclaration } from "../project/project-config.ts";
 import type { TierProfile } from "../worker-profile.ts";
 
 export type Route = RouteName;

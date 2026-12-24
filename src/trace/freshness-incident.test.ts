@@ -8,7 +8,7 @@ import { freshnessRun, PUT_OFF_GRACE_MS, putOffFileFor } from "./freshness-run.t
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { MINUTE, NOW, turn, writeStore, message, setMtime, home } from "./freshness-fixture.ts";
 import type { Effects } from "./freshness.ts";
 

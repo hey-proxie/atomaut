@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { after, afterEach, test } from "node:test";
 import { claimStallTick } from "./work-gate/claim-stall-tick.ts";
 import { StallMemory } from "./claim-stall/stall-memory.test.support.ts";
-import { ANSWER_PREFIX } from "./project-vocabulary.ts";
+import { ANSWER_PREFIX } from "./project/project-vocabulary.ts";
 import { COMMANDS } from "./commands.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "./claims/idle-claimant.ts";
 import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArgs, writeDeclaration, type Declaration } from "./worker-state.ts";

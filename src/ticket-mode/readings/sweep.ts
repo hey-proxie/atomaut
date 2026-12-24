@@ -149,7 +149,7 @@ function readOrNull(path: string): string | null {
 /** Tell the chairman `readings` through the messenger the board's project declares, with the checkout it names, and `ctx`'s clock. Nothing is loaded for no readings. */
 async function announceThroughHost(readings: readonly Reading[], ctx: PoolContext): Promise<ReadonlySet<string>> {
   if (readings.length === 0) return new Set();
-  return announceReadings(readings, { checkout: await projectCheckout(() => import("../../project-config.ts")), now: ctx.now, say: log });
+  return announceReadings(readings, { checkout: await projectCheckout(() => import("../../project/project-config.ts")), now: ctx.now, say: log });
 }
 
 /**

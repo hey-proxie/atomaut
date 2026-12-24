@@ -1,5 +1,5 @@
 import { type DueEntry, writeDueIndex } from "../due-index.ts";
-import { BACKLOG_LABEL } from "../project-vocabulary.ts";
+import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { fleetHoldUntil, notBeforeDate } from "../waiting-condition.ts";
 import { AGED_BACKLOG_MS } from "./causes/rows-backlog.ts";
 import { labelsOf } from "./vocabulary.ts";

@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { HOME_CHECKOUT, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
+import { HOME_CHECKOUT, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "./project/project-config.ts";
 import { testRunStateDir } from "./lib/test-run-state.ts";
 import { HostConfigRefusal, isObject, optionalPath, parseDeclarationJson, readDeclaration, requiredObject, requiredPath, requiredString } from "./host-config/declaration-fields.ts";
 import { readEvents, type EventsDeclaration } from "./host-config/events-declaration.ts";

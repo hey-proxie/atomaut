@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { declaresRelease, outOfReleaseArgv, labelsOutOfRelease } from "../../row-file/title-kind-and-label-refusals.ts";
-import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project-vocabulary.ts";
+import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project/project-vocabulary.ts";
 import { declaredRegionFiles } from "../../region-paths.ts";
 import { appendFiledBy, fileRefusalReason, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
 import { labelValuesFromArgv, milestoneRefusal } from "../../row-file/title-kind-and-label-refusals.ts";

@@ -14,7 +14,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "state-label-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -28,7 +28,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { STATE_LABELS, FILING_GRACE_MS, stateLabelFindings, rowsBeingFiled } = await import("./claims/claim-labels.ts");
 const { declineRow, claimRecordComment } = await import("./row-claim.ts");
-const { BACKLOG_LABEL, BLOCKED_LABEL } = await import("./project-vocabulary.ts");
+const { BACKLOG_LABEL, BLOCKED_LABEL } = await import("./project/project-vocabulary.ts");
 const { PARKED_LABEL } = await import("./work-gate/vocabulary.ts");
 const { reportStateLabels, CHECKS, invisibleRows } = await import("./ready-label-audit.ts");
 const { SIGNALS } = await import("./org-health/thresholds.ts");

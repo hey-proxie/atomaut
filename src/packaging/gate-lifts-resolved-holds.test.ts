@@ -21,7 +21,7 @@ import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { staleWaitOrders, waitTickFacts, orgHealthNow } from "../work-gate/org-health.ts";
 import { liftResolvedHolds } from "../work-gate/org-health.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

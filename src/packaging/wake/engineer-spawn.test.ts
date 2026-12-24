@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirs } from "../../region-paths.ts";
 import { isLiveSession } from "../../pulls/arm-pr.ts";
 import { spawnInvocation, spawnableRole, isPilotOrder, MAX_SPAWNS_PER_TICK, engineerRoles, rosterFrom } from "../../wake/pull-request-spawn-orders.ts";

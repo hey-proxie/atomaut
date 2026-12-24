@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeHostConfig, stateEntryPath } from "../host-config.ts";
-import { HOME_CHECKOUT, HOST_ENV } from "../project-config.ts";
+import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";

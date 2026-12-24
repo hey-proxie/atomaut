@@ -1,9 +1,9 @@
 /**
  * The incident rows of a shared failure: the row that holds its pull requests, the update of the pull requests a merged fix owes, and what the rows say of each group.
  */
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts";
-import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project-vocabulary.ts";
+import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { boardFiledRow } from "../ticket-port/board-filed-row.ts";
 import { rows } from "../plugins/rows.ts";
 import type { SharedFailureRowRead } from "../plugins/contracts/code-host-rows-classes.ts";

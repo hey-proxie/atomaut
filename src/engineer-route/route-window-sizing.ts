@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { readSwitches, type Answer } from "../decision-provider.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { printDiagnostic, processState } from "../triage-provider.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, MIN_WORKING_ROOM_TOKENS, ordinaryTierProfile, SONNET_WINDOW_RUNGS, type TierProfile } from "../worker-profile.ts";
 import { regionSize } from "./route-row-reading.ts";

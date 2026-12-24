@@ -11,10 +11,10 @@ import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-read
 import type { WaitFacts, WaitItem } from "./wait-condition.ts";
 import { notBeforeDate, notBeforeIso } from "./waiting-condition.ts";
 import { CLAIM_LABEL, READY_LABEL } from "./claims/claim-labels.ts";
-import { ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
-import { REPO } from "./project-identity.ts";
+import { ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
+import { REPO } from "./project/project-identity.ts";
 import { templateFieldsReason } from "./row-claim/template-fields-rule.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { rows } from "./plugins/rows.ts";
 export { BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral, type Deferral } from "./unpark-satisfied/budget-deferral.ts";
 

@@ -16,7 +16,7 @@ import { GH_READS } from "../work-gate/reads/read-memo-and-exit.ts";
 import { withPatchIds, reviewBlocked, readEvidenceLabelledAt, withEvidenceLabelAges, AWAITING_EVIDENCE_LABEL, AWAITING_EVIDENCE_QUIET_MS } from "../work-gate/causes/pr-reviews.ts";
 import { awaitingEvidenceStaleOrders } from "../work-gate/pr-orders.ts";
 import { PROFILES } from "../worker-profile.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

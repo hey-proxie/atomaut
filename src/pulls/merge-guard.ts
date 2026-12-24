@@ -12,7 +12,7 @@
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 import { delegates } from "../plugins/rows.ts";

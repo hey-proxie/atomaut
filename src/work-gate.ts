@@ -25,7 +25,7 @@ import { liveClassRepeatIo, readClassRepeat } from "./class-repeat.ts";
 
 import { tapShadowReads } from "./shadow-reads.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { verifyCheckoutOf, withVerifyStamps } from "./verify-stamp.ts";
 import { readTrunkRed } from "./trunk-red.ts";
 import { requiredWhenNeeded, ownerOfPr } from "./work-gate/pr-orders/pr-gate-readings.ts";

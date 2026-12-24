@@ -143,7 +143,7 @@ function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string;
   }));
   const bodies = bodiesFor({ checkout, clone });
   const script = `import { primaryCheckoutCdReason as r } from "./acceptance-commands/suite-and-checkout-commands.ts";
-    import { builtInCheckoutOf } from "./built-in-checkout.ts";
+    import { builtInCheckoutOf } from "./project/built-in-checkout.ts";
     const bodies = ${JSON.stringify(bodies)};
     console.log(JSON.stringify(Object.fromEntries(Object.entries(bodies).map(([name, body]) => [name, r(body, "row-file", { builtInCheckout: builtInCheckoutOf(body) })]))));`;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {

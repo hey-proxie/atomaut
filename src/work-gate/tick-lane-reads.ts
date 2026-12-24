@@ -6,7 +6,7 @@ import { defaultRun, readWithFirstWaveTogether, runBatch } from "./reads/read-me
 import { otherScopesForTick, primaryLanes } from "./reads.ts";
 import { readTrackerLanes } from "./tick.ts";
 import { readLanes } from "./tick/tick-decisions-and-flags.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { type Scope, scopesOf } from "./vocabulary.ts";
 
 /**

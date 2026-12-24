@@ -1,7 +1,7 @@
 /**
  * Reads a PR body's `Acceptance:` section into the command lines it names, and answers the shell-quoting questions that reading depends on.
  */
-import { ACCEPTANCE_FIELD } from "../../project-vocabulary.ts";
+import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 import { isDeclarationLine, isSectionHeaderLine, type Section } from "../command-classes-and-declarations.ts";
 
 export function extractAcceptanceSection(body: string | null | undefined): Section {

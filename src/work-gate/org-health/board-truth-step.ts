@@ -7,7 +7,7 @@ import { readAgents } from "../../herdr-agents.ts";
 import { answerLabelRefusal } from "../../answer-label-guard.ts";
 import { boardTruthAudit, readBoardFacts, postDaysTable, proseAudit, readProseFacts } from "../../board/board-truth-audit.ts";
 import { editionDay } from "../../board/board-discussion.ts";
-import { ANSWER_PREFIX } from "../../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
 

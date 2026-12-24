@@ -31,7 +31,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { GENERIC_LEAK_PATTERNS, allLeaksIn, leakPatterns, leakRefusalReason } from "../lib/leak-patterns.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { checkBody } from "../pulls/pr-open.ts";

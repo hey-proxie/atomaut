@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { isTicketOnlyHost } from "../../project-config.ts";
+import { isTicketOnlyHost } from "../../project/project-config.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));

@@ -15,7 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dora, measureRepository, renderDora } from "./dora.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { trackedTopLevelDirs } from "./region-paths.ts";
 
 type Any = any;

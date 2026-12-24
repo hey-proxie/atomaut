@@ -1,7 +1,7 @@
 import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
+import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { HOUR_MS, MAX_ROW_ORDERS_PER_TICK, PARKED_LABEL, PROMOTION_ASK_WINDOW_MS, labelsOf, laneOwnerOf, ownerOf, standingText } from "../vocabulary.ts";
 
 /** How long a promotable `backlog` row may sit with no promotion decision before `product-manager` is asked (#2848). */

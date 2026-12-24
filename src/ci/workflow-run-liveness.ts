@@ -8,7 +8,7 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { gh, lookup, lookupRequiredContexts, lookupCheckRuns, checkReasons } from "../pulls/merge-guard.ts";
 import { rows } from "../plugins/rows.ts";
 

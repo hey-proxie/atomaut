@@ -43,7 +43,7 @@ export type QuestionVerdict = "settled" | "still-low" | "too-few" | "not-asked";
 
 /** The module that asks each use's questions, so the row's Region names the file whose criteria the work changes. A use not listed gets the shared adapter alone. */
 const MODULE_OF_USE: Readonly<Record<string, string>> = {
-  "model-routing": "engineer-route", "wake-triage": "triage-provider", "ci-failure-class": "ci-failure-class",
+  "model-routing": "engineer-route", "wake-triage": "triage-provider", "ci-failure-class": "ci/ci-failure-class",
   "failure-class-match": "class-match", "duplicate-row": "duplicate-row", "review-depth": "review/review-depth",
 };
 const ADAPTER = "decision-provider";
@@ -350,7 +350,7 @@ function cannotAsk(message: string): never {
  * @param argv the command's arguments
  */
 async function liveTracker(argv: readonly string[]): Promise<{ run: Gh; repo: string }> {
-  const { homeProjectDeclaration } = await import("./project-config.ts");
+  const { homeProjectDeclaration } = await import("./project/project-config.ts");
   const run: Gh = (args) => rows().runnerWith({ echo: false })(args);
   return { run, repo: flagValue(argv, "repo") ?? homeProjectDeclaration().repo };
 }
@@ -439,7 +439,7 @@ async function switchedUses(): Promise<Set<string>> {
   if (homeHostConfig().triage?.provider !== "jev") return new Set();
   const { decisionSwitchesPath, readSwitches } = await import("./decision-provider.ts");
   const { processState } = await import("./triage-provider.ts");
-  const { HOME_SETTINGS } = await import("./project-config.ts");
+  const { HOME_SETTINGS } = await import("./project/project-config.ts");
   const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: () => {}, state: processState, read: readFileSync });
   return new Set(Object.entries(switches).filter(([, on]) => on === true).map(([use]) => use));
 }

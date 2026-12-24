@@ -3,7 +3,7 @@
  */
 
 import { listingIsComplete, readAgents } from "../herdr-agents.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { TRACKER, githubTicketAdapter } from "../ticket-port/github-adapter.ts";
 import type { TicketItem } from "../ticket-port/port.ts";

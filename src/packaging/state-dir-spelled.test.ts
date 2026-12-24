@@ -21,7 +21,7 @@ import { homeHostConfig, stateEntryPath } from "../host-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
-import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../project-config.ts";
+import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { REMOVAL_LOG_ENV, removalLogPath } from "../worktree/worktree-removal.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));

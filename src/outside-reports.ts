@@ -11,7 +11,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "./decision-provider.ts";
-import { HOME_PROJECT, PROJECT_DECLARATION_PATH, type HomeProject } from "./project-config.ts";
+import { HOME_PROJECT, PROJECT_DECLARATION_PATH, type HomeProject } from "./project/project-config.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off, and the project's own jobs run either way, so setting the key to `false` reverts only this path. */

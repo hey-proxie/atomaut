@@ -3,8 +3,8 @@
  */
 import { messageOf, flagAfter } from "./invocation-args.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { REPO } from "../project-identity.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { REPO } from "../project/project-identity.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { worktreeOwner } from "../worktree/worktree-owner.ts";
 
 /**

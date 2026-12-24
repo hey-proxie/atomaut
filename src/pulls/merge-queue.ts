@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 
 import { gitCommonDir } from "./merge-guard.ts";
 import { delegates } from "../plugins/rows.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
 import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";

@@ -32,7 +32,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 /** Prints what the run serves as the project, to the file `HEY76_OUT` names. */
 const READER = `const { existsSync, writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const { HOME_CHECKOUT } = await import(${JSON.stringify(join(REPO, "src/project-config.ts"))});
+  const { HOME_CHECKOUT } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const { homeHostConfig } = await import(${JSON.stringify(join(REPO, "src/host-config.ts"))});
   const { trackedTopLevelDirs } = await import(${JSON.stringify(join(REPO, "src/region-paths.ts"))});
   const host = homeHostConfig();
@@ -45,7 +45,7 @@ const READER = `const { existsSync, writeFileSync } = await import("node:fs");
 /** A test that writes the declaration of the project it is served, the way the HEY-74 incident did. */
 const WRITER = `const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project-config.ts"))});
+  const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const declaration = join(resolveHomeProject().settings, ".agent-org", "project.json");
   writeFileSync(declaration, "{}");
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({ declaration }));`;

@@ -2,7 +2,7 @@
  * The files at the root of the repository, read from `origin/main` (or `HEAD` when that cannot answer) with the ref that answered, and the tree a Region is read against by default.
  */
 import { execFileSync } from "node:child_process";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 
 import { sandboxGitEnv } from "../lib/git-env.ts";
 

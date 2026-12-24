@@ -12,7 +12,7 @@ import { CLASS_FIX_INSTRUCTION } from "../org-retro.ts";
 import { RETRO_CAUSE } from "../org-retro/retro-window-and-journal-patterns.ts";
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../cause-declaration.ts";
 import { PROFILES } from "../worker-profile.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { SKIP_FIXTURE } from "./org-retro-fixture.ts";
 
 /**

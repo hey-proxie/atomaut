@@ -4,7 +4,7 @@
  */
 
 import { notBeforeDate, fleetHoldUntil } from "./waiting-condition.ts";
-import { ANSWER_PREFIX, BLOCKED_LABEL, LANE_PREFIX, LANE_ANY_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
+import { ANSWER_PREFIX, BLOCKED_LABEL, LANE_PREFIX, LANE_ANY_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { linesOutsideFences, parseWaits, type ReadableWait, type NpmWait, type TagWait, type Wait } from "./wait-condition/waiting-for-parsing.ts";
 
 /** The label of a row held out of the queue on purpose; `work-gate.ts` exports the same string as `PARKED_LABEL`, restated because that file imports this one. */

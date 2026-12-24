@@ -4,7 +4,7 @@
  */
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { ghRun, trackerRepo, codeRepo, pullPages, listUntilShort, rowName } from "./tracker-walk.ts";
 import type { LabelledIssue } from "./tracker-walk.ts";
 

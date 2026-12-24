@@ -14,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 /**
  * This guard reads only `docs` and `.agent-org`, so a diff that cannot reach them need not run this file. Undeclared means unbounded: the selector runs an undeclared guard on every pull request.

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { parseWorktreeList } from "../lib/worktree-git.ts";
 import { stampWorktree } from "./worktree-owner.ts";
 import { recordRemoval } from "./worktree-removal-log.ts";

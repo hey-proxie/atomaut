@@ -25,7 +25,7 @@ import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState } from "../org-health/flee
 import { machineryValues, withMachineryFlag } from "../org-health.ts";
 import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "../review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "../work-gate/vocabulary.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 
 type Order = { session: string; cause: string; subject?: string; causeKey: string; };
 type Pr = Record<string, unknown>;

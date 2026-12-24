@@ -1,7 +1,7 @@
 /**
  * The row-body checks on what a row waits for: a `Waiting-for:` line the gate cannot read, and the `blocked-by` edges a filing names, with the blocker read from the tracker.
  */
-import { ANSWER_PREFIX } from "../../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { rows } from "../../plugins/rows.ts";
 import { parseWaits, umbrellaEdge } from "../../wait-condition.ts";
 

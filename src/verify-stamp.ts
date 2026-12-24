@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { homeHostConfig } from "./host-config.ts";
-import { cloneOfDeclared } from "./declared-clone.ts";
+import { cloneOfDeclared } from "./project/declared-clone.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { HOME_CHECKOUT, declaredCodeOrNone, homeProjectDeclaration } from "./project-config.ts";
+import { HOME_CHECKOUT, declaredCodeOrNone, homeProjectDeclaration } from "./project/project-config.ts";
 
 export const VERIFY_STATE = Object.freeze({ GREEN: "green", RED: "red", NO_VERIFY: "no-verify" });
 

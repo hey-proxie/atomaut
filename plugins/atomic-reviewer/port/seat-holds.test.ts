@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
-import { REPO } from "../../../src/project-identity.ts";
+import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port.ts";
 import { atomicReviewerPort as portOver } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";

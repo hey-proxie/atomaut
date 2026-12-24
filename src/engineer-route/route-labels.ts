@@ -1,7 +1,7 @@
 /**
  * The labels that name a route, the route a row's labels name among the configured ones, and the refusals that keep a row from any route cheaper than its own.
  */
-import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project-vocabulary.ts";
+import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { HAIKU_TIER_LABEL } from "../worker-profile.ts";
 import { ROUTE_COST } from "./route-costs.ts";
 import { acceptanceCommands, regionEntries } from "./route-row-reading.ts";

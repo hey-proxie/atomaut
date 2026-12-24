@@ -3,7 +3,7 @@
 /** Rows shelved for an answer label, and the orders for a branch on origin that no row claims. */
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { readWorktreeStamps } from "../../work-gate/causes/pr-reviews.ts";
 import { GH_READS, GIT_READS } from "../../work-gate/reads/read-memo-and-exit.ts";

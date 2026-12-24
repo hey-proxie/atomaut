@@ -4,7 +4,7 @@
  */
 import { parseWaits, namedDoneWhens } from "./wait-condition.ts";
 import { notBeforeDate } from "./waiting-condition.ts";
-import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
+import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 
 export type UnfinishableClass = "future-time" | "seat-act" | "row-outcome" | "post-merge-act";
 export type UnfinishableItem = { text: string; kind: UnfinishableClass; evidence: string; rows: number[]; };

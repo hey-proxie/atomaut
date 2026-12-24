@@ -16,7 +16,7 @@ import { mergedStats, RETRO_CAUSE, UNKNOWN, utcDate } from "../org-retro/retro-w
 import { isBrokenRed, isHeldRed, HOLD_OWN_JOBS } from "../pulls/red-pr.ts";
 import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../hand-fix-ledger.ts";
 import { HOLD_RED_JOBS } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { blankComments } from "../lib/blank-comments.ts";

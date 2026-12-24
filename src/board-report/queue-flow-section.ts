@@ -2,7 +2,7 @@
  * The queue-flow section of the report: the three readings of the open rows, the claim latency and the per-day counts, as the report words them. It reads nothing; the figures come from `queue-flow-readings.ts`.
  */
 import { MEDIAN, MINUTE_MS } from "../board/board-data.ts";
-import { READY_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { READY_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { AGING_DAYS, FLOW_DAYS, YOUNG_DAYS, londonDay, type flowReadings } from "./queue-flow-readings.ts";
 
 type Latency = ReturnType<typeof flowReadings>["latency"];

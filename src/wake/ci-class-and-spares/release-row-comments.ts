@@ -3,7 +3,7 @@
  */
 import type { ReleaseRequest } from "../../claims/claim-stall.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
-import { READY_LABEL } from "../../project-vocabulary.ts";
+import { READY_LABEL } from "../../project/project-vocabulary.ts";
 import { workAtRisk } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { mergedPrMention, openPrMentions } from "../../claims/claim-stall.ts";
 

@@ -8,23 +8,23 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { folderOf, projectRootOrRefuse } from "./lib/settings-root.ts";
-import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "./ticket-mode/ticket-only-shape.ts";
-import { ProjectDeclarationRefusal, checkRepo, describe, isObject, requiredField, requiredString } from "./project-config/declaration-field-reads.ts";
-import { readDora } from "./project-config/dora-reading.ts";
-import type { DoraRepository } from "./project-config/dora-reading.ts";
-import { ABSENT_ROUTING, readRouting } from "./project-config/routing-reading.ts";
-import { readLeakPatterns } from "./project-config/leak-pattern-reading.ts";
-import type { LeakPattern } from "./project-config/leak-pattern-reading.ts";
-import type { RoutingDeclaration } from "./project-config/routing-reading.ts";
-export { ProjectDeclarationRefusal } from "./project-config/declaration-field-reads.ts";
-export type { DoraRelease, DoraRepository } from "./project-config/dora-reading.ts";
-export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "./project-config/routing-reading.ts";
-export type { RouteGuidance, RouteName, RoutingDeclaration, RoutingQuestion } from "./project-config/routing-reading.ts";
-export type { LeakPattern } from "./project-config/leak-pattern-reading.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { folderOf, projectRootOrRefuse } from "../lib/settings-root.ts";
+import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/ticket-only-shape.ts";
+import { ProjectDeclarationRefusal, checkRepo, describe, isObject, requiredField, requiredString } from "../project-config/declaration-field-reads.ts";
+import { readDora } from "../project-config/dora-reading.ts";
+import type { DoraRepository } from "../project-config/dora-reading.ts";
+import { ABSENT_ROUTING, readRouting } from "../project-config/routing-reading.ts";
+import { readLeakPatterns } from "../project-config/leak-pattern-reading.ts";
+import type { LeakPattern } from "../project-config/leak-pattern-reading.ts";
+import type { RoutingDeclaration } from "../project-config/routing-reading.ts";
+export { ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
+export type { DoraRelease, DoraRepository } from "../project-config/dora-reading.ts";
+export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "../project-config/routing-reading.ts";
+export type { RouteGuidance, RouteName, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.ts";
+export type { LeakPattern } from "../project-config/leak-pattern-reading.ts";
 
-export { SETTINGS_FOLDER } from "./lib/settings-root.ts";
+export { SETTINGS_FOLDER } from "../lib/settings-root.ts";
 
 export const PROJECT_DECLARATION_PATH = ".agent-org/project.json";
 
@@ -106,7 +106,7 @@ export type HomeWhere = { env?: Record<string, string | undefined>; toolDir?: st
  * @param where the values to resolve against, each defaulting to this process's
  */
 export function resolveHomeProject(where: HomeWhere = {}): HomeProject {
-  const { env = process.env, toolDir = dirname(fileURLToPath(import.meta.url)), beside = resolve(dirname(fileURLToPath(import.meta.url)), "../../.."), cwd = process.cwd() } = where;
+  const { env = process.env, toolDir = dirname(fileURLToPath(import.meta.url)), beside = resolve(dirname(fileURLToPath(import.meta.url)), "../../../.."), cwd = process.cwd() } = where;
   const host = env[HOST_ENV];
   if (host !== undefined && host !== "") return hostProject(host);
   if (isInstalled(toolDir)) return oneFolder(installedProject(cwd));

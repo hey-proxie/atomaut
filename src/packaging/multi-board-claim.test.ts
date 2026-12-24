@@ -2,7 +2,7 @@
 // no-token: gh -- every `gh` call in this file is an injected seam over canned answers, and the two CLIs run in-process
 import { afterEach, test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { parseProjectDeclaration } from "../project-config.ts";
+import { parseProjectDeclaration } from "../project/project-config.ts";
 import {
   b4Lines, claimNames, claimWithWorktree, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor,
 } from "../row-claim.ts";

@@ -4,8 +4,8 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { homeProjectDeclaration, type Tracker } from "../project-config.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { homeProjectDeclaration, type Tracker } from "../project/project-config.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { defaultRemovalLog, type RemovalRecord, recordRemoval, REMOVAL_LOG_ENV, removalLogPath } from "./worktree-removal-log.ts";
 

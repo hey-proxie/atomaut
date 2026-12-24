@@ -1,9 +1,9 @@
 /**
  * The tick's first step for persistent seats: starts each seat the roster marks persistent that herdr does not list, within the tick's start budget.
  */
-import { HOME_CHECKOUT, settingsFileFromCheckout } from "../../project-config.ts";
+import { HOME_CHECKOUT, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { readAgents, listingIsComplete, absentSeats, herdrReason, agentStartArgs, openPane, closedNote } from "../../herdr-agents.ts";
-import { persistentEntries, type PersistentEntry } from "../../project-roles.ts";
+import { persistentEntries, type PersistentEntry } from "../../project/project-roles.ts";
 import { sessionsFile } from "../seat-reset.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { START_BUDGET_MS, spawnEnvironment, startBudgetOf } from "../pull-request-spawn-orders.ts";

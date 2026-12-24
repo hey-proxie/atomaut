@@ -144,7 +144,7 @@ Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
 23. `src/board/board-document.ts` (1265, 19)
 24. `src/ci/ci-failure-class.ts` (675, 35)
 25. `src/row-file/roadmap-and-milestone-checks.ts` (1574, 15)
-26. `src/project-config.ts` (693, 34)
+26. `src/project/project-config.ts` (693, 34)
 27. `src/close-rows-for-merged-pr.ts` (1010, 23)
 28. `src/prune-tmp.ts` (1056, 20)
 29. `src/work-gate/claim-stall-tick.ts` (694, 30)

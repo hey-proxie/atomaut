@@ -24,7 +24,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 import { settleOutsideArm } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { loadLanes, ownsReviewOnlyLane, type Lane } from "../lane-ownership.ts";
 
 const REPO = "a11ign/a11ign";

@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 import { assertBaseIsLive, gatherChanges } from "../hand-fix-ledger.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { toolSources, type ToolFile } from "./tool-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

@@ -23,7 +23,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { readTrunkRed, trunkOfCodeRepository } from "../trunk-red.ts";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
 import { refusalBeforeArming } from "../pulls/auto-arm-sweep.ts";

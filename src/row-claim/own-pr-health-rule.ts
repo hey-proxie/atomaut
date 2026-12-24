@@ -2,13 +2,13 @@
 /**
  * Nothing here spawns `git`, on purpose: every lookup goes through `gh`, which needs no `sandboxGitEnv()` scrub, and `git-spawn-classification.test.ts` discovers only files that spawn `git`, so a `git` call added here would go unchecked.
  */
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 import { declaredRegionFiles, regionCovers } from "../region-paths.ts";
 import { ANSWER_PREFIX, todayIso, waitingOn } from "../waiting-condition.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { deliversRemedy, unansweredRefusalCaveats, unansweredRefusalStatement, waitingRemedy } from "./held-row-remedies.ts";
 import { CHANGES_REQUESTED, disputeAtHead, type ReviewDispute } from "./review-dispute-reading.ts";
 import { authorCommitsSinceRefusal, type PrCommit } from "./refusal-answer-reading.ts";

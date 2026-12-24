@@ -5,7 +5,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { roleBriefPath } from "../../project-roles.ts";
+import { roleBriefPath } from "../../project/project-roles.ts";
 
 /**
  * Throws the refusal of a project whose role briefs' folder is not declared or not there, or whose roster of sessions in it cannot be read. The row-mode modules the gate loaded until HEY-91 read both

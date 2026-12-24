@@ -3,8 +3,8 @@
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { HOME_CHECKOUT } from "../../project-config.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { readClaimedRows } from "../../ticket-port/rows-by-label.ts";
 import { lookupOtherHeldIssues } from "../../row-claim/own-pr-health-rule.ts";
 import { isPrimaryWorktree } from "../../lib/primary-worktree.ts";

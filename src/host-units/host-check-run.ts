@@ -8,7 +8,7 @@ import { hostUnitDrift } from "./installed-unit-drift.ts";
 import { persistentSeatDrift, sessionModelDrift } from "./session-and-seat-drift.ts";
 import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check-report.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { kernelFindings } from "../host-kernel.ts";
 import { homeHostConfig } from "../host-config.ts";
 import { ticketOnlyHostLine } from "./ticket-only-host-line.ts";

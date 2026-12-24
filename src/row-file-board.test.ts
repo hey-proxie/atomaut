@@ -21,7 +21,7 @@ import { unverifiedFilingFields } from "./row-file/title-kind-and-label-refusals
 import { PROJECT_NUMBER } from "./board/board-snapshot-scope.ts";
 import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow as worldRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";

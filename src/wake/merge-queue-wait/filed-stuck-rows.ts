@@ -3,11 +3,11 @@
  */
 import { readRowsByLabel, readUnlessRefused } from "../../ticket-port/rows-by-label.ts";
 import { rows } from "../../plugins/rows.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
-import { REPO } from "../../project-identity.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { PARKED_LABEL } from "../../wait-condition.ts";
-import { OUT_OF_RELEASE_LABEL } from "../../project-vocabulary.ts";
+import { OUT_OF_RELEASE_LABEL } from "../../project/project-vocabulary.ts";
 import { firstLine } from "../../herdr-agents.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { MAX_DELIVERIES } from "../fyi-delivery-and-limits.ts";

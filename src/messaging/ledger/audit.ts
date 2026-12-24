@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { MESSAGING_AUDIENCE_MISUSE_KIND, recordFailures, type FailureEvent } from "../../failure-ledger.ts";
-import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
+import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { DEFAULT_CONFIG } from "../core.ts";
 import { ASKS_LIST_KIND, readLedgerLines, redact, STATUS } from "./ledger.ts";
 import { AUDIENCE, AUDIENCES } from "../providers/provider-contract.ts";

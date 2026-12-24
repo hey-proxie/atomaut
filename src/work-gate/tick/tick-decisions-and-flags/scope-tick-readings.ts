@@ -2,8 +2,8 @@
  * One declared project (scope) read and ticked from its own lanes: its pull requests, rows and `main`, and the orders its own tick decides (#3095, #4386).
  * The primary project's tick stays with the gate's entry.
  */
-import { REPO } from "../../../project-identity.ts";
-import { homeProjectDeclaration } from "../../../project-config.ts";
+import { REPO } from "../../../project/project-identity.ts";
+import { homeProjectDeclaration } from "../../../project/project-config.ts";
 import { verifyCheckoutOf, withVerifyStamps } from "../../../verify-stamp.ts";
 import { readTrunkRed, trunkOfCodeRepository } from "../../../trunk-red.ts";
 import { recordTickFailures as recordFailuresOf } from "../../../failure-recorders.ts";

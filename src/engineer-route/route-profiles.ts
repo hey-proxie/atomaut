@@ -1,7 +1,7 @@
 /**
  * The profiles a route starts with: the Sonnet/medium profile, the Haiku profile read through the code `tier:haiku` uses, and the helpers that keep a route's reason and its picked answer on it.
  */
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, haikuTierProfile, HAIKU_TIER_LABEL, type TierProfile } from "../worker-profile.ts";
 import type { Chosen, Routed, RouteRow } from "./route-shapes.ts";
 

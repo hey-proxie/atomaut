@@ -17,7 +17,7 @@ import { orgHealthTick } from "../../org-health/fleet-build-readings.ts";
 import { holdersOf } from "../../pulls/pr-hold-state.ts";
 import { withoutHold } from "../../pulls/red-pr.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { splitHeldOnSatisfied, heldOnSatisfiedOrders, umbrellaEdgeOrders } from "../held-on-satisfied-orders.ts";
 import { reviewGateOf } from "../pr-orders/pr-gate-readings.ts";
 import { reviewHeadsOf } from "../pr-orders.ts";

@@ -1,5 +1,5 @@
 // @ts-check
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, workflowRunsOf, type CiJob } from "../ticket-port/ci-reads.ts";
 import { isTicketKey } from "../ticket-mode/ticket-references.ts";
 import { newestVerdictRun, trunkOfCodeRepository, type TrunkSource } from "../trunk-red.ts";

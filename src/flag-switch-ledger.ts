@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { hostConfigPath, stateEntryPath } from "./host-config.ts";
-import { HOME_SETTINGS } from "./project-config.ts";
+import { HOME_SETTINGS } from "./project/project-config.ts";
 import { CLAIM_LABEL, READY_LABEL } from "./claims/claim-labels.ts";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState, parseCanaryState, type CanaryState } from "./org-health/fleet-build-readings.ts";

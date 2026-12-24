@@ -4,7 +4,7 @@
  * The decision and the act live only here: `close-rows-for-merged-pr.ts` re-exports them rather than copying them.
  */
 import { READY_LABEL, CLAIM_LABEL, STARTED_LABEL } from "./claim-labels.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 
 /**

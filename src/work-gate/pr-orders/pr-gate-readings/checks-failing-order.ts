@@ -7,7 +7,7 @@ import { blockingChecks, checksSettledGreen, conclusionOf } from "../../../ticke
 import { isHeldRed, isWaitingRed } from "../../../pulls/red-pr.ts";
 import { CONFLICT_STATE, conflictStateOf } from "../../pr-state.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
-import { SESSION_PREFIX } from "../../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 import { DEAD_OWNER_FALLBACK, capitalised, deadOwnerBasis, nobodyBasis, ownerOfPr, type PrOwner } from "./pr-owner-ladder.ts";
 import { MS_PER_MINUTE, failingRunStartedAt, redOnlyBySupersededRun, reviewGateOf } from "./pr-check-readings.ts";
 
