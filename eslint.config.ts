@@ -58,6 +58,7 @@ const blockingCallBan = {
 
 /**
  * A TEST STARTS A PROGRAM, OR MAKES A GIT REPOSITORY, ONLY THROUGH A SHARED HELPER: every program costs the whole suite processor time, and a helper is the one place to make them all cheaper.
+ * A `*.e2e.test.ts` file is named as one that needs the real thing, so the ban leaves it out; its programs are still counted (`src/test-host/test-spawn-limit.ts`).
  * The test files that still do it themselves are `test-spawns.baseline.json`'s `files`, which only shrinks; src/packaging/test-spawns-ratchet.test.ts holds it to the tree and to its base.
  * This block and `blockingCallBan` set the same rule, and a later block REPLACES the options of an earlier one, so their files must stay apart: that one ignores every `.test.ts`.
  */
@@ -68,10 +69,10 @@ const STARTERS = "/^(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)
 const GIT_CALL = "CallExpression[callee.name=/[gG]it/]:not(CallExpression[callee.name='copiedRepository'] CallExpression)";
 const MAKES_REPOSITORY = "[value=/^(?:init|clone)$/]";
 const TEST_SPAWN = "A test starts a program or makes a git repository only through a shared helper: `copiedRepository` (src/lib/copied-repository-fixture.ts) for a repository, made in the function handed to it, `fixtureGit` (src/lib/git-fixture.ts) "
-  + "for a git command, `runNode` (src/lib/canary-run-fixture.ts) for a Node child. test-spawns.baseline.json lists the test files that do not yet, and it only shrinks: do not add this file to it";
+  + "for a git command, `runNode` (src/lib/canary-run-fixture.ts) for a Node child. A case that needs the real program goes in a `*.e2e.test.ts` file; every other test starts none. test-spawns.baseline.json lists the test files that do not yet, and it only shrinks: do not add this file to it";
 const testSpawnBan = {
   files: ["**/*.test.ts", "**/*.test.tsx", "**/*.test.mjs"],
-  ignores: testSpawns.files,
+  ignores: ["**/*.e2e.test.{ts,tsx,mjs}", ...testSpawns.files],
   rules: {
     "no-restricted-syntax": ["error",
       { selector: `ImportDeclaration[source.value=${CHILD_PROCESS}][importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name=${STARTERS}]`, message: TEST_SPAWN },
