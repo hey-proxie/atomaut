@@ -1,5 +1,5 @@
 /**
- * The dropped-rounds source of the board's signals (HEY-305): `needs_attention` lists each, and the filing pass files a ticket for it (`board-filing/detectors.ts`). One is listed until that ticket is filed, or a person dismisses it or merges
+ * The dropped-rounds source of the board's signals (HEY-305), dropped rounds and held decisions a merge passed (HEY-348): `needs_attention` lists each, and the filing pass files a ticket for it (`board-filing/detectors.ts`). One is listed until that ticket is filed, or a person dismisses it or merges
  * it into another filing.
  *
  * @module
@@ -18,8 +18,8 @@ import { settledSignals } from "./settled.ts";
 export async function syncDroppedRounds(ctx: Pick<PoolContext, "store" | "settings" | "now" | "codeHost" | "feedbackIgnores">): Promise<void> {
   const { stateDir } = ctx.settings;
   const now = ctx.now();
-  const runLog = ctx.store.get().runLog ?? {};
-  const unmarked = unmarkedOf(stateDir, droppedRoundSignals(runLog, now), now);
+  const { runLog = {}, entries } = ctx.store.get();
+  const unmarked = unmarkedOf(stateDir, droppedRoundSignals(runLog, now, entries), now);
   const settled = await settledSignals(ctx, runLog, unmarked);
   const open = unmarkedOf(stateDir, unmarked.filter((signal) => !settled.has(signal)), now);
   const listed = loadSignals(stateDir).filter(({ kind }) => kind === "round-not-done");
