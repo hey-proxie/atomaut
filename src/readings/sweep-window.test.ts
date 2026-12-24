@@ -15,12 +15,10 @@
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
 import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test.support.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -41,9 +39,13 @@ for (const dir of ["packages", "scripts", "docs", ".github", ".claude"]) {
   mkdirSync(join(PROJECT, dir), { recursive: true });
   writeFileSync(join(PROJECT, dir, "tracked"), "");
 }
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
-execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnv() });
 process.chdir(PROJECT);
+const { standInRootListing } = await import("../region-paths/root-file-reading.ts");
+standInRootListing(() => "");
+const { standInTrackedListing } = await import("../specs/region-paths.ts");
+/** What `git ls-files` listed when the fixture's files were added: every file of the project. */
+const TRACKED = readdirSync(PROJECT, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => relative(PROJECT, join(entry.parentPath, entry.name))).join("\n");
+standInTrackedListing(() => TRACKED);
 
 const {
   OVERRUN_ADVICE, OVERRUN_MARKER, STALLED_MARKER, SWEEP_CI_BOX_MINUTES, SWEEP_OVERRUN_KIND, SWEEP_PR_OPEN_MINUTES,
