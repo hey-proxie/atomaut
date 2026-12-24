@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { armabilityOf } from "./pr-hold-state.ts";
-import { authorshipVerdict } from "../lane-ownership.ts";
+import { authorshipVerdict } from "../ownership/lane-ownership.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import { EXIT } from "../arm-pr/exit-codes.ts";
@@ -215,7 +215,7 @@ function labelFailureText({ number, repo, prBody, run, outcome }: { number: stri
 export type ArmSeams = {
   argv: string[]; env: Record<string, string | undefined>; run?: Run;
   sleep?: typeof defaultSleep; log?: (line: string) => void; error?: (line: string) => void;
-  lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null;
+  lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null;
   deliberate?: typeof deliberateRefusalVerdict;
 };
 

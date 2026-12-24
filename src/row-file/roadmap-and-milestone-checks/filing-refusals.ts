@@ -7,7 +7,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
 import { adopterFacingDeclared, adopterRowKind } from "../../work-gate/org-health.ts";
-import { loadLanes } from "../../lane-ownership.ts";
+import { loadLanes } from "../../ownership/lane-ownership.ts";
 import { blastRadiusGate, ghBlastReads, type BlastVerdict } from "../../trunk/blast-radius.ts";
 import { FLEET_QUESTION, LANE_ANY_LABEL, LANE_PREFIX, LANES_FILE_PATH, OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project/project-vocabulary.ts";
 import { defaultRun, type Tracker } from "../issue-body-and-region-checks.ts";

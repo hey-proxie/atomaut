@@ -90,7 +90,7 @@ export function outsideArmPass({ repo, switchesPath, on = outsideArmOn(switchesP
 
 type OutsidePassInput = {
   repo: string; switchesPath: string; on?: boolean; prs?: OutsideArmPr[]; run?: (ghArgs: string[]) => string; log?: (line: string) => void;
-  lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null;
+  lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null;
   arm?: (number: number, say: (line: string) => void) => number;
 };
 

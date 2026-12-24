@@ -12,7 +12,7 @@ import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
 import { isLiveSession } from "../pulls/arm-pr.ts";
-import { laneAuthorshipRefusal, loadLanes, reviewOnlyPathsIn } from "../lane-ownership.ts";
+import { laneAuthorshipRefusal, loadLanes, reviewOnlyPathsIn } from "../ownership/lane-ownership.ts";
 
 /**
  * How a refusal names the tree's position: an unreadable checkout, a detached HEAD, or the branch.
@@ -27,7 +27,7 @@ const OTHER_REPO_NOTHING_RAN = "Nothing ran and nothing was sent (agent-org#753)
 
 type EditTreeDeps = { git?: (args: string[]) => string; prHead?: (repo: string, number: string) => { ref: string; oid: string; } | null; };
 
-type AuthorshipDeps = { git?: (args: string[]) => string; login?: () => string; lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null; };
+type AuthorshipDeps = { git?: (args: string[]) => string; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null; };
 
 type OtherRepositoryDeps = {
   mode: string; rest: string[]; body: string; git?: (args: string[]) => string; rowBody?: (number: number, repo?: string) => string;

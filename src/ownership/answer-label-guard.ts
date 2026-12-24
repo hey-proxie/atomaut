@@ -1,4 +1,4 @@
-import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 
 export type AnswerLabelFacts = {
   /** The row's state as the writer read it: `OPEN` or `CLOSED` (any case). */

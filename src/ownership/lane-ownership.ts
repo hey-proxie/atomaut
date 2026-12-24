@@ -1,9 +1,9 @@
 // @ts-check
 
 import { readFileSync } from "node:fs";
-import { projectPath } from "./project/project-config.ts";
-import { LANES_FILE_PATH } from "./project/project-vocabulary.ts";
-import { rows } from "./plugins/rows.ts";
+import { projectPath } from "../project/project-config.ts";
+import { LANES_FILE_PATH } from "../project/project-vocabulary.ts";
+import { rows } from "../plugins/rows.ts";
 
 /**
  * `reviewOnly` marks a lane that protects REVIEW, not AUTHORSHIP: a Region that touches only this lane is anybody's row, and the owner's own login is the one that may not author the PR.

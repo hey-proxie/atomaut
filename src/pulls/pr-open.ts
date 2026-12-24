@@ -174,7 +174,7 @@ type MainSeams = {
           owner?: () => string | null; rowBody?: (number: number, repo?: string) => string; rootFiles?: Set<string>;
           rowLabels?: (number: number, repo: string) => string[]; labelExists?: (name: string, repo?: string) => boolean;
           claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null;
-          code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null;
+          code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null;
           verifyStamp?: (body: string) => import("../specs/verify-stamp.ts").VerifyReading; write?: (path: string, text: string) => void;
           readFile?: (path: string) => string; branchHead?: (repo: string, branch: string) => string | null;
           openPulls?: (repo: string) => OpenPull[] | null;
@@ -262,7 +262,7 @@ function invocationOf(argv: string[], deps: InvocationDeps): { mode: string; bod
 type HeadRefusalDeps = {
   mode: string; rest: string[]; body: string; git?: (args: string[]) => string; crossRepo: string | null;
   branchHead?: (repo: string, branch: string) => string | null; prHead?: (repo: string, number: string) => { ref: string; oid: string; } | null;
-  login?: () => string; lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null; ticket?: TicketContext; owner?: () => string | null;
+  login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null; ticket?: TicketContext; owner?: () => string | null;
 };
 
 /**

@@ -9,7 +9,7 @@ import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { rows } from "../../plugins/rows.ts";
 import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import { rowTracker, trackerNamed } from "../../row-tracker.ts";
-import { loadLanes } from "../../lane-ownership.ts";
+import { loadLanes } from "../../ownership/lane-ownership.ts";
 import { unsplitDoneWhenRefusal } from "../../specs/unsplit-done-when.ts";
 import { sweepFilingAtFiling } from "../../readings/sweep-window.ts";
 import { appendDistinctFrom } from "../../duplicate-row.ts";

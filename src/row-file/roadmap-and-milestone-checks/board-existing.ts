@@ -3,7 +3,7 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
-import { loadLanes } from "../../lane-ownership.ts";
+import { loadLanes } from "../../ownership/lane-ownership.ts";
 import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
 import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import { REPO } from "../../project/project-identity.ts";

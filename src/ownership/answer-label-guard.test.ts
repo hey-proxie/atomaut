@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answerLabelRefusal } from "./answer-label-guard.ts";
-import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 
 /**
  * The two shapes `claimRecordComment` writes in `row-claim.ts`, spelled here so the test does not load the project declaration.

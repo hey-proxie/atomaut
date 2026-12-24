@@ -7,7 +7,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { decide, decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../../decisions/decision-provider.ts";
 import { homeHostConfig, primarySettingsOf, stateEntryPath } from "../../host/host-config.ts";
-import { answerLabelRefusal } from "../../answer-label-guard.ts";
+import { answerLabelRefusal } from "../../ownership/answer-label-guard.ts";
 import { githubTicketAdapter, TRACKER as TICKET_TRACKER } from "../../ticket-port/github-adapter.ts";
 import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE, reviewSpec, specBlocksOf, type ReviewVerdict } from "../../specs/spec-lint.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";

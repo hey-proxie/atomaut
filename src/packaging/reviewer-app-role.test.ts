@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { tokenPath } from "../gh/app-token-cache.ts";
 import { renderWrapper, wrapperRoles } from "../../plugins/github/wrapper.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
-import { APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";
+import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 

@@ -6,8 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OUTSIDE_OWNED_PATHS_FLAG, loadFacts, outsideOwnedPathsOn, ownedPathsJobOf, ownedPathsVerdict, shadowOwnedPathsVerdict } from "./owned-path-signoff.ts";
-import { orgSideAcceptanceEligibility, type OrgSideVerdict } from "./specs/acceptance-commands.ts";
-import { gateUnarmedOnAcceptance } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import { orgSideAcceptanceEligibility, type OrgSideVerdict } from "../specs/acceptance-commands.ts";
+import { gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
 
 const HEAD = "2222222222222222222222222222222222222222";
 const BASE = "a11ign/a11ign";

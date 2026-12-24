@@ -74,7 +74,7 @@ import { retrospectiveTick } from "./org-retro.ts";
 import { resolverDefectsOf } from "./work-gate/pr-owners.ts";
 import { holdHolderOrdersNow } from "./work-gate/causes/pr-holds.ts";
 import { partitionFleetBatch } from "./work-gate/causes/rows-fleet-batch.ts";
-import { repeatedOrdersTick } from "./order-verify.ts";
+import { repeatedOrdersTick } from "./ownership/order-verify.ts";
 import { conflictingIdleNow, pullReadOf, verdictUndeliveredNow } from "./pulls/verdict-delivery.ts";
 
 export { hostDriftOrders } from "./work-gate/host-drift-orders.ts";

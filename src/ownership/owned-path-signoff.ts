@@ -3,7 +3,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: check a PR touching a corpus-invalidating path named the facts its own body must state
 /**
- * Usage: node packages/agent-org/src/owned-path-signoff.ts --diff=<file of changed paths> --body=<file with the PR body>
+ * Usage: node packages/agent-org/src/ownership/owned-path-signoff.ts --diff=<file of changed paths> --body=<file with the PR body>
  *
  * No CODEOWNERS review stands in for this check: every agent session pushes as one account, so no pull request here can be approved by its author, and a human approval
  * would have caught none of the failures these paths have had, each of which looked correct at the diff. With `require_code_owner_reviews` armed on `main`, adding a CODEOWNERS
@@ -15,11 +15,11 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { HOME_CHECKOUT } from "./project/project-config.ts";
-import { isAcceptancePath } from "./specs/acceptance-file.ts";
-import { isBrokenRed } from "./pulls/red-pr.ts";
-import type { OrgSideVerdict } from "./specs/acceptance-commands.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { isAcceptancePath } from "../specs/acceptance-file.ts";
+import { isBrokenRed } from "../pulls/red-pr.ts";
+import type { OrgSideVerdict } from "../specs/acceptance-commands.ts";
 
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;
@@ -313,7 +313,7 @@ const readTextOrNull = (path: string): string | null => {
 
 function main() {
   refuseUnknownFlags(["--diff=", "--body=", "--facts="],
-    { entry: import.meta.url, command: "node packages/agent-org/src/owned-path-signoff.ts" });
+    { entry: import.meta.url, command: "node packages/agent-org/src/ownership/owned-path-signoff.ts" });
   const verdict = verdictOfArguments();
   if (verdict.code === EXIT.SIGNED) {
     process.stdout.write("owned-path sign-off: satisfied.\n");

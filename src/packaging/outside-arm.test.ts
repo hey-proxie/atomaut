@@ -25,7 +25,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 import { settleOutsideArm } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { loadLanes, ownsReviewOnlyLane, type Lane } from "../lane-ownership.ts";
+import { loadLanes, ownsReviewOnlyLane, type Lane } from "../ownership/lane-ownership.ts";
 
 const REPO = "a11ign/a11ign";
 const dir = mkdtempSync(join(tmpdir(), "outside-arm-"));
