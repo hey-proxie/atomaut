@@ -91,7 +91,7 @@ async function main() {
 async function storePathOf(given: string[]): Promise<string> {
   const store = given.indexOf("--store");
   const { defaultStore } = await import("./otel-receiver.ts");
-  return store >= 0 ? given[store + 1] : defaultStore();
+  return store !== -1 ? given[store + 1] : defaultStore();
 }
 
 function freshnessInputs(storePath: string, log: (line: string) => void) {

@@ -90,7 +90,7 @@ function failuresOf(lines: readonly string[]): Failure[] {
 function bodyAfter(lines: readonly string[], at: number): readonly string[] {
   const rest = lines.slice(at + 1, at + 1 + READ_LINES);
   const end = rest.findIndex((line) => END_OF_FAILURE.test(line));
-  return end < 0 ? rest : rest.slice(0, end);
+  return end === -1 ? rest : rest.slice(0, end);
 }
 
 /**
@@ -144,7 +144,7 @@ const errorLines = (lines: readonly string[]): readonly string[] => bothEnds(lin
  */
 function tailLines(lines: readonly string[]): string[] {
   const failed = lines.findIndex((line) => EXIT_LINE.test(line));
-  const before = lines.slice(0, failed < 0 ? lines.length : failed).filter((line) => line.trim() !== "" && !line.startsWith("##["));
+  const before = lines.slice(0, failed === -1 ? lines.length : failed).filter((line) => line.trim() !== "" && !line.startsWith("##["));
   return before.length === 0 ? [] : ["last lines before the step failed:", ...before.slice(-TAIL_LINES)];
 }
 

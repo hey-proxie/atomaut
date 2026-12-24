@@ -215,7 +215,7 @@ test("#2493 a held PR closing NOTHING, or closing TWO rows with one edge missing
 test("#2493: product-manager's brief says `SOLE HOLDER IS A HELD PR`, and what to read next, in ONE bullet", { skip: SKIP_FIXTURE }, () => {
   const brief = readFileSync(join(HOME_CHECKOUT, ".agent-org/roles/product-manager.md"), "utf8");
   const start = brief.indexOf("- **A ready audit that names a B4 holder");
-  assert.ok(start >= 0, "the bullet is gone");
+  assert.ok(start !== -1, "the bullet is gone");
   const bullet = brief.slice(start, brief.indexOf("\n- **", start + 1));
   assert.match(bullet, /`SOLE HOLDER IS A HELD PR`/);
   assert.match(bullet, /only holder carries `hold:`/, "the condition that makes the line true");

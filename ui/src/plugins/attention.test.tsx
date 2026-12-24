@@ -137,7 +137,7 @@ describe("the read behind the badge", () => {
     const flaky = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (fails && String(input).endsWith("/api/plugins")) {
         flaky.paths.push(String(input));
-        return new Response(JSON.stringify({ error: "the doctor checks fell over" }), { status: 500 });
+        return Response.json({ error: "the doctor checks fell over" }, { status: 500 });
       }
       return inner(input, init);
     }, { paths: [] as string[], requests: [] as unknown[] });

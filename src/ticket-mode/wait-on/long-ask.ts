@@ -38,7 +38,7 @@ const spanMs = (count: string | undefined, unit: string): number => {
 export function longAskRefusal(waits: readonly Wait[]): string | null {
   const watches = waits.map((wait) => (wait.kind === "session" ? longObservation(wait.ask) : null));
   const index = watches.findIndex((watch) => watch !== null);
-  return index < 0 ? null : `waitingOn[${index}] session asks the person's session to watch for ${watches[index]}: a session ask is for something the session does now. `
+  return index === -1 ? null : `waitingOn[${index}] session asks the person's session to watch for ${watches[index]}: a session ask is for something the session does now. `
     + "An observation over time is an After-merge check (a `board` check with `Pass:` and `Window:`, or an `agent` check), which the org runs itself after release";
 }
 

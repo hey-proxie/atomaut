@@ -62,7 +62,7 @@ const releaseCall = (): Record<string, unknown> => Object.values(RELEASE.jobs).f
 function scopeProblems(workflow: Workflow): string[] {
   const steps = stepsOf(workflow);
   const at = steps.findIndex((s) => s.id === "touched");
-  if (at < 0) return ["no step with id `touched`, so nothing decides whether the change touches what the release installs from"];
+  if (at === -1) return ["no step with id `touched`, so nothing decides whether the change touches what the release installs from"];
   const problems: string[] = [];
   if (steps[at]?.if !== undefined) problems.push("the `touched` step is itself conditional: the job would be skipped, and `gate` accepts success only");
   for (const step of steps.slice(at + 1)) {

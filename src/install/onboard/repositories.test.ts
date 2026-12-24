@@ -34,7 +34,7 @@ test("A11-186: at a terminal with no --repo onboard picks the repositories in th
   await onboard(options({ start: false }), onboardDeps);
   assert.deepEqual(hostOf(home).clones, { "agent-org": join(home, "repos", "agent-org"), documents: join(home, "repos", "docs-site") });
   const summary = printed.findIndex((text) => text.includes("Repositories\n\n"));
-  assert.ok(summary >= 0, printed.join("\n"));
+  assert.ok(summary !== -1, printed.join("\n"));
   assert.match(printed[summary], /✓ documents +~\/repos\/docs-site +found/);
   assert.ok(printed.findIndex((text) => text.startsWith("  ✓ Settings written to ")) > summary, "the summary comes before the host file is written");
   assert.ok(!printed.some((text) => text.includes("Name the repositories a worker can choose from")), "the typed prompt is not asked");

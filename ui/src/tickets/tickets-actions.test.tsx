@@ -30,7 +30,7 @@ describe("Queue its children and Grill", () => {
 
   it("starts a Grill in a blank tab opened in the click, and points the tab at the run's terminal once it has one", async () => {
     const tab = standInTab();
-    const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     const run = { id: "grill-1", request: "Grill A11-2", mode: "grill", placement: "auto", phase: "running", status: "writing", form: {}, workspace: "w1", pane: "p1", tickets: [], ticket: "A11-2" };
     const post = (path: string) => (path === "/api/grill-ticket" ? { runs: [run] } : undefined);
     const instance = answers([decision], { config: queueingConfig({ terminal: "https://terminal.example/{workspace}/{pane}" } as never), post, writer: { runs: [run] } as never });
@@ -44,7 +44,7 @@ describe("Queue its children and Grill", () => {
 
   it("closes the blank tab when the Grill is refused, and says why", async () => {
     const tab = standInTab();
-    const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     await openPage(standOf(answers([decision], { post: () => ({ status: 400, error: "no terminal" }) })));
     fireEvent.click(within(rowOf("A11-2")).getByRole("button", { name: "Grill" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("no terminal");

@@ -391,5 +391,5 @@ function noteGoneSeat({ live, gone, label, refusal }: { live: { label: string; s
   if (!AGENT_ABSENT.test(refusal)) return;
   gone.set(label, firstLine(refusal));
   const at = live.findIndex((a) => a.label === label);
-  if (at >= 0) live.splice(at, 1);
+  if (at !== -1) live.splice(at, 1);
 }

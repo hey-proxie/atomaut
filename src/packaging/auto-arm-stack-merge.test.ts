@@ -220,7 +220,7 @@ test("#2048: GitHub refusing the App the stack merge (\"Enqueuer is not authoriz
   const unstack = out.calls.findIndex((c) => c.includes(`-X POST`) && c.includes(`${STACK_1874}/unstack`));
   const arm = out.calls.indexOf(`pr merge ${PR} --repo ${REPOSITORY} --auto --merge`);
   const restack = out.calls.findIndex((c) => c.includes("-X POST") && c.endsWith(`${STACKS} -F pull_requests[]=312 -F pull_requests[]=313`));
-  assert.ok(unstack >= 0 && arm > unstack && restack > arm, `unstack, then arm, then restack the open members above it:\n${out.calls.join("\n")}`);
+  assert.ok(unstack !== -1 && arm > unstack && restack > arm, `unstack, then arm, then restack the open members above it:\n${out.calls.join("\n")}`);
   assert.ok(!out.calls.some((c) => c.includes("/comments")), "a refusal the job answered is not shown as one");
   assert.match(out.out, /taking it out of stack 1874, arming it alone/);
 });
@@ -246,7 +246,7 @@ test("#2048: auto-merge failing after the unstack stacks the members above again
   assert.equal(out.status, 0, out.out);
   const restack = out.calls.findIndex((c) => c.includes("-X POST") && c.endsWith(`${STACKS} -F pull_requests[]=312 -F pull_requests[]=313`));
   const comment = out.calls.findIndex((c) => c.includes("-X POST") && c.includes("/comments"));
-  assert.ok(restack >= 0 && comment > restack, out.calls.join("\n"));
+  assert.ok(restack !== -1 && comment > restack, out.calls.join("\n"));
   assert.match(out.calls[comment]!, /could not be armed/);
 });
 
@@ -325,7 +325,7 @@ test("an approved stacked draft is marked ready, then stack-merged", { skip: NEE
   const out = run(armApproved(), { ...withPr({ ...APPROVED_PR, isDraft: true }), ...STACKED, [`PUT ${MERGE_ASYNC}`]: { stdout: { status: "enqueued", details: { message: "ok" } } } });
   assert.equal(out.status, 0, out.out);
   const ready = out.calls.indexOf(`pr ready ${PR} --repo ${REPOSITORY}`);
-  assert.ok(ready >= 0 && ready < out.calls.findIndex((c) => c.includes("-X PUT")), out.calls.join("\n"));
+  assert.ok(ready !== -1 && ready < out.calls.findIndex((c) => c.includes("-X PUT")), out.calls.join("\n"));
 });
 
 test("the stack merge is the arm bot's alone: arm-approved mints, and `relay` never calls merge-async", () => {

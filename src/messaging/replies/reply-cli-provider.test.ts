@@ -17,7 +17,7 @@ describe("the real Telegram provider, built from the configured secret files, wi
     const calls: { url: string; body: any; }[] = [];
     const fetchImpl: typeof fetch = (async (url, init) => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
-      return new Response(JSON.stringify(ok ? { ok: true, result: { message_id: 555 } } : { ok: false, error_code: 400, description: "bad request" }), { status: ok ? 200 : 400 });
+      return Response.json(ok ? { ok: true, result: { message_id: 555 } } : { ok: false, error_code: 400, description: "bad request" }, { status: ok ? 200 : 400 });
     });
     return { fetch: fetchImpl, calls };
   }

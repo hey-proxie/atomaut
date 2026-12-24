@@ -31,8 +31,8 @@ function pageWith(answer: CiWeeksView | number | "held") {
   const fetchWith = ((input: RequestInfo | URL, init?: RequestInit) => {
     if (!String(input).endsWith("/api/ci-weeks")) return stand(input, init);
     if (answer === "held") return new Promise<Response>(() => undefined);
-    if (typeof answer === "number") return Promise.resolve(new Response(JSON.stringify({ error: "no route here" }), { status: answer }));
-    return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { "Content-Type": "application/json" } }));
+    if (typeof answer === "number") return Promise.resolve(Response.json({ error: "no route here" }, { status: answer }));
+    return Promise.resolve(Response.json(answer, { status: 200, headers: { "Content-Type": "application/json" } }));
   }) as Fetch;
   return render(<RunsApp fetchWith={fetchWith} />);
 }

@@ -211,7 +211,7 @@ const UNRELEASED = FILER.slice(0, FILER.length - RELEASE.length);
 
 const milestoneIn = (argv: readonly string[] | null) => {
   const at = (argv ?? []).indexOf("--milestone");
-  return at < 0 ? null : (argv ?? [])[at + 1];
+  return at === -1 ? null : (argv ?? [])[at + 1];
 };
 
 /**

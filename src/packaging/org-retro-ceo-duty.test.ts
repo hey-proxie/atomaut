@@ -23,9 +23,9 @@ import { SKIP_FIXTURE } from "./org-retro-fixture.ts";
 function section(markdown: string, heading: string): string | null {
   const lines = markdown.split("\n");
   const start = lines.findIndex((line) => line.startsWith(`## ${heading}`));
-  if (start < 0) return null;
+  if (start === -1) return null;
   const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
-  return lines.slice(start, end < 0 ? undefined : end).join("\n");
+  return lines.slice(start, end === -1 ? undefined : end).join("\n");
 }
 
 const CEO_ROLE = readFileSync(join(HOME_CHECKOUT, ".agent-org/roles/ceo.md"), "utf8");

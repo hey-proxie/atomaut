@@ -139,6 +139,6 @@ test("`pr:open`'s own check runs the Acceptance in the worktree, with the line, 
   const file = `Acceptance:\n\n\`\`\`bash\ncd ${primary} && node -p 'process.cwd()'\n\`\`\`\n`;
   const checked = inDir(worktree, "pr-open", file);
   const at = checked.lines.findIndex((line) => line.startsWith("RUN-IN-WORKTREE: "));
-  assert.ok(at >= 0, `no rewrite line in:\n${checked.lines.join("\n")}\n${checked.stderr}`);
+  assert.ok(at !== -1, `no rewrite line in:\n${checked.lines.join("\n")}\n${checked.stderr}`);
   assert.equal(checked.lines[at + 1], worktree, checked.lines.join("\n"));
 });

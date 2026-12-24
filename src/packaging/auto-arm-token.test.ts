@@ -64,7 +64,7 @@ test("#4198: arm and sweep mint the arming token with octo-sts/action, pinned to
 function assertTokenReaderAfterMint(jobName: string): void {
   const steps = jobs()[jobName]?.steps ?? [];
   const mint = steps.findIndex((s) => s.uses?.startsWith("octo-sts/action@"));
-  assert.ok(mint >= 0 && steps[mint]?.id, `${jobName}: the mint step needs an id for a later step to read its output`);
+  assert.ok(mint !== -1 && steps[mint]?.id, `${jobName}: the mint step needs an id for a later step to read its output`);
   const user = steps.findIndex((s) => s.env?.GH_TOKEN === `\${{ steps.${steps[mint]?.id}.outputs.token }}`);
   assert.ok(user > mint, `${jobName}: a step must read GH_TOKEN from steps.<mint>.outputs.token, after the mint (mint ${mint}, reader ${user})`);
 }

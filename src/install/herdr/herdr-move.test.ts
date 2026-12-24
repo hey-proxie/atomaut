@@ -32,7 +32,7 @@ test("the macOS move, with launchctl and herdr stubbed, completes and reports ea
   assert.equal(rest.at(-1), "moved herdr into its service: the server for session work runs in io.github.atomaut.herdr, and herdr restores its workspaces in it");
   const stop = calls.indexOf("herdr --session work server stop");
   const bootstrap = calls.findIndex((call) => call.startsWith("launchctl bootstrap gui/501 "));
-  assert.ok(stop >= 0 && bootstrap > stop, `the outside server is stopped, then launchd bootstraps the unit: ${calls.join(" | ")}`);
+  assert.ok(stop !== -1 && bootstrap > stop, `the outside server is stopped, then launchd bootstraps the unit: ${calls.join(" | ")}`);
 });
 
 test("a move on a server already in the unit says it stopped nothing, and a unit already registered is said so", async () => {
