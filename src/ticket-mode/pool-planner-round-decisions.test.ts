@@ -19,9 +19,9 @@ import { isPlannersRound } from "./queue/queue-decisions.ts";
 import { type Entry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { plannerDecided, standoffRound } from "./queue/queue-standoff.ts";
 import { respond } from "./queue/queue-transitions.ts";
-import type { TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
-import { ticketReadOf } from "./ticket-read.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketReadOf } from "./ticket-source/ticket-read.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const MIN = 60_000;

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { CONFLICT_LINE, briefText, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "../worker-files.ts";
-import { ticketReadOf } from "../ticket-read.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { ticket, clones, reviewed, review, PR_REVIEW, briefWith, REVIEWED_PR } from "./brief-fixture.ts";
 
 test("A11-306: a review round waits on its own processes in the foreground, each call under 10 minutes, and never ends its turn or a background task to wait; it waits on neither CI nor the review", () => {

@@ -14,7 +14,7 @@ import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS } from "./queue/start-reads.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { Blocker, TicketSource } from "./source.ts";
+import type { Blocker, TicketSource } from "./ticket-source/source.ts";
 
 const START = Date.UTC(2026, 9, 27, 22, 5);
 

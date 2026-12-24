@@ -5,7 +5,7 @@ import { firstLine } from "../dependency-updates/context.ts";
 import { takenState } from "./pick-taken.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 
 /** What the sweep needs of the board: the tracker's reads and its completion, the queue and its one add, the saved choice, and who this instance is. */
 export type IdleBlockerDeps = Readonly<{

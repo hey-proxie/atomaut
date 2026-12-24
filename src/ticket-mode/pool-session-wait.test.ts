@@ -6,7 +6,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { workingNote } from "./board-view/pull-status-and-notes.ts";
 import { clockOf } from "./board-view/update-banner.ts";
 import { deadlineOf } from "./board-view/wait-deadline.ts";

@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { passedOn } from "../remote-access/remote-proxy.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.ts";

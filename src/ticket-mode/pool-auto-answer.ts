@@ -10,7 +10,7 @@ import { agentTargetAsync } from "./pool-resume.ts";
 import { log, messageOf as errorOf, runPlace, sameRun, update } from "./pool-state.ts";
 import { type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { recordAutoAnswer } from "./queue/queue-answer.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
 
 type HeldRun = Readonly<{ ctx: PoolContext; entry: Entry; outcome: Extract<Outcome, { kind: "needs-human" }>; park: (entry: Entry) => void; place: RunPlace }>;

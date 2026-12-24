@@ -10,7 +10,7 @@ import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts
 import { enqueue, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { mintTerminalCode, pluginToken, runOfTerminalLink, terminalRunOf, type MintDeps } from "./terminal-pair.ts";
 
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";

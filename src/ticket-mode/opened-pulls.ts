@@ -7,8 +7,8 @@ import { log, messageOf } from "./pool-state.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { type Entry, type PullRequest } from "./queue/queue-entries-and-outcomes.ts";
-import { DEFAULT_KEYWORDS, type Keywords } from "./source.ts";
-import { declarationOf, referencesIn } from "./ticket-references.ts";
+import { DEFAULT_KEYWORDS, type Keywords } from "./ticket-source/source.ts";
+import { declarationOf, referencesIn } from "./ticket-source/ticket-references.ts";
 import type { NamingPull } from "../plugins/contracts/code-host.ts";
 
 /**

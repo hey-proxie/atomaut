@@ -11,7 +11,7 @@ import { createBoard } from "../server.ts";
 import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
 import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { sessionAnswersPath } from "./session-answers.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { BOARD_LINES_2026_10_25 } from "../after-merge/board-lines-fixture.ts";
 import { emptyChecks, seedChecks, type CheckRecord, type ChecksFile, type ListedRun } from "../after-merge/checks.ts";

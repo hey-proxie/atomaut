@@ -21,7 +21,7 @@ import { defaultGit } from "../worktree-ready/worktree.ts";
 import { ticketDir } from "../pool.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolDeps } from "../pool-context.ts";
-import type { PullState, TicketSource } from "../source.ts";
+import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import { source, setup, identity, closes } from "./run-setup-fixture.test.support.ts";
 import { originAndClone, stackedRun, FINISHED_WATCHED, PULL } from "./pull-and-reviewer-fixture.test.support.ts";
 import { gitIn } from "./real-git.test.support.ts";

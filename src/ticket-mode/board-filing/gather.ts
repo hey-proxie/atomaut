@@ -11,7 +11,7 @@ import { reposOfEntry } from "../repo-holds/holds.ts";
 import { movedRepoOf, ownerWanted } from "../repo-holds/owning-board.ts";
 import { type Elsewhere, namedRepositories, type RepositoryOwner, repositoryOwner } from "../repo-holds/repository-owner.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { declinedIn } from "./descent/declined.ts";
 import { isExempt } from "./descent/exempt.ts";

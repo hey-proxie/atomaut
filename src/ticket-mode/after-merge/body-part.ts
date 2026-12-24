@@ -2,9 +2,9 @@
 import type { AfterMergeNaming } from "../../plugins/contracts/after-merge-naming.ts";
 import { partialStepOf, type PlanStep } from "../board-view/plan-steps.ts";
 import { afterMergeLines } from "../done-when.ts";
-import type { Keywords } from "../source.ts";
+import type { Keywords } from "../ticket-source/source.ts";
 import { FENCE, linesOf, sectionEnd, span, type Line } from "../ticket-decisions.ts";
-import { closingMentionsIn } from "../ticket-references.ts";
+import { closingMentionsIn } from "../ticket-source/ticket-references.ts";
 import { lineKey, namedOwner, namesLine, runnerPhrase, UNPLANNED_RUNNER } from "./checks.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 

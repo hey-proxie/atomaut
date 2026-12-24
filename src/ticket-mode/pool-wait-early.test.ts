@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

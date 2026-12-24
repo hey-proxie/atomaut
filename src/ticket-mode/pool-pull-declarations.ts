@@ -1,6 +1,6 @@
 // @ts-check
-import { DEFAULT_KEYWORDS, type Keywords } from "./source.ts";
-import { declarationOf } from "./ticket-references.ts";
+import { DEFAULT_KEYWORDS, type Keywords } from "./ticket-source/source.ts";
+import { declarationOf } from "./ticket-source/ticket-references.ts";
 import { partOfStepOf } from "./board-view/plan-steps.ts";
 import { declarationsDue, declare, mergedPullSet, mergedPullUrls, recordDeclared, runPullUrls, type ReadDeclaration } from "./queue/queue-declarations.ts";
 import { pullLabel } from "./board-view/pull-label.ts";

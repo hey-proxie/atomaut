@@ -10,7 +10,7 @@ import { enqueue, type Entry, type Queue, type RepoHold } from "../queue/queue-e
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { heldRepoOf, holdRepo, holdWords, releaseRepo, releaseRepos, releaseSettledPushHolds, reposOfEntry, repoHoldReason } from "./holds.ts";
 import { isAccessRefusal } from "../pool-push-check.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 const PUSH: RepoHold = { kind: "push", reason: "remote: denied", since: 10, by: "NBF-1" };
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 20, configured: "a/x", movedTo: "b/y" };

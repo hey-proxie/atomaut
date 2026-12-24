@@ -4,7 +4,7 @@
  * The run prompts: the first prompt a run is started with, for a new-ticket run, a talk session, and a review round.
  */
 
-import { OUTCOME_FILE } from "../outcome.ts";
+import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-decisions.ts";
 import { BRIEF_FILE } from "./run-file-names.ts";

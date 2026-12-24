@@ -4,7 +4,7 @@ import { GONE, postOnTicket } from "../missing-tickets/post.ts";
 import { missingTicketsPath } from "../missing-tickets/record.ts";
 import { loadState as loadDependencyState } from "../dependency-updates/filed.ts";
 import type { TicketRequest } from "../dependency-updates/request.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, type FiringWait, type WaitKind } from "./detect.ts";
 import { caseComment, waitTicketRequest } from "./request.ts";
 import { loadWaitsState, saveWaitsState, type KindRecord } from "./state.ts";

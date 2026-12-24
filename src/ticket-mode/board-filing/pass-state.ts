@@ -3,7 +3,7 @@
 import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { agentFilingHold, type HoldReason } from "./agent-hold.ts";

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { fakeHost } from "./run-scope/scope-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { readoptNote } from "./board-view/readopt-note.ts";
 import { clockOf } from "./board-view/update-banner.ts";
 import { replace, type Entry } from "./queue/queue-entries-and-outcomes.ts";
@@ -16,7 +16,7 @@ import { finish } from "./queue/queue-transitions.ts";
 import { lostBeforeThisStart } from "./queue/queue-readopt.ts";
 import { logOf } from "./queue/run-log.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 
 const NAME = herdrName("NBF-1");
 const RESTART_CRASH = { kind: "crashed", reason: "the pool restarted while it was running" } as const;

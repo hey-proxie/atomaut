@@ -12,7 +12,7 @@ import { createLastKnown, lastKnownDir } from "../remote-access/last-known.ts";
 import { httpForward, type Forward } from "../remote-access/remote-proxy.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createUi } from "../ui-server.ts";
 import type { TerminalMint } from "../remote-access/terminal-pair.ts";
 

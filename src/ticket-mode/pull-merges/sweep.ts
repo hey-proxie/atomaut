@@ -16,7 +16,7 @@ import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { OUTCOME_FILE } from "../outcome.ts";
+import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, runPlace, update } from "../pool-state.ts";
 import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { logOf } from "./queue/run-log.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
 async function captureStderr(act: () => Promise<void>): Promise<string[]> {

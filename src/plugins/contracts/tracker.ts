@@ -4,7 +4,7 @@
  *
  * A TYPE FILE, WITH TWO CONSTANTS: it imports only `tracker-records.ts`, which imports nothing, so a plugin that implements it reaches no file of core. `TicketSource` is what the Linear plugin's `linearSource`
  * implements (`plugins/linear/linear.ts`), and NOT `TicketPort` of `src/ticket-port/port.ts`, which is the row-mode gate's tracker of GitHub issues.
- * `src/ticket-mode/source.ts` re-exports every name here, so no caller changed when the contract moved.
+ * `src/ticket-mode/ticket-source/source.ts` re-exports every name here, so no caller changed when the contract moved.
  *
  * 1.1 (A11-159) ADDS `TrackerWriting`, which a tracker plugin declares in its manifest (`agentOrg.tooling.writer`): the tools a new-ticket run files with, what the hook refuses of
  * them, how a created ticket's key is read from a tool's answer, the priority numbers and the tools the writer reads duplicates with. It is manifest data and not code, because the

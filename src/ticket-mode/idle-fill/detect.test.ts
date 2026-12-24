@@ -4,7 +4,7 @@ import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { chooseFill, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
 
 const LABEL = "Ticket mode";

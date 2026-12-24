@@ -3,7 +3,7 @@
 import { type Entry, type Outcome, type PublishRun, type Queue, type RunChoice, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { batchDir, batchFolder, publishDir, publishFolder, type RunPlace } from "./pool-paths.ts";
 import { herdrName } from "./pool-herdr.ts";
-import { ticketDir, ticketFolder, writerDir, writerFolder } from "./ticket-paths.ts";
+import { ticketDir, ticketFolder, writerDir, writerFolder } from "./ticket-source/ticket-paths.ts";
 import { writerOf } from "./queue-store/queue.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { causeCodeOf } from "./outside-calls/crash-retry.ts";

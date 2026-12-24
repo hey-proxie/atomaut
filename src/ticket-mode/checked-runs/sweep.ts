@@ -14,8 +14,8 @@ import { isPlanning, messageOf, update } from "../pool-state.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { shortReason } from "../queue/run-log.ts";
-import type { PullState, Ticket, TicketSource } from "../source.ts";
-import { descriptionHash } from "../ticket-read.ts";
+import type { PullState, Ticket, TicketSource } from "../ticket-source/source.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { type CheckedRun, checkedRuns, earlierItem, isCheckedRunSignal, itemOf } from "./detect.ts";
 
 /** Where a line is said: the board's log. */

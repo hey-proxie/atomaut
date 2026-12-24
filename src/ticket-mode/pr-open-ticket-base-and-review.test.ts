@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { KEY, BRANCH, TREE, BODY, ticket, gitFor, open } from "./pr-open-ticket-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import { type TicketSource } from "./source.ts";
+import { type TicketSource } from "./ticket-source/source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "./local-review-record.ts";

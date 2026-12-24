@@ -6,7 +6,7 @@ import type { ClosedAt } from "./tracker-upkeep/state.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { badName, dateOf, nameOf } from "./pool-answer.ts";
 import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "./repo-holds/owning-board.ts";
-import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "./source.ts";
+import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "./ticket-source/source.ts";
 
 /**
  * What the routes write through, and the clock a Decisions entry is dated by. `noteRefused` is told the tracker's words when it refuses a new ticket for its plan's limit, and `noteFiled` when it files one (A11-535), so

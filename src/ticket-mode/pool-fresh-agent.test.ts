@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "./worker-files.ts";
 import { logOf } from "./queue/run-log.ts";
 import type { FallbackSite } from "./outside-calls/fallback-once.ts";

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { markWriterRunning, markWriterStarting, queueWriter, writerFailed } from "./queue-store/queue.ts";
 import { STOPPED_BEFORE_QUEUEING, dependencyUpdatesOf } from "./server.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
-import type { Ticket, TicketSource } from "./source.ts";
+import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { ticket, KEY, board, planningBoard, trackerClaimedBy, inProgress } from "./server/board-fixture.ts";

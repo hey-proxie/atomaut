@@ -17,7 +17,7 @@ import { createBoard } from "./server.ts";
 import { herdrName } from "./pool.ts";
 import { TICKET_ENV } from "./worktree-command.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

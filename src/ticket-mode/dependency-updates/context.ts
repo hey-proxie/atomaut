@@ -1,7 +1,7 @@
 // @ts-check
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { runningToolVersion } from "../../install/tool-copy/tool-versions.ts";
 import type { TicketRequest } from "./request.ts";
 import type { DependencyState, Entry } from "./filed.ts";

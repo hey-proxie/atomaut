@@ -15,7 +15,7 @@ import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-an
 import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 import { MAX_RESULT_CHARS, loadAnswers, resultOf, sessionAnswersPath } from "./session-answers.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 const KEY = "a".repeat(48);
 const ASK = "On the person's Mac run `atomaut update` and quote its last line; a pass reads 'installed 0.312.0'";

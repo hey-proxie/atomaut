@@ -12,7 +12,7 @@ import { recordPullHeads } from "../queue/queue-pull-heads.ts";
 import { type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolDeps } from "../pool-context.ts";
 import { loadReviewerGate, type ReviewerPort, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { identity, setup, World, approvedPr, spendNoOutcomeFallback, SWEPT_REPO, source, settled } from "./run-setup-fixture.test.support.ts";

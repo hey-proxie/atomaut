@@ -2,7 +2,7 @@
 // no-token: gh -- pure text checks; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkOutcome, rereadOutcome } from "../outcome.ts";
+import { checkOutcome, rereadOutcome } from "../ticket-source/outcome.ts";
 import { parseOutcome } from "../pool-outcome.ts";
 import { longObservation } from "./long-ask.ts";
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { enqueue, find } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { recordAdvisory, recordRuns } from "./store.ts";
 import { ciSinceOf, ciViewOf } from "./view.ts";
 

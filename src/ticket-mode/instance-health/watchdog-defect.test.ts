@@ -10,7 +10,7 @@ import { defectRequestsOf } from "../dependency-updates/board.ts";
 import { dependencyUpdateSweep } from "../dependency-updates/sweep.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { defectKey, defectRequest, defectRequests, WATCHDOG_BUCKET } from "./watchdog-defect.ts";
 import { HOUR_MS, withRestart, type WatchdogRecord, type WatchdogRestart, emptyRecord } from "./watchdog-record.ts";
 

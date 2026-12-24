@@ -6,7 +6,7 @@ import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import { enqueue, type Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswerRoute, sessionAnswersPath } from "../ticket-mode/session-asks/session-answers.ts";
 import { sessionAsksRoute } from "../ticket-mode/session-asks/session-asks.ts";
-import type { Ticket } from "../ticket-mode/source.ts";
+import type { Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { actionTools } from "./action-tools.ts";
 import { healthOf, NOW, queueOf } from "./board-cases.test.support.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";

@@ -11,9 +11,9 @@ import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { runPlace, update } from "./pool-state.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
-import { type Ticket, type TicketSource } from "./source.ts";
+import { type Ticket, type TicketSource } from "./ticket-source/source.ts";
 import { RELAY_DECISION } from "./brief-decisions.ts";
-import { descriptionHash, ticketReadOf } from "./ticket-read.ts";
+import { descriptionHash, ticketReadOf } from "./ticket-source/ticket-read.ts";
 
 /** The most characters of an answer the route takes: a decision, not a document. */
 export const ANSWER_CHARS = 4_000;

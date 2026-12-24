@@ -21,7 +21,7 @@ import { log, messageOf } from "../pool-state.ts";
 import { unsettledKeys } from "../queue/queue-transitions.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWatches, reliabilityWatchesPath } from "../reliability/store.ts";
-import type { ActiveCount, ClosedTicket, PullState, TicketSource } from "../source.ts";
+import type { ActiveCount, ClosedTicket, PullState, TicketSource } from "../ticket-source/source.ts";
 import { type ArchiveWaits, archiveWaits, oldEnough, PRESSED_SHARE, shortestWait, toArchive } from "./archive-choice.ts";
 import { limitSignals, warnAt } from "./limit.ts";
 import { changeUpkeep, loadUpkeep, type MarkPass, type Split, type TrackerUpkeep } from "./state.ts";

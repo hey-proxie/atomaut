@@ -19,8 +19,8 @@ import { finish, markRunning, markStarting, pauseQueue, resumeQueue } from "./qu
 import { logOf } from "./queue/run-log.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { Ticket, TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import type { Ticket, TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const KEY = "NBF-1";
 const OTHER = "NBF-2";

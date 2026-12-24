@@ -13,7 +13,7 @@ import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { OVERDUE_MS } from "./dispatch.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
 import { AFTER_MERGE_CHECKS_HEADING } from "./plan-section.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 

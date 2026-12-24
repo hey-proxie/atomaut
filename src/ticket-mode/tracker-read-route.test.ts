@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";
 
 const DESCRIPTION = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-12-05)\n\n* **Decision:** keep it\n";

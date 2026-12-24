@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request, type Server } from "node:http";
 import { type Api, answerKeyed, trackerReads } from "./read-routes.ts";
-import type { Assignee, People, TicketSource } from "./source.ts";
+import type { Assignee, People, TicketSource } from "./ticket-source/source.ts";
 
 const KEY = "b".repeat(48);
 

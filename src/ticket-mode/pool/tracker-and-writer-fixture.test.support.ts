@@ -6,10 +6,10 @@ import { type Queue, type WriterForm } from "../queue/queue-entries-and-outcomes
 import type { PoolDeps } from "../pool-context.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { queueWriter, writerOf } from "../queue-store/queue.ts";
-import { writerDir } from "../ticket-paths.ts";
+import { writerDir } from "../ticket-source/ticket-paths.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { REVIEWER_LOGIN, type RepostAnswer, type ReviewerPort, type ReviewerRef, type ReviewerSettled } from "../reviewer-port/reviewer-port.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { source, ticket, endedOn, at, sweptPr, setup, agentIs, approvedPr } from "./run-setup-fixture.test.support.ts";
 import { idleVerdict, idleTeardown, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";

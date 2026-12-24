@@ -4,7 +4,7 @@
  * nothing is filed for it, and the next pass asks again.
  */
 import { messageOf } from "../pool-state.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.ts";
 import { namesTarget } from "./detectors.ts";
 import { WINDOW_MS } from "./ledger.ts";

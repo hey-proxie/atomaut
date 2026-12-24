@@ -11,8 +11,8 @@ import { enqueue, type Outcome } from "../ticket-mode/queue/queue-entries-and-ou
 import { emptyQueue, saveQueue } from "../ticket-mode/queue-store/queue.ts";
 import { createBoard } from "../ticket-mode/server.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
-import type { Ticket } from "../ticket-mode/source.ts";
-import { ticketReadOf } from "../ticket-mode/ticket-read.ts";
+import type { Ticket } from "../ticket-mode/ticket-source/source.ts";
+import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
 import { actionTools } from "./action-tools.ts";
 import { type BoardClient, BoardRefusal } from "./board-client.ts";
 import { readTools } from "./read-tools.ts";

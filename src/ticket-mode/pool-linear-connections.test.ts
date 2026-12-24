@@ -10,7 +10,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { createCallLedger } from "./outside-calls/call-outcomes.ts";
 import { ATTEMPT_MS, createOutsideClient } from "./outside-calls/outside-client.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 
 type LinearStub = Awaited<ReturnType<typeof linearThatResetsReuse>>;
 

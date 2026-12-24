@@ -1,10 +1,10 @@
 // @ts-check
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "./brief-common.ts";
 import { relationsWords } from "./cycle-decision.ts";
 import { CYCLE_DECISION_FILE } from "./cycle-files.ts";
 import { ESCALATION_RULE } from "./escalation.ts";
-import { outcomeExamples } from "./outcome.ts";
+import { outcomeExamples } from "./ticket-source/outcome.ts";
 import type { CycleEdge } from "./queue/queue-cycle.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
 

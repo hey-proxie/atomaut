@@ -13,7 +13,7 @@ import { enqueue, type Entry, type Queue, type WorkingNote } from "../queue/queu
 import { blockedLine } from "../review-blocks/block.ts";
 import { unansweredRuns } from "../session-asks/session-answers.ts";
 import { waitingRunAsks } from "../session-asks/session-asks.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 
 const NOW = 1_700_000_000_000;

@@ -4,7 +4,7 @@
 import { enqueue, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting } from "./queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 export const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 

@@ -10,7 +10,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { logOf } from "./queue/run-log.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 
 const KEY = "NBF-1";
 const MIN = 60_000;

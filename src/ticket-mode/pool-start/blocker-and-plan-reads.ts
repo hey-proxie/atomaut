@@ -7,7 +7,7 @@ import { plannedAgainstIn, planFiles } from "../pool-ticket-text.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { withinTime } from "../../install/time-limit.ts";
-import { type Blocker, type Ticket, type TicketSource } from "../source.ts";
+import { type Blocker, type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import { remoteHead } from "../stack-rebase.ts";
 import { repoOf } from "../board-view/pull-status-and-notes.ts";

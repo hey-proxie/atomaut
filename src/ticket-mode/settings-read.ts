@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { ChoicePart } from "./config-schema/config-schema.ts";
 import { pluginProblems, type ProblemOptions } from "./plugins.ts";
 import { hostFactsOf } from "./plugin-contract.ts";
-import { ticketFolder } from "./ticket-paths.ts";
+import { ticketFolder } from "./ticket-source/ticket-paths.ts";
 import { HOST_FILE_ENV, type TicketSettings } from "./settings/settings.ts";
 import { hostLevelRefusal, isTicketOnly, type Json, projectRefusal, refusalOf, ticketsRefusal } from "./settings-verdict.ts";
 import { isObject } from "./json-value.ts";

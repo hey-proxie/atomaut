@@ -15,7 +15,7 @@ import type { PoolContext, QueuedWritten } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { movedRepoOfRepository } from "../repo-holds/owning-board.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";

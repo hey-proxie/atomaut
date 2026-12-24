@@ -20,7 +20,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict } from "../hook.ts";
 import { herdrName, parseOutcome, ticketDir, ticketFolder } from "../pool.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files.ts";
 import { endedOn, closes, setup, startedRun, PLANNER, settled, source, spendFreshPlanner, ticket, captureStderr } from "./run-setup-fixture.test.support.ts";
 import { planTracker, endWith } from "./tracker-and-writer-fixture.test.support.ts";

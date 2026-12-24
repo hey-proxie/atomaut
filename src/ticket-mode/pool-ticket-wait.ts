@@ -8,7 +8,7 @@ import { waitCycles, type WaitCycle } from "./board-view/wait-cycles.ts";
 import { tellWaitCycles, waitCyclesDue } from "./pool-wait-cycles.ts";
 import { type TicketWait, type Wait, waitKey } from "./wait-on/wait-types.ts";
 import { type PoolContext } from "./pool-context.ts";
-import type { Blocker } from "./source.ts";
+import type { Blocker } from "./ticket-source/source.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";

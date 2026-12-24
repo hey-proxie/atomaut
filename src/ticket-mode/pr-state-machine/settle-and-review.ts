@@ -6,7 +6,7 @@ import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { PullHead, ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { settledByPulls } from "../board-view/pull-settled.ts";
-import type { PullState } from "../source.ts";
+import type { PullState } from "../ticket-source/source.ts";
 
 /**
  * What a review round's `done` does with its ticket, from {@link settleStep}: `complete` it now, since every pull request of the run merged or closed and one merged; `ask` a person, since every one closed unmerged and nothing was built;

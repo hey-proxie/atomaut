@@ -1,7 +1,7 @@
 /** The outcomes a worker writes (checked, done, working, partial), the rule of its last step, and the waits it declares on a fleet job, CI, a pull request or a ticket. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outcomeExamples } from "../outcome.ts";
+import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { briefText, planBriefText, reviewBriefText } from "../worker-files.ts";
 import { ticket, clones, review } from "./brief-fixture.ts";
 

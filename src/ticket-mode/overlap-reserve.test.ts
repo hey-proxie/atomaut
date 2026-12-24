@@ -12,7 +12,7 @@ import { finish, markRunning, markStarting, recordPaths, resumeQueue, startAnywa
 import { poolFixture } from "./pool-fixture.ts";
 import { listEntry } from "./queue-view.ts";
 import { emptyQueue, nextStarts } from "./queue-store/queue.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const choice = { model: "opus", effort: "high" };

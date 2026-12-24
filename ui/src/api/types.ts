@@ -9,7 +9,7 @@ export type { RunAction } from "../../../src/ticket-mode/board-view/pull-status-
 export type { ConfigView, ChoiceView, PickView, QueueChildrenView, QueueEntryView, QueueListEntry, QueueView, RunDetailEntry, SavedChoice, TicketsPageView, TicketView, WritersView, ProjectView } from "../../../src/ticket-mode/server.ts";
 export type { ConnectionsView } from "../../../src/ticket-mode/ui-server.ts";
 export type { RunChoice } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
-export type { People, Ticket } from "../../../src/ticket-mode/source.ts";
+export type { People, Ticket } from "../../../src/ticket-mode/ticket-source/source.ts";
 export type { View as SettingsView } from "../../../src/ticket-mode/settings-view.ts";
 import type { restoreBackup, saveEdit } from "../../../src/ticket-mode/settings-edit.ts";
 export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-edit.ts";

@@ -9,7 +9,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { refusal } from "../local-http.ts";
 import { createBoard } from "../server.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { ticket, KEY, board, planningBoard } from "./board-fixture.ts";
 

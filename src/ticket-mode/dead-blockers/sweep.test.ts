@@ -9,7 +9,7 @@ import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { logged } from "../pool-blocker-cleared.test.support.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";
 import { syncUnblocked } from "../unblocked/sweep.ts";
 import { blocker, finishedAs, LABEL, queueOf, runOf, T0, ticketOf, waiting } from "./fixtures.test.support.ts";

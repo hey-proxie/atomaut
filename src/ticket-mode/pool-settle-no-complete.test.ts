@@ -12,8 +12,8 @@ import { NOT_COMPLETED_NOTE } from "./pool-settle.ts";
 import { logOf } from "./queue/run-log.ts";
 import { WRITE_RETRY_NOTE, writeWait } from "./outside-calls/result-write-retry.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { ticketDir } from "./ticket-paths.ts";
-import type { TicketSource } from "./source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const KEY = "NBF-1";

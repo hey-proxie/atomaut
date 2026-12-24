@@ -13,8 +13,8 @@ import { recordAnswer } from "./queue/queue-answer.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
-import { ticketReadOf } from "./ticket-read.ts";
-import type { TicketSource } from "./source.ts";
+import { ticketReadOf } from "./ticket-source/ticket-read.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";

@@ -22,7 +22,7 @@ import { reasonOf } from "../board-view/run-reason.ts";
 import { herdrName, ticketDir } from "../pool.ts";
 import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
 import { loadReviewerGate, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";

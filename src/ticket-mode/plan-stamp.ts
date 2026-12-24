@@ -1,5 +1,5 @@
 // @ts-check
-import { descriptionHash } from "./ticket-read.ts";
+import { descriptionHash } from "./ticket-source/ticket-read.ts";
 
 /** The heading of the stamp's section. */
 export const STAMP_HEADING = "## Planned against";

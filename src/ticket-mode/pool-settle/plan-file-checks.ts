@@ -9,13 +9,13 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { findingsMiss, findingsRefusal, retriedUrls } from "../blocker-findings-check.ts";
 import { accountRefusal, type KeptClosedWork } from "../closed-work-account.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths } from "../path-claims.ts";
-import { type TicketRead } from "../ticket-read.ts";
+import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Move, plannedMoves } from "../after-merge-move.ts";
 import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
 import { type FormatRefusal, formatRefusalOf } from "../pool-plan-send-back.ts";
 import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
-import { type Ticket } from "../source.ts";
-import { missingBehaviour } from "../open-decisions.ts";
+import { type Ticket } from "../ticket-source/source.ts";
+import { missingBehaviour } from "../ticket-source/open-decisions.ts";
 import { statesConflict, ticketDecisionsDefect } from "../plan-ticket-decisions.ts";
 
 /**

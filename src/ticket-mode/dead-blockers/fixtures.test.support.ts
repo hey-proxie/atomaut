@@ -1,7 +1,7 @@
 /** Runs and tickets for the dead-blocker tests (HEY-263). */
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Blocker, Ticket } from "../source.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 
 export const T0 = Date.parse("2026-12-22T10:00:00Z");
 export const LABEL = "Ticket mode";

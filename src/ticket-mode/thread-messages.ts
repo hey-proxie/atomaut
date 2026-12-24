@@ -10,7 +10,7 @@ import type { LoopReading } from "./instance-health/loop-delay.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { ReadPaths, UpdateView } from "./read-routes.ts";
 import type { TicketSettings } from "./settings/settings.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import type { Pool } from "./pool.ts";
 
 /**

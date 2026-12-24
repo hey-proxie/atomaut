@@ -9,7 +9,7 @@
 import { checkAgainstSchema, type JsonSchema } from "../../lib/json-schema-check.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { objectIn, replyOf } from "../retro/retro-prompt.ts";
-import { LINK_KINDS } from "../source.ts";
+import { LINK_KINDS } from "../ticket-source/source.ts";
 import { type Action, ACTIONS, nameOf, type Offered, type Route, ROUTES } from "./items.ts";
 import type { OperatorState } from "./ledger.ts";
 

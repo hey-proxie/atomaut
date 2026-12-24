@@ -7,7 +7,7 @@ import { AnswerNotDelivered } from "./pool.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
 import { WHO_CHARS } from "./answer-decision.ts";
 import { answerFixture } from "./pool-answer-fixture.ts";
-import { descriptionHash } from "./ticket-read.ts";
+import { descriptionHash } from "./ticket-source/ticket-read.ts";
 import { logOf } from "./queue/run-log.ts";
 
 const QUESTION = "Which wording should the round cap use: keep the current one, or the shorter one?";

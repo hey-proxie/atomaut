@@ -7,7 +7,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { retargetStacked } from "../pool-tracker.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { stackDepthLine } from "../board-view/step-stack.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { finish, markStarting, planDone } from "./queue-transitions.ts";

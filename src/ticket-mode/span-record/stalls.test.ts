@@ -10,7 +10,7 @@ import { FillLog } from "../instance-health/fill-log.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { memoryDrain, poolFixture } from "../pool-fixture.ts";
 import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
-import type { Blocker } from "../source.ts";
+import type { Blocker } from "../ticket-source/source.ts";
 import { decide, type Observation } from "../watchdog.ts";
 import { SPAN_CHECKS } from "./checks.ts";
 import { loadSpanRecord, spanRecordPath } from "./file.ts";

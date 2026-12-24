@@ -6,7 +6,7 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { queueOnChoice, rechoose, type QueueRequest } from "./queue-rechoose.ts";
 import { stalledAfterMerge } from "../board-view/plan-steps.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { markRunning, markStarting } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";
 

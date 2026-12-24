@@ -7,7 +7,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { PLANNER } from "./pool-standoff-fixture.ts";
 import { stampedPlan } from "./plan-stamp.ts";
-import { descriptionHash } from "./ticket-read.ts";
+import { descriptionHash } from "./ticket-source/ticket-read.ts";
 import { asksForReplan } from "./decisions-change.ts";
 
 const KEY = "NBF-1";

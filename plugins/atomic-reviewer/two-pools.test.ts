@@ -13,7 +13,7 @@ import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
 import { pullReviewText } from "../../src/ticket-mode/board-view/pull-review-state.ts";
 import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
 import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";
-import type { TicketSource } from "../../src/ticket-mode/source.ts";
+import type { TicketSource } from "../../src/ticket-mode/ticket-source/source.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewerOver } from "../../src/plugins/fakes/reviewer.ts";

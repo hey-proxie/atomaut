@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { releaseWait } from "./queue/queue-blocker-wait.ts";
 

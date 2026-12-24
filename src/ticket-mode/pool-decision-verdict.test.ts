@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { decisionRoute } from "./decision-route.ts";
-import { ticketReadOf } from "./ticket-read.ts";
+import { ticketReadOf } from "./ticket-source/ticket-read.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { isDecisionVerdictNote } from "./decision-verdict.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";

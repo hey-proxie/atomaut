@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { diffBaseOf } from "../pulls/pr-open.ts";
 import { isTicketOnlyHost } from "../project/project-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { DEFAULT_KEYWORDS } from "./source.ts";
+import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
 import { ticketBodyReports } from "./pr-open-ticket.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));

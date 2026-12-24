@@ -7,8 +7,8 @@
 import { quoted } from "../brief-common.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
-import type { Ticket } from "../source.ts";
-import { commentsText, type CommentsRead } from "../ticket-comments.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { commentsText, type CommentsRead } from "../ticket-source/ticket-comments.ts";
 
 /** The ticket a worker's ticket is part of, and the paths of its downloaded files. */
 export type ParentTicket = Readonly<{ ticket: Ticket; attachments: readonly string[] }>;

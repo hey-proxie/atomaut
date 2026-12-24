@@ -9,8 +9,8 @@ import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { ticketDecisionsDefect } from "./plan-ticket-decisions.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const DECIDED = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-10-25)\n\n* **Round cap:** keep the current wording.\n";
 const plan = (decisions: string | null) => `# Plan\n\n## Approach\n\nChange the cap.\n\n${decisions === null ? "" : `## Ticket decisions\n\n${decisions}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;

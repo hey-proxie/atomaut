@@ -6,7 +6,7 @@ import type { PoolContext } from "./pool-context.ts";
 import { PaneReadFailure, readPaneTail } from "./pool-pane-read.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "./settings/settings.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { paneFixture } from "./fixtures/pane/pane-fixtures.ts";
 
 const ticket = (key: string): Ticket => ({ parent: null, key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "In Progress", statusOrder: 0, team: "A11", project: null, priority: 0 });

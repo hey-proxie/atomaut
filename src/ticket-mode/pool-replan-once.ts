@@ -19,7 +19,7 @@ import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";
 import { find, replace, retry, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue/queue-pins.ts";
 import { unpark } from "./queue/queue-transitions.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { PLAN_DIR, QUESTION_FILE } from "./worker-files.ts";
 
 /** What a fresh planning run is queued with: the `copies` of the plan it replaces, the `refusal` its brief quotes, and the time `at` which it is queued. */

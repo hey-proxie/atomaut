@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "./board-view/listed-pulls.ts";

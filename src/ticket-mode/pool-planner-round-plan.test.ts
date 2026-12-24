@@ -17,8 +17,8 @@ import { isPlannersRound, planReadOf } from "./queue/queue-decisions.ts";
 import { talkRound, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { standoffRound } from "./queue/queue-standoff.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
-import { descriptionHash, ticketReadOf } from "./ticket-read.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { descriptionHash, ticketReadOf } from "./ticket-source/ticket-read.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const MOVED_LINE = "A real release is installed.";
 const BEFORE = `Rework the merge flow.\n\n## Done-when\n\n### Before merge\n\n* it merges\n* ${MOVED_LINE}\n\n### After merge\n\n* None.\n`;

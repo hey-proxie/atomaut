@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { leftAlone } from "./board-view/pull-status-and-notes.ts";
 import type { StackBaseRecord } from "./board-view/view-types-and-filters.ts";
 import { find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import type { TicketSettings } from "./settings/settings.ts";
 import { conflictLine } from "./worker-files.ts";
 import type { Generated } from "./generated-files/declared.ts";

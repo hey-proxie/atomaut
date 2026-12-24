@@ -6,8 +6,8 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { herdrName, type Herdr } from "./pool.ts";
 import type { PoolDeps } from "./pool-context.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import type { Ticket, TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import type { Ticket, TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const base = createFakeTracker();
 

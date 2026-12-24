@@ -3,7 +3,7 @@
  */
 import { acceptanceFileForBranch } from "../specs/acceptance-file.ts";
 import { REPO } from "../project/project-identity.ts";
-import { DEFAULT_KEYWORDS } from "./source.ts";
+import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
 import { main } from "../pulls/pr-open.ts";
 import type { TicketContext } from "./pr-open-ticket.ts";
 

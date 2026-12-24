@@ -7,7 +7,7 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { closedWorkLines, closedWorkOf } from "../closed-work-account.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { contractOf } from "../done-when.ts";
 import { partialLineOf, partialStepOf } from "../board-view/plan-steps.ts";
 import { judgedStepOf } from "../judged-step.ts";
@@ -18,7 +18,7 @@ import { refreshTicketText } from "../pool-held-text.ts";
 import { escalationList } from "../escalation.ts";
 import { heldBy } from "../pool-standoff.ts";
 import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.ts";
-import type { PullState } from "../source.ts";
+import type { PullState } from "../ticket-source/source.ts";
 
 /**
  * The pull request body a reviewer reads, as the host gave it; empty when the host gave none.

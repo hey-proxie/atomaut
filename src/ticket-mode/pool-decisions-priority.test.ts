@@ -12,8 +12,8 @@ import { CRASH_RETRIES } from "./outside-calls/crash-retry.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { settled } from "./pool-standoff-fixture.ts";
 import { retry, type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "./source.ts";
-import { ticketReadOf } from "./ticket-read.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import { ticketReadOf } from "./ticket-source/ticket-read.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const MINUTE = 60_000;

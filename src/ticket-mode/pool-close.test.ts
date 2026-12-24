@@ -8,7 +8,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { closedNoteAsync } from "../agents/herdr-agents.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { closesSettled, closesSettledWithin, closeWorkspaceLater } from "./pool-close.ts";
 import type { PoolDeps } from "./pool-context.ts";

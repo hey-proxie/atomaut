@@ -2,7 +2,7 @@
 // no-token: none -- the code host is the fake, the writer queue is the real pure one in memory, the tracker is a stub and the state directory is temporary
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Ticket } from "../../source.ts";
+import { type Ticket } from "../../ticket-source/source.ts";
 import { board, REPO, JOB_URL, DEPENDENCY_EPIC } from "./board-fixture.ts";
 
 test("A11-267: a request carries the team of the epic, on the writer run and in its text, so the writer is never left to infer one", async () => {

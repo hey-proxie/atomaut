@@ -11,12 +11,12 @@ import { type FormatRefusal, ofAfterMerge, pastSendBacks, sendBack, toSendBack }
 import { planReadOf } from "../queue/queue-decisions.ts";
 import { noteWorking } from "../queue/queue-transitions.ts";
 import { escalationReason } from "../escalation.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { replanOnce } from "../pool-replan-once.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type Refused, sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { type Move } from "../after-merge-move.ts";
-import { type TicketRead } from "../ticket-read.ts";
+import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { roundEndsAt } from "./round-records.ts";
 import { end } from "./run-end.ts";
 import { attachTaken, attachMoved } from "./plan-writes.ts";

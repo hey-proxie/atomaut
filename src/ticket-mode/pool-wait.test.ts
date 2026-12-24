@@ -10,12 +10,12 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { CiRun } from "../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { workingNote } from "./board-view/pull-status-and-notes.ts";
 import { clockOf } from "./board-view/update-banner.ts";
 import { deadlineOf } from "./board-view/wait-deadline.ts";
 import { fleetJobStatusVia } from "./wait-on/wait-read.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 
 const NAME = herdrName("NBF-1");
 /** The pane NBF-1's agent is in, which every prompt reaches it by: herdr 0.9.3 lists Claude agents with no name (A11-279). */

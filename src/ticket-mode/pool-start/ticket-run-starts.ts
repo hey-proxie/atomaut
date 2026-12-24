@@ -26,7 +26,7 @@ import { markOutcomeStale } from "../pool-outcome.ts";
 import { replanStale } from "../pool-ticket-text.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { type Ticket } from "../source.ts";
+import { type Ticket } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { isShutToStarts, unlessRebootHeld } from "./start-holds.ts";
 import { settleStart } from "./start-dialogs.ts";

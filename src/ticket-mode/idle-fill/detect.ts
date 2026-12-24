@@ -11,7 +11,7 @@ import { nextStarts } from "../queue-store/queue.ts";
 import { byIdentifier, type Entry, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { regionClaimsOf } from "../region-claims.ts";
-import type { Blocker, Ticket } from "../source.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { priorityRank } from "../start-order/order.ts";
 
 /** The label that keeps a ticket off the idle fill, matched whatever its case. */

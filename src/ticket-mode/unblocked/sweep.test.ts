@@ -17,7 +17,7 @@ import { logged } from "../pool-blocker-cleared.test.support.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Blocker, Ticket } from "../source.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { unblockedPath } from "./store.ts";
 import { READ_EVERY_MS, UNBLOCKED_IDLE_MS } from "./detect.ts";
 import { syncUnblocked } from "./sweep.ts";

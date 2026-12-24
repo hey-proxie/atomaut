@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "./worker-files.ts";
 import { reasonOf, resumeLine } from "./board-view/run-reason.ts";
 import { clockOf } from "./board-view/update-banner.ts";

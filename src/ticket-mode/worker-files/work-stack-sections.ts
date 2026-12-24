@@ -11,7 +11,7 @@ import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
 import { stackedStepText } from "../stacked-step-text.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
-import type { Blocker } from "../source.ts";
+import type { Blocker } from "../ticket-source/source.ts";
 import type { Finding } from "../brief-ticket-text.ts";
 import { repeatingPassText } from "../repeating-pass-text.ts";
 import { stepPartText } from "../step-part-text.ts";

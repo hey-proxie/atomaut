@@ -9,7 +9,7 @@ import { type QueuedOrigin } from "../queue/run-log.ts";
 import { type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import { type PluginsApi, type PluginsSeam } from "../plugins-api.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import { type BudgetView } from "../budget-route.ts";

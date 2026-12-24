@@ -2,8 +2,8 @@
 // no-token: gh -- the tracker, the code host and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_KEYWORDS } from "./source.ts";
-import { declarationOf, namedTicketClosesReport, saysNothingRemains, ticketClosesReport } from "./ticket-references.ts";
+import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
+import { declarationOf, namedTicketClosesReport, saysNothingRemains, ticketClosesReport } from "./ticket-source/ticket-references.ts";
 import { declare, declaredByBlockerPull } from "./queue/queue-declarations.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1877";

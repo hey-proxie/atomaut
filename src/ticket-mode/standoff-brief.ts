@@ -1,12 +1,12 @@
 // @ts-check
 import type { PullRequest } from "./queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "./source.ts";
-import type { TicketRead } from "./ticket-read.ts";
+import type { Ticket } from "./ticket-source/source.ts";
+import type { TicketRead } from "./ticket-source/ticket-read.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "./brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "./brief-decisions.ts";
 import { readLine } from "./brief-ticket-text.ts";
 import { ESCALATION_RULE } from "./escalation.ts";
-import { outcomeExamples } from "./outcome.ts";
+import { outcomeExamples } from "./ticket-source/outcome.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
 

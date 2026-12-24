@@ -21,7 +21,7 @@ import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import { herdrName, publishDir, publishResult, ticketDir } from "../pool.ts";
 import { finish, queuePublish, respond, pauseQueue } from "../queue/queue-transitions.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { setup, approvedPr, captureStderr, closes, agentIs } from "./run-setup-fixture.test.support.ts";
 import { planFiles, feedbackPull, ghFor, publishing, PUBLISH, parkedReview, readyRun, readRatherReady } from "./pull-and-reviewer-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";

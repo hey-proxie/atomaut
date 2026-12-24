@@ -27,7 +27,7 @@ import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { claimantOf, hostFilePath, plansInBatches, type TicketSettings } from "../settings/settings.ts";
 import { pluginsApi } from "../plugins-api.ts";
 import type { Json } from "../local-http.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { findingKeys } from "../board-filing/descent/chains.ts";
 import { instanceReadiness } from "../readiness.ts";
 import { type Api, answerKeyed, plansOf, readChoice, trackerReads } from "../read-routes.ts";

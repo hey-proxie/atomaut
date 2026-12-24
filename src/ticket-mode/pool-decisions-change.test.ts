@@ -16,9 +16,9 @@ import { settled } from "./pool-standoff-fixture.ts";
 
 import { finish, markRunning, recordPullStates, respond } from "./queue/queue-transitions.ts";
 import { retry, type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
-import { ticketReadOf } from "./ticket-read.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketReadOf } from "./ticket-source/ticket-read.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

@@ -13,7 +13,7 @@ import { loadSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { agentFilingHold } from "./agent-hold.ts";
 import { agentRequestsToday } from "./agent-requests.ts";
 import { loadHeld } from "./held.ts";

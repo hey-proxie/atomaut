@@ -9,9 +9,9 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { CiRun } from "../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { batchDir } from "./pool-paths.ts";
 import { logOf, type RunEvent } from "./queue/run-log.ts";
 

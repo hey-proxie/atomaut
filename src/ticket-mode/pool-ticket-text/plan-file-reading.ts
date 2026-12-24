@@ -8,8 +8,8 @@ import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.ts";
-import type { Ticket } from "../source.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 /**
  * The plan's text for step `step` of ticket `key`, read from the plan files `planFiles` downloaded for it, or null when this machine names no plan, no plan file is there, or none has a section for

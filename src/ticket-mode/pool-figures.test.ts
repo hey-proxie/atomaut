@@ -9,7 +9,7 @@ import { deliberateHold } from "./pool-start.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
 import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "./queue-store/queue.ts";
 import { recordBlockers, recordPaths } from "./queue/queue-transitions.ts";
-import type { Blocker, TicketSource } from "./source.ts";
+import type { Blocker, TicketSource } from "./ticket-source/source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 });
 

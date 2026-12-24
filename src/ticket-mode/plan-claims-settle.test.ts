@@ -14,8 +14,8 @@ import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-out
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { Ticket, TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import type { Ticket, TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./path-claims.ts";
 
 const fake = createFakeTracker();

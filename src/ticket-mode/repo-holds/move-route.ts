@@ -22,7 +22,7 @@ import type { ConnectionsRead } from "../remote-access/connections.ts";
 import { firstLine, recordDecision } from "../decision-route.ts";
 import { nameOf } from "../pool-answer.ts";
 import { clearMove, type Entry, find, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { PRIORITIES, type Priority, type Ticket, type TicketSource } from "../source.ts";
+import { PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { type Answer, commonRefusal, TITLE_CHARS, whoOf } from "../tracker-write-route.ts";
 import { dropMoveRecord, moveRecordOf, type Refiled, saveMoveRecord } from "./move-record.ts";
 import { fileOnOwningBoard, movedRepoOf, ownerWanted, type OwningBoardDeps, owningConnection, startedWorkOf } from "./owning-board.ts";

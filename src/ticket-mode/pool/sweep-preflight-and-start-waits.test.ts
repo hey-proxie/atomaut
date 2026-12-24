@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName, ticketDir } from "../pool.ts";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { DECISIONS_FILE } from "../run-filing/writer.ts";
 import { WRITER_FILE } from "../worker-files.ts";

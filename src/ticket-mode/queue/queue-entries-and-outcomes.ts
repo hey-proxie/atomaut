@@ -1,6 +1,6 @@
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
-import type { Blocker, StateMove, Ticket } from "../source.ts";
+import type { Blocker, StateMove, Ticket } from "../ticket-source/source.ts";
 import { logEvent, logOf, type PlanKept, type RequeueWhy } from "./run-log.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
@@ -11,7 +11,7 @@ import type { Phase, Entry, RunChoice } from "./queue-entries-and-outcomes/queue
 import type { Queue } from "./queue-entries-and-outcomes/queue-record.ts";
 
 /** Moved to `declared-remains.ts` (HEY-154), so the outcome file and ticket references read it without loading the queue; re-exported here, so the queue's importers are unchanged. */
-export { declaredRemains } from "../declared-remains.ts";
+export { declaredRemains } from "../ticket-source/declared-remains.ts";
 
 export type { PullRequest, ProposedEdit, Outcome, WorkingOutcome, WrittenOutcome, WorkingNote } from "./queue-entries-and-outcomes/run-outcome-types.ts";
 export type { Phase, Entry, ResumeNote, RunChoice, Continues } from "./queue-entries-and-outcomes/queue-entry.ts";

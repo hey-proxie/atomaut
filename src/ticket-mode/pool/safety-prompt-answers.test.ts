@@ -27,7 +27,7 @@ import { finish, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { startedRun, agentIs, blockedOn, keysSent, promptsSent, spendNoOutcomeFallback, setup, BATCH_PLANNER, BATCH, ticket, source } from "./run-setup-fixture.test.support.ts";
 import { stopDuringStart } from "./herdr-stand-in-fixture.test.support.ts";

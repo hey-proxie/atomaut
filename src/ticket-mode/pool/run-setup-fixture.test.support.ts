@@ -12,7 +12,7 @@ import type { PoolDeps } from "../pool-context.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { type ReviewerPort } from "../reviewer-port/reviewer-port.ts";
-import type { PullState, Ticket, TicketSource } from "../source.ts";
+import type { PullState, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

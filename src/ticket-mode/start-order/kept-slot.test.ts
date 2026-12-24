@@ -15,7 +15,7 @@ import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue-store/q
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "../queue/queue-transitions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { startPlaces } from "./start-place.ts";
 
 const START = Date.UTC(2026, 11, 22, 15, 3);

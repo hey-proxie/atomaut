@@ -14,7 +14,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { briefOf } from "./pool-reviewers.ts";
 import type { ReviewState } from "./reviewer-port/reviewer-port.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const PIN = "https://github.com/a11ign/control/pull/224";
 const PARTS = ["https://github.com/a11ign/screenreader-worker/pull/203", "https://github.com/a11ign/nvda-speech-stream/pull/15"];

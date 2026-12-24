@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Blocker, Ticket } from "../source.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { allDone, idleTooLong, isFollowed, NONE_SEEN, observe, queued, UNBLOCKED_IDLE_MS, type Listed } from "./detect.ts";
 
 const LABEL = "Ticket mode";

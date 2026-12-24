@@ -7,7 +7,7 @@ import { firstLine, recordDecision } from "./decision-route.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
 import { closeDecisionOf, type ClosingPull } from "./pull-close-decision.ts";
 import { pullReviewRoute, type ReviewByHand } from "./pull-review-route.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { commonRefusal, whoOf } from "./tracker-write-route.ts";
 
 /**

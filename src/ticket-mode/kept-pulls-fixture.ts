@@ -4,7 +4,7 @@ import { emptyQueue } from "./queue-store/queue.ts";
 import { enqueue, find, replace, type Entry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "./queue/queue-next-step.ts";
 import { finish, markRunning, markStarting } from "./queue/queue-transitions.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 
 /**
  * A ticket of the tracker, by key.

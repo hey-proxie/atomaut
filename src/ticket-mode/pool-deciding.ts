@@ -13,7 +13,7 @@ import type { PlannerDecision } from "./queue/standoff-types.ts";
 import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "./reviewer-port/reviewer-port.ts";
 import { standoffDecisionText, isRereviewComment } from "./standoff-words.ts";
 import { overrideRefusal } from "./standoff-override.ts";
-import { descriptionHash, ticketReadOf } from "./ticket-read.ts";
+import { descriptionHash, ticketReadOf } from "./ticket-source/ticket-read.ts";
 
 /** The most of the worker's replies a stand-off keeps, in characters. */
 export const REPLIES_KEPT = 6000;

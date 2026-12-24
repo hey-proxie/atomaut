@@ -14,7 +14,7 @@ import { startPlaces } from "./start-order/start-place.ts";
 import { shortRunTurns } from "./short-run-turn/turn.ts";
 import type { StartPlace } from "./board-view/view-types-and-filters.ts";
 import type { TicketCheck } from "./board-view.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { rereviewedBlocks } from "./board-view/rereviewing.ts";
 import { repoHoldOf } from "./repo-holds/holds.ts";

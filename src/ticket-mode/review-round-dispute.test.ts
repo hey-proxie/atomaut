@@ -6,7 +6,7 @@ import { reasonOf } from "./board-view/run-reason.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 import { reviewBriefText } from "./worker-files.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 
 const PR = "https://github.com/a11ign/control/pull/132";
 const ticket = { key: "A11-203", title: "Widen the token policy", description: "This step widens the policy by the chairman's decision on 2026-10-24.", url: "https://linear.app/x/issue/A11-203",

@@ -46,9 +46,9 @@ export { batchDir, batchFolder, publishDir, publishFolder, worktreesIn } from ".
 export { isStartDialog } from "./pool-start.ts";
 export { findFolderSession, findTranscript } from "./pool-transcripts.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "./pool-outcome.ts";
-export { readEdit } from "./outcome.ts";
+export { readEdit } from "./ticket-source/outcome.ts";
 export { startsReviewers, type PoolDeps, type QueueStore } from "./pool-context.ts";
-export { ticketDir, ticketFolder } from "./ticket-paths.ts";
+export { ticketDir, ticketFolder } from "./ticket-source/ticket-paths.ts";
 
 /**
  * The worker pool: starts queued tickets while there is room, watches each worker in herdr, and records how each run ended.

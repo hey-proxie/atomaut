@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { CiJob, CiRun } from "../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

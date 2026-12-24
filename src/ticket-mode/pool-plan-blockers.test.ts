@@ -15,8 +15,8 @@ import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const PLANNED = "NBF-1";
 const BLOCKER = "NBF-2";

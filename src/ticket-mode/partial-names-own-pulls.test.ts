@@ -2,8 +2,8 @@
 // no-token: gh -- the declaration reading is pure; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_KEYWORDS } from "./source.ts";
-import { declarationOf, pullsNamedIn, saysCompletesOnMerge } from "./ticket-references.ts";
+import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
+import { declarationOf, pullsNamedIn, saysCompletesOnMerge } from "./ticket-source/ticket-references.ts";
 import { declarationsDue, declare, mergedPullSet, recordDeclared, runPullUrls } from "./queue/queue-declarations.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 

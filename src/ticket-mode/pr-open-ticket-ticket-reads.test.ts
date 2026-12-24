@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { KEY, BRANCH, TREE, REGION, BODY, ticket, gitFor, open } from "./pr-open-ticket-fixture.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import { type Ticket, type TicketSource } from "./source.ts";
+import { type Ticket, type TicketSource } from "./ticket-source/source.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";
 import { READY_FILE } from "./worker-files.ts";

@@ -19,9 +19,9 @@ import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
-import { descriptionHash } from "./ticket-read.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { descriptionHash } from "./ticket-source/ticket-read.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const KEY = "NBF-1";

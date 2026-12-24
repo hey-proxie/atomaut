@@ -6,8 +6,8 @@ import { diffLines } from "./board-view/ticket-change.ts";
 import type { DiffLine } from "./board-view/ticket-change.ts";
 import { lineForm } from "./blocker-findings-check.ts";
 import { FINDINGS_HEADING } from "./plan-stamp.ts";
-import type { Blocker, PullState } from "./source.ts";
-import type { TicketRead } from "./ticket-read.ts";
+import type { Blocker, PullState } from "./ticket-source/source.ts";
+import type { TicketRead } from "./ticket-source/ticket-read.ts";
 
 /** The folder of a ticket's folder that holds the plan a re-plan replaces, as the board copied it before it detached it (A11-167). */
 export const PREVIOUS_PLAN_DIR = "previous-plan";

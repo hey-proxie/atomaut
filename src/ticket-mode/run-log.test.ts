@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { dismiss, enqueue, remove, retry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, checkRound, feedbackRound, finish, markRunning, markStarting, observe, planDone, publishDone, recordPullStates, respond, MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { queueNextStep } from "./queue/queue-next-step.ts";
@@ -20,7 +20,7 @@ import { replan } from "./queue/queue-ticket-text.ts";
 import { talk } from "./queue/talk.ts";
 import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason, type RunEvent } from "./queue/run-log.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const choice = { model: "opus", effort: "high" };

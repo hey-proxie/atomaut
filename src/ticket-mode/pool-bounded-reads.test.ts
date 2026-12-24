@@ -8,7 +8,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { whyNothingStarts } from "./pool-start.ts";
 import { waitNote } from "./board-view/pull-status-and-notes.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import type { Blocker, TicketSource } from "./source.ts";
+import type { Blocker, TicketSource } from "./ticket-source/source.ts";
 
 const fake = createFakeTracker();
 const base: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords };

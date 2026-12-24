@@ -13,7 +13,7 @@ import { REVIEW_START_LIMIT_MS } from "./pool-reviewers.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "./reviewer-port/reviewer-port.ts";
 import { REVIEW_START_MS } from "./server.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

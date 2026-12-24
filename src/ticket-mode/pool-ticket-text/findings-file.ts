@@ -5,7 +5,7 @@ import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import { BLOCKERS_DIR } from "../brief-ticket-text.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 /** The most a findings file holds, as a plan file's: a pull request body past it is cut, and the file says so. */
 const FINDINGS_FILE_BYTES = PLAN_FILE_BYTES;

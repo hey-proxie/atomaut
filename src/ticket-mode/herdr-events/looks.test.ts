@@ -9,7 +9,7 @@ import { poolFixture } from "../pool-fixture.ts";
 import { herdrName, type PoolDeps } from "../pool.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { ASK_USER, DANGEROUS_RM } from "../safety-prompt-fixture.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE } from "../worker-files.ts";
 import { closedLine, exitedLine, fakeSocket, statusLine, within } from "./fake-socket.ts";
 import { herdrEvents } from "./subscription.ts";

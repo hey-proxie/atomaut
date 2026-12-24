@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { ALLOWANCE_BACK_PROMPT, ALLOWANCE_RETRY_MS } from "./allowance.ts";
 import { ALLOWANCE_GRACE_MS, allowanceHolds, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "./queue-store/queue.ts";

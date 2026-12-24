@@ -1,8 +1,8 @@
 // @ts-check
-import { parseUntil, parseWaits } from "./wait-on/wait-parse.ts";
-import { longAskRefusal } from "./wait-on/long-ask.ts";
+import { parseUntil, parseWaits } from "../wait-on/wait-parse.ts";
+import { longAskRefusal } from "../wait-on/long-ask.ts";
 import { declaredRemains } from "./declared-remains.ts";
-import type { ProposedEdit, PullRequest, WrittenOutcome } from "./queue/queue-entries-and-outcomes.ts";
+import type { ProposedEdit, PullRequest, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 
 /** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. `worker-files.ts` re-exports it, so its importers are unchanged. */
 export const OUTCOME_FILE = "outcome.json";

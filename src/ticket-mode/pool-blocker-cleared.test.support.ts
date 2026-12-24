@@ -4,7 +4,7 @@
 import { poolFixture } from "./pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./source.ts";
+import type { PullState, TicketSource } from "./ticket-source/source.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 
 export const PR = "https://github.com/a11ign/agent-org/pull/1885";

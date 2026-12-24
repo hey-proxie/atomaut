@@ -5,9 +5,9 @@
  */
 
 import { MISSING_SKILL, quoted } from "../brief-common.ts";
-import { openDecisionOf, sectionsNeeded } from "../open-decisions.ts";
-import { OUTCOME_FILE } from "../outcome.ts";
-import type { Ticket } from "../source.ts";
+import { openDecisionOf, sectionsNeeded } from "../ticket-source/open-decisions.ts";
+import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { DECISIONS_FILE } from "../run-filing/writer.ts";
 
 /**

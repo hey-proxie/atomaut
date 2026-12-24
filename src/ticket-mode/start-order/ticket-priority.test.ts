@@ -10,8 +10,8 @@ import { poolFixture, type FixtureOptions } from "../pool-fixture.ts";
 import { PLANNER, settled } from "../pool-standoff-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource, TicketText } from "../../plugins/contracts/tracker.ts";
-import { ticketDir } from "../ticket-paths.ts";
-import { ticketReadOf } from "../ticket-read.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { startPlaces } from "./start-place.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";
 

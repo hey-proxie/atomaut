@@ -3,7 +3,7 @@ import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { TicketRequest } from "../dependency-updates/request.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { WaitingRun } from "../session-asks/session-answers.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { firingWaits, KIND_WORDS, UNROUTED_WAIT_SIGNAL, unroutedWaits, WAIT_KINDS, type FiringWait, type WaitCase, type WaitKind } from "./detect.ts";
 import { waitedFor } from "./request.ts";
 import { firstLine, kindSettler } from "./settle.ts";

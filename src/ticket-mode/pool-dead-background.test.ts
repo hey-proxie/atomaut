@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { liveRuns } from "./allowance-fixture.ts";
 import { IDLE_RESUME_MS, RESUME_PROMPT } from "./pool-resume.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { ONE_SHELL_PANE, shellStarted } from "./background-transcript-fixture.ts";
 
 const KEY = "NBF-1";

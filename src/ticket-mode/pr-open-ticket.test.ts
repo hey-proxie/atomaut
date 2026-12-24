@@ -6,10 +6,10 @@ import { KEY, BRANCH, FOLDER, TREE, CHANGED, ACCEPTANCE_FILE, ACCEPTANCE, BODY, 
 import { QUEUED_EXIT as EXIT_QUEUED } from "../gh-ledger/retry-queue.ts";
 import { REPO } from "../project/project-identity.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import { DEFAULT_KEYWORDS, type TicketSource } from "./source.ts";
+import { DEFAULT_KEYWORDS, type TicketSource } from "./ticket-source/source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";
-import { declarationOf } from "./ticket-references.ts";
+import { declarationOf } from "./ticket-source/ticket-references.ts";
 import { CI_BODY_REPORTS } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

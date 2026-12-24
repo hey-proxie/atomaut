@@ -11,7 +11,7 @@ import { boardLogOf } from "./board-log/board-log-capture.ts";
 import { PRIVATE_ADDRESS } from "./fixtures/pane/pane-fixtures.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "./worker-files.ts";
 import { logOf } from "./queue/run-log.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";

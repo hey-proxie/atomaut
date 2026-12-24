@@ -14,7 +14,7 @@ import { enqueue, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { Ticket, TicketSource } from "./source.ts";
+import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 
 const KEY = "a".repeat(48);
 const QUESTION = "Which wording should the round cap use?";

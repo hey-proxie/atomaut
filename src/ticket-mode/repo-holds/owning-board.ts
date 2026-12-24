@@ -15,7 +15,7 @@ import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes
 import { redact } from "../remote-access/remote.ts";
 import { type Forward, httpForward } from "../remote-access/remote-proxy.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
-import type { Priority } from "../source.ts";
+import type { Priority } from "../ticket-source/source.ts";
 import { heldRepoOf, reposOfEntry } from "./holds.ts";
 
 /** A clone whose repository moved: its key, the hold that says so, and where it went. */

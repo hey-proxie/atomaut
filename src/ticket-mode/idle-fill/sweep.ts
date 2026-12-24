@@ -10,7 +10,7 @@ import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
 import { find, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedOrigin } from "../queue/run-log.ts";
 import { leftToAPerson } from "../queue/run-log.ts";
-import type { Blocker, Ticket, TicketSource } from "../source.ts";
+import type { Blocker, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { chooseFill, IDLE_AFTER_MS, idleSlots, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
 import { queuedToday, withQueued, type LedgerStore } from "./ledger.ts";
 

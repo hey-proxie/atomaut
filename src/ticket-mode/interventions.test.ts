@@ -10,7 +10,7 @@ import { finish, markRunning, markStarting, observe } from "./queue/queue-transi
 import { logEvent } from "./queue/run-log.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
 import { passedOn } from "./remote-access/remote-proxy.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 
 const DAY = 86_400_000;
 const NOON = Date.UTC(2026, 9, 26, 12);

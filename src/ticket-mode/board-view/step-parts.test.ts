@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { earlyCompletionComment, nextPartRuns, nextStepRuns, queueToContinue } from "../queue/queue-next-step.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { DEFAULT_KEYWORDS } from "../source.ts";
-import { declarationOf } from "../ticket-references.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { afterDeclaredMerge, currentStepOf, partOfStepOf, remainingStepOf, type PlanStep } from "./plan-steps.ts";
 import { reasonOf } from "./run-reason.ts";
 

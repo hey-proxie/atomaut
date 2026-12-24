@@ -10,7 +10,7 @@ import { holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import { readSettingsView } from "./settings-read.ts";
 import { type KeySet, type KeysRead, settingsKeyRoute, type SettingsKeyDeps } from "./settings-key-route.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();

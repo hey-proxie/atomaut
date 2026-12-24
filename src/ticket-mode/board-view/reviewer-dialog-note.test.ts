@@ -7,7 +7,7 @@ import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outc
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
 import { finish } from "../queue/queue-transitions.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { type PullRead, pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
 import { runStatus } from "./pull-status-and-notes.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "./reviewer-dialog-note.ts";

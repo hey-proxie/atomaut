@@ -8,7 +8,7 @@ import { recordBlockers, recordHeads } from "./queue/queue-transitions.ts";
 import { recordStepBranches } from "./queue/queue-step-branches.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { stackNote, stackedOn, waitNote } from "./board-view/pull-status-and-notes.ts";
-import type { Blocker } from "./source.ts";
+import type { Blocker } from "./ticket-source/source.ts";
 
 const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;

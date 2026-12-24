@@ -10,7 +10,7 @@ import { memoryDrain, poolFixture } from "../pool-fixture.ts";
 import { finishCrashed, retryClosedRun } from "../pool-crash-retry.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { herdrName } from "../pool.ts";
-import { writerDir } from "../ticket-paths.ts";
+import { writerDir } from "../ticket-source/ticket-paths.ts";
 import { publishDir } from "../pool-paths.ts";
 import { emptyQueue, queueWriter, writerOf, writerToStart } from "../queue-store/queue.ts";
 import { find, replace, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
@@ -20,7 +20,7 @@ import { logOf } from "../queue/run-log.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { PUBLISHED_FILE } from "../worker-files.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import type { DrainRecord } from "../../install/update/update-drain.ts";
 
 const KEY = "NBF-1";

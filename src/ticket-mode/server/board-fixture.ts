@@ -10,7 +10,7 @@ import { remove as removeQueued, retry as retryQueued } from "../queue/queue-ent
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { createBoard, type BoardDeps } from "../server.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 

@@ -11,7 +11,7 @@ import { adoptCrashed } from "./queue/queue-readopt.ts";
 import { finishCrashed } from "./pool-crash-retry.ts";
 import { logOf } from "./queue/run-log.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;

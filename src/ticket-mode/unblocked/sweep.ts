@@ -25,7 +25,7 @@ import { log } from "../pool-state.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { leftToAPersonBy, markQueuedBy, type QueuedOrigin } from "../queue/run-log.ts";
 import { claimantOf } from "../settings/settings.ts";
-import type { Blocker, Ticket } from "../source.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { idleTooLong, observe, queued, READ_EVERY_MS, type Listed, type Reading, type Seen } from "./detect.ts";
 import { load, save } from "./store.ts";
 

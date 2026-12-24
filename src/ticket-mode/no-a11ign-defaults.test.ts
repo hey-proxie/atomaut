@@ -11,7 +11,7 @@ import { dependencyUpdateSweep } from "./dependency-updates/sweep.ts";
 import { emptyQueue, writerEnded } from "./queue-store/queue.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "./settings/settings.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { unroutedWaitSweep } from "./unrouted-waits/sweep.ts";
 import { waitsPathOf } from "./unrouted-waits/state.ts";
 import { defectRequests } from "./instance-health/watchdog-defect.ts";

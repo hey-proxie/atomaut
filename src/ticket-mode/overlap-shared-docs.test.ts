@@ -9,7 +9,7 @@ import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue, nextStarts } from "./queue-store/queue.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 
 const REPO = "atomaut";
 const PULL = "https://github.com/hey-proxie/atomaut/pull/2596";

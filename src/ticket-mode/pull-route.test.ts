@@ -8,7 +8,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
 import { carryOverText, pullRefOf, pullRoute, type PullRouteDeps } from "./pull-route.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
 const REPOSITORY = "a11ign/lab";

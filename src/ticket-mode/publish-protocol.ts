@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { PUBLISHED_FILE } from "../plugins/contracts/publisher.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "./brief-common.ts";
 import { instructionText } from "./instruction-text.ts";
-import { OUTCOME_FILE, outcomeExamples } from "./outcome.ts";
+import { OUTCOME_FILE, outcomeExamples } from "./ticket-source/outcome.ts";
 import type { PullRequest } from "./queue/queue-entries-and-outcomes.ts";
 
 /**

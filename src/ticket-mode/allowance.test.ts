@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { clockOf } from "./board-view/update-banner.ts";

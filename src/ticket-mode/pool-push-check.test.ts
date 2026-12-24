@@ -10,7 +10,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { ACCESS_EVIDENCE_SENTENCE, ESCALATION_RULE } from "./escalation.ts";
 import { claimsLostPush, gitErrorText, isAccessRefusal, isPullQueuedRefusal, pullSettledPrompt, PUSH_ERROR_CHARS, PUSH_TRIES } from "./pool-push-check.ts";
 import { logOf } from "./queue/run-log.ts";
-import { ticketDir, ticketFolder } from "./ticket-paths.ts";
+import { ticketDir, ticketFolder } from "./ticket-source/ticket-paths.ts";
 import { briefText } from "./worker-files.ts";
 import { mergedPullOf, openPullOf } from "./repo-holds/merged-pull.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";

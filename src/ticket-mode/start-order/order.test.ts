@@ -5,7 +5,7 @@ import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { cycleRoundStarted } from "../queue/queue-cycle.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { startPlaces } from "./start-place.ts";

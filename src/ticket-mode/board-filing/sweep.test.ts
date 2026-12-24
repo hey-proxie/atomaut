@@ -9,8 +9,8 @@ import { loadSignals, setSignals, type BoardSignal } from "../board-signals/stor
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../source.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { logAgentRequest } from "./agent-requests.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";

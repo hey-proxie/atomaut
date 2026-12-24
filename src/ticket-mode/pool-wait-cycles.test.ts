@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { waitCycles } from "./board-view/wait-cycles.ts";
 import { releasedNote, runStatus } from "./board-view/pull-status-and-notes.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./cycle-files.ts";

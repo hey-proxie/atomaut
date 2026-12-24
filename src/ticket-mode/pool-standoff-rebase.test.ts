@@ -13,7 +13,7 @@ import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith 
 import { logOf } from "./queue/run-log.ts";
 import { readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 type Word = Parameters<typeof refusedFile>[0];
 type Options = NonNullable<Parameters<typeof standoffRun>[0]>;

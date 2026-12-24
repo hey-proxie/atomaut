@@ -5,7 +5,7 @@
 import { pullsOf, type StackBaseRecord } from "../../board-view/view-types-and-filters.ts";
 import { earlierPullsOf } from "../../board-view/plan-steps.ts";
 import { settledByPulls } from "../../board-view/pull-settled.ts";
-import type { Blocker, PullState } from "../../source.ts";
+import type { Blocker, PullState } from "../../ticket-source/source.ts";
 import { logHas, logEvent } from "../run-log.ts";
 import { pathsUnread } from "../start-reads.ts";
 import { noteListedStops } from "../queue-blocker-wait.ts";

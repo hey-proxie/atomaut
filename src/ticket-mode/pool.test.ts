@@ -22,7 +22,7 @@ import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDir, ticketFolder, worktreesIn } from "./pool.ts";
 import { finish, respond } from "./queue/queue-transitions.ts";
 import { retry } from "./queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { setup, startedRun, source, ticket, turnLine, writeTranscript, approvedPr, PLANNER } from "./pool/run-setup-fixture.test.support.ts";
 import { spendSendBack } from "./pool/plan-and-ci-fixture.test.support.ts";
 import { approvedRun } from "./pool/pull-and-reviewer-fixture.test.support.ts";

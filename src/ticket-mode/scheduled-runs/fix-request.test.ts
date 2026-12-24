@@ -10,7 +10,7 @@ import { boardDependencySweep } from "../dependency-updates/board.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/settings.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { scheduledFixRequest, scheduledFixRequestsOf } from "./fix-request.ts";
 import { type RedWorkflow, saveScheduledRuns, scheduledRunsPath } from "./state.ts";
 

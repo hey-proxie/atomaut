@@ -6,7 +6,7 @@ import { afterMergeChecksPath, loadChecks, saveChecks } from "./after-merge/stor
 import type { CheckRecord } from "./after-merge/checks.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { writerDir } from "./ticket-paths.ts";
+import { writerDir } from "./ticket-source/ticket-paths.ts";
 import type { RunEvent } from "./queue/run-log.ts";
 
 const HOUR = 60 * 60_000;

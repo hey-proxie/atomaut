@@ -9,8 +9,8 @@ import { update } from "./pool-state.ts";
 import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound, holdSessionDecision } from "./queue/queue-decisions.ts";
 import { SETTLED, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
-import type { Ticket } from "./source.ts";
-import { type TicketRead } from "./ticket-read.ts";
+import type { Ticket } from "./ticket-source/source.ts";
+import { type TicketRead } from "./ticket-source/ticket-read.ts";
 
 /**
  * Whether the board follows the Decisions of a run, one that is finished or a round queued to answer it ({@link awaitsDecisionsPlace}): a pull request of its ticket is open, the tracker has not settled the ticket, it is no talk session, and the text it was

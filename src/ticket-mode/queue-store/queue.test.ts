@@ -10,7 +10,7 @@ import { liveRunCount } from "../queue/live-runs.ts";
 import { amend, byIdentifier, childOrder, refuseParents, dismiss, enqueue, isLive, leaveBatch, PLAN_BATCH_MAX, remove, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, publishDone, queuePublish, finish, markResumed, markRunning, markStarting, observe, park, recordBlockers, recordRepos, planDone, recordPullStates, recordTrackerStates, setMax, pauseQueue, resumeQueue, unpark, unreadBlockerKeys, unsettledKeys } from "../queue/queue-transitions.ts";
 import { emptyQueue, loadQueue, nextStarts, saveQueue } from "./queue.ts";
-import type { Blocker } from "../source.ts";
+import type { Blocker } from "../ticket-source/source.ts";
 import { batched, choice, keys, planChoice, queuedA, readyToMerge, ticket } from "../queue/queue-fixture.ts";
 
 test("enqueue adds what you selected, in order, once each, with no repository until the worker chooses", () => {

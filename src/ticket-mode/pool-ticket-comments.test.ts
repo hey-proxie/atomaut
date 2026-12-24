@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { batchPlanBriefText } from "./worker-files.ts";
-import type { TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const KEY = "ABC-7";
 const THEORY = "Maybe the two services share one database.";

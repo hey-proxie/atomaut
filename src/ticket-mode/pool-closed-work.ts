@@ -5,12 +5,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { log, messageOf } from "./pool-state.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf, type ClosedWorkRecord } from "./closed-work.ts";
 import type { ClosedWork } from "../plugins/contracts/code-host.ts";
 import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
-import type { PullState } from "./source.ts";
+import type { PullState } from "./ticket-source/source.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { errorLine } from "./failure-alerts/error-line.ts";
 

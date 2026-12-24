@@ -11,7 +11,7 @@
  */
 import { existsSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type OutcomeKind } from "./outcome.ts";
+import { type OutcomeKind } from "./ticket-source/outcome.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type RunPlace } from "./pool-paths.ts";

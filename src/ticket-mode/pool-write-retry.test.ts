@@ -11,9 +11,9 @@ import { poolFixture } from "./pool-fixture.ts";
 import { logOf } from "./queue/run-log.ts";
 import { WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, isRetryableWrite, writeWait } from "./outside-calls/result-write-retry.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 
 const KEY = "NBF-1";
 const DONE = { kind: "done", reason: "Dependabot's update had merged; every Done-when line holds on main", evidence: ["npm test: 12 pass"] };

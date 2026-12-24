@@ -8,7 +8,7 @@ import { requeueStarting } from "../queue/queue-readopt.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { fallbackLeft, feedbackAfterReplaced, replacedLine, replacedThisStart, requeueFresh, withFallback } from "./fallback-once.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const PR = { repo: "a11ign/agent-org", url: "https://github.com/a11ign/agent-org/pull/1" };

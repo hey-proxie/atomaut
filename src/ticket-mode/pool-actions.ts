@@ -11,7 +11,7 @@ import { respond as respondQueued, unpark } from "./queue/queue-transitions.ts";
 import { retryRefusal } from "./queue/queue-retry-refusal.ts";
 import { cloneOnDemand, organisationRepoNamed } from "./pool-org-repos.ts";
 import type { HostRepository } from "../plugins/contracts/code-host.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { syncRepoMoves } from "./repo-holds/moved-signals.ts";

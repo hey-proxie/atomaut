@@ -9,7 +9,7 @@ import { toolPinOf } from "../pool-pin.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { dismiss, enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { heldBySweep, isInstalled, mergesIn, type Merge } from "../after-merge/installed.ts";
 import { BACKFILLED, figureOfDescription, readFigure, RELIABILITY_LABEL } from "./figures.ts";
 import { reopenComment, readingsOf } from "./text.ts";

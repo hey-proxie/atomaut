@@ -9,7 +9,7 @@ import { contestedRun } from "./pool-contested-fixture.ts";
 import { herdrName } from "./pool-herdr.ts";
 import { clock, HEAD, MINUTE, PLANNER, settled, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "./queue/run-log.ts";
-import { ticketReadOf } from "./ticket-read.ts";
+import { ticketReadOf } from "./ticket-source/ticket-read.ts";
 
 const OLD_PLAN = "# Plan\n\n## Key decisions\n\n- Step 1 listens for `types: [completed]`.\n\n## Ticket decisions\n\n- Follows: the bundle stays small.\n";
 const NEW_PLAN = "# Plan\n\n## Key decisions\n\n- Step 1 listens for `types: [submitted]`: the ruleset keeps approvals on push.\n\n## Ticket decisions\n\n- Follows: the bundle stays small.\n\n## Decisions made without a person\n\n- Technical: Step 1 listens for `submitted`. Reason: `dismiss_stale_reviews_on_push` is false.\n";

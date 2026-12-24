@@ -10,7 +10,7 @@ import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { Ticket, TicketSource } from "./source.ts";
+import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 import type { DrainStore } from "./pool-drain.ts";
 import { createCallLedger, type CallLedger } from "./outside-calls/call-outcomes.ts";
 import { fakeHerdr } from "./herdr-events/fake-herdr.ts";

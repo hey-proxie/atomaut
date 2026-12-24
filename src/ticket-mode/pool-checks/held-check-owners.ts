@@ -14,7 +14,7 @@ import { type ForeignRedsRead } from "../pool-foreign-checks.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { ownerOfRed } from "../ticket-references.ts";
+import { ownerOfRed } from "../ticket-source/ticket-references.ts";
 import { heldNote } from "./held-pull-update.ts";
 import { readCheck } from "./check-log-reading.ts";
 

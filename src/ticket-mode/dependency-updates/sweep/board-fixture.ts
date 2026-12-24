@@ -8,7 +8,7 @@ import { DEPENDENCY_PULL_AUTHOR } from "../../../plugins/contracts/code-host.ts"
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../../queue-store/queue.ts";
 import { type Queue, type RunChoice } from "../../queue/queue-entries-and-outcomes.ts";
-import { type Ticket } from "../../source.ts";
+import { type Ticket } from "../../ticket-source/source.ts";
 import { dependencyUpdateSweep, type DependencySweepDeps } from "../sweep.ts";
 import { type TicketRequest } from "../request.ts";
 import { type DependencyState, type Entry } from "../filed.ts";

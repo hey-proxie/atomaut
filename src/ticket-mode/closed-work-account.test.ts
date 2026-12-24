@@ -12,8 +12,8 @@ import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, close
 import { CLOSED_PULLS_DIR, type ClosedWorkRecord } from "./closed-work.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { batchPlanBriefText, briefText, planBriefText } from "./worker-files.ts";
-import type { TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const FIRST = "1234567".padEnd(40, "a");
 const SECOND = "7654321".padEnd(40, "b");

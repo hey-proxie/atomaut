@@ -8,7 +8,7 @@ import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "./q
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { join } from "node:path";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginHolds, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";

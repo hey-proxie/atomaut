@@ -10,7 +10,7 @@ import { holderMove } from "./board-view/long-waits.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./source.ts";
+import type { PullState, TicketSource } from "./ticket-source/source.ts";
 
 const IDLE = "NBF-1";
 const DEPENDENT = "NBF-2";

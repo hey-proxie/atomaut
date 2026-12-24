@@ -7,7 +7,7 @@ import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { liveRuns, MIN } from "./allowance-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { IDLE_RESUME_MS, RESUME_PROMPT, transcriptLiveUntil } from "./pool-resume.ts";
 import { BACKGROUND_WAIT_MS } from "./board-view/wait-deadline.ts";
 import { logOf } from "./queue/run-log.ts";

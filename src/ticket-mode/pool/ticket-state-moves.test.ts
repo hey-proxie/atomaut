@@ -20,7 +20,7 @@ import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-
 import { isParked, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { batchDir, batchFolder, herdrName, ticketDir } from "../pool.ts";
 import { replace, retry } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { endedOn, withStderrCaptured, setup, settled, source, PLANNER, closes, BATCH_PLANNER, BATCH, spendFreshPlanner, put, plannedBatch, writeTranscript, turnLine } from "./run-setup-fixture.test.support.ts";
 import { stateTracker } from "./tracker-and-writer-fixture.test.support.ts";
 import { batchTracker } from "./plan-and-ci-fixture.test.support.ts";

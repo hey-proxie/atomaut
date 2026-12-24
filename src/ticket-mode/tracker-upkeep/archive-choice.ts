@@ -5,7 +5,7 @@
  * open ticket related to it, an hour (HEY-293). PURE.
  */
 import type { ChecksFile } from "../after-merge/checks.ts";
-import type { ClosedTicket } from "../source.ts";
+import type { ClosedTicket } from "../ticket-source/source.ts";
 import type { TrackerUpkeep } from "./state.ts";
 
 /** How many days after it closed a ticket is archived: the longest window an After-merge check is given (`7d`), and what the chairman's archive of 2026-12-05 kept. */

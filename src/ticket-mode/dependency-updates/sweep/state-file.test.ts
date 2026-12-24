@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { type Ticket } from "../../source.ts";
+import { type Ticket } from "../../ticket-source/source.ts";
 import { dependencyUpdateSweep } from "../sweep.ts";
 import { board, REPO, DEPENDENCY_EPIC } from "./board-fixture.ts";
 

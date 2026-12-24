@@ -29,7 +29,7 @@ import { type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts"
 import { isTicketWriter, type TicketWriterRun } from "./queue/writer-modes.ts";
 import { EFFORTS, MODELS, readSettingsView } from "./settings-read.ts";
 import { hostFilePath, type TicketSettings } from "./settings/settings.ts";
-import type { ScopePage, Ticket, TicketSource, TrackerProject } from "./source.ts";
+import type { ScopePage, Ticket, TicketSource, TrackerProject } from "./ticket-source/source.ts";
 import { suggestionView } from "./ticket-picking/suggest-model.ts";
 import { type Readiness, readinessRoute } from "./readiness.ts";
 import { type TerminalRun, terminalRunOf } from "./remote-access/terminal-pair.ts";

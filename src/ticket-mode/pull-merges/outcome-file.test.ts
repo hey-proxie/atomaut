@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { checkOutcome } from "../outcome.ts";
+import { checkOutcome } from "../ticket-source/outcome.ts";
 import { board, COMMIT, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
 import { settledPulls } from "./outcome-file.ts";
 import { syncPullMerges } from "./sweep.ts";

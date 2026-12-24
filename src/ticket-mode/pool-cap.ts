@@ -7,7 +7,7 @@ import { type PoolContext } from "./pool-context.ts";
 import { log, messageOf, runPlace, update } from "./pool-state.ts";
 import { capDecided, MAX_CAP_PLANS, ticketWaitEnded, ticketWaits, type CapDecision } from "./queue/queue-cap.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { PLAN_DIR } from "./worker-files.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 

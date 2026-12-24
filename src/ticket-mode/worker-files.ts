@@ -2,7 +2,7 @@
 import { trackerRenamedTools } from "../plugins/registry.ts";
 import { PUBLISHED_FILE } from "../plugins/contracts/publisher.ts";
 import { boardFiledBriefText } from "./run-filing/brief.ts";
-import { OUTCOME_FILE } from "./outcome.ts";
+import { OUTCOME_FILE } from "./ticket-source/outcome.ts";
 import { grillBriefText } from "./worker-files/grill-brief.ts";
 import { writerRunText, type WriterBriefInputs } from "./worker-files/writer-brief-text.ts";
 

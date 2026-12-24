@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { claimantOf } from "../settings/settings.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { dismiss as dismissRun } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { ticket, queueFinished, board, trackerClaimedBy, inProgress } from "./board-fixture.ts";
 

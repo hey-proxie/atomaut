@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { logged, run, seedMerged, world, type World } from "./pool-blocker-cleared.test.support.ts";
 import { queueOnChoice } from "./queue/queue-rechoose.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const [FIRST, SECOND, THIRD] = [1, 2, 3].map((n) => `https://github.com/a11ign/agent-org/pull/188${n}`);
 const RECORD = [1, 2, 3].map((step) => ({ step, of: 4, prs: [] }));

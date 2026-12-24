@@ -21,7 +21,7 @@ import type { ProblemOptions } from "./plugins.ts";
 import { type Api, answerKeyed, plansOf, type ReadBoard, readinessAnswer, readRoute, terminalRunFor, trackerReads } from "./read-routes.ts";
 import { instanceReadiness } from "./readiness.ts";
 import { hostFilePath, type TicketSettings } from "./settings/settings.ts";
-import type { TicketSource } from "./source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import { onListenFailure } from "./server/start-exit.ts";
 import { applyCopies, type BoardSnapshot, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type SnapshotPost, type ToBoard, type ToRequests } from "./thread-messages.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";

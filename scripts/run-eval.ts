@@ -19,7 +19,7 @@ import { outcomesPath } from "../src/ticket-mode/outcomes/outcome-record.ts";
 import { readChoice } from "../src/ticket-mode/read-routes.ts";
 import { hostFilePath, readTicketSettings, type TicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
-import { DEFAULT_KEYWORDS } from "../src/ticket-mode/source.ts";
+import { DEFAULT_KEYWORDS } from "../src/ticket-mode/ticket-source/source.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 
 const HOUR = 3_600_000;

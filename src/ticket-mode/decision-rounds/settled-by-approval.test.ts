@@ -13,7 +13,7 @@ import { APP_LOGIN, clock, HEAD, MINUTE, REPO, settled, standoffRun, trackerWith
 import { wokenPassFinished } from "../pool-settled-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
-import { ticketReadOf } from "../ticket-read.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 
 const KEY = "NBF-1";
 const DESCRIPTION = "## Why\n\nScore it.";

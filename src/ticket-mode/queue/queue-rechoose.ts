@@ -2,7 +2,7 @@ import { stalledAfterMerge, type PlanStep } from "../board-view/plan-steps.ts";
 import { enqueue, find, replace, type Entry, type PlanFirst, type Queue, type RunChoice } from "./queue-entries-and-outcomes.ts";
 import { continuationOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
 import { logEvent } from "./run-log.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 /**
  * What queuing a ticket already on the board did to its model and effort (A11-543):

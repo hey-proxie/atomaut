@@ -14,7 +14,7 @@ import { runPath, storeRun, type StoredRun } from "../run-eval/store.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { ATTEMPTS_FILE, PULL_BODY_FILE, type Git } from "../run-eval/sandbox.ts";
 import { type EvalEntry } from "../run-eval/set.ts";
-import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/source.ts";
+import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 
 const git: Git = (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const commitAll = (repo: string, files: Record<string, string>, message: string): string => {

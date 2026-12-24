@@ -11,7 +11,7 @@ import { APP_LOGIN, clock, HEAD, MINUTE, PLANNER, settled, standoffRun, trackerW
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
 import { MAX_RESULT_CHARS, sessionAnswersPath } from "./session-asks/session-answers.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const DESCRIPTION = "## Why\n\nScore it.";
 const DECIDED = "The speech is scored from a fresh fleet capture.";

@@ -6,14 +6,14 @@
 
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
-import type { Ticket } from "../source.ts";
-import type { TicketRead } from "../ticket-read.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { diffText, readLine } from "../brief-ticket-text.ts";
 import { heldText } from "../ci-spend/rules.ts";
 import { decisionsChange, decisionsChangedSection, type DecisionsChange } from "../decisions-change.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-common.ts";
 import { ESCALATION_RULE } from "../escalation.ts";
-import { OUTCOME_FILE, outcomeExamples } from "../outcome.ts";
+import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-scope.ts";
 import { EVIDENCE_BUDGET_RULE } from "../evidence-budget.ts";

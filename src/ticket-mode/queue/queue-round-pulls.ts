@@ -1,12 +1,12 @@
 // @ts-check
-import type { PullState } from "../source.ts";
+import type { PullState } from "../ticket-source/source.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { briefsWorker, heldDecisionsOf, type HeldDecision } from "./held-decisions.ts";
 import { type ApprovedPull, logEvent, logHas, logOf, type RoundCause, type RunEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { decisionsOf } from "../ticket-decisions.ts";
-import type { TicketRead } from "../ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { finish, recordPullStates } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 

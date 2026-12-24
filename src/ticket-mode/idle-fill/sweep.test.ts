@@ -7,7 +7,7 @@ import { enqueue, remove, type Queue, type RunChoice } from "../queue/queue-entr
 import { recordReservations } from "../queue/queue-reserve.ts";
 import { logOf, markQueuedBy } from "../queue/run-log.ts";
 import { finish, markRunning, markStarting, recordPaths, recordPathsFailure, resumeQueue } from "../queue/queue-transitions.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import type { IdleFillLedger } from "./ledger.ts";
 import { idleFillSweep, IDLE_FILL_ORIGIN, type IdleFillDeps } from "./sweep.ts";
 
