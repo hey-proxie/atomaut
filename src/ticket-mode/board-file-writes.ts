@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, resolve, sep } from "node:path";
 import { escapeRegExp } from "../lib/escape-regexp.ts";
 import { followCommands } from "./git-commands.ts";
-import { baseName, handedScripts, programAt, WRAPPERS } from "./shell-handoffs.ts";
+import { baseName, handedScripts, programAt } from "./shell-handoffs.ts";
 import type { ShellCommand } from "./shell-syntax.ts";
 import { KNOWN_READERS, writtenBy } from "./unread-commands.ts";
 
@@ -100,21 +100,11 @@ function noteAndFill(seen: Seen, { names, variables }: Judged): Given {
   const { words } = seen.command;
   const at = programAt(words);
   const filled = words.map((word) => fill(word, variables));
-  const program = programNamed(words, at);
+  const program = at < 0 ? "" : baseName(words[at]);
   const assigned = program === "read" ? readFrom(seen, filled) : assignmentsIn(filled, at);
   assigned.forEach(([name, value]) => holdPath({ name, value }, { names, variables }));
   return { program, words: filled, seen };
 }
-
-/** The program `words` run, found at `at`. A wrapper's option may be taken to have the program as its value (`xargs -r rm`), so after any wrapper but `flock` it is the first word that is no option, number, assignment or `{}`. */
-function programNamed(words: readonly string[], at: number): string {
-  const wrapper = words.findIndex((word) => WRAPPERS.has(baseName(word)));
-  if (wrapper < 0 || isFoundRight(words, { wrapper, at })) return at < 0 ? "" : baseName(words[at]);
-  return baseName(words.slice(wrapper + 1).find((word) => !/^-|^\d|=|^\{\}$/.test(word) && !WRAPPERS.has(baseName(word))) ?? "");
-}
-
-/** Whether the program `words` run is surely at `at`: before the `wrapper`, or after a `flock`, whose argument is its own. */
-const isFoundRight = (words: readonly string[], { wrapper, at }: Readonly<{ wrapper: number; at: number }>): boolean => at >= 0 && (at < wrapper || baseName(words[wrapper]) === "flock");
 
 /** Note in `variables` that `name` holds a board file's path, when its `value` is one of the `names` or a substitution that gives one. */
 function holdPath({ name, value }: Readonly<{ name: string; value: string }>, { names, variables }: Pick<Judged, "names" | "variables">): void {
