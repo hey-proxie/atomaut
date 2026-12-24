@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 
 /**
  * The identity a `not ok` line names, stripped of the number that can differ between two runs of the SAME
@@ -23,7 +23,7 @@ export function testIdentity(notOkLine: string): string {
  * Prints the failing subtests, then the `RECHECK_RESULT` line that the workflow captures to decide `result=fail` or `result=unknown`, so that line's text must not change.
  */
 function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/parent-recheck-summary.ts <log-file>" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/queue/parent-recheck-summary.ts <log-file>" });
   const path = process.argv[2];
   if (!path) {
     reportMissingLogPath();
@@ -34,7 +34,7 @@ function main() {
 }
 
 function reportMissingLogPath(): void {
-  process.stderr.write("usage: node packages/agent-org/src/parent-recheck-summary.ts <log-file>\n");
+  process.stderr.write("usage: node packages/agent-org/src/queue/parent-recheck-summary.ts <log-file>\n");
   process.exitCode = 2;
 }
 

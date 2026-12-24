@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { forgetActivation } from "../../plugins/active.ts";
 import type { FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
-import { prRow, renderOpenPRs, armedState, queueEntries, openPRs, requiredContexts } from "../../queue-table.ts";
+import { prRow, renderOpenPRs, armedState, queueEntries, openPRs, requiredContexts } from "../../queue/queue-table.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { NOW, pr, tableWorld } from "./queue-table-fixture.ts";
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -181,7 +181,7 @@ function codeOutsideArmedState(source: string): string {
     .replace(/(export function queueEntries\([^\n]*\)): Map<[^\n]*> \| null \{/, "$1 {");
 }
 
-const queueTableSource = () => readFileSync(new URL("../../queue-table.ts", import.meta.url), "utf8");
+const queueTableSource = () => readFileSync(new URL("../../queue/queue-table.ts", import.meta.url), "utf8");
 
 test("#2245 no second derivation of `armed`, however spelled: the fields are read only inside armedState", () => {
   const outside = codeOutsideArmedState(queueTableSource());

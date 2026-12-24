@@ -13,21 +13,21 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL } from "./claims/claim-labels.ts";
-import { inScope, fetchOpenIssuesChecked, fetchReadyRowsWithBodies, fetchReportedOpenIssueNumbers } from "./ready-label-audit/tracker-walk.ts";
-import type { AuditScope } from "./ready-label-audit/tracker-walk.ts";
-import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "./ready-label-audit/dead-claims.ts";
-import type { StaleClaim } from "./ready-label-audit/dead-claims.ts";
-import { MUTEX_LABELS, reportMutexViolations, reportHandClaims, reportBothBoardLabels, reportStrandedByIncompleteDecline, reportStateLabels } from "./ready-label-audit/label-contradictions.ts";
-import { reportStatusLabelDisagreements, reportUnclaimableReadyRows, reportAbsentFromBoard, openRowsAbsentFromBoard } from "./ready-label-audit/board-and-template-checks.ts";
-import { reportInvisibleRows, reportLabelless, reportClosedDebris, invisibleRows, labellessRows } from "./ready-label-audit/reachability-and-debris.ts";
-import { reportAlreadyMerged, reportSoleUnmergedCloser } from "./ready-label-audit/merged-closer-checks.ts";
-import { reportUnattributableClosedRows } from "./ready-label-audit/provenance-checks.ts";
-import { reportCoverageTrackerDisagreement, reportReleaseDrift, reportGuidanceDrift, readRowFilingDoc } from "./ready-label-audit/coverage-and-filing-checks.ts";
-import { reportProseBlockers, reportNewUmbrellaEdges, newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "./ready-label-audit/waits-and-umbrella-edges.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { inScope, fetchOpenIssuesChecked, fetchReadyRowsWithBodies, fetchReportedOpenIssueNumbers } from "../ready-label-audit/tracker-walk.ts";
+import type { AuditScope } from "../ready-label-audit/tracker-walk.ts";
+import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "../ready-label-audit/dead-claims.ts";
+import type { StaleClaim } from "../ready-label-audit/dead-claims.ts";
+import { MUTEX_LABELS, reportMutexViolations, reportHandClaims, reportBothBoardLabels, reportStrandedByIncompleteDecline, reportStateLabels } from "../ready-label-audit/label-contradictions.ts";
+import { reportStatusLabelDisagreements, reportUnclaimableReadyRows, reportAbsentFromBoard, openRowsAbsentFromBoard } from "../ready-label-audit/board-and-template-checks.ts";
+import { reportInvisibleRows, reportLabelless, reportClosedDebris, invisibleRows, labellessRows } from "../ready-label-audit/reachability-and-debris.ts";
+import { reportAlreadyMerged, reportSoleUnmergedCloser } from "../ready-label-audit/merged-closer-checks.ts";
+import { reportUnattributableClosedRows } from "../ready-label-audit/provenance-checks.ts";
+import { reportCoverageTrackerDisagreement, reportReleaseDrift, reportGuidanceDrift, readRowFilingDoc } from "../ready-label-audit/coverage-and-filing-checks.ts";
+import { reportProseBlockers, reportNewUmbrellaEdges, newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../ready-label-audit/waits-and-umbrella-edges.ts";
 
 export { READY_LABEL, WAS_READY_LABEL, MUTEX_LABELS, fetchOpenIssuesChecked, fetchReportedOpenIssueNumbers, fetchReadyRowsWithBodies, invisibleRows, labellessRows, reportStateLabels, openRowsAbsentFromBoard, readRowFilingDoc, UMBRELLA_EDGE_REFUSED_FROM, newUmbrellaEdges };
 

@@ -32,7 +32,7 @@ import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../gh/gh-author-fallback.ts";
 import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { QUEUE_ENTRY_NO_RUN_FLAG } from "../work-gate/causes/queue-entry-no-run.ts";
 import { RECHECK_FLAG } from "../work-gate/shared-file-orders.ts";
-import { AUTO_UNPARK_FLAG } from "../unpark-satisfied.ts";
+import { AUTO_UNPARK_FLAG } from "../queue/unpark-satisfied.ts";
 import { OPEN_PR_HOLD_FLAG } from "../prune-worktrees.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../messaging/core.ts";
 import { ACCOUNT_LIMIT_FLAG } from "../accounts/account-limit.ts";

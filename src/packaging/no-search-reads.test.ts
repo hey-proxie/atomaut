@@ -32,7 +32,7 @@ import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** A module's text, and for a module that a move left beside its folder (`src/dora/` stayed at `src/` when `dora.ts` moved), that folder's text too. */
-const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora" };
+const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit" };
 const sourceOf = (file: string): string => {
   const folder = SIBLING_FOLDERS[file];
   if (folder === undefined) return moduleSource(file);
@@ -58,11 +58,11 @@ const ROOT = new Set(["src"]);
 afterEach(() => forgetActivation());
 
 test("POSITIVE CONTROL: the claim reads who holds what from the code host's rows -- the file each holds and what blocks it (that the read is no search is the plugin's: rows-by-label.test.ts)", () => {
-  trackerHolding({ number: 5032, file: "src/work-gate.ts" }, { number: 948, file: "src/queue-table.ts" }, { number: 77, file: "src/other.ts", labels: ["ready"] });
+  trackerHolding({ number: 5032, file: "src/work-gate.ts" }, { number: 948, file: "src/queue/queue-table.ts" }, { number: 77, file: "src/other.ts", labels: ["ready"] });
   const regions = lookupClaimedRegions({ repo: TRACKER, rootFiles: ROOT });
   assert.deepEqual(regions, [
     { number: 5032, files: ["src/work-gate.ts"], blockedBy: [5033] },
-    { number: 948, files: ["src/queue-table.ts"], blockedBy: [949] },
+    { number: 948, files: ["src/queue/queue-table.ts"], blockedBy: [949] },
   ], "the rows that hold a claim, and not the one that is only ready");
 });
 
@@ -89,9 +89,9 @@ const SEARCH_FLAGS = new Set(["--label", "-l", "--search", "-S", "--author", "-A
  */
 const COVERED = [
   "row-claim.ts", "readings/sweep-window.ts", "ci/ci-failure-class.ts",
-  "work-gate.ts", "queue-table.ts", "work-tick.ts",
+  "work-gate.ts", "queue/queue-table.ts", "work-tick.ts",
   "wake.ts", "row-file.ts",
-  "ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts", "readings/dora.ts",
+  "queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts", "readings/dora.ts",
   "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts",
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
   ...readdirSync(join(SRC, "row-claim"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `row-claim/${f}`),
@@ -103,7 +103,7 @@ const COVERED = [
 test("NEGATIVE CONTROL (source): no file the claim or the gate reads through builds a list argv carrying `--label` or `--search`", () => {
   assert.ok(COVERED.includes("row-claim/file-overlap-rule.ts") && COVERED.includes("ticket-port/rows-by-label.ts"),
     "the walk sees the files this row converted: an empty walk would pass for the wrong reason");
-  assert.ok(["work-gate.ts", "queue-table.ts", "work-tick.ts", "work-gate/org-health.ts"].every((file) => COVERED.includes(file)), "and the gate's own files (#5050)");
+  assert.ok(["work-gate.ts", "queue/queue-table.ts", "work-tick.ts", "work-gate/org-health.ts"].every((file) => COVERED.includes(file)), "and the gate's own files (#5050)");
   for (const file of COVERED) assert.deepEqual(searchBackedLists(sourceOf(file)), [], `${file} lists rows through a SEARCH`);
 });
 
@@ -247,7 +247,7 @@ test("a label with MORE rows than one page of the connection is NOT answered fro
 /**
  * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
-const TWELVE = ["ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts",
+const TWELVE = ["queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts",
   "readings/dora.ts", "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts"];
 
 /**

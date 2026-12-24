@@ -6,14 +6,14 @@
  * The entry guard compares realpaths, since a bare file:// comparison misreads a path with a space in it or a symlinked checkout.
  */
 import { execFileSync } from "node:child_process";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { outsideArmOn } from "./pulls/arm-pr.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { rows } from "./plugins/rows.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+import { outsideArmOn } from "../pulls/arm-pr.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "./ci/newest-check-run.ts";
+import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "../ci/newest-check-run.ts";
 /**
  * A lookup that failed exits CANNOT_ASK, which is inconclusive and never read as fine.
  */
@@ -60,7 +60,7 @@ export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest?: 
  * The report reads and reports: the flag only decides whether the copy run from outside the project exists, which is made only when the project's `decisions.json` switches `outside.arm` on.
  */
 function main() {
-  refuseUnknownFlags(["--outside-switches="], { entry: import.meta.url, command: "node packages/agent-org/src/queue-stalled.ts" });
+  refuseUnknownFlags(["--outside-switches="], { entry: import.meta.url, command: "node packages/agent-org/src/queue/queue-stalled.ts" });
   exitUnlessOutsideArmed(flagValue(process.argv, "outside-switches"));
   const repo = repositoryFromEnvOrExit();
   const prs = listOpenPullsOrExit(repo);

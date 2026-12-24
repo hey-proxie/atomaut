@@ -49,7 +49,7 @@ function searchRefusingRun(held: ReturnType<typeof claimed>[]) {
 }
 
 test("POSITIVE CONTROL: with every `--label` and `--search` argv refused, the claim still reads who holds what -- as one connection read -- and the fake DOES refuse a search", () => {
-  const { run, calls } = searchRefusingRun([claimed(5032, "src/work-gate.ts"), claimed(948, "src/queue-table.ts")]);
+  const { run, calls } = searchRefusingRun([claimed(5032, "src/work-gate.ts"), claimed(948, "src/queue/queue-table.ts")]);
   assert.throws(() => run(["issue", "list", "--label", "in-progress"]), /rate limit already exceeded/, "the control: the fake is a refusing one, so a pass below is not a fake that accepts anything");
   calls.length = 0;
   const held = rows().readClaimedRows({ run, repo: TRACKER });

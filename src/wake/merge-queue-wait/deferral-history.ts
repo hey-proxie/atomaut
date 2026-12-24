@@ -3,7 +3,7 @@
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DEFERRAL_LOG_FILE, recordEndedDeferrals } from "../../deferral-log.ts";
+import { DEFERRAL_LOG_FILE, recordEndedDeferrals } from "../../queue/deferral-log.ts";
 import { handoffBacklog } from "../fyi-queue.ts";
 import { readLedgerDeliveries, readTextOrNull } from "./ledger-deliveries-reading.ts";
 

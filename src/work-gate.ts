@@ -37,7 +37,7 @@ import { orgHealthTogether, readSweepFact, rulingOrdersNow, waitTickFacts } from
 import { approvedUnqueuedNow } from "./pulls/approved-unqueued.ts";
 import { recordRouteOutcomesOnHost } from "./work-gate/route-outcome-pass.ts";
 import { quietOrgHealth } from "./work-gate/org-health-suppression.ts";
-import { unparkOtherTrackers, unparkingWaits, withTrackerRows } from "./unpark-satisfied.ts";
+import { unparkOtherTrackers, unparkingWaits, withTrackerRows } from "./queue/unpark-satisfied.ts";
 import { withWaitingEdges } from "./work-gate/pr-waits.ts";
 import { withPrOwners } from "./work-gate/pr-owners.ts";
 import { rowCallCountSignals, liveClaudeTurns, readWaitClearedAt } from "./work-gate/row-call-count-orders.ts";

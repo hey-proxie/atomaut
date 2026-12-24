@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { commandProgram } from "../command-program.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import * as unpark from "../unpark-satisfied.ts";
-import { githubIo } from "../unpark-satisfied.ts";
+import * as unpark from "../queue/unpark-satisfied.ts";
+import { githubIo } from "../queue/unpark-satisfied.ts";
 
 /**
  * Runs `git` with a test identity and returns its trimmed output.
@@ -141,12 +141,12 @@ test("(#4202) PIN: every script the gate starts that carries a launch guard is r
   const source = new URL("../", import.meta.url);
   const read = (f: string) => readFileSync(new URL(f, source), "utf8");
   const sourceRoot = fileURLToPath(source);
-  const byPath = (f: string) => [...read(f).matchAll(/new URL\("\.\/([a-z-]+\.ts)", import\.meta\.url\)/g)].map((m) => m[1]);
+  const byPath = (f: string) => [...read(f).matchAll(/new URL\("(?:\.\/|\.\.\/)([a-z-]+\.ts)", import\.meta\.url\)/g)].map((m) => m[1]);
   const byCommand = (f: string) => [...read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g)].map((m) => relative(sourceRoot, commandProgram(m[1])));
-  const starters = ["./work-gate.ts", "./unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
+  const starters = ["./work-gate.ts", "./queue/unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
   const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].sort();
   const guarded = children.filter((c) => /\blaunchGate\(/.test(read(`./${c}`)));
   assert.deepEqual(children.map((child) => `../${child}`), GATE_CHILDREN);
   assert.deepEqual(guarded, ["row-file.ts"], "a new guarded child needs the owned worktree too: add it here and run it from tickWorktree()");
-  assert.match(read("./unpark-satisfied.ts"), /spawnSync\(process\.execPath, \[ROW_FILE_ENTRY[^\n]*cwd: launch\.dir/, "row-file is spawned from the owned worktree");
+  assert.match(read("./queue/unpark-satisfied.ts"), /spawnSync\(process\.execPath, \[ROW_FILE_ENTRY[^\n]*cwd: launch\.dir/, "row-file is spawned from the owned worktree");
 });

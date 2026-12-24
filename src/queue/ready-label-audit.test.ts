@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import * as audit from "./ready-label-audit.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { holdRepository } from "./plugins/fakes/code-host-health.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import { holdRepository } from "../plugins/fakes/code-host-health.ts";
 
 const HOME = "a11ign/a11ign";
 const ORG = "a11ign/agent-org";
