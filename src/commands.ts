@@ -60,7 +60,7 @@ export const COMMANDS = {
   "pr:hold": "pulls/pr-hold.ts",
   "pr:open": "pulls/pr-open.ts",
   "pr:release": "pulls/pr-hold.ts",
-  "primary:mark": "mark-primary-checkout.ts",
+  "primary:mark": "checkout/mark-primary-checkout.ts",
   "primary:update": "update-primary.ts",
   "process": "ticket-mode/ticket-process/command.ts",
   "prompt:session": "sessions/prompt-session.ts",

@@ -3,8 +3,8 @@
 import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 
 const KEY = "a11y.primaryCheckout";
 

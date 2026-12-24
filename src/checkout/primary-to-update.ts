@@ -1,6 +1,6 @@
 import { basename, dirname } from "node:path";
-import { flagValue } from "./lib/cli-flags.ts";
-import { hostFilePath } from "./install/paths.ts";
+import { flagValue } from "../lib/cli-flags.ts";
+import { hostFilePath } from "../install/paths.ts";
 
 /**
  * The seams `primaryToUpdate` reads through: `git` runs git in a directory and throws as `execFileSync` does, `readHost` answers a host file's
@@ -46,7 +46,7 @@ export async function primaryToUpdate(seams: PrimaryToUpdateSeams): Promise<stri
  * run whose shell has no `$ATOMAUT_HOST`, so nothing in `update-primary.ts` imports it statically.
  */
 export async function hostPrimaryCheckout(): Promise<string> {
-  return (await import("./project/project-config.ts")).HOME_CHECKOUT;
+  return (await import("../project/project-config.ts")).HOME_CHECKOUT;
 }
 
 /** The absolute git common directory of the repository `cwd` is in, asked of `git`, or `null` when it is in none (git's exit 128). Any other failure is thrown. */
