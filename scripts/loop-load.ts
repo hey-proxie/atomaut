@@ -30,6 +30,8 @@ const BOARD_LOG_READ = `/api/board-log?since=${Date.now() - 3_600_000}&kind=fill
 /** The host's health (A11-478): its load, cores, services and update status. */
 const HOST_READ = "/api/host";
 const ERRORS_READ = `/api/monitoring/errors?since=${Date.now() - 3_600_000}`;
+/** The pull requests a person handed the board, as `follow_pr` lists them. */
+const FOLLOWED_READ = "/api/pulls/followed";
 /** The host's budget (HEY-143), as the `budget` tool reads it. */
 const BUDGET_READ = "/api/budget";
 /** The end of a run's terminal (A11-479), as `pane {key}` reads it. Where the throwaway board has no run of the key, the 404 is timed all the same. */
@@ -49,13 +51,13 @@ const REPO_FILE_READ = "/api/repo-file?repo=lab&path=README.md";
  */
 export const ROUTES = ["/api/config", "/api/settings", "/api/plugins", "/api/pick", "/api/people", "/api/projects", "/api/search?q=queue", "/api/tickets", "/api/tickets?assignee=me", "/api/tickets?project=web", "/api/parents", "/api/queue", "/api/writer",
   "/api/session-asks", "/api/board-signals", "/api/filings", "/api/unrouted-waits", "/api/health", "/api/interventions", "/api/flakes", "/api/ci-weeks", "/api/outcomes", "/api/suggestion?keys=NBF-1",
-  PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ];
+  PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ, FOLLOWED_READ];
 /**
  * The GET routes the board thread answers (A11-282): `/api/session-asks` marks each check it lists as sent, a change to the checks file, whose one writer is the board thread, and `/api/board-signals` (A11-533) and `/api/filings` (HEY-160) are answered beside it; and
- * `/api/pulls/record` (A11-477) reads one pull request through the board's code host, whose plugins are the board thread's (`mcp-routes.ts`), and `/api/board-log` and `/api/host` (A11-478) and `/api/pane` (A11-479) and `/api/page-address` (A11-480) and `/api/settings/keys` and `/api/doctor` (A11-504) and `/api/repo-file` (A11-505) and `/api/budget` (HEY-143) and `/api/monitoring/errors` (HEY-289) are answered there too. They are
+ * `/api/pulls/record` (A11-477) reads one pull request through the board's code host, whose plugins are the board thread's (`mcp-routes.ts`), and `/api/board-log` and `/api/host` (A11-478) and `/api/pane` (A11-479) and `/api/page-address` (A11-480) and `/api/settings/keys` and `/api/doctor` (A11-504) and `/api/repo-file` (A11-505) and `/api/budget` (HEY-143) and `/api/monitoring/errors` (HEY-289) and `/api/pulls/followed` (`follow_pr`) are answered there too. They are
  * timed and shown, and held to no bound: they wait while the board thread is held, as every write does. A session reads them, never a board page.
  */
-export const BOARD_THREAD_ROUTES: readonly string[] = ["/api/session-asks", "/api/board-signals", "/api/filings", PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ];
+export const BOARD_THREAD_ROUTES: readonly string[] = ["/api/session-asks", "/api/board-signals", "/api/filings", PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ, FOLLOWED_READ];
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 

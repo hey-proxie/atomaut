@@ -1,0 +1,42 @@
+// @ts-check
+/** module: the board the tests of `follow_pr` share: a pool over the in-memory code host and reviewer, whose run NBF-1 holds pull request 11, beside pull request 12, which no run opened */
+import { attentionItems } from "../../mcp/needs-attention.ts";
+import type { FakePull } from "../../plugins/fakes/code-host.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { mcpRoutes } from "../mcp-routes.ts";
+import { board } from "../pull-review-route-fixture.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port.ts";
+import { loadFollowed } from "./store.ts";
+
+/** What a route answers, as the tests read it. */
+type Said = Readonly<{ said?: string; error?: string; pulls?: readonly Readonly<{ state: string }>[] }>;
+
+/** The board, with pull request 12 at head `h1` and `over` laid on it, its checks still running unless `over` says otherwise. */
+export async function followBoard(over: Partial<FakePull> = {}) {
+  const clock = { now: 1000 };
+  const run = await board({ now: () => clock.now });
+  const { url } = run.host.seedPull(run.repo, 12, { head: "h1", settled: false, trust: "inside", ...over });
+  const { stateDir } = run.fixture.settings;
+  return {
+    ...run, clock, url, stateDir, pull: run.host.pullAt(url)!, ...drivenBy(run, url, () => clock.now),
+    followed: () => loadFollowed(stateDir).map((pull) => pull.url),
+    items: () => attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(stateDir) }, clock.now),
+    startedOn: () => run.reviewer.started.filter(({ pr }) => pr === url).map(({ head }) => head),
+  };
+}
+
+/** The person's calls about the pull request at `url` on the board `run`, at the time `now` says, its sweep of green heads, and a restart of its pool, which the later calls and sweeps go to. */
+function drivenBy(run: Awaited<ReturnType<typeof board>>, url: string, now: () => number) {
+  const pool = { current: run.pool };
+  const routes = { source: {} as never, now, codeHost: run.host, repositories: async () => [run.repo] };
+  const send = async (method: string, path: string, body = {}) => (await mcpRoutes({ ...routes, following: pool.current.following }, { method, path, body })) as [number, Said];
+  return {
+    follow: (body = {}) => send("POST", "/api/pulls/follow", { pull: url, confirm: true, ...body }),
+    list: async () => (await send("GET", "/api/pulls/followed"))[1].pulls ?? [],
+    sweep: () => pool.current.startGreenReviewers(),
+    restartPool: () => { pool.current = run.restartBoard(); },
+  };
+}
+
+/** The reviewer's review of `head` that asks for changes, with `body`. */
+export const changesAt = (head: string, body: string): FakePull["reviews"][number] => ({ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: 500, body });

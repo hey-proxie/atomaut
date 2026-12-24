@@ -10,7 +10,7 @@ import { ATTENTION_LANES, type AttentionLane, countsOf, laneOf } from "./lanes.t
 
 /** Each kind of item and the lane it is in: a person decides in needs-you, the board files held filings itself, the managing agent acts on the rest, and the board's own faults are health. */
 const LANE_OF_KIND: Readonly<Record<(typeof ATTENTION_KINDS)[number], AttentionLane>> = {
-  "session-ask": "needs-you", "trust-defect": "needs-you", "needs-you": "needs-you", "claude-login": "needs-you", "repo-held": "needs-you", "request-failed": "needs-you",
+  "session-ask": "needs-you", "trust-defect": "needs-you", "needs-you": "needs-you", "claude-login": "needs-you", "repo-held": "needs-you", "request-failed": "needs-you", "followed-pull": "needs-you",
   "filing-held": "findings-waiting",
   "tracker-full": "health", "workflow-not-starting": "health", "not-starting": "health", "run-frozen": "health",
   "findings-backlog": "watching", "pressure-cause": "watching", "release-failed": "watching", "scheduled-run-failed": "watching", "auto-update-stopped": "watching", "failure-repeats": "watching", "board-load": "watching", "idle-at-prompt": "watching", crashed: "watching", "reviewer-stalled": "watching", "not-merging": "watching", "round-not-done": "watching", "approval-not-covering-head": "watching", "unread-pull": "watching", "queue-held": "watching", "queue-stalled": "watching", "unblocked-idle": "watching", "short-run-waiting": "watching",
