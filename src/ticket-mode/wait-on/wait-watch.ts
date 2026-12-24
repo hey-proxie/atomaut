@@ -118,7 +118,7 @@ const withoutFailing = (act: () => void): void => {
   try {
     act();
   } catch {
-    return undefined;
+    return;
   }
 };
 

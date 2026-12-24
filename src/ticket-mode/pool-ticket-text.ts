@@ -32,7 +32,7 @@ import { heldRepoOf } from "./repo-holds/holds.ts";
 import type { MergedFindings } from "../plugins/contracts/code-host.ts";
 import type { TicketText } from "../plugins/contracts/tracker.ts";
 import { releaseWait, resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
-import { followDecisionsOf, followsDecisions } from "./pool-decisions-change.ts";
+import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf } from "./pool-decisions-change.ts";
 import { asksForWork, decisionsChange, keepsPlan } from "./decisions-change.ts";
 import { withoutDecisions } from "./ticket-decisions.ts";
 import { attemptAsync } from "../lib/attempt.ts";
@@ -242,6 +242,12 @@ async function followListedText(ctx: PoolContext, key: string, text: TicketText 
   const read = ticketReadOf({ description: text.description, updatedAt: text.updatedAt }, ctx.now());
   noteRegion(ctx, entry.ticket.key, read.description);
   releaseOnDecision(ctx, entry, read);
+  holdSessionDecisionsOf(ctx, entry, read);
+  if (entry.talk !== true) await followRun(ctx, entry, read);
+}
+
+/** What a changed text asks of the run `entry`, as `read` reads its ticket on `ctx`'s board, by where the run is. A talk session is told nothing, so it never comes here. */
+async function followRun(ctx: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
   if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(ctx, entry, read);
   else if (entry.phase === "queued" && !resumesStoppedSession(entry)) await followQueued(ctx, entry, read);
   else if (entry.phase === "finished") followFinished(ctx, entry, read);
@@ -250,14 +256,14 @@ async function followListedText(ctx: PoolContext, key: string, text: TicketText 
 
 /**
  * The runs whose descriptions are followed: queued work runs with a stamped plan, live runs whose text is known and whose agent is not planning (A11-167), finished runs that hold a blocked pull request, whose
- * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
+ * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), talk sessions on one, whose new Decisions are held (HEY-348), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
  * @param ctx the pool's context
  */
 function watchedKeys(ctx: PoolContext): string[] {
   const { store } = ctx;
   const watched = store.get().entries.filter((entry) => {
+    if (entry.talk === true) return holdsSessionDecisions(entry);
     if (entry.review !== undefined && entry.phase === "queued") return followsDecisions(entry) || waitsOnDecision(entry);
-    if (entry.talk === true) return false;
     if (holdsBlockedPull(ctx, entry) || followsDecisions(entry) || waitsOnDecision(entry)) return true;
     if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !resumesStoppedSession(entry) && canReplan(ctx);
     return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(ctx, entry) && !isPlannersRound(entry);

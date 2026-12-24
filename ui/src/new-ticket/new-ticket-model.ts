@@ -118,7 +118,7 @@ export function sentenceEnding(sentence: string): string {
  * A request's head line, "Ticket writer · sonnet/high · Quick": the model part is left out for a run queued before the choice was stamped on it.
  * @param run the request's run
  */
-export function headLineOf(run: Pick<WriterRunView, "model" | "effort" | "mode">): string {
+export function headlineOf(run: Pick<WriterRunView, "model" | "effort" | "mode">): string {
   const choice = writerChoiceLabel(run);
   return ["Ticket writer", ...(choice === "" ? [] : [choice]), run.mode === "grill" ? "Grill" : "Quick"].join(" · ");
 }

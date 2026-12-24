@@ -64,6 +64,21 @@ test("HEY-348: the item stays after the run is dismissed, and after a next step 
   assert.equal(signalsOf(next).length, 1);
 });
 
+test("HEY-348: a run dismissed while its pull request is open leaves its held decision listed, and queueing the ticket again takes it off", () => {
+  const gone = dismiss(held(DRAFTS), KEY, LATER);
+  const [item, ...rest] = signalsOf(gone);
+  assert.deepEqual(rest, []);
+  assert.deepEqual([item.kind, item.since, item.target], ["round-not-done", LATER, `${PULL} decisions 2026-12-22T23:50:00.000Z`]);
+  assert.match(item.reason, new RegExp(`and its run was dismissed while hey-proxie/atomaut #2603 was open, so what was asked is not done: "${DECISION}"`));
+  assert.deepEqual(signalsOf(enqueue(gone, [ticketOf(KEY)], { choice: { model: "sonnet", effort: "high" }, now: LATER + 1 })), []);
+});
+
+test("HEY-348: a dismissal lists nothing when the pull request had closed, or the tracker had settled the ticket", () => {
+  const closed = recordPullStates(held(DRAFTS), new Map([[KEY, { [PULL]: "closed" as const }]]), MERGED);
+  assert.deepEqual(signalsOf(dismiss(closed, KEY, LATER)), []);
+  assert.deepEqual(signalsOf(dismiss(held({ ...DRAFTS, trackerState: "canceled" }), KEY, LATER)), []);
+});
+
 test("HEY-348: a next step queued before any merge leaves nothing to list: its worker reads the ticket as it is", () => {
   const next = queueNextStep(held(DRAFTS), KEY, { step: { step: 1, of: 2, prs: [PULL] }, now: HELD + 1 });
   assert.deepEqual(signalsOf(logEvent(next, KEY, { at: MERGED, body: { kind: "merged", url: PULL } })), []);

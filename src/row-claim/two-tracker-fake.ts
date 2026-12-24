@@ -112,7 +112,7 @@ function moveStatus(name: string, record: Watch, request: Move): undefined {
   const refusal = record.world.failures.get(name);
   if (refusal !== undefined) throw refusal;
   record.moves.push({ owner: request.owner, projectNumber: request.projectNumber, url: request.url, status: request.status });
-  return undefined;
+  return;
 }
 
 function handleFor(record: Watch) {

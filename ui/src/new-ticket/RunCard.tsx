@@ -4,7 +4,7 @@ import { POLL_MS } from "../api/poll-schedule.ts";
 import type { WritersView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady, runLink } from "../tickets/terminal.ts";
-import { headLineOf, queuesWhenDoneOf } from "./new-ticket-model.ts";
+import { headlineOf, queuesWhenDoneOf } from "./new-ticket-model.ts";
 
 type Run = WritersView["runs"][number];
 
@@ -36,7 +36,7 @@ function RunHead({ run, queues, readAt, busy, stop, onStop }: Readonly<{ run: Ru
     <div className="run-head">
       <span className="run-dot" aria-hidden="true" />
       <strong className="run-label">{WRITER_STATUS_LABEL[run.status] ?? run.status}</strong>
-      <span className="run-by">{[headLineOf(run), ...(queues === "" ? [] : [queues])].join(" · ")}</span>
+      <span className="run-by">{[headlineOf(run), ...(queues === "" ? [] : [queues])].join(" · ")}</span>
       <div className="run-spacer" />
       <OpenTerminal run={run} readAt={readAt} />
       {stop ? <button type="button" className="ghost run-stop" disabled={busy} onClick={() => onStop(run.id)}>Stop</button> : null}

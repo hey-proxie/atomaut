@@ -174,7 +174,7 @@ function countingHost(): { loads: () => number; dir: string; restore: () => void
   process.env[SHADOW_STATE_DIR_ENV] = dir;
   const host = createFakeCodeHost();
   let loads = 0;
-  const countRowsAsked = (): undefined => { loads += 1; return undefined; };
+  const countRowsAsked = (): undefined => { loads += 1; return; };
   Object.defineProperty(host, "rows", { get: countRowsAsked });
   substituteCodeHost(host);
   return { loads: () => loads, dir, restore: () => { if (prior === undefined) delete process.env[SHADOW_STATE_DIR_ENV]; else process.env[SHADOW_STATE_DIR_ENV] = prior; rmSync(dir, { recursive: true, force: true }); } };

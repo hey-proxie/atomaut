@@ -48,7 +48,7 @@ function toFreshWorker(order: any, pr: any) {
 }
 
 function refusingReviewWords(pr: any): string {
-  const review = [...(pr.reviews ?? [])].reverse().find((r: any) => r?.state === "CHANGES_REQUESTED");
+  const review = (pr.reviews ?? []).findLast((r: any) => r?.state === "CHANGES_REQUESTED");
   return typeof review?.body === "string" && review.body.trim() !== ""
     ? `The refusing review's words:\n${review.body.trim()}`
     : "The refusing review carries no body in this read: read it on the pull request before the rework.";

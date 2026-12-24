@@ -84,7 +84,7 @@ function linesOf(text: string): string[] {
 }
 
 function commonRuns(old: readonly string[], next: readonly string[]): number[][] {
-  const common = Array.from({ length: old.length + 1 }, () => new Array<number>(next.length + 1).fill(0));
+  const common = Array.from({ length: old.length + 1 }, () => Array.from({ length: next.length + 1 }, () => 0));
   for (let oldAt = old.length - 1; oldAt >= 0; oldAt -= 1) {
     for (let nextAt = next.length - 1; nextAt >= 0; nextAt -= 1) common[oldAt][nextAt] = old[oldAt] === next[nextAt] ? common[oldAt + 1][nextAt + 1] + 1 : Math.max(common[oldAt + 1][nextAt], common[oldAt][nextAt + 1]);
   }

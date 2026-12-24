@@ -102,7 +102,7 @@ function statusLabelDisagreements(issues: LabelledIssue[], boardItems: Array<{ n
 
 function statusLabelRowFor(issue: LabelledIssue | undefined, status: string | null) {
   if (issue === undefined || status === null) return null;
-  const labels = (issue.labels ?? []).map((label) => String(label));
+  const labels = (issue.labels ?? []).map(String);
   const kind = statusLabelKind(status, labels);
   if (kind === null) return null;
   return { number: Number(issue.number), title: String(issue.title ?? ""), status, labels, kind };

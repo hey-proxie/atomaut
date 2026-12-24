@@ -44,7 +44,7 @@ test("A11-201: a package the registry refused counts, one each", () => {
 test("A11-201: a plugin that is disabled or not installed, and whole, is not counted", () => {
   const host = { tickets: { providers: { ...FRESH.tickets.providers, exposure: { provider: "tailscale", enabled: false } } } };
   const health = healthOf(host);
-  assert.deepEqual(health.concerns.flatMap(({ plugins }) => plugins).filter(({ state }) => state === "disabled" || state === "not installed").length > 0, true, "the fixture holds both kinds");
+  assert.deepEqual(health.concerns.flatMap(({ plugins }) => plugins).some(({ state }) => state === "disabled" || state === "not installed"), true, "the fixture holds both kinds");
   assert.equal(attentionOf(health, NO_CLAUDE), 0);
 });
 
