@@ -10,31 +10,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../test-spawn-limit.ts";
+import { grownEntries, renamedSince } from "./moved-entries-fixture.ts";
 import { branchOffList, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 
 type Limits = Record<string, number>;
 
 /** The size of the first list, in files and in programs: the most it may hold wherever no base can be read. Lower both when the list has shrunk a long way. */
-const FIRST = { files: 158, programs: 26_399 };
+const FIRST = { files: 158, programs: 24_392 };
 
 const limitsIn = (text: string): Limits => (JSON.parse(text) as { files: Limits }).files;
 const listed = (): Limits => limitsIn(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8"));
 const listText = (files: Limits): string => JSON.stringify({ files });
-
-/** The entries of `current` that `earlier` did not allow: a new file, or a higher number. */
-const raised = (current: Limits, earlier: Limits): string[] => Object.keys(current).filter((file) => !(current[file]! <= (earlier[file] ?? 0)));
-
-/**
- * What the list of `repo` allows that its base did not, and what it was judged against. A base with no list yet, or none to read, leaves only the first size to hold it.
- * @param repo the checkout whose change is judged
- * @param env the environment the base is resolved under
- */
-function growth(repo: string, env: NodeJS.ProcessEnv = process.env): { grown: string[]; judged: string } {
-  const atBase = textAtBase(repo, SPAWN_LIST_FILE, env);
-  if ("unreadable" in atBase) return { grown: [], judged: atBase.unreadable };
-  if (atBase.text === null) return { grown: [], judged: "against the base, which has no list yet" };
-  return { grown: raised(limitsIn(readFileSync(join(repo, SPAWN_LIST_FILE), "utf8")), limitsIn(atBase.text)), judged: "against the base" };
-}
 
 test("the list says only what is true: every listed file exists and its number is one the limit would refuse", () => {
   const files = Object.keys(listed());
@@ -61,3 +47,17 @@ test("NEGATIVE CONTROL: a branch that adds a file or raises a number is refused 
     assert.deepEqual(growth(box.dir, {}).grown, [], "CONTROL: a lower number and a dropped file are a shrink");
   });
 });
+
+
+/**
+ * What the list of `repo` allows that its base did not, a moved file's new path not among them. A base with no list yet, or none to read, leaves only the first size to hold it.
+ * @param repo the checkout whose change is judged
+ * @param env the environment the base is resolved under
+ */
+function growth(repo: string, env: NodeJS.ProcessEnv = process.env): { grown: string[]; judged: string } {
+  const atBase = textAtBase(repo, SPAWN_LIST_FILE, env);
+  if ("unreadable" in atBase) return { grown: [], judged: atBase.unreadable };
+  if (atBase.text === null) return { grown: [], judged: "against the base, which has no list yet" };
+  const current = limitsIn(readFileSync(join(repo, SPAWN_LIST_FILE), "utf8"));
+  return { grown: grownEntries({ earlier: limitsIn(atBase.text), current, repo, renamed: renamedSince(repo, atBase.ref) }), judged: "against the base" };
+}

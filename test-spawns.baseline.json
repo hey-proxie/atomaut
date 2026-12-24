@@ -1,5 +1,5 @@
 {
-  "about": "The test files that still start a program or make a git repository themselves, not through a shared helper (`fixtureGit`, `withGitSandbox`, `runNode`). `eslint.config.ts` refuses that in any other test file. `files` ONLY SHRINKS: src/packaging/test-spawns-ratchet.test.ts fails when it lists a file its base did not, or a file that no longer does it, so a converted file leaves it in the pull request that converts it.",
+  "about": "The test files that still start a program or make a git repository themselves, not through a shared helper (`copiedRepository`, `fixtureGit`, `runNode`). `eslint.config.ts` refuses that in any other test file. `files` ONLY SHRINKS: src/packaging/test-spawns-ratchet.test.ts fails when it lists a file its base did not, or a file that no longer does it, so a converted file leaves it in the pull request that converts it.",
   "files": [
     "plugins/atomic-reviewer/codex-trust.test.ts",
     "plugins/github/app-token.test.ts",

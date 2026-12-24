@@ -9,9 +9,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { eslintEntryOf } from "../../scripts/lint-cache.ts";
 import { withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
+import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
 import { branchOffList, eslintEnv, restrictedSyntaxReports, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 
 /** ESLint loads the whole config (TypeScript, Astro, the Clean Code plugin) once per process: a few seconds on a loaded runner. */
@@ -37,8 +38,9 @@ const FIRST_BASELINE: readonly string[] = [
 
 const baselineIn = (root: string): BlockingBaseline => JSON.parse(readFileSync(join(root, BASELINE_FILE), "utf8"));
 
-/** The files `current` lists that `earlier` did not: what a change added to the baseline, which nothing excuses. */
-const grownFrom = (current: readonly string[], earlier: readonly string[]): string[] => current.filter((file) => !earlier.includes(file));
+/** The files `current` lists that `earlier` did not, a moved file's new path not among them (`moves` says where to look): what a change added to the baseline, which nothing excuses. */
+const grownFrom = (current: readonly string[], earlier: readonly string[], moves: { repo: string; renamed?: ReadonlyMap<string, string> }): string[] =>
+  grownEntries({ earlier: entriesOf(earlier), current: entriesOf(current), ...moves });
 
 /**
  * The files the baseline gained against the base of `repo`, empty when it held or shrank. A base with no baseline yet is judged against the first one.
@@ -46,22 +48,11 @@ const grownFrom = (current: readonly string[], earlier: readonly string[]): stri
  * @param env the environment the base is read under
  */
 function growthAgainstBase(repo: string, env: NodeJS.ProcessEnv = process.env): { grown: string[]; judged: string } {
-  const atBase = filesAtBase(repo, env);
+  const atBase = textAtBase(repo, BASELINE_FILE, env);
   const current = baselineIn(repo).files;
-  if ("unreadable" in atBase) return { grown: grownFrom(current, FIRST_BASELINE), judged: `against the first baseline only (${atBase.unreadable})` };
-  const earlier = atBase.files.length === 0 ? FIRST_BASELINE : atBase.files;
-  return { grown: grownFrom(current, earlier), judged: "against the base" };
-}
-
-/**
- * The baseline's files at the base that `repo`'s change merges into: `[]` where the base has no baseline yet, or why the base cannot be read.
- * @param repo the checkout whose change is judged
- * @param env the environment the base is resolved under
- */
-function filesAtBase(repo: string, env: NodeJS.ProcessEnv): { files: string[] } | { unreadable: string } {
-  const read = textAtBase(repo, BASELINE_FILE, env);
-  if ("unreadable" in read) return read;
-  return { files: read.text === null ? [] : (JSON.parse(read.text) as BlockingBaseline).files };
+  if ("unreadable" in atBase) return { grown: grownFrom(current, FIRST_BASELINE, { repo }), judged: `against the first baseline only (${atBase.unreadable})` };
+  const earlier = atBase.text === null ? FIRST_BASELINE : (JSON.parse(atBase.text) as BlockingBaseline).files;
+  return { grown: grownFrom(current, earlier, { repo, renamed: renamedSince(repo, atBase.ref) }), judged: "against the base" };
 }
 
 const IMPORTED_CALL = 'import { execFileSync } from "node:child_process";\nexport const head = (): string => execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });\n';
@@ -125,7 +116,8 @@ test("ACCEPTANCE: the baseline only shrinks: it lists no file its base or the fi
   const { grown, judged } = growthAgainstBase(ROOT);
   context.diagnostic(`${BASELINE_FILE} judged ${judged}`);
   assert.deepEqual(grown, [], `${BASELINE_FILE} grew: make the call asynchronous instead of listing the file`);
-  assert.deepEqual(grownFrom(baselineIn(ROOT).files, FIRST_BASELINE), [], "a file the first baseline did not list is refused wherever no base can be read too");
+  const strangers = baselineIn(ROOT).files.filter((file) => !FIRST_BASELINE.some((first) => basename(first) === basename(file)));
+  assert.deepEqual(strangers, [], "a file the first baseline did not list, wherever it has moved, is refused where no base can be read too");
   if (process.env.GITHUB_ACTIONS === "true") assert.equal(judged, "against the base");
 });
 
@@ -158,7 +150,7 @@ test("NEGATIVE CONTROL: a file converted and dropped earlier cannot come back, t
     const writeBaseline = branchOffBaseline(box, FIRST_BASELINE.slice(1));
     writeBaseline(FIRST_BASELINE);
     assert.deepEqual(growthAgainstBase(box.dir, {}).grown, [FIRST_BASELINE[0]]);
-    assert.deepEqual(grownFrom(FIRST_BASELINE, FIRST_BASELINE), [], "CONTROL: the first baseline alone would have let it back, which is why the base is read");
+    assert.deepEqual(grownFrom(FIRST_BASELINE, FIRST_BASELINE, { repo: box.dir }), [], "CONTROL: the first baseline alone would have let it back, which is why the base is read");
   });
 });
 

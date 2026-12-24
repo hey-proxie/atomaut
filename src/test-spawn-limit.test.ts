@@ -28,7 +28,7 @@ test("a file within the limit, or within its listed number and the margin, is no
 
 test("ACCEPTANCE: a file over its limit is named with its count, its limit, its most used commands and the helper to use", () => {
   const [unlisted] = spawnProblems([spawned(TEST_SPAWN_LIMIT + 1)], {});
-  assert.match(unlisted!, /src\/a\.test\.ts started 51 programs, and its limit is 50 \(most: git rev-parse 51\).*`withGitSandbox` \(src\/lib\/git-sandbox\.ts\)/);
+  assert.match(unlisted!, /src\/a\.test\.ts started 51 programs, and its limit is 50 \(most: git rev-parse 51\).*`copiedRepository` \(src\/lib\/copied-repository-fixture\.ts\)/);
   const [listed] = spawnProblems([spawned(withMargin(LISTED) + 1, "node")], { "src/a.test.ts": LISTED });
   assert.match(listed!, new RegExp(`its limit is ${withMargin(LISTED)} \\(most: node .*\`runNode\``));
 });

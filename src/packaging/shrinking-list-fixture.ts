@@ -27,12 +27,12 @@ export const eslintEnv = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: tmp
  * @param file the committed list's path from the root
  * @param env the environment the base is resolved under
  */
-export function textAtBase(repo: string, file: string, env: NodeJS.ProcessEnv = process.env): { text: string | null } | { unreadable: string } {
+export function textAtBase(repo: string, file: string, env: NodeJS.ProcessEnv = process.env): { text: string | null; ref: string } | { unreadable: string } {
   const base = resolveBase(repo, env);
   if ("unreadable" in base) return base;
   const git = (args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-  if (git(["ls-tree", "--name-only", base.ref, "--", file]).trim() === "") return { text: null };
-  return { text: git(["show", `${base.ref}:${file}`]) };
+  if (git(["ls-tree", "--name-only", base.ref, "--", file]).trim() === "") return { text: null, ref: base.ref };
+  return { text: git(["show", `${base.ref}:${file}`]), ref: base.ref };
 }
 
 /**

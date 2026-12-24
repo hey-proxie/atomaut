@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
+import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
 import { branchOffList, restrictedSyntaxReports, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 
 const BASELINE_FILE = "test-spawns.baseline.json";
@@ -21,19 +22,6 @@ const FIRST_COUNT = 369;
 const filesIn = (text: string): string[] => (JSON.parse(text) as { files: string[] }).files;
 const listed = (): string[] => filesIn(readFileSync(join(ROOT, BASELINE_FILE), "utf8"));
 const listText = (files: readonly string[]): string => JSON.stringify({ files });
-
-/**
- * The files the baseline of `repo` gained against its base, and what it was judged against. A base with no baseline yet, or none to read, leaves only the first count to hold it.
- * @param repo the checkout whose change is judged
- * @param env the environment the base is resolved under
- */
-function growth(repo: string, env: NodeJS.ProcessEnv = process.env): { grown: string[]; judged: string } {
-  const atBase = textAtBase(repo, BASELINE_FILE, env);
-  if ("unreadable" in atBase) return { grown: [], judged: atBase.unreadable };
-  if (atBase.text === null) return { grown: [], judged: "against the base, which has no list yet" };
-  const earlier = new Set(filesIn(atBase.text));
-  return { grown: filesIn(readFileSync(join(repo, BASELINE_FILE), "utf8")).filter((file) => !earlier.has(file)), judged: "against the base" };
-}
 
 /** Which of `files` no longer breaks the rule: each file's own text is linted under a name the list does not hold. */
 function noLongerNeeded(files: readonly string[]): string[] {
@@ -55,6 +43,7 @@ const REFUSED: Readonly<Record<string, string>> = {
 const ALLOWED: Readonly<Record<string, string>> = {
   "the shared helpers": 'import { fixtureGit } from "./lib/git-fixture.ts";\nimport { withGitSandbox } from "./lib/git-sandbox.ts";\nexport const log = () => withGitSandbox((box) => fixtureGit(box.dir, "log"));\n',
   "a type of child_process": 'import type { ChildProcess } from "node:child_process";\nimport { type SpawnOptions } from "node:child_process";\nexport type Held = [ChildProcess, SpawnOptions];\n',
+  "a repository made in the function handed to copiedRepository": 'import { copiedRepository } from "./lib/copied-repository-fixture.ts";\nimport { fixtureGit } from "./lib/git-fixture.ts";\nexport const copy = copiedRepository("p-", (root) => { fixtureGit(root, "init", "-q"); fixtureGit(root, "clone", "a", "b"); });\n',
   "a commit message that says init": 'export const commit = (git: (...args: string[]) => void) => git("commit", "--message=init");\n',
 };
 
@@ -114,3 +103,18 @@ test("NEGATIVE CONTROL: a branch that adds a file to the baseline is refused aga
     assert.deepEqual(growth(box.dir, {}).grown, []);
   });
 });
+
+
+/**
+ * The files the baseline of `repo` gained against its base, a moved file's new path not among them. A base with no baseline yet, or none to read, leaves only the first count to hold it.
+ * @param repo the checkout whose change is judged
+ * @param env the environment the base is resolved under
+ */
+function growth(repo: string, env: NodeJS.ProcessEnv = process.env): { grown: string[]; judged: string } {
+  const atBase = textAtBase(repo, BASELINE_FILE, env);
+  if ("unreadable" in atBase) return { grown: [], judged: atBase.unreadable };
+  if (atBase.text === null) return { grown: [], judged: "against the base, which has no list yet" };
+  const current = entriesOf(filesIn(readFileSync(join(repo, BASELINE_FILE), "utf8")));
+  const change = { earlier: entriesOf(filesIn(atBase.text)), current, repo, renamed: renamedSince(repo, atBase.ref) };
+  return { grown: grownEntries(change), judged: "against the base" };
+}
