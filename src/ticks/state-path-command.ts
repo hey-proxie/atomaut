@@ -9,7 +9,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
-import { stateEntryPath } from "./host/host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 
 const USAGE = "usage: atomaut state:path <entry>   (one entry of the state directory, such as lab-jobs: a relative path with no `..`)";
 const USAGE_EXIT = 2;

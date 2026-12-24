@@ -11,8 +11,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFil
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { forgetActivation } from "./plugins/active.ts";
-import { inDir } from "./work-tick-health-fixture.ts";
-import { TICK_KILLED, TICK_RECORD_FILE, readMarker, readTickRecordState, tickMarkerPath } from "./work-tick-health.ts";
+import { inDir } from "./ticks/work-tick-health-fixture.ts";
+import { TICK_KILLED, TICK_RECORD_FILE, readMarker, readTickRecordState, tickMarkerPath } from "./ticks/work-tick-health.ts";
 
 afterEach(() => forgetActivation());
 

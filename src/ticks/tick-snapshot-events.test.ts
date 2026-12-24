@@ -2,7 +2,7 @@
 // no-token: gh -- the probes are the fake code host's, which RECORDS each ask (A11-160, step 9); nothing here reaches GitHub or any account's config.
 /**
  * Every test drives the real refresh functions against a scratch directory and a fake code host that records each probe, so "no call" is a count of zero and not a claim.
- * The project this file runs against is a recorded one, since `work-tick.ts` resolves the checkout it serves when it is imported, so the import of `./work-tick.ts` below must stay after the fixture is copied and `ATOMAUT_HOST` is set.
+ * The project this file runs against is a recorded one, since `work-tick.ts` resolves the checkout it serves when it is imported, so the import of `../work-tick.ts` below must stay after the fixture is copied and `ATOMAUT_HOST` is set.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,23 +10,23 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileS
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAX_UNCHANGED_SECONDS, probePaths, refreshTickSnapshot, slugOf } from "./tick-snapshot.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { EVENT_QUEUE_ENTRY, parseHostConfig } from "./host/host-config.ts";
-import type { QueueLine } from "./event-receiver.ts";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { HandedVars } from "./handed-env.test.support.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { EVENT_QUEUE_ENTRY, parseHostConfig } from "../host/host-config.ts";
+import type { QueueLine } from "../event-receiver.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { HandedVars } from "../handed-env.test.support.ts";
 
 const SCRATCH = tmpDirForFile("tick-snapshot-events-");
 const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
+cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
 const HOST_BASE = { schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } };
 writeFileSync(HOST_FILE, JSON.stringify(HOST_BASE));
 process.env.ATOMAUT_HOST = HOST_FILE;
-const { refreshSnapshotOrSay, eventsForTick } = await import("./work-tick.ts");
-const { HEARTBEAT_MAX_AGE_SECONDS } = await import("./events/event-heartbeat.ts");
+const { refreshSnapshotOrSay, eventsForTick } = await import("../work-tick.ts");
+const { HEARTBEAT_MAX_AGE_SECONDS } = await import("../events/event-heartbeat.ts");
 
 const SEC = 1000;
 const T0 = Date.parse("2026-10-11T19:00:00Z");

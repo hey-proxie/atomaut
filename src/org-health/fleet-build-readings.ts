@@ -1,7 +1,7 @@
 import type { NodeStripFact } from "../host/node-strips-types.ts";
 import { boardTruthTable } from "../board/board-truth-audit.ts";
 import type { FlagLedger } from "../flag-switch-ledger.ts";
-import type { TickHealth, TickRecordState } from "../work-tick-health.ts";
+import type { TickHealth, TickRecordState } from "../ticks/work-tick-health.ts";
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
 import { repoVerdict } from "../trunk/release-behind-main.ts";
 import { FIRST_READERS, FLEET_BUILD_INCIDENT_LINE, FLEET_BUILD_MIXED_HOURS, MAX_NAMED, MAX_REASON_CHARS, MILESTONE_CLOCK_MINUTES, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, SIGNALS, ageText, clear, isoOf, noMergeReading, type Reading, type RedPr, type ReviewGatedPr, type ToolAgreement, unknown } from "./thresholds.ts";

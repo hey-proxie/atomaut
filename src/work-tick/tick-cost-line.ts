@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, 
 import { loadavg } from "node:os";
 import { dirname, join } from "node:path";
 import { largestSpans, readCensus, readGateSpans, summariseCensus } from "../lib/spawn-census.ts";
-import { clearOwnMarker, recordSlowTick, slowThresholdSeconds, tickRecordPath, TICK_COST_FILE } from "../work-tick-health.ts";
+import { clearOwnMarker, recordSlowTick, slowThresholdSeconds, tickRecordPath, TICK_COST_FILE } from "../ticks/work-tick-health.ts";
 import { readUnitFacts } from "./unit-facts.ts";
 import { tickRecordIo } from "./tick-record-io.ts";
 import type { Run } from "./tick-run.ts";

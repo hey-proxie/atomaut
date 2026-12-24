@@ -5,8 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { READY_LABEL } from "./claims/claim-labels.ts";
-import { attempt } from "./lib/attempt.ts";
+import { READY_LABEL } from "../claims/claim-labels.ts";
+import { attempt } from "../lib/attempt.ts";
 
 /**
  * How many consecutive ticks make a repetition, about an hour at the 2.1-minute tick. Runs of 10 to 19 ticks are the org's weather, such as a rate limit or a reviewer busy for twenty minutes. From 20 up the lines are faults or expected states that last an hour or more, and every fault measured ran for hours or days, so an hour's delay costs nothing the line did not already cost.
@@ -17,7 +17,7 @@ export const REPEAT_TICKS = 30;
 export const JOURNAL_SINCE = "-24h";
 
 /** The declared allowlist: ONE file, each entry carrying the reason the line is expected. */
-export const ALLOWLIST_FILE = new URL("./repeating-lines.allowlist.json", import.meta.url);
+export const ALLOWLIST_FILE = new URL("../repeating-lines.allowlist.json", import.meta.url);
 
 const MINUTES_PER_TICK = 2.1;
 const MINUTES_PER_HOUR = 60;

@@ -11,14 +11,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { forgetActivation } from "./plugins/active.ts";
+import { forgetActivation } from "../plugins/active.ts";
 import { inDir } from "./work-tick-health-fixture.ts";
-import { SIGNALS } from "./org-health/thresholds.ts";
-import { orgHealthOrders, orgHealthReadings } from "./org-health/fleet-build-readings.ts";
-import { tickRecordReading, tickWallReading } from "./org-health/claim-and-tick-readings.ts";
-import { tickHealthFooter } from "./trace/trace.ts";
-import { ORG_HEALTH_CLASSES } from "./work-gate/org-health-suppression.ts";
-import { workGateSource } from "./lib/work-gate-source.ts";
+import { SIGNALS } from "../org-health/thresholds.ts";
+import { orgHealthOrders, orgHealthReadings } from "../org-health/fleet-build-readings.ts";
+import { tickRecordReading, tickWallReading } from "../org-health/claim-and-tick-readings.ts";
+import { tickHealthFooter } from "../trace/trace.ts";
+import { ORG_HEALTH_CLASSES } from "../work-gate/org-health-suppression.ts";
+import { workGateSource } from "../lib/work-gate-source.ts";
 import { TICK_KILLED, TICK_MARKER_FILE, TICK_OVERRAN, TICK_RECORD_FILE, TICK_RECORD_MARKER, TICK_RECORD_TABLE_ROWS, TICK_SLOW_SECONDS, clearOwnMarker,
   deliverTickOrders, isSlowTick, killedTickOrders, parseCostLines, percentile, readKilledTick, readMarker, readTickRecordState, recordSlowTick, renderTickRecord,
   slowThresholdSeconds, standingRowFor, tickHealthLine, tickHealthOf, tickRecordOf, tickRecordTargetFrom, tickRecordUnwrittenLine, tickWallIsHigh,

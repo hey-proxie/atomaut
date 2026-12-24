@@ -34,12 +34,12 @@ const PRACTICES = readLoadedRules();
  * A file that builds gate orders and is left off this list hides its causes: the scan reads fewer causes than the gate emits, so the test goes red, or, once the text has moved, passes by absence.
  */
 const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk/trunk-red.ts", "claims/claim-stall.ts",
-  "repeating-lines.ts",
+  "ticks/repeating-lines.ts",
   "org-health.ts",
   "org-retro.ts",
   "work-gate/row-call-count-orders.ts",
   "pulls/pr-hold-state.ts",
-  "work-tick-health.ts"]
+  "ticks/work-tick-health.ts"]
   .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))].join("\n");
 
 /** The two shapes `profileFor` and `spawnInvocation` return, and narrowing that ASSERTS rather than casts. */

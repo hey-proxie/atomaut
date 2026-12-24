@@ -7,10 +7,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { withoutStateDir } from "./lib/undeclared-host-fixture.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { withoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 
-const BIN = fileURLToPath(new URL("./bin.ts", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const RUN_LIMIT_MS = 60_000;
 const USAGE_EXIT = 2;
 

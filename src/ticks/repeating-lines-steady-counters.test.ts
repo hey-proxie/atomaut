@@ -4,16 +4,16 @@
  * The lines come from their writers' own code, so a change to either wording fails here rather than silently stopping the match.
  */
 import { test } from "node:test";
-import { testEach } from "./lib/test-each.ts";
+import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { budgetOf } from "./gh/gh-conditional.ts";
+import { budgetOf } from "../gh/gh-conditional.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
-import { tickReadingLines } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import { tickReadingLines } from "../work-gate/tick/tick-decisions-and-flags.ts";
 
 const TICKS = 40;
 const TICK_MINUTES = 2;
@@ -33,11 +33,11 @@ function ticksOf(line: string) {
 const shipped = () => loadAllowlist();
 const entryFor = (line: string) => shipped().find((a) => a.pattern.test(normaliseLine(line)));
 
-const WORK_GATE = fileURLToPath(new URL("./work-gate.ts", import.meta.url));
+const WORK_GATE = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 /** The module that defines `defaultRun` and writes the `read memo:` line at exit. */
-const READS = fileURLToPath(new URL("./work-gate/reads/read-memo-and-exit.ts", import.meta.url));
+const READS = fileURLToPath(new URL("../work-gate/reads/read-memo-and-exit.ts", import.meta.url));
 /** The reads module whose import holds the memo for the gate. */
-const READS_MODULE = fileURLToPath(new URL("./work-gate/reads.ts", import.meta.url));
+const READS_MODULE = fileURLToPath(new URL("../work-gate/reads.ts", import.meta.url));
 
 /** The gate's `gate-rest:` line, from the tick's own formatter, with the counts the digest measured. */
 const GATE_REST = tickReadingLines(budgetOf(), { asked: 21, notModified: 15 }).find((line) => line.startsWith("gate-rest: "));

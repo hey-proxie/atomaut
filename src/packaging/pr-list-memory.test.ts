@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { narrowedPrList, readPrList, writePrList, type PrEntry, type PrListRead } from "../pulls/pr-list-memory.ts";
-import { readTickScopes, writeTickScopes } from "../tick-scopes.ts";
+import { readTickScopes, writeTickScopes } from "../ticks/tick-scopes.ts";
 import type { Scope } from "../events/event-queue.ts";
 
 const REPO = "a11ign/agent-org";

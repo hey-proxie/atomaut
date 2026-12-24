@@ -24,7 +24,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { countSuppressed, fileDrift, groupOf, probeName, readSuppressed, suppressedPath } = await import("./event-drift.ts");
-const { refreshTickSnapshot, probePaths } = await import("../tick-snapshot.ts");
+const { refreshTickSnapshot, probePaths } = await import("../ticks/tick-snapshot.ts");
 const { SHARED_FAILURE_LABEL } = await import("../ci/ci-failure-class.ts");
 
 const SEC = 1000;

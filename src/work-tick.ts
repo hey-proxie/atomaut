@@ -14,7 +14,7 @@ import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./sessio
 import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised, type Memory } from "./sessions/pane-dialog.ts";
 import { completionPath, writeCompletion } from "./lib/tick-completion.ts";
 import { toolVersionLine } from "./lib/tool-version.ts";
-import { clearOwnMarker, deliverTickOrders, killedTickOrders, phaseMarker, readKilledTick, tickMarkerPath, writeStartMarker, TICK_COST_FILE } from "./work-tick-health.ts";
+import { clearOwnMarker, deliverTickOrders, killedTickOrders, phaseMarker, readKilledTick, tickMarkerPath, writeStartMarker, TICK_COST_FILE } from "./ticks/work-tick-health.ts";
 import { readHandoffs, handoffQueuePath, ledgerPathFrom, tearDownReviewers } from "./wake/seat-reset.ts";
 import { CENSUS_ENV, GATE_SPANS_ENV, childrenCpuMs, installSpawnCensus, readCensus } from "./lib/spawn-census.ts";
 import { herdrAgentName, readAgents } from "./agents/herdr-agents.ts";

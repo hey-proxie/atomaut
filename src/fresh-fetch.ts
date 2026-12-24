@@ -5,7 +5,7 @@
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
-import { callClock, type CallClock } from "./call-phases.ts";
+import { callClock, type CallClock } from "./ticks/call-phases.ts";
 
 /** How long one call may take, from the start to the last byte read, when the caller names none: under the outside client's 10 s, so this call's error, which names the phase, is the one logged. */
 export const FRESH_FETCH_TIMEOUT_MS = 9_500;

@@ -12,12 +12,12 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 
 import { declaredClosedRows } from "./row-claim/file-overlap-rule.ts";
 import { declaredGhAccount } from "./gh/gh-identity.ts";
-import { repeatingLinesTick } from "./repeating-lines.ts";
+import { repeatingLinesTick } from "./ticks/repeating-lines.ts";
 import { readToolAgreement } from "./org-health/board-truth-and-access-readings.ts";
 import { fileReleaseIncidents, type ReleaseRuns } from "./org-health/sweep-readings.ts";
 import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-readings.ts";
 import { stateEntryPath } from "./host/host-config.ts";
-import { TICK_RECORD_FILE, readTickRecordState } from "./work-tick-health.ts";
+import { TICK_RECORD_FILE, readTickRecordState } from "./ticks/work-tick-health.ts";
 import { tickHealthNow } from "./work-gate/tick-health-reading.ts";
 import { readFlagSwitchesFor } from "./flag-switch-ledger.ts";
 import { readNodeStrips } from "./host/node-strips-types.ts";

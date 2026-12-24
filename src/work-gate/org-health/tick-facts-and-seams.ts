@@ -52,9 +52,9 @@ export type OrgHealthIo = {
   /** agent-org#1135: the flags the code ships against the declarations; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads the project's files */
   readFlagSwitches?: () => import("../../flag-switch-ledger.ts").FlagLedger | null | undefined;
   /** agent-org#1208: the tick's own record state; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads it */
-  readTickRecord?: () => import("../../work-tick-health.ts").TickRecordState | undefined;
+  readTickRecord?: () => import("../../ticks/work-tick-health.ts").TickRecordState | undefined;
   /** agent-org#1208: the tick wall p50/p95 and the `tick-overran` wakes per day; `null` is a refused read, OMITTED is "does not ask" */
-  readTickHealth?: () => import("../../work-tick-health.ts").TickHealth | null | undefined;
+  readTickHealth?: () => import("../../ticks/work-tick-health.ts").TickHealth | null | undefined;
   /** agent-org#1418: each declared repository's last whole read; OMITTED is "does not ask", and only the live gate (`work-gate.ts`) asks, on a webhook host */
   readSweeps?: () => SweepFact | undefined;
   /** agent-org#1667: the named classed-OUTSIDE pull requests for the `session-pr-classed-outside` reading; OMITTED is "does not ask", and only the live gate (`work-gate.ts`) hands it over */

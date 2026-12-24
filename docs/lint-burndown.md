@@ -187,7 +187,7 @@ Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
 66. `src/trunk/trunk-red.ts` (598, 14)
 67. `src/org-health/fleet-build-readings.ts` (692, 12)
 68. `src/trace/waterfall.ts` (743, 11)
-69. `src/work-tick-health.ts` (540, 15)
+69. `src/ticks/work-tick-health.ts` (540, 15)
 70. `src/board/board-summary-check.ts` (589, 13)
 71. `src/work-gate/causes/pr-reviews.ts` (540, 14)
 72. `src/work-gate/causes/rows-answers.ts` (598, 12)
