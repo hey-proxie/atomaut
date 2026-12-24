@@ -8,7 +8,7 @@ import { launchdTarget } from "../service/unit-files.ts";
 
 export const WATCHED_SERVICES: readonly ServiceName[] = Object.freeze(["herdr", "instance", "ui", "terminal", "listener"]);
 
-/** `runs` counts the starts since the job was loaded; `failed` is that the last exit was an error; `running` that it runs now. */
+/** `runs` counts the starts since the job was loaded; `lastExit` is the exit code of the last run, 0 when it never exited; `running` says that it runs now. */
 export type Reading = Readonly<{ service: ServiceName; unit: Unit; runs: number; lastExit: number; running: boolean }>;
 
 /**

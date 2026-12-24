@@ -2,7 +2,6 @@
  * THE SERVICES THAT KEEP RESTARTING (HEY-374): more than 10 starts in the last hour. Read by the update, which says each, and by `doctor`, which has a row for each. Nothing here writes.
  * @module
  */
-import { join } from "node:path";
 import type { ServiceDeps, ServiceName } from "../service.ts";
 import { errorLineOf } from "./error-line.ts";
 import { type Reading, readServices } from "./reading.ts";
@@ -23,12 +22,16 @@ export type Restarting = Readonly<{ service: ServiceName; count: number; over: "
 
 export const samplesRead = ({ services }: Pick<RestartSeams, "services">): Sample[] => samplesOf(services.read(samplesPath(services.env, services.home)));
 
+/** What a caller that already read the machine hands on: the samples counted against and the readings judged. */
+type Read = Readonly<{ samples?: readonly Sample[]; readings?: readonly Reading[] }>;
+
 /**
  * @param seams the machine, the clock and the log reader
- * @param samples the samples counted against, read from the file when left out
+ * @param read what was read already; the sample file and the services are read for what is left out
  */
-export function restartingServices(seams: Pick<RestartSeams, "services" | "now" | "readTail">, samples: readonly Sample[] = samplesRead(seams)): Restarting[] {
-  return readServices(seams.services).flatMap((reading) => findingOf(reading, samples, seams));
+export function restartingServices(seams: Pick<RestartSeams, "services" | "now" | "readTail">, read: Read = {}): Restarting[] {
+  const { samples = samplesRead(seams), readings = readServices(seams.services) } = read;
+  return readings.flatMap((reading) => findingOf(reading, samples, seams));
 }
 
 function findingOf(reading: Reading, samples: readonly Sample[], seams: Pick<RestartSeams, "services" | "now" | "readTail">): Restarting[] {
@@ -42,7 +45,7 @@ function findingOf(reading: Reading, samples: readonly Sample[], seams: Pick<Res
 const journalArgs = (id: string) => ["--user", "-u", id, "-n", "200", "-o", "cat"];
 
 function logOf({ unit }: Reading, { services, readTail }: Pick<RestartSeams, "services" | "readTail">): string | null {
-  return unit.manager === "launchd" ? readTail(unit.log ?? join(services.home, ".atomaut", "logs")) : services.run("journalctl", journalArgs(unit.id)).stdout;
+  return unit.manager === "launchd" ? readTail(String(unit.log)) : services.run("journalctl", journalArgs(unit.id)).stdout;
 }
 
 const readLogOf = ({ unit }: Reading): string => (unit.manager === "launchd" ? `read ${unit.log}` : `run \`journalctl --user -u ${unit.id}\``);

@@ -47,9 +47,10 @@ export function reportRestarts(seams: RestartSeams): ConventionsUpdate {
 }
 
 function sampleAndSay(seams: RestartSeams): ConventionsUpdate {
-  const before = samplesRead(seams);
-  const findings = restartingServices(seams, before);
+  const samples = samplesRead(seams);
+  const readings = readServices(seams.services);
+  const findings = restartingServices(seams, { samples, readings });
   const { env, home } = seams.services;
-  seams.writeAtomic(samplesPath(env, home), `${JSON.stringify(withReadings(before, readServices(seams.services), seams.now()))}\n`);
+  seams.writeAtomic(samplesPath(env, home), `${JSON.stringify(withReadings(samples, readings, seams.now()))}\n`);
   return { said: [], failed: findings.map(sayRestarting) };
 }
