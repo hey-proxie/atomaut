@@ -68,7 +68,7 @@ const FALLBACK_RULES: ReadonlyArray<{ matches: (path: string) => boolean; why: s
  * `blocking-calls.baseline.json` for the files its blocking-call ban leaves out (A11-433), so a file dropped from it is linted again although the file itself did not change.
  * ESLint reads `eslint-suppressions.json` for every file, so a change to it alone can fail a file that did not change (HEY-137).
  */
-const LINT_FALLBACK_PATHS = ["eslint.config.ts", "eslint-suppressions.json", "blocking-calls.baseline.json", "package.json", "pnpm-lock.yaml"] as const;
+const LINT_FALLBACK_PATHS = ["eslint.config.ts", "eslint-suppressions.json", "blocking-calls.baseline.json", "test-spawns.baseline.json", "package.json", "pnpm-lock.yaml"] as const;
 
 const isUnder = (path: string, roots: readonly string[]): boolean => roots.some((root) => path.startsWith(root));
 const isNotReadByRootSuite = (path: string): boolean => NOT_READ_BY_ROOT_SUITE.some((pattern) => pattern.test(path));
