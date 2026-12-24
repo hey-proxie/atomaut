@@ -330,9 +330,9 @@ test("#2081 the board-keyed command reads no PR list -- and the same check DOES 
   assert.equal(readsPrList(source("settle-closed-status.ts")), false,
     "AND the pure module the floor's own `gh` argv moved into on review -- the done-when follows the "
     + "population read wherever it is built, or the check protects the file rather than the pass");
-  assert.equal(readsPrList(source("../plugins/github/rows/closed-row-page.ts")), false,
+  assert.equal(readsPrList(source("../plugins/github/rows/row-lifecycle/closed-row-page.ts")), false,
     "AND the GitHub plugin's file the floor's population read moved into (A11-160, step 9): the done-when follows the read wherever it is built");
-  assert.equal(readsPrList(source("../plugins/github/rows/closing-pull-reads.ts")), true,
+  assert.equal(readsPrList(source("../plugins/github/rows/pulls/closing-pull-reads.ts")), true,
     "THE POSITIVE CONTROL: the read the sweep this pass complements makes (it moved into the plugin with the rest of the sweep's GitHub calls) does read one, so the checks above are not vacuous");
 });
 

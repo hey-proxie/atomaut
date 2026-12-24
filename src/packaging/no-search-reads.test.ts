@@ -103,8 +103,8 @@ test("NEGATIVE CONTROL (source): no file the claim or the gate reads through bui
 const PLUGIN_ROWS = join(SRC, "..", "plugins", "github", "rows");
 
 test("NEGATIVE CONTROL (source, A11-160): no reader the plugin holds for row mode builds a list argv carrying `--label` or `--search`", () => {
-  const files = readdirSync(PLUGIN_ROWS).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
-  assert.ok(files.includes("rows-by-label.ts") && files.includes("rows-since.ts"), "the walk sees the two connection readers: an empty walk would pass for the wrong reason");
+  const files = readdirSync(PLUGIN_ROWS, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
+  assert.ok(files.includes("row-lifecycle/rows-by-label.ts") && files.includes("row-lifecycle/rows-since.ts"), "the walk sees the two connection readers: an empty walk would pass for the wrong reason");
   for (const file of files) assert.deepEqual(searchBackedLists(readFileSync(join(PLUGIN_ROWS, file), "utf8")), [], `plugins/github/rows/${file} lists rows through a SEARCH`);
 });
 
