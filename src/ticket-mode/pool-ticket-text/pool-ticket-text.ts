@@ -20,7 +20,7 @@ import { type Learned, markTicketChanged, type PlannedAgainst, recordBlockerDecl
 import { isPlannersRound } from "../queue/queue-decisions.ts";
 import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool-state.ts";
-import { agentTargetAsync } from "../pool-resume.ts";
+import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool-herdr.ts";
 import { descriptionHash, ticketReadOf, type TicketRead } from "../ticket-source/ticket-read.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";

@@ -2,16 +2,16 @@
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { CRASH_RETRIES } from "./outside-calls/crash-retry.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { messageOf } from "./pool-state.ts";
-import { replace, retry } from "./queue/queue-entries-and-outcomes.ts";
-import { adoptCrashed } from "./queue/queue-readopt.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { messageOf } from "../pool-state.ts";
+import { replace, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { adoptCrashed } from "../queue/queue-readopt.ts";
 import { finishCrashed } from "./pool-crash-retry.ts";
-import { logOf } from "./queue/run-log.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import type { TicketSource } from "./ticket-source/source.ts";
+import { logOf } from "../queue/run-log.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;

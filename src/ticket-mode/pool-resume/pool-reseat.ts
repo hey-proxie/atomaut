@@ -1,18 +1,18 @@
 // @ts-check
-import { readAgentsAsync } from "../agents/herdr-agents.ts";
-import { closeWorkspaceLater } from "./pool-close.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { type RunPlace } from "./pool-paths.ts";
-import { talkSession } from "./pool-prepare/pool-prepare.ts";
+import { readAgentsAsync } from "../../agents/herdr-agents.ts";
+import { closeWorkspaceLater } from "../pool-close.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { type RunPlace } from "../pool-paths.ts";
+import { talkSession } from "../pool-prepare/pool-prepare.ts";
 import { resumePrompt, resumeRun } from "./pool-resume.ts";
-import { settleResumed } from "./pool-resume/restart-reading.ts";
-import { end } from "./pool-settle.ts";
+import { settleResumed } from "./restart-reading.ts";
+import { end } from "../pool-settle.ts";
 import { retryClosedRun } from "./pool-crash-retry.ts";
-import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "./pool-state.ts";
-import { settleStart, start } from "./pool-start/pool-start.ts";
-import { replace, type Entry, type Queue, type ResumeNote } from "./queue/queue-entries-and-outcomes.ts";
-import { HERDR_CALL_MS } from "./pool-herdr.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import { settleStart, start } from "../pool-start/pool-start.ts";
+import { replace, type Entry, type Queue, type ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
+import { HERDR_CALL_MS } from "../pool-herdr.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 
 /**
  * Record the board's resume of a run, from the pane it is now in. PURE.

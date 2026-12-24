@@ -12,7 +12,7 @@ import { markOutcomeStale } from "../pool-outcome.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { log, runMembers, runPlace, sameRun, updateEach } from "../pool-state.ts";
 import { notSeenWorking } from "../pool-outcome-send-back.ts";
-import { sendToAgentAsync } from "../pool-resume.ts";
+import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunPlace } from "../pool-paths.ts";
 

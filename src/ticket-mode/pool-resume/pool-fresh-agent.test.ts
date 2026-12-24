@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "./pool-fixture.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { BRIEF_FILE } from "./worker-files/worker-files.ts";
-import { logOf } from "./queue/run-log.ts";
-import type { FallbackSite } from "./outside-calls/fallback-once.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { BRIEF_FILE } from "../worker-files/worker-files.ts";
+import { logOf } from "../queue/run-log.ts";
+import type { FallbackSite } from "../outside-calls/fallback-once.ts";
 
 const KEY = "A11-510";
 const BASE = { key: "A11-509", repo: "agent-org", branch: "admin/a11-509", sha: "1".repeat(40) };

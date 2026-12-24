@@ -6,7 +6,7 @@ import { isPlanning, runPlace } from "./pool-state.ts";
 import { isCapPlanner } from "./queue/queue-cap.ts";
 import { isParked } from "./board-view/pull-status-and-notes.ts";
 import { worktreesIn } from "./pool-paths.ts";
-import { sendToAgentAsync } from "./pool-resume.ts";
+import { sendToAgentAsync } from "./pool-resume/pool-resume.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { MS_PER_SECOND } from "./outside-calls/attach-retry.ts";

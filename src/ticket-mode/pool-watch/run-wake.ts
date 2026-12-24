@@ -5,7 +5,7 @@ import { log, runMembers, runPlace, sameRun, updateEach } from "../pool-state.ts
 import { type Entry, type Queue, replace, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf, wakeRefused } from "../wait-on/wait-note.ts";
 import { wakePrompt } from "../wait-on/wait-prompt.ts";
-import { sendToAgentAsync } from "../pool-resume.ts";
+import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { type Judged } from "../wait-on/wait-verdict.ts";
 import { askCut, WAIT_ITEM_SEPARATOR, waitLabel, type Woke } from "../wait-on/wait-types.ts";
 import { type PoolContext } from "../pool-context.ts";

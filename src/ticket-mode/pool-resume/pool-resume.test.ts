@@ -3,25 +3,25 @@
 /**
  * herdr 0.9.3 refuses an agent called by its name, so every call that reaches an agent names its pane.
  */
-import { FROZEN_FILE } from "./host-pressure/relief.ts";
-import { runUnitName } from "./run-scope/scope.ts";
+import { FROZEN_FILE } from "../host-pressure/relief.ts";
+import { runUnitName } from "../run-scope/scope.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "./pool-fixture.ts";
-import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { BRIEF_FILE } from "./worker-files/worker-files.ts";
-import { reasonOf, resumeLine } from "./board-view/run-reason.ts";
-import { clockOf } from "./board-view/update-banner.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { herdrName } from "../pool.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { BRIEF_FILE } from "../worker-files/worker-files.ts";
+import { reasonOf, resumeLine } from "../board-view/run-reason.ts";
+import { clockOf } from "../board-view/update-banner.ts";
 import { agentTargetAsync, IDLE_RESUME_MS, readRestart, RESUME_PROMPT, resumePrompt, sendToAgentAsync, type RestartReads } from "./pool-resume.ts";
-import { newPoolContext } from "./pool-context.ts";
-import { lostText } from "./brief-text/brief-ticket-text.ts";
-import { replacedLine } from "./outside-calls/fallback-once.ts";
-import { logOf } from "./queue/run-log.ts";
-import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "./background-work/background-transcript-fixture.ts";
+import { newPoolContext } from "../pool-context.ts";
+import { lostText } from "../brief-text/brief-ticket-text.ts";
+import { replacedLine } from "../outside-calls/fallback-once.ts";
+import { logOf } from "../queue/run-log.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, writeTranscript, stopOnIdleWatchRead, liveRuns, movableReads } from "./pool-resume-fixture.ts";
 
 test("A11-279: herdr restarts under two live runs: both are resumed at their panes in the next pass, carry on, and end on their own outcomes, with no person", async () => {

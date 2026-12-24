@@ -10,7 +10,7 @@ import { isPlannersRound, planReadOf } from "./queue/queue-decisions.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { runPlace, update } from "./pool-state.ts";
-import { agentTargetAsync } from "./pool-resume.ts";
+import { agentTargetAsync } from "./pool-resume/pool-resume.ts";
 import { type Ticket, type TicketSource } from "./ticket-source/source.ts";
 import { RELAY_DECISION } from "./brief-text/brief-decisions.ts";
 import { descriptionHash, ticketReadOf } from "./ticket-source/ticket-read.ts";

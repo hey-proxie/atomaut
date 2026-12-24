@@ -9,7 +9,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
-import { RESUME_PROMPT } from "../../ticket-mode/pool-resume.ts";
+import { RESUME_PROMPT } from "../../ticket-mode/pool-resume/pool-resume.ts";
 import { main } from "./herdr-restart-check.ts";
 import { STAND_IN, temporaryRoot, type RestartCheckSeams } from "./herdr-restart-scratch.ts";
 
@@ -258,7 +258,7 @@ test("HEY-32: the command restarts a scratch herdr under two stand-in runs and t
 
 test("HEY-32: the restart uses the board's own resume pass, and the command holds no second copy of its rules", () => {
   const [command, scratch] = ["./herdr-restart-check.ts", "./herdr-restart-scratch.ts"].map((file) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8"));
-  assert.match(command, /import \{[^}]*\breadRestart\b[^}]*\bresumeAfterRestart\b[^}]*\} from "\.\.\/\.\.\/ticket-mode\/pool-resume\.ts";/);
+  assert.match(command, /import \{[^}]*\breadRestart\b[^}]*\bresumeAfterRestart\b[^}]*\} from "\.\.\/\.\.\/ticket-mode\/pool-resume\/pool-resume\.ts";/);
   for (const source of [command, scratch]) assertNoCopiedRule(source);
 });
 

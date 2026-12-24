@@ -8,7 +8,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
-import { IDLE_RESUME_MS } from "../pool-resume.ts";
+import { IDLE_RESUME_MS } from "../pool-resume/pool-resume.ts";
 import { holdAllowance, holdChanges, showsLimitMenu, spentOnLimitMenu } from "./allowance.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { liveRun, MENU, MIN, refusedIdle, RESET, SAID, T0 } from "./allowance-fixture.ts";

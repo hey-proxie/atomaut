@@ -2,10 +2,10 @@
 // no-token: gh -- herdr, the tracker, the clock, the fleet job service and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { replace, type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { herdrThroughClient, type ExecAsync } from "./pool-herdr.ts";
-import { createOutsideClient } from "./outside-calls/outside-client.ts";
-import { createCallLedger } from "./outside-calls/call-outcomes.ts";
+import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { herdrThroughClient, type ExecAsync } from "../pool-herdr.ts";
+import { createOutsideClient } from "../outside-calls/outside-client.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { T0, createdWith, restartIdle, liveRuns } from "./pool-resume-fixture.ts";
 
 /** The board's wait before its first retry of a run that crashed on a transient failure (`crash-retry.ts`). */

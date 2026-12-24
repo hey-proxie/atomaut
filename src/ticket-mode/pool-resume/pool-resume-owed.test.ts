@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName } from "./pool.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { RESTARTS_FILE, RESUME_PROMPT } from "./pool-resume.ts";
-import { owedAfter, stillOwed, type OwedRuns } from "./pool-resume/owed-runs.ts";
+import { owedAfter, stillOwed, type OwedRuns } from "./owed-runs.ts";
 import { T0, MIN, PANES, createdWith, liveRuns } from "./pool-resume-fixture.ts";
 
 const FOUR = ["NBF-1", "NBF-2", "NBF-3", "NBF-4"] as const;

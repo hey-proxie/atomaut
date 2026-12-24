@@ -3,13 +3,13 @@
 /** HEY-139: a run blocked on the dangerous-rm prompt Claude Code 2.1.348 draws is declined and told to rewrite the command, and no card is raised until the board's declines are used up. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardLogOf } from "./board-log/board-log-capture.ts";
-import { promptNote } from "./board-view/run-reason.ts";
-import { paneFixture, type PaneFixture } from "./fixtures/pane/pane-fixtures.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
+import { promptNote } from "../board-view/run-reason.ts";
+import { paneFixture, type PaneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import { MAX_SAFETY_DECLINES } from "./pool-decline.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { herdrName } from "./pool.ts";
-import { logOf } from "./queue/run-log.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { herdrName } from "../pool.ts";
+import { logOf } from "../queue/run-log.ts";
 
 const KEY = "NBF-1";
 

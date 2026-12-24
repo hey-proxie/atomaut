@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
 import { newPoolContext } from "./pool-context.ts";
-import { agentTargetAsync, sendToAgentAsync } from "./pool-resume.ts";
+import { agentTargetAsync, sendToAgentAsync } from "./pool-resume/pool-resume.ts";
 import type { PoolDeps } from "./pool-context.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };

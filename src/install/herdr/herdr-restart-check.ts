@@ -34,7 +34,7 @@ import { hostExposure } from "../../plugins/host-exposure.ts";
 import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
 import { newPoolContext, type PoolContext, type PoolDeps } from "../../ticket-mode/pool-context.ts";
 import { HERDR_CALL_MS } from "../../ticket-mode/pool-herdr.ts";
-import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../../ticket-mode/pool-resume.ts";
+import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../../ticket-mode/pool-resume/pool-resume.ts";
 import { runPlace } from "../../ticket-mode/pool-state.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { enqueue, replace, type Entry, type Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";

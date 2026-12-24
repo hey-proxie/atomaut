@@ -4,7 +4,7 @@
 import type { PoolContext } from "../pool-context.ts";
 import type { RunPlace } from "../pool-paths.ts";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { agentTargetAsync } from "../pool-resume.ts";
+import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { readRunner, START_READ_MS } from "./agent-pane-start.ts";
 

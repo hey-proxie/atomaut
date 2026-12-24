@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { crashRetryAfter } from "./crash-retry.ts";
 import { publishRetryable, retryPublish, retryWriter, writerRetryable } from "./failed-retry.ts";
 import { memoryDrain, poolFixture } from "../pool-fixture.ts";
-import { finishCrashed, retryClosedRun } from "../pool-crash-retry.ts";
+import { finishCrashed, retryClosedRun } from "../pool-resume/pool-crash-retry.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { herdrName } from "../pool.ts";
 import { writerDir } from "../ticket-source/ticket-paths.ts";

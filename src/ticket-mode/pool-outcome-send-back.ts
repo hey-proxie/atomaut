@@ -15,7 +15,7 @@ import { type OutcomeKind } from "./ticket-source/outcome.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type RunPlace } from "./pool-paths.ts";
-import { sendToAgentAsync } from "./pool-resume.ts";
+import { sendToAgentAsync } from "./pool-resume/pool-resume.ts";
 import { isPlanning, log, runMembers, runPlace, sameRun, updateEach } from "./pool-state.ts";
 import { isCapPlanner } from "./queue/queue-cap.ts";
 import { type Entry, type Queue, replace } from "./queue/queue-entries-and-outcomes.ts";

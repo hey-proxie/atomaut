@@ -1,7 +1,7 @@
 // @ts-check
 /** Changes nothing of `fakeHerdr` but the kill and the restart: what it lists, opens and closes is the herdr every pool test drives. */
 import { fakeHerdr } from "../herdr-events/fake-herdr.ts";
-import type { RestartReads } from "../pool-resume.ts";
+import type { RestartReads } from "../pool-resume/pool-resume.ts";
 
 /** What a restored Claude shows at its prompt: the interruption, then the empty prompt. */
 export const INTERRUPTED_SCREEN = "⎿  Interrupted · What should Claude do instead?\n\n> ";

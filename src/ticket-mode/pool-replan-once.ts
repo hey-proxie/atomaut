@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import { PREVIOUS_PLAN_DIR } from "./brief-text/brief-ticket-text.ts";
 import { fallbackLeft, withFallback } from "./outside-calls/fallback-once.ts";
 import { type PoolContext } from "./pool-context.ts";
-import { answeredByPerson, boardsOwnRun, closeReplaced, replaceable } from "./pool-fresh-agent.ts";
+import { answeredByPerson, boardsOwnRun, closeReplaced, replaceable } from "./pool-resume/pool-fresh-agent.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { recordReplacedRound } from "./pool-settle.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";

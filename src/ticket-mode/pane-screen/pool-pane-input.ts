@@ -21,7 +21,7 @@ import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { HERDR_CALL_MS } from "../pool-herdr.ts";
 import { noPaneWhy } from "./pool-pane-read.ts";
-import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "../pool-resume.ts";
+import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";

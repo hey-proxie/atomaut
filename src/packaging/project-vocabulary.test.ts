@@ -215,7 +215,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("worker-state/tell-blocked.ts", ['"blocked"'], "the declared-state name and the `herdr` pane status, never the `blocked` label"),
   ...nonVocabulary("work-gate/pr-orders/pr-gate-readings/verdict-orders.ts", ['"ready"'], "the action kind for `gh pr ready`, GitHub's own verb"),
   ...nonVocabulary("ticket-mode/board-view/view-types-and-filters.ts", ['"blocked"'], "the ticket board's own RunStatus member, never the `blocked` label"),
-  ...nonVocabulary("ticket-mode/pool-decline.ts", ['"blocked"'], "an agent's `herdr` status, never the `blocked` label"),
+  ...nonVocabulary("ticket-mode/pool-resume/pool-decline.ts", ['"blocked"'], "an agent's `herdr` status, never the `blocked` label"),
   ...nonVocabulary("run-eval/local-review.ts", ['"started"'], "the worker eval's token-log marker for a pre-PR review that began, never the `started` label"),
 ];
 

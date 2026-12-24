@@ -6,7 +6,7 @@ import { stillSpent } from "../queue-store/queue.ts";
 import { findTranscript } from "../pool-transcripts.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { RunPlace } from "../pool-paths.ts";
-import { agentTargetAsync, readScreen, sendToAgentAsync } from "../pool-resume.ts";
+import { agentTargetAsync, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { HERDR_CALL_MS } from "../pool-herdr.ts";
 import { log } from "../pool-state.ts";
 

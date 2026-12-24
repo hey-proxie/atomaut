@@ -1,12 +1,12 @@
 // @ts-check
-import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { declinedPrompt, toldDeclined } from "./queue/queue-declined.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
-import { log, runMembers, updateEach } from "./pool-state.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { type RunPlace } from "./pool-paths.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { declinedPrompt, toldDeclined } from "../queue/queue-declined.ts";
+import { HERDR_CALL_MS, herdrRefusal } from "../pool-herdr.ts";
+import { log, runMembers, updateEach } from "../pool-state.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { type RunPlace } from "../pool-paths.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
-import { declineMessage, type PanePrompt, readSafetyPrompt } from "./pane-screen/safety-prompt.ts";
+import { declineMessage, type PanePrompt, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 
 /** The safety prompts the pool answers No to on one run. The next is left for a person, who sees its first line. */
 export const MAX_SAFETY_DECLINES = 3;

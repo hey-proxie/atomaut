@@ -13,7 +13,7 @@ import { deliberateHold } from "./pool-start/pool-start.ts";
 import { loginAct, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, type ClaudeLoginReads } from "./claude-account/claude-login.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { IDLE_RESUME_MS } from "./pool-resume.ts";
+import { IDLE_RESUME_MS } from "./pool-resume/pool-resume.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 
 const T0 = Date.UTC(2026, 11, 15, 18, 20, 0);

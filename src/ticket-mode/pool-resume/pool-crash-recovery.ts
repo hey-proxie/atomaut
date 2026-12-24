@@ -1,11 +1,11 @@
 // @ts-check
 
-import { networkUpSince } from "./outside-calls/call-outcomes.ts";
-import { RECOVERY_RESTARTS, recentRestarts, recoveryDue, restartFreeAt } from "./outside-calls/crash-retry.ts";
-import { type Entry, replace, retry, SETTLED } from "./queue/queue-entries-and-outcomes.ts";
-import { retryRefusal } from "./queue/queue-retry-refusal.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { log, update } from "./pool-state.ts";
+import { networkUpSince } from "../outside-calls/call-outcomes.ts";
+import { RECOVERY_RESTARTS, recentRestarts, recoveryDue, restartFreeAt } from "../outside-calls/crash-retry.ts";
+import { type Entry, replace, retry, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { retryRefusal } from "../queue/queue-retry-refusal.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { log, update } from "../pool-state.ts";
 
 /**
  * Whether a run ended crashed with a recovery whose earliest start has passed at `now`, the day's bound leaves it a restart, and its ticket is not completed or closed in the tracker. PURE.

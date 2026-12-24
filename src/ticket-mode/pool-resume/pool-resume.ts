@@ -20,36 +20,36 @@
  * AN IDLE RUN IS NEVER SHOWN AS RUNNING. A running run whose agent has sat idle for {@link IDLE_RESUME_MS} with no outcome but a `working` note is resumed once, and its card says since when. Still idle as long
  * again after that, it ends `needs-human` with its pane kept, so the chairman's session can answer it there. A run on a declared wait still inside its `until`, or with background work running ({@link hasBackgroundWork}), is waiting, not idle; one the board already woke for its wait keeps A11-245's one wake and its stall.
  */
-import { frozenMatcher } from "./host-pressure/relief.ts";
+import { frozenMatcher } from "../host-pressure/relief.ts";
 import { statSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { IDLE_RESUME_MS } from "./background-work/idle-limit.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { type RunPlace } from "./pool-paths.ts";
-import { log, runMembers, runPlace, updateEach } from "./pool-state.ts";
-import { end } from "./pool-settle.ts";
+import { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { type RunPlace } from "../pool-paths.ts";
+import { log, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import { end } from "../pool-settle.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";
 import { untoldDecline } from "./pool-decline.ts";
-import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
-import { replace, type Entry, type Queue, type ResumeNote } from "./queue/queue-entries-and-outcomes.ts";
-import { paneShowsBackground } from "./background-work/background-work.ts";
-import { transcriptBackground } from "./background-work/transcript-background.ts";
-import { BACKGROUND_WAIT_MS, deadlineOf } from "./wait-on/wait-note.ts";
-import { subjectOf } from "./wait-on/wait-types.ts";
-import { escalationReason } from "./decisions/escalation.ts";
-import { restartReviewersAfter } from "./reviewer-after-restart/restart-reviewers.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
-import { readRestartOwed, readRestartRecord, restartsPath, settleOwed, settleResumed, settleRun, type Restart, type RestartRead } from "./pool-resume/restart-reading.ts";
-import { lostEnvironment, noteLostEnvironment } from "./pool-resume/lost-environment.ts";
-import { outsideWaitAnswer } from "./pool-resume/outside-wait.ts";
-import { awaitsOutcome } from "./pool-resume/awaits-outcome.ts";
-import { judgedBy, refusedSince, restartable, resumedSince, stillOwed, type OwedRun } from "./pool-resume/owed-runs.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import { replace, type Entry, type Queue, type ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
+import { paneShowsBackground } from "../background-work/background-work.ts";
+import { transcriptBackground } from "../background-work/transcript-background.ts";
+import { BACKGROUND_WAIT_MS, deadlineOf } from "../wait-on/wait-note.ts";
+import { subjectOf } from "../wait-on/wait-types.ts";
+import { escalationReason } from "../decisions/escalation.ts";
+import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewers.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
+import { readRestartOwed, readRestartRecord, restartsPath, settleOwed, settleResumed, settleRun, type Restart, type RestartRead } from "./restart-reading.ts";
+import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
+import { outsideWaitAnswer } from "./outside-wait.ts";
+import { awaitsOutcome } from "./awaits-outcome.ts";
+import { judgedBy, refusedSince, restartable, resumedSince, stillOwed, type OwedRun } from "./owed-runs.ts";
 
 export { IDLE_RESUME_MS };
-export { LIVE_RESTART_READS, RESTARTS_FILE, readRestart, type Restart, type RestartReads } from "./pool-resume/restart-reading.ts";
-import { readScreen, sendToAgentAsync } from "./pool-resume/agent-pane.ts";
-export { agentTargetAsync, readScreen, sendToAgentAsync } from "./pool-resume/agent-pane.ts";
-export { reseatMoved } from "./pool-resume/moved-workspaces.ts";
+export { LIVE_RESTART_READS, RESTARTS_FILE, readRestart, type Restart, type RestartReads } from "./restart-reading.ts";
+import { readScreen, sendToAgentAsync } from "./agent-pane.ts";
+export { agentTargetAsync, readScreen, sendToAgentAsync } from "./agent-pane.ts";
+export { reseatMoved } from "./moved-workspaces.ts";
 
 
 /** The one line the board sends a run a restart or an idle spell left at a prompt. One line, as the board's other prompts are: a new line typed into a pane would submit it early. */

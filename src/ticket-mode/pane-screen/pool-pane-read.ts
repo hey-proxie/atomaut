@@ -1,7 +1,7 @@
 // @ts-check
 import { herdrReason } from "../../agents/herdr-agents.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { agentTargetAsync } from "../pool-resume.ts";
+import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { runPlace } from "../pool-state.ts";
 import type { Entry, Phase } from "../queue/queue-entries-and-outcomes.ts";
 import { HERDR_CALL_MS } from "../pool-herdr.ts";

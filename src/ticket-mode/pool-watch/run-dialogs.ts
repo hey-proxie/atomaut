@@ -4,8 +4,8 @@
 import { justLooked, runPlace } from "../pool-state.ts";
 import { type RunPlace } from "../pool-paths.ts";
 import { answerStartDialog } from "../pool-start/pool-start.ts";
-import { declineSafetyPrompt, readPane, type PaneRead } from "../pool-decline.ts";
-import { dialogGone, heldForPass, restartOnDialog } from "../pool-dialog-restart.ts";
+import { declineSafetyPrompt, readPane, type PaneRead } from "../pool-resume/pool-decline.ts";
+import { dialogGone, heldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
 import { type PanePrompt } from "../pane-screen/safety-prompt.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type RunWatch, stillRunning } from "./run-state.ts";

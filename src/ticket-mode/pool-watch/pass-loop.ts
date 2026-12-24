@@ -12,14 +12,14 @@ import { noteWaitDay } from "../wait-days/file.ts";
 import { noteSpans } from "../span-record/note.ts";
 import { ageHolds } from "../ci-spend/hold.ts";
 import { sweepMergeHolds } from "../merge-holds/sweep.ts";
-import { reseatRuns } from "../pool-reseat.ts";
+import { reseatRuns } from "../pool-resume/pool-reseat.ts";
 import { reconcileExposure } from "../pool-exposure.ts";
 import { refreshHostAlerts } from "../run-environment/host-alerts.ts";
 import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";
 import { sweepRunTmp } from "../run-environment/run-isolation.ts";
-import { retryCrashed } from "../pool-crash-retry.ts";
-import { recoverCrashed } from "../pool-crash-recovery.ts";
+import { retryCrashed } from "../pool-resume/pool-crash-retry.ts";
+import { recoverCrashed } from "../pool-resume/pool-crash-recovery.ts";
 import { watch } from "./running-watch.ts";
 
 /** One pass: watch the live runs, then fill free slots. Passes never overlap; a call during a pass runs one more pass after it.
