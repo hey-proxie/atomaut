@@ -111,7 +111,7 @@ function newestTrunkRead({ source, repo, run, number, own }: { source: TrunkSour
 }
 
 function newestTrunkRun(source: TrunkSource, repo: string, run: Run): { trunk: TrunkVerdictRun; trunkLeg: Leg } {
-  const runs = source.eventFilters.flatMap((filter) => workflowRunsOf(repo, source.workflow, filter, run));
+  const runs = source.eventFilters.flatMap((filter) => workflowRunsOf(repo, { workflow: source.workflow, eventFilter: filter }, run));
   const trunk = newestVerdictRun({ workflow_runs: runs });
   if (trunk === null) throw new Error(`${repo} has no completed ${source.workflow} run on main`);
   const trunkLeg = jobsOfRun(repo, trunk.id, run).find((job) => CROSS_REPO_LEG.test(String(job?.name)));

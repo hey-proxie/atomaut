@@ -157,13 +157,13 @@ test("ON: the run rerun is the run of the check `readCiFailure` classified, not 
   await tick(world, dir, { enabled: true });
   assert.ok(world.asked.includes(RERUN_CALL));
   assert.ok(world.asked.some((line) => line.includes("actions/jobs/666/logs")) && !world.asked.some((line) => line.includes("111")), "the log read and the run rerun are the same check's");
-  assert.deepEqual(redRunOfHead(REPO, 77, "abcdef12", world.gh), { runId: 555, conclusion: "failure" });
+  assert.deepEqual(redRunOfHead(REPO, { number: 77, head8: "abcdef12" }, world.gh), { runId: 555, conclusion: "failure" });
 });
 
 test("the port: `redRunOfHead` is `null` for a head that moved, no red, or a red that is no Actions job; `rerunFailedJobsOf` writes exactly the row's command and throws on a refusal", () => {
-  assert.equal(redRunOfHead(REPO, 77, "99999999", host().gh), null);
-  assert.equal(redRunOfHead(REPO, 77, "abcdef12", host({ checks: [check({ name: "ts", run: 555, job: 666, conclusion: "success" })] }).gh), null);
-  assert.equal(redRunOfHead(REPO, 77, "abcdef12", host({ checks: [{ name: "vercel", conclusion: "failure", details_url: "https://vercel.com/x" }] }).gh), null);
+  assert.equal(redRunOfHead(REPO, { number: 77, head8: "99999999" }, host().gh), null);
+  assert.equal(redRunOfHead(REPO, { number: 77, head8: "abcdef12" }, host({ checks: [check({ name: "ts", run: 555, job: 666, conclusion: "success" })] }).gh), null);
+  assert.equal(redRunOfHead(REPO, { number: 77, head8: "abcdef12" }, host({ checks: [{ name: "vercel", conclusion: "failure", details_url: "https://vercel.com/x" }] }).gh), null);
   const world = host();
   rerunFailedJobsOf(REPO, 555, world.gh);
   assert.deepEqual(world.asked, [RERUN_CALL]);

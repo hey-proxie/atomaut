@@ -123,7 +123,7 @@ function agentOrgPluginReadings(): Pick<DoctorDeps, "agentOrgPlugins"> {
   return {
     agentOrgPlugins: {
       catalog: defaultCatalog,
-      load: (providers, catalog, pluginDeps, blocks) => loadEnabled(providers, catalog, { deps: pluginDeps, blocks }),
+      load: loadEnabled,
       messaging: () => messagingStateOfFile(hostFilePath(process.env, homedir(), readOrNull)),
       messagingChecks: () => messagingChecksOfFile(hostFilePath(process.env, homedir(), readOrNull), { env: process.env, home: homedir() }),
     },

@@ -17,7 +17,7 @@ export type HealthSources = Readonly<{
   /** The blocks to load: all of them, or the code host alone for a host file the reader refused. */
   blocks: readonly ProviderBlock[];
   deps: PluginDeps;
-  load: (providers: Providers, catalog: Catalog, deps: PluginDeps, blocks: readonly ProviderBlock[]) => Promise<LoadResult>;
+  load: (providers: Providers, catalog: Catalog, options: Readonly<{ deps: PluginDeps; blocks: readonly ProviderBlock[] }>) => Promise<LoadResult>;
   /** The project's `messaging` key, and the checks of the plugin it names. Absent: messaging is not read. */
   messaging?: Readonly<{ state: () => Promise<MessagingState>; checks: () => Promise<readonly PluginCheck[]> }>;
   version: string;
@@ -214,6 +214,6 @@ async function messagingChecksOf(sources: HealthSources, state: MessagingState, 
  * @param sources the health read's catalog, providers, blocks and loader
  */
 export async function loadPlugins(sources: HealthSources): Promise<Loaded> {
-  const load = await sources.load(sources.providers, sources.catalog, sources.deps, sources.blocks);
+  const load = await sources.load(sources.providers, sources.catalog, { deps: sources.deps, blocks: sources.blocks });
   return { load, messaging: await messagingStateOf(sources) };
 }

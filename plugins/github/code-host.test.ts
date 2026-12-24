@@ -54,12 +54,12 @@ test("a read of feedback leaves out the accounts the board is told to ignore, as
   const withReviewer = await host.readPullFeedback(URL, "worker-bot");
   assert.deepEqual([withReviewer?.feedbackAt, withReviewer?.authors, withReviewer?.approvedAtHead], [Date.parse(at(40)), ["a11ign-reviewer", "alice"], false],
     "without the list, the reviewer's own comment is the newest feedback, and its newest verdict on the head is changes requested");
-  const without = await host.readPullFeedback(URL, "worker-bot", ["a11ign-reviewer"]);
+  const without = await host.readPullFeedback(URL, "worker-bot", { alsoIgnore: ["a11ign-reviewer"] });
   assert.deepEqual([without?.feedbackAt, without?.authors, without?.approvedAtHead], [Date.parse(at(10)), ["alice"], false],
     "with it, only alice's is feedback, and the reviewer's approval does not approve the head");
   const approved = createCodeHost(fake({ exec: () => ({ status: 0, stdout: feedbackAnswer([review("APPROVED", 20, "a11ign-reviewer"), review("APPROVED", 25, "alice")]), stderr: "" }) }));
-  assert.equal((await approved.readPullFeedback(URL, "worker-bot", ["alice"]))?.approvedAtHead, true, "the ignored accounts are the caller's to name: here the reviewer approved and alice is ignored");
-  assert.equal((await approved.readPullFeedback(URL, "worker-bot", ["a11ign-reviewer", "alice"]))?.approvedAtHead, false);
+  assert.equal((await approved.readPullFeedback(URL, "worker-bot", { alsoIgnore: ["alice"] }))?.approvedAtHead, true, "the ignored accounts are the caller's to name: here the reviewer approved and alice is ignored");
+  assert.equal((await approved.readPullFeedback(URL, "worker-bot", { alsoIgnore: ["a11ign-reviewer", "alice"] }))?.approvedAtHead, false);
 });
 
 test("a read of a pull request's review state is judged by the policy from the pull request in the snapshot, in the shape `gh pr view` gave it", async () => {

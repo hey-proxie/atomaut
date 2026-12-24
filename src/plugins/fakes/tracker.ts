@@ -83,9 +83,11 @@ function ticketControlsOf(held: Tickets, hold: (ticket: Ticket) => Tickets) {
   return {
     seed: hold,
     ticketOf: (key: string): Ticket | undefined => held.get(key)?.ticket,
-    linkPull(key: string, url: string, state: PullState, title?: string) {
+    linkPull(key: string, url: string, state: PullState) {
       heldOf(held, key).pulls[url] = state;
-      if (title !== undefined) heldOf(held, key).titles[url] = title;
+    },
+    titlePull(key: string, url: string, title: string) {
+      heldOf(held, key).titles[url] = title;
     },
   };
 }

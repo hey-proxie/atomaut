@@ -157,7 +157,7 @@ export type DoctorDeps = Readonly<{
    */
   agentOrgPlugins: Readonly<{
     catalog: () => Catalog;
-    load: (providers: Providers, catalog: Catalog, deps: PluginDeps, blocks?: readonly ProviderBlock[]) => Promise<LoadResult>;
+    load: (providers: Providers, catalog: Catalog, options: Readonly<{ deps: PluginDeps; blocks?: readonly ProviderBlock[] }>) => Promise<LoadResult>;
     messaging: () => Promise<MessagingState>;
     /** The rows the enabled messaging plugin declares, for the files the project's `messaging` key resolves to (A11-162). THROWS the reader's or the loader's refusal. */
     messagingChecks: () => Promise<readonly Check[]>;

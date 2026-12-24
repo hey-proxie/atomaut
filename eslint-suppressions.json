@@ -1,27 +1,4 @@
 {
-  "plugins/github/code-host.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/github/rows/ci-reads.ts": {
-    "max-params": {
-      "count": 2
-    }
-  },
-  "plugins/github/rows/deliberate-refusal-reads.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/github/rows/release-incidents.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "src/board-document.ts": {
     "clean-code-book/error-handling-is-one-thing": {
       "count": 2
@@ -29,41 +6,6 @@
   },
   "src/crash-recover.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/install/doctor/code-host-section.test.ts": {
-    "max-params": {
-      "count": 2
-    }
-  },
-  "src/install/doctor/diagnose.test.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/install/doctor/doctor-deps.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/install/doctor/machine-deps.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/doctor-seam.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/tracker.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/plugins/health-read.ts": {
-    "max-params": {
       "count": 1
     }
   },
@@ -79,11 +21,6 @@
   },
   "src/ticket-mode/server.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/shell/old-links.test.ts": {
-    "max-params": {
       "count": 1
     }
   },

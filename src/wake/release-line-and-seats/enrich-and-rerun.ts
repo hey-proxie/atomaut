@@ -52,7 +52,7 @@ export function rerunRedOnServerError(red: { repo: string; number: number; head8
 
 function seatOfRed(red: Parameters<typeof rerunRedOnServerError>[0], gh: Gh): ReturnType<typeof redRunOfHead> {
   try {
-    return redRunOfHead(red.repo, red.number, red.head8, gh);
+    return redRunOfHead(red.repo, { number: red.number, head8: red.head8 }, gh);
   } catch (err) {
     process.stderr.write(`wake: could not read the run of pull request ${red.number} to rerun it (${firstLine(err)}) -- the order as the gate wrote it.\n`);
     return null;

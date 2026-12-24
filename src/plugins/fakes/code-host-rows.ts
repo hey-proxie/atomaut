@@ -306,7 +306,7 @@ function boardAndIncidentOperations(world: FakeRowsWorld): Pick<CodeHostRows, "e
     openIncidentsOf: () => incidentsOf(world, "OPEN").map((row) => ({ number: row.number, title: row.title, createdAt: row.createdAt, body: row.body })),
     closedIncidentsOf: () => incidentsOf(world, "CLOSED").map((row) => ({ number: row.number, body: row.body })),
     createIncident: (_tracker, { title, body }) => { const row = fakeRow(world, world.nextNumber, { title, body, labels: ["incident"] }); world.rows.set(world.takeNumber(), row); },
-    closeIncident: (_tracker, number, text) => closeWith(world, number, text),
+    closeIncident: (_tracker, { number, comment }) => closeWith(world, number, comment),
   };
 }
 
