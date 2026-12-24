@@ -257,3 +257,11 @@ test("HEY-281: with the subscription dropped the timer's pass still finds the ch
   await made.socket.listen();
   await within(2_000, "the pass the new connection asks for", () => made.listings() > before);
 });
+
+test("a look waits for the timing the pool was given, and not for the board's own", async () => {
+  const made = await working(() => ({ lookTiming: { gatherMs: 60_000, betweenMs: 60_000 } }));
+  const before = made.listings();
+  made.socket.emit(statusLine(PANE, "idle"));
+  await new Promise((done) => setTimeout(done, 1_500));
+  assert.equal(made.listings(), before, "the board's own timing makes the look after 300 ms");
+});
