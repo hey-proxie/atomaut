@@ -16,6 +16,8 @@ import type { OpenPulls, PruneContext, PruneReport, Recovery, ReportedWorktree }
 import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";
 import { recoveryFor, recoveryNote } from "./prune-worktrees/dirty-recovery.ts";
 import { defaultRun } from "./lib/worktree-git.ts";
+import { execFileSync } from "node:child_process";
+import { sandboxGitEnv } from "./lib/git-env.ts";
 import { heldUnlessReleased, mainLineCommits } from "./prune-worktrees/owner-holds.ts";
 import { listOpenPulls, openPrHold } from "./prune-worktrees/open-pr-holds.ts";
 import { claimThenRemove } from "./prune-worktrees/removal-and-log.ts";
@@ -66,10 +68,12 @@ async function main() {
     { entry: import.meta.url, command: "node packages/agent-org/src/prune-worktrees.ts" });
   const dryRun = !process.argv.includes("--apply");
   const root = rootOf(process.argv);
-  if (!isInRepository(root)) {
-    process.stdout.write(`${root} is not a git repository: it has no worktrees to prune\n`);
-    return;
-  }
+  if (isInRepository(root)) return pruneAndReport(root, dryRun);
+  process.stdout.write(`${root} is not a git repository: it has no worktrees to prune\n`);
+}
+
+/** Prunes the worktrees of the repository at `root`, or lists what would go in a `dryRun`, and prints both reports. */
+async function pruneAndReport(root: string, dryRun: boolean): Promise<void> {
   const tickets = await ticketHoldFrom();
   const report = pruneWorktrees(root, { dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
   process.stdout.write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
@@ -80,7 +84,7 @@ async function main() {
 /** Whether `directory` is in a git repository. Any other failure of git is thrown: a repository that cannot be read must not pass for none. */
 function isInRepository(directory: string): boolean {
   try {
-    defaultRun("git", ["rev-parse", "--git-dir"], { cwd: directory });
+    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: directory, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
     return true;
   } catch (error) {
     if (String((error as { stderr?: unknown }).stderr).includes("not a git repository")) return false;
