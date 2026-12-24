@@ -9,7 +9,7 @@ import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { publishResult } from "../pool-settle/pool-outcome.ts";
 import { type PublishRun } from "../queue/queue-entries-and-outcomes.ts";
-import { endPublish } from "../pool-board-runs.ts";
+import { endPublish } from "../pool-tracker/pool-board-runs.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { dialogAnswered } from "./run-dialogs.ts";
 import { type Listed, stoppedWorking } from "./run-state.ts";

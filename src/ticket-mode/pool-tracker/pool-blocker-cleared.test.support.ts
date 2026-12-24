@@ -1,11 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
 /** What the tests of a parked needs-human run share (A11-258, HEY-108): a pool over the in-memory tracker and code host, and the run NBF-1 parked on a question. */
-import { poolFixture } from "./pool-fixture.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./ticket-source/source.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PullState, TicketSource } from "../ticket-source/source.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 export const PR = "https://github.com/a11ign/agent-org/pull/1885";
 export const QUESTION = "the reviewer's CHANGES_REQUESTED at e0adb383 stands: a person must dismiss that review so the merge can proceed";

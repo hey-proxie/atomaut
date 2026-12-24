@@ -1,17 +1,17 @@
 // @ts-check
-import { isReleasable, namedBlockers } from "./board-view/blocker-cleared.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import { parsePull } from "./board-view/pull-url.ts";
-import { pullsOf } from "./board-view/view-types-and-filters.ts";
-import { replace, SETTLED, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { logEvent, logHas } from "./queue/run-log.ts";
-import { ticketPullsOf } from "./pull-reading/opened-pulls.ts";
-import { mergedPullUrls } from "./queue/queue-declarations.ts";
-import { log, messageOf, update } from "./pool-state.ts";
-import { close } from "./pool-settle/pool-settle.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { attemptAsync } from "../lib/attempt.ts";
-import type { NamingPull } from "../plugins/contracts/code-host.ts";
+import { isReleasable, namedBlockers } from "../board-view/blocker-cleared.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { parsePull } from "../board-view/pull-url.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { replace, SETTLED, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent, logHas } from "../queue/run-log.ts";
+import { ticketPullsOf } from "../pull-reading/opened-pulls.ts";
+import { mergedPullUrls } from "../queue/queue-declarations.ts";
+import { log, messageOf, update } from "../pool-state.ts";
+import { close } from "../pool-settle/pool-settle.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host.ts";
 
 /**
  * Record the pull requests a finished `needs-human` run that holds none names in its reason, as the pull requests it is about (its `review` pull requests, which `settledByPulls`, the declaration read, the next step and the

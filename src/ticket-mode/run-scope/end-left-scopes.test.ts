@@ -8,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { logged } from "../pool-blocker-cleared.test.support.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { endLeftScopes, leftScopes } from "./end-left-scopes.ts";
 import { fakeHost, inHerdr } from "./scope-fixture.ts";

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { PoolContext } from "./pool-context.ts";
-import { retargetStacked } from "./pool-tracker.ts";
+import { retargetStacked } from "./pool-tracker/pool-tracker.ts";
 import { nextStarts } from "./queue-store/queue.ts";
 import { recordBlockers, recordHeads } from "./queue/queue-transitions.ts";
 import { recordStepBranches } from "./queue/queue-step-branches.ts";

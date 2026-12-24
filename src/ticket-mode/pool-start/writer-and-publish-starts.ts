@@ -6,12 +6,12 @@ import { markPublishRunning, markPublishStarting } from "../queue/queue-transiti
 import { recordPublishPin } from "../queue/queue-pins.ts";
 import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, writerOf } from "../queue-store/queue.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
-import { checkRunBrief } from "../pool-check-runs.ts";
+import { checkRunBrief } from "../pool-tracker/pool-check-runs.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
 import { clearRunDir, writeBoardRunFiles } from "../pool-prepare/pool-prepare.ts";
 import { messageOf, publishPlace, update, writerPlace } from "../pool-state.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
-import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-board-runs.ts";
+import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, WRITER_FILE, workerFlags, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
 import { trackerWritingOf } from "../../plugins/registry.ts";
 import { pickTeamOf } from "../ticket-picking/pick-scope.ts";

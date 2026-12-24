@@ -6,7 +6,7 @@ import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
-import { retargetStacked } from "./pool-tracker.ts";
+import { retargetStacked } from "./pool-tracker/pool-tracker.ts";
 import { retargetNote } from "./board-view/pull-status-and-notes.ts";
 import { STACK_MERGE_ASK_AGAIN_MS } from "./stacked-pulls/stack-merge.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";

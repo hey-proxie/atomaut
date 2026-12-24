@@ -4,7 +4,7 @@ import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herd
 import { publishBoardFigures } from "../board-figures/publish.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
 import { type PoolContext } from "../pool-context.ts";
-import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-board-runs.ts";
+import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "../pool-state.ts";
 import { takeTicket } from "./pool-start.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";

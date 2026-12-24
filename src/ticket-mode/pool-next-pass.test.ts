@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLOSED_PULLS_DIR } from "./brief-text/closed-work.ts";
-import { logged, run, seedMerged, seedPullAt, world, type World } from "./pool-blocker-cleared.test.support.ts";
+import { logged, run, seedMerged, seedPullAt, world, type World } from "./pool-tracker/pool-blocker-cleared.test.support.ts";
 import { logOf } from "./queue/run-log.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 

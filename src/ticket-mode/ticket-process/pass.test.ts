@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { logged } from "../pool-blocker-cleared.test.support.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

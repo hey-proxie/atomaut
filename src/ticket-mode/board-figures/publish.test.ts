@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { logged } from "../pool-blocker-cleared.test.support.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { PoolDeps } from "../pool.ts";
 

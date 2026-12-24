@@ -3,7 +3,7 @@
 import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued, type Entry, type ProposedEdit, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { close, end, restoreWorkingState } from "./pool-settle/pool-settle.ts";
 import { stopWriter, writerOf } from "./queue-store/queue.ts";
-import { filedOf } from "./pool-board-runs.ts";
+import { filedOf } from "./pool-tracker/pool-board-runs.ts";
 import { forgetRun, log, messageOf, update, writerPlace } from "./pool-state.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { isBeingPublished, isParked } from "./board-view/pull-status-and-notes.ts";

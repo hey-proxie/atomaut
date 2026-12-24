@@ -9,7 +9,7 @@ import { liveRunCount } from "../queue/live-runs.ts";
 import { isLive, LIVE, writerLive, type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { writerFailed } from "../queue-store/queue.ts";
-import { endPublish, endWriter, retryWriterOnce } from "../pool-board-runs.ts";
+import { endPublish, endWriter, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
 import { clockOf, type UpdateNote } from "../board-view/update-banner.ts";
 import { type PoolContext } from "../pool-context.ts";

@@ -13,7 +13,7 @@ import { loadSignals } from "../board-signals/store.ts";
 import { deadBlockersPath } from "../dead-blockers/store.ts";
 import { DEAD_AFTER_MS } from "../dead-blockers/sweep.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { logged } from "../pool-blocker-cleared.test.support.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

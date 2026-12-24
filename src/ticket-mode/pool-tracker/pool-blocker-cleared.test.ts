@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { closed, kept, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, world } from "./pool-blocker-cleared.test.support.ts";
-import { fakeTicket } from "../plugins/fakes/tracker.ts";
-import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { reasonOf } from "./board-view/run-reason.ts";
+import { fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { reasonOf } from "../board-view/run-reason.ts";
 
 test("A11-258: a needs-human run whose pull request merged with Partial is released, its next step is queued in the same sweep, and its card says the blocker cleared", async () => {
   const made = world();

@@ -6,7 +6,7 @@ import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.t
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { retargetStacked } from "../pool-tracker.ts";
+import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 
 const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;

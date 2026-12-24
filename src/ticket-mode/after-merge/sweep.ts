@@ -7,7 +7,7 @@ import { realExecAsync } from "../../plugins/active.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
-import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-check-runs.ts";
+import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-tracker/pool-check-runs.ts";
 import type { BranchCiRun, CodeHost, StackSettle } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { planTexts } from "../pool-ticket-text/pool-ticket-text.ts";

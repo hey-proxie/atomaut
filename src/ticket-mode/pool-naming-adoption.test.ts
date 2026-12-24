@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closed, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, seedPullAt, world, type World } from "./pool-blocker-cleared.test.support.ts";
+import { closed, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, seedPullAt, world, type World } from "./pool-tracker/pool-blocker-cleared.test.support.ts";
 import { fakeTicket } from "../plugins/fakes/tracker.ts";
 import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";

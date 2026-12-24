@@ -1,17 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker, the code host and the clock are all injected; nothing is spawned
-import { refusingWrite } from "./missing-tickets/refusing-fixture.ts";
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "./pool-fixture.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./ticket-source/source.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { CodeHost } from "../plugins/contracts/code-host.ts";
-import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName, type ClosedWorkRecord } from "./brief-text/closed-work.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PullState, TicketSource } from "../ticket-source/source.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName, type ClosedWorkRecord } from "../brief-text/closed-work.ts";
 
 const REPOSITORY = "a11ign/announcement-emulator";
 const PULL = `https://github.com/${REPOSITORY}/pull/14`;
