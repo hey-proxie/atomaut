@@ -238,3 +238,17 @@ test("HEY-357: an owed run that wrote an outcome file since the boot is not told
   assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
   assert.deepEqual(owedKeys(run), []);
 });
+
+test("HEY-357: an owed run that wrote since the boot and lost its environment is still started again with it", async () => {
+  const run = await waitingOnShell();
+  const before = createdWith(run.herdr.calls).length;
+  run.herdr.restoreWithoutEnvironment();
+  boot(run, ["NBF-1"], "unknown");
+  await run.advance(30_000);
+  run.write("NBF-1", { kind: "working", reason: "a new build", waitingOn: "a new shell", until: UNTIL });
+  const later = new Date(run.now() + 1_000);
+  utimesSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), later, later);
+  run.status.set(herdrName("NBF-1"), "idle");
+  await run.advance(30_000);
+  assert.deepEqual(startedFor(run, before), ["NBF-1"]);
+});

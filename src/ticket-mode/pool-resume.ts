@@ -160,11 +160,11 @@ async function promptOne(pr: PromptOnePr): Promise<void> {
 }
 
 /**
- * Whether the restart has nothing left to do for the run of `entry`, in the folder `dir`: it wrote its outcome, or any outcome file since the restart, the watch of `ctx` is about to tell it of a decline, or it has had the resume it is `owed`. A herdr
+ * Whether the restart has nothing left to do for the run of `entry`, in the folder `dir`: it wrote its outcome, the watch of `ctx` is about to tell it of a decline, or it has had the resume it is `owed`. A herdr
  * restart's refused prompt counts as had: the idle watch tries it again.
  */
 function dealtWith(ctx: PoolContext, entry: Entry, { dir, owed }: Readonly<{ dir: string; owed: OwedRun | undefined }>): boolean {
-  if (!awaitsOutcome(entry, dir) || untoldDecline(ctx, entry) || writtenSince(dir, owed)) return true;
+  if (!awaitsOutcome(entry, dir) || untoldDecline(ctx, entry)) return true;
   return owed !== undefined && resumedSince(entry.resume, owed) && !(owed.restart === "boot" && refusedSince(entry.resume, owed));
 }
 
@@ -175,13 +175,14 @@ const writtenSince = (dir: string, owed: OwedRun | undefined): boolean => owed !
 type JudgedRun = Readonly<{ entry: Entry; place: RunPlace; restart: Restart; owed?: OwedRun }>;
 
 /**
- * A run the restart still has something to do for (`run`, on the pool, status and prompted runs of `pr`): told of a lost environment when it works, and prompted when it sits at a prompt ({@link atPrompt}).
+ * A run the restart still has something to do for (`run`, on the pool, status and prompted runs of `pr`): told of a lost environment when it works, or has worked since the restart ({@link writtenSince}), and
+ * prompted when it sits at a prompt ({@link atPrompt}).
  */
 async function lookAtRun(pr: PromptOnePr, run: JudgedRun): Promise<void> {
   const { ctx, status } = pr;
-  const { entry, place } = run;
+  const { entry, place, owed } = run;
   const seen = status.get(place.name);
-  if (seen !== "working") return promptIfAtPrompt(pr, run, seen);
+  if (seen !== "working" && !writtenSince(place.dir, owed)) return promptIfAtPrompt(pr, run, seen);
   await noteLostEnvironment(ctx, entry, place);
   settleRun(ctx, entry);
 }
