@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { parse } from "yaml";
-import { COMMANDS } from "./commands.ts";
-import { oneFolder } from "./project/project-config.ts";
+import { COMMANDS } from "../commands.ts";
+import { oneFolder } from "../project/project-config.ts";
 import { OUTSIDE_REPORTS_SWITCH, REPORTS, declaredReport, exitCodeOf, liveDeps, outsideReport, outsideReportsOn, scriptPathUsable, type OutsideReportsDeps } from "./outside-reports.ts";
 
 const ON = { [OUTSIDE_REPORTS_SWITCH]: true };
@@ -147,7 +147,7 @@ test("6. THE SECOND ACTOR DOES NOTHING, IN BOTH ORDERS: the home after the proje
 });
 
 test("7. the command is registered, its script exists, and declaredReport reads exactly what units.reports holds", () => {
-  assert.equal(COMMANDS["outside-reports"], "outside-reports.ts");
+  assert.equal(COMMANDS["outside-reports"], "outside/outside-reports.ts");
   assert.ok(existsSync(new URL("./outside-reports.ts", import.meta.url)));
   assert.deepEqual(declaredReport(DECLARED, "ci-health"), { script: "scripts/ci-health.ts", args: ["--post"] });
   assert.equal(declaredReport(DECLARED, "weekly-review"), "undeclared");
@@ -193,7 +193,7 @@ test("8b. HEY-2: SETTINGS KEPT APART FROM THE CHECKOUT -- the switch and the dec
 });
 
 type Step = { uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> };
-const workflow = parse(readFileSync(new URL("../.github/workflows/org-reports.yml", import.meta.url), "utf8"));
+const workflow = parse(readFileSync(new URL("../../.github/workflows/org-reports.yml", import.meta.url), "utf8"));
 const steps: Step[] = workflow.jobs.report.steps;
 const TOKEN = "secrets.OUTSIDE_REPORTS_TOKEN";
 

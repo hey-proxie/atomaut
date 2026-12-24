@@ -1,6 +1,6 @@
 name: org-reports
 
-# THE OUTSIDE HOME OF A PROJECT'S RUNNER-SIDE REPORTS (agent-org#1582, epic "agent-org stands alone", a11ign/a11ign#928): the weekly CI-health table and the outsider verdict. `src/outside-reports.ts`
+# THE OUTSIDE HOME OF A PROJECT'S RUNNER-SIDE REPORTS (agent-org#1582, epic "agent-org stands alone", a11ign/a11ign#928): the weekly CI-health table and the outsider verdict. `src/outside/outside-reports.ts`
 # has the header: it runs the project's own report scripts, named by the project's `units.reports`, behind `outside.reports` in the PROJECT's `.agent-org/decisions.json`, and does nothing
 # while that key is absent.
 #

@@ -6,13 +6,13 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { closeOnePr } from "./close-rows-sweep.ts";
-import { COMMANDS } from "./commands.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { recordRouteOutcomesOnHost } from "./work-gate/route-outcome-pass.ts";
+import { closeOnePr } from "../close-rows-sweep.ts";
+import { COMMANDS } from "../commands.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { recordRouteOutcomesOnHost } from "../work-gate/route-outcome-pass.ts";
 import { INTERVAL_MS, MAX_SHAS_PER_RUN, OUTSIDE_TRUNK_SWITCH, STATE_PATH_ENV, commitChecks, exitCodeOf, liveDeps, outsideTrunk, outsideTrunkOn, windowMinutes, type Check, type Outcome, type OutsideTrunkDeps, type OutsideTrunkState } from "./outside-trunk.ts";
 
 afterEach(() => forgetActivation());
@@ -262,10 +262,10 @@ test("11. WIRING: every script the checks name exists beside the module and is a
   const scripts = [...commitChecks(sha(1)), { script: "close-rows-sweep.ts" }, { script: "board/board-schedule-liveness.ts" }].map((c) => c.script);
   assert.equal(scripts.length, 4, "CONTROL: the list that is checked is not empty");
   for (const script of scripts) {
-    assert.ok(existsSync(new URL(`./${script}`, import.meta.url)), `${script} exists`);
+    assert.ok(existsSync(new URL(`../${script}`, import.meta.url)), `${script} exists`);
     assert.ok(Object.values(COMMANDS).includes(script), `${script} is a registered command`);
   }
-  assert.equal(COMMANDS["outside-trunk"], "outside-trunk.ts");
+  assert.equal(COMMANDS["outside-trunk"], "outside/outside-trunk.ts");
   assert.equal(OUTSIDE_TRUNK_SWITCH, "outside.trunk");
 });
 

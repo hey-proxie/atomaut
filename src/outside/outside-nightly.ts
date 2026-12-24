@@ -6,12 +6,12 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { decisionSwitchesPath, readSwitches } from "./decision-provider.ts";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { gh as runGh } from "./merge-guard/lookups.ts";
-import { commentsSince } from "./ticket-port/comments-since.ts";
-import { commentOnIssue } from "./ticket-port/issue-comment.ts";
-import { printDiagnostic, processState } from "./triage-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { gh as runGh } from "../merge-guard/lookups.ts";
+import { commentsSince } from "../ticket-port/comments-since.ts";
+import { commentOnIssue } from "../ticket-port/issue-comment.ts";
+import { printDiagnostic, processState } from "../triage-provider.ts";
 
 export const OUTSIDE_NIGHTLY_FLAG = "outside.nightly";
 /** A comment this young on the report issue, carrying the same finding, is the first actor's: the clocks are hourly, so an hour's worth is the whole of "already said". */

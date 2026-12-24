@@ -3,7 +3,7 @@ import { decisionLogPathFrom, decisionSwitchesPath, readSwitches } from "../deci
 import { ESCALATION_USE } from "../engineer-escalation.ts";
 import { windowReadings } from "../engineer-route.ts";
 import { stateEntryPath } from "../host-config.ts";
-import { outsideTrunkOnHost } from "../outside-trunk.ts";
+import { outsideTrunkOnHost } from "../outside/outside-trunk.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { recordClosedRow, ROUTE_OUTCOMES, type ClosedRowDeps, type RouteOutcome } from "../route-outcome.ts";
 import { printDiagnostic, processState } from "../triage-provider.ts";

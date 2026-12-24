@@ -13,13 +13,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { alreadyReported, findingKey, JOBS, OUTSIDE_NIGHTLY_FLAG, outsideNightlyOn, RECENT_MINUTES, runJobs, type Deps } from "./outside-nightly.ts";
-import { closeOnePr } from "./close-rows-sweep.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import type { CommentRead } from "./plugins/contracts/code-host-rows.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { sweepTrunk } from "./trunk/trunk-sweep.ts";
-import type { VerifyEffects } from "./verify-row.ts";
+import { closeOnePr } from "../close-rows-sweep.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import type { CommentRead } from "../plugins/contracts/code-host-rows.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { sweepTrunk } from "../trunk/trunk-sweep.ts";
+import type { VerifyEffects } from "../verify-row.ts";
 
 const SRC = fileURLToPath(new URL(".", import.meta.url));
 const made: string[] = [];
@@ -240,7 +240,7 @@ test("8. closeRowsSweep: the first actor closes the row and files its verify row
 });
 
 test("9. the workflow: read-only by default, the id-token only on the one job, the token minted and used only when the flag reads true, never the repository's own token, and the clocks after the project's", () => {
-  const text = readFileSync(join(SRC, "..", ".github", "workflows", "outside-nightly.yml"), "utf8");
+  const text = readFileSync(join(SRC, "..", "..", ".github", "workflows", "outside-nightly.yml"), "utf8");
   const workflow = parseYaml(text) as { on: { schedule: { cron: string }[] }; permissions: Record<string, string>; env: Record<string, string>; jobs: Record<string, { permissions: Record<string, string>; steps: { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string>; env?: Record<string, string> }[] }> };
   assert.deepEqual(workflow.permissions, { contents: "read" });
   assert.deepEqual(workflow.on.schedule.map((entry) => entry.cron), ["47 6 * * *", "52 * * * *"], "after the project's 06:17 and :37, off the hour");

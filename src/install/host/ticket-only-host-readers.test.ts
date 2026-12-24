@@ -32,7 +32,7 @@ import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gate-runner.ts";
 
-const OUTSIDE_TRUNK = fileURLToPath(new URL("../../outside-trunk.ts", import.meta.url));
+const OUTSIDE_TRUNK = fileURLToPath(new URL("../../outside/outside-trunk.ts", import.meta.url));
 const UPDATE_PRIMARY = fileURLToPath(new URL("../../update-primary.ts", import.meta.url));
 const WORK_GATE = fileURLToPath(new URL("../../work-gate.ts", import.meta.url));
 const PROJECT_ROLES = fileURLToPath(new URL("../../project/project-roles.ts", import.meta.url));

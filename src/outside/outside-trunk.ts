@@ -9,12 +9,12 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { decisionSwitchesPath, readSwitches } from "./decision-provider.ts";
-import { stateEntryPath } from "./host-config.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "./project/project-config.ts";
-import { printDiagnostic, processState } from "./triage-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
+import { stateEntryPath } from "../host-config.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "../project/project-config.ts";
+import { printDiagnostic, processState } from "../triage-provider.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off; the revert is that key set to `false`, and the project's own jobs run either way. */
 export const OUTSIDE_TRUNK_SWITCH = "outside.trunk";
@@ -60,7 +60,7 @@ export const commitChecks = (sha: string): Check[] => [
   { name: `workflow:liveness ${sha.slice(0, 10)}`, script: "ci/workflow-run-liveness.ts", args: [`--sha=${sha}`] },
 ];
 
-const here = (script: string): string => fileURLToPath(new URL(`./${script}`, import.meta.url));
+const here = (script: string): string => fileURLToPath(new URL(`../${script}`, import.meta.url));
 
 /**
  * The first line a child printed, stderr before stdout (a refusal is on stderr), so the line says the verdict and the log keeps the rest.
