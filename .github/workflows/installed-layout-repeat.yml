@@ -1,0 +1,66 @@
+name: installed-layout-repeat
+
+# THE INSTALLED-LAYOUT TEST, RUN 10 TIMES (HEY-362). Its one `pnpm add` of the tool passed its 120 s limit twice on 2026-12-24, because pnpm 10's packer slowed with every file and test the
+# repository gained. One green run does not show that gone on a runner, so a pull request that touches the test, its helpers or the ignore files runs the file 10 times, one after another, and
+# prints each run's seconds. It is behind `paths`, so the ordinary pull request does not pay for it, and it is not part of the required check (`gate` in ci.yml).
+# `package.json` is not among the paths: it changes often, and `installed-layout/package-files.test.ts` guards its `files` in every suite. A draft pull request does not run it.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - src/packaging/installed-layout.test.ts
+      - src/packaging/installed-layout/**
+      - src/.npmignore
+      - plugins/.npmignore
+      - .github/workflows/installed-layout-repeat.yml
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request supersedes the run in flight.
+concurrency:
+  group: installed-layout-repeat-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  npm_config_fetch_retries: 5
+
+jobs:
+  repeat:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      # The same fixture project and host declaration `suite` points the tool at (ci.yml says why).
+      - name: The fixture project, and the host declaration that names it
+        run: |
+          project="$RUNNER_TEMP/project"
+          mkdir "$project"
+          cp -r src/packaging/fixtures/project-tree/. "$project"
+          sed -i "s|@@PROJECT@@|$project|" "$project/.agent-org/host.json"
+          git -C "$project" init -q
+          git -C "$project" add -A
+          git -C "$project" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m "the fixture project"
+          echo "ATOMAUT_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
+      # The install is `suite`'s, version for version (ci.yml carries the reasons for the exact toolchain pin and for the binding).
+      - name: Install the tool's dependencies
+        run: |
+          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1"
+          BINDING=$(node -p "require('./node_modules/@rspack/binding/package.json').version")
+          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1" "@rspack/binding-linux-x64-gnu@$BINDING"
+      # The pnpm `suite` installs through: the cost the test guards against is pnpm 10's.
+      - name: pnpm
+        run: npm install --global pnpm@10.34.5
+      - name: The installed-layout test file, 10 runs
+        run: |
+          for run in $(seq 1 10); do
+            started=$(date +%s)
+            node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/installed-layout.test.ts > "$RUNNER_TEMP/repeat.log" 2>&1 \
+              || { echo "run $run failed after $(( $(date +%s) - started )) s"; cat "$RUNNER_TEMP/repeat.log"; exit 1; }
+            echo "run $run passed in $(( $(date +%s) - started )) s"
+          done

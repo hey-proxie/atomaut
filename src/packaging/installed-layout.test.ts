@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse, stringify } from "yaml";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { installedRuntimeOverrides, linkToolchain } from "./copied-tool-fixture.ts";
+import { runBounded } from "./installed-layout/bounded-install.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PNPM_TIMEOUT_MS = 120_000;
@@ -96,7 +97,8 @@ function writeOverridingManifest(project: string): void {
 }
 
 function pnpm(cwd: string, ...args: string[]) {
-  return spawnSync("pnpm", [...args], { cwd, encoding: "utf8", env: cleanEnv(), timeout: PNPM_TIMEOUT_MS });
+  const command = args.find((arg) => !arg.startsWith("-"));
+  return runBounded({ name: `pnpm ${command}`, program: "pnpm", args, cwd, env: cleanEnv(), limitMs: PNPM_TIMEOUT_MS });
 }
 
 /** A `typescript` package that is a version and the members the resolver requires, so "which one did the tool read" has an answer no real compiler could give. */
@@ -163,17 +165,19 @@ function outsideNodeModules(project: string): string {
 }
 const standaloneCopy = installed.added.status === 0 ? outsideNodeModules(installed.project) : "";
 const binOf = () => join(standaloneCopy, "src", "bin.ts");
+/** A failed install is one failure, the first test's: every test that reads the installed package is skipped, not failed. */
+const needsInstall = { skip: installed.added.status !== 0 && "the install failed, and the first test says why" };
 
 function runInstalled(cwd: string, ...args: string[]) {
   return spawnSync(process.execPath, [binOf(), ...args], { cwd, encoding: "utf8", env: cleanEnv() });
 }
 
 test("(a) the tool installs through `pnpm add -D` as a git dependency pinned by `#semver:`", () => {
-  assert.equal(installed.added.status, 0, `${installed.added.stdout}\n${installed.added.stderr}`);
+  assert.equal(installed.added.status, 0, installed.added.report);
   assert.ok(existsSync(join(toolDir(installed.project), "src", "bin.ts")), "the installed package has no src/bin.ts");
 });
 
-test("(a) POSITIVE CONTROL: the project's lockfile carries every runtime override, so the installing pnpm read them and did not resolve the dependencies from a warm store", () => {
+test("(a) POSITIVE CONTROL: the project's lockfile carries every runtime override, so the installing pnpm read them and did not resolve the dependencies from a warm store", needsInstall, () => {
   const lockfile = parse(readFileSync(join(installed.project, "pnpm-lock.yaml"), "utf8")) as { overrides?: Record<string, string> };
   assert.deepEqual(lockfile.overrides, installedRuntimeOverrides());
 });
@@ -181,26 +185,26 @@ test("(a) POSITIVE CONTROL: the project's lockfile carries every runtime overrid
 /** The row pins Node's refusal, so no check pnpm makes before `exec` (a stale-lockfile install, or a refusal of its own) may stand between the command and Node, whichever pnpm the host has. */
 const NO_DEPENDENCY_CHECK = "--config.verify-deps-before-run=false";
 
-test("(a) #4389 the pinned copy REFUSES where it is installed: Node 24 will not strip types under node_modules, and the package is raw source (the positive control for the runs below)", () => {
+test("(a) #4389 the pinned copy REFUSES where it is installed: Node 24 will not strip types under node_modules, and the package is raw source (the positive control for the runs below)", needsInstall, () => {
   const run = pnpm(installed.project, NO_DEPENDENCY_CHECK, "exec", "atomaut", "worktrees:prune");
   assert.notEqual(run.status, 0, "the pinned copy ran in place, so the trap this row measured is gone and the copy below is no longer needed");
   assert.match(run.stderr, /ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING/);
 });
 
-test("(a) the same package outside node_modules runs a command with no NODE_PATH and no ATOMAUT_HOST, serving the repository it is run in", () => {
+test("(a) the same package outside node_modules runs a command with no NODE_PATH and no ATOMAUT_HOST, serving the repository it is run in", needsInstall, () => {
   const run = runInstalled(installed.project, "worktrees:prune");
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
   assert.doesNotMatch(run.stderr, /REFUSED/);
 });
 
-test("(a) a subdirectory of the project is the same project: the repository, not the directory, is what is served", () => {
+test("(a) a subdirectory of the project is the same project: the repository, not the directory, is what is served", needsInstall, () => {
   const sub = join(installed.project, "docs", "deep");
   mkdirSync(sub, { recursive: true });
   const run = runInstalled(sub, "worktrees:prune");
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
 });
 
-test("(a) `typescript` resolves to the PROJECT's, through the tool, with no NODE_PATH", () => {
+test("(a) `typescript` resolves to the PROJECT's, through the tool, with no NODE_PATH", needsInstall, () => {
   const url = pathToFileURL(join(standaloneCopy, "src", "lib", "resolve-typescript.ts")).href;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", `const { resolveTypescript } = await import(${JSON.stringify(url)}); console.log(resolveTypescript().version);`],
     { cwd: installed.project, encoding: "utf8", env: cleanEnv() });
@@ -208,7 +212,7 @@ test("(a) `typescript` resolves to the PROJECT's, through the tool, with no NODE
   assert.equal(run.stdout.trim(), FIXTURE_TYPESCRIPT);
 });
 
-test("(b) POSITIVE CONTROL: the same installed tool, run where no declaration is, REFUSES naming the file and the directory it looked in", () => {
+test("(b) POSITIVE CONTROL: the same installed tool, run where no declaration is, REFUSES naming the file and the directory it looked in", needsInstall, () => {
   const bare = bareRepository();
   const run = runInstalled(bare, "worktrees:prune");
   assert.notEqual(run.status, 0, "it served a repository that declares no project");
@@ -217,21 +221,21 @@ test("(b) POSITIVE CONTROL: the same installed tool, run where no declaration is
   assert.doesNotMatch(run.stderr, /ENOENT/);
 });
 
-test("(b) outside any git repository it REFUSES naming the working directory and that it is in no repository holding a declaration", () => {
+test("(b) outside any git repository it REFUSES naming the working directory and that it is in no repository holding a declaration", needsInstall, () => {
   const outside = scratch();
   const run = runInstalled(outside, "worktrees:prune");
   assert.notEqual(run.status, 0);
   assert.ok(run.stderr.includes(PROJECT_FILE) && run.stderr.includes(outside) && run.stderr.includes("is not inside a repository that holds one"), run.stderr);
 });
 
-test("(c) `atomaut no-such-command` from the installed tool REFUSES and lists the commands", () => {
+test("(c) `atomaut no-such-command` from the installed tool REFUSES and lists the commands", needsInstall, () => {
   const run = runInstalled(installed.project, "no-such-command");
   assert.notEqual(run.status, 0);
   assert.match(run.stderr, /`no-such-command` is not a command/);
   assert.ok(run.stderr.includes("  row-file\n"), run.stderr);
 });
 
-test("what a project gets: src/bin.ts, host/, LICENSE, README.md, the guide pages its links name, and no test file, and why none is needed at run time", () => {
+test("what a project gets: src/bin.ts, host/, LICENSE, README.md, the guide pages its links name, and no test file, and why none is needed at run time", needsInstall, () => {
   const dir = toolDir(installed.project);
   for (const entry of ["src/bin.ts", "src/commands.ts", "host", "LICENSE", "README.md", "docs/guide/install.md", "package.json"]) assert.ok(existsSync(join(dir, entry)), `${entry} is not installed`);
   const tests = (readdirSync(dir, { recursive: true }) as string[]).filter((path) => /\.test\.(ts|mjs)$/.test(path));
