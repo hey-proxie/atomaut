@@ -1,4 +1,5 @@
 // @ts-check
+import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
@@ -20,6 +21,11 @@ const DESTROYS_ON_HOST = { readOnlyHint: false, destructiveHint: true, openWorld
 export const REVIEW_CALL_MS = 3 * 60_000;
 
 export const PULL_SCHEMA = { type: "string", description: "the pull request: its address (https://github.com/owner/repo/pull/5740), owner/repo#5740, or repo#5740 for a repository the board works in" } as const;
+
+const FAILURES_SCHEMA = { type: "boolean", description: "true adds, for each red check of the head, the failing tests, the first and last lines of each error, the ::error lines, or the last lines before the step failed, read from its job's log (about 2,000 characters a check; longer with detail: true)" } as const;
+
+/** How long `pr` with `failures` waits for the board, which reads each red check's log. */
+const FAILURES_CALL_MS = 90_000;
 
 const short = (sha: string): string => sha.slice(0, 7);
 const names = (checks: readonly PullRecordCheck[]): string => checks.map(({ name }) => name).join(", ");
@@ -47,9 +53,9 @@ export function pullTools(deps: PullToolDeps): Tool[] {
 }
 
 function pullReadTool(deps: PullToolDeps): Tool {
-  return actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
+  return actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, failures: FAILURES_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
     description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
-      + "and the newest open pull requests of its repository that change the same files. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args));
+      + "and the newest open pull requests of its repository that change the same files. failures: true says why each red check failed. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args));
 }
 
 function reviewTool(deps: PullToolDeps): Tool {
@@ -105,18 +111,44 @@ async function startReview(deps: PullToolDeps, args: Args): Promise<ToolAnswer> 
 }
 
 /**
- * `pr(pull, detail?)`: the pull request read in full through the board's code host.
+ * `pr(pull, failures?, detail?)`: the pull request read in full through the board's code host, with why its red checks failed when asked.
  * @param deps the board the tools call
  * @param args the call's arguments
  */
 async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
   const pull = textArg(args, "pull").trim();
-  const record = (await deps.board.read(`/api/pulls/record?pull=${encodeURIComponent(pull)}`)) as BoardPullRecord;
-  return { text: wantsDetail(args) ? detailText(record, RECORD_LISTS, "pr without detail: true") : conciseRecord(record) };
+  const failures = optionalFlag(args, "failures") === true;
+  const record = await readRecord(deps.board, pull, failures ? (wantsDetail(args) ? "all" : "1") : null);
+  if (wantsDetail(args)) return { text: detailText(record, RECORD_LISTS, "pr without detail: true") };
+  return { text: failures ? [conciseRecord(record), ...failureLines(record)].join("\n") : conciseRecord(record) };
 }
 
-/** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say. */
-type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string }>;
+/**
+ * The record of `pull` from the board's route.
+ * @param board the board the record is read from
+ * @param pull the pull request reference
+ * @param failures the route's `failures` value, or null to leave it out
+ */
+async function readRecord(board: BoardClient, pull: string, failures: string | null): Promise<BoardPullRecord> {
+  const path = `/api/pulls/record?pull=${encodeURIComponent(pull)}`;
+  if (failures === null) return (await board.read(path)) as BoardPullRecord;
+  return (await board.read(`${path}&failures=${failures}`, { timeoutMs: FAILURES_CALL_MS })) as BoardPullRecord;
+}
+
+/**
+ * The lines `failures: true` adds to the concise answer. PURE.
+ * @param record the record the board answered
+ * @param record.failures why each red check failed, absent from an older board's record
+ * @param record.head the commit the checks ran on
+ */
+function failureLines({ failures, head }: BoardPullRecord): string[] {
+  if (failures === undefined) return ["why the checks are red: the board did not say; it is older than failures: true, so restart_board"];
+  if (failures.length === 0) return ["why the checks are red: no check is red"];
+  return [`why the red checks failed, at ${short(head)}:`, ...failures.map(({ name, conclusion, excerpt, note }) => `== ${name} (${conclusion})\n${excerpt ?? note}`)];
+}
+
+/** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say; `failures` is there when asked for. */
+type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; failures?: readonly CheckFailure[] }>;
 
 /**
  * The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE.
