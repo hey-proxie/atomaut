@@ -1,6 +1,9 @@
 {
   "name": "@agent-org/plugin-github-issues",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "version": "0.0.0",
   "description": "GitHub Issues as the tracker: the issues of one repository are read and written through GitHub's REST API with a token.",
   "type": "module",

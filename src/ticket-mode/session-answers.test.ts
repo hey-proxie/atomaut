@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is made over a stub pool, a fake tracker and a temporary state directory; the one socket is a loopback server that proves the key is asked for
 import { test } from "node:test";
 import assert from "node:assert/strict";

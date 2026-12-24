@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a pure parser over text; nothing is read or run
 /**
  * HEY-265: a worker may mark a finding with a severity and a step, and a bad mark never loses the finding

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts`, whose default readers spawn `gh`; the keyed scope's tracker history is a stub handed to the reader in place of `gh`, and every other per-tick read is a stub (#1085)
 /**
  * #1085: A `priority:chairman` ROW OF A KEYED TRACKER TAKES THE SPAWN SLOT AHEAD OF PLAIN ROWS, AS A HOME ROW DOES.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: start, stop and status -- run an atomaut service (`herdr`, `instance`, `ui`, `terminal` or `auto-update`) as a launchd user agent on macOS or a systemd user unit on Linux
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";

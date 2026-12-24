@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call is an injected `run`; nothing here reaches the network (#3475)
 /**
  * #3475: B4 COMPARES A ROW'S REGION WITH THE REGIONS OF THE ROWS ALREADY CLAIMED, not only with open pull requests' files.

@@ -1,5 +1,5 @@
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`, the claim's rows are the fake code host's, and the roster is a temp-dir fixture; nothing here reaches a pane, `gh` or a network
 /**
  * The roster is a fixture, never the host's, and nothing here starts a process. A standing seat is cleared however large its transcript is, since the compact branch is for a seat that keeps its window.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:review -- start the atomic reviewer for one pull request now, at its current head
 /**
  * It changes nothing on GitHub itself: the reviewer posts. Only the code host and the reviewer are built, since the tracker's key is not read for a command run from a shell with no Keychain.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- clones a local repository, copies files and runs `node --test` children; nothing here reaches `gh`, and the children it runs are the converted files, which read no `gh` either
 /**
  * (#3233) NO LISTED TEST CHANGES ITS VERDICT WHEN A11IGN'S `main` MOVES.

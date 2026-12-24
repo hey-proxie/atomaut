@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is a fake in memory and the board's store is an object; nothing is sent
 /**
  * HEY-161: a run's writer-request.json is handed to the ticket writer by the filing pass, once, within the daily cap and the tracker-full hold

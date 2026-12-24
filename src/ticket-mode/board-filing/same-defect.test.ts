@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is an object in memory; nothing is sent
 /**
  * HEY-265: an open ticket covers a finding whose title is like its own, at a threshold no two different real titles reach

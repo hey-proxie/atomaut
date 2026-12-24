@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host stands in for GitHub's; the runner a default is asked for is recorded, and nothing is started
 /**
  * A11-160 (step 8): THE RUNNER THE CHAIRMAN'S WRITER AND WATCHER START `gh` WITH IS THE CODE HOST'S, UNDER THE POLICY THEY HAVE ALWAYS HAD. Their default `run` was `execFileAsync("gh", ..., { timeout, maxBuffer })`: stderr was

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `deliver` is driven through an injected `run`, the gate through `decide` with no reads, and the deferral record is a Map; nothing imported reaches the real `gh`
 /**
  * #3465: A FINISHING ORDER DEFERRED PAST THE BOUND GOES TO A FREE ENGINEER WHERE ITS CAUSE ALLOWS, and is raised to `ceo` where it does not.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: settle-closed-rows.ts -- #827, #2719. Three cases below `await import` this module for `closedRowsOnProject`, which asks the code host for each page of closed rows (A11-160, step 9): every call here runs on the FAKE code host's pages, testing the cursor-walk assembly as pure data, never a real `gh`.
 /**
  * #1227: the close-side Status write, tested where no token is required.

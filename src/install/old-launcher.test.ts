@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads the no-token declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads the no-token declaration only from a line comment
 // no-token: none -- launchers in a temporary bin directory; no token, key or GitHub call is made
 /** HEY-280: the `agent-org` launcher goes when it is the tool's own and nothing needs it, and stays otherwise. */
 import { test } from "node:test";

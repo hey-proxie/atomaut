@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads an item through the port it is handed and returns actions for the caller to apply; nothing here writes, spawns or reaches a tracker.
 import type { ItemRef, StateChange, TicketFlag, TicketItem, TicketPort, TicketState } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a recorded `run` (or a stub that pages); nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 8): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE ORG-HEALTH SWEEP, THE RELEASE ALARM AND THE RETRO ASK, which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now (core's

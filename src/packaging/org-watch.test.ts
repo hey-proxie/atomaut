@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here is the fake code host's, seeded from a fixture (A11-160, step 9); `org-watch`'s default `gh` is never reached
 /**
  * A11-160 (step 9): THE CHAIRMAN-FACING ORG WATCH READS `main`'S COLOUR THROUGH THE CODE HOST. The watch asks three named things of it -- the page of runs of the trunk workflow on `main`, when `main`'s tip was committed, and the

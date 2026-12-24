@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a desk over a made-up host in memory
 /** HEY-249: the replay of a reading beside the trace jobs on a 30 GB host: with the floor and the trace leases free memory stays above 3 GB and both traces run, and without them it does not */
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
  * A PULL REQUEST THAT CHANGES HOW THE TREE INSTALLS DRY-RUNS THE RELEASE'S VERSION STEP, AND THE CONSUMER'S INSTALL OF THE CANDIDATE.

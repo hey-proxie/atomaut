@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a pure function over a run; nothing is spawned
 /** module: HEY-325 -- the card says why a Decisions round ended without a worker, while the approval it speaks of stands */
 import assert from "node:assert/strict";

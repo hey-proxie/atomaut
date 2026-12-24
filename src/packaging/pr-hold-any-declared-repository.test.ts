@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the CLI cases run the real command over the fake code host (no `gh` on the child's PATH), and the one case that cannot (`releaseHoldViaModule` starts its own process) runs over a fake `gh` first on PATH that keeps its state in a JSON file; no test lets the real one run.
 /**
  * Calls that name no repository, such as the merge and the auto-merge read, are aimed at the checkout's own repository, so the expected list writes them as (own).

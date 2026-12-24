@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
 /**
  * A11-160 (step 7): THE FAKE CODE HOST'S OPERATIONS FOR THE CLAIM'S RULES. Core's tests of `src/row-claim/*-rule.ts` seed the world and call the lookup with no `run`; these cases hold what they rely on: a held row's

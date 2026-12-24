@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the probe is handed a stub runner that records the argument list; nothing here spawns `gh` or reaches the network
 /**
  * A11-160 (step 9): THE TICK SNAPSHOT'S CONDITIONAL PROBE AND HOW GITHUB'S `-i` BLOCK IS READ (moved from `src/packaging/tick-snapshot.test.ts` and `src/event-drift.test.ts`). The tick DECIDES what a status and a tag mean (a 304 is

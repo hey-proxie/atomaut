@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- copies fixture files into a temp directory and sets one environment variable; nothing here reaches `gh`, `herdr` or `git`
 /**
  * (#3233) THE PROJECT `host-units.test.ts` RUNS AGAINST: a temp directory built from `fixtures/host-units/`, made the tool's project BEFORE

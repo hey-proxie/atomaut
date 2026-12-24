@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the sweep over fake refresh seams, and startFeedbackSweeps with a fake `every`; no timer, no git, no network
 /** HEY-203: the board runs the clone-install sweep every ten minutes, says each outcome once, and a clone that throws does not stop the others. */
 import { test } from "node:test";

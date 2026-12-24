@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- reads .github/workflows/ci.yml and runs `gate`'s own script under bash; no network, no `gh` a11ign/a11ign#4139: `main` went red on every push because the shared `changeset-required` check has no answer for a push (it reads the pull request number from `github.event.pull_request`, empty on a push, and the API answers 404). A push to `main` has no pull request to decide, so `changeset` does not run there and `gate` accepts its `skipped` on a push and ONLY on a push.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

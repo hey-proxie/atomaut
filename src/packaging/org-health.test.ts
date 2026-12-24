@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: the four readings are functions of values handed in, the last-merge readings run on the fake code host's pull requests (A11-160, step 8), and the one process test below puts a stub `gh` on PATH under a scratch HOME; nothing here reaches the real one
 /**
  * The thresholds are written as literals in the tests, never as the exported constants: a test built from a constant moves with it, so raising one would leave the test green.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the hook decides on text; nothing is run
 /** HEY-261: a run manages no service of the host, and each refusal names `atomaut process`, which it uses instead */
 import assert from "node:assert/strict";

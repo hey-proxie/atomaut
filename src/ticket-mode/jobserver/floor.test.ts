@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the floor is pure
 /** HEY-249: the host keeps a floor of memory free, more of it when swap is nearly full, and nothing is admitted under it */
 import assert from "node:assert/strict";

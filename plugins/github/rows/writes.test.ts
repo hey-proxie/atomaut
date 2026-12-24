@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 4): THE ARGUMENTS AND READINGS OF TWO OF THE ROWS' OPERATIONS, which core's tests of their callers used to assert and which are the plugin's now (core's tests of those callers run on the fake

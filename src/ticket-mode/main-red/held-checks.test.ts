@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the fake code host answers each read and update; the board's fix record is a file in a temporary directory, and the queue is in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";

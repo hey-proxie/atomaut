@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the move runs on a stand-in Mac in a child process whose PATH holds spies for launchctl, systemctl, herdr and tailscale; no network, no real service
 /** HEY-20: `herdr-move:transcript` writes what the macOS `start herdr --move` prints, from any host, without changing it (A11-225's After-merge check). */
 import { test } from "node:test";

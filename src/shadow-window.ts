@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: shadow-window -- ONE tick of the candidate gate beside the live one, over a copy of the state, appended to a diff record
 /**
  * Writes only the copy directory, one line of the diff record, and the window marker (created by `--arm`, removed when the window ends).
@@ -330,7 +330,7 @@ function answerOf(stdout: string): { exit: number | null; orders: any[] | null; 
     const orders = JSON.parse(stdout);
     return Array.isArray(orders) ? { exit: 0, orders, error: null } : failure;
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // falls through to the one report below, which names what was wrong
     return failure;
   }

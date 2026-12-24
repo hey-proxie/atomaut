@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: close the rows every PR merged in the window declared, riding trunk.yml's push and nightly's hourly cron
 /**
  * Imports are relative, never the package specifier, because this job runs with actions/checkout and nothing else.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the operations are handed a stub `run`, and the budget cases run the plugin's runner over an injected `exec` (one of them over a `gh` script written into a temp directory, so a real child is cut); nothing reaches the real `gh`
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

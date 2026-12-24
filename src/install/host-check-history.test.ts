@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a temporary directory holds the history, and the one program run is a script this file writes there
 /** HEY-37: what is kept of `host:check` after an update: the reading of its answer, the history file, and the step the update runs. */
 import { test } from "node:test";

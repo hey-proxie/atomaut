@@ -9,7 +9,7 @@ import { startedAs } from "../src/suite-slots.ts";
 export const isEntryScript = startedAs;
 
 /** What `npm run lint` lints: the scope `eslint.config.ts` covers, `plugins/` and `ui/` included (`ci-lint-job.test.ts` and `ci-ui-job.test.ts` hold it). */
-export const LINT_TARGETS = ["src", "scripts", "plugins", "ui"] as const;
+export const LINT_TARGETS = ["src", "scripts", "plugins", "ui", "package.json"] as const;
 
 const CACHE_ROOT = join("node_modules", ".cache", "eslint");
 const KEY_LENGTH = 16;
@@ -19,9 +19,10 @@ const KEYED_PACKAGE = /eslint|^jiti$|^typescript$/;
 /**
  * The files whose text is part of the key: the config, the lockfile, and the data the config reads. `eslint.config.ts` reads `blocking-calls.baseline.json` for the files its blocking-call
  * ban leaves out (A11-433), so a file dropped from that list must be linted again although neither it nor the config changed. `eslint-suppressions.json` is ESLint's bulk
- * suppressions, the reports the tree had when the clean-code-book configs were adopted: a report it no longer covers must fail the next run.
+ * suppressions, the reports the tree had when each lint config was adopted: a report it no longer covers must fail the next run. `lint-rules-to-adopt.json` names the rules that are off,
+ * so a rule taken off that list must be run on every file.
  */
-const CONFIG_INPUTS = ["eslint.config.ts", "pnpm-lock.yaml", "blocking-calls.baseline.json", "eslint-suppressions.json"] as const;
+const CONFIG_INPUTS = ["eslint.config.ts", "pnpm-lock.yaml", "blocking-calls.baseline.json", "eslint-suppressions.json", "lint-rules-to-adopt.json"] as const;
 
 const readTextOrMissing = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "<missing>");
 
@@ -61,7 +62,7 @@ export function runKeyedEslint(run: LintRun): LintResult {
  */
 export function eslintArguments(run: LintRun, key: string): string[] {
   return [run.eslintEntry, "--cache", "--cache-strategy", "content", "--cache-location", lintCacheFile(run.root, key),
-    "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...(run.extraArgs ?? []), ...run.targets];
+    "--concurrency", "auto", "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...(run.extraArgs ?? []), ...run.targets];
 }
 
 /**

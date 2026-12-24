@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions of the order and the item the port reads; nothing here spawns a process or writes anything.
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";

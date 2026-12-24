@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
 /**
  * agent-org#992, AS A REAL PROCESS: THE SWEEP OVER ONE OPEN LAB PULL REQUEST WHOSE CROSS-REPO LEG FAILS on a test file the newest trunk run passed, with a stub `gh` answering from its arguments.

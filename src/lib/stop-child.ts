@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- signals a child process this code started, and its process group; nothing here reaches `gh`, `herdr` or `git`
 /**
  * THE ONE WAY A CHILD PROCESS THIS CODE STARTED IS STOPPED (a11ign/agent-org#2034): SIGTERM, then SIGKILL once `graceMs` has passed, and the
@@ -44,7 +44,7 @@ export function signalGroup(pgid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pgid, signal);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // already gone
   }
 }

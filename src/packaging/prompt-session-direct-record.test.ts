@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; nothing here reaches gh or a real session
 /**
  * The direct record is a separate file from the queue: a line shaped like a queue entry would be read back by `readHandoffs` as an order still waiting and delivered again.

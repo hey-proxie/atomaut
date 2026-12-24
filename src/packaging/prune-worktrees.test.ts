@@ -8,7 +8,7 @@
  * A tree whose ignorable paths cannot be cleared stays DIRTY, since `--force` would delete whatever appeared between the status read and the removal.
  * The predicate tests stay in this file, since a new test file importing `agent-org/src` moves `agent-org-extraction.test.ts`'s count.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `pruneWorktrees` call passes its own `claim`, and the tests of `claimRefusal` read the rows of the fake code host; proven by running this file with `gh` shimmed to exit 4.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

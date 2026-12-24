@@ -1,7 +1,7 @@
 /**
  * A hole in the ledger cannot undo a write that was seen.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

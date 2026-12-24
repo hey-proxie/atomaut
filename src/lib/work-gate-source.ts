@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads source files from disk; nothing here reaches `gh`, `herdr` or `git`
 import { moduleSource } from "./source-text-reads.ts";
 
@@ -9,7 +9,7 @@ const TICK_FUNCTIONS = ["main", "readGateTick", "readFirstLanes", "readHomeLanes
 /**
  * The text of the gate's own tick in `source`: `main` and the steps of its one pass (`TICK_FUNCTIONS`), each from its declaration to
  * its closing brace. A test that pins what the tick calls reads this, not "everything after `main`", which also holds the definitions of the
- * functions the tick calls once each function stands below its caller (clean-code-book's `stepdown-order`).
+ * functions the tick calls once each function stands below its caller (@hey-proxie/clean-code-lint's `stepdown-order`).
  *
  * @param source the gate's source text, as `workGateSource` returns it
  */

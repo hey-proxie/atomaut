@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh`, `git`, `herdr` and `row-claim` call here is an injected seam, and the clock is a constant; nothing imported reaches the real network, a worktree or a workspace
 /**
  * The host declaration the clones test writes is one that host-config.ts accepts, so `cloneOfKey` reads it through that reader.

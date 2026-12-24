@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * a11ign#5528, agent-org#1538 (A11-160, step 9): THE CHAIRMAN'S BRIEF ON A REVIEW-GATED PULL REQUEST is two writes, and the gate's decision to file it (core's, tested on the fake code host in

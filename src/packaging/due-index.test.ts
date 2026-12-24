@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the due-index is a pure module over one file in the run's private TMPDIR; `gh` is never reached
 /**
  * An instant that passed between two ticks names its repository as due. The clock is injected, so every boundary is exact.
@@ -33,14 +33,14 @@ test("an instant before the previous tick does not (it was seen), nor one in the
 });
 
 test("an instant exactly at now is due, exactly at the previous tick is not", () => {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: `<= nowMs` -> `< nowMs` reddens the first; `> afterMs` -> `>= afterMs` reddens the second.
   assert.deepEqual(due({ "a/b": [entry(NOW)] }), ["a/b"]);
   assert.deepEqual(due({ "a/b": [entry(AFTER)] }), []);
 });
 
 test("the first tick (no afterMs) counts every instant not after now, once", () => {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: treat a missing afterMs as 0 and nothing changes for positives, so the old instant is the discriminator: treating null as `NOW` reddens it.
   const index = { "a/b": [entry(5)], "c/d": [entry(NOW + 1)] };
   assert.deepEqual(due(index, null), ["a/b"]);
@@ -49,7 +49,7 @@ test("the first tick (no afterMs) counts every instant not after now, once", () 
 });
 
 test("repositories are distinct and sorted, and every kind counts", () => {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: no dedupe / no sort -> red. Three kinds on one repository and one on another.
   const index: DueIndex = {
     "z/z": [entry(1_100_000, 1, "aged-backlog")],
@@ -59,7 +59,7 @@ test("repositories are distinct and sorted, and every kind counts", () => {
 });
 
 test("writing a repository REPLACES its entries and leaves the others", () => {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: append instead of replace -> row 7 stays and `a/b` is still due; clobber the whole file -> `c/d` is lost.
   const path = file();
   writeDueIndex({ path, repo: "a/b", entries: [entry(1_500_000, 7)] });
@@ -78,7 +78,7 @@ test("round trip, a missing file, and a corrupt one that is null and says why", 
   const entries = [entry(1_500_000, 3, "fleet-hold-until"), entry(1_700_000, 4, "aged-backlog")];
   writeDueIndex({ path, repo: "a/b", entries });
   assert.deepEqual(readDueIndex(path), { status: "ok", index: { "a/b": entries } }, "what is stored is what is read");
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: readDueIndex throws on bad JSON, or returns {} for it -> red (a corrupt file read as "nothing due" misses a wait).
   writeFileSync(path, '{"version":1,"repos":{"a/b":[{"number":3,"dueA');
   const half = readDueIndex(path);

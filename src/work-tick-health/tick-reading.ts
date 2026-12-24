@@ -165,7 +165,7 @@ function parsedCostLine(raw: string): CostLine | null {
     const line: CostLine = JSON.parse(raw);
     return isTimedLine(line) ? line : null;
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // not a cost line
     return null;
   }

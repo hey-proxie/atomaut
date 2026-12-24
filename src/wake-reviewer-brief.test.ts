@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports wake.ts only to call `addressed`, a pure string builder; nothing here reaches `gh`, `herdr` or `git`
 /**
  * #2590: A REVIEWER IS NOT BRIEFED TO STOP ON A REFUSED ROW CLAIM, BECAUSE A REVIEWER CLAIMS NO ROW.

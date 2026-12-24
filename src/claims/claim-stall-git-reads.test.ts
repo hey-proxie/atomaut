@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `git` call here is an injected, counting seam and the clock is a constant; nothing imported reaches a worktree or the network
 /**
  * agent-org#1083: A CLAIMED ROW'S GIT READS ARE PAID FOR ON DEMAND, AND ONCE.

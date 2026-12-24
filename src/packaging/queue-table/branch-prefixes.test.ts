@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { branchPrefixCensus, fetchRemoteBranchesChecked, renderBranchPrefixes, render, EXIT } from "../../queue-table.ts";
 import { HOST_OK, NOW } from "./queue-table-fixture.ts";
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: git
 
 test("branchPrefixCensus: every branch carries a prefix -- none named", () => {

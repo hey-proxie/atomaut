@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` here is an injected seam (`read`, `classify`); nothing imported reaches the real one
 /**
  * The host is set before the dynamic imports below, because the `wake/` modules resolve the declaration when they are imported, and it declares no provider.

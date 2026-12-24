@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: settle every CLOSED row the board still shows at a live Status -- keyed on the board, never on a PR
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";

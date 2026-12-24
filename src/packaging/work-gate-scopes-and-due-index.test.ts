@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host is the fake (the open rows are its world's, and the arguments of the pull request reads are its stand-in lines), every `run` is a recorder that answers from a table, so the real `gh` is never reached; the memory, the tick's scopes and the due-index are files in this run's private TMPDIR
 /**
  * An instant the previous tick already looked at is not due again.
@@ -105,7 +105,7 @@ test("POSITIVE CONTROL: a webhook tick naming one remembered pull request views 
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run, calls } = recorder({ list: [], views: { 5: { ...pr(5, { title: "moved" }), state: "OPEN" } } });
   const prs = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: readPrs ignores the scopes and reads whole -> a `pr list` call appears here and the test is red.
   assert.deepEqual(named(calls), ["view 5"]);
   assert.deepEqual(prs?.map((entry) => [entry.number, entry.title]), [[7, "PR 7"], [5, "moved"]]);
@@ -117,7 +117,7 @@ test("a pull request that closed or merged leaves the remembered list", () => {
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run } = recorder({ list: [], views: { 5: { ...pr(5), state: "MERGED" } } });
   const prs = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: a merged entry kept in the list -> [7, 5] and the test is red.
   assert.deepEqual(prs?.map((entry) => entry.number), [7]);
 });
@@ -128,7 +128,7 @@ test("a pull request opened since the list was read joins it", () => {
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 9 }]);
   const { run } = recorder({ list: [], views: { 9: { ...pr(9), state: "OPEN" } } });
   const prs = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: only entries already in the memory are patched -> [7] and the test is red.
   assert.deepEqual(prs?.map((entry) => entry.number), [9, 7]);
 });
@@ -141,7 +141,7 @@ test("a tick with no remembered list reads whole, and remembers what it read", (
   const prs = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
   assert.deepEqual(named(calls), ["list 20"]);
   assert.deepEqual(prs?.map((entry) => entry.number), [3]);
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the whole read is not remembered -> the next tick finds nothing and reads whole again; this read is then "missing" and the test is red.
   const memory = readPrList({ path: memoryPath, repo: REPO, nowMs: NOW, maxAgeMs: MAX_AGE_MS });
   assert.equal(memory.ok, true);
@@ -154,7 +154,7 @@ test("a remembered list older than the reconcile is read whole", () => {
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 7 }]);
   const { run, calls } = recorder({ list: [pr(7), pr(4)], views: {} });
   const prs = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the age is not checked -> the single `pr view` appears and the test is red.
   assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["list"]);
   assert.deepEqual(prs?.map((entry) => entry.number), [7, 4]);
@@ -187,7 +187,7 @@ test("a repository with no open pull requests says nothing about reading whole: 
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 7 }]);
   const empty = recorder({ list: [], views: {} });
   const said = stderrOf(() => readPrs(empty.run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW }));
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the line is written before the read, as it was -> it repeats each tick for the whole empty stretch (60 ticks on 2026-10-13) and the test is red.
   assert.equal(said, "");
   const full = recorder({ list: [pr(7)], views: {} });
@@ -198,7 +198,7 @@ test("a repository with no open pull requests says nothing about reading whole: 
 test("a commit scope names no remembered pull request, so the list is read whole", () => {
   const { run, calls, memoryPath, tickScopesPath } = scopedRead({ repo: REPO, kind: "sha", sha: "deadbeef" });
   readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: a sha scope is treated as nothing to read -> no `pr list`, and the test is red.
   assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["list"]);
 });
@@ -209,7 +209,7 @@ test("a view that fails reads the whole list, never the half-patched memory", ()
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run, calls } = recorder({ list: [pr(5), pr(7)], views: {} });
   const prs = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: a failed view answers the memory unpatched -> [7] and no second call, and the test is red.
   assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["view", "list"]);
   assert.deepEqual(prs?.map((entry) => entry.number), [5, 7]);
@@ -221,12 +221,12 @@ test("NEGATIVE CONTROL: poll mode (no scopes file) reads whole exactly as before
   scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run, calls } = recorder({ list: [pr(8)], views: { 5: { ...pr(5), state: "OPEN" } } });
   const prs = readPrs(run, null, { home: true, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the scoped path runs without a scopes file -> a `pr view` appears here and the test is red.
   assert.deepEqual(named(calls), ["list 20"]);
   assert.deepEqual(prs?.map((entry) => entry.number), [8]);
   const memory = readPrList({ path: memoryPath, repo: REPO, nowMs: NOW, maxAgeMs: MAX_AGE_MS });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: poll mode remembers its list -> readAtMs moves to NOW and the test is red.
   assert.equal(memory.ok && memory.readAtMs, READ_AT);
 });
@@ -234,7 +234,7 @@ test("NEGATIVE CONTROL: poll mode (no scopes file) reads whole exactly as before
 test("NEGATIVE CONTROL: another repository's read stays whole even when a scopes file names pull requests", () => {
   const { run, calls, memoryPath, tickScopesPath } = scopedRead({ repo: REPO, kind: "pr", number: 7 });
   readPrs(run, null, { home: false, tickScopesPath, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the home check is dropped -> the memory answers with no call and the test is red.
   assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["list"]);
 });
@@ -264,14 +264,14 @@ test("the tick's variable is read from the environment, under the name the tick 
   withTickScopesEnv(tickScopesPath, () => {
     const { run, calls } = recorder({ list: [], views: { 5: { ...pr(5), state: "OPEN" } } });
     readPrs(run, null, { home: true, memoryPath, nowMs: NOW });
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
     // Mutation: the gate reads a different variable name than `work-tick.ts` hands it -> a whole `pr list` appears here and the test is red.
     assert.deepEqual(named(calls), ["view 5"]);
   });
 });
 
 test("the due-index file is the one the tick reads", () => {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the gate writes its due-index under another name -> the tick never sees a dated wait come due and the test is red.
   assert.equal(DUE_INDEX_ENTRY, "due-index.json");
 });
@@ -296,7 +296,7 @@ test("a dated wait's instant reaches the due-index and comes due at that instant
   const read = readDueIndex(path);
   assert.equal(read.status, "ok");
   assert.deepEqual(read.index[REPO], entries);
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the aged backlog instant drops its one millisecond -> the row is due at the boundary itself, not one ms after, and this is red.
   assert.deepEqual(dueRepos({ index: read.index, afterMs: null, nowMs: Date.parse("2026-10-11T00:00:00Z") }), []);
   assert.deepEqual(dueRepos({ index: read.index, afterMs: null, nowMs: Date.parse("2026-10-12T16:00:00Z") }), [REPO]);
@@ -310,7 +310,7 @@ test("writing one repository's due instants keeps the others' and drops its own 
   recordDueInstants({ path, repo: REPO, rows: [{ number: 11, body: "Not-before: 2026-10-12T16:00:00Z", labels: [], createdAt: "2026-10-01T00:00:00Z" }] });
   assert.deepEqual(Object.keys(readDueIndex(path).index ?? {}).sort(), [OTHER, REPO].sort());
   recordDueInstants({ path, repo: REPO, rows: [] });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: an empty write keeps the repository's old entries -> REPO is still listed and the test is red.
   assert.deepEqual(Object.keys(readDueIndex(path).index ?? {}), [OTHER]);
 });
@@ -321,7 +321,7 @@ test("a scope list of [] serves the remembered list as it is, with no call", () 
   const tickScopesPath = scopesFile(root, []);
   const { run, calls } = recorder({ list: [], views: {} });
   const got = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: an empty scope list is read as "unknown" -> a whole `pr list` is asked for and both assertions are red.
   assert.deepEqual(calls, []);
   assert.deepEqual(got?.map((each: any) => each.number).sort(), [5, 7]);
@@ -332,7 +332,7 @@ test("a refused read is null, never an empty list, on the whole path and after a
   const refuse = (): string => { throw new Error("HTTP 403: rate limit"); };
   assert.equal(readPrs(refuse, null, { home: true, tickScopesPath: scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]), memoryPath: join(root, "none.json"), nowMs: NOW }), null);
   const memoryPath = seeded(root, [pr(5)]);
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: a refused whole read after a failed view returns the remembered list -> a stale list is served as a reading and this is red.
   assert.equal(readPrs(refuse, null, { home: true, tickScopesPath: scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]), memoryPath, nowMs: NOW }), null);
 });
@@ -360,7 +360,7 @@ const open = (rows: SeededRow[]): void => {
 const DATED: SeededRow[] = [{ number: 11, title: "t", labels: [], body: "Not-before: 2026-10-12T16:00:00Z", createdAt: "2026-10-01T00:00:00Z" }];
 
 test("the due-index file the gate names is the one the tick reads", () => {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the gate's copy of the name drifts from `work-tick.ts` -> the tick reads an index nothing writes and this is red.
   assert.equal(GATE_DUE_INDEX_ENTRY, DUE_INDEX_ENTRY);
 });
@@ -374,7 +374,7 @@ test("POSITIVE CONTROL: in webhook mode the open rows the gate reads reach the d
   const read = readDueIndex(dueIndexPath);
   assert.equal(read.status, "ok");
   const at = Date.parse("2026-10-12T16:00:00Z");
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: readOpenRows never records -> the index is missing, `read.index[REPO]` is undefined and this is red.
   assert.deepEqual(read.index[REPO], [{ number: 11, dueAtMs: at, kind: "not-before" }]);
   assert.deepEqual(dueRepos({ index: read.index, afterMs: at - 1000, nowMs: at + 1000 }), [REPO]);
@@ -384,7 +384,7 @@ test("POSITIVE CONTROL: in webhook mode the open rows the gate reads reach the d
 test("NEGATIVE CONTROL: poll mode makes the same call, returns the same rows and writes no index", () => {
   const root = dir();
   const dueIndexPath = join(root, "due-index.json");
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the write ignores the mode -> the file exists and this is red.
   open(DATED);
   assert.deepEqual(readOpenRows(noRun, null, { webhook: false, dueIndexPath })?.map(({ number, body }) => ({ number, body })), DATED.map(({ number, body }) => ({ number, body })));
@@ -396,7 +396,7 @@ test("a list at the row cap may be cut, so it records nothing and keeps what an 
   const dueIndexPath = join(root, "due-index.json");
   writeDueIndex({ path: dueIndexPath, repo: REPO, entries: [{ number: 9, dueAtMs: 7, kind: "not-before" }] });
   open(Array.from({ length: OPEN_ROWS_LIMIT }, (_, index) => ({ number: index + 1, title: "t", labels: [], body: "", createdAt: "2026-10-01T00:00:00Z" })));
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the cap check is dropped -> the cut list replaces the entries with none and this is red.
   assert.equal(readOpenRows(noRun, null, { webhook: true, dueIndexPath })?.length, OPEN_ROWS_LIMIT);
   assert.deepEqual(readDueIndex(dueIndexPath).index?.[REPO], [{ number: 9, dueAtMs: 7, kind: "not-before" }]);
@@ -414,7 +414,7 @@ test("a due-index that cannot be written is said and the rows are still returned
 });
 
 test("the gate's own reads are ambient, and a lane aimed at another repository is not, so only the checkout's repository is narrowed or recorded", () => {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the first wave's wrappers are not marked ambient -> the production path (`readTrackerLanes` reads through them) never narrows or records, and this is red.
   const seen: ((args: string[], repo?: string) => string)[] = [];
   readWithFirstWaveTogether((read) => { seen.push(read); return null; }, { run: defaultRun, batch: (calls) => calls.map(() => ({ stdout: "[]" })) });
@@ -431,7 +431,7 @@ test("NEGATIVE CONTROL: an empty list of rows (the first wave's rehearsal answer
   const root = dir();
   const dueIndexPath = join(root, "due-index.json");
   writeDueIndex({ path: dueIndexPath, repo: REPO, entries: [{ number: 9, dueAtMs: 7, kind: "not-before" }] });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the emptiness check is dropped -> the stand-in `[]` replaces the entries with none and this is red.
   assert.deepEqual(readOpenRows(noRun, null, { webhook: true, dueIndexPath }), []);
   assert.deepEqual(readDueIndex(dueIndexPath).index?.[REPO], [{ number: 9, dueAtMs: 7, kind: "not-before" }]);
@@ -442,7 +442,7 @@ test("NEGATIVE CONTROL: an empty whole list is never remembered, so a stand-in `
   const memoryPath = join(root, "open-prs.json");
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run } = recorder({ list: [], views: {} });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the emptiness check is dropped -> the memory holds `[]` for the repository and this is red.
   assert.deepEqual(readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW }), []);
   const memory = readPrList({ path: memoryPath, repo: REPO, nowMs: NOW, maxAgeMs: MAX_AGE_MS });

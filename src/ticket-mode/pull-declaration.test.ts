@@ -1,7 +1,7 @@
 /**
  * A merged pull request's own declaration decides whether its ticket is complete, not the outcome's `partial`. The tests use the in-memory tracker and code host, never a real one.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";

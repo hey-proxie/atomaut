@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over a queue read; nothing is run and no network is reached
 /**
  * HEY-297: a host stood idle with 8 runs queued and 2 of 3 slots free, and nothing said so

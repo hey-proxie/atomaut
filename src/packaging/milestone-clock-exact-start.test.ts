@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun` (`execFileSync("gh", ...)`), and this file never lets it run: `orgHealthNow` is handed the clock, the last merge, the exact-start read, the fleet reading, the lab-job read, the waits and the log, and `readMilestoneMoves` reads the events and the closed pull requests from the fake code host's rows (A11-160, step 6).
 /**
  * The 120-minute bound is written out as `120` and never as `MILESTONE_CLOCK_MINUTES`, so moving the constant turns these tests red.

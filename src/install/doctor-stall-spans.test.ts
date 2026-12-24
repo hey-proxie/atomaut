@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the record is read from a temporary state folder through an injected reader; no board, no port
 /** HEY-50: `atomaut doctor` decides A11-364's check from the board's record of stalls in starting, with no board key. */
 import { test } from "node:test";

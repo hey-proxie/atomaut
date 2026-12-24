@@ -131,7 +131,7 @@ test("PROOF (#1652): 'on the N conformant real pages of ...' renders normally da
     "Measured 2026-09-14 on the 41 conformant real pages of the calibration set at the shipped floor "
     + "(run 2f9c51aa): 0 criteria asserted wrongly, 422 referred.", "synthetic"));
 
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // MUTATION: the exact reproduction the row's Evidence/Open-check describe -- the date dropped, nothing
   assert.throws(() => assertRealPageAsOfDate(
     "Measured on the 41 conformant real pages of the calibration set at the shipped floor (run 2f9c51aa): "

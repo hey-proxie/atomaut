@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the doctor's reads of this machine are injected: no file is read and no program is looked up
 /** HEY-238: the doctor's `test programs` row warns, on a host with an atomaut clone, that `jq` is not on PATH, and says nothing on a host without one. */
 import { test } from "node:test";

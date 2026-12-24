@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a real budget run in a throwaway folder, with no board
 /** HEY-223: a child that re-launches itself under `budget run` is refused at depth 2, and no process is left */
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no gh and no journalctl here: the shipped allowlist is read from disk and the ticks are text
 /**
  * `repeating-lines.allowlist.json`, a11ign/a11ign#3037: THE TICK'S `primary:update` ECHO IS NOT A FAULT IN EITHER RUNNER'S SPELLING.

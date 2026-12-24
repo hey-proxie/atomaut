@@ -1,7 +1,7 @@
 /**
  * Every case passes its own declaration, since a read of the host's declaration would answer with the host's trackers.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none
 import { test } from "node:test";
 import assert from "node:assert/strict";

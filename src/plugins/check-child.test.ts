@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a scratch host file that enables the local exposure plugin, whose checks probe loopback ports: no tracker or code host is asked
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";

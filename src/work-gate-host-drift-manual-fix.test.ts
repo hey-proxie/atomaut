@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `hostDriftOrders` over in-memory findings; nothing reaches `gh`, `git`, `herdr` or the network
 /** The `causeKey` keeps every finding, manual ones included, so an order already in the ledger is not minted again by this change. */
 import { test } from "node:test";

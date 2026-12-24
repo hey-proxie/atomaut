@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `fetch` and `security` are injected; nothing reaches Linear or the Keychain
 /**
  * The Linear source as the board builds it, over the outside client: its retries, its call ledger, the lines each call logs and its refusals.

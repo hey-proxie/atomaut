@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a real request thread's server on a free port, over a throwaway host whose tracker is offline; the board thread is a stand-in
 /** HEY-28: the request thread keeps each minute of its loop and its page reads in a file, which outlives a restart. */
 import { test } from "node:test";

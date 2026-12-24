@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is reached only through the ticket port and the `gh` runner a caller hands in; the one process this module may start is `claude`, through the `exec` the same caller hands in.
 /**
  * Every doubt is a fallback, and a fallback puts the order to the standing seat exactly as before.
@@ -453,7 +453,7 @@ function tellRecorded(deps: ServeByRunDeps, record: ServedRecord): void {
   try {
     deps.recordServed?.(record);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // The decision IS written. A record that could not be appended costs the trace a line and must not send the order to a seat that would decide it a second time.
   }
 }

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 5): THE GITHUB READS BEHIND THE MERGE GUARD AND THE MERGE QUEUE'S DISPATCHER. The RULES (what is red, what is stale, what an approval covers) are core's, pure, and tested there; what the

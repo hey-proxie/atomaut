@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the in-memory fake, and the state is a directory of the test's own
 /**
  * HEY-305: A PERSON'S HOLD ON THE BOARD. #2603 as it stood at 23:28: a person had made it a draft and taken it out of the merge queue. The board keeps the label on it, says so on the card, asks the arm bot for nothing, and lets go only once a

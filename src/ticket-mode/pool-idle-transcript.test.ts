@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes; nothing is spawned
 /** HEY-126: the idle watch reads a run's background work from its transcript first, as the stall watch and the card do, and a transcript's live work counts only until the run's wait deadline. */
 import { test } from "node:test";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every open-PR listing here is the fake code host's (seeded in memory); nothing spawns `gh`. What GitHub's answer to the listing looks like, and the argument list that asks for it, are `plugins/github/rows/open-pull-heads.test.ts`.
 /**
  * a11ign/agent-org#1167: AN OPEN PR OF A TREE'S BRANCH, OR OF ITS SESSION'S LABEL, HOLDS THE TREE -- BEHIND `prune.holdOpenPr`.

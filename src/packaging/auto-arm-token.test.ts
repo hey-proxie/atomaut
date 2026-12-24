@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: GH_TOKEN
 /**
  * The policy half, what the Octo STS identity accepts, is pinned in a11ign because it cannot be read from this checkout.

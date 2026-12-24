@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the doctor's reads of this machine are injected: `claude` is never run, and no file of the machine is read
 /** HEY-120: the doctor's `claude login` row judges `claude auth status --json` as the board does, and its `claude token` row warns when an unattended host has no token that outlives an interactive login, without ever putting the token in the row. */
 import { test } from "node:test";

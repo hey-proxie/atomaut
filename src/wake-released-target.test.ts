@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every herdr call is the injected `run`; nothing here reaches gh or a real herdr
 /**
  * #3568: AN ORDER IS NEVER SENT TO AN INSTANCE THE SAME TICK RELEASED (chairman, via `ceo`, 2026-10-04).

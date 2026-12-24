@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is an injected `run` seam and the registry lives in a temp dir; nothing imported spawns the real one
 /**
  * #2469: an engineer spawned for row N is `worker-N` (`ceo`'s ruling on #2407, section 2). The allocator used to

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearBeforeOrder -- this file calls only the pure `senderName` and `resolveSender` (herdr is an injected stub); `clearBeforeOrder` is imported with the module and never run
 /**
  * This file runs only with the preload `--import ./src/test-host-setup.ts`, which gives `prompt-session.ts` the fixture project's host, since it reads the project's declaration at import.

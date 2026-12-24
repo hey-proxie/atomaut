@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the code host, the reviewer and the clock are injected fakes; nothing is spawned
 /**
  * HEY-287: a hint also reads the feedback of its repository, and of no other. The full watch and a repository's watch take turns, so neither is lost.

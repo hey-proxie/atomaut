@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- this machine's systemd, /proc and cgroup files, over processes this test starts and ends itself
 /**
  * HEY-249, ON THE HOST: a reading and a trace map with real memory. Free memory stays above 3 GB, the board on this host answers, nothing is OOM-killed, and the map is put off while the reading holds the memory.
