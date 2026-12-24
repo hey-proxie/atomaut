@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { awaitAnswerOrExit, describeReadError, exitOf, OutputTail, startFailure, timedRead } from "../../scripts/loop-load.ts";
+import { onOtherPortsWhenTaken, awaitAnswerOrExit, describeReadError, exitOf, OutputTail, startFailure, timedRead } from "../../scripts/loop-load.ts";
 
 const FACTS = { waitedMs: 60_000, lastRead: "ECONNREFUSED", exit: null, port: 41001, uiPort: 41002, output: "" } as const;
 
@@ -79,4 +79,20 @@ test("a read of a port nothing listens on reports the cause of the refusal", asy
   assert.equal(read.status, 0);
   assert.equal(read.error, "TypeError ECONNREFUSED");
   assert.equal(describeReadError(new Error("x")), "Error");
+});
+
+test("an instance whose port was taken before it listened is started again, and no other failure is", async () => {
+  const startsBefore = async (failure: string, failures: number) => {
+    let starts = 0;
+    const started = onOtherPortsWhenTaken(async () => {
+      starts += 1;
+      if (starts <= failures) throw new Error(failure);
+      return "answering";
+    });
+    return [await started.catch((cause: Error) => cause.message), starts];
+  };
+  const taken = "the instance exited 2: [stderr] listen EADDRINUSE: address already in use 127.0.0.1:43261";
+  assert.deepEqual(await startsBefore(taken, 1), ["answering", 2]);
+  assert.deepEqual(await startsBefore(taken, 9), [taken, 3], "a port that is always taken is a failure, said as it was");
+  assert.deepEqual(await startsBefore("the instance exited 1: no key", 9), ["the instance exited 1: no key", 1]);
 });
