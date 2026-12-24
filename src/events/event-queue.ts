@@ -2,7 +2,7 @@
  * Reads only the queue and cursor files: no `gh` and no network, which a test pins through the import list.
  */
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import type { QueueLine } from "./event-receiver.ts";
+import type { QueueLine } from "../event-receiver.ts";
 
 export type Scope =
   | { repo: string; kind: "pr" | "issue"; number: number; }

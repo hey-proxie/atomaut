@@ -5,7 +5,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { countSuppressed, driftOf, fileDrift, type Drift, type Facts, type FileDrift, noContentChange, suppressedPath } from "./event-drift.ts";
+import { countSuppressed, driftOf, fileDrift, type Drift, type Facts, type FileDrift, noContentChange, suppressedPath } from "./events/event-drift.ts";
 import { rows } from "./plugins/rows.ts";
 
 /** A repository is re-read at least this often even when every probe says unchanged: what a probe cannot see (a non-Actions status) is bounded by it. */

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { ackThrough, changedRepos, readNewEvents, scopesOf } from "./event-queue.ts";
-import type { QueueLine } from "./event-receiver.ts";
+import type { QueueLine } from "../event-receiver.ts";
 
 const directories: string[] = [];
 function scratch() {

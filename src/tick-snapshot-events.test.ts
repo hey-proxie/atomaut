@@ -26,7 +26,7 @@ const HOST_BASE = { schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), prim
 writeFileSync(HOST_FILE, JSON.stringify(HOST_BASE));
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { refreshSnapshotOrSay, eventsForTick } = await import("./work-tick.ts");
-const { HEARTBEAT_MAX_AGE_SECONDS } = await import("./event-heartbeat.ts");
+const { HEARTBEAT_MAX_AGE_SECONDS } = await import("./events/event-heartbeat.ts");
 
 const SEC = 1000;
 const T0 = Date.parse("2026-10-11T19:00:00Z");

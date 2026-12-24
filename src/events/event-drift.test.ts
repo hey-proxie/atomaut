@@ -9,23 +9,23 @@ import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Run } from "./ci/ci-failure-class.ts";
+import type { Run } from "../ci/ci-failure-class.ts";
 import type { Drift } from "./event-drift.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import type { ProbeFacts } from "./plugins/contracts/code-host-rows-readouts.ts";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { ProbeFacts } from "../plugins/contracts/code-host-rows-readouts.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const SCRATCH = tmpDirForFile("event-drift-");
 const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
+cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { countSuppressed, fileDrift, groupOf, probeName, readSuppressed, suppressedPath } = await import("./event-drift.ts");
-const { refreshTickSnapshot, probePaths } = await import("./tick-snapshot.ts");
-const { SHARED_FAILURE_LABEL } = await import("./ci/ci-failure-class.ts");
+const { refreshTickSnapshot, probePaths } = await import("../tick-snapshot.ts");
+const { SHARED_FAILURE_LABEL } = await import("../ci/ci-failure-class.ts");
 
 const SEC = 1000;
 const DAY = "2026-10-11";

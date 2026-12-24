@@ -3,7 +3,7 @@
  */
 import { homeHostConfig, stateEntryPath } from "../host-config.ts";
 import { readTickScopes } from "../tick-scopes.ts";
-import type { Scope as TickScope } from "../event-queue.ts";
+import type { Scope as TickScope } from "../events/event-queue.ts";
 import { type Pacing, GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory, rememberOtherScopes, scopesToRead } from "./pacing.ts";
 import { TICK_SCOPES_ENV, isAmbientRun } from "./reads/read-memo-and-exit.ts";
 import type { Scope } from "./vocabulary.ts";
