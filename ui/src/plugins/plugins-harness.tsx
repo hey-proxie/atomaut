@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HERE, type Stand } from "../../test/fixtures.ts";
 import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf, type PluginsStand } from "../../test/plugins/plugins-stand.ts";
@@ -49,3 +49,14 @@ export const head = (name: string): HTMLElement => within(card(name)).getAllByRo
  * @param fetchWith.requests the requests made, each with its method, path and body
  */
 export const posts = (fetchWith: { requests: readonly { method: string; path: string; body?: unknown }[] }) => fetchWith.requests.filter(({ method }) => method === "POST");
+
+/**
+ * Presses a button once the page offers it. After a change the page keeps its controls off until it has read the plugins again, and a press on a control that is off does nothing.
+ * @param name the button's accessible name
+ * @param cardName the card the button is in; the whole page when absent
+ */
+export async function pressOnceOffered(name: string, cardName?: string): Promise<void> {
+  const offered = () => (cardName === undefined ? screen : within(card(cardName))).getByRole<HTMLButtonElement>("button", { name });
+  await waitFor(() => expect(offered().disabled).toBe(false));
+  fireEvent.click(offered());
+}
