@@ -2,7 +2,7 @@
 // no-token: gh -- herdr, the tracker, the clock, the code host and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "./ticket-paths.ts";
@@ -229,8 +229,10 @@ test("HEY-357: an owed run that wrote an outcome file since the boot is not told
   const run = await waitingOnShell();
   boot(run, ["NBF-1"], "unknown");
   await run.advance(30_000);
-  await run.advance(30_000);
+  assert.deepEqual([run.entry("NBF-1").phase, owedKeys(run)], ["running", ["NBF-1"]]);
   run.write("NBF-1", { kind: "working", reason: "a new build", waitingOn: "a new shell", until: UNTIL });
+  const later = new Date(run.now() + 1_000);
+  utimesSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), later, later);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);
   assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
