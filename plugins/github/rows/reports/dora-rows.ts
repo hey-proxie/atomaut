@@ -1,5 +1,5 @@
 /** Each read takes the `run` the reader hands it, which carries the read budget and the bound on a call, and THROWS when the read is refused or is not JSON. */
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * The commit a tag or sha names, as `<sha> <parent shas, comma-joined>`: one read that carries the parents too.

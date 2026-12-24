@@ -1,6 +1,6 @@
-import type { CodeHostRows, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { RowsAudit } from "../../../src/plugins/contracts/code-host-rows-audit.ts";
-import type { RowsRunners } from "./index.ts";
+import type { CodeHostRows, RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsAudit } from "../../../../src/plugins/contracts/code-host-rows-audit.ts";
+import type { RowsRunners } from "../index.ts";
 import {
   blockedByAddedAtOf, closedAtOf, closingIssueReferencesOf, closingReferencesOf, issueListingOf, latestReopenedAtOf, mergedClosersOf, milestoneDescriptionOf, newestCommentAtOf, newestLabeledAtOf, pullListingOf,
   reportedOpenIssueNumbersOf, rowLabelsAndStateOf, stockTimelineEventsOf, writeHeartbeatVariable,

@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * Put `label` on pull request `number` of `repo` and post `body` as its comment: the label and the brief the chairman reads.

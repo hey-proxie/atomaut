@@ -1,4 +1,4 @@
-import type { ClosedIncidentRead, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { ClosedIncidentRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE LOG OF ONE JOB of `repo`'s Actions, as text. THROWS when the read is refused: the caller says why no line is quoted.

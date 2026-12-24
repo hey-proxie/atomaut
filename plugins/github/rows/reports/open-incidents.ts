@@ -1,4 +1,4 @@
-import type { OpenIncidentRead, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { OpenIncidentRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE OPEN INCIDENT ISSUES OF `repo`, pull requests dropped, or `null` for "could not ask": a refused `run`, and an answer that does not parse.

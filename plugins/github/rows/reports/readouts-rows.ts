@@ -1,8 +1,8 @@
-import type { CodeHostRows, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
-import type { RowsReadouts } from "../../../src/plugins/contracts/code-host-rows-readouts.ts";
-import type { RowsRunners } from "./index.ts";
-import { probeOf } from "./probe-reads.ts";
+import type { CodeHostRows, RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { RowsReadouts } from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
+import type { RowsRunners } from "../index.ts";
+import { probeOf } from "../probe-reads.ts";
 import { readoutsReads } from "./readouts-reads.ts";
 
 /** The operations of this section. */

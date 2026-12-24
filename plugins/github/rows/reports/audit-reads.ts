@@ -1,7 +1,7 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type {
   AuditUnreadable, ClosingReference, ListedIssue, ListedIssueField, ListedPage, ListedPull, ListedPullField, MergedCloser, StockTimelineEvent,
-} from "../../../src/plugins/contracts/code-host-rows-audit.ts";
+} from "../../../../src/plugins/contracts/code-host-rows-audit.ts";
 
 /**
  * An answer of the wrong shape is refused in the words its caller would use (the audit's "refusing to guess" lines), so each line's prefix is the caller's.

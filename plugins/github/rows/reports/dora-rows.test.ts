@@ -4,15 +4,15 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readRepository, githubReaders } from "../../../src/dora.ts";
-import { forgetActivation, substituteCodeHost } from "../../../src/plugins/active.ts";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
-import { realExec } from "../../../src/plugins/real-seams.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
-import { tmpDirForFile } from "../../../src/lib/tmp-fixture.ts";
-import { createCodeHost } from "../code-host.ts";
+import { readRepository, githubReaders } from "../../../../src/dora.ts";
+import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/active.ts";
+import { fakePluginDeps } from "../../../../src/plugins/fakes/deps.ts";
+import { realExec } from "../../../../src/plugins/real-seams.ts";
+import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.ts";
+import { tmpDirForFile } from "../../../../src/lib/tmp-fixture.ts";
+import { createCodeHost } from "../../code-host.ts";
 import { compareRangeOf, commitAndParentsTextOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 type Any = any;
 
