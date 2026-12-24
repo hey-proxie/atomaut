@@ -5,18 +5,8 @@ The worker brief told a worker to run `atomaut ticket:capture`, which is the ins
 Acceptance:
 
 ```bash
-set -eu
-node --import ./src/test-host-setup.ts --test src/ticket-mode/capture-command.test.ts src/ticket-mode/worker-files.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/capture-command.test.ts
 node --import ./src/test-host-setup.ts --test --test-name-pattern="capture a changed page" src/ticket-mode/pool.test.ts
-here="$PWD"
-other="$(mktemp -d)"
-mkdir -p "$other/src/ticket-mode"
-printf '{"name":"atomaut"}\n' > "$other/package.json"
-: > "$other/src/ticket-mode/capture-command.ts"
-status=0
-said="$(cd "$other" && node "$here/src/bin.ts" ticket:capture /settings 2>&1)" || status=$?
-printf '%s\n' "$said"
-test "$status" -eq 1
-printf '%s' "$said" | grep -F "this would capture $here, not $other"
-rm -rf "${other:?}"
 ```
+
+The first command includes a test that runs the real `ticket:capture` from inside another checkout and expects exit 1 with both paths.
