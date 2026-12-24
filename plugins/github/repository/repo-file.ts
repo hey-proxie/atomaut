@@ -11,8 +11,8 @@
  *
  * GitHub's 404 ("Not Found", "No commit found for the ref") is `missing`. Any other failure, and an answer of a shape this does not read, is null: "could not ask", never "there is no such path".
  */
-import type { RepoPathAt, RepoPathEntry, RepoPathRead } from "../../src/plugins/contracts/code-host-repo-path.ts";
-import { type AsyncGh, GhFailure } from "./gh.ts";
+import type { RepoPathAt, RepoPathEntry, RepoPathRead } from "../../../src/plugins/contracts/code-host-repo-path.ts";
+import { type AsyncGh, GhFailure } from "../gh.ts";
 
 /** What a read asks for: the repository (`owner/name`), the path (empty for the root), and the ref (undefined for the default branch). */
 export type RepoPathAsk = Readonly<{ repository: string; path: string; ref: string | undefined }>;

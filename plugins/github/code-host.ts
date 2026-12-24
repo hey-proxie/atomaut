@@ -7,8 +7,8 @@ import type { ChangeRef, CodeHost, VerdictDoor } from "../../src/plugins/contrac
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
 import { listenToPull, type ListenSpawn } from "./event-listen.ts";
 import { ghRunner, type Gh } from "./gh.ts";
-import { createRepositories } from "./repositories.ts";
-import { repoCloneArgs, repoViewArgs } from "./repo-args.ts";
+import { createRepositories } from "./repository/repositories.ts";
+import { repoCloneArgs, repoViewArgs } from "./repository/repo-args.ts";
 import { armedReasonOf, armMergeOf, type ArmMergeSeams } from "./rows/pulls/arming.ts";
 import { createRows, type RowsRunners } from "./rows/index.ts";
 import { gateRunner, runGhTogether } from "./rows/gate/gate-runner.ts";

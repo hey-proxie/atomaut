@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { currentRepositoryName, repositoryNameArgs } from "./repository-name.ts";
-import type { AsyncGh } from "./gh.ts";
+import type { AsyncGh } from "../gh.ts";
 
 const recording = (answer: string | Error) => {
   const calls: string[][] = [];

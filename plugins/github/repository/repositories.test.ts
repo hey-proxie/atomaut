@@ -2,9 +2,9 @@
 // no-token: none -- `exec` is a recorder that answers each `gh` call from a table: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ExecResult } from "../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../../src/plugins/manifest.ts";
 import { CLONE_TIMEOUT_MS, REPOSITORY_LIST_LIMIT, cloneCommand, createRepositories, repositoryOfRemote } from "./repositories.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 
 type Call = { file: string; args: readonly string[]; options: unknown };
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: "" });
