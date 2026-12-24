@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Why a check is red, read from its job's log: the failing tests' names, the first and last lines of each error message, the `::error` lines and the `VERDICT` lines, and for a log that names no test the last lines
+ * Why a check is red, read from its job's log: the failing tests' names, the first and last lines of each error message, the test files that left something in their temporary directory, the `::error` lines and the `VERDICT` lines, and for a log that names no test the last lines
  * before the step failed. Cut to a size that fits an answer, with anything that looks like a token hidden first. PURE.
  */
 import { redactLeaks, stripAnsi, type LeakPattern } from "../pane-redact.ts";
@@ -28,6 +28,8 @@ const FAIL_LINE = /^\s*FAIL\s+(\S.* > .+)$/;
 const REPORT_MESSAGE = /^\s*"message": (".*"),?$/;
 const END_OF_FAILURE = /^(?:##|VERDICT\b|\s*FAIL\s|\s*Test Files\b)/;
 const ERROR_LINE = /^##\[error\]|::error\b/;
+/** What `private-tmp.ts` prints when test files left something in their temporary directory, which fails a run whose tests all passed. */
+const LEFTOVER_LINE = /^private-tmp: \d+ test file|^\s+\S.* left \d+ in its TMPDIR: /;
 const EXIT_LINE = /^##\[error\]Process completed with exit code/;
 
 /** The most lines of a failure that are read, and of a message shown at each end. */
@@ -58,8 +60,14 @@ function sections(lines: readonly string[]): string[] {
   const failures = failuresOf(lines);
   const verdicts = lines.filter((line) => line.startsWith("VERDICT"));
   const found = failures.length === 0 ? [] : [`failing tests (${failures.length}):`, ...failures.map(({ name }) => `- ${name}`), ...failures.flatMap(messageLines)];
-  return [...found, ...errorLines(lines), ...verdicts, ...(failures.length === 0 ? tailLines(lines) : [])];
+  return [...found, ...leftoverLines(lines), ...errorLines(lines), ...verdicts, ...(failures.length === 0 ? tailLines(lines) : [])];
 }
+
+/**
+ * The test files that left something behind, as the run named them: with every test passed, that is why it is red. PURE.
+ * @param lines the log's lines
+ */
+const leftoverLines = (lines: readonly string[]): readonly string[] => bothEnds(lines.filter((line) => LEFTOVER_LINE.test(line)), ERROR_ENDS);
 
 /** The failing tests `lines` name, each once. PURE. */
 function failuresOf(lines: readonly string[]): Failure[] {
