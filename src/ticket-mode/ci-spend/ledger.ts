@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import { countedRun, type CountedRun } from "./total.ts";
+import { countedRun, withCompletedJobs, type CountedRun } from "./total.ts";
 import { add, addByOs, RUNNER_OSES, startedAfter, totalsOf, type RunnerOs, type Spend } from "./weigh.ts";
 
 const DAY_MS = 86_400_000;
@@ -72,13 +72,13 @@ function settledSince(runs: readonly BranchCiRun[], oldest: string): Settled[] {
 
 /** Count into `draft` what the `settled` run holds that it has not, and say whether `draft` changed. A run counted with no attempt recorded is recorded as it is now seen and adds nothing: which attempts its day holds is not known. */
 function countInto(draft: Draft, settled: Settled): boolean {
-  const { run } = settled;
+  const run = withCompletedJobs(settled.run);
   const id = String(run.id);
   const before = draft.attempts.get(id);
   if (hasCounted(before, run)) return false;
   const isUnrecorded = before === undefined && draft.runs.has(id);
   draft.attempts.set(id, countedRun(run, before));
-  if (!isUnrecorded) addToDay(draft, settled, before);
+  if (!isUnrecorded) addToDay(draft, { ...settled, run }, before);
   return true;
 }
 

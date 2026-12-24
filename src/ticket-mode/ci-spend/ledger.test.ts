@@ -31,7 +31,7 @@ test("a day's minutes are summed by weight: 10 macOS and 5 Linux minutes are 105
   assert.deepEqual([day.byOs.macos.weighted, day.byOs.linux.weighted], [100, 5]);
 });
 
-test("a run counts once: the same run read again, or re-run with more jobs, changes nothing", () => {
+test("an attempt counts once: the same attempt read again, even with more jobs, changes nothing", () => {
   const once = recordSettled(begun(), [macAndLinux], NOW);
   assert.equal(recordSettled(once, [macAndLinux], NOW), once);
   assert.equal(recordSettled(once, [run(1, "2026-10-28T23:59:00Z", [job("macos-14", 90)])], NOW), once);
@@ -94,7 +94,8 @@ test("a ledger whose attempts are not what the board writes is refused", () => i
 test("a job of the next attempt read while still running is counted when that attempt settles", () => {
   const running = { ...later(1, 7), completedAt: null };
   const first = recordSettled(begun(), [{ ...macAndLinux, jobs: [...macAndLinux.jobs, running] }], NOW);
-  assert.equal(recordSettled(first, [secondAttempt], NOW).days["2026-10-28"]!.minutes, 22);
+  const day = recordSettled(first, [secondAttempt], NOW).days["2026-10-28"]!;
+  assert.deepEqual([day.minutes, day.jobs], [22, 3]);
 });
 
 test("a job whose start cannot be read leaves a ledger that loads", () => inState(async (path) => {

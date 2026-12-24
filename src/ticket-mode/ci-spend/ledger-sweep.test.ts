@@ -77,6 +77,20 @@ test("a re-run of a run whose jobs were moved into its ticket's total is counted
   });
 });
 
+test("a job still running when its run's jobs were moved into the total is counted once, with its minutes", () => {
+  inState(({ path, hold, sweep, queue }) => {
+    const running = { ...rerun().jobs[1]!, completedAt: null };
+    hold(recordRuns(queue(), "HEY-1", [{ ...run(1), jobs: [...run(1).jobs, running] }], NOW));
+    sweep();
+    hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
+    hold(recordRuns(queue(), "HEY-1", [rerun()], NOW));
+    sweep();
+    hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
+    const { jobs, weighted } = queue().ciSpend!["HEY-1"]!.total!.ticket;
+    assert.deepEqual([jobs, weighted, loadLedger(path)!.days["2026-10-28"]!.minutes], [2, 2, 2]);
+  });
+});
+
 test("the first sweep records the day the ledger began, and a sweep that adds nothing writes nothing", () => {
   inState(({ path, hold, sweep, queue }) => {
     sweep();

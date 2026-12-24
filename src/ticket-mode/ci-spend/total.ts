@@ -31,7 +31,7 @@ export function withTotal(record: TicketCi, since: number, isDone: (run: BranchC
   const runs = Object.values(record.runs);
   const done = runs.filter(isDone);
   if (done.length === 0) return record;
-  return { ...record, runs: byId(runs.filter((run) => !done.includes(run))), total: totalOf({ ...record, runs: byId(done) }, since) };
+  return { ...record, runs: byId(runs.filter((run) => !done.includes(run))), total: totalOf({ ...record, runs: byId(done.map(withCompletedJobs)) }, since) };
 }
 
 /** The total of all that `counted` holds, its earlier total and its runs, for a run that counts from `since`. PURE. */
@@ -47,16 +47,12 @@ function totalOf(counted: TicketCi, since: number): CiTotal {
 
 const byId = (runs: readonly BranchCiRun[]): Record<string, BranchCiRun> => Object.fromEntries(runs.map((run) => [run.id, run]));
 
-/** `run` as a count knows it, `before` being what it knew of it. PURE. */
+/** `run` as a count knows it, `before` being what it knew of it. A job whose start cannot be read moves nothing on. PURE. */
 export const countedRun = (run: BranchCiRun, before: CountedRun | undefined): CountedRun =>
-  ({ attempt: run.attempt ?? 1, through: Math.max(before?.through ?? 0, ...run.jobs.map(finishedStart)) });
+  ({ attempt: run.attempt ?? 1, through: Math.max(before?.through ?? 0, ...run.jobs.map(({ startedAt }) => Date.parse(startedAt ?? "")).filter(Number.isFinite)) });
 
-/** When `job` started, if it has completed and that time can be read, else 0: a job read while still running has cost nothing yet, so it must stay newer than what is counted. PURE. */
-function finishedStart(job: BranchCiRun["jobs"][number]): number {
-  const { startedAt, completedAt } = job;
-  const started = Date.parse(startedAt ?? "");
-  return completedAt !== null && Number.isFinite(started) ? started : 0;
-}
+/** `run` with only its completed jobs, which are all that is counted of it: a completed run's read can hold a job of its next attempt that is still running, and that job must stay new until it has its minutes. PURE. */
+export const withCompletedJobs = (run: BranchCiRun): BranchCiRun => ({ ...run, jobs: run.jobs.filter(({ completedAt }) => completedAt !== null) });
 
 /** The time after which a job of the ticket of `record` is new to its next hold: its last hold, or else its first full read. PURE. */
 export const holdBaseOf = (record: Pick<TicketCi, "historyReadAt" | "heldAt">): number => Math.max(record.historyReadAt ?? 0, record.heldAt ?? 0);
