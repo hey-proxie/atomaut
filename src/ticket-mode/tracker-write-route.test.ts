@@ -173,12 +173,30 @@ test("link records the relation and the reason in the key's Decisions, writes a 
   const { post, tracker } = overTracker();
   const body = { other: "A11-2", kind: "blocks", reason: "A11-2 needs the route", who: "the chairman", confirm: true };
   assert.deepEqual(await post("/api/tracker/A11-1/link", body), [200, { key: "A11-1", heading: HEADING, other: "A11-2", kind: "blocks", added: true }]);
-  assert.match(tracker.ticketOf("A11-1")?.description ?? "", /\* \*\*Decision:\*\* A11-1 blocks A11-2: A11-2 needs the route\n$/);
+  assert.match(tracker.ticketOf("A11-1")?.description ?? "", /\* \*\*Decision:\*\* Linked: A11-1 blocks A11-2: A11-2 needs the route\n$/);
   assert.deepEqual((await tracker.blockers!(["A11-2"])).get("A11-2")?.map(({ key }) => key), ["A11-1"], "read back as A11-2's blocker");
   assert.equal(((await post("/api/tracker/A11-1/link", { ...body, reason: "again" }))[1] as { added: boolean }).added, false, "the same relation is not written twice");
   assert.equal(((await post("/api/tracker/A11-2/link", { ...body, other: "A11-1", kind: "duplicate" }))[1] as { added: boolean }).added, true, "the other way round is its own relation");
   assert.deepEqual(tracker.relations, [{ key: "A11-1", other: "A11-2", kind: "blocks" }, { key: "A11-2", other: "A11-1", kind: "duplicate" }]);
   assert.match(tracker.ticketOf("A11-2")?.description ?? "", /A11-2 is a duplicate of A11-1: A11-2 needs the route\n$/);
+});
+
+test("HEY-365: a blocks or related link is recorded with the board's mark on one line, and a duplicate without it", async () => {
+  const { post, tracker } = overTracker();
+  const link = (kind: string) => post("/api/tracker/A11-1/link", { other: "A11-2", kind, reason: "it needs\nthe route\r\n\r\n  first", confirm: true });
+  const last = () => (tracker.ticketOf("A11-1")?.description ?? "").trimEnd().split("\n").at(-1);
+  await link("blocks");
+  assert.equal(last(), "* **Decision:** Linked: A11-1 blocks A11-2: it needs the route first");
+  assert.deepEqual((await tracker.blockers!(["A11-2"])).get("A11-2")?.map(({ key }) => key), ["A11-1"], "the blocked ticket still waits");
+  await link("related");
+  assert.equal(last(), "* **Decision:** Linked: A11-1 is related to A11-2: it needs the route first");
+  await link("duplicate");
+  assert.ok(tracker.ticketOf("A11-1")?.description.includes("* **Decision:** A11-1 is a duplicate of A11-2: it needs"));
+  const unlink = (kind: string) => post("/api/tracker/A11-1/unlink", { other: "A11-2", kind, reason: "no longer\nneeded", confirm: true });
+  await unlink("blocks");
+  assert.equal(last(), "* **Decision:** Unlinked: A11-1 blocks A11-2: no longer needed");
+  await unlink("duplicate");
+  assert.ok(tracker.ticketOf("A11-1")?.description.includes("* **Decision:** Removed the relation: A11-1 is a duplicate of A11-2: no longer"));
 });
 
 testEach("link is refused before anything is recorded", [
@@ -204,7 +222,7 @@ test("A11-507: unlink records the removal in the key's Decisions BEFORE the trac
   await tracker.link!("A11-1", "A11-2", "blocks");
   assert.deepEqual(await post("/api/tracker/A11-1/unlink", UNLINK), [200, { key: "A11-1", heading: HEADING, other: "A11-2", kind: "blocks", removed: true }]);
   assert.equal(seen.length, 1, "the tracker was asked once");
-  assert.match(seen[0], /\* \*\*Decision:\*\* Removed the relation: A11-1 blocks A11-2: A11-2 no longer waits on it\n$/, "the decision was already in the description when the tracker was asked");
+  assert.match(seen[0], /\* \*\*Decision:\*\* Unlinked: A11-1 blocks A11-2: A11-2 no longer waits on it\n$/, "the decision was already in the description when the tracker was asked");
   assert.deepEqual(tracker.relations, []);
   assert.deepEqual((await tracker.blockers!(["A11-2"])).get("A11-2"), [], "A11-1 no longer blocks A11-2");
 });
@@ -214,7 +232,7 @@ test("A11-507: unlink of a relation the tracker does not have answers removed: f
   const [status, answer] = await post("/api/tracker/A11-1/unlink", { ...UNLINK, kind: "related" });
   assert.equal(status, 200);
   assert.deepEqual(answer, { key: "A11-1", heading: HEADING, other: "A11-2", kind: "related", removed: false });
-  assert.match(tracker.ticketOf("A11-1")?.description ?? "", /Removed the relation: A11-1 is related to A11-2: A11-2 no longer waits on it\n$/);
+  assert.match(tracker.ticketOf("A11-1")?.description ?? "", /Unlinked: A11-1 is related to A11-2: A11-2 no longer waits on it\n$/);
 });
 
 test("HEY-248: removing a blocks relation tells the board which ticket no longer blocks which, also when the tracker had no such relation", async () => {
@@ -260,7 +278,7 @@ test("A11-507: a tracker that refuses after the decision was written answers 502
   const { post, tracker } = overTracker(() => ({ unlink: async () => { throw new Error("Linear answered 500\nmore"); } }));
   assert.deepEqual(await post("/api/tracker/A11-1/unlink", UNLINK),
     [502, { error: `the decision was recorded in A11-1's Decisions under "${HEADING}", but the tracker did not remove the relation: A11-1 blocks A11-2: Linear answered 500` }]);
-  assert.match(tracker.ticketOf("A11-1")?.description ?? "", /Removed the relation: A11-1 blocks A11-2/);
+  assert.match(tracker.ticketOf("A11-1")?.description ?? "", /Unlinked: A11-1 blocks A11-2/);
 });
 
 test("the route answers only its own paths", async () => {

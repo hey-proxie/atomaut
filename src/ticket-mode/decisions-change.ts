@@ -32,10 +32,10 @@ export function decisionsChange(before: string | null | undefined, after: string
 }
 
 /**
- * Whether the change asks for work: it adds a line. A decision taken out leaves nothing for a pull request to meet. PURE. A decision added to a ticket is work for its open pull requests, since a round that is not told of it finds no new feedback; the board starts a round for such lines, and the first-merge-flow card waits while one is unanswered.
+ * Whether the change asks for work: it adds a line that is not the board's own record of a link ({@link recordsLinksOnly}). A decision taken out leaves nothing for a pull request to meet. PURE. A decision added to a ticket is work for its open pull requests, since a round that is not told of it finds no new feedback; the board starts a round for such lines, and the first-merge-flow card waits while one is unanswered.
  * @param change the change to the Decisions, or null when none was made
  */
-export const asksForWork = (change: DecisionsChange | null): change is DecisionsChange => change !== null && change.added.length > 0;
+export const asksForWork = (change: DecisionsChange | null): change is DecisionsChange => change !== null && change.added.length > 0 && !recordsLinksOnly(change);
 
 /** A decision's own words, after its list mark and its bold label (`* **Decision:** `): a decision asks for a re-plan when they start with `Re-plan`, in any case and with or without the hyphen. */
 const REPLAN_ASK = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?re-?plan\b/i;
@@ -49,26 +49,51 @@ export const asksForReplan = (added: readonly string[]): boolean => added.some((
 /** The words the board opens a decision with when it records why a run was started past its overlap (HEY-297). */
 export const START_ANYWAY_MARK = "Start anyway:";
 
-const START_ANYWAY_ENTRY = new RegExp(String.raw`^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?${START_ANYWAY_MARK}`);
+/** The words the board opens a decision with when it records a `blocks` or `related` link (HEY-365). */
+export const LINK_MARK = "Linked:";
+
+/** The words the board opens a decision with when it records that it removed a `blocks` or `related` link (HEY-365). */
+export const UNLINK_MARK = "Unlinked:";
+
+/**
+ * An entry that opens with the board's `mark`, after an optional list mark and bold label. PURE.
+ * @param mark the board's fixed words, with no character a pattern reads as anything but itself
+ */
+const entryOpeningWith = (mark: string): RegExp => new RegExp(String.raw`^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?${mark}`);
+
+const START_ANYWAY_ENTRY = entryOpeningWith(START_ANYWAY_MARK);
+const LINK_ENTRY = entryOpeningWith(`(?:${LINK_MARK}|${UNLINK_MARK})`);
 const DECISIONS_ENTRY_HEADING = /^#{1,6}\s+Decisions\b/;
 
 /**
- * Whether a `change` of the Decisions alone leaves a run's plan standing: it only records a Start anyway, or the run has merged plan steps (`mergedSteps` of them) and no new decision asks for a re-plan (HEY-248). PURE.
+ * Whether a `change` of the Decisions alone leaves a run's plan standing: it only records a Start anyway or links, or the run has merged plan steps (`mergedSteps` of them) and no new decision asks for a re-plan (HEY-248). PURE.
  * @param change the change to the Decisions, or null when none was made
  * @param mergedSteps how many of the run's plan steps are merged
  */
-export const keepsPlan = (change: DecisionsChange | null, mergedSteps: number): boolean => recordsStartAnywayOnly(change) || (mergedSteps > 0 && !asksForReplan(change?.added ?? []));
+export const keepsPlan = (change: DecisionsChange | null, mergedSteps: number): boolean => recordsStartAnywayOnly(change) || recordsLinksOnly(change) || (mergedSteps > 0 && !asksForReplan(change?.added ?? []));
 
 /**
- * Whether the `change` only records why the run was started past its overlap (HEY-297): nothing was taken out, and every new line but an entry's own `## Decisions (...)` heading opens with {@link START_ANYWAY_MARK}. Such a
- * decision changes nothing the plan says, so it plans no run again. PURE.
+ * Whether the `change` only records why the run was started past its overlap (HEY-297), every new entry opening with {@link START_ANYWAY_MARK}. Such a decision changes nothing the plan says, so it plans no run again. PURE.
  * @param change the change to the Decisions, or null when none was made
  */
-export function recordsStartAnywayOnly(change: DecisionsChange | null): boolean {
+export const recordsStartAnywayOnly = (change: DecisionsChange | null): boolean => addsOnly(change, START_ANYWAY_ENTRY);
+
+/**
+ * Whether the `change` only adds entries of one kind: nothing was taken out, and every new line but an entry's own `## Decisions (...)` heading is an `entry`. PURE.
+ * @param change the change to the Decisions, or null when none was made
+ * @param entry what each new line must match
+ */
+function addsOnly(change: DecisionsChange | null, entry: RegExp): boolean {
   if (change === null || change.removed.length > 0) return false;
   const entries = change.added.filter((line) => !DECISIONS_ENTRY_HEADING.test(line));
-  return entries.length > 0 && entries.every((line) => START_ANYWAY_ENTRY.test(line));
+  return entries.length > 0 && entries.every((line) => entry.test(line));
 }
+
+/**
+ * Whether the `change` only records links the board made or removed (HEY-365), every new entry opening with {@link LINK_MARK} or {@link UNLINK_MARK}. A link asks the run's worker for nothing: the ticket it blocks waits through the tracker's relation. PURE.
+ * @param change the change to the Decisions, or null when none was made
+ */
+export const recordsLinksOnly = (change: DecisionsChange | null): boolean => addsOnly(change, LINK_ENTRY);
 
 /**
  * The brief's first section when the Decisions changed (A11-305): the instruction, the lines that differ, and what a reply that disputes the change must hold. PURE.

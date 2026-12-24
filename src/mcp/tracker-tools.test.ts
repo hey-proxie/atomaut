@@ -130,7 +130,7 @@ test("A11-507: unlink goes MCP to HTTP to the board's route to the tracker: the 
   });
   assert.deepEqual(first, { text: "removed: A11-425 blocks A11-457; recorded the decision" });
   assert.deepEqual((await tracker.blockers!(["A11-457"])).get("A11-457"), []);
-  assert.match(tracker.ticketOf("A11-425")?.description ?? "", /\* \*\*Decision:\*\* Removed the relation: A11-425 blocks A11-457: A11-425 was canceled\n$/);
+  assert.match(tracker.ticketOf("A11-425")?.description ?? "", /\* \*\*Decision:\*\* Unlinked: A11-425 blocks A11-457: A11-425 was canceled\n$/);
   assert.deepEqual(second, { text: "no relation: A11-425 blocks A11-457 was not in the tracker, so nothing was removed; recorded the decision" });
 });
 
