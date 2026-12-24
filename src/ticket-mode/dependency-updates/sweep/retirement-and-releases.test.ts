@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
 import { type TicketRequest } from "../request.ts";
-import { runningToolVersion } from "../../../install/tool-versions.ts";
+import { runningToolVersion } from "../../../install/tool-copy/tool-versions.ts";
 import { type Entry } from "../filed.ts";
 import { board, REPO, type Overrides } from "./board-fixture.ts";
 

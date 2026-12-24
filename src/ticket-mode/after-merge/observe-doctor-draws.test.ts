@@ -3,7 +3,7 @@
 /** HEY-30: the board's window over the doctor's "page draws" row, as `drawRows` prints it. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { drawRows } from "../../install/doctor-draws.ts";
+import { drawRows } from "../../install/doctor/doctor-draws.ts";
 import type { StoredDraw } from "../page-draws.ts";
 import { doctorLineOf } from "./host-doctor.ts";
 import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";

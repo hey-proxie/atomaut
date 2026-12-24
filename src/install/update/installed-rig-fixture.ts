@@ -1,4 +1,4 @@
-import { updateFixture } from "../update-fixture.ts";
+import { updateFixture } from "./update-fixture.ts";
 import { update } from "../update.ts";
 
 /** An install at v0.1.0 in version folders, running from it, with v0.2.0 and v0.10.0 cut since.

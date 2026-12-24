@@ -14,24 +14,24 @@ import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "../inst
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../../ticket-mode/settings.ts";
-import { pinnedPnpm } from "../pnpm.ts";
-import { runProgram, stateOfRecord, updateConventions, type ConventionsUpdate, type Run } from "../plugin-install.ts";
-import { updateStatusPath, writeUpdateStatus } from "../update-safety.ts";
-import { clearDrain, drainPath, readDrain, writeDrain } from "../update-drain.ts";
-import { toolDir } from "../tool-versions.ts";
-import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mirrorGit, pruneVersions, seedMirror, swapCurrent, uiBuildReleased, type Exec, type Git } from "../tool-install.ts";
-import { migrateInstall } from "../tool-migrate.ts";
+import { pinnedPnpm } from "../programs/pnpm.ts";
+import { runProgram, stateOfRecord, updateConventions, type ConventionsUpdate, type Run } from "../programs/plugin-install.ts";
+import { updateStatusPath, writeUpdateStatus } from "./update-safety.ts";
+import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
+import { toolDir } from "../tool-copy/tool-versions.ts";
+import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mirrorGit, pruneVersions, seedMirror, swapCurrent, uiBuildReleased, type Exec, type Git } from "../tool-copy/tool-install.ts";
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { migrateThroughCurrent } from "../update-units.ts";
 import { isAlive, listenerRelease, restartsItself } from "../../messaging/watch/release-watch.ts";
 import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
-import { findBun } from "../bun.ts";
+import { findBun } from "../programs/bun.ts";
 import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr, writeHerdrStatus, type HerdrNewest, type HerdrRun, type PluginReinstallDeps } from "../herdr-upkeep.ts";
-import { wantedIntegrations } from "../herdr-integrations-wanted.ts";
-import { runPluginAction, type PluginActionRun } from "../herdr-program.ts";
+import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
+import { runPluginAction, type PluginActionRun } from "../herdr/herdr-program.ts";
 import { herdrConfigDir } from "../terminal.ts";
-import { hostInstallUpkeep } from "../host-install.ts";
-import { hostCheckHistoryPath, recordHostCheck } from "../host-check-history.ts";
-import { messageOf } from "../doctor-repair.ts";
+import { hostInstallUpkeep } from "../host/host-install.ts";
+import { hostCheckHistoryPath, recordHostCheck } from "../host/host-check-history.ts";
+import { messageOf } from "../doctor/doctor-repair.ts";
 import { UpdateRefusal, type Channel, type UpdateDeps } from "./deps.ts";
 
 /**

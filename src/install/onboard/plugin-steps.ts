@@ -12,7 +12,7 @@ import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS, type Provide
 import type { CatalogPlugin, OnboardStep, OnboardStepDeps, PluginDeps, PluginSettings, StepResult } from "../../plugins/manifest.ts";
 import { type BlockReport, type Providers } from "../../ticket-mode/providers.ts";
 import { agentOrgHome } from "../paths.ts";
-import type { OnboardOutput } from "../onboard-output.ts";
+import type { OnboardOutput } from "./onboard-output.ts";
 import { type OnboardOptions, OnboardRefusal, type Session } from "./run-inputs.ts";
 import { plannedProviders, type PlannedBlocks } from "./provider-blocks.ts";
 

@@ -8,7 +8,7 @@ import {
   describeInstalled, fetchHerdrNewest, reinstallPlugin, herdrBehind, herdrOutput, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates, isBehind, newestPluginTag, newestReleaseTag, pluginEntries,
   readHerdrStatus, writeHerdrStatus, type HerdrStatus, type HerdrStatusFile, type PluginFailure,
 } from "./herdr-upkeep.ts";
-import { REPO, OK, TAGS, OLD_ID, NEW_ID, OLD_ROOT, webUi, pluginsJson, statusText, afterRun, world, installs, NEWER } from "./herdr-upkeep-fixture.ts";
+import { REPO, OK, TAGS, OLD_ID, NEW_ID, OLD_ROOT, webUi, pluginsJson, statusText, afterRun, world, installs, NEWER } from "./herdr-upkeep/herdr-upkeep-fixture.ts";
 
 
 test("A11-184: the integration status is read per agent: current, outdated (v8 < v10), not installed, no line, and a line that is not a state", () => {

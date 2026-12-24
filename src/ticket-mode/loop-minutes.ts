@@ -3,7 +3,7 @@
  * What the request thread measured each minute, kept in a file in the board's state (HEY-28): its loop's p99, the runs live then and how long each page read took.
  *
  * THE DOCTOR READS THE HOUR FROM THIS FILE, SO IT NEEDS NO KEY. `/api/health` answers only to the board's key, which a run is refused (A11-250), and it holds nothing across a restart. `atomaut doctor` reads these
- * lines instead (`install/doctor-loop.ts`), and the board closes a window over its rows.
+ * lines instead (`install/doctor/doctor-loop.ts`), and the board closes a window over its rows.
  *
  * THE `loop-hour` CHECK READS TWO MORE FIELDS (HEY-42): the board thread's rolling hour figure as of the minute, and the reads forwarded to that thread. A forwarded read waits on the board thread, which the
  * doctor's 200 ms bound does not cover, so those are kept apart from `reads`.

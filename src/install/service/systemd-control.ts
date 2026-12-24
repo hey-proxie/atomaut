@@ -2,10 +2,10 @@
 /** Writes, reloads, starts, restarts and deletes the systemd units of the services, and the slice and weights herdr's unit runs in. */
 import { rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import { HERDR_UNIT } from "../herdr-place.ts";
-import { APPLY_WEIGHTS, RUNS_SLICE, RUNS_SLICE_TEXT, RUNS_WEIGHTS_DROPIN, RUNS_WEIGHTS_TEXT } from "../service-memory.ts";
+import { HERDR_UNIT } from "../herdr/herdr-place.ts";
+import { APPLY_WEIGHTS, RUNS_SLICE, RUNS_SLICE_TEXT, RUNS_WEIGHTS_DROPIN, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 import { freeTerminalPort } from "../terminal-holder/holder.ts";
-import { unitEnvironment } from "../unit-environment.ts";
+import { unitEnvironment } from "./unit-environment.ts";
 import { must } from "./command-runs.ts";
 import { hasOldUnit, oldUnitFiles } from "./service-state.ts";
 import type { ServiceDeps, ServiceName, Unit } from "./service-types.ts";

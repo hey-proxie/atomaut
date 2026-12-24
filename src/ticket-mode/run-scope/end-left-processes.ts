@@ -12,7 +12,7 @@
  * - WHEN IN DOUBT NOTHING IS ENDED: panes or a queue that cannot be read stop the pass. A process must be seen on two passes in a row, by pid and start time, before SIGTERM; SIGKILL follows after {@link KILL_AFTER_MS} when the same pid and
  *   start time still live.
  */
-import { HERDR_UNIT } from "../../install/herdr-place.ts";
+import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import type { PoolContext } from "../pool-context.ts";

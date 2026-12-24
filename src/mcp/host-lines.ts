@@ -2,7 +2,7 @@
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/host-route.ts";
 import { gigabytes } from "../compile-cache/report.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.ts";
-import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update-safety.ts";
+import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { shareWords } from "../ticket-mode/board-load/words.ts";
 import { amountWords, gbWords } from "../ticket-mode/host-memory/words.ts";

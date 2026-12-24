@@ -8,7 +8,7 @@ import { defaultDoctorDeps } from "./doctor/machine-deps.ts";
 import { diagnose } from "./doctor/diagnose.ts";
 import { report } from "./doctor/report.ts";
 import type { DoctorDeps } from "./doctor/doctor-deps.ts";
-import { repairAll } from "./doctor-repair.ts";
+import { repairAll } from "./doctor/doctor-repair.ts";
 import { readLiveRuns } from "./instance-queue.ts";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";

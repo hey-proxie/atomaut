@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { launcherText } from "./launcher.ts";
+import { launcherText } from "./shell-command/launcher.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
 const REAL_BIN = join(dirname(INSTALL_SH), "src", "bin.ts");

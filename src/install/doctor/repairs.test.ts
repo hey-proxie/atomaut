@@ -2,16 +2,16 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { Check } from "./check-row.ts";
+import type { Check } from "./rows/check-row.ts";
 import { byName, deps, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
-import { type RepairContext, repairAll } from "../doctor-repair.ts";
+import { type RepairContext, repairAll } from "./doctor-repair.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HerdrPlace } from "../herdr-place.ts";
-import type { StatusFile } from "../update-safety.ts";
-import type { ChromiumReport } from "../chromium.ts";
+import type { HerdrPlace } from "../herdr/herdr-place.ts";
+import type { StatusFile } from "../update/update-safety.ts";
+import type { ChromiumReport } from "../programs/chromium.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 
 /** What `doctor --fix` does on that project when the code host says `repo` is now called `answer` (`undefined`: it has no such operation). Each repository asked about is in `asked`. */
@@ -212,7 +212,7 @@ test("A11-500: a host file edit never writes a provider block with no provider: 
 });
 
 test("A11-500: the connectors are added to both lists the tracker's patterns are read from, so the two never differ", async () => {
-  const { connectorEdits } = await import("./ticket-writer-row.ts");
+  const { connectorEdits } = await import("./rows/ticket-writer-row.ts");
   const host = { tickets: { connectors: ["^a$"], providers: { tracker: { provider: "linear", connectors: ["^a$"] } } } };
   assert.deepEqual(connectorEdits(host, ["^a$", "^b$"]), [
     { path: ["tickets", "providers", "tracker", "connectors"], value: ["^a$", "^b$"] },

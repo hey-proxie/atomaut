@@ -22,11 +22,11 @@ import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { shippedScriptText } from "./shipped-unit-texts-and-declarations.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
 import { parseHostConfig } from "../host-config.ts";
-import { shimTextFor } from "../install/launcher.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../install/shell-command.ts";
-import { currentLink } from "../install/tool-versions.ts";
+import { shimTextFor } from "../install/shell-command/launcher.ts";
+import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../install/shell-command/shell-command.ts";
+import { currentLink } from "../install/tool-copy/tool-versions.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { updateFixture } from "../install/update-fixture.ts";
+import { updateFixture } from "../install/update/update-fixture.ts";
 import { update } from "../install/update.ts";
 
 function assertKept(rig: ReturnType<typeof orgHost>, launcherText: string) {

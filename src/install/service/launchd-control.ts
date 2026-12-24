@@ -2,7 +2,7 @@
 /** Loads, boots out, stops and checks the launchd jobs of the services, and the old-named jobs a rename leaves behind. */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { ServiceRefusal } from "../service-refusal.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
 import { serviceState } from "./service-state.ts";
 import { launchdTarget } from "./unit-files.ts";
 import { UPDATER, type LaunchdAgent, type RunResult, type ServiceDeps, type ServiceName, type Unit } from "./service-types.ts";

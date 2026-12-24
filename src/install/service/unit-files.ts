@@ -2,11 +2,11 @@
 /** The text of each service's launchd plist, systemd unit and timer, and the unit each service is written as. */
 import { constants } from "node:os";
 import { join } from "node:path";
-import { HERDR_UNIT } from "../herdr-place.ts";
+import { HERDR_UNIT } from "../herdr/herdr-place.ts";
 import { agentOrgHome } from "../paths.ts";
 import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "../refused-exit.ts";
-import { memoryLines } from "../service-memory.ts";
-import { ServiceRefusal } from "../service-refusal.ts";
+import { memoryLines } from "./service-memory.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
 import type { ServiceDeps, ServiceName, Unit, UnitSource } from "./service-types.ts";
 import { programFor } from "./unit-programs.ts";
 

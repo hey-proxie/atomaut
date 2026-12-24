@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../commands.ts";
-import { updatesOffPath } from "./update-safety.ts";
+import { updatesOffPath } from "./update/update-safety.ts";
 import { activeForMs, areUpdatesOff, main, registerService, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type ServiceDeps } from "./service.ts";
 import { Answer, done, absent, withTerminal, deps } from "./service/service-rig-fixture.ts";
 

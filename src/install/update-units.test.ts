@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { unitFor, type RunResult, type ServiceDeps } from "./service.ts";
-import { currentLink } from "./tool-versions.ts";
+import { currentLink } from "./tool-copy/tool-versions.ts";
 import { main, migrateThroughCurrent } from "./update-units.ts";
 
 const TOOL = "/home/alice/.agent-org/tool";
