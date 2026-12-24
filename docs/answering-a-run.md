@@ -50,7 +50,7 @@ A `502` means the answer **is in the ticket** and herdr would not take the messa
 
 ## When the tracker is slow (HEY-272)
 
-The MCP server's `queue`, `add_decision`, `comment`, `set_state`, `link`, `unlink`, `file_ticket`, `move`, `close_pr`, `arm` and `config` ask the board to answer within 12 s. A write that has not finished by then, or that failed because the tracker did not answer, is answered `not yet: ...`, which is not an error. It names Linear only when a Linear call is under way or was the last to fail.
+The MCP server's `queue`, `add_decision`, `comment`, `set_state`, `link`, `unlink`, `file_ticket`, `move`, `close_pr`, `arm`, `disarm` and `config` ask the board to answer within 12 s. A write that has not finished by then, or that failed because the tracker did not answer, is answered `not yet: ...`, which is not an error. It names Linear only when a Linear call is under way or was the last to fail.
 
 - `queue`, `add_decision`, `comment`, `set_state`, `link`, `unlink` and `file_ticket` without `repo` are saved in `accepted-writes.json`, beside the queue file, and tried again after 5 s, 30 s, 2 min and then every 5 min, for 24 h, over restarts too. A `file_ticket` waits at least 60 s before each new try. Writes on one ticket run in the order they were asked for.
 - The others go on, but are not tried again and do not survive a restart.

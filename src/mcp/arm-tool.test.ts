@@ -96,6 +96,11 @@ test("A11-506: a pull request already queued is said so, and is not read or wait
   assert.deepEqual([answer.text, answer.calls.length, answer.waits], [`${URL} is already in the merge queue: nothing was recorded or asked`, 1, []]);
 });
 
+test("HEY-368: arm on a queued pull request under a hand hold says the hold is ended", async () => {
+  const answer = await arm(CONFIRMED, [], { [ARM_ROUTE]: { url: URL, key: "A11-1", already: "queued", handHoldEnded: true } });
+  assert.equal(answer.text, `${URL} is already in the merge queue: nothing was recorded or asked; the hold disarm placed is ended`);
+});
+
 test("A11-506: arm changes state outside the board but destroys nothing, and requires pull, key and confirm", () => {
   const [tool] = armTools({ board: fakeBoard({}), sleep: async () => {} });
   assert.deepEqual([tool.name, tool.annotations?.readOnlyHint, tool.annotations?.destructiveHint, tool.annotations?.openWorldHint], ["arm", false, false, true]);

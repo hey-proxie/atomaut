@@ -92,7 +92,7 @@ function world(options: { fixes?: boolean; records?: Record<string, DependencyEn
   const box: { queue: Queue } = { queue: emptyQueue(2) };
   const said: string[] = [];
   const ctx = {
-    codeHost: host, now: () => Date.parse("2026-11-10T12:00:00Z"), flakes: { record: () => {}, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "a11ign-workers" },
+    codeHost: host, now: () => Date.parse("2026-11-10T12:00:00Z"), flakes: { record: () => {}, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "a11ign-workers" }, settings: { stateDir: tmpDir("main-red-state-") },
     ...(options.fixes === false ? {} : { fixes: fixReadsOf(path, () => box.queue, (line) => said.push(line)) }),
   } as unknown as PoolContext;
   return { host, ctx, box, path, said, set: (records: Record<string, DependencyEntry>) => saveState(path, { tickets: records, reruns: {} }) };

@@ -13,8 +13,12 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 /**
  * A hold the board asked for, or is to ask for: the ticket it is for, and when. `refused` marks one that is not known to be on the code host whole, whose label may be on: it is asked for again, and lifted like any other, and `why` is what the
  * code host said when it refused. `person` is the person's hold on the pull request, and `forPerson` marks a record no round wanted, which goes once the person's hold does.
+ * `byHand` (HEY-368) is a hold `disarm` placed: only `arm` ends it, or the pull request merging or closing, so no round, commit or review lifts it.
  */
-export type Hold = Readonly<{ key: string; since: number; refused?: true; why?: string; person?: PersonHold; forPerson?: true }>;
+export type Hold = Readonly<{ key: string; since: number; refused?: true; why?: string; person?: PersonHold; forPerson?: true; byHand?: HandHold }>;
+
+/** A hold `disarm` placed: who it was named for (null when nobody was named), and when (ISO). */
+export type HandHold = Readonly<{ who: string | null; at: string }>;
 
 /** The holds, by the pull request's address. */
 export type Holds = Readonly<Record<string, Hold>>;
@@ -39,10 +43,13 @@ function wantedByRounds(queue: Queue): ReadonlyMap<string, string> {
   return new Map(queue.entries.filter(hasRound).flatMap((entry) => openPulls(entry).map(({ url }) => [url, entry.ticket.key] as const)));
 }
 
-/** The pull requests a person holds, by what is `held`, each with its ticket's key. */
+/** The pull requests a person holds, on the code host or by hand (`disarm`), by what is `held`, each with its ticket's key. */
 function wantedByPeople(held: Holds): [string, string][] {
-  return Object.entries(held).flatMap(([url, { key, person }]) => (person === undefined ? [] : [[url, key]]));
+  return Object.entries(held).flatMap(([url, hold]) => (isForSomeone(hold) ? [[url, hold.key]] : []));
 }
+
+/** Whether a hold is a person's: `person` on the code host, or `byHand` by `disarm`. PURE. */
+export const isForSomeone = ({ person, byHand }: Hold): boolean => person !== undefined || byHand !== undefined;
 
 /** Whether a round of the run `entry` is due or under way: a talk session is a person's, not a round. */
 function hasRound(entry: Entry): boolean {
@@ -52,13 +59,19 @@ function hasRound(entry: Entry): boolean {
 /**
  * What to do with the hold on `url` that nothing wants now, placed for the ticket `key`: lift it, drop it from the record, or keep it for a round of the `queue` that has not answered, which no record `forPerson` alone waits on.
  * The label also holds a pull request the queue removed three times, and that hold is the queue record's to lift, on the next push.
+ * A closed pull request is not forgotten as a merged one is: one reopened would keep a label nothing knows of (HEY-368).
  */
 function unwanted(queue: Queue, url: string, { key, forPerson }: Hold): "lift" | "forget" | "keep" {
   const entry = queue.entries.find((each) => each.ticket.key === key);
   if (entry === undefined) return "lift";
-  if (pullsOf(entry).some((pull) => pull.url === url) && !openPulls(entry).some((pull) => pull.url === url)) return "forget";
+  if (hasMerged(entry, url)) return "forget";
   const roundUnanswered = entry.phase !== "finished" || !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? "");
   if (forPerson !== true && roundUnanswered) return "keep";
   const card = entry.queueHeads?.[url];
   return (card?.holding?.before ?? card)?.step === "held" ? "forget" : "lift";
+}
+
+/** Whether the pull request at `url` is the run `entry`'s and has merged. */
+function hasMerged(entry: Entry, url: string): boolean {
+  return entry.pullStates?.[url] === "merged" && pullsOf(entry).some((pull) => pull.url === url);
 }

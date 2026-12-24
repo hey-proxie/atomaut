@@ -2,6 +2,7 @@
 // no-token: gh -- pure functions over a job log's text, and the fake code host that answers each read
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { errorLinesOfLog } from "../ci/ci-log-lines.ts";
 import { answerChecks, infrastructureCause } from "./pool-checks.ts";
 import { foreignRedsOf, type ForeignReds } from "./pool-foreign-checks.ts";
@@ -193,7 +194,7 @@ function world(logs: Record<string, string> = {}) {
   for (const [url, text] of Object.entries(logs)) host.checksAndClaims.logs.set(url, text);
   const flakes = memoryFlakes();
   const clock = { at: NOW };
-  const ctx = { codeHost: host, now: () => clock.at, flakes: flakes.log, repliesRead: new Set<string>(), ownLogin: { value: WORKERS } } as unknown as PoolContext;
+  const ctx = { codeHost: host, now: () => clock.at, flakes: flakes.log, repliesRead: new Set<string>(), ownLogin: { value: WORKERS }, settings: { stateDir: tmpDir("pool-checks-") } } as unknown as PoolContext;
   return { host, ctx, flakes: flakes.recorded, clock };
 }
 
