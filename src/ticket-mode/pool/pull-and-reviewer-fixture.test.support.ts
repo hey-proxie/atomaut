@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { stackBaseFile, writeStackBase } from "../stack-rebase.ts";
 import { worktreePath } from "../worktree.ts";
@@ -44,31 +44,36 @@ export const FINISHED_WATCHED = { phase: "finished", outcome: { kind: "ready-pr"
  * NBF-2 stacked on NBF-1's branch `nbf-1-fit`, in a clone of `nbl-ui-netbox` on a bare origin. Its worktree is on its own branch, with its own commit
  * to `ticket.txt`, and its `stack-base.json` names the commit it was branched at. `setRun` sets the run's fields, and `moveBlocker` commits to the
  * blocker's branch and pushes it, returning the new head. `git` stands in for the pool's git.
- * @param prefix the prefix of the folder the origin and clone are made in
+ * @param prefix the prefix of the folder the origin and clone are copied to
  * @param git the git the pool runs in place of the real one
  */
 export function stackedRun(prefix: string, git?: PoolDeps["git"]) {
-  const { root, clone, branchedAt } = blockerBranch(prefix);
-  const made = setup(3, ["NBF-2"], { tickets: { worktreeRoot: join(root, "tickets") }, clones: { "nbl-ui-netbox": clone }, git });
-  const worktree = stackWorktree(made, clone, branchedAt);
+  const { clone, branchedAt, worktreeRoot, worktree } = stackedRepository(prefix);
+  const made = setup(3, ["NBF-2"], { tickets: { worktreeRoot }, clones: { "nbl-ui-netbox": clone }, git });
+  writeStackBase(stackBaseFile(made.settings, "NBF-2"), { repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: branchedAt });
   return { ...made, clone, worktree, branchedAt, setRun: stackedSetRun(made), moveBlocker: moveBlockerOn(clone) };
 }
 
-function blockerBranch(prefix: string) {
-  const { root, clone } = originAndClone(prefix);
+/** The repositories of {@link stackedRun}, built once per file: the origin, the clone with both branches pushed, and NBF-2's worktree. */
+const stackedRepository = copiedRepository("ticket-pool-stack-", (root) => {
+  const { clone } = originAndCloneIn(root);
+  const branchedAt = blockerBranch(clone);
+  const worktreeRoot = join(root, "tickets");
+  return { clone, branchedAt, worktreeRoot, worktree: stackWorktree(clone, worktreeRoot) };
+});
+
+function blockerBranch(clone: string) {
   gitIn(clone, ["checkout", "-q", "-b", "nbf-1-fit"]);
   commitTo(clone, { file: "blocker.txt", text: "one\n", message: "blocker: first" });
   gitIn(clone, ["push", "-q", "origin", "nbf-1-fit"]);
-  const branchedAt = gitIn(clone, ["rev-parse", "HEAD"]);
-  return { root, clone, branchedAt };
+  return gitIn(clone, ["rev-parse", "HEAD"]);
 }
 
-function stackWorktree(made: ReturnType<typeof setup>, clone: string, branchedAt: string) {
-  const worktree = worktreePath(made.settings.worktreeRoot, "NBF-2", "nbl-ui-netbox");
+function stackWorktree(clone: string, worktreeRoot: string) {
+  const worktree = worktreePath(worktreeRoot, "NBF-2", "nbl-ui-netbox");
   gitIn(clone, ["worktree", "add", "-q", "-b", "nbf-2", worktree, "origin/nbf-1-fit"]);
   commitTo(worktree, { file: "ticket.txt", text: "ours\n", message: "ticket: its work" });
   gitIn(worktree, ["push", "-q", "origin", "HEAD:nbf-2"]);
-  writeStackBase(stackBaseFile(made.settings, "NBF-2"), { repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: branchedAt });
   return worktree;
 }
 
@@ -86,11 +91,12 @@ function moveBlockerOn(clone: string) {
 }
 
 /**
- * A bare `origin` with `main` pushed, and a clone of it: the real repositories a stacked run is rebased in.
- * @param prefix the prefix of the folder the origin and clone are made in
+ * A bare `origin` with `main` pushed, and a clone of it: the real repositories a stacked run is rebased in. Built once per file, and a copy for each call.
+ * Its argument is the prefix of the folder the copy is made in.
  */
-export function originAndClone(prefix: string): { root: string; origin: string; clone: string } {
-  const root = tmpDir(prefix);
+export const originAndClone: (prefix: string) => { root: string; origin: string; clone: string } = copiedRepository("ticket-pool-origin-", originAndCloneIn);
+
+function originAndCloneIn(root: string) {
   const origin = join(root, "origin.git");
   const clone = join(root, "nbl-ui-netbox");
   gitIn(root, ["init", "-q", "--bare", "-b", "main", origin]);

@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { copiedRepository } from "./lib/copied-repository-fixture.ts";
 
 export const BASE = realpathSync(mkdtempSync(join(tmpdir(), "prune-commits-only-")));
 
@@ -56,7 +57,6 @@ export const QUIET = () => Date.now() + ACTIVITY_WINDOW_MS + 60_000;
 export const REMOVE_BY_REF = { removeByRef: true, claim: NOBODY_CLAIMS, rowsClosed: OPEN, pause: () => {} };
 
 export type Primary = { root: string, tip: string };
-let counter = 0;
 
 /**
  * The same, with one commit `origin/main` lacks: tracked-clean, unmerged, on a branch that stays.
@@ -119,15 +119,12 @@ export function editedTree(name: string, content: string) {
 }
 
 /** A primary with `origin/main` at its one commit, a tracked file to edit, and the real `.gitignore`'s rules so a stamp does not read dirty. */
-export function buildPrimary(): Primary {
-  counter += 1;
-  const root = join(BASE, `primary-${counter}`);
-  mkdirSync(root);
+export const buildPrimary: () => Primary = copiedRepository("prune-commits-only-primary-", (root) => {
   commitBaseIn(root);
   const tip = git(root, "rev-parse", "HEAD").trim();
   git(root, "update-ref", "refs/remotes/origin/main", tip);
   return { root, tip };
-}
+});
 
 function commitBaseIn(root: string) {
   git(root, "init", "--quiet", "-b", "main");
