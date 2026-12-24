@@ -17,7 +17,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fallbackReasonFor } from "../../scripts/rstest/select-tests.ts";
 import { type CheckPlan, changedSince, describePlan, mergeBaseOf, parseArguments, planChecksIn, readTree, suiteEnvironment } from "../../scripts/check-changed.ts";
 import { changedBetween, describeReuse, hashFiles, readReport, planReuse, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, reuseDirectory, SUMMARY_REPORT_ENV, writeRecord } from "../../scripts/test-reuse.ts";
@@ -60,21 +60,33 @@ function firstRun(): Repository {
 
 interface Repository { root: string; git: (...args: string[]) => string; edit: (path: string, text: string) => void }
 
-/** A repository of `files` on `main` and a `feature` branch off it, as `check:changed` runs in one. */
-function repository(files: Tree = TREE): Repository {
-  const root = tmpDir("check-changed-reuse-");
-  const edit = (path: string, text: string): void => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  };
-  for (const [path, text] of Object.entries(files)) edit(path, text);
-  const env = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
-  const git = (...args: string[]): string => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd: root, env, encoding: "utf8" }).trim();
+/** A repository of `TREE` on `main` and a `feature` branch off it, as `check:changed` runs in one: built once, and a copy for each case. */
+function repository(): Repository {
+  const root = builtRepository().root;
+  return { root, git: gitAt(root), edit: editAt(root) };
+}
+
+const builtRepository = copiedRepository("check-changed-reuse-", (root) => {
+  const edit = editAt(root);
+  for (const [path, text] of Object.entries(TREE)) edit(path, text);
+  const git = gitAt(root);
   git("init", "--quiet", "--initial-branch=main");
   git("add", "-A");
   git("commit", "--quiet", "-m", "base");
   git("checkout", "--quiet", "-b", "feature");
-  return { root, git, edit };
+  return { root };
+});
+
+function editAt(root: string): Repository["edit"] {
+  return (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+}
+
+function gitAt(root: string): Repository["git"] {
+  const env = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+  return (...args) => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd: root, env, encoding: "utf8" }).trim();
 }
 
 /** What a run of the check in `root` decided, over the tree as it is now, before it runs anything. `over` changes a switch of the run: `record` is the one on disk unless given. */
