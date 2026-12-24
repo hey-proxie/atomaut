@@ -15,7 +15,7 @@ import { kernelNotes } from "../host-kernel.ts";
 import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, roleIdentity, stateEntryPath } from "../host/host-config.ts";
 import { compileCacheNotes, endedOnPurpose, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, unitState, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
 import { shippedUnitNames, textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
-import { changedLines, keepPrevious, textIfThere } from "./keep-previous.ts";
+import { changedLines, keepPrevious, textIfThere, withoutSecret } from "./keep-previous.ts";
 import { sessionModelNotes } from "./session-model-reading.ts";
 import { writeOwnedFile } from "./owned-file-write.ts";
 
@@ -427,7 +427,7 @@ export function reviewerDoorInstall(deps: Parameters<typeof reviewerDoorPath>[0]
   const target = reviewerDoorPath(deps);
   const { state } = reviewerDoorState({ ...deps, read, source: door.source });
   if (onlyChanged && state === "CURRENT") return null;
-  if (state === "DRIFTED") for (const line of changedLines(textIfThere(target, read) ?? "", textIfThere(door.source, read) ?? "")) out(`  ${target}: ${line}\n`);
+  if (state === "DRIFTED") for (const line of changedLines(textIfThere(target, read) ?? "", textIfThere(door.source, read) ?? "")) out(`  ${target}: ${withoutSecret(line)}\n`);
   out(run(door.installer, [target]));
   return target;
 }

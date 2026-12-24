@@ -183,6 +183,8 @@ export type TicketSettings = Readonly<{
    * Whether a ticket whose run works only in public repositories is held for its CI spend too (`tickets.ciHoldPublic`, HEY-122). False by default: their minutes are not billed, so it is warned only. Optional, so a settings object made by hand (a test's) leaves it off.
    */
   ciHoldPublic?: boolean;
+  /** Whether the board clones every repository of the organisation by itself, and one a plan or a worker names (`tickets.cloneOrganisation`). False by default: only repositories a person picked are cloned. */
+  cloneOrganisation?: boolean;
   /**
    * How many whole hours a BREAKING release (a changeset whose first line starts `Breaking:`) drains for: no new run starts, the live runs finish, and those still live
    * once it has passed are stopped and queued again, and the update applies (A11-90, A11-169). A release that is not breaking waits for nothing. 2 by default.

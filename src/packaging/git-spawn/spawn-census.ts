@@ -140,6 +140,7 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
 export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/update-tool.ts": "`execService`, the default `exec` of `restartLongRunning`, whose one caller names `systemctl`; the git calls go through `gitIn`",
   "src/monitoring/install.ts": "`seams.run` is called only with the literals \"docker\", \"sh\", \"ssh-keygen\" and \"systemctl\", `seams.output` with \"ssh\", \"ssh-keygen\" and \"ip\", and the Vector binary the installer has just put at `<dir>/vector.new`; none is git",
+  "src/monitoring/refresh.ts": "the default of `RefreshSeams.run` is called only with the literal \"systemctl\" and the Vector binary the installer put at `<dir>/vector`; neither is git",
   "src/monitoring/tunnel.host.test.ts": "a host test nothing runs without ATOMAUT_HOST_TESTS; the one command that is not a literal is a shell script the test itself writes, or /bin/sleep",
   "src/monitoring/vector.host.test.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run as `vector test <file>`; a host test nothing runs without it",
   "src/monitoring/idle-connections-fixture.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run with `--config <file>`, for a host test nothing runs without it; the other command is the literal docker",
