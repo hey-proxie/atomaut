@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { decisionSwitchesPath, readSwitches } from "../../../decision-provider.ts";
 import { HOME_SETTINGS } from "../../../project/project-config.ts";
-import { printDiagnostic, processState } from "../../../triage-provider.ts";
+import { printDiagnostic, processState } from "../../../routes/triage-provider.ts";
 import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict, type OrgSideVerdict } from "../../../acceptance-commands.ts";
 import { INSIDE, declaredIdentities, reviewTrustOf, type DeclaredIdentities } from "../../../review/review-trust.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";

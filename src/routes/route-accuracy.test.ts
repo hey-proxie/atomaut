@@ -13,7 +13,7 @@ import {
   criteriaOf, formatRouteAccuracy, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthMechanical, truthScore,
   type AccuracyReading, type Criteria, type MergedDiff, type RoutingDecision,
 } from "./route-accuracy.ts";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 /**
  * The CLI, run as a process by absolute path, because the suite runs from the project's root and not from this package.

@@ -5,11 +5,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../decision-provider.ts";
-import { QUESTIONS, type Answers, type Route, type RouteRow } from "../engineer-route.ts";
+import { QUESTIONS, type Answers, type Route, type RouteRow } from "../routes/engineer-route.ts";
 import { parseHostConfig } from "../host-config.ts";
 import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { freshState } from "../triage-provider.ts";
+import { freshState } from "../routes/triage-provider.ts";
 
 export const SECRET_BODY_TEXT = "SECRET-BODY-TEXT-never-sent";
 export const HOST = JSON.stringify({

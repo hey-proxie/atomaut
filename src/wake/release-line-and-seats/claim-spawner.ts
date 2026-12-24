@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
-import { type Routed } from "../../engineer-route.ts";
+import { type Routed } from "../../routes/engineer-route.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { rowMention, type RowRef } from "../exit-and-limits.ts";
 import { rowRefOfOrder, type ClaimedRow, type SpawnClaimer } from "../pull-request-spawn-orders.ts";

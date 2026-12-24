@@ -2,8 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 
 /** The confidence buckets' inner edges: under 0.4, 0.4 to 0.55, 0.55 to 0.7, 0.7 and over. The last is the floor the host runs at (`minConfidence`), so "under 0.7 against 0.7 and over" is the floor's own question. */
 export const BUCKET_EDGES = Object.freeze([0.4, 0.55, 0.7]);
@@ -98,7 +98,7 @@ const gitIn: Run = (repo, args) => execFileSync("git", ["-C", repo, ...args], { 
 const EXIT = { REPORTED: 0, CANNOT_READ: 2 };
 
 async function main(): Promise<void> {
-  refuseUnknownFlags(["--log=", "--repos=", "--ref="], { entry: import.meta.url, command: "node src/route-accuracy.ts" });
+  refuseUnknownFlags(["--log=", "--repos=", "--ref="], { entry: import.meta.url, command: "node src/routes/route-accuracy.ts" });
   const logPath = flagValue(process.argv, "log") ?? await decisionLogPathOrExit();
   const repos = (flagValue(process.argv, "repos") ?? "").split(",").filter((repo) => repo !== "");
   const { decisions, unreadable } = routingDecisionsIn(readLog(logPath));
@@ -119,8 +119,8 @@ async function decisionLogPathOrExit(): Promise<string> {
 }
 
 async function decisionLogPathOfHost(): Promise<string> {
-  const { stateEntryPath } = await import("./host-config.ts");
-  const { decisionLogPathFrom } = await import("./decision-provider.ts");
+  const { stateEntryPath } = await import("../host-config.ts");
+  const { decisionLogPathFrom } = await import("../decision-provider.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
 

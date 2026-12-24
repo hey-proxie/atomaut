@@ -5,12 +5,12 @@
  * No session may keep its own cron that wakes a model: a session that can wake itself will, and nothing in the repository would see it.
  */
 import { homeHostConfig } from "./host-config.ts";
-import { carriedKeys, digestDue, digestPathFrom, flushOrders, namesRedMain, readDigest, ridingDigest, routeOrders, settleRidden } from "./triage-route.ts";
+import { carriedKeys, digestDue, digestPathFrom, flushOrders, namesRedMain, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { haikuDefaultOn, type Routed } from "./engineer-route.ts";
+import { haikuDefaultOn, type Routed } from "./routes/engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "./decision-provider.ts";
 import { JUDGMENT_CAUSES } from "./cause-declaration.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";

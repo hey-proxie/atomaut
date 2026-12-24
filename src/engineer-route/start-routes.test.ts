@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { decisionLogPathFrom } from "../decision-provider.ts";
-import { type Routed } from "../engineer-route.ts";
+import { type Routed } from "../routes/engineer-route.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { ROUTE_AHEAD, routesForStarts, spawnClaimer, type RouteKey } from "../wake/release-line-and-seats.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";

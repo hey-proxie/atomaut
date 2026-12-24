@@ -34,15 +34,15 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createMessenger } from "./messaging/core.ts";
-import { createLedger } from "./messaging/ledger/ledger.ts";
-import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
-import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC, type Delivery, type PostResult } from "./decision-confidence-post.ts";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "./failure-ledger.ts";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { parseWindow } from "./provider-confidence.ts";
-import { rows } from "./plugins/rows.ts";
-import type { MessagingOn } from "./messaging/config.ts";
+import { createMessenger } from "../messaging/core.ts";
+import { createLedger } from "../messaging/ledger/ledger.ts";
+import { AUDIENCE } from "../messaging/providers/provider-contract.ts";
+import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC, type Delivery, type PostResult } from "../decision-confidence-post.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "../failure-ledger.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { parseWindow } from "../provider-confidence.ts";
+import { rows } from "../plugins/rows.ts";
+import type { MessagingOn } from "../messaging/config.ts";
 
 export const ROUTES = Object.freeze(["haiku/high", "sonnet/medium", "sonnet/high"] as const);
 export type Route = (typeof ROUTES)[number];
@@ -119,11 +119,11 @@ const GH_TIMEOUT_MS = 60_000;
 const EXEC_FILE_BUFFER = 1024 * 1024;
 
 /**
- * `node src/route-guard.ts [--log=<decisions>] [--store=<events.ndjson>] [--since=7d] [--record] [--post]` prints both readings. `--record` files the guard's incidents beside the decision log;
+ * `node src/routes/route-guard.ts [--log=<decisions>] [--store=<events.ndjson>] [--since=7d] [--record] [--post]` prints both readings. `--record` files the guard's incidents beside the decision log;
  * `--post` posts the day's announcement. Everything the host knows is imported when it is needed, so the readings above and their test refuse on no machine for want of `ATOMAUT_HOST`.
  */
 async function main(): Promise<void> {
-  refuseUnknownFlags(["--log=", "--store=", "--since=", "--record", "--post"], { entry: import.meta.url, command: "node src/route-guard.ts" });
+  refuseUnknownFlags(["--log=", "--store=", "--since=", "--record", "--post"], { entry: import.meta.url, command: "node src/routes/route-guard.ts" });
   const windowMs = windowFromFlag();
   const now = Date.now();
   const host = await hostFacts();
@@ -143,7 +143,7 @@ function windowFromFlag(): number {
 
 async function readingOf({ logPath, window }: { logPath: string; window: Window }) {
   const lines = readLog(logPath);
-  const { MIN_RATE_ROWS } = await import("./trace/haiku-tier-report.ts");
+  const { MIN_RATE_ROWS } = await import("../trace/haiku-tier-report.ts");
   const routed = providerRoutedRows(lines, window);
   const { results, unread } = await resultsOrUnread(routed, flagValue(process.argv, "store"));
   const tiers = firstPassByRoute(routed, results ?? new Map(), MIN_RATE_ROWS);
@@ -195,8 +195,8 @@ function cannot(message: string): never {
  * A ticket-only host has no tracker epic and installs no unit of this, so it stops before any read.
  */
 export async function deliveryFromHost(now: number, checkout?: string): Promise<Delivery> {
-  const { TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } = await import("./messaging/config.ts");
-  const hostCheckout = checkout ?? (await import("./project/project-config.ts")).HOME_CHECKOUT;
+  const { TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } = await import("../messaging/config.ts");
+  const hostCheckout = checkout ?? (await import("../project/project-config.ts")).HOME_CHECKOUT;
   return hostCheckout === TICKET_ONLY_CHECKOUT ? cannot(TICKET_HOST_NO_TRACKER_TO_POST) : projectDelivery(now, hostCheckout);
 }
 
@@ -207,14 +207,14 @@ export async function deliveryFromHost(now: number, checkout?: string): Promise<
  */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
   const config = await readConfigOrCannot(checkout);
-  const { trackerRepo, defaultLedgerPath } = await import("./messaging/ledger/state.ts");
+  const { trackerRepo, defaultLedgerPath } = await import("../messaging/ledger/state.ts");
   if (!config.enabled) return { via: "tracker", repo: trackerRepo(checkout), run: rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: EXEC_FILE_BUFFER }) };
   return messengerDelivery({ config, now, defaultLedgerPath });
 }
 
 /** `checkout` is the host's checkout. A declaration that cannot be read is not "no messaging configured": the epic is for the second, and posting there would hide the first. */
 async function readConfigOrCannot(checkout: string) {
-  const { MessagingConfigRefusal, readMessagingConfig } = await import("./messaging/config.ts");
+  const { MessagingConfigRefusal, readMessagingConfig } = await import("../messaging/config.ts");
   try {
     return readMessagingConfig(checkout);
   } catch (error) {
@@ -224,8 +224,8 @@ async function readConfigOrCannot(checkout: string) {
 }
 
 async function messengerDelivery({ config, now, defaultLedgerPath }: { config: MessagingOn; now: number; defaultLedgerPath: (home: string) => string }): Promise<Delivery> {
-  const { SecretFileRefusal } = await import("./messaging/providers/secret.ts");
-  const { messagingProvider } = await import("./messaging/providers/plugin.ts");
+  const { SecretFileRefusal } = await import("../messaging/providers/secret.ts");
+  const { messagingProvider } = await import("../messaging/providers/plugin.ts");
   try {
     const provider = await messagingProvider(config, { log: (line: string) => process.stderr.write(`${line}\n`) });
     return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir()), now: () => now }) };
@@ -237,12 +237,12 @@ async function messengerDelivery({ config, now, defaultLedgerPath }: { config: M
 
 async function hostFacts(): Promise<{ providerDeclared: boolean; logPath: () => Promise<string> }> {
   const logPath = async (): Promise<string> => {
-    const { stateEntryPath } = await import("./host-config.ts");
-    const { decisionLogPathFrom } = await import("./decision-provider.ts");
+    const { stateEntryPath } = await import("../host-config.ts");
+    const { decisionLogPathFrom } = await import("../decision-provider.ts");
     return decisionLogPathFrom(stateEntryPath("wake-ledger"));
   };
   try {
-    return { providerDeclared: (await import("./host-config.ts")).homeHostConfig().triage?.provider === "jev", logPath };
+    return { providerDeclared: (await import("../host-config.ts")).homeHostConfig().triage?.provider === "jev", logPath };
   } catch (error) {
     return cannot(`the host declaration could not be read (${(error as Error)?.name ?? "unknown error"}), so whether a provider is declared is not known and nothing was posted.`);
   }
@@ -250,7 +250,7 @@ async function hostFacts(): Promise<{ providerDeclared: boolean; logPath: () => 
 
 /** The rows' results from `gh` (the rows closed since the earliest routing) and the trace store (their pull requests' reviews and merges). A row `gh` did not return has not closed. `rows` are the routed starts and `storePath` the trace store's file, when one was given. */
 async function readResults(rows: readonly RouteStart[], storePath: string | undefined): Promise<Map<number, RowResult>> {
-  const [{ readStore }, { defaultStore }, { readClosedRows, pullOutcome }] = await Promise.all([import("./trace/store.ts"), import("./trace/otel-receiver.ts"), import("./trace/haiku-tier-report.ts")]);
+  const [{ readStore }, { defaultStore }, { readClosedRows, pullOutcome }] = await Promise.all([import("../trace/store.ts"), import("../trace/otel-receiver.ts"), import("../trace/haiku-tier-report.ts")]);
   const wanted = new Set(rows.filter((start) => start.tracker === undefined).map((start) => start.row));
   if (wanted.size === 0) return new Map();
   const closed = readClosedRows(Math.min(...rows.filter((start) => start.tracker === undefined).map((start) => start.at)), Date.now()).filter((row) => wanted.has(row.number));

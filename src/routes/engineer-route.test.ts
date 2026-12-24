@@ -5,9 +5,9 @@
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_STATE_BYTES } from "./decision-provider.ts";
+import { MAX_STATE_BYTES } from "../decision-provider.ts";
 import { composeRoute, HAIKU_MAX_P_DEBUGGING, HAIKU_MAX_P_SUBSYSTEMS, HAIKU_MIN_P_MECHANICAL, HAIKU_MIN_P_SCORE, HAIKU_MIN_P_SMALL, MEDIUM_MAX_P_SUBSYSTEMS, MEDIUM_MIN_P_SCORE, scoreAtMost, type Readings, fallbackRoute, routeState } from "./engineer-route.ts";
-import { SCORE_LEVELS, SECRET_BODY_TEXT, bodyOf, rowOf } from "./engineer-route/engineer-route-fixture.ts";
+import { SCORE_LEVELS, SECRET_BODY_TEXT, bodyOf, rowOf } from "../engineer-route/engineer-route-fixture.ts";
 
 /** A distribution over the five levels with `level` holding `p` and the rest spread evenly: a score of that level, as sure as `p`. */
 const atLevel = (level: number, p: number): Record<string, number> =>

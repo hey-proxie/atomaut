@@ -12,7 +12,7 @@ import {
 } from "./ci-failure-class.ts";
 import { MAX_STATE_BYTES, type DecisionDeps } from "../decision-provider.ts";
 import { parseHostConfig } from "../host-config.ts";
-import { freshState } from "../triage-provider.ts";
+import { freshState } from "../routes/triage-provider.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";

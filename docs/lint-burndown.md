@@ -150,7 +150,7 @@ Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
 29. `src/work-gate/claim-stall-tick.ts` (694, 30)
 30. `src/pulls/auto-arm-sweep.ts` (690, 30)
 31. `src/work-gate/tick/tick-decisions-and-flags.ts` (1438, 14)
-32. `src/engineer-route.ts` (906, 22)
+32. `src/routes/engineer-route.ts` (906, 22)
 33. `src/work-gate/pr-orders/pr-gate-readings.ts` (1652, 12)
 34. `src/wake/ci-class-and-spares.ts` (1143, 17)
 35. `src/queue-table.ts` (1099, 16)

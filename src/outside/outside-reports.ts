@@ -12,7 +12,7 @@ import { isAbsolute, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
 import { HOME_PROJECT, PROJECT_DECLARATION_PATH, type HomeProject } from "../project/project-config.ts";
-import { printDiagnostic, processState } from "../triage-provider.ts";
+import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off, and the project's own jobs run either way, so setting the key to `false` reverts only this path. */
 export const OUTSIDE_REPORTS_SWITCH = "outside.reports";

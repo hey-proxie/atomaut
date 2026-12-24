@@ -3,8 +3,8 @@
  * Nothing here edits, sends or labels: Jev only routes or digests.
  */
 import { readFileSync } from "node:fs";
-import { attempt } from "./lib/attempt.ts";
-import { decide, type Answer, type Decision, type DecisionUse, type Question } from "./decision-provider.ts";
+import { attempt } from "../lib/attempt.ts";
+import { decide, type Answer, type Decision, type DecisionUse, type Question } from "../decision-provider.ts";
 
 export const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 export const JEV_MODEL = "jev-latest";

@@ -7,7 +7,7 @@ import { decisionSwitchesPath, readSwitches, type DecisionUse } from "./decision
 import { HOME_SETTINGS } from "./project/project-config.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "./failure-ledger.ts";
 import { stateEntryPath } from "./host-config.ts";
-import { processState, printDiagnostic } from "./triage-provider.ts";
+import { processState, printDiagnostic } from "./routes/triage-provider.ts";
 
 /**
  * Verifying records nothing: it reads the wake ledger the tick already writes. This module must not import `wake.ts`, which pulls in the whole tick, so its test writes lines with the real `ledgerLine` instead.

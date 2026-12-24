@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { DUPLICATE_SIMILARITY } from "./board/board-truth-audit.ts";
 import { parseHostConfig } from "./host-config.ts";
-import { freshState } from "./triage-provider.ts";
+import { freshState } from "./routes/triage-provider.ts";
 import { appendDistinctFrom, candidatesFor, CANDIDATE_OVERLAP, distinctFromOf, DISTINCT_FROM_FLAG, duplicateRowCheck, MAX_CANDIDATES } from "./duplicate-row.ts";
 import { withFiledBy } from "./row-file/issue-body-and-region-checks.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";

@@ -1,7 +1,7 @@
 /**
  * This module is pure and deterministic: it asks no provider and reads nothing.
  */
-import { claudeTurns } from "./accounts/token-audit.ts";
+import { claudeTurns } from "../accounts/token-audit.ts";
 
 /** It counts the distinct pull request heads the worker was told were red, so a reminder of the same red is not a second failure. The count comes from the claim-orders record's deliveries. */
 export const ESCALATE_CI_FAILURES = 2;

@@ -255,7 +255,7 @@
     "src/repeating-lines-steady-counters.test.ts",
     "src/reviewer/reviewer-auth-detector.test.ts",
     "src/reviewer/reviewer-setup.test.ts",
-    "src/route-accuracy.test.ts",
+    "src/routes/route-accuracy.test.ts",
     "src/row-claim-chairman-yield.test.ts",
     "src/row-claim-check-chairman-yield.test.ts",
     "src/row-claim-emergency-yield.test.ts",

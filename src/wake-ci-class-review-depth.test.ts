@@ -41,7 +41,7 @@ const { withCiFailureClass, withReviewDepth } = await import("./wake/ci-class-an
 const { classifyCiFailure, readCiFailure } = await import("./ci/ci-failure-class.ts");
 const { parseHostConfig } = await import("./host-config.ts");
 const { depthEffort, readDepthState } = await import("./review/review-depth.ts");
-const { freshState } = await import("./triage-provider.ts");
+const { freshState } = await import("./routes/triage-provider.ts");
 const { STUB_STARTED_PANE } = await import("./packaging/started-pane.ts");
 
 const WAKE_ENTRY = fileURLToPath(new URL("./wake.ts", import.meta.url));

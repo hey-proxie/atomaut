@@ -5,7 +5,7 @@
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseHostConfig } from "./host-config.ts";
+import { parseHostConfig } from "../host-config.ts";
 import { compose, DIGEST_MAX_P_ASKS, DIGEST_MAX_P_GUARD, DIGEST_MIN_P_INFORMATIONAL, DIGEST_MIN_P_REPEAT, freshState, QUESTIONS, RED_MAIN_CAUSE, REPEAT_WINDOW_MINUTES, triageOrder, type QuestionName, type Readings, type TriageOrder } from "./triage-provider.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";

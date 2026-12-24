@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { decisionSwitchesPath, readSwitches } from "../../decision-provider.ts";
-import { printDiagnostic, processState } from "../../triage-provider.ts";
+import { printDiagnostic, processState } from "../../routes/triage-provider.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { rows } from "../../plugins/rows.ts";

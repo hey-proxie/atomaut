@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr.ts";
 import { blastTail } from "../../trunk/blast-tail.ts";
 import type { BlockingRecord } from "../../blocking-impact.ts";
-import { escalationNote } from "../../engineer-escalation.ts";
+import { escalationNote } from "../../routes/engineer-escalation.ts";
 import { haikuBriefTail } from "../../haiku-brief.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../../project/project-config.ts";
 import { roleBriefPath } from "../../project/project-roles.ts";

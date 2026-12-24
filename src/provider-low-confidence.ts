@@ -43,7 +43,7 @@ export type QuestionVerdict = "settled" | "still-low" | "too-few" | "not-asked";
 
 /** The module that asks each use's questions, so the row's Region names the file whose criteria the work changes. A use not listed gets the shared adapter alone. */
 const MODULE_OF_USE: Readonly<Record<string, string>> = {
-  "model-routing": "engineer-route", "wake-triage": "triage-provider", "ci-failure-class": "ci/ci-failure-class",
+  "model-routing": "routes/engineer-route", "wake-triage": "routes/triage-provider", "ci-failure-class": "ci/ci-failure-class",
   "failure-class-match": "class-match", "duplicate-row": "duplicate-row", "review-depth": "review/review-depth",
 };
 const ADAPTER = "decision-provider";
@@ -438,7 +438,7 @@ async function switchedUses(): Promise<Set<string>> {
   const { homeHostConfig } = await import("./host-config.ts");
   if (homeHostConfig().triage?.provider !== "jev") return new Set();
   const { decisionSwitchesPath, readSwitches } = await import("./decision-provider.ts");
-  const { processState } = await import("./triage-provider.ts");
+  const { processState } = await import("./routes/triage-provider.ts");
   const { HOME_SETTINGS } = await import("./project/project-config.ts");
   const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: () => {}, state: processState, read: readFileSync });
   return new Set(Object.entries(switches).filter(([, on]) => on === true).map(([use]) => use));

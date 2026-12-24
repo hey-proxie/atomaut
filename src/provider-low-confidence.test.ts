@@ -253,7 +253,7 @@ test("the Open-check is pasted from the formatter, the Acceptance names the ques
   const [row] = lowConfidenceQuestions(reading);
   const body = improvementBody(row, reading);
   assert.match(body, /\$ node src\/provider-confidence\.ts --since 1d\nProvider confidence, /);
-  assert.match(body, /pnpm exec rstest run --config scripts\/rstest\/rstest\.config\.\* src\/engineer-route\.test\.ts src\/decision-provider\.test\.ts/);
+  assert.match(body, /pnpm exec rstest run --config scripts\/rstest\/rstest\.config\.\* src\/routes\/engineer-route\.test\.ts src\/decision-provider\.test\.ts/);
   assert.doesNotMatch(body, /\bnpx\b|\bnpm (run|ci|install|test|exec)/, "the tool's remedies say pnpm (remedies-say-pnpm.test.ts)");
   assert.match(body, /node src\/provider-low-confidence\.ts --question=model-routing\/score` run with `--since` set to a window that starts AFTER that release/);
 });

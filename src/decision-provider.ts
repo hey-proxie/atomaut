@@ -8,7 +8,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";
 import { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "./host-config.ts";
-import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE, type Described, type ProviderQuestion, type TriageDeps } from "./triage-provider.ts";
+import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE, type Described, type ProviderQuestion, type TriageDeps } from "./routes/triage-provider.ts";
 import { OUTCOME_ASKED } from "./decision-provider/decision-log-reading.ts";
 export { decisionsIn, OUTCOME_ASKED, type LoggedDecision } from "./decision-provider/decision-log-reading.ts";
 

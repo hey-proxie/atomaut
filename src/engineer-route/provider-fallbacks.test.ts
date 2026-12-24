@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { routeEngineer } from "../engineer-route.ts";
+import { routeEngineer } from "../routes/engineer-route.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS } from "../worker-profile.ts";
 import { JEV, ON, bodyOf, rig, rowOf } from "./engineer-route-fixture.ts";
 

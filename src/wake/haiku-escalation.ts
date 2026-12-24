@@ -4,8 +4,8 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { HAIKU_DEFAULT_CI_FAILURES, type Routed } from "../engineer-route.ts";
-import { type Caps, DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, shouldEscalate } from "../engineer-escalation.ts";
+import { HAIKU_DEFAULT_CI_FAILURES, type Routed } from "../routes/engineer-route.ts";
+import { type Caps, DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, shouldEscalate } from "../routes/engineer-escalation.ts";
 import { decisionLogPathFrom } from "../decision-provider.ts";
 import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";

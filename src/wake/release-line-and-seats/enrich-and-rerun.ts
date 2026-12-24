@@ -3,7 +3,7 @@
  */
 import { appendFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { routeEngineer } from "../../engineer-route.ts";
+import { routeEngineer } from "../../routes/engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "../../decision-provider.ts";
 import { failingAssertionLines, type CiFailure, type Gh } from "../../ci/ci-failure-class.ts";
 import { CI_RERUN_LEDGER_FILE, rerunLedgerLine, rerunRedOn5xx } from "../../ci/ci-rerun-on-5xx.ts";

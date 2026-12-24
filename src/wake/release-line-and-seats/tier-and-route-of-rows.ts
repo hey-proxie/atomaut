@@ -1,7 +1,7 @@
 /**
  * The worker profile of a claimed row (its agent label, its route or the Haiku trial), the routes resolved for the rows a tick may start, and the one-shot lanes' wrappers.
  */
-import { routeEngineer, type Routed } from "../../engineer-route.ts";
+import { routeEngineer, type Routed } from "../../routes/engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "../../decision-provider.ts";
 import { agentTierProfile, namesAgent } from "../../agents/agent-label.ts";
 import { haikuTierProfile, type TierProfile } from "../../worker-profile.ts";

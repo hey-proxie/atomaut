@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIGEST_FLUSH_MS } from "../triage-route.ts";
+import { DIGEST_FLUSH_MS } from "../routes/triage-route.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 const WAKE = fileURLToPath(new URL("../wake.ts", import.meta.url));

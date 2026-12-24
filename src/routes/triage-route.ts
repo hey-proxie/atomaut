@@ -4,7 +4,7 @@
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { RED_MAIN_CAUSE, triageOrder, type Label, type Said, type Triage, type TriageDeps, type TriageOrder } from "./triage-provider.ts";
 
 /** The seats whose wakes cost the most and read the most digest material (the row names them). */
@@ -354,10 +354,10 @@ const percent = (share: number): string => `${(share * PERCENT).toFixed(1)}%`;
  * The host config is imported inside this function and not at the top, because the modules that know the host resolve its checkout on import, which routing must not need.
  */
 async function main(): Promise<void> {
-  refuseUnknownFlags(["--log="], { entry: import.meta.url, command: "node src/triage-route.ts" });
+  refuseUnknownFlags(["--log="], { entry: import.meta.url, command: "node src/routes/triage-route.ts" });
   let path = flagValue(process.argv, "log");
   if (path === undefined) {
-    const { stateEntryPath } = await import("./host-config.ts");
+    const { stateEntryPath } = await import("../host-config.ts");
     path = digestPathFrom(stateEntryPath("wake-ledger"));
   }
   process.stdout.write(`${formatDigestShare(digestShareByDay(readDigestText(path)))}\n`);

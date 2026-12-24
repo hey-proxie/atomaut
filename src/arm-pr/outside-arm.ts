@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { readSwitches } from "../decision-provider.ts";
-import { printDiagnostic, processState } from "../triage-provider.ts";
+import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 
 /** agent-org#1573: THE KEY IN A PROJECT'S `.agent-org/decisions.json` THAT LETS AGENT-ORG ARM THAT PROJECT'S PULL REQUESTS FROM OUTSIDE IT. Absent is off; the project's own arming job runs beside it either way. */
 export const OUTSIDE_ARM_FLAG = "outside.arm";

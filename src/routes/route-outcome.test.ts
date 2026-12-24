@@ -7,11 +7,11 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { decisionSwitchesPath, recordOutcome } from "./decision-provider.ts";
+import { decisionSwitchesPath, recordOutcome } from "../decision-provider.ts";
 import { routeEngineer, windowReadings, type RouteRow } from "./engineer-route.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { recordClosedRow, ROUTE_OUTCOMES, routeOutcomeOf, rowLockPath, type RouteOutcome, type RouteOutcomeFacts } from "./route-outcome.ts";
-import { EFFORT_UNKNOWN, summarise } from "./trace/haiku-tier-report.ts";
+import { EFFORT_UNKNOWN, summarise } from "../trace/haiku-tier-report.ts";
 
 const BODY = "## Region\n\n```\nsrc/a.ts\nsrc/a.test.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n\n## Done-when\n\n1. The Acceptance passes.\n";
 const rowOf = (number: number): RouteRow => ({ number, title: "Rename a helper", labels: ["ready"], body: BODY });

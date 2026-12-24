@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { decide, decisionLogPathFrom, decisionsIn, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome, type DecisionDeps, type Question } from "./decision-provider.ts";
 import { parseHostConfig } from "./host-config.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
-import { freshState, triageOrder } from "./triage-provider.ts";
+import { freshState, triageOrder } from "./routes/triage-provider.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";

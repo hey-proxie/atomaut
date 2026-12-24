@@ -1,9 +1,9 @@
 import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
-import type { DecisionDeps } from "./decision-provider.ts";
-import { readSwitches } from "./decision-provider.ts";
+import type { DecisionDeps } from "../decision-provider.ts";
+import { readSwitches } from "../decision-provider.ts";
 import { recordRouteOutcome, windowReadings } from "./engineer-route.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
-import { EFFORT_UNKNOWN, summarise } from "./trace/haiku-tier-report.ts";
+import { EFFORT_UNKNOWN, summarise } from "../trace/haiku-tier-report.ts";
 
 /** The vocabulary is fixed and small: only these four strings are written, and a closed row with no merge is `closed-without-merge`, an outcome of its own and not a missing one. */
 export const ROUTE_OUTCOMES = Object.freeze(["merged-first-pass", "not-first-pass", "escalated", "closed-without-merge"] as const);

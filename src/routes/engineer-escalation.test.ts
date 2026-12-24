@@ -5,25 +5,25 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { REPO } from "./project/project-identity.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
-import { decisionLogPathFrom } from "./decision-provider.ts";
+import { REPO } from "../project/project-identity.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
+import { decisionLogPathFrom } from "../decision-provider.ts";
 import {
   CI_FAILING_CAUSE, DEFAULT_CAPS, ESCALATE_CI_FAILURES, ESCALATE_COMPACTIONS, ESCALATE_TURNS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, escalationNote,
   haikuStarts, isHaiku, shouldEscalate, transcriptCounts,
 } from "./engineer-escalation.ts";
 import type { Routed } from "./engineer-route.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
-import { MAX_COMPACTIONS } from "./trace/haiku-tier-report.ts";
-import { claimOrdersIn, claimOrdersPath, instanceCounts } from "./wake/merge-queue-wait.ts";
-import { deliver, spawnedPrompt } from "./wake/fyi-queue.ts";
-import { escalatedRoutes, escalationsNow, performEscalations } from "./wake.ts";
-import { spawnClaimer } from "./wake/release-line-and-seats.ts";
-import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "./worker-profile.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { startedPanes } from "../packaging/started-pane.ts";
+import { MAX_COMPACTIONS } from "../trace/haiku-tier-report.ts";
+import { claimOrdersIn, claimOrdersPath, instanceCounts } from "../wake/merge-queue-wait.ts";
+import { deliver, spawnedPrompt } from "../wake/fyi-queue.ts";
+import { escalatedRoutes, escalationsNow, performEscalations } from "../wake.ts";
+import { spawnClaimer } from "../wake/release-line-and-seats.ts";
+import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";
 
 const realFetch = globalThis.fetch;
 let fetched = 0;

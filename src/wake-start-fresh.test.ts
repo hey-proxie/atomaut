@@ -252,7 +252,7 @@ test("#4524: a row write that fails is SAID and does not change the claim's answ
   assert.match(said.join("\n"), /could not write #4524's claim refusal on the row \(HTTP 502\)/);
 });
 
-const HELD_BY_4738 = "NOT CLAIMED: overlaps the Region of #4738, a row already claimed (`in-progress`) that has no open pull request declaring `Closes #4738` yet, and which declares: agent-org:src/engineer-route.ts";
+const HELD_BY_4738 = "NOT CLAIMED: overlaps the Region of #4738, a row already claimed (`in-progress`) that has no open pull request declaring `Closes #4738` yet, and which declares: agent-org:src/routes/engineer-route.ts";
 /**
  * The claim's own refusal of a row, B4's second half: no open pull request carries it, so `spawnClaimability` could not say it.
  * @param why the claim's own words for the overlap, such as the Region it overlaps
@@ -274,7 +274,7 @@ test("#4524 MIXED BATCH, EVERY ENGINEER HOLDING A ROW: the chairman row is the f
 });
 
 test("#4524: a chairman row the CLAIM refuses is written on the row, once -- the refusal names the row it overlaps", () => {
-  const gh = github({ prs: [], regions: { 4764: ["agent-org:src/engineer-route.ts"] } });
+  const gh = github({ prs: [], regions: { 4764: ["agent-org:src/routes/engineer-route.ts"] } });
   const claimRefused = sayClaimRefusal({ warn: () => {} });
   let got = deliver([row4764], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, claimable: claimable(), claimer: claimRefusing(HELD_BY_4738), claimRefused });
   for (let tick = 0; tick < 2; tick++) got = deliver([row4764], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, claimable: claimable(), claimer: claimRefusing(HELD_BY_4738), claimRefused });
