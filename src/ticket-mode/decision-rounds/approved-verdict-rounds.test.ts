@@ -78,6 +78,15 @@ test("HEY-363: a second open pull request that is not approved keeps the round",
   assert.deepEqual(dropsOf(run), []);
 });
 
+test("HEY-363: a person's standing request for changes keeps the round, whatever the reviewer says", async () => {
+  const run = await queuedBoard();
+  Object.assign(run.pull, { reviews: [{ author: "ann", state: "CHANGES_REQUESTED", commit: "h1", at: 10, body: "Rename it." }, ...run.pull.reviews] });
+  await approveEdited(run);
+  await watch(run);
+  assert.equal(run.entry().phase, "queued");
+  assert.deepEqual(dropsOf(run), []);
+});
+
 test("HEY-363: reviews that cannot be read keep the round", async () => {
   const run = await queuedBoard();
   await approveEdited(run);

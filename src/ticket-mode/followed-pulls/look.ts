@@ -19,7 +19,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { onlyApprovalRed } from "../pool-approval-coverage.ts";
 import { bodyDigest } from "../body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-review-by-hand.ts";
-import { bodyChangedSinceReview } from "../pool-reviewers.ts";
+import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { log } from "../pool-state.ts";
@@ -115,7 +115,7 @@ function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed
 }
 
 /**
- * The digest of the body a re-review of the blocked head of `read` is owed for, or null when none is: the body is unchanged, was asked for already, or was refused less than {@link RETRY_MS} ago.
+ * The digest of the body a re-review of the blocked head of `read` is owed for, or null when none is: the reviewer said it can give no verdict (HEY-275), the body is unchanged, was asked for already, or was refused less than {@link RETRY_MS} ago.
  * @param ctx the pool
  * @param pull the followed pull request
  * @param read the look's reads
@@ -124,7 +124,7 @@ function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed
  */
 function owedBody(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed }: FollowedRead): string | null {
   const isBlocked = (state.settled || isApprovalRed) && reviewVerdict(state.reviews, state.head) === "not-convinced";
-  if (!isBlocked || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
+  if (!isBlocked || isReviewBlocked(ctx, pull.url, state.head) || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
   const body = bodyDigest(bodyOf(state));
   return wasAsked(ctx, pull, { head: state.head, body }) ? null : body;
 }

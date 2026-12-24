@@ -11,7 +11,7 @@ import { log, update } from "../pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { answersOnlyBlocks, endApprovedRound, lastEndOf, queuedRounds } from "../queue/queue-round-pulls.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
-import { reviewVerdict } from "../reviewer-port.ts";
+import { isReviewerAuthor, reviewVerdict, type ReviewState } from "../reviewer-port.ts";
 import { isAnswered, readOrSay } from "./settled-by-approval.ts";
 
 /**
@@ -40,11 +40,17 @@ async function settleRound(ctx: PoolContext, entry: Entry): Promise<void> {
   if (approved.length === pulls.length && !ctx.tickState.busy) end(ctx, key, { approved, readAt });
 }
 
-/** The head of `url` when the reviewer's verdict on it is an approval and it holds no feedback the run `judged` has not answered, else null. `ctx` is the pool. */
+/** The head of `url` when the reviewer's verdict on it is an approval, nobody else's request for changes stands and it holds no feedback the run `judged` has not answered, else null. `ctx` is the pool. */
 async function approvedPull(ctx: PoolContext, judged: Readonly<{ key: string; since: number }>, url: string): Promise<ApprovedPull | null> {
   const state = await readOrSay(judged.key, `the reviews of ${url}`, () => ctx.codeHost.readReviewState(url, { fresh: true }));
-  if (state === null || reviewVerdict(state.reviews, state.head) !== "convinced") return null;
+  if (state === null || reviewVerdict(state.reviews, state.head) !== "convinced" || othersRequestChanges(state)) return null;
   return await isAnswered(ctx, judged, url) ? { url, head: state.head } : null;
+}
+
+/** Whether a person, or anyone but the reviewer, has a request for changes standing on the pull request: among `reviews`, their newest that is not a comment, at any commit. A round may be queued for theirs, which the reviewer's approval does not answer. PURE. */
+function othersRequestChanges({ reviews }: ReviewState): boolean {
+  const others = reviews.filter(({ author, state }) => !isReviewerAuthor(author) && state !== "COMMENTED").sort((a, b) => a.at - b.at);
+  return [...new Map(others.map(({ author, state }) => [author, state])).values()].includes("CHANGES_REQUESTED");
 }
 
 /** Write the end of the round of `key` on the board `ctx` as `settlement` proves it, and say it in the board's log when the round was still there to end. */

@@ -72,6 +72,17 @@ test("HEY-363: a refused re-review is asked again after the retry time, and a ne
   assert.equal(run.startedOn().length, 3, "a newer body is asked for at once");
 });
 
+test("HEY-363: a head whose re-reviewer said it can give no verdict is left to a person", async () => {
+  const run = await blockedFollowed();
+  Object.assign(run.pull, { body: "Second.\n" });
+  await run.sweep();
+  run.reviewer.wroteBlock({ pr: run.url, head: "h1" }, { fault: "environment", command: "pnpm test", reason: "No disk.", at: run.clock.now });
+  await run.pool.reviewNewHeads();
+  Object.assign(run.pull, { body: "Third.\n" });
+  await sweeps(run);
+  assert.equal(run.startedOn().length, 2);
+});
+
 test("HEY-363: a record kept before the asked body was recorded loads", async () => {
   const run = await blockedFollowed();
   const path = join(run.stateDir, FOLLOWED_FILE);
