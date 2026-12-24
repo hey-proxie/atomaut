@@ -17,6 +17,7 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { setSignals, loadSignals, type BoardSignal } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
+import { reviewNoteOf } from "../merge-holds/person.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { onlyApprovalRed } from "../pool-reviewers/pool-approval-coverage.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
@@ -85,15 +86,17 @@ async function lookAtHead(ctx: PoolContext, pull: FollowedPull, read: FollowedRe
   const { head } = read.state;
   const asked = await askOwed(ctx, pull, read);
   const queue = await watchQueue(ctx, pull.url, { read, kept: pull.look?.queue, retryMs: RETRY_MS });
-  const problem = problemOf(ctx, pull, { read, told: queue?.told });
-  keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words: problem?.words ?? null, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
+  const held = reviewNoteOf(ctx.settings.stateDir, pull.url);
+  const problem = problemOf(ctx, pull, { read, told: queue?.told, held });
+  keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words: problem?.words ?? held, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
 }
 
-/** What waits on a person about `pull` at the head of `read`, with what is `told` of the merge queue, or null; its time is `ctx`'s when the words are new. The removal's own words on what to do stand only when it is the one cause. */
-function problemOf(ctx: PoolContext, pull: FollowedPull, { read, told }: Readonly<{ read: FollowedRead; told: Told | undefined }>): FollowedProblem | null {
-  const words = problemWords(read, told?.words ?? null);
-  if (words === null) return null;
-  const act = told !== undefined && told.words === words ? { act: told.act } : {};
+/** What waits on a person about `pull` at the head of `read`, with what is `told` of the merge queue, or null; a review's hold (`held`) is said beside it, and is no cause of its own. Its time is `ctx`'s when the words are new. The removal's own words on what to do stand only when it is the one cause. */
+function problemOf(ctx: PoolContext, pull: FollowedPull, { read, told, held }: Readonly<{ read: FollowedRead; told: Told | undefined; held: string | null }>): FollowedProblem | null {
+  const causes = problemWords(read, told?.words ?? null);
+  if (causes === null) return null;
+  const words = held === null ? causes : `${causes}; ${held}`;
+  const act = told !== undefined && told.words === causes ? { act: told.act } : {};
   return { words, since: sinceOf(pull, { head: read.state.head, words }) ?? ctx.now(), ...act };
 }
 

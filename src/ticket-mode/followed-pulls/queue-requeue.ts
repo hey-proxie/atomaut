@@ -9,7 +9,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { personHoldWords } from "../../holds/person-hold.ts";
 import { failedTestOf } from "../pr-state-machine/failure-words.ts";
 import { readPersonHold } from "../merge-holds/person-read.ts";
-import { handHoldWords } from "../merge-holds/person.ts";
+import { handHoldWords, reviewNoteOf } from "../merge-holds/person.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { armBotRefusal, readFailed } from "../pool-merge-queue/pool-merge-queue.ts";
 import { log } from "../pool/pool-state.ts";
@@ -109,10 +109,10 @@ function say(url: string, head: string, what: string): void {
   log(`followed: ${pullLabel(url)} at ${head.slice(0, 8)}: ${what}`);
 }
 
-/** Why a person's hold on the pull request at `url`, or one that cannot be read through `ctx`, stops the ask, or null. It is read fresh, just before the ask. */
+/** Why a review's or a person's hold on the pull request at `url`, or one that cannot be read through `ctx`, stops the ask, or null. A person's is read fresh, just before the ask. */
 async function holdRefusal({ ctx, url }: Watch): Promise<string | null> {
-  const byHand = handHoldWords(ctx.settings.stateDir, url);
-  if (byHand !== null) return byHand;
+  const recorded = handHoldWords(ctx.settings.stateDir, url) ?? reviewNoteOf(ctx.settings.stateDir, url);
+  if (recorded !== null) return recorded;
   ctx.codeHost.refreshPull?.(url);
   const read = await readPersonHold(ctx, url);
   if (read === "unread") return "whether a person holds it could not be read";

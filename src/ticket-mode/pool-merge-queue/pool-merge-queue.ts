@@ -13,6 +13,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type FailedRead, queueStep, type QueueEvent, type QueuePull, type QueueRound, type QueueStep, type ReadJob } from "../pr-state-machine/pr-state-machine.ts";
 import { holdNoteOf } from "../merge-holds/person.ts";
+import { accountNameOf } from "../reviewer-port/reviewer-port.ts";
 import { isHeld } from "../merge-holds/store.ts";
 import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
@@ -127,9 +128,18 @@ const roundIsOver = (entry: Entry): boolean => entry.handedBack === undefined &&
  */
 const queuePullOf = (ctx: PoolContext, entry: Entry, pull: Pull): QueuePull => {
   const unarmedSince = unarmedSinceOf(ctx, entry, pull);
-  const { url, read } = pull;
+  const { url } = pull;
+  const read = withoutOwnDequeues(ctx, pull.read);
   return { url, read, now: ctx.now(), canRearm: canAskArmBot(ctx), canReadRuns: ctx.codeHost.readCiRun !== undefined, roundOver: roundIsOver(entry), ...(unarmedSince === undefined ? {} : { unarmedSince }) };
 };
+
+/** `read` without the dequeues of the board's own account on `ctx`, which are its holds and nobody's removal (HEY-371), as a person's hold reads them. */
+function withoutOwnDequeues(ctx: PoolContext, read: Pull["read"]): Pull["read"] {
+  const own = ctx.ownLogin?.value ?? null;
+  if (read.queue === undefined || own === null) return read;
+  const removals = read.queue.removals.filter(({ reason, actor }) => reason !== "manual" || actor === null || accountNameOf(actor) !== accountNameOf(own));
+  return { ...read, queue: { ...read.queue, removals } };
+}
 
 /**
  * Since when the run `entry` has had the pull request at `url` approved, green and unarmed, at the head its `read` is of, where `ctx`'s board may ask the arm bot to arm it first (HEY-56), else undefined. The watch's mark on the head (`markedHeads`)

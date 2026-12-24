@@ -3,7 +3,7 @@
 import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { goingOnWhileClaimsWait, type TakeLook } from "../outside-calls/claim-retry.ts";
-import { onlyApprovalRed } from "./pool-approval-coverage.ts";
+import { isGreenHeadDue } from "./green-head-due.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordVerdictNotPosted } from "../queue/queue-transitions.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
@@ -14,6 +14,8 @@ import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
 import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { endReviewHolds, reconcileReviewHold, retryReviewHolds, settleClosedReviewHold, withReviewHolds } from "../merge-holds/review.ts";
+import { reviewHeldPulls } from "../merge-holds/review-told.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
@@ -270,31 +272,31 @@ function forgetMendedClaimProblems(ctx: PoolContext): void {
  * THE FIRST REVIEW OF A GREEN HEAD STARTS WITHIN 2 MINUTES OF ITS CHECKS GOING GREEN (A11-306). `reviewNewHeads` looks at everything about a pull request's reviewer, and its counts (the refusals that ask a person, A11-241, and the re-posts of a verdict, A11-83) are
  * counted per look, so it stays on the feedback cadence; this pass is on a minute and does one thing: it reads each open pull request's state, and looks at the ones whose head is green, has no review and has no reviewer started and no start refused, with the same
  * `reviewPull` and so the same start. A start it makes counts no refusal (`early`), and a head it left is looked at by `reviewNewHeads` as before, so the idle gap of a green head waiting for a sweep is at most this pass's cadence and nothing else changes.
- * A head owed a re-review that found no room is looked at too (HEY-143).
+ * A head owed a re-review that found no room is looked at too (HEY-143). Each pull request read is then held from the merge queue, or let back, as its review says (HEY-371).
  * @param ctx the pool
  */
 export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
   const { codeHost, reviewer, settings } = ctx;
-  if (reviewer === undefined) return;
+  if (reviewer === undefined) return endReviewHolds(ctx);
   adoptRememberedReviewers(ctx);
   await goingOnWhileClaimsWait(ctx, async (take) => {
     for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
       for (const url of (await codeHost.openPullUrlsOf(repository)) ?? []) await take(url, () => reviewGreenHead(ctx, url));
     }
   });
+  await retryReviewHolds(ctx);
 }
 
 async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
-  const { codeHost, refusedHeads, reviewer, reviewerStarted } = ctx;
+  const { codeHost, reviewer } = ctx;
   if (reviewer === undefined) return;
   const state = await codeHost.readReviewState(url);
   if (state === null) return;
-  const key = `${url}@${state.head}`;
-  const open = !reviewPostedAt(state.reviews, state.head) && !reviewerStarted.has(key) && !refusedHeads.has(key) && !ctx.reviewerMemory.carried.has(key);
-  const due = ctx.fit.owed.has(key) || (open && (state.settled || await onlyApprovalRed(ctx, state)));
-  if (!due) return;
-  leaveIfTaken(ctx, url, url);
-  await reviewPull({ ctx, reviewer, url, given: { state, early: true } });
+  if (await isGreenHeadDue(ctx, url, state)) {
+    leaveIfTaken(ctx, url, url);
+    await reviewPull({ ctx, reviewer, url, given: { state, early: true } });
+  }
+  await reconcileReviewHold(ctx, url, state);
 }
 
 /**
@@ -419,7 +421,7 @@ const queueLines = (ctx: PoolContext, text: string): [string, string][] => board
  */
 export function pullReviewsOf(ctx: PoolContext): Record<string, string> {
   switch (ctx.reviewerState) {
-    case "on": return Object.fromEntries([...queueLines(ctx, NOT_READ_LINE), ...[...ctx.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])]);
+    case "on": return Object.fromEntries(withReviewHolds(ctx, [...queueLines(ctx, NOT_READ_LINE), ...[...ctx.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])]));
     case "off-required": return Object.fromEntries([...[...ctx.offPulls].map((url): [string, string] => [url, REVIEWER_OFF_LINE]), ...queueLines(ctx, REVIEWER_OFF_LINE)]);
     case "none": return Object.fromEntries(queueLines(ctx, AWAITING_PERSON_LINE));
   }
@@ -437,6 +439,7 @@ export async function releaseReviewers(ctx: PoolContext): Promise<void> {
   if (reviewer === undefined) return;
   for (const [key, ref] of [...closing]) await closeAwaitingVerdict({ closing, reviewer, key, ref });
   const pulls = new Set([...reviewerStarted, ...reviewerRereviewed, ...ctx.reviewerMemory.carried.keys()].map((key) => key.slice(0, key.lastIndexOf("@"))));
+  for (const url of reviewHeldPulls(ctx.settings.stateDir)) pulls.add(url);
   for (const url of await reviewer.listedPulls()) pulls.add(url);
   for (const url of pulls) await retireIfClosed({ ctx, reviewer, url });
 }
@@ -454,6 +457,7 @@ async function retireIfClosed({ ctx, reviewer, url }: Readonly<{ ctx: PoolContex
     return;
   }
   if (state === "OPEN") return;
+  if (!(await settleClosedReviewHold(ctx, url, state))) return;
   await retireReviewerOf({ ctx, reviewer, url });
 }
 
