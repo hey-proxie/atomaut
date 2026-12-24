@@ -1,5 +1,5 @@
 // @ts-check
-import type { BoardClient } from "./board-client.ts";
+import { type BoardClient, BoardRefusal } from "./board-client.ts";
 import type { IdleFillFigure } from "../ticket-mode/board-view/idle-fill-text.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RepoHold, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
@@ -60,6 +60,15 @@ export type FoundTicket = Readonly<{ key: string; title: string; status: string;
 
 export const readQueue = async (board: BoardClient): Promise<QueueRead> => (await board.read("/api/queue")) as QueueRead;
 export const readEntry = async (board: BoardClient, key: string): Promise<EntryRead> => (await board.read(`/api/queue/${encodeURIComponent(key)}`)) as EntryRead;
+/** `key`'s run as `board` holds it, or null when it has none (its 404). THROWS every other refusal, and a board that does not answer. */
+export async function runOrNone(board: BoardClient, key: string): Promise<EntryRead | null> {
+  try {
+    return await readEntry(board, key);
+  } catch (error) {
+    if (error instanceof BoardRefusal && error.status === 404) return null;
+    throw error;
+  }
+}
 export const readHealth = async (board: BoardClient): Promise<HealthRead> => (await board.read("/api/health")) as HealthRead;
 export const readConfig = async (board: BoardClient): Promise<ConfigRead> => (await board.read("/api/config")) as ConfigRead;
 export const readAsks = async (board: BoardClient): Promise<AsksRead> => (await board.read("/api/session-asks")) as AsksRead;

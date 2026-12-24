@@ -41,10 +41,11 @@ export const labelChoicesOf = (chosen: ReadonlySet<string>): Set<string> => clea
  * meets them), the labels are `withLabels`' over the project's label rows and the wider list's, and the goal is the sidebar's. PURE.
  * @param projectTickets the chosen project's tickets in the chosen scope
  * @param universe the wider list of tickets the labels are counted over
- * @param filters what the person chose to narrow the list by
- * @param plan the plan pattern, or null when the board looks for none
+ * @param options what the person chose to narrow the list by, and the plan pattern
+ * @param options.filters what the person chose to narrow the list by
+ * @param options.plan the plan pattern, or null when the board looks for none
  */
-export function shownTickets(projectTickets: readonly TicketView[], universe: readonly TicketView[], filters: Filters, plan: RegExp | null): TicketView[] {
+export function shownTickets(projectTickets: readonly TicketView[], universe: readonly TicketView[], { filters, plan }: { filters: Filters; plan: RegExp | null }): TicketView[] {
   const planFilter = plan !== null && filters.plan !== null ? { pattern: plan, choice: filters.plan } : null;
   const kept = visibleTickets(ticketsOfGoal(projectTickets, filters.goal), { search: filters.search, plan: planFilter, priorities: filters.priorities });
   return withLabels(kept, labelChoicesOf(filters.labels), projectTickets, universe);

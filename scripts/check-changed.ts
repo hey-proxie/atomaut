@@ -103,25 +103,39 @@ export interface RunOptions { record?: { dir: string; label: string } }
  */
 export async function main(argv: readonly string[], root: string, runOptions: RunOptions = {}): Promise<number> {
   const options = parseArguments(argv);
-  if (options === null) {
-    console.error("usage: npm run check:changed -- [--base <ref>] [--plan] [--fresh]");
-    return 2;
-  }
-  const base = mergeBaseOf(root, options.base);
-  const plan = planWithReuse(root, base, { fresh: options.fresh === true });
-  console.log(describePlan(plan, root).join("\n"));
+  if (options === null) return usageError();
+  const plan = planAndShow(root, options);
   if (options.plan) return 0;
   const tree = treeToStamp(root);
   const at = Date.now();
-  const stamp = { tree, base: options.base };
+  return runChecks({ root, plan, stamp: { tree, base: options.base }, at, runOptions });
+}
+
+function usageError(): number {
+  console.error("usage: npm run check:changed -- [--base <ref>] [--plan] [--fresh]");
+  return 2;
+}
+
+function planAndShow(root: string, options: { base?: string; fresh?: true }): CheckPlan {
+  const plan = planWithReuse(root, mergeBaseOf(root, options.base), { fresh: options.fresh === true });
+  console.log(describePlan(plan, root).join("\n"));
+  return plan;
+}
+
+async function runChecks(input: { root: string; plan: CheckPlan; stamp: CheckedRun; at: number; runOptions: RunOptions }): Promise<number> {
+  const { root, plan, stamp, at, runOptions } = input;
   seedCaches(root);
   const run = await executeOrUnstamp(root, plan, stamp);
   const failed = failedStages(run);
+  settleRun({ root, plan, stamp, run, failed });
+  if (runOptions.record !== undefined) recordRun(runOptions.record.dir, { at, label: runOptions.record.label, run, testFiles: testFilesRun(plan), mode: plan.tests.kind });
+  return failed.length === 0 ? 0 : 1;
+}
+
+function settleRun({ root, plan, stamp, run, failed }: { root: string; plan: CheckPlan; stamp: CheckedRun; run: StagedRun; failed: string[] }): void {
   settleStamp(root, failed, stamp);
   publishCaches(root, { typecheck: !failed.includes("typecheck"), wholeTreeLint: plan.lint.kind === "fallback" && !failed.includes("lint") });
   console.log(`\n${describeRun(run)}`);
-  if (runOptions.record !== undefined) recordRun(runOptions.record.dir, { at, label: runOptions.record.label, run, testFiles: testFilesRun(plan), mode: plan.tests.kind });
-  return failed.length === 0 ? 0 : 1;
 }
 
 /**
@@ -208,12 +222,12 @@ export function testFilesRun(plan: CheckPlan): number {
  * @returns the exit status
  */
 function runTests(root: string, plan: CheckPlan, out: number): number {
-  const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest(root, files, suiteEnvironment(process.env, summaryPath), out);
+  const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest({ root, files, env: suiteEnvironment(process.env, summaryPath), out });
   return runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run });
 }
 
 /** Run rstest in the checkout at `root` on `files` (the whole suite when there are none) with `env`, its output going to the file `out`, and answer its exit status, or null when it was killed. */
-function spawnRstest(root: string, files: readonly string[], env: NodeJS.ProcessEnv, out: number): number | null {
+function spawnRstest({ root, files, env, out }: { root: string; files: readonly string[]; env: NodeJS.ProcessEnv; out: number }): number | null {
   return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], { cwd: root, env, stdio: ["inherit", out, out] }).status;
 }
 
@@ -231,21 +245,22 @@ export function suiteEnvironment(env: NodeJS.ProcessEnv, summaryPath: string | n
 /** The lines that say what the `plan` for the checkout at `root` runs and why. */
 export function describePlan(plan: CheckPlan, root: string): string[] {
   const out = [`check:changed against ${plan.base.slice(0, 10)}: ${plural(plan.changed.length, "changed file")}`];
-  if (plan.lint.kind === "fallback") {
-    out.push("lint: FALLBACK, the whole tree", ...plan.lint.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`));
-  } else {
-    out.push(`lint: ${plural(plan.lint.files.length, "changed file")}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`);
-  }
+  out.push(...lintLinesOf(plan, root));
   out.push("typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)");
   out.push("changesets: every file in .changeset/ names this package");
   out.push(describeSelection(plan.tests, plan.suite), ...(plan.reuse === undefined ? [] : [describeReuse(plan.reuse)]));
-  if (plan.tests.kind === "fallback") {
-    out.push(...plan.tests.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`));
-  } else {
-    out.push(...plan.tests.tests.map((test) => describeTest(test, plan.reuse)));
-    out.push(...plan.tests.unreached.map((path) => `  (no test imports or names ${path})`));
-  }
+  out.push(...testLinesOf(plan));
   return out;
+}
+
+function lintLinesOf(plan: CheckPlan, root: string): string[] {
+  if (plan.lint.kind === "fallback") return ["lint: FALLBACK, the whole tree", ...plan.lint.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`)];
+  return [`lint: ${plural(plan.lint.files.length, "changed file")}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`];
+}
+
+function testLinesOf(plan: CheckPlan): string[] {
+  if (plan.tests.kind === "fallback") return plan.tests.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`);
+  return [...plan.tests.tests.map((test) => describeTest(test, plan.reuse)), ...plan.tests.unreached.map((path) => `  (no test imports or names ${path})`)];
 }
 
 /** The line for one selected `test`: why it was selected, and that it is not run again when `reuse` skips it. */

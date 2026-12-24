@@ -39,13 +39,14 @@ type Wrap = (base: ReturnType<typeof standFetch>) => Fetch;
 /**
  * The page with its panel open, once the bell counts the finished requests the board lists.
  * @param runs the runs the board lists
- * @param more the board's other answers, as `writerBoard` takes them
- * @param page the shell page to open
- * @param wrap stands between the page and its `fetch`, to hold or watch a call
- * @param config the instance's config
+ * @param options the page to open, the board's other answers and the instance's config
+ * @param options.more the board's other answers, as `writerBoard` takes them
+ * @param options.page the shell page to open
+ * @param options.wrap stands between the page and its `fetch`, to hold or watch a call
+ * @param options.config the instance's config
  */
-export async function panelOver(runs: readonly Run[], more?: Parameters<typeof writerBoard>[1], page: Page = "tickets", wrap?: Wrap, config?: Parameters<typeof writerBoard>[2]) {
-  const opened = await pageIn(page, runs, more, wrap, config);
+export async function panelOver(runs: readonly Run[], { more, page = "tickets", wrap, config }: { more?: Parameters<typeof writerBoard>[1]; page?: Page; wrap?: Wrap; config?: Parameters<typeof writerBoard>[2] } = {}) {
+  const opened = await pageIn(page, runs, { more, wrap, config });
   const count = runs.filter((run) => run.phase === "finished").length;
   await waitFor(() => expect(screen.getByRole("button", { name: `Notifications, ${count}` })).toBeTruthy());
   fireEvent.click(screen.getByRole("button", { name: `Notifications, ${count}` }));
@@ -56,11 +57,12 @@ export async function panelOver(runs: readonly Run[], more?: Parameters<typeof w
  * A page of the shell, with a ticket search to hold the focus, over a board whose writer lists `runs`.
  * @param page the shell page to open
  * @param runs the runs the board lists
- * @param more the board's other answers; by default a dismiss removes the run it names
- * @param wrap stands between the page and its `fetch`, to hold or watch a call
- * @param config the instance's config
+ * @param options the board's other answers, the wrap of the page's `fetch` and the instance's config
+ * @param options.more the board's other answers; by default a dismiss removes the run it names
+ * @param options.wrap stands between the page and its `fetch`, to hold or watch a call
+ * @param options.config the instance's config
  */
-export async function pageIn(page: Page, runs: readonly Run[] = [], more: Parameters<typeof writerBoard>[1] = (view) => ({ post: keeping(view) }), wrap: Wrap = (fetchWith) => fetchWith, config?: Parameters<typeof writerBoard>[2]) {
+export async function pageIn(page: Page, runs: readonly Run[] = [], { more = (view) => ({ post: keeping(view) }), wrap = (fetchWith) => fetchWith, config }: { more?: Parameters<typeof writerBoard>[1]; wrap?: Wrap; config?: Parameters<typeof writerBoard>[2] } = {}) {
   const board = writerBoard(runs, more, config);
   const base = standFetch(standOn(board));
   const view = renderShellPage(page, wrap(base));

@@ -19,39 +19,39 @@ describe("shownTickets", () => {
   ];
 
   it("keeps every ticket with no filter", () => {
-    expect(keys(shownTickets(tickets, tickets, NO_FILTERS, null))).toEqual(["A11-1", "A11-2", "A11-3"]);
+    expect(keys(shownTickets(tickets, tickets, { filters: NO_FILTERS, plan: null }))).toEqual(["A11-1", "A11-2", "A11-3"]);
   });
 
   it("keeps the tickets whose key, title or project has every word of the search", () => {
-    expect(keys(shownTickets(tickets, tickets, filtered({ search: "fleet" }), null))).toEqual(["A11-1"]);
-    expect(keys(shownTickets(tickets, tickets, filtered({ search: "agent-org" }), null))).toEqual(["A11-3"]);
+    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ search: "fleet" }), plan: null }))).toEqual(["A11-1"]);
+    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ search: "agent-org" }), plan: null }))).toEqual(["A11-3"]);
   });
 
   it("keeps the tickets of the priorities chosen", () => {
-    expect(keys(shownTickets(tickets, tickets, filtered({ priorities: new Set([3]) }), null))).toEqual(["A11-2"]);
+    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ priorities: new Set([3]) }), plan: null }))).toEqual(["A11-2"]);
   });
 
   it("keeps the tickets with a plan, or without one, when the machine names a plan pattern", () => {
     const plan = /plan/;
-    expect(keys(shownTickets(tickets, tickets, filtered({ plan: "with" }), plan))).toEqual(["A11-1"]);
-    expect(keys(shownTickets(tickets, tickets, filtered({ plan: "without" }), plan))).toEqual(["A11-2", "A11-3"]);
+    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ plan: "with" }), plan }))).toEqual(["A11-1"]);
+    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ plan: "without" }), plan }))).toEqual(["A11-2", "A11-3"]);
   });
 
   it("ignores a plan choice on a machine that names no plan pattern", () => {
-    expect(shownTickets(tickets, tickets, filtered({ plan: "with" }), null)).toHaveLength(3);
+    expect(shownTickets(tickets, tickets, { filters: filtered({ plan: "with" }), plan: null })).toHaveLength(3);
   });
 
   it("keeps the tickets with a label chosen", () => {
-    expect(keys(shownTickets(tickets, tickets, filtered({ labels: new Set([labelChoice("Type", "bug")]) }), null))).toEqual(["A11-3"]);
+    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ labels: new Set([labelChoice("Type", "bug")]) }), plan: null }))).toEqual(["A11-3"]);
   });
 
   it("leaves a remembered choice of the Goal group to the sidebar, whose Goals choose it", () => {
-    expect(shownTickets(tickets, tickets, filtered({ labels: new Set([labelChoice("Goal", "Fleet")]) }), null)).toHaveLength(3);
+    expect(shownTickets(tickets, tickets, { filters: filtered({ labels: new Set([labelChoice("Goal", "Fleet")]) }), plan: null })).toHaveLength(3);
   });
 
   it("keeps the tickets of the goal the sidebar shows", () => {
     const fleet = `goal:Fleet`;
-    expect(keys(shownTickets(tickets, tickets, filtered({ goal: fleet }), null))).toEqual(["A11-1"]);
+    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ goal: fleet }), plan: null }))).toEqual(["A11-1"]);
   });
 });
 

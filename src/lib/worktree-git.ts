@@ -1,7 +1,7 @@
 /**
  * What git says about a worktree: the listing, whether its tree is clean, and whether its commits are on `origin/main`. Moved out of `prune-worktrees.ts`
  * (HEY-80), which re-exports these names, because row mode reads them and that file also reaches ticket mode: a change on the ticket side selected row mode's tests.
- * `prune-worktrees.ts` keeps its own copy of `defaultRun`: the spawn guards read a file's git seams from the runner that file declares.
+ * `defaultRun` is the one runner of the prune too: every file of `prune-worktrees/` takes it from here.
  *
  * @module
  */

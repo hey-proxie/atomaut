@@ -13,9 +13,9 @@ import { type PullHead, pullsOf, type ViewEntry } from "../ticket-mode/board-vie
 import type { RunFigures } from "../ticket-mode/health-figures.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalPositive, optionalText, textArg, timeArg, timeSchema, wantsDetail } from "./args.ts";
-import { type BoardClient, BoardRefusal, failureText } from "./board-client.ts";
+import { type BoardClient, failureText } from "./board-client.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
-import { eventSourceLines, type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch } from "./board-reads.ts";
+import { eventSourceLines, type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch, runOrNone } from "./board-reads.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import { minuteText } from "../ticket-mode/board-load/words.ts";
@@ -25,6 +25,7 @@ import { shortRunLines } from "./attention/short-run-waiting.ts";
 import { attentionItems, type LanedItem } from "./needs-attention.ts";
 import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
 import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
+import { asksForMany, KEYS_SCHEMA, manyTickets } from "./ticket-keys.ts";
 import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./ticket-text.ts";
 
 /** What the read tools need: the board, and the clock their "ago" and "since" are read against. */
@@ -91,12 +92,12 @@ export function readTools(deps: ReadDeps): Tool[] {
         + "and the host: its load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran." }, boardStatus),
     readTool(deps, { name: "needs_attention", title: "Needs attention", inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
       description: "Everything on the board to act on, most urgent first: session asks, Needs-you cards, crashed runs and the tickets they hold, approved pull requests stuck out of the merge queue (green and unqueued, armed and BLOCKED, or not armed, for more than 20 minutes), a board that starts nothing it could, a new-ticket, check, publish or deciding run that has waited more than 20 minutes, a board that holds every queued run on purpose for longer than the watchdog's no-start window, a queue held behind a run waiting on a person, a repository the board holds, with the queued runs it holds, a tracker near or at its issue limit, a workflow whose runs never start, an open pull request no ticket holds that a review or a red check has blocked for more than 20 minutes, a pull request approved at an older commit whose head no reviewer has started on, for more than 20 minutes, any run or open pull request with no new event for longer than its stall timeout (3 h by default), a running run, idle in a wait it declared, whose wait ends more than 60 minutes from now, a ticket the board or a worker would file that a guard rail holds, and open pull requests that conflict or are red. Each item names the tool that acts on it." }, needsAttention),
-    readTool(deps, { name: "ticket", title: "Ticket", inputSchema: objectSchema({ key: KEY_SCHEMA,
+    readTool(deps, { name: "ticket", title: "Ticket", inputSchema: objectSchema({ key: KEY_SCHEMA, keys: KEYS_SCHEMA,
       text: { type: "boolean", description: "also the ticket's own text, read from the tracker through the board: its Decisions sections, the rest of its description cut to fit, and its newest 3 comments" },
-      detail: DETAIL_SCHEMA }, ["key"]),
+      detail: DETAIL_SCHEMA }),
       description: "One run on the board: its phase, status, outcome, plan step, card line, blockers, each pull request with its state, review and checks, and the last 10 run-log events. A ticket with no run on the board is "
         + "read from the tracker instead: its title, state and address. text: true adds the ticket's Decisions, description and newest comments (the run-log tail then left out); detail: true gives the whole "
-        + "description and every comment as JSON." }, ticket),
+        + "description and every comment as JSON. Give key or keys, not both: keys answers one line a ticket (title, phase, status, outcome, pull requests, or the tracker's state)." }, ticket),
     readTool(deps, { name: "search_tickets", title: "Search tickets", inputSchema: objectSchema({ query: { type: "string", description: "words to search the tracker's tickets for" },
       state: { type: "string", description: "\"any\" to include closed tickets (completed, canceled, duplicate) in every state; another value, such as \"Done\", includes closed tickets and keeps those whose state contains it; left out, open tickets only" },
       project: { type: "string", description: "keep tickets whose project contains this" },
@@ -206,6 +207,7 @@ async function openThenClosed(board: ReadDeps["board"], query: string): Promise<
  * ticket's own text is read from the board's tracker route too (A11-507).
  */
 async function ticket(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
+  if (asksForMany(args)) return manyTickets(deps.board, args);
   const key = keyArg(args);
   const withText = optionalFlag(args, "text") === true;
   const run = await runOrNone(deps.board, key);
@@ -215,16 +217,6 @@ async function ticket(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   if (!withText) return { text: noRunLines(read).join("\n") };
   const head = run === null ? noRunLines(read) : runLines(run, deps.now());
   return { text: conciseTicketText({ head, read, now: deps.now() }) };
-}
-
-/** `key`'s run as `board` holds it, or null when it has none (its 404). THROWS every other refusal, and a board that does not answer. */
-async function runOrNone(board: BoardClient, key: string): Promise<EntryRead | null> {
-  try {
-    return await readEntry(board, key);
-  } catch (error) {
-    if (error instanceof BoardRefusal && error.status === 404) return null;
-    throw error;
-  }
 }
 
 /** The concise `read` of one run, its card read at `now`: its lines, then the tail of its run log. PURE. */

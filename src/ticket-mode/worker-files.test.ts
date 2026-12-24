@@ -756,6 +756,25 @@ test("A11-135: the brief tells a run to run the create-ticket skill in full, in 
   }
 });
 
+test("a request reaches the writer's instruction as the person wrote it, with its dollar signs and its braces", () => {
+  const request = "Charge $$5, keep $& and $', and explain {dir}";
+  for (const boardFiles of [false, true]) {
+    const brief = writerBriefText({ writing: FAKE_TRACKER_WRITING, run: "In {dir}, write {request} ({mode})", request, mode: "quick", placement: "auto", form: {}, clones: {}, dir: "/d", pickTeam: "A11", boardFiles });
+    assert.ok(brief.includes(`In /d, write ${request} (quick)`), `boardFiles ${boardFiles}`);
+  }
+});
+
+test("the planner's and the publisher's instructions take each value as written, with its dollar signs and its braces", () => {
+  const odd = "$$5 $& $' {dir}";
+  const planned = { ...ticket, key: odd };
+  const shared = { planDir: "/d/plan", clones: { a: "/a" } };
+  const plan = planBriefText({ ...shared, ticket: planned, ticketDir: "/d", attachments: [], run: "plan {key} into {dir}" });
+  const batch = batchPlanBriefText({ ...shared, tickets: [{ ticket: planned, attachments: [], parent: null }], runDir: "/d", run: "plan {keys} into {dir}" });
+  for (const brief of [plan, batch]) assert.ok(brief.includes(`plan ${odd} into /d/plan`));
+  const publish = publishBriefText({ dir: "/d", prs: [{ repo: "acme/widgets", url: odd }], run: "announce {prs} in {dir}" });
+  assert.ok(publish.includes(`announce ${odd} in /d`));
+});
+
 test("A11-135: the brief states that the run files its own ticket, with the tracker's tools, and that it makes no draft", () => {
   const brief = briefIn("quick");
   assertSaysEach(brief, [

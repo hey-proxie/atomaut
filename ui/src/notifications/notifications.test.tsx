@@ -130,7 +130,7 @@ describe("clearing one", () => {
   });
 
   it("one leaves at once, even while the poll still lists it, and posts the dismiss once", async () => {
-    const { base } = await panelOver([finished()], () => ({ post: () => ({ runs: [] }) }));
+    const { base } = await panelOver([finished()], { more: () => ({ post: () => ({ runs: [] }) }) });
     const clear = inPanel().getByRole("button", { name: "Clear notification: done, 2 min ago" });
     fireEvent.click(clear);
     fireEvent.click(clear);
@@ -176,7 +176,7 @@ describe("clearing all", () => {
 
   it("hides the sentence of a refused clear when asked, and clears it with the next one that works", async () => {
     let refuse = true;
-    await panelOver([finished(), failedRun({ id: "w2" })], (view) => ({ post: (path, body) => (refuse ? { status: 409, error: "the board is busy" } : keeping(view)?.(path, body)) }));
+    await panelOver([finished(), failedRun({ id: "w2" })], { more: (view) => ({ post: (path, body) => (refuse ? { status: 409, error: "the board is busy" } : keeping(view)?.(path, body)) }) });
     fireEvent.click(inPanel().getByRole("button", { name: "Clear all" }));
     await inPanel().findByRole("alert");
     fireEvent.click(inPanel().getByRole("button", { name: "Hide message" }));
@@ -191,7 +191,7 @@ describe("clearing all", () => {
   it("waits on an item's Clear button while its dismiss is out", async () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => { release = resolve; });
-    const { base } = await panelOver([finished()], (view) => ({ post: keeping(view) }), "tickets", (base) => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? held.then(() => base(input, init)) : base(input, init))) as Fetch, base));
+    const { base } = await panelOver([finished()], { more: (view) => ({ post: keeping(view) }), page: "tickets", wrap: (base) => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? held.then(() => base(input, init)) : base(input, init))) as Fetch, base) });
     const clear = inPanel().getByRole("button", { name: "Clear notification: done, 2 min ago" }) as HTMLButtonElement;
     fireEvent.click(clear);
     await waitFor(() => expect(clear.disabled).toBe(true));
@@ -207,7 +207,7 @@ describe("clearing all", () => {
   });
 
   it("shows the server's sentence when it refuses, and keeps the item", async () => {
-    await panelOver([finished()], () => ({ post: () => ({ status: 409, error: "the board is busy" }) }));
+    await panelOver([finished()], { more: () => ({ post: () => ({ status: 409, error: "the board is busy" }) }) });
     fireEvent.click(inPanel().getByRole("button", { name: "Clear all" }));
     expect(textOf(await inPanel().findByRole("alert"))).toContain("the board is busy");
     expect(items().length).toBe(1);

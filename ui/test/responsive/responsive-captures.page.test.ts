@@ -21,7 +21,7 @@ describe("every screen at 390x844, 820x1180 and 1180x820", () => {
   const cases = SCREENS.flatMap((screen) => FRAMES.map((size) => ({ ...screen, size, label: `${screen.name} at ${size.width}x${size.height}` })));
 
   it.each(cases)("$label fits the screen's width and matches its baseline", async (screen) => {
-    const { page, context } = await openScreenOf(browser, site.origin, screen, screen.size);
+    const { page, context } = await openScreenOf(browser, site.origin, { screen, size: screen.size });
     try {
       await assertFitsAndMatchesBaseline(page, screen);
     } finally {
@@ -30,7 +30,7 @@ describe("every screen at 390x844, 820x1180 and 1180x820", () => {
   });
 
   it.each(SCREENS)("$name takes every tap 20px above and below a control's centre on a phone", async (screen) => {
-    const { page, context } = await openScreenOf(browser, site.origin, screen);
+    const { page, context } = await openScreenOf(browser, site.origin, { screen });
     expect(await hitProblems(page, screen.taps)).toEqual([]);
     await context.close();
   });
