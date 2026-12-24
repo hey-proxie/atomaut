@@ -11,7 +11,7 @@ export const BASE_FILES = { ".gitignore": "node_modules\n.a11y-owner\n", "app.tx
 
 export type MemoryCommit = { parents: string[]; files: Record<string, string>; patch: string; };
 
-export type MemoryChange = { content: string; untracked: boolean; intentToAdd: boolean; };
+export type MemoryChange = { content: string; untracked: boolean; intentToAdd: boolean; staged?: boolean; };
 
 export type MemoryTree = { path: string; branch: string | null; detachedAt: string; gitDir: string; changes: Map<string, MemoryChange>; locked?: string; };
 

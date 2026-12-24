@@ -78,6 +78,8 @@ export type TreeActs = {
   refsMatching: (pattern: string) => PinnedRef[];
   /** A commit holding `tree`'s tracked changes, moving nothing; `""` when there are none. */
   stashCreate: (tree: string) => string;
+  /** A commit on `head` holding what the index of the registration at `path` stages, its folder standing or not; `""` when it stages nothing. */
+  indexCommit: (path: string, head: string) => string;
   /** Creates `ref` at `commit`, refusing a name git does not allow and a ref that exists. */
   createRef: (ref: string, commit: string) => void;
   /** Whether `tree`'s tracked files still equal `commit`. */

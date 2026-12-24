@@ -1,4 +1,4 @@
-The worktree prune takes away the registration of a worktree whose folder is gone, pinning a detached commit `origin/main` lacks first, and the monitoring rules stop counting a headless browser's refused sandbox as an error (HEY-364, step 2 of 2).
+The worktree prune takes away the registration of a worktree whose folder is gone, pinning a detached commit `origin/main` lacks and anything staged first, and the monitoring rules stop counting a headless browser's refused sandbox as an error (HEY-364, step 2 of 2).
 
 `vector.host.test.ts` needs a host with Vector 0.64.0, so it is not in the block.
 

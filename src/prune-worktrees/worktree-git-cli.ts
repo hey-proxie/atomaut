@@ -2,6 +2,8 @@
  * `WorktreeGit` asked of git: the only file of the prune that runs it. Every argument and every parse of git's output is here, or in `lib/worktree-git.ts`
  * where row mode asks the same question.
  */
+import { readFileSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { commitMergeStatus, defaultRun, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseRegistrations, parseWorktreeList, statusEntries } from "../lib/worktree-git.ts";
 import type { LineChanges, PinnedRef, RepositoryReads, TreeActs, TreeReads, WorktreeGit } from "./worktree-git.ts";
 
@@ -19,7 +21,7 @@ const SALVAGE_IDENTITY = ["-c", "user.name=prune-worktrees", "-c", "user.email=p
 export function cliWorktreeGit(repoRoot: string, run: Run = defaultRun): WorktreeGit {
   return {
     ...listingReads(repoRoot, run), ...historyReads(repoRoot, run), ...statusReads(run), ...headReads(run),
-    ...commitActs(repoRoot, run), ...salvageActs(repoRoot, run), ...treeActs(repoRoot, run), ...registerActs(repoRoot, run),
+    ...commitActs(repoRoot, run), ...salvageActs(repoRoot, run), ...treeActs(repoRoot, run), ...registerActs(repoRoot, run), indexCommit: (path, head) => indexCommit({ repoRoot, path, head }, run),
   };
 }
 
@@ -95,6 +97,22 @@ function registerActs(repoRoot: string, run: Run): Pick<TreeActs, "pruneRegistra
     lockTree: (path, reason) => { run("git", ["worktree", "lock", "--reason", reason, path], { cwd: repoRoot }); },
     unlockTree: (path) => { run("git", ["worktree", "unlock", path], { cwd: repoRoot }); },
   };
+}
+
+/** `indexCommit` of the port, for the tree at `path` of the repository at `repoRoot`, on `head`, asked with `run`: the index is read through the registration's own git directory, so the folder is never asked. */
+function indexCommit({ repoRoot, path, head }: { repoRoot: string; path: string; head: string; }, run: Run): string {
+  const own = `--git-dir=${registrationDir(repoRoot, path, run)}`;
+  const tree = run("git", [own, "write-tree"], { cwd: repoRoot }).trim();
+  if (tree === run("git", ["rev-parse", "--verify", `${head}^{tree}`], { cwd: repoRoot }).trim()) return "";
+  return run("git", [...SALVAGE_IDENTITY, "commit-tree", tree, "-p", head, "-m", "staged in a worktree whose folder is gone"], { cwd: repoRoot }).trim();
+}
+
+/** The directory under `.git/worktrees/` of the repository at `repoRoot`, found with `run`, whose `gitdir` file names the worktree at `path`; THROWS when none does. */
+function registrationDir(repoRoot: string, path: string, run: Run): string {
+  const all = join(run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repoRoot }).trim(), "worktrees");
+  const found = readdirSync(all).map((name) => join(all, name)).find((dir) => resolve(dir, readFileSync(join(dir, "gitdir"), "utf8").trim()) === join(path, ".git"));
+  if (found === undefined) throw new Error(`no registration under ${all} names ${path}`);
+  return found;
 }
 
 /** What `ask` returns, or `failed` when git could not be asked. */

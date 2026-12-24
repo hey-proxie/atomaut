@@ -25,9 +25,10 @@ function resolved(commit: string | undefined): string {
   return commit;
 }
 
-function salvageWrites(state: MemoryState): Pick<TreeActs, "stashCreate" | "createRef" | "equalsCommit"> {
+function salvageWrites(state: MemoryState): Pick<TreeActs, "stashCreate" | "indexCommit" | "createRef" | "equalsCommit"> {
   return {
     stashCreate: (path) => stashCreate(state, path),
+    indexCommit: (path, head) => indexCommit(state, path, head),
     createRef: (ref, commit) => createRef(state, ref, commit),
     equalsCommit: (path, commit) => {
       const tree = state.trees.get(path);
@@ -42,6 +43,11 @@ function stashCreate(state: MemoryState, path: string): string {
   if (intended !== undefined) throw unpinnable(intended[0]);
   const tracked = [...tree.changes.values()].some((change) => !change.untracked);
   return tracked ? commitIn(state, { parents: [headOf(state, tree)!], files: trackedFiles(state, tree), patch: "" }) : "";
+}
+
+function indexCommit(state: MemoryState, path: string, head: string): string {
+  const staged = [...treeAt(state, path).changes].filter(([, change]) => change.staged).map(([file, { content }]): [string, string] => [file, content]);
+  return staged.length === 0 ? "" : commitIn(state, { parents: [head], files: { ...filesAt(state, head), ...Object.fromEntries(staged) }, patch: "" });
 }
 
 function createRef(state: MemoryState, ref: string, commit: string): void {

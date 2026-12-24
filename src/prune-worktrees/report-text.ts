@@ -56,7 +56,7 @@ function removedLine(removal: ReportedWorktree): string {
 function pushGone(lines: string[], { gone, goneKept }: PruneReport, taking: string): void {
   if (gone.length > 0) lines.push(`${taking} the registration of ${gone.length} worktree(s) whose folder is gone:`);
   for (const tree of gone) {
-    const pin = tree.salvaged === undefined ? "" : `  [its commit is pinned at ${tree.salvaged.join(", ")}]`;
+    const pin = tree.salvaged === undefined ? "" : `  [pinned at ${tree.salvaged.join(", ")}]`;
     lines.push(`  ${tree.path}  (${tree.branch ?? "detached"})${pin}`);
   }
   pushSection(lines, goneKept, `kept the registration of ${goneKept.length} worktree(s) whose folder is gone -- not taken away:`);

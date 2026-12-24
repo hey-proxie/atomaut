@@ -9,6 +9,8 @@ import { contract, type Scene } from "./worktree-git-contract-fixture.ts";
 
 function arrange(scene: Scene) {
   const gone = scene.addTree("gone", { branch: null });
+  scene.write(gone, "app.txt", "one\nstaged\n");
+  scene.stage(gone, "app.txt");
   const unlinked = scene.addTree("unlinked");
   const locked = scene.addTree("locked");
   scene.git.lockTree(locked, "on a stick");
@@ -29,6 +31,12 @@ contract(arrange, [
     assert.equal(git.headMergeStatus(facts.gone), "unknown");
     assert.equal(git.statusOf(facts.gone), "unknown");
     assert.equal(git.commitMergeStatus(git.commitOfRef("refs/remotes/origin/main")), "merged");
+  }],
+  ["indexCommit() commits what a gone tree had staged, on its commit, and gives nothing for an index that stages none", ({ git }, facts) => {
+    const head = git.commitOfRef("refs/remotes/origin/main");
+    const staged = git.indexCommit(facts.gone, head);
+    assert.notEqual(git.treeOf(staged), git.treeOf(head));
+    assert.equal(git.indexCommit(facts.unlinked, head), "");
   }],
   ["pruneRegistrations() takes every unlocked prunable one and leaves a locked one", (scene, facts) => {
     scene.git.lockTree(facts.unlinked, "shield");
