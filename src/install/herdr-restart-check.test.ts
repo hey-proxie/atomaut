@@ -125,10 +125,28 @@ function restore(state: State, pane: Pane): void {
   if (pane.resume !== null && state.faults.restoresNothing !== true) start(state, pane, environmentOf(pane.resume));
 }
 
-/** Runs the stand-in of `state` in `pane` with `environment`, to the end of an empty input. */
+/** What the stand-in printed at its first start in a folder, at its second, and so on. The number is all its answer depends on, so each is asked of the real script once. */
+const SCREENS = new Map<number, string>();
+
+/** Starts the stand-in of `state` in `pane` with `environment`, to the end of an empty input. */
 function start(state: State, pane: Pane, environment: Record<string, string>): void {
-  const ran = spawnSync("sh", [state.standIn], { cwd: pane.folder, input: "", encoding: "utf8" });
-  Object.assign(pane, { environment, screen: ran.stdout, agent: true });
+  Object.assign(pane, { environment, screen: screenOfNextStart(state.standIn, pane.folder), agent: true });
+}
+
+/** What `script` prints at its next start in `folder`, where it leaves the line in `starts.txt` that numbers the one after. */
+function screenOfNextStart(script: string, folder: string): string {
+  const starts = join(folder, "starts.txt");
+  const number = existsSync(starts) ? readFileSync(starts, "utf8").split("\n").length : 1;
+  const known = SCREENS.get(number);
+  if (known === undefined) return remembered(number, spawnSync("sh", [script], { cwd: folder, input: "", encoding: "utf8" }).stdout);
+  appendFileSync(starts, "start\n");
+  return known;
+}
+
+/** `screen`, kept as what start `number` prints. */
+function remembered(number: number, screen: string): string {
+  SCREENS.set(number, screen);
+  return screen;
 }
 
 /** One herdr call, `--session <name> <noun> <verb> …` in `args`, over the machine's `state`. */
