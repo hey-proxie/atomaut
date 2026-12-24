@@ -3,17 +3,14 @@
  */
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import { defaultRun } from "../lib/worktree-git.ts";
 import type { Recovery } from "./prune-types.ts";
+import type { PinnedRef, WorktreeGit } from "./worktree-git.ts";
 
 /**
  * #4620: WHERE A DIRTY TREE'S WORK IS PINNED BEFORE THE TREE IS REMOVED, and the one place this tool writes a ref. `refs/salvage/*` is
  * never pruned by this tool (nor read as a branch by anything here): the ref is the work, and a person decides when it goes.
  */
 export const SALVAGE_REF_PREFIX = "refs/salvage/";
-
-/** A salvage commit is authored by the tool, so a host with no git identity configured can still make one and the author names its origin. */
-const SALVAGE_IDENTITY = ["-c", "user.name=prune-worktrees", "-c", "user.email=prune-worktrees@localhost"];
 
 /**
  * #4620: THE SALVAGE. Pins what the tree holds that no branch does, READS EACH REF BACK, and only then reports the refs the caller
@@ -28,46 +25,43 @@ const SALVAGE_IDENTITY = ["-c", "user.name=prune-worktrees", "-c", "user.email=p
  * git stash create runs before any ref is written, so a tree it refuses leaves no pin for the next hour to find.
  *
  * @param worktreePath the tree whose work is pinned
- * @param repoRoot the repository the refs are written in
- * @param deps the recovery read, the git runner and the clock
+ * @param deps the recovery read, git and the clock
  * @param deps.recovery what the recovery read found
- * @param deps.run the git runner
+ * @param deps.git git, on the repository the refs are written in
  * @param deps.now the time the refs are named with, in milliseconds
  *
  * @returns the refs and the commit holding the edits (the one the tree is
  *   then held to, see `discardPinnedEdits`), or why none could be trusted -- the tree then stands, DIRTY
  */
-export function salvageTracked(worktreePath: string, repoRoot: string, { recovery, run, now }: { recovery: Recovery; run: typeof defaultRun; now: number; }): { refs: string[]; edits: string; } | { reason: string; } {
+export function salvageTracked(worktreePath: string, { recovery, git, now }: { recovery: Recovery; git: WorktreeGit; now: number; }): { refs: string[]; edits: string; } | { reason: string; } {
   const epoch = Math.floor(now / 1000);
   const name = salvageTreeKey(worktreePath);
   const mine = new RegExp(`^${SALVAGE_REF_PREFIX}${name.replace(/[.]/g, "\\.")}-(head-)?\\d+$`);
   try {
-    return pinSalvage({ worktreePath, repoRoot, recovery, run, epoch, name, mine });
+    return pinSalvage({ worktreePath, recovery, git, epoch, name, mine });
   } catch (cause) {
     const holds = recovery.intentToAdd.length > 0 ? `${intentToAddNote(recovery.intentToAdd)}; ` : "";
     return { reason: `${holds}its work could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(cause)})` };
   }
 }
 
-type SalvageRequest = { worktreePath: string; repoRoot: string; recovery: Recovery; run: typeof defaultRun; epoch: number; name: string; mine: RegExp; };
+type SalvageRequest = { worktreePath: string; recovery: Recovery; git: WorktreeGit; epoch: number; name: string; mine: RegExp; };
 
 function pinSalvage(request: SalvageRequest): { refs: string[]; edits: string; } | { reason: string; } {
-  const { worktreePath, repoRoot, recovery, run } = request;
+  const { worktreePath, recovery, git } = request;
   const listed = listSalvageRefs(request);
-  const created = run("git", [...SALVAGE_IDENTITY, "stash", "create"], { cwd: worktreePath }).trim();
+  const created = git.stashCreate(worktreePath);
   const unpinnable = unpinnableReason(recovery, created);
   if (unpinnable !== null) return { reason: unpinnable };
   const refs: string[] = [];
   if (recovery.branch === null) refs.push(headPinOf(request, listed));
   const same = sameTreeOf(request, listed, created);
-  refs.push(same !== undefined ? same[0] : pinRef({ repoRoot, ref: `${SALVAGE_REF_PREFIX}${request.name}-${request.epoch}`, sha: created, run }));
-  return { refs, edits: same !== undefined ? readCommit(repoRoot, same[0], run) : created };
+  refs.push(same !== undefined ? same.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${request.name}-${request.epoch}`, sha: created, git }));
+  return { refs, edits: same !== undefined ? git.commitOfRef(same.ref) : created };
 }
 
-function listSalvageRefs({ repoRoot, name, mine, run }: SalvageRequest): string[][] {
-  return run("git", ["for-each-ref", "--format=%(refname) %(objectname) %(tree) %(parent)", `${SALVAGE_REF_PREFIX}${name}-*`], { cwd: repoRoot })
-    .split("\n").filter((line) => line.trim() !== "").map((line) => line.split(" "))
-    .filter(([ref]) => mine.test(ref));
+function listSalvageRefs({ name, mine, git }: SalvageRequest): PinnedRef[] {
+  return git.refsMatching(`${SALVAGE_REF_PREFIX}${name}-*`).filter(({ ref }) => mine.test(ref));
 }
 
 function unpinnableReason(recovery: Recovery, created: string): string | null {
@@ -76,44 +70,31 @@ function unpinnableReason(recovery: Recovery, created: string): string | null {
   return null;
 }
 
-function headPinOf(request: SalvageRequest, listed: string[][]): string {
-  const { repoRoot, recovery, run } = request;
-  const pinned = listed.find(([ref, sha]) => /-head-\d+$/.test(ref) && sha === recovery.head);
-  return pinned !== undefined ? pinned[0] : pinRef({ repoRoot, ref: `${SALVAGE_REF_PREFIX}${request.name}-head-${request.epoch}`, sha: recovery.head, run });
+function headPinOf(request: SalvageRequest, listed: PinnedRef[]): string {
+  const { recovery, git } = request;
+  const pinned = listed.find(({ ref, commit }) => /-head-\d+$/.test(ref) && commit === recovery.head);
+  return pinned !== undefined ? pinned.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${request.name}-head-${request.epoch}`, sha: recovery.head, git });
 }
 
-function sameTreeOf(request: SalvageRequest, listed: string[][], created: string): string[] | undefined {
-  const { repoRoot, recovery, run } = request;
-  const createdTree = run("git", ["rev-parse", "--verify", `${created}^{tree}`], { cwd: repoRoot }).trim();
-  return listed.find(([ref, , tree, parent]) => !/-head-\d+$/.test(ref) && tree === createdTree && parent === recovery.head);
+function sameTreeOf(request: SalvageRequest, listed: PinnedRef[], created: string): PinnedRef | undefined {
+  const { recovery, git } = request;
+  const createdTree = git.treeOf(created);
+  return listed.find(({ ref, tree, parent }) => !/-head-\d+$/.test(ref) && tree === createdTree && parent === recovery.head);
 }
 
 /**
  * Creates `ref` at `sha` (refusing to move one that exists) and reads it back; THROWS unless it reads back as `sha`.
  *
  * @param request the ref to create, and what it is created in
- * @param request.repoRoot the repository the ref is created in
  * @param request.ref the ref to create
  * @param request.sha the commit the ref must point at
- * @param request.run the git runner
+ * @param request.git git
  */
-function pinRef({ repoRoot, ref, sha, run }: { repoRoot: string; ref: string; sha: string; run: typeof defaultRun; }): string {
-  run("git", ["check-ref-format", ref], { cwd: repoRoot });
-  run("git", ["update-ref", ref, sha, ""], { cwd: repoRoot });
-  const back = readCommit(repoRoot, ref, run);
+function pinRef({ ref, sha, git }: { ref: string; sha: string; git: WorktreeGit; }): string {
+  git.createRef(ref, sha);
+  const back = git.commitOfRef(ref);
   if (back !== sha) throw new Error(`${ref} reads back as ${back === "" ? "nothing" : back}, not ${sha}`);
   return ref;
-}
-
-/**
- * `git rev-parse --verify <rev>^{commit}`'s sha; THROWS when the name does not resolve to a commit.
- *
- * @param cwd the directory git runs in
- * @param rev the ref or sha to resolve
- * @param run the git runner
- */
-export function readCommit(cwd: string, rev: string, run: typeof defaultRun): string {
-  return run("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd }).trim();
 }
 
 /**
@@ -174,17 +155,15 @@ function intentToAddNote(paths: string[]): string {
  *
  * @param worktreePath the tree whose edits are discarded
  * @param edits the commit `salvageTracked` pinned
- * @param run the git runner
+ * @param git what compares the tree with the commit and resets it
  */
-export function discardPinnedEdits(worktreePath: string, edits: string, run: typeof defaultRun) {
-  requireEditsUnchanged(worktreePath, edits, run);
-  run("git", ["reset", "--hard", "--quiet", "HEAD"], { cwd: worktreePath });
+export function discardPinnedEdits(worktreePath: string, edits: string, git: WorktreeGit) {
+  requireEditsUnchanged(worktreePath, edits, git);
+  git.resetToHead(worktreePath);
 }
 
-function requireEditsUnchanged(worktreePath: string, edits: string, run: typeof defaultRun): void {
-  try {
-    run("git", ["diff", "--quiet", edits], { cwd: worktreePath });
-  } catch {
+function requireEditsUnchanged(worktreePath: string, edits: string, git: WorktreeGit): void {
+  if (!git.equalsCommit(worktreePath, edits)) {
     throw new Error(`the tree changed since its tracked edits were pinned at ${edits.slice(0, 12)}, so they are not all in a ref`);
   }
 }

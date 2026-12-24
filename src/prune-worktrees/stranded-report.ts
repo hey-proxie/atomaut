@@ -2,9 +2,10 @@
  * The stranded-work report: the worktrees that hold uncommitted tracked changes, what their branches hold, and the text that prints them. It reports and never removes.
  */
 import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
-import { mergeStatus, parseWorktreeList, type WorktreeEntry } from "../lib/worktree-git.ts";
-import { defaultRun } from "../lib/worktree-git.ts";
+import type { WorktreeEntry } from "../lib/worktree-git.ts";
 import type { StrandedWorktree } from "./prune-types.ts";
+import { cliWorktreeGit } from "./worktree-git-cli.ts";
+import type { WorktreeGit } from "./worktree-git.ts";
 
 /**
  * THE SESSION PREFIXES THAT NO LONGER RUN -- #933.
@@ -84,57 +85,37 @@ function strandedPlaceOf(worktree: StrandedWorktree): string {
  * A worktree that cannot be read is counted apart and never as clean, because it needs a different action than a stranded change. The commit count sits beside the merge flag, because a merged flag cannot tell work in progress from a leftover, and an unreadable status stays unknown rather than becoming not merged.
  * @param repoRoot the string
  * @param [deps]
- * @param deps.run the run
+ * @param deps.git what git says
  */
-export function strandedWork(repoRoot: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): { examined: number; stranded: StrandedWorktree[]; unreadable: string[]; } {
-  const entries = parseWorktreeList(run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot }));
-  const linked = entries.filter((entry) => !isPrimaryWorktree(entry.path));
+export function strandedWork(repoRoot: string, { git = cliWorktreeGit(repoRoot) }: { git?: WorktreeGit; } = {}): { examined: number; stranded: StrandedWorktree[]; unreadable: string[]; } {
+  const linked = git.worktrees().filter((entry) => !isPrimaryWorktree(entry.path));
   const stranded: StrandedWorktree[] = [];
   const unreadable: string[] = [];
   for (const entry of linked) {
-    const found = strandedEntry(repoRoot, entry, { run });
+    const found = strandedEntry(entry, git);
     if (found === "unreadable") unreadable.push(entry.path);
     else if (found !== null) stranded.push(found);
   }
   return { examined: linked.length, stranded, unreadable };
 }
 
-function strandedEntry(repoRoot: string, entry: WorktreeEntry, { run }: { run: typeof defaultRun; }): StrandedWorktree | "unreadable" | null {
-  const changes = trackedChanges(entry.path, { run });
+function strandedEntry(entry: WorktreeEntry, git: WorktreeGit): StrandedWorktree | "unreadable" | null {
+  const changes = trackedChanges(entry.path, { git });
   if (changes === "unknown") return "unreadable";
   if (changes.files === 0) return null;
-  return strandedRecord({ repoRoot, entry, changes, run });
+  return strandedRecord({ entry, changes, git });
 }
 
-function strandedRecord({ repoRoot, entry, changes, run }: { repoRoot: string; entry: WorktreeEntry; changes: { files: number; insertions: number; deletions: number; }; run: typeof defaultRun; }): StrandedWorktree {
+function strandedRecord({ entry, changes, git }: { entry: WorktreeEntry; changes: { files: number; insertions: number; deletions: number; }; git: WorktreeGit; }): StrandedWorktree {
   const { branch } = entry;
   return {
     path: entry.path,
     branch: entry.branch,
     ...changes,
-    onMain: branch === null ? "unknown" : mergedTristate(mergeStatus(repoRoot, branch, { run })),
-    commitsAhead: entry.branch === null ? "unknown" : commitsNotOnMain(repoRoot, entry.branch, { run }),
+    onMain: branch === null ? "unknown" : mergedTristate(git.branchMergeStatus(branch)),
+    commitsAhead: entry.branch === null ? "unknown" : git.commitsAhead(entry.branch),
     retiredSession: branch !== null && RETIRED_BRANCH_PREFIXES.some((prefix) => branch.startsWith(prefix)),
   };
-}
-
-/**
- * How many commits `branch` has that `origin/main` does not. `"unknown"` when the question cannot be asked
- * -- never 0, because "no commits ahead" and "could not compare" are the two answers this repository has
- * most often conflated, and here they are the difference between "this is all the work there is" and
- * "I have no idea what this is".
- * @param repoRoot the string
- * @param branch the string
- * @param [deps]
- * @param deps.run the run
- */
-export function commitsNotOnMain(repoRoot: string, branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): number | "unknown" {
-  try {
-    const count = Number(run("git", ["rev-list", "--count", `origin/main..${branch}`], { cwd: repoRoot }).trim());
-    return Number.isInteger(count) ? count : "unknown";
-  } catch {
-    return "unknown";
-  }
 }
 
 /**
@@ -154,22 +135,12 @@ export function commitsNotOnMain(repoRoot: string, branch: string, { run = defau
  * The diff is taken against HEAD so staged and unstaged changes count together. An unreadable tree is unknown rather than zero, because a failed read and an empty tree are different reports.
  * @param worktreePath the string
  * @param [deps]
- * @param deps.run the run
+ * @param deps.git what git says
  */
-export function trackedChanges(worktreePath: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): { files: number; insertions: number; deletions: number; } | "unknown" {
-  try {
-    return readChanges(worktreePath, { run });
-  } catch {
-    return "unknown";
-  }
-}
-
-function readChanges(worktreePath: string, { run }: { run: typeof defaultRun; }): { files: number; insertions: number; deletions: number; } {
-  const status = run("git", ["status", "--porcelain"], { cwd: worktreePath });
-  const files = status.split("\n").filter((line) => line.trim() !== "" && !line.startsWith("??")).length;
+export function trackedChanges(worktreePath: string, { git = cliWorktreeGit(worktreePath) }: { git?: WorktreeGit; } = {}): { files: number; insertions: number; deletions: number; } | "unknown" {
+  const files = git.changedFileCount(worktreePath);
+  if (files === "unknown") return "unknown";
   if (files === 0) return { files: 0, insertions: 0, deletions: 0 };
-  const shortstat = run("git", ["diff", "--shortstat", "HEAD"], { cwd: worktreePath });
-  const insertions = Number(/(\d+) insertion/.exec(shortstat)?.[1] ?? 0);
-  const deletions = Number(/(\d+) deletion/.exec(shortstat)?.[1] ?? 0);
-  return { files, insertions, deletions };
+  const lines = git.lineChanges(worktreePath);
+  return lines === "unknown" ? "unknown" : { files, ...lines };
 }

@@ -4,29 +4,10 @@
 import type { WorktreeEntry } from "../lib/worktree-git.ts";
 import { worktreeOwner } from "../worktree/worktree-owner.ts";
 import { recentGitActivity } from "./git-activity.ts";
-import { defaultRun } from "../lib/worktree-git.ts";
+import { cliWorktreeGit } from "./worktree-git-cli.ts";
+import type { WorktreeGit } from "./worktree-git.ts";
 import { CLOSED_ROW_RELEASE_AGE_MS } from "./prune-limits.ts";
 import type { PruneContext } from "./prune-types.ts";
-
-/**
- * Every commit on `origin/main`'s own first-parent line, as a Set -- the commits main HAS rather than the
- * commits main has MERGED. `null` when the walk could not be made at all, which `heldByOwner` treats as a
- * refusal for a stamped tree and never as "it has delivered": the tristate this file keeps everywhere.
- *
- * Asked ONCE per prune run rather than once per worktree, because it is the same answer for all of them.
- *
- * @param repoRoot the string
- * @param [deps]
- * @param deps.run the run
- */
-export function mainLineCommits(repoRoot: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): Set<string> | null {
-  try {
-    const out = run("git", ["rev-list", "--first-parent", "origin/main"], { cwd: repoRoot });
-    return new Set(out.split("\n").map((line) => line.trim()).filter((line) => line !== ""));
-  } catch {
-    return null;
-  }
-}
 
 /**
  * #3850: THE OWNER'S HOLD, UNLESS THE ROW HAS RELEASED IT. `heldByOwner` refuses a stamped tree whose branch has delivered nothing or
@@ -38,9 +19,9 @@ export function mainLineCommits(repoRoot: string, { run = defaultRun }: { run?: 
  * @param ctx the run's context
  */
 export function heldUnlessReleased(entry: WorktreeEntry, ctx: PruneContext): { refused: false; } | { refused: true; reason: string; } {
-  const held = heldByOwner(entry.path, ctx.mainLine, { run: ctx.run });
+  const held = heldByOwner(entry.path, ctx.mainLine, { git: ctx.git });
   if (!held.refused) return held;
-  const quiet = recentGitActivity(entry.path, { run: ctx.run, now: ctx.now, windowMs: CLOSED_ROW_RELEASE_AGE_MS });
+  const quiet = recentGitActivity(entry.path, { git: ctx.git, now: ctx.now, windowMs: CLOSED_ROW_RELEASE_AGE_MS });
   if (quiet !== false) return held;
   const row = ctx.rowsClosed(entry);
   return row.closed ? { refused: false } : { refused: true, reason: `${held.reason}. ${row.reason}` };
@@ -56,38 +37,18 @@ export function heldUnlessReleased(entry: WorktreeEntry, ctx: PruneContext): { r
  * @param worktreePath the string
  * @param mainLine the Set or literal
  * @param [deps]
- * @param deps.run the run
+ * @param deps.git what git says
  * @param deps.owner the owner
  */
-export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, { run = defaultRun, owner = worktreeOwner }: { run?: typeof defaultRun; owner?: typeof worktreeOwner; } = {}): { refused: false; } | { refused: true; reason: string; } {
+export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, { git = cliWorktreeGit(worktreePath), owner = worktreeOwner }: { git?: WorktreeGit; owner?: typeof worktreeOwner; } = {}): { refused: false; } | { refused: true; reason: string; } {
   const who = owner(worktreePath);
   if (who === null) return { refused: false };
-  const branched = hasOwnBranch(worktreePath, { run });
+  const branched = git.hasBranch(worktreePath);
   if (branched !== true) return { refused: true, reason: detachedOrUnknownReason(worktreePath, who, branched) };
-  const delivered = deliveredOwnCommit(worktreePath, mainLine, { run });
+  const delivered = deliveredOwnCommit(worktreePath, mainLine, { git });
   if (delivered === true) return { refused: false };
   if (delivered === "unknown") return { refused: true, reason: unknownDeliveryReason(worktreePath, who) };
   return { refused: true, reason: deliveredHeadReason(worktreePath, who) };
-}
-
-/**
- * Whether this worktree's HEAD names a branch. A DETACHED HEAD is the mark of a standing tree (#2149): it
- * was never given a branch, so no merge can mean it is finished.
- *
- * `rev-parse --abbrev-ref HEAD` prints `HEAD` for a detached checkout and the branch name otherwise; a
- * failure is `"unknown"`, never `true` -- an unanswered question must not read as "a disposable row tree".
- *
- * @param worktreePath the string
- * @param [deps]
- * @param deps.run the run
- */
-export function hasOwnBranch(worktreePath: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
-  try {
-    const name = run("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: worktreePath }).trim();
-    return name === "" ? "unknown" : name !== "HEAD";
-  } catch {
-    return "unknown";
-  }
 }
 
 /**
@@ -97,12 +58,12 @@ export function hasOwnBranch(worktreePath: string, { run = defaultRun }: { run?:
  * @param worktreePath the string
  * @param mainLine the Set or literal
  * @param [deps]
- * @param deps.run the run
+ * @param deps.git what git says
  */
-export function deliveredOwnCommit(worktreePath: string, mainLine: Set<string> | null, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
+export function deliveredOwnCommit(worktreePath: string, mainLine: Set<string> | null, { git = cliWorktreeGit(worktreePath) }: { git?: WorktreeGit; } = {}): boolean | "unknown" {
   if (mainLine === null) return "unknown";
-  const head = headShaOf(worktreePath, run);
-  return head === null || head === "" ? "unknown" : !mainLine.has(head);
+  const head = git.headSha(worktreePath);
+  return head === "unknown" ? "unknown" : !mainLine.has(head);
 }
 
 function detachedOrUnknownReason(worktreePath: string, who: string, branched: false | "unknown"): string {
@@ -124,10 +85,3 @@ function deliveredHeadReason(worktreePath: string, who: string): string {
     + "CLAIMED and has not finished with, not one whose work has landed. Refusing to remove it";
 }
 
-function headShaOf(worktreePath: string, run: typeof defaultRun): string | null {
-  try {
-    return run("git", ["rev-parse", "HEAD"], { cwd: worktreePath }).trim();
-  } catch {
-    return null;
-  }
-}
