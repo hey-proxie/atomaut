@@ -21,10 +21,10 @@
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
-import { fetchHerdrNewest, firstLine, herdrBehind, herdrVersionOf, runHerdr, type HerdrNewest, type HerdrRun } from "./herdr-program.ts";
-import { installedPlugin, pluginEntries, type InstalledPlugin, type PluginEntries } from "./herdr-plugins.ts";
+import { fetchHerdrNewest, firstLine, herdrBehind, herdrVersionOf, runHerdr, type HerdrNewest, type HerdrRun } from "./herdr/herdr-program.ts";
+import { installedPlugin, pluginEntries, type InstalledPlugin, type PluginEntries } from "./herdr/herdr-plugins.ts";
 import { TERMINAL_PLUGIN } from "./terminal.ts";
-import { type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord, unknownToHerdr } from "./herdr-status.ts";
+import { type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord, unknownToHerdr } from "./herdr/herdr-status.ts";
 import { describeInstalled, missingBuild, movePlugin, restartOwed, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
 import type { HerdrUpkeepDeps, Lines, PluginReinstallDeps } from "./herdr-upkeep/upkeep-seams.ts";
 
@@ -41,7 +41,7 @@ export const HERDR_PLUGINS: readonly string[] = [TERMINAL_PLUGIN];
  */
 export const integrationInstallCommand = (name: HerdrIntegration): string => `herdr integration install ${name}`;
 
-export { isInstallCommand, PLUGIN_INSTALL_ACTION, pluginInstallCommand } from "./herdr-plugin-step.ts";
+export { isInstallCommand, PLUGIN_INSTALL_ACTION, pluginInstallCommand } from "./herdr/herdr-plugin-step.ts";
 
 export { describeInstalled, describeMissing, herdrOutput, missingBuild, pluginUninstallCommand } from "./herdr-upkeep/plugin-moves.ts";
 
@@ -72,7 +72,7 @@ export const gitRemoteTags = (repo: string): string =>
 
 export { fetchHerdrNewest, herdrBehind, herdrVersionOf, runHerdr, type HerdrNewest, type HerdrRun };
 
-export { herdrStatusPath, readHerdrStatus, writeHerdrStatus, type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord } from "./herdr-status.ts";
+export { herdrStatusPath, readHerdrStatus, writeHerdrStatus, type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord } from "./herdr/herdr-status.ts";
 
 export type { HerdrUpkeepDeps, PluginReinstallDeps } from "./herdr-upkeep/upkeep-seams.ts";
 

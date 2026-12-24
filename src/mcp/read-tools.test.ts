@@ -14,7 +14,7 @@ import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
-import type { UpdateStatus } from "../install/update-safety.ts";
+import type { UpdateStatus } from "../install/update/update-safety.ts";
 import type { BoardClient } from "./board-client.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };

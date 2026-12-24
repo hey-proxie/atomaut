@@ -1,5 +1,5 @@
 // @ts-check
-import type { Check } from "../../install/doctor/check-row.ts";
+import type { Check } from "../../install/doctor/rows/check-row.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import type { DoctorLine } from "./observe.ts";
 

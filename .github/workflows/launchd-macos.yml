@@ -1,6 +1,6 @@
 # launchd-macos -- the instance service registered three times against REAL launchd, on a GitHub-hosted Mac (HEY-21, for A11-224)
 #
-# WHAT IT PROVES: `src/install/service-launchd.test.ts` stubs `launchctl`, so the suite cannot say that launchd accepts what A11-224's `start` sends it. This runs the real `atomaut start instance`
+# WHAT IT PROVES: `src/install/service/service-launchd.test.ts` stubs `launchctl`, so the suite cannot say that launchd accepts what A11-224's `start` sends it. This runs the real `atomaut start instance`
 # three times and reads `launchctl print` after each: a first registration, a repeat with the same plist (`kickstart -k`), and a repeat with a changed plist (`bootout`, wait, `bootstrap`; the
 # tool root differs, so the plist's program path does). It then stops the service and checks the label is gone. A runner with no gui domain for its user fails the job and names the domain; it never
 # passes without having run a registration. The steps are `.github/scripts/launchd-macos-check.ts`, whose logic `src/packaging/launchd-macos-check.test.ts` drives on Linux against a fake launchd.
@@ -23,11 +23,11 @@ on:
     paths:
       - src/install/service.ts
       - src/install/service/**
-      - src/install/service-cli.ts
-      - src/install/service-refusal.ts
+      - src/install/service/service-cli.ts
+      - src/install/service/service-refusal.ts
       - src/install/paths.ts
-      - src/install/tool-versions.ts
-      - src/install/command-guard.ts
+      - src/install/tool-copy/tool-versions.ts
+      - src/install/shell-command/command-guard.ts
       - src/bin.ts
       - .github/scripts/launchd-macos-check.ts
       - .github/workflows/launchd-macos.yml

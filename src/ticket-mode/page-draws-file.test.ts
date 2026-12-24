@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { drawRows } from "../install/doctor-draws.ts";
+import { drawRows } from "../install/doctor/doctor-draws.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { parseDraws, type PageDraw } from "./page-draws.ts";
 import { KEPT_LINES, KEPT_MS, TRIM_ABOVE_LINES, pageDrawsFile, pageDrawsPath } from "./page-draws-file.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 import { homedir } from "node:os";
-import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "../install/update-drain.ts";
-import { holdStands, readBootId, readRebootHold, rebootHoldPath } from "../install/reboot-hold.ts";
+import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "../install/update/update-drain.ts";
+import { holdStands, readBootId, readRebootHold, rebootHoldPath } from "../install/update/reboot-hold.ts";
 import { defaultServiceDeps, runAutoUpdateNow } from "../install/service.ts";
 import { herdrReason } from "../herdr-agents.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";

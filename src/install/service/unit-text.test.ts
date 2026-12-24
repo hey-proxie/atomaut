@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import { limitFault, restarts } from "../../packaging/restart-limit-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { addRelease } from "../terminal-release-fixture.ts";
+import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { reloadService, restartService, SERVICE_NAMES, servicePath, serviceState, startService, stopService, unitFor, type ServiceDeps } from "../service.ts";
 import { Answer, done, absent, ROOT, withTerminal, addSourceBuild, deps } from "./service-rig-fixture.ts";
 

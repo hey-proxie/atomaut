@@ -5,7 +5,7 @@
 
 import type { DoctorDeps } from "./doctor-deps.ts";
 import type { RepairRuns, Repair } from "../../plugins/manifest.ts";
-import { agentOrgRepair } from "../doctor-repair.ts";
+import { agentOrgRepair } from "./doctor-repair.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 
 /**

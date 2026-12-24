@@ -5,8 +5,8 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { currentVersionName, processAlive } from "../install/tool-install.ts";
-import { versionsDir } from "../install/tool-versions.ts";
+import { currentVersionName, processAlive } from "../install/tool-copy/tool-install.ts";
+import { versionsDir } from "../install/tool-copy/tool-versions.ts";
 
 /** What the rule reads of the tool folder. A test passes its own; {@link toolFolderReads} reads the real one. */
 export type UpdateReads = Readonly<{

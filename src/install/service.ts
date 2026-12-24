@@ -6,15 +6,15 @@ import { basename } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { attempt } from "../lib/attempt.ts";
 import { readLiveRuns } from "./instance-queue.ts";
-import { cgroupPath, hostHerdrPlace } from "./herdr-place.ts";
+import { cgroupPath, hostHerdrPlace } from "./herdr/herdr-place.ts";
 import { REFUSED_EXIT } from "./refused-exit.ts";
 import { readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
-import type { UnitEnvironment } from "./unit-environment.ts";
-import type { MoveDeps } from "./herdr-move.ts";
+import type { UnitEnvironment } from "./service/unit-environment.ts";
+import type { MoveDeps } from "./herdr/herdr-move.ts";
 import { procPortHost } from "./terminal-holder/proc-host.ts";
-import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-versions.ts";
+import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusal } from "./service/service-refusal.ts";
 import { defaultRun } from "./service/command-runs.ts";
 import { herdrSessionOfHost } from "./service/host-file-reads.ts";
 import { isLoaded, isOwnUpdaterJob, LABEL_NOT_LOADED } from "./service/launchd-control.ts";
@@ -207,7 +207,7 @@ function commandLineOf(argv: string[]) {
  * With `--move`, the result line is said by `startHerdr` after its four steps, so nothing more is printed here.
  */
 async function startHerdrService({ move }: Readonly<{ move: boolean }>, { deps, out, moveDeps }: Cli): Promise<number> {
-  const { defaultMoveDeps, startHerdr } = await import("./herdr-move.ts");
+  const { defaultMoveDeps, startHerdr } = await import("./herdr/herdr-move.ts");
   const started = await startHerdr({ move }, moveDeps ?? defaultMoveDeps(deps), (line) => out.log(line));
   if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u atomaut-herdr`"}`);
   for (const line of ioWeightWarning(deps)) out.error(`atomaut: ${line}`);

@@ -7,8 +7,8 @@ import { type OnboardDeps, type OnboardOptions } from "../onboard.ts";
 import { type ExecOptions } from "../../plugins/manifest.ts";
 import { type RunResult } from "../service.ts";
 import { type ProgramRunner, type Program } from "../gh-account.ts";
-import { type ProfileRepo } from "../onboard-profile.ts";
-import { type ChromiumReport } from "../chromium.ts";
+import { type ProfileRepo } from "./onboard-profile.ts";
+import { type ChromiumReport } from "../programs/chromium.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { type Prompts } from "../prompts.ts";
 

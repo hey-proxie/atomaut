@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { HerdrInstallRefusal } from "../herdr-install.ts";
+import { HerdrInstallRefusal } from "../herdr/herdr-install.ts";
 import { onboard, OnboardRefusal, type OnboardDeps } from "../onboard.ts";
 import { options, deps } from "./onboard-world-fixture.ts";
 

@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { chromiumProblems, type ChromiumReport } from "../install/chromium.ts";
+import { chromiumProblems, type ChromiumReport } from "../install/programs/chromium.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { CaptureRefusal } from "./capture.ts";
 import { type CaptureDeps, type CaptureRequest, type Running, type Shot, captureFile, captureRoute, checkoutAround, copyQueue } from "./capture-command.ts";

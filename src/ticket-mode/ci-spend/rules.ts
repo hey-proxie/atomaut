@@ -1,6 +1,6 @@
 /**
  * What a worker is told about pushing: test locally first, push once per meaningful change, and keep heavy workflow jobs off draft pull requests.
- * It is also in the brief, since a notes file that exists is never overwritten (`install/house-notes.ts`), so an earlier install would never show it to its workers.
+ * It is also in the brief, since a notes file that exists is never overwritten (`install/host/house-notes.ts`), so an earlier install would never show it to its workers.
  */
 export const PUSH_ONCE_RULE = "Run the repository's tests, typecheck and lint locally before you push, and push once per meaningful change. "
   + "Never push only to see what CI says, and never push fix-ups one at a time when they can be batched: every push runs the repository's whole CI, and macOS minutes cost ten times Linux's. "

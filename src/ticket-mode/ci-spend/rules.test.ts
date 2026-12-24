@@ -2,7 +2,7 @@
 // no-token: none -- pure text
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WORKER_NOTES } from "../../install/house-notes.ts";
+import { WORKER_NOTES } from "../../install/host/house-notes.ts";
 import type { Ticket } from "../source.ts";
 import { briefText, reviewBriefText } from "../worker-files.ts";
 import { ACCEPTANCE_INSTALL_RULE, CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "./rules.ts";

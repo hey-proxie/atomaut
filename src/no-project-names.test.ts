@@ -98,6 +98,6 @@ test("#1591 EXEMPTION CONTROL: the fixtures the exemption names do hold the name
 
 test("CONTROL: a fixture a command imports is scanned, and one only tests import is not", () => {
   const scanned = new Set(sourceFiles());
-  assert.ok(scanned.has("install/herdr-upkeep-fixture.ts"), "the herdr-upkeep:rows command imports it");
+  assert.ok(scanned.has("install/herdr-upkeep/herdr-upkeep-fixture.ts"), "the herdr-upkeep:rows command imports it");
   assert.ok(trackedFiles().includes("ticket-mode/pool-fixture.ts") && !scanned.has("ticket-mode/pool-fixture.ts"), "only tests import it");
 });

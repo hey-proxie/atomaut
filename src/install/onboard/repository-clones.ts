@@ -3,8 +3,8 @@
  */
 import { basename, isAbsolute, resolve } from "node:path";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { Profile, ProfileRepo } from "../onboard-profile.ts";
-import { pickRepositories, type PickedRepository } from "../onboard-repos.ts";
+import type { Profile, ProfileRepo } from "./onboard-profile.ts";
+import { pickRepositories, type PickedRepository } from "./onboard-repos.ts";
 import { PromptCancelled } from "../prompts.ts";
 import { repoCloneArgs } from "../../ticket-port/repo-args.ts";
 import { expandHome, inHome } from "./home-paths.ts";

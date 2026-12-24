@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HostRead, PressureRead } from "../ticket-mode/host-route.ts";
-import type { UpdateStatus } from "../install/update-safety.ts";
+import type { UpdateStatus } from "../install/update/update-safety.ts";
 import { hostLines } from "./host-lines.ts";
 
 const GB = 1024 ** 3;

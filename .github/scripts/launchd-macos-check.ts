@@ -1,5 +1,5 @@
 /**
- * THE INSTANCE SERVICE REGISTERED THREE TIMES AGAINST REAL LAUNCHD (HEY-21, for A11-224). `src/install/service-launchd.test.ts` stubs `launchctl`, so nothing in the suite shows that launchd itself accepts a first
+ * THE INSTANCE SERVICE REGISTERED THREE TIMES AGAINST REAL LAUNCHD (HEY-21, for A11-224). `src/install/service/service-launchd.test.ts` stubs `launchctl`, so nothing in the suite shows that launchd itself accepts a first
  * registration, a repeat with the same plist (`kickstart -k`) or a repeat with a changed plist (`bootout`, wait, `bootstrap`). This script runs the real `atomaut start instance` three times on a macOS
  * runner and reads launchd's own answer after each. `.github/workflows/launchd-macos.yml` runs it.
  *
