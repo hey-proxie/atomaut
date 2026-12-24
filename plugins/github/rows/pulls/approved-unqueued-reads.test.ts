@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "./approved-unqueued-reads.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 const MARKER = "<!-- approved-unqueued: ";
 

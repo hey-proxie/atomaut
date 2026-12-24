@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addLabelsToPull, armedReasonOf, armMergeOf, armPullAuto, commentOnPull, dequeueByHandCommand, jumpToFront, labelsOfRow, openBlockersOf, openBlockersOfRow, pullStateOf, readPullComments, readPullForArming, readQueueSeat, settledReason, trunkRunsPage } from "./arming.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 const REPO = "a11ign/a11ign";
 const node = (number: number, state: string) => ({ number, state, title: `row ${number}`, url: `https://github.com/${REPO}/issues/${number}` });

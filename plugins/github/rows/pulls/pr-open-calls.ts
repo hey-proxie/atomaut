@@ -1,5 +1,5 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { AuthoringLogin, PullHead } from "../../../src/plugins/contracts/code-host-rows-pullwork.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { AuthoringLogin, PullHead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.ts";
 
 export const pullWriteArgs = (mode: string, rest: readonly string[]): string[] => ["pr", mode, ...rest];
 

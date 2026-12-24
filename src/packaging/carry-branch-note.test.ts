@@ -3,7 +3,7 @@
 /**
  * #1477 AND #656: A CARRY TELLS THE PULL REQUEST'S OWNER, AND A NOTE THAT FAILS AFTER THE PUSH LANDED IS A SAID EXIT 3, NEVER A 1. `carry-branch.test.ts` carries a real held branch through real git; this file holds what the carry
  * does AFTER the push: finds the branch's open pull request and leaves the note on it, and reports -- never throws -- when it cannot. The pull requests are the code host's world; the carry's git is a `run` that answers.
- * Which arguments find the pull request and how the answer is read is `plugins/github/rows/pullwork-rows.test.ts`.
+ * Which arguments find the pull request and how the answer is read is `plugins/github/rows/pulls/pullwork-rows.test.ts`.
  */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";

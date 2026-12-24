@@ -1,4 +1,4 @@
-import type { ArmingPullRead, QueueSeat, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { ArmingPullRead, QueueSeat, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { armedNodeOf, armedReason } from "./armed-state.ts";
 
 /** A row's blocked-by edges as `gh issue view --json blockedBy` returns them. */

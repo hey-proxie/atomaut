@@ -238,7 +238,7 @@ test("#2403 ACCEPTANCE (2), reader 4 -- runnerReason compares the label to the a
 test("#2403: pr-open labels a PR opened from a family member's tree, and not one from a non-member's", () => {
   const args = ["--head", "agent/x-2403"];
   assert.deepEqual(labelAfterCreate("create", args, { owner: "worker-9" }),
-    [["fake-label", "session:worker-9", "", "--head", "agent/x-2403"]], "the label step the code host builds for `session:<name>` (its real argument list is plugins/github/rows/pullwork-rows.test.ts)");
+    [["fake-label", "session:worker-9", "", "--head", "agent/x-2403"]], "the label step the code host builds for `session:<name>` (its real argument list is plugins/github/rows/pulls/pullwork-rows.test.ts)");
   assert.deepEqual(labelAfterCreate("create", args, { owner: "worker-3" }), []);
 });
 

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pullRequestFieldsOf } from "./pull-request-fields.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 const HEAD = "a".repeat(40);
 

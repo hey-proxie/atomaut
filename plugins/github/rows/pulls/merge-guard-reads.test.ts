@@ -11,7 +11,7 @@ import {
   behindByOf, checkRunsOfCommit, closingIssuesOf, compareWithMain, deleteBranchOf, mainTipDateOf, mergeQueuedPull, openPullsForQueue, openPullsOfBranch, pullForCiGate, pullForGuard,
   pullOutcomeOf, recentClosesPrsOf, requiredContextsOf,
 } from "./merge-guard-reads.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 const REPO = "a11ign/agent-org";
 const HEAD = "d5c2436601abcdef";

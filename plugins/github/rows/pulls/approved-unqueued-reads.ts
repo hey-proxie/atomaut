@@ -1,4 +1,4 @@
-import type { KeyedComment, RestReview, RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { KeyedComment, RestReview, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE COMMENTS OF ROW `row` made since `since` whose body STARTS WITH `marker`: one paginated REST read, so a long row costs one call. `jq` does the filtering, so only the

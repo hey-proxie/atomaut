@@ -1,7 +1,7 @@
 /**
  * Each read takes the `run` the gate hands it and builds the argument list the gate built, so the tick's memo keys and the ledger's lines stay what they are. Each THROWS when `gh` refuses or an answer is not the shape, unless its comment says it answers `null`: "could not read" is never an empty list.
  */
-import type { ActionsJob, RequiredContexts, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { ActionsJob, RequiredContexts, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * `branches/main`, NOT `branches/main/protection` (#2331). The protection endpoints are repository-ADMIN only, and the gate runs as an account with `permissions.admin: false`, so they 404'd on every tick for four

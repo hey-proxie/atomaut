@@ -8,9 +8,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { createRows } from "./index.ts";
+import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { createRows } from "../index.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/a11ign";

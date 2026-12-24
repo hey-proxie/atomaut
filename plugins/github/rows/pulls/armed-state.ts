@@ -1,4 +1,4 @@
-import type { QueueEjection, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { QueueEjection, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /** A pull request node as the armed query returns it. */
 export type ArmedNode = { merged?: boolean; autoMergeRequest?: unknown; mergeQueueEntry?: unknown } | null;

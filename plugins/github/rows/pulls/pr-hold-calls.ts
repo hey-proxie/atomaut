@@ -1,5 +1,5 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { AutoMergeRead, HoldTargetRead } from "../../../src/plugins/contracts/code-host-rows-pullwork.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { AutoMergeRead, HoldTargetRead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.ts";
 
 export function heldPullLabelsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string[] | null {
   return orNull(() => labelNamesOf(JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "labels"]))));

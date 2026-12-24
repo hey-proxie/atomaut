@@ -2,7 +2,7 @@
  * This file names no `gh` and spawns nothing: `index.test.ts` holds this folder to that, and the spawn stays with whoever owns the runner.
  * It is here, not inline in `pr-hold.ts`, because `gh-call-ratchet.test.ts` baselines that file, and a new call shape goes into the plugin, never into a file that holds a baseline.
  */
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * A pull request's `fields` (a `--json` list), read in `repo`, or `null` when they could not be had: a refused `run`, or an answer that does not parse. Absence is not

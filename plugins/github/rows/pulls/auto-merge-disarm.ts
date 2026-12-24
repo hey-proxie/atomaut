@@ -1,4 +1,4 @@
-import type { DisarmSeat, RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { DisarmSeat, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 const DISARM_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r)"
   + "{pullRequest(number:$n){id merged autoMergeRequest{enabledAt} mergeQueueEntry{state}}}}";

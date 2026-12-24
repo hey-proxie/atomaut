@@ -1,5 +1,5 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { BuildRowRead, DeclaredRow, MergedPullClosing, MergedPullRows } from "../../../src/plugins/contracts/code-host-rows-closing.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { BuildRowRead, DeclaredRow, MergedPullClosing, MergedPullRows } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
 
 type Node = { number: number; state: string; labels?: { nodes?: { name: string }[] }; timelineItems?: { nodes?: { createdAt: string }[] }; repository?: { nameWithOwner: string };
   title?: string; body?: string | null; milestone?: { title: string } | null; parent?: { number: number } | null };

@@ -1,4 +1,4 @@
-import type { OpenPullHeads, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { OpenPullHeads, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE OPEN PULL REQUESTS of `repo`, or why they could not be read: a refused `run`, an answer that is not a list, and a list that fills

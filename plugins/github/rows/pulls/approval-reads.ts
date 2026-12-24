@@ -1,4 +1,4 @@
-import type { ApprovalFacts, ApprovalReview as Review, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { ApprovalFacts, ApprovalReview as Review, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 
 /**

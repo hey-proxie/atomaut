@@ -1,7 +1,7 @@
 /** The most `gh pr list` returns in one read. A list AT this length may be cut short, so it is no reading (`null`), never a complete list. */
 export const OPEN_PULLS_LIMIT = 200;
 
-import type { OpenPullRead, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { OpenPullRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE OPEN PULL REQUESTS OF `repo`, or `null` for "could not ask": a refused `run`, an answer that does not parse, and a list at `OPEN_PULLS_LIMIT`.

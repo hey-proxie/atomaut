@@ -1,4 +1,4 @@
-import type { BranchPull, ClosingIssue, GuardCheckRun, GuardPullRead, OutcomeRead, QueuePull, RecentClosesPull, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { BranchPull, ClosingIssue, GuardCheckRun, GuardPullRead, OutcomeRead, QueuePull, RecentClosesPull, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * The contexts branch protection requires of `main`, or `null` when the answer carries none (an unprotected branch is not "no required checks"). A refused read throws, and core reads that as "could not ask", never "none".
