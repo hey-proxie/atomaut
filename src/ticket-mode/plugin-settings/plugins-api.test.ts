@@ -325,3 +325,17 @@ test("HEY-8: the board's plugin checks are handed the dependency epic it started
   await api.read();
   assert.equal(handed[0], "ENG-7");
 });
+
+test("HEY-374: a listener that does not start is refused after the save, and the checks run again on the saved file", async () => {
+  const { seam, gate } = gatedSeam({ at: 0 });
+  const asked: string[] = [];
+  const { api, hostPath } = apiOver({}, {}, { seam: { ...seam, switchListener: async (want) => { asked.push(want); return { ok: false, said: "no microphone" }; } } });
+  const before = await api.read();
+  await finish(gate);
+  await assert.rejects(api.act({ action: "install", name: "voice", base: before.bases["host.json"] }), /the listener did not start: no microphone/);
+  assert.deepEqual(asked, ["start"]);
+  assert.match(readFileSync(hostPath, "utf8"), /"voice"/);
+  await settle();
+  assert.equal(gate.runs, 2, "the refusal started the checks");
+  await finish(gate);
+});

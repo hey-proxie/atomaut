@@ -36,7 +36,7 @@ export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldU
 export { keepRunsSlice, resetFailed } from "./service/systemd-control.ts";
 export { reapplyServes, TailnetRefusal } from "./service/exposure-serving.ts";
 export type { ServeCheck } from "./service/exposure-serving.ts";
-export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService } from "./service/unit-install.ts";
+export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, unloadLaunchdService } from "./service/unit-install.ts";
 
 /**
  * The rename migration an update runs: each service whose OLD-named unit is on this machine has it stopped, its new-named unit written, enabled

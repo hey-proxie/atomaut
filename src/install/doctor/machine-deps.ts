@@ -4,6 +4,8 @@
  */
 
 import type { DoctorDeps } from "./doctor-deps.ts";
+import { restartingServices } from "../restart-watch/finding.ts";
+import { liveRestartSeams } from "../restart-watch/report.ts";
 import { defaultServiceDeps, serviceState, unitProblem, areUpdatesOff, type ServiceDeps } from "../service.ts";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -74,10 +76,10 @@ function machineReadings(): Pick<DoctorDeps, "env" | "home" | "platform" | "arch
   };
 }
 
-function serviceReadings(services: ServiceDeps): Pick<DoctorDeps, "serviceState" | "answers" | "healthy" | "unitProblem" | "updatesOff" | "herdrPlace"> {
+function serviceReadings(services: ServiceDeps): Pick<DoctorDeps, "serviceState" | "answers" | "healthy" | "unitProblem" | "updatesOff" | "herdrPlace" | "restartingServices"> {
   return {
     serviceState: (name) => serviceState(name, services), answers: (port) => answers(port), healthy: (port) => answers(port, "/api/health", { healthy: true }),
-    unitProblem: (name) => unitProblem(name, services), updatesOff: () => areUpdatesOff(services), herdrPlace: (session) => hostHerdrPlace(services, session),
+    unitProblem: (name) => unitProblem(name, services), updatesOff: () => areUpdatesOff(services), restartingServices: () => restartingServices(liveRestartSeams(services)), herdrPlace: (session) => hostHerdrPlace(services, session),
   };
 }
 

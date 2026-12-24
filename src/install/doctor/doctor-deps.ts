@@ -34,6 +34,7 @@ import type { Providers, ProviderBlock } from "../../ticket-mode/providers/provi
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { MessagingState } from "../../plugins/view.ts";
 import type { Check } from "./rows/check-row.ts";
+import type { Restarting } from "../restart-watch/finding.ts";
 import type { RepairSeams } from "./doctor-repair.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
@@ -81,6 +82,8 @@ export type DoctorDeps = Readonly<{
   updateStatus: () => StatusFile;
   /** Whether a person turned automatic updates off (HEY-280). */
   updatesOff: () => boolean;
+  /** The services that keep restarting (HEY-374), read without writing anything. Absent reads none, as in a test that gives none. */
+  restartingServices?: () => readonly Restarting[];
   /** `herdr integration status` run now (A11-184): its exit status and text. */
   herdrIntegrations: () => RunResult;
   /** What the person's login shell runs for `atomaut`: an alias, a function or a file, and the copy of the tool that ends in (A11-285). A test injects one, so no shell is started. */

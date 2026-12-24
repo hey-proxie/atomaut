@@ -21,6 +21,7 @@ import { defaultMoveDeps, startHerdr } from "../herdr/herdr-move.ts";
 import { clackPrompts } from "../prompts.ts";
 import { runProgram } from "../programs/plugin-install.ts";
 import { type Env, readOrNull } from "../paths.ts";
+import { keepListener } from "../listener-upkeep.ts";
 import { type ServiceDeps, startService } from "../service.ts";
 import { realShellDeps } from "../shell-command/shell-command.ts";
 import { herdrConfigDir } from "../terminal.ts";
@@ -39,6 +40,7 @@ export function machineDeps(home: string, services: ServiceDeps): OnboardDeps {
   return {
     ...processDeps(home), ...diskDeps(), ...promptingDeps(), ...installDeps(home), ...programDeps(home),
     startServices: (names) => startEach(names, async (name) => (name === "herdr" ? startHerdr({ move: false }, defaultMoveDeps(services)) : startService(name, services))),
+    keepListener: () => keepListener(services),
     out: console,
   };
 }

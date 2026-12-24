@@ -6,7 +6,7 @@ import { MessagingConfigRefusal, parseTicketHostMessaging, readMessagingConfig }
 import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/providers/plugin.ts";
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-view/settings-read.ts";
-import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
+import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import type { PluginCheck } from "./manifest.ts";
 import { HOST_MESSAGING, type MessagingState } from "./view.ts";
 
@@ -28,8 +28,10 @@ export async function messagingStateOfFile(hostPath: string, projectPath?: strin
  * (`hasTicketOnlyShape`) says it has no project, and then the key is read from the host file through the same reader.
  */
 export function messagingStateOf(host: Record<string, unknown>, projectPath?: string): Promise<MessagingState> {
-  return projectPath === undefined && hasTicketOnlyShape(host) ? Promise.resolve(stateOfTicketHost(host)) : stateOfProject(host, projectPath);
+  return projectPath === undefined && hasNoProject(host) ? Promise.resolve(stateOfTicketHost(host)) : stateOfProject(host, projectPath);
 }
+
+const hasNoProject = (host: Record<string, unknown>): boolean => hasTicketOnlyShape(host) || hasBareShape(host);
 
 /** The state of the project's `messaging` key: the file at `projectPath`, or the primary's of the parsed host file `host`. A project that cannot be resolved or read is a state with its reason, so a list or a doctor run says it and goes on. */
 async function stateOfProject(host: Record<string, unknown>, projectPath?: string): Promise<MessagingState> {
@@ -41,9 +43,9 @@ async function stateOfProject(host: Record<string, unknown>, projectPath?: strin
   }
 }
 
-/** What the `tickets.messaging` key of the ticket-only parsed host file `host` says: the same words as a project's, naming the host file, and what the config reader refuses is a state with its refusal. */
+/** What the `tickets.messaging` key of the parsed host file `host` with no project (ticket-only or bare) says: the same words as a project's, naming the host file, and what the config reader refuses is a state with its refusal. */
 function stateOfTicketHost(host: Record<string, unknown>): MessagingState {
-  const { messaging } = host.tickets as Record<string, unknown>;
+  const messaging = isObject(host.tickets) ? host.tickets.messaging : undefined;
   if (!isObject(messaging)) return { provider: null, why: "host.json's tickets.messaging is not set, so messaging is off", place: HOST_MESSAGING };
   const refused = attempt(() => parseTicketHostMessaging(host, HOST_MESSAGING.file));
   if (!refused.ok) return { provider: null, why: messageOf(refused.error), place: HOST_MESSAGING };

@@ -54,8 +54,7 @@ whether the key is present: a host with a project reads only its `project.json`,
 
 - `atomaut plugin install voice` writes it (there is no separate ticket-mode command), with `host.json.bak` beside the file; `enable`, `disable`, `config` and `uninstall` change it the same way,
   and a value the reader refuses is not written. The Settings page shows the key and does not edit it.
-- `atomaut messaging:listen` reads it. A ticket-only host with **no** `tickets.messaging` refuses (exit 2) and says where messaging is set, because the listener runs on such a host only when someone
-  asked for messaging; under launchd the refusal exits 0, as every refusal of the listener does. `enabled: false` is OFF, exit 0.
+- `atomaut messaging:listen` reads it. A host with no project and **no** `tickets.messaging`, a ticket-only one or a bare one (only `schema`, `home` and `clones`), says once that messaging is OFF and where it is set, and exits 0, so its service rests. `messaging:watch` says the same there. `enabled: false` is OFF, exit 0.
 - `atomaut doctor` runs the plugin's rows there: for voice, `voice Whisper`, `voice Kokoro`, `voice microphone` and `voice listener microphone` (and the ffmpeg and player rows), each failing by name
   as on a project host. Their fix lines name `atomaut plugin config voice <setting>=<value>`, which writes whichever place the host uses.
 - The board starts the `liaison` there: a host with `tickets.messaging` on has the seat opened in `tickets.herdrSession` within a minute, started again if it dies and closed when messaging is off (HEY-104). It has the board's tools through `atomaut mcp`. How to check it is in [the guide's section for a ticket-only host](guide/voice-cut-over.md#on-a-ticket-only-host).

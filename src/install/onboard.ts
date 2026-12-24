@@ -134,9 +134,17 @@ async function finishOnboard({ options, terminal, host }: Readonly<{ options: On
   await offerRepairs(await deps.diagnose(), consentOf(options, deps), deps);
   const services = options.start ? await deps.startServices(onboardServices({ terminal, autoUpdate: options.autoUpdate })) : [];
   sayServices(services, deps.say);
+  if (options.start) sayListener(deps);
   const commandProblem = await setUpCommand(host, deps);
   sayChecks(await deps.diagnose(), deps.say, new Set(commandProblem ? [COMMAND_CHECK_NAME] : []));
   sayEnding(services, deps);
+}
+
+/** Unloads the listener where no messaging is set (HEY-374), after the services have started, and says what it did through `deps`. */
+function sayListener(deps: Session): void {
+  const { said, failed } = deps.keepListener();
+  for (const line of said) deps.say.note(line);
+  for (const line of failed) deps.say.warning("the voice listener could not be unloaded", line);
 }
 
 /** Says through `deps` whether this machine is set up, by the failures said so far, and what to run next, with the board's address from `services`. */

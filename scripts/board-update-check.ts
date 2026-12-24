@@ -124,10 +124,10 @@ function drainSeams(drainFile: string): Pick<UpdateDeps, "drain" | "released" | 
   };
 }
 
-function checkSeams(): Pick<UpdateDeps, "upkeep" | "conventions" | "hostInstall" | "hostCheckHistory" | "herdr" | "watchdog" | "runsSlice" | "repair"> {
+function checkSeams(): Pick<UpdateDeps, "upkeep" | "conventions" | "hostInstall" | "hostCheckHistory" | "herdr" | "watchdog" | "runsSlice" | "listener" | "restarts" | "repair"> {
   return {
     upkeep: () => [], conventions: () => ({ said: [], failed: [] }), hostInstall: () => ({ said: [], failed: [] }), hostCheckHistory: () => ({ said: [], failed: [] }), herdr: () => ({ said: [], failed: [], newFailures: 0 }),
-    watchdog: () => ({ said: [], failed: [] }), runsSlice: () => ({ said: [], failed: [] }), repair: { diagnose: async () => [], runsLive: () => false },
+    watchdog: () => ({ said: [], failed: [] }), runsSlice: () => ({ said: [], failed: [] }), listener: () => ({ said: [], failed: [] }), restarts: () => ({ said: [], failed: [] }), repair: { diagnose: async () => [], runsLive: () => false },
   };
 }
 
