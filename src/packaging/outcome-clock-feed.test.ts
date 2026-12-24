@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the gate runs as a process with a stub `gh` on PATH under a scratch HOME; nothing here reaches the real one
 /**
  * The host file is set first and the tool imported after it; org-health.test.ts explains the recorded project this runs against.

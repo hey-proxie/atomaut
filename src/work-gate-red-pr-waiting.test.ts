@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `withWaitingEdges` and `perPullRequestOrders` over in-memory pull requests and rows, the memory in a temp directory; nothing reaches `gh`, `git` or herdr
 /**
  * The idle nudge for a red pull request waits where the order does: an open `blockedBy` edge is data the org already reads, and a nudge that told the holder to fix what its row is blocked on would contradict it.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: mark or query whether this checkout is the fleet-driving primary, which the hooks read
 import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
@@ -31,7 +31,7 @@ function unsetMark() {
   try {
     execFileSync("git", ["config", "--local", "--unset", KEY], { env: sandboxGitEnv() });
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // `--unset` on an absent key exits 5, which is the state being asked for
   }
 }

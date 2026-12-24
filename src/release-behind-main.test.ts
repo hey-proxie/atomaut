@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- the verdicts are a function of values handed in, and the fact reader is given the fake code host (A11-160, step 9) and a fake registry; nothing here calls `gh`, curl, ssh or the fleet.
 /**
  * The project this file runs against is a recorded one: the host file is set first and the tool imported after it, dynamically.

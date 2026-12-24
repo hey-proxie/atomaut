@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; the clock, the transcripts, the roster and the state directory are injected, so nothing here reaches gh
 import { test, after } from "node:test";
 import assert from "node:assert/strict";

@@ -42,7 +42,7 @@ export function paneInterrupted(text: string | null | undefined): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
   const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
   const content = rules.length >= 2 ? lines.slice(0, rules[rules.length - 2]) : lines;
-  const last = [...content].reverse().find((line) => line.trim() !== "");
+  const last = content.findLast((line) => line.trim() !== "");
   return last !== undefined && last.includes(INTERRUPTED_TEXT);
 }
 

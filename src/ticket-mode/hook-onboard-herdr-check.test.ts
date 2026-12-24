@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; nothing is run
 /** HEY-19: running onboard's herdr step on a scratch machine is let through for a worker and a verifier run. */
 import { test } from "node:test";

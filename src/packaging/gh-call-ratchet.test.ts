@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads two JSON files and the source tree; nothing here reaches gh or herdr
 /**
  * No file outside `plugins/github/` may call `gh`: a file that gains a call is refused by name. A failing check stops a call before it merges, where a filed row would let it land and ask someone to undo it.
@@ -119,7 +119,7 @@ test("the committed baseline admits today's tree: the real inventory yields no o
   const found = offenders(inventory, baseline);
   assert.deepEqual(found, [], `${found.join("\n")}\n${WHERE_NEW_CODE_GOES}`);
   const plugin = Object.keys(inventory.files).filter((file) => file.startsWith(PLUGIN_DIRECTORY));
-  assert.ok(plugin.length > 0 && plugin.some((file) => inventory.files[file]!.spawns > 0), `${PLUGIN_DIRECTORY} is not in the inventory with a spawn: the scan does not see the plugin, so its exemption exempts nothing`);
+  assert.ok(plugin.some((file) => inventory.files[file]!.spawns > 0), `${PLUGIN_DIRECTORY} is not in the inventory with a spawn: the scan does not see the plugin, so its exemption exempts nothing`);
   assert.ok(Object.keys(inventory.files).some((file) => /\.sh$/.test(file)), "no shell script is in the inventory: the scan does not read them");
   assert.ok((inventory.files["plugins/github/wrapper/gh"]?.spawns ?? 0) > 0, "the routing wrapper (a shell script with no extension, the GitHub plugin's since A11-160) is not in the inventory with a spawn: the scan does not read a plugin's shell scripts, so its exemption exempts nothing");
   for (const file of Object.keys(baseline.files)) assert.ok(!isExempt(file), `${file} is in the baseline though its directory is exempt`);

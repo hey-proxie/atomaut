@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory; nothing is run and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -120,7 +120,7 @@ test("HEY-143: board_status says the host's pressure, what waits to fit it and w
 test("A11-478: a host within its cores says only its load, and a service that is not running is listed first, in capitals", async () => {
   const states = { terminal: "stopped", watchdog: "not-registered", "auto-update": "unknown" } as const;
   const services = SERVICES.map((name) => ({ name, state: states[name as keyof typeof states] ?? "running", ...(name === "auto-update" ? { why: "systemctl: Failed to connect to bus" } : {}) }));
-  const lines = await hostLinesOf({ ...HOST, load: [3.14, 2, 1], services });
+  const lines = await hostLinesOf({ ...HOST, load: [3.12, 2, 1], services });
   assert.deepEqual(lines.slice(0, 2), [
     "Host: load 3.1 (1 min) of 16 cores",
     "Services: TERMINAL stopped, AUTO-UPDATE unknown (systemctl: Failed to connect to bus), WATCHDOG not registered, herdr running, instance running, ui running",

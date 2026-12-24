@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs `git` over repositories this file makes in temporary directories and drives the hook in process; nothing reaches `gh`, `herdr` or the network
 /** HEY-137: a worker's push waits for `check:changed`. Every gate case goes through the hook's PreToolUse entry, with a payload whose `cwd` is a repository made here. */
 import { test } from "node:test";

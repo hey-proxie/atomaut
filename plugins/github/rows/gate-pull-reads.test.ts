@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 6): THE PULL REQUESTS, COMMITS, CHECKS, RUNS AND LISTS THE WORK GATE READS, and the closed rows it chases. Each operation builds the argument list the gate built (the tick's memo is keyed by it) and

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, the tracker, the code host and the clock are injected
 /** module: HEY-248 -- a decision alone does not re-plan a run that has merged a plan step: it starts its next step on the plan it has, unless the decision starts with `Re-plan` */
 import { test } from "node:test";

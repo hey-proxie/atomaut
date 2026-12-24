@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `withPrOwners`, `ownerOfPr`, `stalledPrOrders` and `unresolvedOwnerEvents` over in-memory pull requests; nothing here reaches `gh`, `git` or the network
 /**
  * a11ign/agent-org#1239: A PULL REQUEST THE RE-PIN WRITER OPENS HAS AN OWNER -- `ceo`, by the `automation-writer` rung -- and is not an

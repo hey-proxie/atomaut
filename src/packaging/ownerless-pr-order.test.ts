@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` over in-memory pull requests and the identities passed in, and `machineryValues` over in-memory facts; nothing here reaches `gh`, `git` or the network
 /**
  * The order path is `decide`, as in `pr-owner-routing.test.ts`: the withholding is its last step.

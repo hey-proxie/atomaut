@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: snapshot every Project item before any board-mutating call, so a bad mutation is recoverable
 /**
  * Importing this file from a test costs a token the acceptance job cannot meet, so the pure parts live in `board-snapshot-scope.ts`, which must not import constants from here: they would carry this file's token into its closure. The CLI at the bottom takes no flags, because it only ever takes a snapshot and never mutates.

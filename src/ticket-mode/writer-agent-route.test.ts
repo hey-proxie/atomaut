@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is made in memory over a fake tracker; nothing listens
 /**
  * HEY-161: POST /api/writer takes an optional `agent`, which marks the request as an agent's: it is held by the daily cap and a full tracker, stamped on the queued run, and answered with the new run's id

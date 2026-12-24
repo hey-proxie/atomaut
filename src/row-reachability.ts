@@ -1,5 +1,5 @@
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: compute whether a row is actually startable from the tree, never from a label alone
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -314,7 +314,7 @@ function loadPrStates(): Map<string, string[]> {
     addPrStates(loaded, rows().pullStatesOf({ repo: REPO, limit: 400 }));
     return loaded;
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // an unreadable listing leaves the map EMPTY, so every ref falls through to its own query rather than being reported as no PR on the strength of a failed call
     return loaded;
   }

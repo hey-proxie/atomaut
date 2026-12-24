@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the Keychain, the prompts, the services, the programs and the plugin's install record are stand-ins; the host file, the profile and the notes are written into a temporary HOME, which is the fake home each test checks
 import { test } from "node:test";
 import assert from "node:assert/strict";

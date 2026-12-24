@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a socket in a throwaway folder over a desk in memory; the command to run is never started
 /** HEY-339: `atomaut budget` tries the board again before it estimates, and the board learns of every share that still runs */
 import assert from "node:assert/strict";

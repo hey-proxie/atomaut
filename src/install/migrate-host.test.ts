@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the planner is given each host file as text, and the one write is injected; the last test spawns `doctor` as its own process on a temporary host file, and reads nothing else
 import { test } from "node:test";
 import assert from "node:assert/strict";

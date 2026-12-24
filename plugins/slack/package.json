@@ -1,6 +1,9 @@
 {
   "name": "@agent-org/plugin-slack",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "version": "0.0.0",
   "description": "The Slack publisher: announces the pull requests a person chose, through a publish run that posts to Slack with the post-pr-to-slack skill.",
   "type": "module",

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: gate-snapshot-read -- what the gate last stored of the open pull requests, the open rows and the board, with the age of each
 /**
  * (agent-org#1517) A MANAGER READS THE GATE'S SNAPSHOT FOR A LIST, NOT THE API. The gate reads the open pull requests, the open rows and the board

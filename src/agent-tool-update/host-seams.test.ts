@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the install, the version reads, the herdr calls and the clock are injected; nothing reaches the network, `gh`, herdr or the host's real tools.
 import { test } from "node:test";
 import assert from "node:assert/strict";

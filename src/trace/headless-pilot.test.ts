@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the rows come from the fake code host; the `gh` handed to the pilot is a stub that fails the run on any write and is reached only through the guarded `run`; wake.ts is imported for `addressed` only and its gh readers are never called here
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";

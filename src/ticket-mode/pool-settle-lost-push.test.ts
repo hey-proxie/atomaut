@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, git and the clock are all injected fakes; nothing is spawned and nothing leaves the machine
 /**
  * HEY-188: HEY-184's run sent its branch up while its pull request sat in the merge queue; GitHub refused, the board read it as lost access and held the whole repository for hours. A queued or merged pull request holds nothing: the worker is told.

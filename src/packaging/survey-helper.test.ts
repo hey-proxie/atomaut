@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` task here runs through the code host's runner, which the test substitutes; survey.ts's own default `run` is exercised only by tasks of kind `grep`/`read`, which reach `git`, in a throwaway repository this test creates and deletes.
 /**
  * The fake code host has no program, so tests that reach `gh` hand it a runner.

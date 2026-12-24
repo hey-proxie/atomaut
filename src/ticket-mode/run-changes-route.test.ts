@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the route is pure over a queue in memory
 /** `GET /api/run-changes`: the news of every run since a time, and when each live run last did something. */
 import assert from "node:assert/strict";

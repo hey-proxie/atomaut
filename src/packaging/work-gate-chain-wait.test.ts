@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches `gh`; the pull requests are fixtures and the state directory is a temp one
 /**
  * A chain of waits with nothing circular in it is not a cycle, so the cycle detector never names it and nothing moves it.

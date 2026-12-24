@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over held filings read from a fixture; nothing is run and no network is reached
 /**
  * HEY-160: held filings are one `needs_attention` item for each group, in the lane their hold puts them in

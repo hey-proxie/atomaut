@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure string reading and writing; no tracker, process or import beyond this file. agent-org#908: the verdict comment's writer and reader, in a LEAF module. `row-call-count-orders.ts` imports `work-gate.ts`, which reaches `wake.ts`; a decision class (`decision-run/classes/`) is imported by `loadClasses` from inside the tick, and one that imported that chain waited on `wake.ts` from within `wake.ts`'s own top-level await (the tick never settled). A class takes these from here.
 
 /** The comment `product-manager` posts to record a "not split" verdict, carrying the call count it was

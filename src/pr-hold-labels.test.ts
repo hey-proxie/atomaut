@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the labels are the fake code host's world; nothing here reaches GitHub
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";

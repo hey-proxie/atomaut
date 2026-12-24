@@ -136,7 +136,7 @@ export function recordWrittenStep(ctx: PoolContext, entry: Entry): void {
     const step = outcomeWritten(dir) ? writtenStep(readFileSync(path, "utf8")) : null;
     if (step !== null) update(ctx, (queue) => recordCurrentStep(queue, entry.ticket.key, step));
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // A file that cannot be read says no step; the watch reads it for the run's end as it always did, and must not stop the pass for a step.
   }
 }

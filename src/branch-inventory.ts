@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: (not a command) the PURE half of the #623 branch inventory -- classification and
 /**
  * Classification and reconciliation over data somebody else fetched; `branch-inventory-report.ts` is the CLI, and it reads git and `gh`.

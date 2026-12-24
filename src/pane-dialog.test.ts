@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` call is made here; the reader is handed text, the raise is handed a roster and an order seam, and the one test that goes through `promptOrQueue` is handed a scratch queue a11ign/agent-org#463 (epic a11ign/a11ign#4437, class `tool-drift-interactive-prompt`): a pane that shows a menu or dialog is ordered to its owner on the first tick that sees it.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";

@@ -1,7 +1,7 @@
 /**
  * The token-less acceptance job refuses auto-arm-sweep.test.ts, because that file declares `no-token:` for a function its own code calls, so the parity cases live here where the job can run them.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `sweepDecision` is pure. `auto-arm-sweep.ts`'s `gh` helper is in the import closure because it is in the module, and nothing here calls it: no `main()`, no spawn, no `gh` on any path.
 import { test } from "node:test";
 import assert from "node:assert/strict";

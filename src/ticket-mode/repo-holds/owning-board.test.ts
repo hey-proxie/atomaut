@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the connections and the owning board are values and functions; nothing is spawned and no network is reached
 /**
  * HEY-138: which connection owns a moved repository, what a filing there comes to, and which runs count as a moved repository's.

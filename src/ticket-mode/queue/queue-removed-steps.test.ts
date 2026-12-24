@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- queues built with the board's own transitions
 /** module: HEY-248 -- Remove then Queue keeps a run's merged plan steps, which the `removed` run-log event carries */
 import { test } from "node:test";

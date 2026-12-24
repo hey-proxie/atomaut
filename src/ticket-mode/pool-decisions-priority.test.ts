@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, herdr, the tracker and the clock are all injected fakes; nothing is spawned
 /**
  * module: a Decisions round takes the next free slot (HEY-135). The shape of A11-254: a `decisions` round was logged, no `started` followed, and its pull requests merged while it waited behind the queue. Over `pool-fixture.ts` with one slot,

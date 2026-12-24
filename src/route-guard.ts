@@ -160,12 +160,8 @@ async function exitCodeOf({ providerDeclared, logPath, reading, verdicts, unread
   providerDeclared: boolean; logPath: string; reading: Parameters<typeof renderRouteGuardPost>[0]; verdicts: GuardVerdict[]; unread: string | undefined; now: number;
 }): Promise<number> {
   let exit = unread === undefined ? EXIT.OK : EXIT.CANNOT;
-  if (process.argv.includes("--record") && unread === undefined) {
-    if (recordFailuresOfDay({ logPath, verdicts, now }) === EXIT.NOT_SENT) exit = EXIT.NOT_SENT;
-  }
-  if (process.argv.includes("--post") && providerDeclared) {
-    if (await postOfDay({ reading, now })) exit = EXIT.NOT_SENT;
-  }
+  if (process.argv.includes("--record") && unread === undefined && recordFailuresOfDay({ logPath, verdicts, now }) === EXIT.NOT_SENT) exit = EXIT.NOT_SENT;
+  if (process.argv.includes("--post") && providerDeclared && await postOfDay({ reading, now })) exit = EXIT.NOT_SENT;
   return exit;
 }
 

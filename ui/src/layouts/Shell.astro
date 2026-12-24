@@ -23,7 +23,7 @@ const keptList = cacheKey(null, "/api/connections");
       try {
         if (sessionStorage.getItem(keptList) !== null) document.documentElement.dataset.kept = "";
       } catch {
-        // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+        // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
         // Refused storage keeps nothing, so the skeleton is what the page draws first.
       }
       /** Whether a person can see `element`: it has a box (no `display: none` on it or an ancestor) and is not `visibility: hidden`. A browser without `checkVisibility` falls back to the `visibility` rule alone. */

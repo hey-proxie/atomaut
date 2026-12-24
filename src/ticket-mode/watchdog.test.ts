@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the clock, the probe, the unit's age and the restart are injected; the record is a file in a throwaway folder; nothing is spawned or sent
 import { GB, hostSample, scopeSample, stall } from "./host-pressure/samples.test.support.ts";
 import { test } from "node:test";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, `git ls-remote`, the plugin's install step and the service manager are stand-ins
 /**
  * What upkeep does with a web UI that downloads a prebuilt release instead of building its source (HEY-78).

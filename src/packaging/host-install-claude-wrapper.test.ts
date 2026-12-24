@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches a real `claude`, `herdr`, `gh` or the network: the wrapper is RUN against a stub `claude` (`A11Y_CLAUDE_REAL`) and a stub `herdr` (`HERDR_BIN_PATH`) this file writes into temp directories it deletes.
 /**
  * a11ign#4823 (follow-up of a11ign#3663): A STANDING SEAT'S LAUNCH FLAG SURVIVES A HERDR RESTORE.

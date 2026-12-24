@@ -278,7 +278,7 @@ export function liveClaudeTurns(root: string = join(process.env.HOME ?? "", ".cl
       if (statSync(file).mtimeMs < now - horizonMs) return;
       turns.push(...claudeTurns(readFileSync(file, "utf8")));
     } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // unreadable: this row's count under-reports, never guessed at
     }
   });

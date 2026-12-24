@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the processes are made up in memory; none is read or signalled
 /** HEY-246: a run drives the fleet by a fleet script, the fleet client or a declared job wait, is told by whole arguments, and stays protected for ten minutes */
 import assert from "node:assert/strict";

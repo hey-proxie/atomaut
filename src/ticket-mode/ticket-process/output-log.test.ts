@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- writes files in a throwaway folder
 /** HEY-261: a ticket process's output keeps to its size, and its end can be read over the two files */
 import assert from "node:assert/strict";

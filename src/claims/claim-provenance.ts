@@ -87,7 +87,7 @@ function applyLabelEvent(claims: Claim[], { event, label, at }: LabelEvent): voi
     claims.push({ session, from: at, to: null });
     return;
   }
-  const open = [...claims].reverse().find((c) => c.session === session && c.to === null);
+  const open = claims.findLast((c) => c.session === session && c.to === null);
   if (open) open.to = at;
   else claims.push({ session, from: "", to: at });
 }

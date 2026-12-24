@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every GitHub read this file makes is the fake code host's (A11-160, step 9): its world holds the rows of each repository, a repository marked `fail` is refused, and anything it holds nothing for is loud. Nothing here reaches GitHub.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";

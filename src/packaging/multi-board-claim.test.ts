@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call in this file is an injected seam over canned answers, and the two CLIs run in-process
 import { afterEach, test, beforeEach } from "node:test";
 import assert from "node:assert/strict";

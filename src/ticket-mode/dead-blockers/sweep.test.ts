@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker and the clock are stubs; nothing reaches Linear or GitHub
 /** HEY-263: a dead blocker is listed after 30 minutes, in the session's lane, and goes once it moves. */
 import { test } from "node:test";

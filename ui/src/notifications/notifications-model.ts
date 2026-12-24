@@ -1,6 +1,6 @@
 /** PURE: the functions here only compute from their arguments. */
 import type { WritersView } from "../api/types.ts";
-import { headLineOf, queueChoiceLabel } from "../new-ticket/new-ticket-model.ts";
+import { headlineOf, queueChoiceLabel } from "../new-ticket/new-ticket-model.ts";
 
 type Run = WritersView["runs"][number];
 
@@ -83,7 +83,7 @@ export function notificationsOf(runs: readonly Run[], fresh: ReadonlySet<string>
  */
 export function writerNotificationOf(run: Run, queue: QueueReading = NO_QUEUE): Notification {
   return {
-    id: run.id, kind: "writer", outcome: run.status === "failed" ? "failed" : "succeeded", at: run.finishedAt ?? null, headline: headLineOf(run), text: run.request,
+    id: run.id, kind: "writer", outcome: run.status === "failed" ? "failed" : "succeeded", at: run.finishedAt ?? null, headline: headlineOf(run), text: run.request,
     failure: run.status === "failed" ? (run.failure ?? null) : null, tickets: run.tickets, queuedKeys: new Set(run.tickets.map(({ key }) => key).filter((key) => queue.keys?.has(key) === true)),
     queueing: queueingOf(run, queue), fresh: false,
   };

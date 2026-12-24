@@ -87,7 +87,7 @@ function paneLines(text: string | null): string[] {
  */
 export function concisePane(read: PaneRead, status: string): string {
   const lines = paneLines(read.text);
-  const head = headLine(read, status, lines.length);
+  const head = headline(read, status, lines.length);
   if (read.text === null) return `${head}: ${read.why ?? "the board has no pane for it"}.`;
   const shown = lines.map((line) => (line.length > LINE_CHARS ? `${line.slice(0, LINE_CHARS - 1)}…` : line));
   return fitLines([`${head}:`, ...noteLines(read)].join("\n"), shown, { limit: CONCISE_BYTES, fromEnd: true });
@@ -110,7 +110,7 @@ function noteLines(read: PaneRead): string[] {
  * @param status the run's status, as the page words it
  * @param count how many pane lines the answer shows
  */
-function headLine(read: PaneRead, status: string, count: number): string {
+function headline(read: PaneRead, status: string, count: number): string {
   const at = `${new Date(read.readAt).toISOString().slice(11, 19)}Z`;
   return `${read.key}: ${status}, ${placeWords(read)}; ${count === 0 ? "no line" : `last ${count} line${count === 1 ? "" : "s"}, newest last`}, read at ${at}`;
 }

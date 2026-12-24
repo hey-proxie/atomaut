@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: `decide` is handed rows and a drift reading, and reads nothing itself.
 /**
  * agent-org#1129 (follow-up to #907): THE `unclaimed-blocker-cleared` ORDER CARRIES THE `origin/main` HEAD THE GATE READ, AS A `Head: <sha>` LINE.

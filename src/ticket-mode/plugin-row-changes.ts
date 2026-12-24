@@ -29,7 +29,7 @@ function recordSaid(stateDir: string, said: Said): void {
   try {
     writeRecord(stateDir, said);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Not recorded: the next run says it again.
   }
 }

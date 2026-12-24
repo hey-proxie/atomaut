@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the row's body and labels are the fake code host's world (A11-160, step 7), so no `gh` runs; the provider is a fake `fetch`; the ledger is a temp directory
 /**
  * agent-org#1017 (a11ign#5117): THE SPEC LINT AT PROMOTION, JEV'S READING OF WHAT WAS PROMOTED, AND THE LOG OF WHAT WAS REFUSED.

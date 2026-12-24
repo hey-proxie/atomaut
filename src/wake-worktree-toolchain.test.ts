@@ -2,7 +2,7 @@
  * The host file names the copied project as the recorded one, and ATOMAUT_HOST is set before the tool is imported with `await import` below.
  * A spawn is refused before the claim when the engineer brief is missing at its absolute path in the project.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `git`, `row-claim` and `herdr` call here is an injected seam (the claim's `exec`, the pane's `run`), and the row the refusal is written on is the fake code host's; nothing imported reaches the real one
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";

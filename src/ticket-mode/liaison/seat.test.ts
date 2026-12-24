@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake held in memory, or a script on a temporary PATH; the voice provider is only named in a host file and nothing reads a secret
 /**
  * HEY-104, STEP 2: THE BOARD KEEPS THE LIAISON SEAT OF A TICKET-ONLY HOST.

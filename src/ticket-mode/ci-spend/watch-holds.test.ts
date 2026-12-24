@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are injected; the one file written is a host file in a temporary folder
 /**
  * HEY-122: the CI hold is for new CI only and at most one in half an hour, a run in public repositories is warned and never held, and the budget is read from the host file on every sweep. The board is `watch.test.support.ts`'s.

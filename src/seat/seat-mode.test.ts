@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `read` is a stub and `diagnostic` collects lines; nothing here spawns a process, reads the real tree or reaches a tracker.
 /**
  * agent-org#902: A PROJECT CHOOSES, PER WAKE CLASS, A STANDING SEAT OR A ONE-SHOT RUN, AND EVERY DOUBT READS `seat`.

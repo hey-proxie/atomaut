@@ -272,7 +272,7 @@ export function score(results: readonly Result[], require: { need: number; of: n
 
 /** Run `items` through `work`, at most `jobs` at once, keeping the order. */
 async function pooled<T, R>(items: readonly T[], jobs: number, work: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
+  const out: R[] = [];
   let next = 0;
   const lane = async () => {
     for (let at = next++; at < items.length; at = next++) out[at] = await work(items[at]);

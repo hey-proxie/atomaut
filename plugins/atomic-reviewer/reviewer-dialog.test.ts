@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake that lists a seat and shows a pane, the Codex config is a temporary CODEX_HOME, and nothing is spawned or sent anywhere
 import { test } from "node:test";
 import assert from "node:assert/strict";

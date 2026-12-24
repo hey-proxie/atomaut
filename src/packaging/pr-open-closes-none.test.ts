@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `main` here is handed `claimedRows`, `git`, `run`, `runAcceptance` and `prHead` as seams, so nothing reaches the real `gh`
 /**
  * This is its own file because the token-less acceptance job refuses the coverage of `pr-open.test.ts`.

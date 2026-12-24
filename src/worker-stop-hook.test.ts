@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `herdr` or `git` is run: the pull requests, the session and the tracker list are seams, the row the bound declares on is the fake code host's, and the only files written are a temporary state directory's a11ign#4957 cause 4: a claimed worker that ends its turn with no open pull request and no declaration is REFUSED the stop, by name, twice at most (agent-org#853).
 /**
  * The project this file runs against is a recorded one, so the host file is set before the hook is imported: the hook's imports read the project's declaration when they are imported,

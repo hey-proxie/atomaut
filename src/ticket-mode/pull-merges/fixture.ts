@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a board over an in-memory queue, the fake code host and a temporary state folder; nothing is spawned
 /** A board for the tests of the merged-pull-request pass (HEY-171): finished runs that hold pull requests, the fake code host, and a clock. */
 import { mkdirSync, writeFileSync } from "node:fs";

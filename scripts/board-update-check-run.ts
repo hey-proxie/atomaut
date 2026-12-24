@@ -39,7 +39,7 @@ export function stopServices(layout: Layout): void {
   if (!existsSync(layout.pids)) return;
   for (const pid of JSON.parse(readFileSync(layout.pids, "utf8")) as number[]) {
     try { process.kill(pid, "SIGTERM"); } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // already gone
     }
   }

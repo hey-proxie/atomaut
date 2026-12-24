@@ -1,6 +1,6 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every write is into a temp directory this file builds, the wrapper is rendered and never run, the minter is a stub, and nothing reaches `gh`, `herdr` or the network
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
 /**
  * Import `host-units-project.ts` first: it names the fixture project the tool resolves at import.

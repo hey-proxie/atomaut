@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pull requests are in memory and the order is built by `perPullRequestOrders`; nothing here spawns `gh` or reaches a tracker.
 /**
  * A keyed repository's reviewer works in its own checkout, which has no `.agent-org/`, so a relative role path cannot be opened there.

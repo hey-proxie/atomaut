@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a temporary state folder and the fake code host; nothing reaches `gh`
 /**
  * HEY-171: once every pull request of a finished run has ended, the board adds `merged` and `closed` to the run's `outcome.json`, beside what the worker wrote, once, atomically, and never to a run that has not finished.
@@ -87,7 +87,7 @@ test("HEY-171: nothing is written while a pull request of the run is still open,
   made.codeHost.seedPull(REPOSITORY, 122, { state: "merged", ended: { mergeCommit: COMMIT } });
   made.clock.now += 11 * 60_000;
   await syncPullMerges(made.ctx);
-  assert.equal(read(made.outcomePath("A-1")).merged instanceof Array && (read(made.outcomePath("A-1")).merged as unknown[]).length, 2);
+  assert.equal(Array.isArray(read(made.outcomePath("A-1")).merged) && (read(made.outcomePath("A-1")).merged as unknown[]).length, 2);
 });
 
 test("HEY-171: the rewritten file reads exact through checkOutcome, and its kind is the worker's", async () => {

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; the claim is a fake; nothing here reaches gh
 /**
  * #4070 (#4055 move 2): HALF OF NEW WORKERS GET THE CALM FINISH PARAGRAPH, ASSIGNED BY ROW NUMBER, AND A CLAIM'S REPEAT ORDERS ARE COUNTED AND CAPPED.

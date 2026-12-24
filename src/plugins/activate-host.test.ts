@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host plugin is built over the fixture host file and runs nothing: its wrapper is asked for a path
 /** `host-units-project.ts` is imported first: it names the fixture project the tool resolves at import. */
 import "../packaging/host-units-project.ts";

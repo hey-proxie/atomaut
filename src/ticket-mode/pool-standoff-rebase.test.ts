@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr, the tracker and the clock are all injected fakes; nothing is spawned
 /** HEY-250: a head rebased with an equal patch, whose first reviewer is still `not convinced` and refused by the door, is recorded as a stand-off of the earlier commit's block, and its verdict is not retried */
 import { test } from "node:test";

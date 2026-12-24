@@ -46,7 +46,7 @@ test("#2782 DONE-WHEN 1: a removal writes `removing` BEFORE the delete and `remo
       } });
     const mine = logLines(log).filter((entry) => entry.path === delivered);
     assert.deepEqual(mine.map((entry) => entry.event), ["removing", "removed"]);
-    assert.deepEqual(seenBeforeDelete.filter((e) => e === "removing").length > 0, true, "the line exists when the delete begins, so a crash mid-delete is still a line");
+    assert.deepEqual(seenBeforeDelete.some((e) => e === "removing"), true, "the line exists when the delete begins, so a crash mid-delete is still a line");
     assert.equal(mine[0].owner, "worker-capture", "the owner file is read at the moment of removal, while it still exists");
     assert.equal(mine[0].branch, "agent/delivered-1948");
     assert.equal(mine[0].caller, "prune-worktrees.ts");

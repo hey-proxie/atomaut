@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- reads .github/workflows/ci.yml, release.yml, package.json and pnpm-lock.yaml; no network, no `gh`
 /**
  * Every check is also run on a copy with the thing it checks broken, since a check that passes on everything would pass the real files too.
@@ -23,18 +23,23 @@ const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
  * The packages whose version the lint job must install exactly as reviewed. The test names them and never their versions: a Dependabot bump moves the manifest and the lockfile
  * together and passes; a hand edit of one side, a range, or a missing entry does not.
  */
-const LINT_TOOLS = ["eslint", "typescript-eslint", "eslint-plugin-clean-code-book", "eslint-plugin-jsdoc"] as const;
+const LINT_TOOLS = ["eslint", "typescript-eslint", "@hey-proxie/clean-code-lint", "eslint-plugin-jsdoc", "eslint-plugin-unicorn", "eslint-plugin-package-json"] as const;
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 /**
  * The lint tools that have no published home yet, so they are pinned by a tarball committed under `vendor/`: the file name carries the version, and the lockfile
- * records its integrity. eslint-plugin-clean-code-book is one until the plugin moves to its next repository.
+ * records its integrity. @hey-proxie/clean-code-lint is one until it is published to npm.
  */
-const VENDORED_LINT_TOOLS: readonly string[] = ["eslint-plugin-clean-code-book"];
+const VENDORED_LINT_TOOLS: readonly string[] = ["@hey-proxie/clean-code-lint"];
 /**
- * The pattern of a vendored pin for the tool `name`: `file:vendor/<name>-<version>.tgz`.
+ * The name `npm pack` gives the tarball of the tool `name`, without its version: `@scope/tool` is `scope-tool`.
  * @param name the lint tool's package name
  */
-const vendoredPin = (name: string): RegExp => new RegExp(`^file:vendor/${name}-[0-9][\\w.+-]*\\.tgz$`);
+const tarballName = (name: string): string => name.replace("@", "").replace("/", "-");
+/**
+ * The pattern of a vendored pin for the tool `name`: `file:vendor/<tarball name>-<version>.tgz`.
+ * @param name the lint tool's package name
+ */
+const vendoredPin = (name: string): RegExp => new RegExp(`^file:vendor/${tarballName(name)}-[0-9][\\w.+-]*\\.tgz$`);
 /** What a failure of the pin or lockfile check says the invariant is, and how a lint tool's version moves. */
 const LINT_PIN_INVARIANT = `the lint job installs a reviewed ESLint tree from the lockfile. So each of ${LINT_TOOLS.join(", ")} is in devDependencies with an exact version (no range), `
   + "and pnpm-lock.yaml's root importer has that same specifier and resolves exactly that version. The version itself is free to move: it moves in a Dependabot pull request, "
@@ -91,7 +96,7 @@ function gateProblems(ci: Workflow): string[] {
  * `eslint.config.ts` covers, with `plugins/` (A11-158), which holds no `.ts` file until the first bundled atomaut plugin lands, so an unmatched pattern is no error, and `ui/` (A11-188), the UI package's `.ts`, `.tsx` and `.astro`.
  */
 const LINT_SCRIPT = "node scripts/lint.ts";
-const LINT_SCOPE = ["src", "scripts", "plugins", "ui"];
+const LINT_SCOPE = ["src", "scripts", "plugins", "ui", "package.json"];
 
 /**
  * Each lint tool is in `devDependencies` with an EXACT specifier (no `^`, no `~`), and the lint script runs the scope `eslint.config.ts` covers.
@@ -116,7 +121,7 @@ function pinProblems(pins: Pins): string[] {
  * @param range the tool's pin in `devDependencies`
  */
 function vendoredProblems(name: string, range: string): string[] {
-  if (!vendoredPin(name).test(range)) return [`${name} is ${range} in devDependencies, not a file:vendor/${name}-<version>.tgz tarball`];
+  if (!vendoredPin(name).test(range)) return [`${name} is ${range} in devDependencies, not a file:vendor/${tarballName(name)}-<version>.tgz tarball`];
   return existsSync(`${REPO}${range.slice("file:".length)}`) ? [] : [`${name}'s tarball ${range.slice("file:".length)} is not in the tree`];
 }
 
@@ -255,10 +260,10 @@ test("the pin check sees a range, a missing tool, and a lint script over another
 });
 
 test("a vendored lint tool is pinned by a tarball in vendor/, and a range, another path or a missing file is refused, on a copy", () => {
-  const withPin = (pin: string): Pins => ({ ...clone(pins), devDependencies: { ...pins.devDependencies, "eslint-plugin-clean-code-book": pin } });
-  assert.match(pinProblems(withPin("^0.1.0")).join("\n"), /not a file:vendor\/eslint-plugin-clean-code-book-<version>\.tgz tarball/);
-  assert.match(pinProblems(withPin("file:elsewhere/eslint-plugin-clean-code-book-0.1.0.tgz")).join("\n"), /not a file:vendor/);
-  assert.match(pinProblems(withPin("file:vendor/eslint-plugin-clean-code-book-9.9.9.tgz")).join("\n"), /is not in the tree/);
+  const withPin = (pin: string): Pins => ({ ...clone(pins), devDependencies: { ...pins.devDependencies, "@hey-proxie/clean-code-lint": pin } });
+  assert.match(pinProblems(withPin("^0.1.0")).join("\n"), /not a file:vendor\/hey-proxie-clean-code-lint-<version>\.tgz tarball/);
+  assert.match(pinProblems(withPin("file:elsewhere/hey-proxie-clean-code-lint-0.1.0.tgz")).join("\n"), /not a file:vendor/);
+  assert.match(pinProblems(withPin("file:vendor/hey-proxie-clean-code-lint-9.9.9.tgz")).join("\n"), /is not in the tree/);
 });
 
 test("the lockfile check sees a manifest that disagrees with it, a package that resolves to another version, and a missing entry, on a copy", () => {
@@ -272,6 +277,6 @@ test("the lockfile check sees a manifest that disagrees with it, a package that 
   assert.match(lockProblems(drifted, pins).join("\n"), new RegExp(`typescript-eslint to ${drift.replaceAll(".", "\\.")}`));
 
   const unlisted = clone(lock);
-  delete unlisted.importers["."].devDependencies?.["eslint-plugin-clean-code-book"];
-  assert.match(lockProblems(unlisted, pins).join("\n"), /does not list eslint-plugin-clean-code-book/);
+  delete unlisted.importers["."].devDependencies?.["@hey-proxie/clean-code-lint"];
+  assert.match(lockProblems(unlisted, pins).join("\n"), /does not list @hey-proxie\/clean-code-lint/);
 });

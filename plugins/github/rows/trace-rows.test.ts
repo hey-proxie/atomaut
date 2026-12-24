@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a stub `run` that records the argument list; nothing here spawns `gh` or reaches the network
 /**
  * A11-160 (step 8): THE TRACE'S OPERATIONS AND WHAT THEY SAY TO `gh`. The trace (`src/trace/freshness.ts`, `headless-pilot.ts`, `publish.ts`, `trace.ts`, `haiku-tier-report.ts`) decides what to do with a row, a status line or a window;

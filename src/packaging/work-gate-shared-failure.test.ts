@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the reads and writes are the fake code host's, seeded with a world (A11-160, step 9); nothing reaches GitHub, git or herdr
 /**
  * #5098: A FAILURE SHARED BY OPEN PULL REQUESTS MUST BE ONE THE PRs DID NOT CAUSE, and a hold is a reading of its incident row.

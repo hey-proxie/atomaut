@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call in this file is an injected fake tracker; nothing is read or filed (a11ign/agent-org#570)
 import assert from "node:assert/strict";
 import { test } from "node:test";

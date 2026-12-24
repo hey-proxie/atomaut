@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:watchdog -- restarts the instance when it is stalled, from outside its event loop (A11-363)
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";

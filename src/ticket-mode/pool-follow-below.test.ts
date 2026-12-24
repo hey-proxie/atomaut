@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the sweep over the fake code host: a hand-made stack is seeded in memory, and a branch is brought up to date only through the fake's `updateBranch`
 /** HEY-89: the members of a stack the board holds no record of follow the branch of the open member below them. */
 import { test } from "node:test";

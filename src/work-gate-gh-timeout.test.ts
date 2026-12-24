@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is a stub first on PATH that sleeps; the real one is never reached
 /**
  * a11ign/a11ign#3737: A `gh` THAT NEVER RETURNS IS CUT AT A BOUND, NAMED, AND REFUSES ITS OWN LANE ONLY.

@@ -1,6 +1,9 @@
 {
   "name": "@agent-org/plugin-linear",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "version": "0.0.0",
   "description": "Linear as the tracker: tickets are read and written through Linear's GraphQL API with a personal key, and workers read them through Linear's MCP.",
   "type": "module",

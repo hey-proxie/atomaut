@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- herdr is a script on a temporary PATH, and the child process is handed a declared GitHub config directory it never reads
 /**
  * HEY-153: `prompt:session` RUNS ON A TICKET-ONLY HOST.

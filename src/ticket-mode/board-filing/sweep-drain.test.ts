@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a fake tracker and a temporary state directory; no host file is read and nothing is sent
 /**
  * HEY-265: the daily cap delays held findings and never buries them: they drain by severity and age, duplicates and finished steps leave the list, and what a person decides stays a person's

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `org-health-suppression.ts` reads and writes only a directory it is given (a temp one per test) and reaches nothing else (a11ign/a11ign#4065, #4055 move 1b).
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -206,5 +206,5 @@ test("POSITIVE CONTROL for the discovery: it finds the classes it is known to ho
   assert.equal(OBSERVED_CLASSES.length, 18);
   assert.equal(new Set(OBSERVED_CLASSES).size, 18);
   assert.ok(Object.values(SIGNALS).length >= 20, "SIGNALS is not empty");
-  assert.equal(Object.values(ORG_HEALTH_CLASSES).filter((r) => r.severity === "page").length > 0 && Object.values(ORG_HEALTH_CLASSES).filter((r) => r.severity === "digest").length > 0, true);
+  assert.equal(Object.values(ORG_HEALTH_CLASSES).some((r) => r.severity === "page") && Object.values(ORG_HEALTH_CLASSES).some((r) => r.severity === "digest"), true);
 });

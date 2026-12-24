@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- `orgHealthNow` is handed a fake `readFleetBuildIncident`, so nothing here calls `gh`, ssh or the fleet.
 /**
  * `src/work-gate/org-health.ts`, #4405 (agent-org#960): THE GATE PASSES `orgHealthNow` ITS FLEET BUILD INCIDENT, so the 4-hour wake that agent-org#943 built can fire. The reading existed and was

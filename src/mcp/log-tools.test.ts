@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake, in memory or on 127.0.0.1, and its log is the recorded journal in `src/ticket-mode/fixtures/board-log/`; no journalctl, instance or network is reached
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

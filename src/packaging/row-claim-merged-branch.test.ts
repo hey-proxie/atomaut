@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the injected `run` answers only `git`, in a throwaway repository; the row's claim record is read from the fake code host, which holds the row and no claim record
 /**
  * The fixture is a real repository, because the merge question is git's own; a stubbed `run` would answer the code's own guess.

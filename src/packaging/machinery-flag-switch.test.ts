@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the state directory is a throwaway one; nothing reaches GitHub, git, herdr or the fleet
 /**
  * agent-org#1061: AN OPERATOR CAN TURN A MACHINERY FLAG ON WITH A COMMAND.

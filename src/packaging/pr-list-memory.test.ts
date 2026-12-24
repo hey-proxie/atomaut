@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the remembered list and the tick's scopes are pure over one file in the run's private TMPDIR, and `view` is injected; `gh` is never reached
 /**
  * #993: A REMEMBERED OPEN-PR LIST CAN BE PATCHED FROM ONE `pr view` AND SAYS WHEN IT CANNOT.
@@ -120,7 +120,7 @@ test("a pull request named three ways is viewed once; an issue scope that IS a r
 });
 
 test("a sha that names no remembered pull request, and a merge-group, are whole with the reason `unnamed-scope`", () => {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: skipping the whole answer for either narrows past a commit nobody can place. The sha matches no remembered head.
   for (const scope of [{ repo: REPO, kind: "sha", sha: "main-commit" }, { repo: REPO, kind: "merge-group", sha: "sha12" }] as Scope[]) assertWholeWithUnnamedScope(scope);
   const { view } = recorder();
@@ -207,7 +207,7 @@ test("the age limit: exactly the limit is young, one more millisecond is too old
 test("a patched list written back with the whole read's instant ages out; one stamped with this tick would never", () => {
   const path = file();
   writePrList({ path, repo: REPO, prs: REMEMBERED, readAtMs: NOW });
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: stamping the patched list with `nowMs` makes the second read `ok` for ever. The ticks below are 400 s apart: three patches, one whole read.
   let tick = NOW;
   for (let patchRound = 0; patchRound < 3; patchRound++) {
@@ -219,7 +219,7 @@ test("a patched list written back with the whole read's instant ages out; one st
 
 test("tick scopes: a file written by writeTickScopes reads back the same scopes in the same order, and an empty tick is [] not null", () => {
   const path = file();
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: reading `[]` as null (or null as []) reddens the last two assertions; reordering reddens the first; dropping `sha` reddens it too.
   const scopes: Scope[] = [prScope(12), { repo: OTHER, kind: "issue", number: 7 }, { repo: REPO, kind: "sha", sha: "abc123" },
     { repo: REPO, kind: "merge-group", sha: "def456" }, prScope(3, OTHER)];
@@ -232,7 +232,7 @@ test("tick scopes: a file written by writeTickScopes reads back the same scopes 
 
 test("tick scopes: a corrupt, half-written or wrong-shaped file is null and never throws; a bad scope is refused before the file is touched", () => {
   const path = file();
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: returning `[]` for a parse error is the hazard (the gate would serve the remembered list as current). The refusal test shows the previous
   writeTickScopes({ path, scopes: [prScope(12), prScope(13)] });
   const good = readFileSync(path);

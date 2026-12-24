@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- the reading is a function of values handed in; the one disk read (`readClaimRefusals`) is given a real temporary file, and nothing here calls `gh`, ssh or the fleet.
 /**
  * The thresholds are written out in these tests and never taken from the exports, because a test built from the constant moves with it.
@@ -84,7 +84,7 @@ test("one storm is one signal and a storm with another cause is another", () => 
 
 test("it says when the storm began: the refusal that made it eleven", () => {
   const reading = claimRefusalStormReading({ now: NOW, refusals: refusals(11, STALE) });
-  assert.equal(reading.firstTrippedAt, NOW - 0 * MINUTE, "refusals sit at NOW-10 ... NOW; the eleventh in time order is NOW");
+  assert.equal(reading.firstTrippedAt, NOW, "refusals sit at NOW-10 ... NOW; the eleventh in time order is NOW");
 });
 
 test("a ledger that could not be read is an UNKNOWN, never a clear", () => {

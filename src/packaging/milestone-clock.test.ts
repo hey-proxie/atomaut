@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun` (`execFileSync("gh", ...)`), and this file never lets it run: `orgHealthNow` is handed the clock, the last merge, the fleet reading, the lab-job read, the waits and the log.
 /**
  * THE PRIMARY MILESTONE HAS A CLOCK OF ITS OWN (#4231, the chairman's rule of 2026-10-08, root cause 3). The outcome clock (#3486) runs on open PRs and CLAIMED rows

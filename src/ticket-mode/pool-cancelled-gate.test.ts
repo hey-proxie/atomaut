@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pool over the fake code host; nothing reaches a network remote
 /**
  * A rerun waits while a run of the workflow is in progress at the head, since two reruns in one concurrency group cancel each other.

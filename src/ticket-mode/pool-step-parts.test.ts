@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
 /** HEY-353: a merged pull request that was one part of a plan step queued nothing. Every test runs the real pool over the contract's in-memory tracker and code host, through `refreshTracker`. */
 import { test } from "node:test";

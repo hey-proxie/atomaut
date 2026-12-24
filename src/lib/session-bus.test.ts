@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a pure function over made-up environments
 /** HEY-294: the real session bus is given back only to an environment that had it switched off */
 import assert from "node:assert/strict";

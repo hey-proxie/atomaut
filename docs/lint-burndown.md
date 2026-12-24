@@ -1,8 +1,27 @@
 # Burning down the lint debt
 
-This repository's lint passes because what it already breaks is recorded, not absent: ESLINT'S BULK SUPPRESSIONS in `eslint-suppressions.json` hold every violation that existed when the file was made, and `eslint.config.ts` turns no rule off and weakens none. The contract is in that file's header: "new code must pass every rule, and that file only shrinks, as each rule's reports are fixed." This page is the plan for shrinking it -- the debt as it stands, the order to burn it down, and what each ticket does. `npm run lint:report` prints these numbers live (`scripts/lint-report.ts`), so this page is a starting point, not the source of truth.
+This repository's lint passes because what it already breaks is recorded, not absent: ESLINT'S BULK SUPPRESSIONS in `eslint-suppressions.json` hold every violation that existed when the file was made, and `eslint.config.ts` weakens no rule and turns off only the ones [still to adopt](#the-rules-still-to-adopt). The contract is in that file's header: "new code must pass every rule, and that file only shrinks, as each rule's reports are fixed." This page is the plan for shrinking it -- the debt as it stands, the order to burn it down, and what each ticket does. `npm run lint:report` prints these numbers live (`scripts/lint-report.ts`), so this page is a starting point, not the source of truth.
 
 Audited at `a640c3c38` (main); run `npm run lint:report` for the current numbers.
+
+## The rules still to adopt
+
+`@hey-proxie/clean-code-lint` brought rules that this tree breaks 67,589 times. Recording that many reports would hide them, so the 152 rules are off, by name, in `lint-rules-to-adopt.json`, fewest reports first. Every other rule is on. A pull request that adopts a group fixes its reports and takes its rules off the list, and a test refuses a rule added to it.
+
+To see a rule's reports: `npx eslint --rule '{"unicorn/no-for-loop": "error"}' src scripts plugins ui`.
+
+The largest when the package was adopted:
+
+| Rule | Reports |
+|---|---|
+| `clean-code/ts-types-in-types-file` | 23,196 |
+| `unicorn/name-replacements` | 19,275 |
+| `unicorn/consistent-boolean-name` | 2,879 |
+| `unicorn/max-nested-calls` | 2,849 |
+| `unicorn/no-await-expression-member` | 1,537 |
+| `unicorn/consistent-function-scoping` | 1,418 |
+| `unicorn/no-array-sort` | 1,309 |
+| `unicorn/catch-error-name` | 1,073 |
 
 ## What the debt is
 
@@ -10,22 +29,22 @@ Audited at `a640c3c38` (main); run `npm run lint:report` for the current numbers
 
 | Rule | Instances | Files | Share |
 |---|---|---|---|
-| `clean-code-book/ai-no-inline-comments` | 34,074 | 2,792 | 46.5% |
-| `clean-code-book/jsdoc-names-every-parameter` | 24,706 | 2,138 | 33.7% |
+| `clean-code/ai-no-inline-comments` | 34,074 | 2,792 | 46.5% |
+| `clean-code/jsdoc-names-every-parameter` | 24,706 | 2,138 | 33.7% |
 | `jsdoc/no-types` | 4,203 | 253 | 5.7% |
-| `clean-code-book/max-block-statements` | 2,657 | 849 | 3.6% |
-| `clean-code-book/error-handling-is-one-thing` | 2,626 | 458 | 3.6% |
+| `clean-code/max-block-statements` | 2,657 | 849 | 3.6% |
+| `clean-code/error-handling-is-one-thing` | 2,626 | 458 | 3.6% |
 | `max-lines-per-function` | 2,566 | 837 | 3.5% |
 | `max-params` | 905 | 472 | 1.2% |
 | `max-depth` | 464 | 226 | 0.6% |
 | `jsdoc/check-param-names` | 458 | 113 | 0.6% |
 | `complexity` | 256 | 182 | 0.3% |
 | `max-lines` | 193 | 193 | 0.3% |
-| `clean-code-book/no-complex-condition` | 143 | 115 | 0.2% |
+| `clean-code/no-complex-condition` | 143 | 115 | 0.2% |
 
 ## The model
 
-- **No rule is off or weakened.** `eslint.config.ts` takes the clean-code-book plugin's `recommended`, `typescript`, `ai` and `jsdoc` configs as they are. Everything above is an `error`; the suppressions are what let the existing tree pass.
+- **No rule is weakened, and only the rules still to adopt are off.** `eslint.config.ts` takes `@hey-proxie/clean-code-lint`'s `recommended`, `recommended-extended`, `typescript`, `ai`, `jsdoc` and `package-json` configs. Everything above is an `error`; the suppressions are what let the existing tree pass.
 - **A burndown fixes one rule's reports, then prunes.** Fix the rule's violations (code changes), then run `npx eslint --prune-suppressions src scripts plugins ui`, which rewrites `eslint-suppressions.json` to drop the entries the fixes emptied. It only shrinks; it never grows.
 - **One rule at a time, one ticket per rule.** The same shape as this repository's follow-up tickets for a rule still at `warn`: a dedicated ticket fixes one rule's reports, so a burndown reviews as "this rule's count went from N to 0" and nothing else.
 
@@ -35,18 +54,18 @@ Each row is one ticket. "Approach" says whether the fix is mechanical (the rule 
 
 | # | Rule | Instances | Approach | Size |
 |---|---|---|---|---|
-| 1 | `clean-code-book/no-complex-condition` | 143 | judgment -- simplify each condition (named predicates, guard clauses) | small |
+| 1 | `clean-code/no-complex-condition` | 143 | judgment -- simplify each condition (named predicates, guard clauses) | small |
 | 2 | `max-lines` | 193 | judgment -- split over-long files into modules | large, overlaps the giant-file splits |
 | 3 | `complexity` | 256 | judgment -- decompose the highest-complexity functions | medium |
 | 4 | `jsdoc/check-param-names` | 458 | mechanical -- correct each `@param` to the real parameter names | small |
 | 5 | `max-depth` | 464 | judgment -- flatten nesting (extract, early returns) | medium |
 | 6 | `max-params` | 905 | judgment -- fold parameter lists into an options object (touches call sites) | medium |
 | 7 | `max-lines-per-function` | 2,566 | judgment -- decompose long functions | large |
-| 8 | `clean-code-book/error-handling-is-one-thing` | 2,626 | judgment -- extract each `try` into a function of its own | medium |
-| 9 | `clean-code-book/max-block-statements` | 2,657 | judgment -- extract over-long blocks into named functions | medium |
+| 8 | `clean-code/error-handling-is-one-thing` | 2,626 | judgment -- extract each `try` into a function of its own | medium |
+| 9 | `clean-code/max-block-statements` | 2,657 | judgment -- extract over-long blocks into named functions | medium |
 | 10 | `jsdoc/no-types` | 4,203 | mechanical -- drop type annotations from JSDoc (TypeScript already carries them) | large but low-risk |
-| 11 | `clean-code-book/jsdoc-names-every-parameter` | 24,706 | mechanical -- add an `@param` for every parameter | very large, a codemod candidate |
-| 12 | `clean-code-book/ai-no-inline-comments` | 34,074 | judgment -- remove or relocate each narrating comment | very large, highest-risk |
+| 11 | `clean-code/jsdoc-names-every-parameter` | 24,706 | mechanical -- add an `@param` for every parameter | very large, a codemod candidate |
+| 12 | `clean-code/ai-no-inline-comments` | 34,074 | judgment -- remove or relocate each narrating comment | very large, highest-risk |
 
 Smallest-first is a starting order, not a mandate. Two swaps are worth weighing:
 

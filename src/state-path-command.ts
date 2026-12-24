@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- `packaging/bin-commands.test.ts` reads this header only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- `packaging/bin-commands.test.ts` reads this header only from a line comment
 // command: state:path -- print where one state entry lives on this host, for a process outside atomaut that must not spell the directory
 /**
  * stdout is the path and a newline and nothing else, so a playbook uses it as it is. Nothing is created, and the path need not exist. A host file that

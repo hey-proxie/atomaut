@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the histogram and the clock are injected; the one real monitor measures this worker's own loop; nothing is spawned
 import { test } from "node:test";
 import { type RecordableHistogram } from "node:perf_hooks";
@@ -111,7 +111,7 @@ async function holdLoop(ms: number): Promise<void> {
   await new Promise((done) => { setTimeout(done, 30); });
   const until = performance.now() + ms;
   while (performance.now() < until) {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // hold the loop
   }
   await new Promise((done) => { setTimeout(done, 30); });

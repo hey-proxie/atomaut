@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
 // command: process -- a ticket's long-running processes: start, list, log, restart and stop one that outlives the session (HEY-261)
 /**
  * `atomaut process start|list|log|restart|stop`: a server a run needs for longer than its session is owned by its TICKET. Each runs in a transient systemd user service of its own, `atomaut-ticket-<KEY>-<name>.service`, outside the run's scope,

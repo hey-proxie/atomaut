@@ -1,5 +1,5 @@
 /** The tailscale plugin answers for port 443 (`tailnetHosts`) with the name with the port, then the bare name a browser sends. */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the exposure is the in-memory fake (`plugins/fakes/exposure.ts`), never the real tailscale plugin; nothing is spawned and no network is reached
 import assert from "node:assert/strict";
 import { test } from "node:test";

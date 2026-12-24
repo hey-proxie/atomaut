@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: lookupClosingIssues
 /**
  * Nothing here reaches GitHub: the CLI cases run the script against a fake `gh` that answers from files. A claimed row's own pull request cannot declare `Closes: none` to keep the row open, since one row is one deliverable.

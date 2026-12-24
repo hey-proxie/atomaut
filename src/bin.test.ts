@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- each run is `bin.ts` on a host file in a temporary directory, which the program refuses or fails on before it reaches a network, `gh` or herdr
 /** HEY-123: `bin.ts` is the process launchd watches, so it is what turns a refused start into an exit launchd does not restart, and it keeps that rule from the program it runs. */
 import assert from "node:assert/strict";

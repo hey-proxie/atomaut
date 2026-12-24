@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /** HEY-194: a watch pass that acted on the code host and then finds its run handed a round keeps what it did, so the next watch does not ask the arm bot or rerun the check again at the same head. */
 import { test } from "node:test";
