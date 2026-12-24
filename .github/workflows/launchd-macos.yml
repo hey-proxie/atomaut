@@ -22,7 +22,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - src/install/service.ts
-      - src/install/service/**
       - src/install/service-cli.ts
       - src/install/service-refusal.ts
       - src/install/paths.ts
