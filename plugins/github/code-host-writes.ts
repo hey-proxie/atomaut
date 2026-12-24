@@ -1,0 +1,77 @@
+/** The writes the GitHub code host makes, every one through the asynchronous runner. */
+import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
+import { cancelRunsAsync } from "./cancel-runs.ts";
+import { rerunFailedChecksAsync, runsOf } from "./check-runs.ts";
+import { asyncGhRunner } from "./gh.ts";
+import { pullOf as pullAt } from "./pull-feedback.ts";
+import { holdPullRequestAsync, releasePullRequestAsync } from "./merge-queue.ts";
+import { rerunRunsAsync } from "./rerun-runs.ts";
+import { readReviewClaims, writeReviewClaim } from "./review-claims.ts";
+import { requestStackMergeAsync } from "./stack-merge.ts";
+import { sweepRetargetsAsync } from "./stack-retarget.ts";
+import { updateBranchAsync } from "./update-branch.ts";
+import { closePullAsync, commentOnPullAsync } from "./close-pull.ts";
+import type { HostSeams } from "./code-host-seams.ts";
+
+/**
+ * The writes to pull requests. Each drops what was read of the repositories it touches, and `refreshPull` does that alone.
+ * @param seams what the operations are made over
+ * @param seams.ghAsync the runner that does not hold the process still
+ * @param seams.writing runs a write and drops what was read of the repositories it touched
+ * @param seams.writingAsync the same, for a write that answers a promise
+ */
+export function pullWritesOf({ ghAsync, writing, writingAsync }: HostSeams) {
+  return {
+    holdFromQueue: (url, on) => writingAsync(repositoriesOf(url), () => (on ? holdPullRequestAsync(url, ghAsync) : releasePullRequestAsync(url, ghAsync))),
+    sweepRetargets: (sweep) => writingAsync(sweep.urls.flatMap(repositoriesOf), () => sweepRetargetsAsync(sweep, ghAsync)),
+    requestStackMerge: (request) => writingAsync([request.repo], () => requestStackMergeAsync(request, ghAsync)),
+    updateBranch: (url, expectedHead) => writingAsync(repositoriesOf(url), () => updateBranchAsync(url, expectedHead, ghAsync)),
+    closePull: (url, comment) => writingAsync(repositoriesOf(url), () => closePullAsync(url, comment, ghAsync)),
+    commentOnPull: (url, comment) => writingAsync(repositoriesOf(url), () => commentOnPullAsync(url, comment, ghAsync)),
+    refreshPull: (url) => writing(repositoriesOf(url), () => undefined),
+  } satisfies Partial<CodeHost>;
+}
+
+/**
+ * The repository of the pull request at `url`, as `owner/name` in a list, or an empty list when it is no pull request's address.
+ * @param url the pull request's address
+ */
+function repositoriesOf(url: string): string[] {
+  const pull = pullAt(url);
+  return pull === null ? [] : [`${pull.owner}/${pull.repo}`];
+}
+
+/**
+ * The reruns and cancels of checks. Each changes the checks of the heads it touches, so their repositories are dropped.
+ * @param seams what the operations are made over
+ * @param seams.ghAsync the runner that does not hold the process still
+ * @param seams.writingAsync the same, for a write that answers a promise
+ */
+export function checkWritesOf({ ghAsync, writingAsync }: HostSeams) {
+  return {
+    rerunFailedChecks: (detailsUrls) => writingAsync(rerunRepositories(detailsUrls), () => rerunFailedChecksAsync(detailsUrls, ghAsync)),
+    rerunRuns: (detailsUrls) => writingAsync(rerunRepositories(detailsUrls), () => rerunRunsAsync(detailsUrls, ghAsync)),
+    cancelRuns: (detailsUrls) => writingAsync(rerunRepositories(detailsUrls), () => cancelRunsAsync(detailsUrls, ghAsync)),
+  } satisfies Partial<CodeHost>;
+}
+
+/**
+ * The repositories the checks at `detailsUrls` ran in.
+ * @param detailsUrls the addresses of the checks' details
+ */
+function rerunRepositories(detailsUrls: readonly string[]): string[] {
+  return runsOf(detailsUrls).map(({ repo }) => repo);
+}
+
+/**
+ * The claim of a head for review. It is written as the reviewer role, and it changes no check a reader judges, so the snapshot is kept.
+ * @param seams what the operations are made over
+ * @param seams.deps the plugin's dependencies, counting their calls
+ * @param seams.ghAsync the runner that does not hold the process still
+ */
+export function reviewClaimsOf({ deps, ghAsync }: HostSeams) {
+  return {
+    readReviewClaims: (repository, head) => readReviewClaims(repository, head, ghAsync),
+    writeReviewClaim: (write) => writeReviewClaim(write, asyncGhRunner(deps, write.environment)),
+  } satisfies Partial<CodeHost>;
+}

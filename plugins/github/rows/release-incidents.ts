@@ -42,11 +42,12 @@ export function createIncident(tracker: string, { title, body }: { title: string
  * COMMENT ON, then CLOSE, an incident item of `tracker`. THROWS when a write is refused.
  * The close is the REST one, not the CLI's, since the close-rows sweep reads every CLI close in a source file as a close of a merge row.
  * @param tracker the tracker the incident item is in
- * @param number the incident item's number
- * @param comment the comment left before the close
+ * @param closing the item to close
+ * @param closing.number the incident item's number
+ * @param closing.comment the comment left before the close
  * @param run the runner the commands go through
  */
-export function closeIncident(tracker: string, number: number, comment: string, run: RowsRun): void {
+export function closeIncident(tracker: string, { number, comment }: { number: number; comment: string }, run: RowsRun): void {
   run(["issue", "comment", String(number), "--repo", tracker, "--body", comment]);
   run(["api", "--method", "PATCH", `repos/${tracker}/issues/${number}`, "-f", "state=closed", "-f", "state_reason=completed"]);
 }

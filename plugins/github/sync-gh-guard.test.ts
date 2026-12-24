@@ -129,15 +129,44 @@ test("A11-356: the stacking rows of doctor, which ask GitHub for each repository
   assert.deepEqual(sync, [], "nothing ran through deps.exec");
 });
 
+/**
+ * Every operation of the object `createCodeHost` returns, by name, with its source: a spread of a function's answer is followed to the file that declares the function.
+ * @param read the text of a file of the plugin, by its name
+ */
+function operationSources(read: (file: string) => string): Map<string, string> {
+  const codeHost = read("code-host.ts");
+  const spread = [...returnedObjectOf("createCodeHost", codeHost).matchAll(/\.\.\.(\w+)\(/g)].map(([, name]) => name);
+  const entries = spread.flatMap((name) => returnedObjectOf(name, read(fileDeclaring(name, codeHost))).split(/\n {4}(?=\w+: |\w+,)/).slice(1));
+  return new Map(entries.map((entry) => [/^\w+/.exec(entry)?.[0] ?? "", entry]));
+}
+
+/** The file of the plugin that declares the function `name`, which `code-host.ts` (its text is `codeHost`) declares itself or imports. */
+function fileDeclaring(name: string, codeHost: string): string {
+  const imported = codeHost.split("\n").find((line) => line.startsWith("import {") && new RegExp(`\\b${name}\\b`).test(line));
+  return imported === undefined ? "code-host.ts" : (/from "\.\/([\w-]+\.ts)"/.exec(imported)?.[1] ?? "");
+}
+
+/** The lines of the object that the function `name` of a file's `text` returns, each entry of it starting at four spaces. */
+function returnedObjectOf(name: string, text: string): string {
+  const declared = text.indexOf(`function ${name}(`);
+  const start = text.indexOf("\n  return {\n", declared);
+  assert.ok(declared !== -1 && start !== -1, `POSITIVE CONTROL: ${name} is found, and returns an object`);
+  return text.slice(start, text.indexOf("\n  }", start));
+}
+
+/** The operations of `sources` whose source names the synchronous runner, by itself or as a member of what it is made over. */
+const synchronousOf = (sources: ReadonlyMap<string, string>): string[] => [...sources].filter(([, source]) => /(?<!\w)gh(?!\w)|ghRunner\(|\bdeps\.exec\b/.test(source)).map(([name]) => name).sort();
+
+const pluginFile = (file: string): string => readFileSync(join(CHECKOUT, "plugins/github", file), "utf8");
+
 test("A11-356, A11-395: the operations that still run gh synchronously are the ones listed, each with why", () => {
-  const text = readFileSync(join(CHECKOUT, "plugins/github/code-host.ts"), "utf8");
-  const start = text.indexOf("  return {\n    repoViewArgs,");
-  const body = text.slice(start, text.indexOf("\n  };\n}", start));
-  const entries = body.split(/\n    (?=\w+: |\w+,)/).slice(1);
-  const synchronous = entries.flatMap((entry) => {
-    const name = /^(\w+)/.exec(entry)?.[1] ?? "";
-    return /(?<![\w.])gh(?!\w)|ghRunner\(/.test(entry) ? [name] : [];
-  }).sort();
-  assert.deepEqual(synchronous, Object.keys(STILL_SYNCHRONOUS).sort(), "the code host hands the synchronous runner to an operation this list does not name, or an operation listed here is asynchronous now: update the list, and say why each remaining one is not an asynchronous read");
+  const sources = operationSources(pluginFile);
+  assert.deepEqual([...sources.keys()].sort(), Object.keys(createCodeHost(fakePluginDeps())).sort(), "POSITIVE CONTROL: every operation the code host has is read from the source");
+  assert.deepEqual(synchronousOf(sources), Object.keys(STILL_SYNCHRONOUS).sort(), "the code host hands the synchronous runner to an operation this list does not name, or an operation listed here is asynchronous now: update the list, and say why each remaining one is not an asynchronous read");
   assert.deepEqual(Object.keys({ ...ASYNCHRONOUS_READS, ...ASYNCHRONOUS_EVENT_OPERATIONS }).filter((name) => name in STILL_SYNCHRONOUS), [], "an operation is either asynchronous or listed as still synchronous");
+});
+
+test("an operation given the synchronous runner in a file the code host spreads is found", () => {
+  const planted = (file: string): string => pluginFile(file).replace("readCiRunAsync(repository, runId, ghAsync)", "readCiRunAsync(repository, runId, seams.gh)").replace("closePullAsync(url, comment, ghAsync)", "closePullAsync(url, comment, ghRunner(deps))");
+  assert.deepEqual(synchronousOf(operationSources(planted)), ["armMerge", "closePull", "readCiRun"]);
 });

@@ -140,7 +140,15 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
 
   headOfChange(repo: string, number: string | number, run: RowsRun): string;
   checkRunsOfHead(repo: string, head: string, run: RowsRun): { checks: CiJob[]; total: number };
-  workflowRunsOf(repo: string, workflow: string, eventFilter: string, run: RowsRun): any[];
+  /**
+   * The runs of a workflow on the default branch for one event filter, as the host's answer carries them.
+   * @param repo the repository, as `owner/name`
+   * @param runs which runs to list
+   * @param runs.workflow the workflow's file name
+   * @param runs.eventFilter the `event=<name>` filter the runs are asked for
+   * @param run the runner the read is made with
+   */
+  workflowRunsOf(repo: string, runs: { workflow: string; eventFilter: string }, run: RowsRun): any[];
   jobsOfRun(repo: string, runId: string | number, run: RowsRun): CiJob[];
   failedLogOfRun(repo: string, runId: string | number, run: RowsRun): string;
   /**
@@ -150,7 +158,15 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param run the runner the read is made with
    */
   stateOfRow(repo: string, number: string | number, run: RowsRun): string;
-  redRunOfHead(repo: string, number: string | number, head8: string, run: RowsRun): RedRun | null;
+  /**
+   * The run the red check of a pull request belongs to, or `null` when the head has moved or no Actions job is red.
+   * @param repo the repository, as `owner/name`
+   * @param head the pull request at the head the caller read
+   * @param head.number the pull request's number
+   * @param head.head8 the first eight characters of that head commit
+   * @param run the runner the reads are made with
+   */
+  redRunOfHead(repo: string, head: { number: string | number; head8: string }, run: RowsRun): RedRun | null;
   rerunFailedJobsOf(repo: string, runId: string | number, run: RowsRun): void;
 
   closeRowWithComment(request: { row: number; repo: string; comment: string; run: RowsRun }): void;
@@ -180,7 +196,15 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   pullTextOf(repo: string, number: number | string, run: RowsRun): string;
   branchRefTextOf(repo: string, branch: string, run: RowsRun): string;
   addedFilesTextOf(repo: string, number: number | string, run: RowsRun): string;
-  fileAtTextOf(repo: string, path: string, ref: string, run: RowsRun): string;
+  /**
+   * The raw text of one file as a commit holds it.
+   * @param repo the repository, as `owner/name`
+   * @param file the file to read
+   * @param file.path the file's path in the repository
+   * @param file.ref the commit to read the file at
+   * @param run the runner the read is made with
+   */
+  fileAtTextOf(repo: string, file: { path: string; ref: string }, run: RowsRun): string;
   defaultBranchFileTextOf(repo: string, path: string, run: RowsRun): string;
 
   commentOnIssue(request: { repo: string; issue: number | string; body: string; run: RowsRun }): void;
@@ -213,7 +237,15 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   jobLogOf(repo: string, jobId: number, run: RowsRun): string;
   closedIncidentsOf(repo: string, run: RowsRun): ClosedIncidentRead[] | null;
   createIncident(tracker: string, incident: { title: string; body: string }, run: RowsRun): void;
-  closeIncident(tracker: string, number: number, comment: string, run: RowsRun): void;
+  /**
+   * Comments on an incident item, then closes it. Throws when a write is refused.
+   * @param tracker the tracker the incident item is in
+   * @param closing the item to close
+   * @param closing.number the incident item's number
+   * @param closing.comment the comment left before the close
+   * @param run the runner the writes are made with
+   */
+  closeIncident(tracker: string, closing: { number: number; comment: string }, run: RowsRun): void;
 
   /** For a test: a fresh process, which asks again what a limit refused. */
   forgetRefusedReads(): void;

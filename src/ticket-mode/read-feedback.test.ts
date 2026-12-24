@@ -19,7 +19,7 @@ test("readFeedbackOf reads with the accounts to ignore and the review comments t
     settings: { reviewComments },
   } as unknown as Pick<PoolContext, "codeHost" | "feedbackIgnores" | "settings">;
   assert.equal(await readFeedbackOf(ctx, "https://github.com/example/app/pull/1", "worker-bot"), null);
-  assert.deepEqual(calls, [["https://github.com/example/app/pull/1", "worker-bot", ["reviewer-bot"], reviewComments]]);
+  assert.deepEqual(calls, [["https://github.com/example/app/pull/1", "worker-bot", { alsoIgnore: ["reviewer-bot"], reviewComments }]]);
 });
 
 const PULL = fakePullUrl("example/app", 1);

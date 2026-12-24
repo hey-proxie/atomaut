@@ -30,11 +30,12 @@ export const addedFilesTextOf = (repo: string, number: number | string, run: Run
 /**
  * `path` of `repo` as commit `ref` holds it, raw: the acceptance file as the pull request's head left it. It takes the caller's `run`, so the call and its identity stay the caller's, and returns the raw text or throws as `run` throws.
  * @param repo the repository as `owner/name`
- * @param path the file's path in the repository
- * @param ref the commit to read the file at
+ * @param file the file to read
+ * @param file.path the file's path in the repository
+ * @param file.ref the commit to read the file at
  * @param run the caller's `gh` runner
  */
-export const fileAtTextOf = (repo: string, path: string, ref: string, run: Run): string =>
+export const fileAtTextOf = (repo: string, { path, ref }: { path: string; ref: string }, run: Run): string =>
   run(["api", ...RAW, `repos/${repo}/contents/${path}?ref=${ref}`]);
 
 /**

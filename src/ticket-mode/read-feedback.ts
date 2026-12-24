@@ -22,7 +22,7 @@ const FEEDBACK_STATES: ReadonlySet<string> = new Set(["COMMENTED", "CHANGES_REQU
  * The feedback on the pull request at `url`, leaving out what `self` and the reviewer wrote and the notices (HEY-327), with the review comment the host file names at its head, or null for "could not ask". `ctx` is the pool.
  */
 export async function readFeedbackOf(ctx: Ctx, url: string, self: string): Promise<PullFeedback | null> {
-  const read = await ctx.codeHost.readPullFeedback(url, self, ctx.feedbackIgnores, ctx.settings.reviewComments);
+  const read = await ctx.codeHost.readPullFeedback(url, self, { alsoIgnore: ctx.feedbackIgnores, reviewComments: ctx.settings.reviewComments });
   if (read === null || read.feedbackAt === null) return read;
   const { feedbackAt } = read;
   const without = await attemptAsync(() => withoutNotices(ctx, url, { ...read, feedbackAt }));

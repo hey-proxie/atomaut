@@ -121,7 +121,8 @@ test("A11-178: undoAutomaticCompletion moves back a completion by the integratio
 test("A11-207: a blocker's titles are optional: the fake gives a pull request's title when it was linked with one, and none otherwise", async () => {
   const fake = createFakeTracker([fakeTicket("FAKE-1"), fakeTicket("FAKE-2"), fakeTicket("FAKE-3")]);
   await fake.addBlockers!("FAKE-1", ["FAKE-2", "FAKE-3"]);
-  fake.linkPull("FAKE-2", "https://github.com/a11ign/x/pull/1", "merged", "feat: x");
+  fake.linkPull("FAKE-2", "https://github.com/a11ign/x/pull/1", "merged");
+  fake.titlePull("FAKE-2", "https://github.com/a11ign/x/pull/1", "feat: x");
   fake.linkPull("FAKE-2", "https://github.com/a11ign/x/pull/2", "open");
   fake.linkPull("FAKE-3", "https://github.com/a11ign/x/pull/3", "open");
   const [titled, untitled] = (await fake.blockers!(["FAKE-1"])).get("FAKE-1")!;
