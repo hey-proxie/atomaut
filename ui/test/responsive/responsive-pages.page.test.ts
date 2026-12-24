@@ -185,7 +185,7 @@ describe("the Unreachable page at 390px", () => {
     const link = { down: false };
     const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { link, ready: rows });
     link.down = true;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
     await page.getByRole("button", { name: "Check now" }).waitFor();
     expect(await drawn(topBar(page))).toBe(true);
     expect(await drawn(tabBar(page))).toBe(true);

@@ -149,7 +149,7 @@ async function statusOf(sub: string | undefined, rest: string[]): Promise<number
 async function commandStatus(sub: string | undefined, rest: string[]): Promise<number | null> {
   if (sub === "suite" && rest.length === 0) return await runUnderSlot({ ...SUITE_COMMAND, label: "atomaut suite" });
   const split = rest.indexOf("--");
-  const flags = sub === "run" && split >= 0 && rest[split + 1] !== undefined ? rest.slice(0, split) : null;
+  const flags = sub === "run" && split !== -1 && rest[split + 1] !== undefined ? rest.slice(0, split) : null;
   if (flags === null || flags.some((flag) => !flag.startsWith("--label="))) return null;
   const label = flags.find((flag) => flag.startsWith("--label="))?.slice("--label=".length);
   return await runUnderSlot({ command: rest[split + 1], args: rest.slice(split + 2), label });

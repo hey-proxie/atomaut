@@ -206,10 +206,10 @@ function countLine({ counts, lastAt, line }: { counts: Map<string, number>; last
   const text = line.trim();
   if (!text) return;
   const tab = text.indexOf("\t");
-  const key = ledgerKeyOf(tab < 0 ? text : text.slice(tab + 1));
+  const key = ledgerKeyOf(tab === -1 ? text : text.slice(tab + 1));
   if (!key) return;
   if (countMarker(counts, key)) return;
-  const at = tab < 0 ? NaN : Number(text.slice(0, tab));
+  const at = tab === -1 ? NaN : Number(text.slice(0, tab));
   counts.set(key, startsNewRun(at, lastAt.get(key)) ? 1 : (counts.get(key) ?? 0) + 1);
   if (Number.isFinite(at)) lastAt.set(key, at);
 }

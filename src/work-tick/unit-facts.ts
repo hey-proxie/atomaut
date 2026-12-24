@@ -66,7 +66,7 @@ export function parsePrestartSteps(shown: string): PrestartStep[] {
     const at = Object.fromEntries(items.filter((item) => field.test(item)).map((item) => [item.slice(0, item.indexOf("=")), item.slice(item.indexOf("=") + 1).replace(/^\[(.*)\]$/, "$1")]));
     const from = items.findIndex((item) => item.startsWith("argv[]="));
     const stop = items.findIndex((item, index) => index > from && field.test(item));
-    const command = from < 0 ? (at.path ?? "") : items.slice(from, stop < 0 ? undefined : stop).join(" ; ").slice("argv[]=".length);
+    const command = from === -1 ? (at.path ?? "") : items.slice(from, stop === -1 ? undefined : stop).join(" ; ").slice("argv[]=".length);
     const [start, exit] = [parseSystemdTime(at.start_time), parseSystemdTime(at.stop_time)];
     return { command, wallMs: start !== null && exit !== null && exit >= start ? round(exit - start) : null };
   });

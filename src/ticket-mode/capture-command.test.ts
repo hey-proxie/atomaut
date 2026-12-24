@@ -25,8 +25,8 @@ type Child = Running & { stopped: boolean };
 /** The board the throwaway UI is: it answers a pairing code to the key, and a session cookie to the code. */
 const board: typeof fetch = (async (url: string | URL | Request) => {
   const path = new URL(String(url)).pathname;
-  if (path === "/api/pair-code") return new Response(JSON.stringify({ code: "ABCD-1234", minutes: 10 }), { status: 200 });
-  if (path === "/pair") return new Response(JSON.stringify({ paired: true }), { status: 200, headers: { "set-cookie": "ticket_session=session-1; HttpOnly; Path=/" } });
+  if (path === "/api/pair-code") return Response.json({ code: "ABCD-1234", minutes: 10 }, { status: 200 });
+  if (path === "/pair") return Response.json({ paired: true }, { status: 200, headers: { "set-cookie": "ticket_session=session-1; HttpOnly; Path=/" } });
   return new Response("", { status: 404 });
 }) as typeof fetch;
 

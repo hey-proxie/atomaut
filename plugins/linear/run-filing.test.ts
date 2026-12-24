@@ -10,7 +10,7 @@ function linear(pages: unknown[]) {
   const fetch = (async (url: string, init: RequestInit = {}) => {
     assert.equal(url, LINEAR_API);
     sent.push(JSON.parse(String(init.body)));
-    return new Response(JSON.stringify(pages.shift() ?? { errors: [{ message: "no page left" }] }), { status: 200 });
+    return Response.json(pages.shift() ?? { errors: [{ message: "no page left" }] }, { status: 200 });
   }) as typeof globalThis.fetch;
   return { sent, filer: linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).runFiling! };
 }

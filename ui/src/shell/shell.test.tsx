@@ -399,7 +399,7 @@ function Probe() {
   return <div><output aria-label="unreachable">{unreachable ?? "none"}</output><output aria-label="reconnected">{String(reconnected)}</output><button type="button" onClick={checkNow}>Check now</button></div>;
 }
 const value = (name: string) => textOf(screen.getByLabelText(name));
-const refocus = () => act(async () => { window.dispatchEvent(new Event("focus")); });
+const refocus = () => act(async () => { globalThis.dispatchEvent(new Event("focus")); });
 
 /** The probe on an SSH remote that answers, and then goes down and is noticed. */
 async function droppedRemote() {

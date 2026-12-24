@@ -114,7 +114,7 @@ async function checkAfterRestart(page: Page): Promise<void> {
 
 async function focusAndAwaitNewPane(page: Page): Promise<void> {
   await page.bringToFront();
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
   await page.waitForFunction(() => {
     const talk = [...document.querySelectorAll("a")].find((link) => link.textContent.trim() === "Talk to it");
     return document.querySelector("[role=alert]") === null && /pane=w2/.test(decodeURIComponent(talk?.href ?? ""));

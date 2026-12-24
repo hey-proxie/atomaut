@@ -36,6 +36,6 @@ export function workGateSource(srcDir?: string): string {
  */
 function topLevelFunctionText(source: string, name: string): string {
   const start = source.indexOf(`\nfunction ${name}(`);
-  if (start < 0) throw new Error(`the gate's source has no top-level function ${name}`);
+  if (start === -1) throw new Error(`the gate's source has no top-level function ${name}`);
   return source.slice(start, source.indexOf("\n}\n", start) + 3);
 }

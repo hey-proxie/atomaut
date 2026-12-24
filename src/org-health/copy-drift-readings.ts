@@ -80,7 +80,7 @@ function withoutCopyHeader(text: string): { body: string; complete: boolean; } {
   const lines = text.split("\n");
   const start = lines.findIndex((line) => COPY_HEADER_START.test(line));
   const end = lines.findIndex((line) => COPY_HEADER_END.test(line));
-  if (start < 0 || end < start) return { body: text, complete: false };
+  if (start === -1 || end < start) return { body: text, complete: false };
   return { body: [...lines.slice(0, start), ...lines.slice(end + 1)].join("\n"), complete: true };
 }
 

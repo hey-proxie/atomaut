@@ -105,7 +105,7 @@ export function linear(pages: unknown[], uploads: Record<string, { status: numbe
   const requests: { url: string; init: RequestInit }[] = [];
   const fetch = (async (url: string, init: RequestInit = {}) => {
     requests.push({ url, init });
-    if (url === LINEAR_API) return new Response(JSON.stringify(pages.shift()), { status: 200 });
+    if (url === LINEAR_API) return Response.json(pages.shift(), { status: 200 });
     const upload = uploads[url] ?? { status: 404 };
     return new Response(upload.body ?? "", { status: upload.status, headers: { "content-type": upload.type ?? "image/png" } });
   }) as typeof globalThis.fetch;

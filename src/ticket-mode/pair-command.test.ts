@@ -52,7 +52,7 @@ test("ticket:pair asks this machine's board page for a code with the key from it
   const asked: { url: string; init?: RequestInit }[] = [];
   const answer = async (url: string | URL | Request, init?: RequestInit) => {
     asked.push({ url: String(url), init });
-    return new Response(JSON.stringify({ code: "ABCD-EFGH", minutes: 10 }), { status: 200 });
+    return Response.json({ code: "ABCD-EFGH", minutes: 10 }, { status: 200 });
   };
   assert.deepEqual(await pairingCode(settings, answer as typeof fetch), { code: "ABCD-EFGH", minutes: 10 });
   assert.equal(asked[0].url, "http://127.0.0.1:4848/api/pair-code");

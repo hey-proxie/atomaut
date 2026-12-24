@@ -75,7 +75,7 @@ test("create reads the key where the block says, sends it only to Linear, and re
   const sent: { url: string; authorization: string }[] = [];
   const fetch = (async (url: string, init: RequestInit = {}) => {
     sent.push({ url, authorization: (init.headers as Record<string, string>).Authorization });
-    return new Response(JSON.stringify({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }), { status: 200 });
+    return Response.json({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }, { status: 200 });
   }) as typeof globalThis.fetch;
   const source = create({}, { ...depsWith(), fetch });
   assert.equal(await source.viewer!(), "Dan Beck");
@@ -89,7 +89,7 @@ test("create reads the key where the block says, sends it only to Linear, and re
 
 test("A11-359: create sends every call through the deps' fresh-connection fetch when it has one, and through `fetch` when it has not", async () => {
   const seen: string[] = [];
-  const answer = (name: string) => (async () => { seen.push(name); return new Response(JSON.stringify({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }), { status: 200 }); }) as typeof globalThis.fetch;
+  const answer = (name: string) => (async () => { seen.push(name); return Response.json({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }, { status: 200 }); }) as typeof globalThis.fetch;
   await create({}, { ...depsWith(), fetch: answer("pooled"), freshFetch: answer("fresh") }).viewer!();
   await create({}, { ...depsWith(), fetch: answer("pooled") }).viewer!();
   assert.deepEqual(seen, ["fresh", "pooled"]);
@@ -97,7 +97,7 @@ test("A11-359: create sends every call through the deps' fresh-connection fetch 
 
 test("A11-359: only the board's process keeps the count of calls in the state folder: a short-lived one leaves the board's alone", async () => {
   const dir = tmpDir("linear-record-");
-  const answer = (async () => new Response(JSON.stringify({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }), { status: 200 })) as typeof globalThis.fetch;
+  const answer = (async () => Response.json({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }, { status: 200 })) as typeof globalThis.fetch;
   const callWith = async (extra: { recordCalls?: true }) => { await create({}, { ...depsWith(), stateDir: dir, fetch: answer, ...extra }).viewer!(); };
   await callWith({});
   assert.equal(existsSync(join(dir, "linear-calls.json")), false, "a process that is not the board writes no count");
@@ -152,7 +152,7 @@ function labelLinear({ labels = ["Ticket mode", "Bug"] as string[], teams = [{ i
     const data = query.includes("issueLabels")
       ? { issueLabels: { nodes: [...labels.map((name) => ({ name, isGroup: false })), ...groups.map((name) => ({ name, isGroup: true })), ...workspace.map((name) => ({ name, isGroup: false }))] } }
       : { teams: { nodes: teams } };
-    return new Response(JSON.stringify({ data }), { status: 200 });
+    return Response.json({ data }, { status: 200 });
   };
   return { asked, fetch };
 }

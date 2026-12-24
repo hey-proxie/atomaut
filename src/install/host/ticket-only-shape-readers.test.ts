@@ -41,7 +41,7 @@ const linear: typeof fetch = async (_url, init) => {
   const { query } = JSON.parse(String(init?.body)) as { query: string };
   const data = query.includes("issueLabels") ? { issueLabels: { nodes: [{ name: "Ticket mode", isGroup: false }] } }
     : query.includes("issues(") ? { issues: { nodes: [{ id: "uuid-FAKE-1" }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } };
-  return new Response(JSON.stringify({ data }), { status: 200 });
+  return Response.json({ data }, { status: 200 });
 };
 
 /** The doctor's deps for a machine whose host file reads `host`, and a record of what it asked of the project: the host place and the declared repositories. */

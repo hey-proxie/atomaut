@@ -53,5 +53,5 @@ function pluginCheck({ plugin, loads, why }: PluginProblems["states"]["plugins"]
 /** The fix a `why` sentence ends with: what follows its last colon, since each one says what is wrong and then how to fix it (A11-140). */
 export function fixOf(why: string): string {
   const colon = why.lastIndexOf(": ");
-  return colon < 0 ? why : why.slice(colon + 2);
+  return colon === -1 ? why : why.slice(colon + 2);
 }

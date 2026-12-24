@@ -22,8 +22,8 @@ function pageAnswering(route: string, answer: object | number | "held") {
   const fetchWith = ((input: RequestInfo | URL, init?: RequestInit) => {
     if (!String(input).endsWith(route)) return stand(input, init);
     if (answer === "held") return new Promise<Response>(() => undefined);
-    if (typeof answer === "number") return Promise.resolve(new Response(JSON.stringify({ error: "no" }), { status: answer }));
-    return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { "Content-Type": "application/json" } }));
+    if (typeof answer === "number") return Promise.resolve(Response.json({ error: "no" }, { status: answer }));
+    return Promise.resolve(Response.json(answer, { status: 200, headers: { "Content-Type": "application/json" } }));
   }) as Fetch;
   return render(<RunsApp fetchWith={fetchWith} />);
 }

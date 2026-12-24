@@ -93,7 +93,7 @@ function telegram(updates: unknown[]) {
   const controller = new AbortController();
   const said: string[] = [];
   let polls = 0;
-  const reply = (result: unknown) => new Response(JSON.stringify({ ok: true, result }));
+  const reply = (result: unknown) => Response.json({ ok: true, result });
   const nextPoll = () => {
     polls += 1;
     if (polls > 1) controller.abort();
@@ -134,7 +134,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
       const fetch: typeof globalThis.fetch = async (input) => {
         requested.push(String(input));
         controller.abort();
-        return new Response(JSON.stringify({ ok: true, result: [] }));
+        return Response.json({ ok: true, result: [] });
       };
       const code = await main({ argv, root, home, env, github, fetch, signal: controller.signal, sleep: async () => {}, out: (line) => out.push(line), err: (line) => err.push(line) });
       return { code, out, err, reached: requested.length };

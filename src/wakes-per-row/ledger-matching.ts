@@ -46,7 +46,7 @@ export function matchLedger(wakes: Wake[], entries: LedgerEntry[]): { wakes: (Wa
   const free = [...entries].sort((a, b) => a.at - b.at);
   const labelled = [...wakes].sort((a, b) => a.at - b.at).map((wake) => {
     const found = free.findLastIndex((entry) => entry.at <= wake.at + LEDGER_SKEW_MS && entry.at >= wake.at - LEDGER_LEAD_MS);
-    if (found < 0) return { ...wake, cause: "unknown", typedAt: wake.at };
+    if (found === -1) return { ...wake, cause: "unknown", typedAt: wake.at };
     const [entry] = free.splice(found, 1);
     return { ...wake, cause: entry.cause, typedAt: entry.at };
   });

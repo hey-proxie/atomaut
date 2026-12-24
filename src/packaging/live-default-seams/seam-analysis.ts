@@ -221,7 +221,7 @@ function namesReceived(call: ts.CallExpression, name: string, callee: FunctionLi
     .map((p) => (p as ts.ShorthandPropertyAssignment | ts.PropertyAssignment).name.getText());
   const index = call.arguments.findIndex((a) => identifierText(a) === name);
   const byPosition = identifierText(callee.parameters[index]?.name);
-  return byPosition === null || index < 0 ? byProperty : [...byProperty, byPosition];
+  return byPosition === null || index === -1 ? byProperty : [...byProperty, byPosition];
 }
 
 /**
@@ -392,7 +392,7 @@ function nullishSeams({ mod, fn, node, machine }: { mod: Module; fn: string; nod
 function addNullishSeam({ mod, fn, descendant, params, machine }: { mod: Module; fn: string; descendant: ts.Node; params: (string | null)[]; machine: Set<string> }, seams: Seam[]): void {
   if (!ts.isBinaryExpression(descendant) || descendant.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken || !ts.isPropertyAccessExpression(descendant.left)) return;
   const index = params.indexOf(identifierText(descendant.left.expression));
-  if (index < 0 || !reachesMachine(descendant.right, machine)) return;
+  if (index === -1 || !reachesMachine(descendant.right, machine)) return;
   seams.push({ file: mod.file, fn, line: lineOf(mod.sf, descendant), key: descendant.left.name.text, dflt: descendant.right.getText(), shape: "nullish", index, reach: "machine" });
 }
 

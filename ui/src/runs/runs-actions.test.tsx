@@ -105,7 +105,7 @@ describe("a press", () => {
 
 describe("Talk to it", () => {
   it("posts talk, and with no terminal named opens no tab", async () => {
-    const open = rstest.spyOn(window, "open");
+    const open = rstest.spyOn(globalThis, "open");
     const { fetchWith } = await pageOn(stand(() => queueWith(RUNS)));
     fireEvent.click(within(rowOf("A11-13")).getByRole("button", { name: "Talk to it" }));
     await waitFor(() => expect(posts(fetchWith, "/api/queue/A11-13/talk")).toHaveLength(1));
@@ -115,7 +115,7 @@ describe("Talk to it", () => {
 
   it("opens a blank tab in the click when the machine names a terminal, and closes it when the post is refused", async () => {
     const tab = standInTab("about:blank");
-    const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     const run = { ...talking, ticket: { key: "A11-13", title: "a talk session" } };
     await pageOn(runsStand({ runs: [run], terminal: "https://worker.example/{workspace}/{pane}", post: () => ({ status: 409, error: "no session" }) }));
     fireEvent.click(within(rowOf("A11-13")).getByRole("button", { name: "Talk to it" }));
@@ -127,7 +127,7 @@ describe("Talk to it", () => {
 
   it("points the tab at the run's terminal once the queue shows one", async () => {
     const tab = standInTab("about:blank");
-    const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     const live = { ...talking, workspace: "ws-9", pane: "p-9" };
     await pageOn(runsStand({ runs: [live], terminal: "https://worker.example/{workspace}/{pane}", post: () => queueWith([live]) }));
     fireEvent.click(within(rowOf("A11-13")).getByRole("button", { name: "Talk to it" }));

@@ -97,7 +97,7 @@ class Reader {
 
   private lineEnd(): number {
     const end = this.text.indexOf("\n", this.at);
-    return end < 0 ? this.text.length : end;
+    return end === -1 ? this.text.length : end;
   }
 
   private processInput(command: ShellCommand): void {
@@ -187,7 +187,7 @@ class Reader {
   /** Past the closing marker, the `delimiter`: its line, or inside `$(...)` the marker alone when the `)` follows it. */
   private takeMarker({ delimiter }: PendingHeredoc): void {
     const at = this.text.indexOf(delimiter, this.at);
-    if (at >= 0 && this.level > 0 && this.text[at + delimiter.length] === ")") this.at = at + delimiter.length;
+    if (at !== -1 && this.level > 0 && this.text[at + delimiter.length] === ")") this.at = at + delimiter.length;
     else this.takeLine();
   }
 
@@ -301,7 +301,7 @@ class Reader {
 
   private singleQuoted(): string {
     const found = this.text.indexOf("'", this.at + 1);
-    const end = found < 0 ? this.text.length : found;
+    const end = found === -1 ? this.text.length : found;
     const value = this.text.slice(this.at + 1, end);
     this.at = end + 1;
     return value;

@@ -114,7 +114,7 @@ test("#2538 the brief line is the FIRST order's: a follow-up to a live instance 
 function banBlock(text: string): string {
   const lines = text.split("\n");
   const start = lines.findIndex((line) => line.startsWith("> Do not run anything that reaches the fleet or the lab"));
-  assert.ok(start >= 0, "the brief carries a ban block");
+  assert.ok(start !== -1, "the brief carries a ban block");
   const block: string[] = [];
   for (let i = start; i < lines.length && lines[i].startsWith(">"); i++) block.push(lines[i]);
   return block.join("\n");

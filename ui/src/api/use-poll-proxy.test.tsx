@@ -41,7 +41,7 @@ function fetchThroughProxy(broken: Break, kind: Connection["kind"]) {
     const { pathname, search } = new URL(url, "http://page");
     const [, , name, ...rest] = pathname.split("/");
     const [status, value] = await proxy(connections, name, { request: { method: init.method ?? "GET", path: `/${rest.join("/")}${search}`, body: null }, forward });
-    return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
+    return Response.json(value, { status, headers: { "Content-Type": "application/json" } });
   }) as unknown as typeof globalThis.fetch;
 }
 
@@ -52,7 +52,7 @@ describe("usePoll unreachable versus reconnecting versus error, with the proxy's
     it(`is unreachable for an SSH connection when the proxy cannot reach it (${broken}), and keeps the data it last had`, async () => {
       const personal: ViewConnection = { name: "personal", kind: "ssh" };
       let good = true;
-      const working = createClient(personal, { fetch: (async () => new Response(JSON.stringify([{ key: "A11-1" }]))) as unknown as typeof globalThis.fetch });
+      const working = createClient(personal, { fetch: (async () => Response.json([{ key: "A11-1" }])) as unknown as typeof globalThis.fetch });
       const broke = createClient(personal, { fetch: fetchThroughProxy(broken, "ssh") });
       const { result } = renderHook(() => usePoll((signal) => (good ? working.tickets(signal) : broke.tickets(signal)), { connection: personal }));
       await advance(0);
@@ -92,7 +92,7 @@ describe("usePoll unreachable versus reconnecting versus error, with the proxy's
   });
 
   it("is reconnecting for a null connection, which addresses the local instance", async () => {
-    const client = createClient(null, { fetch: (async () => new Response(JSON.stringify({ error: "cannot reach the instance: down" }), { status: 502 })) as unknown as typeof globalThis.fetch });
+    const client = createClient(null, { fetch: (async () => Response.json({ error: "cannot reach the instance: down" }, { status: 502 })) as unknown as typeof globalThis.fetch });
     const { result } = await polling(client.tickets, { connection: null });
     expect(result.current.state).toBe("reconnecting");
   });
@@ -101,7 +101,7 @@ describe("usePoll unreachable versus reconnecting versus error, with the proxy's
 describe("usePoll with the proxy's last known data (A11-195)", () => {
   it("shows the proxy's last known data at once when the first read already finds the connection unreachable, and the data it holds once it has some", async () => {
     const personal: ViewConnection = { name: "personal", kind: "ssh" };
-    const gone = (kept: unknown) => (async () => new Response(JSON.stringify({ error: "cannot reach personal over SSH: timed out", ...(kept === undefined ? {} : { lastKnown: kept }) }), { status: 502 })) as unknown as typeof globalThis.fetch;
+    const gone = (kept: unknown) => (async () => Response.json({ error: "cannot reach personal over SSH: timed out", ...(kept === undefined ? {} : { lastKnown: kept }) }, { status: 502 })) as unknown as typeof globalThis.fetch;
     const fresh = renderHook(() => usePoll(createClient(personal, { fetch: gone({ value: [{ key: "A11-1" }], readAt: "2026-10-24T10:00:00.000Z" }) }).tickets, { connection: personal }));
     await advance(0);
     expect(fresh.result.current).toMatchObject({ state: "unreachable", data: [{ key: "A11-1" }], refusal: "cannot reach personal over SSH: timed out" });
@@ -109,7 +109,7 @@ describe("usePoll with the proxy's last known data (A11-195)", () => {
     await advance(0);
     expect(none.result.current).toMatchObject({ state: "unreachable", data: null });
     let good = true;
-    const live = createClient(personal, { fetch: (async () => new Response(JSON.stringify([{ key: "A11-2" }]))) as unknown as typeof globalThis.fetch });
+    const live = createClient(personal, { fetch: (async () => Response.json([{ key: "A11-2" }])) as unknown as typeof globalThis.fetch });
     const down = createClient(personal, { fetch: gone({ value: [{ key: "A11-1" }], readAt: "2026-10-24T10:00:00.000Z" }) });
     const holding = renderHook(() => usePoll((signal) => (good ? live.tickets(signal) : down.tickets(signal)), { connection: personal }));
     await advance(0);
@@ -120,7 +120,7 @@ describe("usePoll with the proxy's last known data (A11-195)", () => {
 
   it("ignores a last known on a failure that is not the proxy's 'cannot reach'", async () => {
     const personal: ViewConnection = { name: "personal", kind: "ssh" };
-    const client = createClient(personal, { fetch: (async () => new Response(JSON.stringify({ error: "tracker refused", lastKnown: { value: [{ key: "A11-1" }], readAt: "2026-10-24T10:00:00.000Z" } }), { status: 500 })) as unknown as typeof globalThis.fetch });
+    const client = createClient(personal, { fetch: (async () => Response.json({ error: "tracker refused", lastKnown: { value: [{ key: "A11-1" }], readAt: "2026-10-24T10:00:00.000Z" } }, { status: 500 })) as unknown as typeof globalThis.fetch });
     const { result } = renderHook(() => usePoll(client.tickets, { connection: personal }));
     await advance(0);
     expect(result.current).toMatchObject({ state: "error", data: null });

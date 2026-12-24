@@ -19,6 +19,6 @@ export function fakeServers(options: Servers = {}) {
 }
 
 function answerTo(url: string, speech: Heard["speech"], { transcript = () => "", bytesPerChar = 1 }: Servers): Response {
-  if (url.endsWith("/audio/transcriptions")) return new Response(JSON.stringify({ text: transcript() }));
+  if (url.endsWith("/audio/transcriptions")) return Response.json({ text: transcript() });
   return new Response(speech === undefined ? "{}" : new Uint8Array(speech.input.length * bytesPerChar).fill(65));
 }
