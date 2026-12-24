@@ -36,7 +36,7 @@ for (const [what, over] of [["that has run out", { until: NOW }], ["of another b
   test(`with a hold ${what} the same queue starts`, async () => {
     const made = held(over);
     await made.pool.tick();
-    assert.notEqual(made.entry("NBF-1").phase, "queued");
+    assert.deepEqual(phases(made).filter((phase) => phase === "queued"), [], "so each of the three was held by the hold and by nothing else");
     assert.ok(starts(made).length > 0);
   });
 }
@@ -46,4 +46,28 @@ test("a hold that cannot be parsed does not hold the board", async () => {
   writeFileSync(rebootHoldPath(made.settings.stateDir), "{torn");
   await made.pool.tick();
   assert.notEqual(made.entry("NBF-1").phase, "queued");
+});
+
+test("a hold written while the preflight is asked for a due deciding round stops the publish and new-ticket runs that follow it", async () => {
+  const made = poolFixture({ keys: ["NBF-1"], now: () => NOW, tickets: { preflight: [{ name: "ready", run: "true" }] } });
+  made.store.set({ ...made.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 1 },
+    writers: [{ id: "w1", request: "x", mode: "create", placement: "auto", phase: "queued", queuedAt: 1 }] } as never);
+  const decider = { review: [], standoff: { stage: "planner" }, blockers: [], blockersReadAt: NOW, paths: [], queuedAt: 0 };
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, ...decider })) } as never);
+  const hold = rebootHoldStore({ stateDir: () => made.settings.stateDir, bootId: () => BOOT });
+  const pool = made.restart({ preflight: async () => { hold.write(NOW, NOW + 60_000); return { status: 0, timedOut: false, output: "" }; } });
+  await pool.tick();
+  assert.deepEqual(phases(made), ["queued", "queued", "queued"]);
+  assert.equal(starts(made).length, 0);
+});
+
+test("a hold written while the first of two chained stacked rounds opens keeps the second queued", async () => {
+  const made = poolFixture({ keys: ["NBF-1", "NBF-2"], now: () => NOW });
+  const round = { review: [{ repo: "a/b", url: "https://github.com/a/b/pull/1" }], stackBase: { key: "NBF-0", repo: "not-cloned", branch: "nbf-0", sha: "a".repeat(40) } };
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, ...round })) } as never);
+  const hold = rebootHoldStore({ stateDir: () => made.settings.stateDir, bootId: () => BOOT });
+  const pool = made.restart({ herdr: (args: string[]) => { if (args.includes("start")) hold.write(NOW, NOW + 60_000); return made.herdr.run(args); } });
+  await pool.tick();
+  assert.equal(starts(made).length, 1);
+  assert.equal(made.entry("NBF-2").phase, "queued");
 });

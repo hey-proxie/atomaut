@@ -357,10 +357,14 @@ async function stopAndDrain(deps: RebootDeps, drain: Drain): Promise<RebootResul
  */
 async function drainThenReboot(deps: RebootDeps, drain: Drain): Promise<RebootResult> {
   const result = await rebootWhenDrained(deps, drain).catch((cause) => {
-    putBack(deps, drain.host);
-    throw cause;
+    throw withWarnings(cause, notPutBack({ host: drain.host, ...putBack(deps, drain.host) }));
   });
   return result.outcome === "rebooted" ? result : { ...result, ...putBack(deps, drain.host) };
+}
+
+/** `cause` as it is, or, when something could not be put back, an error that says so too, in `warnings`. */
+function withWarnings(cause: unknown, warnings: string): unknown {
+  return warnings === "" ? cause : new Error(`${describe(cause)}.${warnings}`, { cause });
 }
 
 async function rebootWhenDrained(deps: RebootDeps, { host, reading, previous }: Drain): Promise<RebootResult> {

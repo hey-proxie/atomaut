@@ -69,7 +69,7 @@ import { withoutKeys } from "../lib/without-keys.ts";
 import { errorLine } from "./error-line.ts";
 
 /** How the short runs open (HEY-284). Each is a function of this module, declared below. */
-const STARTERS: Starters = { publish: (ctx) => startPublish(ctx), writer: (ctx, run) => startWriter(ctx, run), preflight: (ctx) => preflightHold(ctx) };
+const STARTERS: Starters = { publish: (ctx) => (isRebootHeld(ctx) ? Promise.resolve() : startPublish(ctx)), writer: (ctx, run) => (isRebootHeld(ctx) ? Promise.resolve() : startWriter(ctx, run)), preflight: (ctx) => preflightHold(ctx) };
 
 /** herdr waits on Claude's start; a slow one has been measured past 30 s (`wake.ts`'s start budget), so a start gets 90. */
 const START_TIMEOUT_MS = 90_000;
@@ -286,6 +286,9 @@ export async function readHeads(ctx: PoolContext, keys: readonly string[]): Prom
   update(ctx, (queue) => recordHeads(queue, heads));
 }
 
+/** Whether the pool `ctx` starts nothing more, asked after a wait: the instance is stopping, or the host is draining for a reboot. */
+const isShutToStarts = (ctx: PoolContext): boolean => ctx.fillState.isStopping() || isRebootHeld(ctx);
+
 /** A stacked review round's merge before it starts, when there is nothing to merge in, or none could be made (A11-150). */
 const NO_MERGE = { held: null, feedback: null } as const;
 
@@ -396,7 +399,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
   forgetBoardWaits(ctx);
   const short = nothingToOffer(ctx, at) ?? await startDueShortRuns(ctx, at, STARTERS);
   await openBesideShortRuns(ctx, short.opening, startChosenRuns({ ctx, load, cores, at, short }));
-  if (!isRebootHeld(ctx)) await startWaitingRuns(ctx, at, STARTERS);
+  await startWaitingRuns(ctx, at, STARTERS);
   noteFillCompleted(ctx);
 }
 
@@ -929,7 +932,7 @@ export function talkTo(ctx: PoolContext, key: string): void {
  */
 async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   const { now } = ctx;
-  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || ctx.fillState.isStopping()) return;
+  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || isShutToStarts(ctx)) return;
   if (queued.batch !== undefined) update(ctx, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
   update(ctx, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, now(), workerOf(ctx)), [entry.ticket.key], toolPinOf(ctx)));

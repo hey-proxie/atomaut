@@ -18,7 +18,7 @@ import { driftReport } from "./host-units.ts";
 import { hostDriftOrders } from "./work-gate.ts";
 import { shippedUnitText, shippedUnits } from "./host-units/shipped-unit-texts-and-declarations.ts";
 import { unitDrift, unitState } from "./host-units/host-drift-findings-and-notes.ts";
-import { homeHostConfig } from "./host-config.ts";
+import { homeHostConfig, readUnitsDeclaration } from "./host-config.ts";
 import { trackedTopLevelDirs } from "./region-paths.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
@@ -332,6 +332,12 @@ describe("HEY-344: the units carry the host's own prefix", () => {
     assert.deepEqual([rig.calls, rig.holds], [[], []]);
   });
 
+  test("the names the drain uses are names of shipped units, whatever this checkout's prefix is", () => {
+    const { tickTimer, tickService, rebootService, interruptibleService } = rebootUnits(readUnitsDeclaration().prefix);
+    const shipped = shippedUnits();
+    assert.deepEqual([tickTimer, tickService, rebootService, interruptibleService].filter((unit) => !shipped.includes(unit)), []);
+  });
+
   test("the code of the reboot spells no `a11ign-` unit name, comments excluded", () => {
     const sources = ["./host-kernel.ts", "./install/reboot-drain.ts", "./install/reboot-read-back.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
     const code = sources.join("\n").split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
@@ -418,6 +424,13 @@ describe("HEY-344: a host that serves tickets", () => {
     thrown.deps.sleep = async () => { throw new Error("interrupted"); };
     await assert.rejects(drainedReboot(thrown.deps as any), /interrupted/);
     assert.equal(thrown.holds.at(-1), "released");
+  });
+
+  test("a drain that throws says what it could not put back", async () => {
+    const rig = host({ facts: TICKETS });
+    rig.deps.sleep = async () => { throw new Error("interrupted"); };
+    rig.deps.hold.clear = () => { throw new Error("EACCES"); };
+    await assert.rejects(drainedReboot(rig.deps as any), /interrupted.*THE BOARD'S STARTS ARE STILL HELD/);
   });
 
   test("a hold that cannot be removed is said, and not claimed as released", async () => {
