@@ -5,7 +5,7 @@
  */
 
 import { quoted } from "../brief-common.ts";
-import { END_AT_PUSH } from "../ci-wait.ts";
+import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { DISPUTED_REVIEW, REVIEWED_DISPUTED } from "./review-brief-rules.ts";
 
 /**

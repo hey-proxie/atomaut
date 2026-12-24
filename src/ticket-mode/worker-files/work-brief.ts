@@ -19,7 +19,7 @@ import { lessonsText, type RepoLessons } from "../retro/lessons-brief.ts";
 import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-scope.ts";
-import { END_AT_PUSH } from "../ci-wait.ts";
+import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { EVIDENCE_BUDGET_RULE } from "../evidence-budget.ts";
 import { LIVE_HOST_RULE } from "../live-host-rule.ts";
 import { localReviewStep } from "../local-review-record.ts";

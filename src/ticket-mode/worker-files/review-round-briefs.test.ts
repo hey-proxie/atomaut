@@ -3,7 +3,7 @@
 /** The briefs of a review round: the feedback or approval it answers, the conflict it merges first, the checks it never waits for, and the review of its diff before the push. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { END_AT_PUSH } from "../ci-wait.ts";
+import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { CONFLICT_LINE, briefText, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "../worker-files.ts";
 import { ticketReadOf } from "../ticket-read.ts";
 import { ticket, clones, reviewed, review, PR_REVIEW, briefWith, REVIEWED_PR } from "./brief-fixture.ts";

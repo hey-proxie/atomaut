@@ -7,8 +7,8 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "n
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { checkGate } from "./check-gate.ts";
-import { ciWaitRefusal } from "./ci-wait.ts";
+import { checkGate } from "./hook/check-gate.ts";
+import { ciWaitRefusal } from "./hook/ci-wait.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pr-base-rule.ts";
 import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull, type OpenedPull } from "./opened-record.ts";
 import { readCreated, createdTicketOf } from "./run-filing/writer.ts";

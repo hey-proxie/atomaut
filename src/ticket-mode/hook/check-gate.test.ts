@@ -5,10 +5,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { gitOutput, stampPathOf, writeStamp } from "../lib/check-stamp.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { pushesOf } from "./shell-reading/git-commands.ts";
-import { main } from "./hook.ts";
+import { gitOutput, stampPathOf, writeStamp } from "../../lib/check-stamp.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { pushesOf } from "../shell-reading/git-commands.ts";
+import { main } from "../hook.ts";
 
 const PUSH = "git push -u origin b";
 const WITH_CHECK = { scripts: { "check:changed": "node scripts/check-changed.ts" } };

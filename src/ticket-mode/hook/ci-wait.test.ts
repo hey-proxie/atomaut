@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_WAIT_WHY, ciWaitRefusal, END_AT_PUSH, LONGEST_SLEEP_SECONDS, PAUSE_BEFORE_READ_SECONDS } from "./ci-wait.ts";
-import { toolVerdict } from "./hook.ts";
+import { toolVerdict } from "../hook.ts";
 
 /**
  * The hook's verdict on a Bash command. Text that only mentions a wait, such as a pull request body, a reply or a heredoc, is not a wait: the hook judges the command.
