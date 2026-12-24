@@ -59,19 +59,19 @@ function hasRound(entry: Entry): boolean {
 /**
  * What to do with the hold on `url` that nothing wants now, placed for the ticket `key`: lift it, drop it from the record, or keep it for a round of the `queue` that has not answered, which no record `forPerson` alone waits on.
  * The label also holds a pull request the queue removed three times, and that hold is the queue record's to lift, on the next push.
- * A record `forPerson` alone has no round to leave a closed pull request's label to, so it is lifted: one reopened would keep a label nothing knows of (HEY-368).
+ * A closed pull request is not forgotten as a merged one is: one reopened would keep a label nothing knows of (HEY-368).
  */
 function unwanted(queue: Queue, url: string, { key, forPerson }: Hold): "lift" | "forget" | "keep" {
   const entry = queue.entries.find((each) => each.ticket.key === key);
   if (entry === undefined) return "lift";
-  if (forPerson !== true && isOver(entry, url)) return "forget";
+  if (hasMerged(entry, url)) return "forget";
   const roundUnanswered = entry.phase !== "finished" || !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? "");
   if (forPerson !== true && roundUnanswered) return "keep";
   const card = entry.queueHeads?.[url];
   return (card?.holding?.before ?? card)?.step === "held" ? "forget" : "lift";
 }
 
-/** Whether the pull request at `url` is the run `entry`'s and has merged or closed. */
-function isOver(entry: Entry, url: string): boolean {
-  return pullsOf(entry).some((pull) => pull.url === url) && !openPulls(entry).some((pull) => pull.url === url);
+/** Whether the pull request at `url` is the run `entry`'s and has merged. */
+function hasMerged(entry: Entry, url: string): boolean {
+  return entry.pullStates?.[url] === "merged" && pullsOf(entry).some((pull) => pull.url === url);
 }
