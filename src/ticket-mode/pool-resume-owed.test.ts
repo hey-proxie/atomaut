@@ -2,9 +2,10 @@
 // no-token: gh -- herdr, the tracker, the clock, the code host and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName } from "./pool.ts";
+import { ticketDir } from "./ticket-paths.ts";
 import { RESTARTS_FILE, RESUME_PROMPT } from "./pool-resume.ts";
 import { owedAfter, stillOwed, type OwedRuns } from "./pool-resume/owed-runs.ts";
 import { T0, MIN, PANES, createdWith, liveRuns } from "./pool-resume-fixture.ts";
@@ -185,4 +186,53 @@ test("HEY-357: a herdr start adds its runs to what a boot owes, which stays owed
   assert.equal(owedAfter(owed, { restart: "instance", entries, at: T0 + 2 * MIN }), owed);
   assert.equal(stillOwed(run.entry("NBF-1"), owed["NBF-1"]), true);
   assert.equal(stillOwed({ ...run.entry("NBF-1"), startedAt: T0 + 2 * MIN }, owed["NBF-1"]), false);
+});
+
+test("HEY-357: a run with no outcome file whose boot prompt herdr refused is not ended or replaced while the retry waits", async () => {
+  const run = await waitingOnShell();
+  rmSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"));
+  run.refusing.reason = "agent is busy";
+  boot(run, ["NBF-1"]);
+  await run.advance(30_000);
+  await run.advance(30_000);
+  const { phase, freshAgent, pane } = run.entry("NBF-1");
+  assert.deepEqual([phase, freshAgent, pane], ["running", undefined, PANES["NBF-1"]]);
+});
+
+test("HEY-357: after a boot an environment that cannot be read yet keeps a waiting run owed, and it is started again once the read shows the loss", async () => {
+  const pane = { unread: false, env: (_pane: string): Record<string, string> | null => null };
+  const run = await liveRuns(["NBF-1"], { paneEnv: (id) => (pane.unread ? null : pane.env(id)) });
+  pane.env = (id) => run.herdr.envs.get(id) ?? null;
+  await says(run, ["NBF-1"], { reason: "waiting on the pull request", waitingOn: OUTSIDE, until: UNTIL });
+  const before = createdWith(run.herdr.calls).length;
+  run.herdr.restoreWithoutEnvironment();
+  pane.unread = true;
+  boot(run, ["NBF-1"]);
+  await run.advance(30_000);
+  assert.deepEqual(owedKeys(run), ["NBF-1"]);
+  pane.unread = false;
+  await run.advance(30_000);
+  assert.deepEqual(startedFor(run, before), ["NBF-1"]);
+});
+
+test("HEY-357: a herdr start that cannot be read in the boot's pass is no herdr restart later, so a wait outside the host stays", async () => {
+  const run = await waitingOutside();
+  run.held.herdr = null as unknown as string;
+  boot(run, ["NBF-1"]);
+  await run.advance(30_000);
+  run.held.herdr = "2";
+  await run.advance(30_000);
+  assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
+});
+
+test("HEY-357: an owed run that wrote an outcome file since the boot is not told of the restart", async () => {
+  const run = await waitingOnShell();
+  boot(run, ["NBF-1"], "unknown");
+  await run.advance(30_000);
+  await run.advance(30_000);
+  run.write("NBF-1", { kind: "working", reason: "a new build", waitingOn: "a new shell", until: UNTIL });
+  run.status.set(herdrName("NBF-1"), "idle");
+  await run.advance(30_000);
+  assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
+  assert.deepEqual(owedKeys(run), []);
 });

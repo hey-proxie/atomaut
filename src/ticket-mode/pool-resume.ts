@@ -7,7 +7,7 @@
  * now goes through {@link agentTargetAsync}: the run's pane, or the root pane of the workspace herdr lists under the run's label. Never the name.
  *
  * A RESTART IS READ, NOT GUESSED. `restarts.json` in the state folder keeps this boot's id and when herdr's service last started. A new boot id, a new herdr start, or this instance's first watch pass is a restart,
- * and in that same pass every live run whose agent is idle at a prompt, or whose pane shows it was interrupted, and that has written no outcome since, is sent {@link RESUME_PROMPT} once, and its card says so.
+ * and every live run whose agent is idle at a prompt, or whose pane shows it was interrupted, and that has written no outcome since, is sent {@link RESUME_PROMPT} once, in that pass or, for a run still owed one, a later one, and its card says so.
  * A run whose workspace is gone is not here: `reconcile` (pool-readopt.ts) queues it again, first, with a line in its brief.
  *
  * WHAT A BOOT OR A HERDR RESTART OWES OUTLIVES THE INSTANCE (HEY-357). `restarts.json` lists the runs still to be resumed ({@link owedAfter}) until each is dealt with, and a later pass, a new instance's included,
@@ -41,6 +41,7 @@ import { restartReviewersAfter } from "./reviewer-after-restart/restart-reviewer
 import { withoutKeys } from "../lib/without-keys.ts";
 import { readRestartOwed, readRestartRecord, restartsPath, settleOwed, settleResumed, settleRun, type Restart, type RestartRead } from "./pool-resume/restart-reading.ts";
 import { lostEnvironment, noteLostEnvironment } from "./pool-resume/lost-environment.ts";
+import { outsideWaitAnswer } from "./pool-resume/outside-wait.ts";
 import { awaitsOutcome } from "./pool-resume/awaits-outcome.ts";
 import { judgedBy, refusedSince, restartable, resumedSince, stillOwed, type OwedRun } from "./pool-resume/owed-runs.ts";
 
@@ -144,7 +145,7 @@ type PromptOnePr = Readonly<{ ctx: PoolContext; status: ReadonlyMap<string, stri
 
 /**
  * One run the restart prompts, or leaves alone: it is taken as the queue holds it now, settled when the restart has nothing left to do for it, and otherwise looked at ({@link lookAtRun}). A run already prompted
- * in this pass is not prompted again, and one herdr refused a boot's prompt is left for a minute.
+ * in this pass is not prompted again, and one herdr refused a boot's prompt is left for a minute, counted with the prompted so the watch does not end it meanwhile for having no outcome.
  * @param pr the pool, the status this pass read, the restart, the listed run and the runs prompted so far
  */
 async function promptOne(pr: PromptOnePr): Promise<void> {
@@ -155,21 +156,24 @@ async function promptOne(pr: PromptOnePr): Promise<void> {
   const place = runPlace(ctx, entry);
   if (judged === null || prompted.has(place.name)) return;
   if (dealtWith(ctx, entry, { dir: place.dir, owed: judged.owed })) return settleRun(ctx, entry);
-  if (judged.owed !== undefined && refusedSince(entry.resume, judged.owed) && refusedJustNow(entry.resume, ctx.now())) return;
-  await lookAtRun(pr, { entry, place, restart: judged.restart });
+  if (judged.owed !== undefined && refusedSince(entry.resume, judged.owed) && refusedJustNow(entry.resume, ctx.now())) return void prompted.add(place.name);
+  await lookAtRun(pr, { entry, place, ...judged });
 }
 
 /**
- * Whether the restart has nothing left to do for the run of `entry`, in the folder `dir`: it wrote its outcome, the watch of `ctx` is about to tell it of a decline, or it has had the resume it is `owed`. A herdr
+ * Whether the restart has nothing left to do for the run of `entry`, in the folder `dir`: it wrote its outcome, or any outcome file since the restart, the watch of `ctx` is about to tell it of a decline, or it has had the resume it is `owed`. A herdr
  * restart's refused prompt counts as had: the idle watch tries it again.
  */
 function dealtWith(ctx: PoolContext, entry: Entry, { dir, owed }: Readonly<{ dir: string; owed: OwedRun | undefined }>): boolean {
-  if (!awaitsOutcome(entry, dir) || untoldDecline(ctx, entry)) return true;
+  if (!awaitsOutcome(entry, dir) || untoldDecline(ctx, entry) || writtenSince(dir, owed)) return true;
   return owed !== undefined && resumedSince(entry.resume, owed) && !(owed.restart === "boot" && refusedSince(entry.resume, owed));
 }
 
-/** The run {@link lookAtRun} looks at, as the queue holds it now, with its place and the restart it is judged by. */
-type JudgedRun = Readonly<{ entry: Entry; place: RunPlace; restart: Restart }>;
+/** Whether the run in `dir` wrote its outcome file after the restart `owed` was read: it has run since, and a prompt would tell it of a restart it is past. */
+const writtenSince = (dir: string, owed: OwedRun | undefined): boolean => owed !== undefined && (outcomeWrittenAt(dir) ?? 0) > owed.at;
+
+/** The run {@link lookAtRun} looks at, as the queue holds it now, with its place, the restart it is judged by and what it is owed. */
+type JudgedRun = Readonly<{ entry: Entry; place: RunPlace; restart: Restart; owed?: OwedRun }>;
 
 /**
  * A run the restart still has something to do for (`run`, on the pool, status and prompted runs of `pr`): told of a lost environment when it works, and prompted when it sits at a prompt ({@link atPrompt}).
@@ -186,8 +190,8 @@ async function lookAtRun(pr: PromptOnePr, run: JudgedRun): Promise<void> {
 /** The run `run` of {@link lookAtRun} that is not working, seen as `seen`: prompted or queued to be started again when it is at a prompt, and settled when it is left on its wait, on the pool and prompted runs of `pr`. */
 async function promptIfAtPrompt(pr: PromptOnePr, run: JudgedRun, seen: string | undefined): Promise<void> {
   const { ctx, prompted } = pr;
-  const { entry, place, restart } = run;
-  const answer = await atPrompt({ ctx, restart, entry, place, seen });
+  const { entry, place, restart, owed } = run;
+  const answer = await atPrompt({ ctx, restart, entry, place, seen, owedAt: owed?.at });
   if (answer === "waits") return settleRun(ctx, entry);
   if (answer !== "prompt") return;
   prompted.add(place.name);
@@ -196,14 +200,14 @@ async function promptIfAtPrompt(pr: PromptOnePr, run: JudgedRun, seen: string | 
 }
 
 /** What the at-a-prompt question runs over: the pool, the restart, the run, its place and the status this pass read for it. */
-type PromptAtPr = Readonly<{ ctx: PoolContext; restart: Restart; entry: Entry; place: RunPlace; seen: string | undefined; }>;
+type PromptAtPr = Readonly<{ ctx: PoolContext; restart: Restart; entry: Entry; place: RunPlace; seen: string | undefined; owedAt: number | undefined; }>;
 
 /** What a restart does with a run now: it prompts it, it leaves it on its wait, or it cannot tell yet (not at a prompt, or gone meanwhile). */
 type AtPrompt = "prompt" | "waits" | "not-yet";
 
 /**
  * Whether the run of `entry` at `place`, seen as `seen` this pass, is at a prompt the restart resumes: one that sits (idle or done), or one whose pane says it was
- * interrupted. A working one, or one on a dialog, is not; an instance restart does not prompt a run kept waiting on its own wait, nor a boot one waiting on something outside the host ({@link waitsOutsideHost});
+ * interrupted. A working one, or one on a dialog, is not; an instance restart does not prompt a run kept waiting on its own wait, nor a boot one waiting on something outside the host ({@link outsideWaitAnswer});
  * and a run that stopped being resumable while the screen was read is not prompted. An `unknown` agent, which herdr may not read for an interrupted session, is resumed when its pane says it was interrupted.
  * @param pr the pool, the restart, the run, its place and the status this pass read for it
  */
@@ -214,27 +218,19 @@ async function atPrompt(pr: PromptAtPr): Promise<AtPrompt> {
   const screen = await readScreen(ctx, place);
   const interrupted = screen?.includes(INTERRUPTED) === true;
   if (!sitting && !interrupted) return "not-yet";
-  if (!interrupted && await leftOnItsWait(pr, screen)) return "waits";
+  const left = interrupted ? null : await leftOnItsWait(pr, screen);
+  if (left !== null) return left;
   return stillResumable(ctx, entry) ? "prompt" : "not-yet";
 }
 
 /**
- * Whether the `restart` leaves the run of `entry` at `place`, at a prompt and not interrupted, on its wait: an instance's own start one kept waiting ({@link keptWaiting}, over the `screen` read through `ctx`), a boot
- * one waiting outside the host. A herdr restart leaves none.
+ * What the restart of `pr` answers for its run, at a prompt and not interrupted, when it leaves it unprompted, or null when it is to be prompted: an instance's own start leaves a run kept waiting
+ * ({@link keptWaiting}, over the `screen` already read), a boot one waiting outside the host ({@link outsideWaitAnswer}). A herdr restart leaves none.
  */
-async function leftOnItsWait({ ctx, restart, entry, place }: PromptAtPr, screen: string | null): Promise<boolean> {
-  if (restart === "instance") return keptWaiting(ctx, entry, screen);
-  return restart === "boot" && waitsOutsideHost(ctx, entry, place);
-}
-
-/**
- * Whether the run of `entry` at `place`, read through `ctx`, is on a declared wait a boot does not end: a list of events the board reads for it (`waits`, never a `waitingOn` string, which its own shell held), still inside its `until` and not yet
- * woken. A pane that lost its environment is not left: the run is started again with it, and its wait kept, or its pull request would be refused later.
- */
-async function waitsOutsideHost(ctx: PoolContext, entry: Entry, place: RunPlace): Promise<boolean> {
-  const note = entry.working;
-  if (note?.waits === undefined || note.woke !== undefined || ctx.now() >= deadlineOf(note)) return false;
-  return (await lostEnvironment(ctx, entry, place)).length === 0;
+async function leftOnItsWait(pr: PromptAtPr, screen: string | null): Promise<"waits" | "not-yet" | null> {
+  const { ctx, restart, entry } = pr;
+  if (restart === "instance") return await keptWaiting(ctx, entry, screen) ? "waits" : null;
+  return restart === "boot" ? outsideWaitAnswer(ctx, pr) : null;
 }
 
 /** Whether the run of `entry` in `ctx`, which an instance's restart did not interrupt, is waiting, not stuck: on its wait ({@link onItsWait}), or on background work ({@link hasBackgroundWork}, over the `screen` already read). */

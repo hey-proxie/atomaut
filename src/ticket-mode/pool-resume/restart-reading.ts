@@ -93,9 +93,14 @@ function restartSeen(ctx: PoolContext, before: RestartRecord | null, now: Restar
   return restartBetween(before, now) ?? (first ? "instance" : null);
 }
 
-/** The values of this pass: the `bootId` and `herdrStartedAt` read, each else the one the record `before` holds. PURE. */
-const valuesNow = ({ bootId, herdrStartedAt }: Readonly<{ bootId: string | null; herdrStartedAt: string | null }>, before: RestartRecord | null): RestartRecord =>
-  ({ bootId: bootId ?? before?.bootId ?? null, herdrStartedAt: herdrStartedAt ?? before?.herdrStartedAt ?? null });
+/**
+ * The values of this pass: the `bootId` and `herdrStartedAt` read, each else the one the record `before` holds. PURE. A herdr start that cannot be read on a new boot is left unknown: the one on record belongs to the
+ * boot before, and the next good read would pass for a herdr restart, which prompts the runs the boot left on their waits (HEY-357).
+ */
+function valuesNow({ bootId, herdrStartedAt }: Readonly<{ bootId: string | null; herdrStartedAt: string | null }>, before: RestartRecord | null): RestartRecord {
+  const booted = bootId !== null && before !== null && bootId !== before.bootId;
+  return { bootId: bootId ?? before?.bootId ?? null, herdrStartedAt: herdrStartedAt ?? (booted ? null : before?.herdrStartedAt ?? null) };
+}
 
 /** The record of the `bootId`, the `herdrStartedAt` and the `owed` runs, which are left out when no run is owed. PURE. */
 const recordOf = ({ bootId, herdrStartedAt }: RestartRecord, owed: OwedRuns): RestartRecord => ({ bootId, herdrStartedAt, ...(Object.keys(owed).length === 0 ? {} : { owed }) });
@@ -153,7 +158,8 @@ function writeRestartRecord(path: string, record: RestartRecord): void {
 function restartBetween(before: RestartRecord | null, now: RestartRecord): Restart | null {
   if (before === null) return null;
   if (now.bootId !== null && now.bootId !== before.bootId) return "boot";
-  return now.herdrStartedAt !== null && now.herdrStartedAt !== before.herdrStartedAt ? "herdr" : null;
+  const known = before.herdrStartedAt !== null && now.herdrStartedAt !== null;
+  return known && now.herdrStartedAt !== before.herdrStartedAt ? "herdr" : null;
 }
 
 /**

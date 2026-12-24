@@ -34,7 +34,8 @@ export async function lostEnvironment(ctx: PoolContext, entry: Entry, place: Run
   return held === null ? [] : lostKeys(runEnvOf(ctx, entry), held);
 }
 
-async function readPaneEnv(ctx: PoolContext, place: RunPlace) {
+/** The environment of the Claude process in the pane of the run at `place`, asked through `ctx`, or null when it cannot be read. */
+export async function readPaneEnv(ctx: PoolContext, place: RunPlace) {
   try {
     return await ctx.paneEnv(await agentTargetAsync(ctx, place));
   } catch {
