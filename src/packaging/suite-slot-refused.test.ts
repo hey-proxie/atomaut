@@ -6,7 +6,7 @@
  * itself fails soon.
  */
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { getPriority, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -24,9 +24,10 @@ const MAX_NICE = 19;
 const REFUSAL = /`ionice` failed \(stub ionice refuses\), so this suite is NOT being run/;
 
 const scratch = mkdtempSync(join(tmpdir(), "suite-slot-refused-"));
-const holders: ChildProcess[] = [];
+/** How to end each process this file leaves running. */
+const endings: (() => void)[] = [];
 after(() => {
-  for (const holder of holders) holder.kill("SIGKILL");
+  for (const end of endings) end();
   rmSync(scratch, { recursive: true, force: true });
 });
 let counter = 0;
@@ -50,8 +51,8 @@ const runsLogged = (dir: string): number => (existsSync(join(dir, RUNS_LOG)) ? r
 
 /** Hold slot 0 of `dir` from another process, until this file ends. */
 async function holdOneSlot(dir: string): Promise<void> {
-  const holder = spawn("flock", [join(dir, "slot-0.lock"), "sh", "-c", "echo held; exec sleep 120"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
-  holders.push({ kill: () => process.kill(-holder.pid!, "SIGKILL") } as unknown as ChildProcess);
+  const holder = spawn("flock", [lockFiles(dir)[0], "sh", "-c", "echo held; exec sleep 120"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+  endings.push(() => process.kill(-holder.pid!, "SIGKILL"));
   await new Promise((done) => holder.stdout?.once("data", done));
   assert.deepEqual(lockFiles(dir).map(isLocked), [true, false]);
 }
@@ -104,27 +105,27 @@ describe("a suite slot refused because ionice failed", () => {
 
   test("leaves no slot held, no slot variable and no record of a run", () => {
     const dir = fresh("slots");
-    const after = inChild(dir, stubIonice(REFUSE), `
+    const seen = inChild(dir, stubIonice(REFUSE), `
 const refusal = await attempt();
 console.log(JSON.stringify({ refusal, variable: process.env.${SLOT_ENV} ?? null, locked: held() }));
 `) as { refusal: string; variable: string | null; locked: number };
-    assert.match(after.refusal, REFUSAL);
-    assert.deepEqual([after.variable, after.locked, runsLogged(dir)], [null, 0, 0]);
+    assert.match(seen.refusal, REFUSAL);
+    assert.deepEqual([seen.variable, seen.locked, runsLogged(dir)], [null, 0, 0]);
   });
 
   test("gives a proper run to a second load when the failure was passing", () => {
     const dir = fresh("slots");
-    const marker = join(fresh("marker"), "failed-once");
-    const bin = stubIonice(`echo call >> '${marker}'\n[ "$(wc -l < '${marker}')" -gt 1 ] && exit 0\n${REFUSE}`);
-    const after = inChild(dir, bin, `
+    const calls = join(fresh("ionice"), "calls");
+    const bin = stubIonice(`echo call >> '${calls}'\n[ "$(wc -l < '${calls}')" -gt 1 ] && exit 0\n${REFUSE}`);
+    const seen = inChild(dir, bin, `
 const first = await attempt();
 const second = await attempt();
 console.log(JSON.stringify({ first, second, variable: process.env.${SLOT_ENV} ?? null, nice: getPriority() }));
 `) as { first: string; second: string | null; variable: string; nice: number };
-    assert.match(after.first, REFUSAL);
-    assert.deepEqual([after.second, after.variable, runsLogged(dir)], [null, "0", 1]);
-    assert.equal(readFileSync(marker, "utf8"), "call\ncall\n", "the second load lowered the priority itself");
-    assert.equal(after.nice, Math.min(MAX_NICE, getPriority() + NICE_LEVEL), "the refused load added no niceness of its own");
+    assert.match(seen.first, REFUSAL);
+    assert.deepEqual([seen.second, seen.variable, runsLogged(dir)], [null, "0", 1]);
+    assert.equal(readFileSync(calls, "utf8"), "call\ncall\n", "the second load lowered the priority itself");
+    assert.equal(seen.nice, Math.min(MAX_NICE, getPriority() + NICE_LEVEL), "the refused load added no niceness of its own");
   });
 
   test("is a refusal, not a crash, when ionice cannot be started", () => {
@@ -137,7 +138,7 @@ console.log(JSON.stringify({ first, second, variable: process.env.${SLOT_ENV} ??
 
   test("frees the slot on an error that is no refusal, and throws that error", () => {
     const dir = fresh("slots");
-    const after = inChild(dir, stubIonice("exit 0"), `
+    const seen = inChild(dir, stubIonice("exit 0"), `
 import os from "node:os";
 import { syncBuiltinESMExports } from "node:module";
 os.setPriority = () => { throw new Error("the thread has ended"); };
@@ -145,6 +146,6 @@ syncBuiltinESMExports();
 const thrown = await attempt();
 console.log(JSON.stringify({ thrown, variable: process.env.${SLOT_ENV} ?? null, locked: held() }));
 `);
-    assert.deepEqual(after, { thrown: "the thread has ended", variable: null, locked: 0 });
+    assert.deepEqual(seen, { thrown: "the thread has ended", variable: null, locked: 0 });
   });
 });

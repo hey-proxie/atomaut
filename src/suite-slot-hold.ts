@@ -77,8 +77,9 @@ function makeSlotDirectory(dir: string): void {
 }
 
 /**
- * Take a slot for `hold`, lower the priority, and only then say in its `env` that this process is inside one. A CONFIG THAT THROWS IS LOADED AGAIN, in this process, and the loader drops the first
- * error (HEY-346): a refusal that left {@link SLOT_ENV} set let that second load run the suite at normal priority, and one that left the slot held made it wait for itself.
+ * Take a slot for `hold`, lower the priority, and only then say in its `env` that this process is inside one.
+ *
+ * A CONFIG THAT THROWS IS LOADED AGAIN, in this process, and the loader drops the first error (HEY-346): a refusal that left {@link SLOT_ENV} set let that second load run the suite at normal priority, and one that left the slot held made it wait for itself.
  */
 async function holdSlot(hold: Hold): Promise<void> {
   const { slotDir, label, write, env } = hold;
