@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { readBoardKey } from "./board-key.ts";
+import { readBoardKey, type KeyRemedies } from "./board-key.ts";
 import { createRemotes, localTerminal, redact, Unreachable, type Link, type Remotes } from "./remote.ts";
 
 export type LocalConnection = Readonly<{ name: string; kind: "local" }>;
@@ -41,19 +41,27 @@ const KEY_FILE_REMEDIES = { missing: "copy that instance's board.key there, with
  */
 export function readConnections(dir: string = configDir(), read: (path: string) => string = (file) => readFileSync(file, "utf8"), home: string = homedir()): ConnectionsRead {
   for (const file of ["connections.json", "profiles.json"]) {
-    const path = join(dir, file);
-    const text = readOneFile(path, read);
-    if (text === null) continue;
-    if (typeof text !== "string") return text;
-    const migrated = file === "profiles.json" ? `read ${path} as the connections file: rename it to connections.json, as profiles.json is read only until the next major version` : null;
-    try {
-      return { connections: parseConnections(JSON.parse(text), home), refusal: null, migrated };
-    } catch (err) {
-      const reason = err instanceof SyntaxError ? "it is not valid JSON" : String((err as Error).message);
-      return { connections: IMPLICIT, refusal: `${path} is refused, so only this machine's instance is shown: ${reason}`, migrated };
-    }
+    const found = readConnectionsFile({ path: join(dir, file), file, read, home });
+    if (found !== null) return found;
   }
   return { connections: IMPLICIT, refusal: null, migrated: null };
+}
+
+function readConnectionsFile(source: { path: string; file: string; read: (path: string) => string; home: string }): ConnectionsRead | null {
+  const text = readOneFile(source.path, source.read);
+  if (text === null) return null;
+  if (typeof text !== "string") return text;
+  const migrated = source.file === "profiles.json" ? `read ${source.path} as the connections file: rename it to connections.json, as profiles.json is read only until the next major version` : null;
+  return parseConnectionsFile({ text, path: source.path, migrated }, source.home);
+}
+
+function parseConnectionsFile(source: { text: string; path: string; migrated: string | null }, home: string): ConnectionsRead {
+  try {
+    return { connections: parseConnections(JSON.parse(source.text), home), refusal: null, migrated: source.migrated };
+  } catch (err) {
+    const reason = err instanceof SyntaxError ? "it is not valid JSON" : String((err as Error).message);
+    return { connections: IMPLICIT, refusal: `${source.path} is refused, so only this machine's instance is shown: ${reason}`, migrated: source.migrated };
+  }
 }
 
 function readOneFile(path: string, read: (path: string) => string): string | ConnectionsRead | null {
@@ -183,23 +191,34 @@ function keyFilePath(name: string, value: unknown, home: string): string {
  * @param value the `https` field as read
  */
 function instanceOrigin(name: string, value: unknown): string {
-  let url: URL | null = null;
-  try {
-    url = typeof value === "string" ? new URL(value) : null;
-  } catch {
-    url = null;
-  }
+  const url = parseAddressOrNull(value);
   if (!httpsUrl(url)) {
     throw new Error(`connection ${name}: https must be the instance's address, such as "https://agents.example.com"`);
   }
+  refuseAddressParts(name, url);
+  refuseClearHttp(name, url);
+  return url.origin;
+}
+
+function parseAddressOrNull(value: unknown): URL | null {
+  try {
+    return typeof value === "string" ? new URL(value) : null;
+  } catch {
+    return null;
+  }
+}
+
+function refuseAddressParts(name: string, url: URL): void {
   const hasExtraParts = url.username !== "" || url.password !== "" || url.pathname !== "/" || url.search !== "" || url.hash !== "";
   if (hasExtraParts) {
     throw new Error(`connection ${name}: https must be the instance's address alone, with no user, path, query or fragment`);
   }
+}
+
+function refuseClearHttp(name: string, url: URL): void {
   if (url.protocol === "http:" && !LOOPBACK_HOSTS.has(url.hostname)) {
     throw new Error(`connection ${name}: plain http to ${url.host} is refused, because it would send the instance's key in the clear: use https`);
   }
-  return url.origin;
 }
 
 /**
@@ -243,46 +262,66 @@ type Options = Readonly<{
  * @param options this machine's instance, and the seams a test replaces
  */
 export function createConnections(connections: readonly Connection[], options: Options) {
+  const ctx = reachingFor(connections, options);
+  return {
+    get: (name: string): Connection | undefined => ctx.byName.get(name),
+    reach: (name: string): Promise<Target> => reachConnection(ctx, name),
+    restart: (name: string, failed: Target): Promise<Target> => restartConnection(ctx, name, failed),
+    answered: (name: string, target: Target): void => answeredConnection(ctx, name, target),
+    forget: (name: string): void => forgetConnection(ctx, name),
+    close: (): void => ctx.remotes.close(),
+  };
+}
+
+type Reaching = Readonly<{ byName: ReadonlyMap<string, Connection>; remotes: Remotes; local: Options["local"]; keyIn: KeyIn }>;
+
+type KeyIn = (path: string, remedies?: KeyRemedies) => string;
+
+function reachingFor(connections: readonly Connection[], options: Options): Reaching {
   const byName = new Map(connections.map((connection) => [connection.name, connection]));
   const remotes = options.remotes ?? createRemotes(connections.filter((connection): connection is SshConnection => connection.kind === "ssh"));
-  const readKey = options.readKey ?? readBoardKey;
-  const keyIn = (path: string, remedies?: Parameters<typeof readBoardKey>[2]): string => {
+  return { byName, remotes, local: options.local, keyIn: keyReader(options.readKey ?? readBoardKey) };
+}
+
+function keyReader(readKey: typeof readBoardKey): KeyIn {
+  return (path: string, remedies?: KeyRemedies): string => {
     try {
       return readKey(path, process.getuid?.(), remedies);
     } catch (err) {
       throw new Unreachable(redact(String((err as Error)?.message ?? err)));
     }
   };
+}
 
-  async function reach(name: string): Promise<Target> {
-    const connection = byName.get(name);
-    if (connection === undefined) throw new Unreachable(`no connection ${name}`);
-    if (connection.kind === "local") {
-      const { port, keyPath } = options.local;
-      return { key: keyIn(keyPath), host: `127.0.0.1:${port}`, address: { origin: `http://127.0.0.1:${port}` }, terminal: (template) => template };
-    }
-    if (connection.kind === "https") {
-      return { key: keyIn(connection.keyFile, KEY_FILE_REMEDIES), host: new URL(connection.origin).host, address: { origin: connection.origin },
-        terminal: (template) => localTerminal(template, null) };
-    }
-    return throughTunnel(await remotes.reach(name));
-  }
+async function reachConnection(ctx: Reaching, name: string): Promise<Target> {
+  const connection = ctx.byName.get(name);
+  if (connection === undefined) throw new Unreachable(`no connection ${name}`);
+  if (connection.kind === "local") return reachLocal(ctx.local, ctx.keyIn);
+  if (connection.kind === "https") return reachHttps(connection, ctx.keyIn);
+  return throughTunnel(await ctx.remotes.reach(name));
+}
 
-  return {
-    get: (name: string): Connection | undefined => byName.get(name),
-    reach,
-    async restart(name: string, failed: Target): Promise<Target> {
-      if (byName.get(name)?.kind !== "ssh" || !("socket" in failed.address)) return reach(name);
-      return throughTunnel(await remotes.restart(name, failed.address.socket));
-    },
-    answered(name: string, target: Target): void {
-      if (byName.get(name)?.kind === "ssh" && "socket" in target.address) remotes.answered(name, target.address.socket);
-    },
-    forget(name: string): void {
-      if (byName.get(name)?.kind === "ssh") remotes.forget(name);
-    },
-    close: (): void => remotes.close(),
-  };
+function reachLocal(local: Options["local"], keyIn: KeyIn): Target {
+  const { port, keyPath } = local;
+  return { key: keyIn(keyPath), host: `127.0.0.1:${port}`, address: { origin: `http://127.0.0.1:${port}` }, terminal: (template) => template };
+}
+
+function reachHttps(connection: HttpsConnection, keyIn: KeyIn): Target {
+  return { key: keyIn(connection.keyFile, KEY_FILE_REMEDIES), host: new URL(connection.origin).host, address: { origin: connection.origin },
+    terminal: (template) => localTerminal(template, null) };
+}
+
+async function restartConnection(ctx: Reaching, name: string, failed: Target): Promise<Target> {
+  if (ctx.byName.get(name)?.kind !== "ssh" || !("socket" in failed.address)) return reachConnection(ctx, name);
+  return throughTunnel(await ctx.remotes.restart(name, failed.address.socket));
+}
+
+function answeredConnection(ctx: Reaching, name: string, target: Target): void {
+  if (ctx.byName.get(name)?.kind === "ssh" && "socket" in target.address) ctx.remotes.answered(name, target.address.socket);
+}
+
+function forgetConnection(ctx: Reaching, name: string): void {
+  if (ctx.byName.get(name)?.kind === "ssh") ctx.remotes.forget(name);
 }
 
 /** How a request reaches an ssh connection's instance through `link`, its tunnel: as its own host on the remote's loopback. */

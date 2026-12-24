@@ -47,10 +47,13 @@ export function writeTickScopes({ path, scopes }: { path: string; scopes: readon
  */
 export function readTickScopes(path: string): Scope[] | null {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8"));
-    if (parsed?.version !== VERSION || !Array.isArray(parsed.scopes) || !parsed.scopes.every(isScope)) return null;
-    return (parsed.scopes as Scope[]).map(plain);
+    return scopesOfFile(JSON.parse(readFileSync(path, "utf8")));
   } catch {
     return null;
   }
+}
+
+function scopesOfFile(parsed: { version?: unknown; scopes?: unknown; }): Scope[] | null {
+  if (parsed?.version !== VERSION || !Array.isArray(parsed.scopes) || !parsed.scopes.every(isScope)) return null;
+  return (parsed.scopes as Scope[]).map(plain);
 }

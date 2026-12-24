@@ -157,11 +157,11 @@ test("THE RECEIVER keeps query_source, the one field that tells a compaction's c
 
 const WEEK = Date.parse("2026-10-05T00:00:00Z");
 const NOW = Date.parse("2026-10-11T00:00:00Z");
-const turnEvent = (id: string, at: number, session: string, tokens: NonNullable<TraceEvent["tokens"]>) => ({
+const turnEvent = (id: string, at: number, { session, tokens }: { session: string; tokens: NonNullable<TraceEvent["tokens"]>; }) => ({
   id, kind: "turn", source: "transcript", at, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, model: "claude-sonnet-5-5", tokens,
   costUsd: costOf("claude-sonnet-5-5", tokens), sidechain: false,
 }) as TraceEvent;
-const compactionEvent = (id: string, at: number, session: string, extra: Partial<TraceEvent> = {}) => ({
+const compactionEvent = (id: string, at: number, { session, extra = {} }: { session: string; extra?: Partial<TraceEvent>; }) => ({
   id, kind: "compaction", source: "transcript", at, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, costUsd: null, unmeasured: NO_USAGE_RECORD, ...extra,
 }) as TraceEvent;
 
@@ -174,10 +174,10 @@ const AGGREGATE_AT = Date.parse("2026-10-08T12:00:00Z");
 const AGGREGATE_EVENTS = ({ measured }: { measured: boolean }) => {
   const tokens = { input: 1998, output: 646, cacheRead: 22415, cacheWrite5m: 0, cacheWrite1h: 70 };
   return [
-    turnEvent("t-a", AGGREGATE_AT + 60_000, "worker-1", { input: 1000, output: 100, cacheRead: 50_000, cacheWrite5m: 0, cacheWrite1h: 0 }),
-    compactionEvent("c-a", AGGREGATE_AT, "worker-1", measured ? { model: "claude-haiku-5-5", tokens, costUsd: costOf("claude-haiku-5-5", tokens), unmeasured: undefined } : {}),
-    turnEvent("t-b", AGGREGATE_AT + 3_660_000, "worker-2", { input: 500, output: 100, cacheRead: 10_000, cacheWrite5m: 0, cacheWrite1h: 0 }),
-    compactionEvent("c-b", AGGREGATE_AT + 3_600_000, "worker-2"),
+    turnEvent("t-a", AGGREGATE_AT + 60_000, { session: "worker-1", tokens: { input: 1000, output: 100, cacheRead: 50_000, cacheWrite5m: 0, cacheWrite1h: 0 } }),
+    compactionEvent("c-a", AGGREGATE_AT, { session: "worker-1", extra: measured ? { model: "claude-haiku-5-5", tokens, costUsd: costOf("claude-haiku-5-5", tokens), unmeasured: undefined } : {} }),
+    turnEvent("t-b", AGGREGATE_AT + 3_660_000, { session: "worker-2", tokens: { input: 500, output: 100, cacheRead: 10_000, cacheWrite5m: 0, cacheWrite1h: 0 } }),
+    compactionEvent("c-b", AGGREGATE_AT + 3_600_000, { session: "worker-2" }),
   ];
 };
 const aggregated = (events: TraceEvent[]) => aggregate({ events, pulls: [], rowRepo: ROW_REPO, now: NOW, since: WEEK, held: { from: WEEK, basis: "test fixture" }, readings: new Map(), unreadable: [], openRows: [] });

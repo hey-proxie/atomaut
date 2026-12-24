@@ -19,7 +19,7 @@ async function marksOfRoundsFor(pull: FakePull["feedback"]): Promise<boolean[]> 
   host.seedPull(REPOSITORY, 7, { feedback: pull });
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   const fixture = poolFixture({ keys: [KEY], now: () => NOW });
-  fixture.store.set(finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, NOW - 10));
+  fixture.store.set(finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, { at: NOW - 10 }));
   const pool = fixture.restart({ codeHost: host });
   await watchOnce(pool);
   await watchOnce(pool);

@@ -86,7 +86,7 @@ async function filings(deps: FilingDeps, now: number, args: Args): Promise<ToolA
   const view = await readFilings(deps.board, state);
   if (wantsDetail(args)) return { text: detailText(view, [GROUPS], "filings without detail: true") };
   const head = view.groups.length === 0 ? `No ${state === "all" ? "" : `${state} `}filings.` : `${view.groups.length} ${state === "all" ? "" : `${state} `}filing group${view.groups.length === 1 ? "" : "s"}:`;
-  return { text: fitLines(head, view.groups.map((group) => groupLine(group, now)), CONCISE_BYTES) };
+  return { text: fitLines(head, view.groups.map((group) => groupLine(group, now)), { limit: CONCISE_BYTES }) };
 }
 
 /**

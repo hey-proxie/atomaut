@@ -71,12 +71,16 @@ export function ciWaitRefusal(command: string): string | null {
  */
 function blockingWait(commands: readonly string[][]): string | null {
   for (const words of commands) {
-    const program = programOf(words);
-    const watching = program === "gh" ? ghWait(words) : null;
-    if (watching !== null) return watching;
-    if (program === "sleep" && sleepSeconds(words.slice(1)) > LONGEST_SLEEP_SECONDS) return `a sleep over ${LONGEST_SLEEP_SECONDS} s`;
+    const waiting = waitOf(words);
+    if (waiting !== null) return waiting;
   }
   return null;
+}
+
+function waitOf(words: readonly string[]): string | null {
+  const program = programOf(words);
+  if (program === "gh") return ghWait(words);
+  return program === "sleep" && sleepSeconds(words.slice(1)) > LONGEST_SLEEP_SECONDS ? `a sleep over ${LONGEST_SLEEP_SECONDS} s` : null;
 }
 
 /**

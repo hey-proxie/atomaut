@@ -73,10 +73,10 @@ const contradicted = (state: DepthState, docsOrTestsOnly: unknown): boolean => d
 export async function reviewDepth(state: DepthState, deps: DecisionDeps): Promise<ReviewDepth> {
   const risky = fullByCode(state);
   if (risky !== undefined) {
-    if (deps.id !== undefined) recordOutcome(USE, deps.id, "full-by-code", deps);
+    if (deps.id !== undefined) recordOutcome(USE, deps.id, { outcome: "full-by-code", deps });
     return { depth: "full", by: "code", reason: `${risky} is a gate-bearing path` };
   }
-  const decision = await decide(USE, trimmed(state), QUESTIONS, deps);
+  const decision = await decide(USE, { state: trimmed(state), questions: QUESTIONS, deps });
   const answers = Object.fromEntries(Object.entries(decision.answers).map(([name, a]) => [name, a.value])) as Parameters<typeof compose>[0];
   if (decision.via === "none" || decision.fellBack) return { depth: "normal", by: "none", reason: decision.reason ?? "a question fell back, so the depth is normal" };
   if (contradicted(state, answers.docsOrTestsOnly)) return { depth: "normal", by: "none", reason: "the provider said docs or tests only of a diff that holds other paths" };

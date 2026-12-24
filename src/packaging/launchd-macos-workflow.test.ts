@@ -24,8 +24,8 @@ const job = workflow.jobs.launchd;
 const triggersOf = (parsed: { on: Record<string, unknown> }) => Object.keys(parsed.on).sort();
 /** Whether the `runs-on` of `candidate`, a job, names a macOS runner. */
 const runsOnMac = (candidate: { "runs-on"?: unknown }) => /^macos-/.test(String(candidate["runs-on"]));
-/** Every path in `paths` that is not in the repository. */
-const missingPaths = (paths: readonly string[]) => paths.filter((path) => !existsSync(`${ROOT}${path}`));
+/** Every path in `paths` that is not in the repository. A path that ends in `/**` names a folder. */
+const missingPaths = (paths: readonly string[]) => paths.filter((path) => !existsSync(`${ROOT}${path.replace(/\/\*\*$/, "")}`));
 
 test("HEY-21: the workflow is named launchd-macos, as the After-merge check reads its history, and has the one job", () => {
   assert.equal(workflow.name, "launchd-macos");

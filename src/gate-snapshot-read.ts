@@ -60,41 +60,38 @@ const USAGE = "usage: atomaut gate-snapshot-read <prs|rows|board> [--repo <owner
  */
 export function main(argv: readonly string[], { nowMs = Date.now(), env = process.env, root = process.cwd() }: { nowMs?: number; env?: NodeJS.ProcessEnv; root?: string; } = {}): number {
   const [what, ...rest] = argv;
-  const flag = (name: string) => {
-    const at = rest.indexOf(name);
-    return at === -1 ? undefined : rest[at + 1];
-  };
   const misuse = usageMisuse(what, rest);
-  if (misuse !== null) {
-    process.stderr.write(`${misuse}\n`);
-    return 2;
-  }
-  const json = rest.includes("--json");
-  const repo = flag("--repo") ?? env.GH_REPO;
-  if (repoMissing(what, repo)) {
-    process.stderr.write(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`);
-    return 2;
-  }
-  let read: SnapshotRead;
-  if (what === "board") {
-    read = readBoard({ dir: snapshotDirFor(flag("--root") ?? root) });
-  } else {
-    let stateDir: string;
-    try {
-      stateDir = flag("--state") ?? stateEntryPath("");
-    } catch (error) {
-      process.stderr.write(`gate-snapshot-read: the state directory is not known here: ${(error as Error).message.split("\n")[0]}\n`);
-      return 1;
-    }
-    read = readOpenStore({ what, stateDir, repo: repo!, nowMs });
-  }
+  if (misuse !== null) return exitWithStderr(`${misuse}\n`, 2);
+  const repo = flagValue(rest, "--repo") ?? env.GH_REPO;
+  if (repoMissing(what, repo)) return exitWithStderr(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`, 2);
+  const read = what === "board" ? readBoard({ dir: snapshotDirFor(flagValue(rest, "--root") ?? root) }) : readStoreFromState({ what, rest, repo: repo!, nowMs });
+  return printRead({ what, read, json: rest.includes("--json"), nowMs });
+}
+
+/**
+ * The lines of a read on stdout (or the refusal on stderr): status 0 for a list, 1 for a snapshot that cannot be read.
+ * @param given what was read, the read or the refusal, whether `--json` was asked, and the instant ages are measured from
+ * @param given.what the argument naming what to read
+ * @param given.read the read, or the message that the state directory is not known
+ * @param given.json whether `--json` was asked
+ * @param given.nowMs the instant the age is measured from
+ */
+function printRead({ what, read, json, nowMs }: { what: string; read: SnapshotRead | string; json: boolean; nowMs: number; }): number {
+  if (typeof read === "string") return exitWithStderr(read, 1);
   const lines = renderRead(what, read, nowMs);
-  if (!read.ok) {
-    process.stderr.write(`${lines.join("\n")}\n`);
-    return 1;
-  }
+  if (!read.ok) return exitWithStderr(`${lines.join("\n")}\n`, 1);
   process.stdout.write(json ? `${renderRowsJson(read, nowMs)}\n` : `${lines.join("\n")}\n`);
   return 0;
+}
+
+function exitWithStderr(text: string, status: number): number {
+  process.stderr.write(text);
+  return status;
+}
+
+function flagValue(rest: readonly string[], name: string): string | undefined {
+  const at = rest.indexOf(name);
+  return at === -1 ? undefined : rest[at + 1];
 }
 
 /**
@@ -119,6 +116,28 @@ function usageMisuse(what: string, rest: readonly string[]): string | null {
  */
 function repoMissing(what: string, repo: string | undefined): boolean {
   return what !== "board" && (repo === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repo));
+}
+
+/**
+ * The store `what` reads from the state directory named by `--state`, or the host's, or the message that the directory is not known.
+ * @param given what to read, the arguments after the command name, the repository and the instant ages are measured from
+ * @param given.what the argument naming what to read
+ * @param given.rest the remaining arguments, whose `--state` names the directory
+ * @param given.repo the repository named by the caller
+ * @param given.nowMs the instant the age is measured from
+ */
+function readStoreFromState({ what, rest, repo, nowMs }: { what: string; rest: readonly string[]; repo: string; nowMs: number; }): SnapshotRead | string {
+  const stateDir = stateDirFor(flagValue(rest, "--state"));
+  if ("error" in stateDir) return `gate-snapshot-read: the state directory is not known here: ${(stateDir.error as Error).message.split("\n")[0]}\n`;
+  return readOpenStore({ what, stateDir: stateDir.dir, repo, nowMs });
+}
+
+function stateDirFor(given: string | undefined): { dir: string; } | { error: unknown; } {
+  try {
+    return { dir: given ?? stateEntryPath("") };
+  } catch (error) {
+    return { error };
+  }
 }
 
 /**
@@ -186,17 +205,23 @@ export function readBoard({ dir }: { dir: string; }): SnapshotRead {
  * @param given.repo the repository whose open rows are read
  */
 export function readOpenRows({ path, repo }: { path: string; repo: string; }): SnapshotRead {
-  let kept: any;
-  try {
-    kept = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return { ok: false, source: path, reason: code === "ENOENT" ? "missing: no kept reads" : `unreadable: ${(error as Error).message.split("\n")[0]}` };
+  const parsed = keptReadsOf(path);
+  if ("error" in parsed) {
+    const code = (parsed.error as NodeJS.ErrnoException).code;
+    return { ok: false, source: path, reason: code === "ENOENT" ? "missing: no kept reads" : `unreadable: ${(parsed.error as Error).message.split("\n")[0]}` };
   }
-  const rows = kept?.[repo]?.rows;
+  const rows = parsed.kept?.[repo]?.rows;
   if (rows === undefined) return { ok: false, source: path, reason: `missing: no open rows kept for ${repo}` };
   if (!Array.isArray(rows?.rows) || !Number.isFinite(rows.readAt)) return { ok: false, source: path, reason: `unreadable: the open rows kept for ${repo} are not a list with an instant` };
   return { ok: true, source: path, readAtMs: rows.readAt, items: rows.rows.map(titled), stored: rows.rows.map(stored) };
+}
+
+function keptReadsOf(path: string): { kept: any; } | { error: unknown; } {
+  try {
+    return { kept: JSON.parse(readFileSync(path, "utf8")) };
+  } catch (error) {
+    return { error };
+  }
 }
 
 /**

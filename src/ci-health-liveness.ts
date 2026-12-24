@@ -70,12 +70,13 @@ function main() {
   refuseUnknownFlags(["--repo=", "--workflow=", "--issue="], { entry: import.meta.url, command: "node src/ci-health-liveness.ts" });
   const readings = readCiHealthAll(declaredByFlags(), new Date());
   const several = readings.length > 1;
-  for (const { repo, reading } of readings) {
-    const named = several ? repo : "";
-    console.log(readingLine(reading, named));
-    for (const order of ciHealthOrders(reading, named)) console.log(`gate offer to ${order.session} [${order.causeKey}]: ${order.prompt.split("\n")[0]}`);
-  }
+  for (const { repo, reading } of readings) logReading(reading, several ? repo : "");
   process.exit(exitFor(readings.map(({ reading }) => reading)));
+}
+
+function logReading(reading: Reading, named: string) {
+  console.log(readingLine(reading, named));
+  for (const order of ciHealthOrders(reading, named)) console.log(`gate offer to ${order.session} [${order.causeKey}]: ${order.prompt.split("\n")[0]}`);
 }
 
 /**
@@ -94,6 +95,10 @@ function declaredByProject(): { declared: Declared[]; } | { refusal: string; } {
   const host = homeHostConfig();
   const checkout = primarySettingsOf(host);
   if (!checkout) return { refusal: `the project declaration (the host names no checkout for its primary project ${host.primary})` };
+  return declarationAt(checkout);
+}
+
+function declarationAt(checkout: string): { declared: Declared[]; } | { refusal: string; } {
   try {
     return declarationFrom(readFileSync(join(checkout, ".agent-org", "project.json"), "utf8"));
   } catch (cause) {
@@ -107,8 +112,8 @@ function declaredByProject(): { declared: Declared[]; } | { refusal: string; } {
  * @param text the project's `.agent-org/project.json`
  */
 export function declarationFrom(text: string): { declared: Declared[]; } | { refusal: string; } {
-  let parsed: any;
-  try { parsed = JSON.parse(text); } catch { return { refusal: "the project declaration (it is not valid JSON)" }; }
+  const parsed: any = parseJsonOrUndefined(text);
+  if (parsed === undefined) return { refusal: "the project declaration (it is not valid JSON)" };
   const trackers: any[] = Array.isArray(parsed?.tracker) ? parsed.tracker : [];
   const { ciHealthWorkflow: workflow, ciHealthIssue: issue } = parsed?.units ?? {};
   if (trackers.length === 0 || trackers.some((tracker) => typeof tracker?.repo !== "string" || tracker.repo === "")) {
@@ -117,6 +122,14 @@ export function declarationFrom(text: string): { declared: Declared[]; } | { ref
   if (typeof workflow !== "string" || workflow === "") return { refusal: "the project declaration (it does not declare units.ciHealthWorkflow, the workflow file name)" };
   if (!Number.isInteger(issue) || issue <= 0) return { refusal: "the project declaration (it does not declare units.ciHealthIssue, the report issue as a positive integer)" };
   return { declared: trackers.map((tracker) => ({ key: typeof tracker.key === "string" ? tracker.key : "", repo: tracker.repo, workflow, issue })) };
+}
+
+function parseJsonOrUndefined(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -254,14 +267,24 @@ export function ciHealthLiveness({ now, slot, runs, comments, workflowState = nu
 
   const slotAt = latestSlot(now, slot);
   const graceEndsAt = new Date(slotAt.getTime() + graceHours * MS_PER_HOUR);
+  const run = scheduledRunInSlot(runs, slotAt);
+
+  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace: now < graceEndsAt, comments, workflowState });
+  return runReading({ run, slotAt, graceEndsAt, stillInGrace: now < graceEndsAt, comments });
+}
+
+function scheduledRunInSlot(runs: Run[], slotAt: Date): Run | null {
   const slotEnd = new Date(slotAt.getTime() + DAYS_PER_WEEK * MS_PER_DAY);
   const forSlot = runs.filter((r) => r.event === "schedule" && new Date(r.created_at) >= slotAt && new Date(r.created_at) < slotEnd)
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const run = forSlot[0] ?? null;
-  const base = { slotAt: slotAt.toISOString(), graceEndsAt: graceEndsAt.toISOString() };
-  const stillInGrace = now < graceEndsAt;
+  return forSlot[0] ?? null;
+}
 
-  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace, comments, workflowState });
+/** What the reading of a slot with a `schedule` run needs: the run, the slot's times, whether the grace still stands and the comments. */
+type RunCase = { run: Run; slotAt: Date; graceEndsAt: Date; stillInGrace: boolean; comments: string[]; };
+
+function runReading({ run, slotAt, graceEndsAt, stillInGrace, comments }: RunCase): Reading {
+  const base = { slotAt: slotAt.toISOString(), graceEndsAt: graceEndsAt.toISOString() };
   const heading = headingForRun(run.created_at);
   const posted = comments.some((body) => body.startsWith(heading));
   const ran = `\`schedule\` run ${run.id} (${run.created_at}, ${run.conclusion ?? run.status ?? "unknown"})`;
@@ -332,18 +355,22 @@ export function readingLine(reading: Reading, repo: string = "") {
  */
 export function ciHealthOrders(reading: Reading, repo: string = ""): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   if (reading.verdict !== VERDICT.SILENT && reading.verdict !== VERDICT.NO_COMMENT) return [];
-  const half = reading.verdict === VERDICT.SILENT ? "the `schedule` run" : "the comment on the report issue";
   const discriminator = `${repo === "" ? "" : `${repo}/`}${reading.slotAt}/${reading.verdict.replace(" ", "-").toLowerCase()}`;
   return [{
     session: "product-manager",
     cause: "ci-health-missing",
     subject: "ci-health",
     discriminator,
-    prompt: `The week's CI-health report did not arrive: ${half} is missing (${reading.verdict}).\n${readingLine(reading, repo)}\n`
-      + `A finding is a row: file it \`${READY_LABEL}\` with the cause named (a schedule GitHub disabled after 60 days without activity, a run that failed, `
-      + "a comment the script refused) and its owner. THIS ORDER DOES NOT FIX THE SCHEDULE, and it is not raised again for the same slot and verdict.",
+    prompt: ciHealthOrderPrompt(reading, repo),
     causeKey: `product-manager/ci-health-missing/${discriminator}`,
   }];
+}
+
+function ciHealthOrderPrompt(reading: Reading, repo: string): string {
+  const half = reading.verdict === VERDICT.SILENT ? "the `schedule` run" : "the comment on the report issue";
+  return `The week's CI-health report did not arrive: ${half} is missing (${reading.verdict}).\n${readingLine(reading, repo)}\n`
+    + `A finding is a row: file it \`${READY_LABEL}\` with the cause named (a schedule GitHub disabled after 60 days without activity, a run that failed, `
+    + "a comment the script refused) and its owner. THIS ORDER DOES NOT FIX THE SCHEDULE, and it is not raised again for the same slot and verdict.";
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

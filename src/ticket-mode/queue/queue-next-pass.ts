@@ -65,7 +65,7 @@ function limitWords(entry: Entry, { pass, step }: RunPass, idle: number): string
 export function queueNextPass(queue: Queue, due: PassDue, now: number): Queue {
   const { entry } = due;
   const { key } = entry.ticket;
-  if ("step" in due) return queueNextStep(queue, key, due.step, now);
+  if ("step" in due) return queueNextStep(queue, key, { step: due.step, now });
   if ("handedBack" in due) return handBack(queue, key, { handedBack: due.handedBack, now });
   return queueContinuation(queue, { key, continues: { remains: nextPassWords(entry), prs: loopPullsOf(entry) }, now, why: "next-pass" });
 }
@@ -73,5 +73,5 @@ export function queueNextPass(queue: Queue, due: PassDue, now: number): Queue {
 /** `queue` with the run of `key` handed to a person with `handedBack`, which logs at `now` that it needs them. PURE. */
 function handBack(queue: Queue, key: string, { handedBack, now }: Readonly<{ handedBack: string; now: number }>): Queue {
   const handed = replace(queue, key, (entry) => ({ ...entry, handedBack }));
-  return logEvent(handed, key, now, { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack });
+  return logEvent(handed, key, { at: now, body: { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack } });
 }

@@ -19,7 +19,7 @@ export function fakeBoard(routes: Routes): BoardClient & Readonly<{ calls: Call[
   const calls: Call[] = [];
   const call = async (method: string, path: string, body: Body = {}): Promise<unknown> => {
     calls.push(method === "GET" ? { method, path } : { method, path, body });
-    const [status, value] = await answerOf(routes, method, path, body);
+    const [status, value] = await answerOf(routes, { method, path, body });
     if (status >= 400) throw new BoardRefusal(status, String((value as { error?: unknown })?.error ?? status));
     return value;
   };
@@ -29,11 +29,13 @@ export function fakeBoard(routes: Routes): BoardClient & Readonly<{ calls: Call[
 /**
  * The status and JSON `routes` answer a request with. PURE apart from calling a route's function.
  * @param routes the routes the board serves
- * @param method the HTTP method of the request
- * @param path the request path
- * @param body the parsed JSON body of the request
+ * @param options the request to answer
+ * @param options.method the HTTP method of the request
+ * @param options.path the request path
+ * @param options.body the parsed JSON body of the request
  */
-export async function answerOf(routes: Routes, method: string, path: string, body: Body): Promise<Answered> {
+export async function answerOf(routes: Routes, options: { method: string; path: string; body: Body }): Promise<Answered> {
+  const { method, path, body } = options;
   const route = routes[`${method} ${path}`];
   if (route === undefined) return [404, { error: `no route ${method} ${path}` }];
   return typeof route === "function" ? (route as (body: Body) => Answered | Promise<Answered>)(body) : [200, route];
@@ -55,7 +57,7 @@ async function answerReceived({ request, response, routes, key, calls, text }: R
   const body = (text === "" ? {} : JSON.parse(text)) as Body;
   const path = (request.url ?? "/").replace(/\?answerWithin=\d+$/, "");
   calls.push({ method: request.method ?? "GET", path, body });
-  const [status, value] = request.headers["x-ticket-token"] === key ? await answerOf(routes, request.method ?? "GET", path, body) : [401, { error: "this server answers only to its key" }];
+  const [status, value] = request.headers["x-ticket-token"] === key ? await answerOf(routes, { method: request.method ?? "GET", path, body }) : [401, { error: "this server answers only to its key" }];
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(value));
 }

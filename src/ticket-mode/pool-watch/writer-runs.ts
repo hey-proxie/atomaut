@@ -99,7 +99,7 @@ async function settleWriterEnd(ctx: PoolContext, run: WriterRun, { seen, quick }
     return;
   }
   if (stoppedWorking(seen) && existsSync(join(place.dir, OUTCOME_FILE))) return finishWriterOutcome(ctx, run, place);
-  if (run.mode === "grill" && stoppedWorking(seen)) update(ctx, (queue) => writerWaiting(queue, run.id, questionOnFile(place.dir), ctx.now()));
+  if (run.mode === "grill" && stoppedWorking(seen)) update(ctx, (queue) => writerWaiting(queue, run.id, { question: questionOnFile(place.dir), now: ctx.now() }));
   if (!quick && stoppedWithoutOutcome(run, seen)) endWriter(ctx, run, "it stopped without writing an outcome");
 }
 
@@ -112,7 +112,7 @@ async function settleWriterEnd(ctx: PoolContext, run: WriterRun, { seen, quick }
 function finishWriterOutcome(ctx: PoolContext, run: WriterRun, place: RunPlace): void {
   if (ctx.finishing.has(run.id)) return;
   const outcomePath = join(place.dir, OUTCOME_FILE);
-  void (isCheckRun(run.mode) ? finishCheckRun(ctx, run, readFileSync(outcomePath, "utf8")) : finishWriter(ctx, run, place, readFileSync(outcomePath, "utf8")));
+  void (isCheckRun(run.mode) ? finishCheckRun(ctx, run, readFileSync(outcomePath, "utf8")) : finishWriter(ctx, run, { place, text: readFileSync(outcomePath, "utf8") }));
 }
 
 /**

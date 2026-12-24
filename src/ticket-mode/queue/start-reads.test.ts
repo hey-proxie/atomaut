@@ -10,7 +10,7 @@ import type { Ticket } from "../source.ts";
 const NOW = Date.UTC(2026, 9, 27, 22, 5);
 const queued: ReadState = { phase: "queued", blockers: [], blockersReadAt: NOW, paths: [] };
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-const queueOf = (...keys: string[]) => ({ ...enqueue(emptyQueue(3), keys.map(ticket), { model: "sonnet", effort: "high" }, 0), paused: false });
+const queueOf = (...keys: string[]) => ({ ...enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 }), paused: false });
 
 test("blockers never read hold the run, with the failure when there is one", () => {
   assert.equal(blockersHold({ phase: "queued" }, NOW), "blockers unread: not read yet");
@@ -52,7 +52,7 @@ test("the board's note of a failed blocker read needs no clock, and a read not m
 test("blockers are due when unread or too old, and not while a failed read waits out its retry; plans are due when unread and past their retry", () => {
   const unread = queueOf("A", "B");
   assert.deepEqual(dueBlockerKeys(unread, NOW), ["A", "B"]);
-  const failed = recordBlockersFailure(unread, ["A"], "503", NOW + READ_RETRY_MS);
+  const failed = recordBlockersFailure(unread, ["A"], { error: "503", retryAt: NOW + READ_RETRY_MS });
   assert.deepEqual(dueBlockerKeys(failed, NOW), ["B"], "A waits for its retry");
   assert.deepEqual(dueBlockerKeys(failed, NOW + READ_RETRY_MS), ["A", "B"]);
   const read = recordBlockers(unread, new Map([["A", []], ["B", []]]), NOW);
@@ -66,7 +66,7 @@ test("blockers are due when unread or too old, and not while a failed read waits
 
 test("a read clears the failure the last one left, and a failure keeps the blockers a run has", () => {
   const known = recordBlockers(queueOf("A"), new Map([["A", []]]), NOW);
-  const failed = recordBlockersFailure(known, ["A"], "503", NOW + READ_RETRY_MS);
+  const failed = recordBlockersFailure(known, ["A"], { error: "503", retryAt: NOW + READ_RETRY_MS });
   assert.deepEqual([failed.entries[0].blockers, failed.entries[0].blockersReadAt], [[], NOW], "kept");
   const again = recordBlockers(failed, new Map([["A", []]]), NOW + 60_000);
   assert.deepEqual([again.entries[0].blockersFailure, again.entries[0].blockersReadAt], [undefined, NOW + 60_000]);
@@ -75,9 +75,9 @@ test("a read clears the failure the last one left, and a failure keeps the block
 test("nextStarts holds a run whose blockers or plan are not known, and it takes no slot from one that can start", () => {
   const base = queueOf("A", "B", "C");
   const known = recordPaths(recordBlockers(base, new Map([["C", []]]), NOW), new Map([["C", []]]));
-  assert.deepEqual(nextStarts({ ...known, max: 1 }, 0, 4, NOW).map((e) => e.ticket.key), ["C"], "A and B are unread and ahead of C in the queue: C takes the one slot");
-  assert.deepEqual(nextStarts({ ...known, max: 1 }, 0, 4, NOW + BLOCKERS_MAX_AGE_MS + 1).map((e) => e.ticket.key), [], "C's blockers are too old at that time");
-  assert.deepEqual(nextStarts({ ...known, max: 3 }, 0, 4).map((e) => e.ticket.key), ["A", "B", "C"], "without a clock nothing about what was read is judged");
+  assert.deepEqual(nextStarts({ ...known, max: 1 }, { load: 0, cores: 4, now: NOW }).map((e) => e.ticket.key), ["C"], "A and B are unread and ahead of C in the queue: C takes the one slot");
+  assert.deepEqual(nextStarts({ ...known, max: 1 }, { load: 0, cores: 4, now: NOW + BLOCKERS_MAX_AGE_MS + 1 }).map((e) => e.ticket.key), [], "C's blockers are too old at that time");
+  assert.deepEqual(nextStarts({ ...known, max: 3 }, { load: 0, cores: 4 }).map((e) => e.ticket.key), ["A", "B", "C"], "without a clock nothing about what was read is judged");
 });
 
 test("a read of blockers keeps the head last read for the same blocker on the same branch, and takes a head it is given", () => {

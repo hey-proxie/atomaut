@@ -14,13 +14,18 @@ const scenarioNamed = (name: string): Scenario => SCENARIOS.find((scenario) => s
 /** `run`, with `globalThis.fetch` replaced by one that counts its calls and refuses them; it is put back however `run` ends. */
 async function countingFetch<T>(run: () => Promise<T>): Promise<Readonly<{ value: T; fetches: number }>> {
   const real = globalThis.fetch;
-  let fetches = 0;
-  globalThis.fetch = (async () => { fetches += 1; throw new Error("the fault-injection fixture made a network call"); }) as typeof fetch;
+  const counted = refuseCountingFetch();
   try {
-    return { value: await run(), fetches };
+    return { value: await run(), fetches: counted.fetches };
   } finally {
     globalThis.fetch = real;
   }
+}
+
+function refuseCountingFetch(): { fetches: number } {
+  const counted = { fetches: 0 };
+  globalThis.fetch = (async () => { counted.fetches += 1; throw new Error("the fault-injection fixture made a network call"); }) as typeof fetch;
+  return counted;
 }
 
 /**

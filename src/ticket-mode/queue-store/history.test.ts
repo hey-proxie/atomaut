@@ -27,7 +27,7 @@ const run = (id: number, over: Partial<BranchCiRun> = {}): BranchCiRun => ({ id,
 /** NBF-1 finished with its one pull request merged and its closing read made, `fields` over it, and `runs` read for it. */
 function ended(fields: Partial<Entry> = {}, runs: readonly BranchCiRun[] = [run(1), run(2)]): Queue {
   const entry: Partial<Entry> = { phase: "finished", trackerState: "completed", repos: ["r"], startedAt: START, ciSince: START, finishedAt: ENDED, outcome: { kind: "ready-pr", prs: [{ repo: "o/r", url: URL }] } as Entry["outcome"], pullStates: { [URL]: "merged" }, briefedAgainst: TEXT, ...fields };
-  const queue = recordRuns(withFields(queueOf(KEY), KEY, entry), KEY, runs, ENDED);
+  const queue = recordRuns(withFields(queueOf(KEY), KEY, entry), KEY, { read: runs, now: ENDED });
   return { ...queue, ciSpend: { [KEY]: { ...queue.ciSpend![KEY]!, closedReadAt: ENDED } } };
 }
 
@@ -71,28 +71,28 @@ test("HEY-274: a run that never completed stays, and its commit, which the total
 });
 
 test("HEY-274: a new workflow run on a commit the total has is no new push", () => {
-  const again = recordRuns(cutAt(ended(), LATER), KEY, [run(9, { headSha: "sha-1", jobs: [minutesOf(4, LATER)] })], LATER);
+  const again = recordRuns(cutAt(ended(), LATER), KEY, { read: [run(9, { headSha: "sha-1", jobs: [minutesOf(4, LATER)] })], now: LATER });
   assert.deepEqual(viewOf(again)?.ticket, { pushes: 2, jobs: 3, weighted: 14 });
 });
 
 test("HEY-274: the jobs of a re-run count though another run was totalled after they started", () => {
   const cut = cutAt(ended({}, [run(1)]), LATER);
-  const other = recordRuns(cut, KEY, [run(1, { attempt: 2, status: "in_progress", jobs: [minutesOf(5)] }), run(2, { jobs: [minutesOf(4, LATER + 60_000)] })], LATER + 9 * 60_000);
+  const other = recordRuns(cut, KEY, { read: [run(1, { attempt: 2, status: "in_progress", jobs: [minutesOf(5)] }), run(2, { jobs: [minutesOf(4, LATER + 60_000)] })], now: LATER + 9 * 60_000 });
   const offTheBoard = cutAt({ ...other, entries: [] }, LATER + 9 * 60_000);
-  const back = recordRuns({ ...offTheBoard, entries: other.entries }, KEY, [run(1, { attempt: 2, jobs: [minutesOf(5), minutesOf(30, LATER + 30_000)] })], LATER + 40 * 60_000);
+  const back = recordRuns({ ...offTheBoard, entries: other.entries }, KEY, { read: [run(1, { attempt: 2, jobs: [minutesOf(5), minutesOf(30, LATER + 30_000)] })], now: LATER + 40 * 60_000 });
   assert.deepEqual(viewOf(back)?.ticket, { pushes: 2, jobs: 3, weighted: 39 });
 });
 
 test("HEY-274: a host that tells no attempts has its re-runs counted by when their jobs started", () => {
   const cut = cutAt(ended({}, [run(1)]), LATER);
-  const again = recordRuns(cut, KEY, [run(1, { jobs: [minutesOf(5), minutesOf(3, LATER)] })], LATER);
+  const again = recordRuns(cut, KEY, { read: [run(1, { jobs: [minutesOf(5), minutesOf(3, LATER)] })], now: LATER });
   assert.equal(viewOf(again)?.ticket.weighted, 8);
-  assert.deepEqual(recordRuns(cut, KEY, [run(1)], LATER).ciSpend![KEY]!.runs, {}, "and a run with no new job adds nothing");
+  assert.deepEqual(recordRuns(cut, KEY, { read: [run(1)], now: LATER }).ciSpend![KEY]!.runs, {}, "and a run with no new job adds nothing");
 });
 
 test("HEY-274: after the total only new CI is added: a run it has adds nothing, a re-run of one its new jobs and no push, a new run all of it", () => {
   const cut = cutAt(ended(), LATER);
-  const again = recordRuns(cut, KEY, [run(1), run(2, { attempt: 2, jobs: [minutesOf(5), minutesOf(3, LATER)] }), run(4, { createdAt: new Date(LATER).toISOString(), jobs: [minutesOf(7, LATER)] })], LATER);
+  const again = recordRuns(cut, KEY, { read: [run(1), run(2, { attempt: 2, jobs: [minutesOf(5), minutesOf(3, LATER)] }), run(4, { createdAt: new Date(LATER).toISOString(), jobs: [minutesOf(7, LATER)] })], now: LATER });
   assert.deepEqual(viewOf(again)?.ticket, { pushes: 3, jobs: 4, weighted: 20 });
   assert.deepEqual([...settledAttempts(again, KEY)], [[1, 1], [2, 2], [4, 1]]);
   const requeued = withFields(again, KEY, { ciSince: LATER });

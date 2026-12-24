@@ -54,13 +54,17 @@ export function shadowRun({ ticks, liveGate, candidateGate, stateDir, liveStateD
         stateDir: string; liveStateDir?: string; realpath?: typeof realpathSync;
     }) {
   refuseLiveStateDir(stateDir, { liveStateDir, realpath });
-  const perTick = ticks.map(({ tick, reads }) => {
-    const live = liveGate(reads, stateDir);
-    const candidate = candidateGate(reads, stateDir);
-    return { tick, live, candidate, differences: diffOrders(live, candidate) };
-  });
+  const perTick = ticks.map(({ tick, reads }) => compareBothGates({ tick, reads, liveGate, candidateGate, stateDir }));
   const differences = perTick.flatMap((t) => t.differences.map((d) => ({ tick: t.tick, ...d })));
   return { perTick, differences, firstDifference: differences[0] ?? null };
+}
+
+function compareBothGates({ tick, reads, liveGate, candidateGate, stateDir }: {
+  tick: number; reads: unknown; liveGate: GateFn; candidateGate: GateFn; stateDir: string;
+}) {
+  const live = liveGate(reads, stateDir);
+  const candidate = candidateGate(reads, stateDir);
+  return { tick, live, candidate, differences: diffOrders(live, candidate) };
 }
 
 /**
@@ -76,9 +80,8 @@ export function diffOrders(liveOrders: Order[], candidateOrders: Order[]): { cau
   const causeKeys = new Set([...live.keys(), ...candidate.keys()]);
   const differences: { causeKey: string; live: Order | null; candidate: Order | null; }[] = [];
   for (const causeKey of causeKeys) {
-    const liveOrder = live.get(causeKey) ?? null;
-    const candidateOrder = candidate.get(causeKey) ?? null;
-    if (JSON.stringify(liveOrder) !== JSON.stringify(candidateOrder)) differences.push({ causeKey, live: liveOrder, candidate: candidateOrder });
+    const difference = { causeKey, live: live.get(causeKey) ?? null, candidate: candidate.get(causeKey) ?? null };
+    if (JSON.stringify(difference.live) !== JSON.stringify(difference.candidate)) differences.push(difference);
   }
   return differences;
 }
@@ -134,13 +137,19 @@ export function simulateCutover({ ticks, cutAtTick, oldGate, newGate, stateDir, 
         stateDir: string; liveStateDir?: string; realpath?: typeof realpathSync;
     }) {
   refuseLiveStateDir(stateDir, { liveStateDir, realpath });
-  const perTick = ticks.map(({ tick, reads }) => {
-    const acrossCut = tick >= cutAtTick;
-    const gate = acrossCut ? newGate : oldGate;
-    return { tick, gate: acrossCut ? "new" : "old", orders: gate(reads, stateDir) };
-  });
+  const perTick = answerEachTick({ ticks, cutAtTick, oldGate, newGate, stateDir });
   const ticksCovered = perTick.map((t) => t.tick);
   const skippedTicks = ticks.map((t) => t.tick).filter((tick) => !ticksCovered.includes(tick));
   const allOrders = perTick.flatMap((t) => t.orders);
   return { perTick, ticksCovered, skippedTicks, allOrders };
+}
+
+function answerEachTick({ ticks, cutAtTick, oldGate, newGate, stateDir }: {
+  ticks: { tick: number; reads: unknown; }[]; cutAtTick: number; oldGate: GateFn; newGate: GateFn; stateDir: string;
+}) {
+  return ticks.map(({ tick, reads }) => {
+    const acrossCut = tick >= cutAtTick;
+    const gate = acrossCut ? newGate : oldGate;
+    return { tick, gate: acrossCut ? "new" : "old", orders: gate(reads, stateDir) };
+  });
 }

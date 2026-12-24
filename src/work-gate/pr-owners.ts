@@ -121,12 +121,13 @@ function rowsNobodyHolds(pr: any, openRows: any[], rowsRepo?: string): { closing
  *
  * @param prs the pull requests the ladder runs over
  * @param openRows the open rows the row rungs read
- * @param stampOf reads the session that stamped the branch's worktree, or `null`
- * @param [io] where `withEndedLabels` reads herdr and the ending ledgers (#3093). ABSENT
+ * @param options the stamp reader, and the source `withEndedLabels` reads
+ * @param [options.stampOf] reads the session that stamped the branch's worktree, or `null`
+ * @param [options.io] where `withEndedLabels` reads herdr and the ending ledgers (#3093). ABSENT
  *        MEANS NOT ASKED, on purpose: a caller that names no source must not be answered by this host's herdr and ledgers, so `main`
  *        passes the live ones and every other caller stays pure.
  */
-export function withPrOwners(prs: any[], openRows: any[], stampOf?: (branch: string) => string | null, io: Parameters<typeof withEndedLabels>[1] | null = null) {
+export function withPrOwners(prs: any[], openRows: any[], { stampOf, io = null }: { stampOf?: (branch: string) => string | null; io?: Parameters<typeof withEndedLabels>[1] | null; } = {}) {
   return withNamedOwners(withClosingRowOwners(io ? withEndedLabels(prs, io) : prs, openRows), openRows, stampOf);
 }
 

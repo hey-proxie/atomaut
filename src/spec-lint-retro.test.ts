@@ -73,7 +73,7 @@ test("a line of another kind with the same shape is not a refusal: the kind is w
 
 test("SPEC_LINT_REFUSED_KIND is DEFINED in failure-ledger.ts and nowhere else in the source", () => {
   const src = fileURLToPath(new URL(".", import.meta.url));
-  const definitions = readdirSync(src).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+  const definitions = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
     .filter((name) => /export const SPEC_LINT_REFUSED_KIND\b/.test(readFileSync(join(src, name), "utf8")));
   assert.deepEqual(definitions, ["failure-ledger.ts"], "one definition, so the writer and the reader cannot name it two ways");
   assert.equal(SPEC_LINT_REFUSED_KIND, "spec-lint-refused");

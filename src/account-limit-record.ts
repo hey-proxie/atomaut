@@ -49,13 +49,20 @@ export function pausedAt(limits: AccountLimits, now: number, account: string = h
  */
 export function readAccountLimits(path: string): AccountLimits | null {
   if (!existsSync(path)) return {};
+  return parsedLimits(path);
+}
+
+function parsedLimits(path: string): AccountLimits | null {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8"));
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    return Object.values(parsed).every(isLimit) ? parsed as AccountLimits : null;
+    return limitsIn(JSON.parse(readFileSync(path, "utf8")));
   } catch {
     return null;
   }
+}
+
+function limitsIn(parsed: unknown): AccountLimits | null {
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  return Object.values(parsed).every(isLimit) ? parsed as AccountLimits : null;
 }
 
 function isLimit(value: unknown): value is AccountLimit {

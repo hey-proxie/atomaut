@@ -40,41 +40,68 @@ export const hostText = (shape: HostShape): string => JSON.stringify({ clones: {
  * @param options a promise every herdr call waits for, so a test can hold a sweep out
  */
 export function boardSeat(shape: HostShape = { messaging: VOICE }, options: SeatOptions = {}) {
-  const { holding } = options;
   let clock = T0;
   const made = poolFixture({ keys: [], tickets: { herdrSession: SESSION }, now: () => clock });
-  const hostFile = join(made.root, "host.json");
-  writeFileSync(hostFile, hostText(shape));
+  return { ...openSeat(made, { shape, holding: options.holding, now: () => clock }), advance: (ms: number) => { clock += ms; } };
+}
+
+type SeatFixture = ReturnType<typeof poolFixture>;
+
+function openSeat(made: SeatFixture, seat: { shape: HostShape; holding: Promise<void> | undefined; now: () => number }) {
+  const hostFile = hostFileOf(made, seat.shape);
   const agentless = new Set<string>();
   const trusted: string[] = [];
   const failing: { listings: number[] } = { listings: [] };
+  const ctx = seatContext(made, { hostFile, herdr: seatHerdr(made, agentless, failing), trusted, holding: seat.holding, now: seat.now });
+  return { ...made, ctx, hostFile, agentless, trusted, failing, ...seatHandles(made, ctx, hostFile) };
+}
+
+function hostFileOf(made: SeatFixture, shape: HostShape): string {
+  const hostFile = join(made.root, "host.json");
+  writeFileSync(hostFile, hostText(shape));
+  return hostFile;
+}
+
+function seatHerdr(made: SeatFixture, agentless: Set<string>, failing: { listings: number[] }): (args: string[]) => string {
   let listings = 0;
   const countListing = (): void => {
     listings += 1;
     if (failing.listings.includes(listings)) throw new Error("herdr did not answer");
   };
-  const visibleAgents = (args: string[]): string => {
-    const answer = JSON.parse(made.herdr.run(args)) as { result: { agents: { workspace_id: string }[] } };
-    const hidden = new Set([...agentless].map((label) => workspaceOf(label)));
-    return JSON.stringify({ result: { agents: answer.result.agents.filter((agent) => !hidden.has(agent.workspace_id)) } });
-  };
-  const herdr = (args: string[]): string => {
+  return (args: string[]): string => {
     if (args.includes("workspace") && args.includes("list")) countListing();
-    return args.includes("agent") && args.includes("list") ? visibleAgents(args) : made.herdr.run(args);
+    return args.includes("agent") && args.includes("list") ? visibleAgents(made, agentless, args) : made.herdr.run(args);
   };
-  const workspaceOf = (label: string): string => {
-    const listed = (JSON.parse(made.herdr.run(["--session", SESSION, "workspace", "list"])) as { result: { workspaces: { label: string; workspace_id: string }[] } }).result.workspaces;
-    return listed.find((workspace) => workspace.label === label)?.workspace_id ?? "";
-  };
-  const ctx: PoolContext = newPoolContext(made.store, { settings: made.settings, source, hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, codeHost: createFakeCodeHost(), herdr, hostFile, now: () => clock,
+}
+
+function visibleAgents(made: SeatFixture, agentless: Set<string>, args: string[]): string {
+  const answer = JSON.parse(made.herdr.run(args)) as { result: { agents: { workspace_id: string }[] } };
+  const hidden = new Set([...agentless].map((label) => workspaceOf(made, label)));
+  return JSON.stringify({ result: { agents: answer.result.agents.filter((agent) => !hidden.has(agent.workspace_id)) } });
+}
+
+function workspaceOf(made: SeatFixture, label: string): string {
+  const listed = (JSON.parse(made.herdr.run(["--session", SESSION, "workspace", "list"])) as { result: { workspaces: { label: string; workspace_id: string }[] } }).result.workspaces;
+  return listed.find((workspace) => workspace.label === label)?.workspace_id ?? "";
+}
+
+function seatContext(made: SeatFixture, seat: { hostFile: string; herdr: (args: string[]) => string; trusted: string[]; holding: Promise<void> | undefined; now: () => number }): PoolContext {
+  const { herdr, holding, trusted } = seat;
+  return newPoolContext(made.store, { settings: made.settings, source, hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, codeHost: createFakeCodeHost(), herdr, hostFile: seat.hostFile, now: seat.now,
     ...(holding === undefined ? {} : { herdrAsync: async (args: string[]) => { await holding; return herdr(args); } }),
     wait: async () => {}, trustDirs: (dirs) => { trusted.push(...dirs); } });
-  const calls = (): string[][] => made.herdr.calls.filter((args) => !args.includes("list") && !(args.includes("read") && args.includes("pane")));
+}
+
+function seatHandles(made: SeatFixture, ctx: PoolContext, hostFile: string) {
   return {
-    ...made, ctx, hostFile, agentless, trusted, failing, calls, closing: made.herdr.closing, folder: join(made.settings.stateDir, LIAISON_FOLDER),
+    calls: (): string[][] => made.herdr.calls.filter((args) => !args.includes("list") && !(args.includes("read") && args.includes("pane"))),
+    closing: made.herdr.closing,
+    folder: join(made.settings.stateDir, LIAISON_FOLDER),
     setHost: (next: HostShape) => writeFileSync(hostFile, hostText(next)),
-    advance: (ms: number) => { clock += ms; },
-    sweep: async () => { keepLiaisonSeat(ctx); await liaisonSeatSettled(ctx); },
+    sweep: async () => {
+      keepLiaisonSeat(ctx);
+      await liaisonSeatSettled(ctx);
+    },
   };
 }
 

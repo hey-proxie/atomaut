@@ -144,13 +144,13 @@ export const guardedGh = (args: string[]) => {
  * `fallbackOnlyIfAbsent` NARROWS "refused" to "no workspace carries the label" (#3078): a `pr-checks-failing` owner that is merely
  * WORKING is mid-turn on its own pull request and must not be bypassed, because the fallback's prompt says the owner is gone.
  *
- * `order` is the order, `agents` the seats and `roster` the engineers, and `ineligibleReason` is as {@link route} takes it.
+ * `order` is the order, `agents` the seats, and `options` the `roster` of engineers and the `ineligibleReason`, which is as {@link route} takes it.
  */
-export function routeWithFallback(order: { session: string; fallback?: string; fallbackOnlyIfAbsent?: boolean; }, agents: { label: string; status: string; }[], roster: string[], ineligibleReason?: (label: string) => string | null): { label: string; } | { refusal: string; } {
-  const first = route(order.session, agents, roster, ineligibleReason);
+export function routeWithFallback(order: { session: string; fallback?: string; fallbackOnlyIfAbsent?: boolean; }, agents: { label: string; status: string; }[], { roster, ineligibleReason }: { roster: string[]; ineligibleReason?: (label: string) => string | null; }): { label: string; } | { refusal: string; } {
+  const first = route(order.session, agents, { roster, ineligibleReason });
   if (!("refusal" in first) || typeof order.fallback !== "string") return first;
   if (order.fallbackOnlyIfAbsent === true && agents.some((a) => a.label === order.session)) return first;
-  const second = route(order.fallback, agents, roster, ineligibleReason);
+  const second = route(order.fallback, agents, { roster, ineligibleReason });
   if (!("refusal" in second)) return second;
   return { refusal: `${first.refusal}; and the fallback "${order.fallback}": ${second.refusal}` };
 }
@@ -178,12 +178,13 @@ export function routeWithFallback(order: { session: string; fallback?: string; f
  * @param session the order's `session`
  *
  * @param agents the workspace's agents, by label and status
- * @param roster engineer labels, in the order they should be offered work
- * @param [ineligibleReason] why this engineer may not claim, or `null`. It is asked only of an IDLE engineer, and once: a lookup costs API calls a working
+ * @param options the engineers and the eligibility question
+ * @param options.roster engineer labels, in the order they should be offered work
+ * @param options.ineligibleReason why this engineer may not claim, or `null`. It is asked only of an IDLE engineer, and once: a lookup costs API calls a working
  * one never earns. An engineer skipped for eligibility is named by its reason, not its liveness: `worker-judge=idle` beside a refusal would read as
  * the very thing that was NOT the problem, and an order that reaches nobody and says nothing is #2049's shape one level up.
  */
-export function route(session: string, agents: { label: string; status: string; }[], roster: string[], ineligibleReason: (label: string) => string | null = () => null): { label: string; } | { refusal: string; } {
+export function route(session: string, agents: { label: string; status: string; }[], { roster, ineligibleReason = () => null }: { roster: string[]; ineligibleReason?: (label: string) => string | null; }): { label: string; } | { refusal: string; } {
   if (session !== "engineers") return routeToSeat(session, agents);
   const skipped: Map<string, string> = new Map();
   const free = firstFreeEngineer({ roster, agents, ineligibleReason, skipped });
@@ -248,7 +249,7 @@ export function relaneTarget(order: { session: string; causeKey: string; prompt:
   const since = deferredSince?.get(order.causeKey);
   const ended = goneSeats?.has(order.session) === true;
   if (seatStillHeld({ ended, since, now })) return null;
-  const free = route("engineers", live, withSpareInstances(roster, live), ineligibleReason);
+  const free = route("engineers", live, { roster: withSpareInstances(roster, live), ineligibleReason });
   if ("refusal" in free) return free;
   return { label: free.label, order: { prompt: `RE-LANED TO YOU: ${deferralReason({ session: order.session, ended, since, now })} and this is a finishing act any session can carry out.\n\n${order.prompt}` } };
 }

@@ -76,13 +76,17 @@ export function runTreeWideGuards(files: string[], cwd: string, { env = process.
   const invocation = guardInvocation({ rstest, files });
   const result = spawn(invocation.command, invocation.args, { cwd, env: clean, encoding: "utf8", timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
   const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
-  const text = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
-  const all = text.split("\n");
-  const settled = !timedOut && result.error === undefined && result.status === 0;
-  const output: RunnerOutput = { text, all, settled, files };
+  const output = runnerOutputOf({ result, timedOut, files });
   const { ok, ran, lines } = rstest ? rstestReading(output) : nodeTestReading(output);
   if (!ok && lines.length === 0) lines.push(exitLine({ result, timedOut }));
   return { ok, lines, ran, timedOut };
+}
+
+function runnerOutputOf({ result, timedOut, files }: { result: ReturnType<Spawn>; timedOut: boolean; files: string[] }): RunnerOutput {
+  const text = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+  const all = text.split("\n");
+  const settled = !timedOut && result.error === undefined && result.status === 0;
+  return { text, all, settled, files };
 }
 
 /** The environment `env` with the host's tokens filtered out: this is a pull request's own test code, and no token of the host's is passed on, nor `NODE_TEST_CONTEXT`. */

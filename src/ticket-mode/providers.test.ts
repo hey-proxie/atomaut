@@ -169,14 +169,20 @@ const NO_PACKAGES = { directories: () => [], text: () => null, isFile: () => fal
 /** The fakes alone: no bundled package, so a fake may be named. */
 const unpinned = (): Catalog => buildCatalog({ root: "/none", files: NO_PACKAGES });
 const refusalOf = (host: Record<string, unknown>, catalog?: Catalog): TicketSettingsRefusal => {
+  const refusal = refusalFrom(host, catalog);
+  if (refusal !== null) return refusal;
+  throw new assert.AssertionError({ message: `the host file was not refused: ${JSON.stringify(host)}` });
+};
+
+function refusalFrom(host: Record<string, unknown>, catalog?: Catalog): TicketSettingsRefusal | null {
   try {
     resolveProviders(host, catalog);
+    return null;
   } catch (error) {
     if (error instanceof TicketSettingsRefusal) return error;
     throw error;
   }
-  throw new assert.AssertionError({ message: `the host file was not refused: ${JSON.stringify(host)}` });
-};
+}
 
 test("A11-158: `enabled` is absent for every host file there is, and absent is true", () => {
   const providers = resolveProviders({ tickets: { providers: { publish: { provider: "slack", run: RUN }, tracker: { provider: "linear" } } } });

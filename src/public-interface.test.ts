@@ -45,48 +45,6 @@ const DECLARED_COMMANDS = ["acceptance-commands", "owned-path-signoff", "board:d
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-type Manifest = { name: string; exports?: Record<string, string> };
-
-/**
- * Every way the declaration at `root` fails to deliver `declared`: the subpath missing, its file missing, or a name not exported.
- * A renamed target passes once its map entry names the new file, so the name a project holds does not change.
- */
-function interfaceProblems(root: string, declared: Readonly<Record<string, readonly string[]>>): string[] {
-  const problems: string[] = [];
-  const map = readManifest(root).exports ?? {};
-  for (const [subpath, names] of Object.entries(declared)) {
-    const target = map[subpath];
-    if (target === undefined) {
-      problems.push(`${subpath}: not in "exports"`);
-      continue;
-    }
-    if (!existsSync(join(root, target))) {
-      problems.push(`${subpath}: "exports" names ${target}, which is no file`);
-      continue;
-    }
-    const exported = exportedNames(join(root, target));
-    names.forEach((name) => { if (!exported.has(name)) problems.push(`${subpath}: ${target} does not export ${name}`); });
-  }
-  return problems;
-}
-
-/**
- * The names `file` exports, READ and not run: importing `project-config.ts` resolves the project at import and refuses outside one, and this
- * file's job is the declaration, not any module's behaviour. `noResolve` keeps the program to the one file; a re-exported binding
- * (`export { REPO }`) is still an export of it. A module built on `export *` would under-read, which fails loudly rather than passing.
- */
-function exportedNames(file: string): Set<string> {
-  const program = ts.createProgram([file], { allowJs: true, noResolve: true, noEmit: true, skipLibCheck: true });
-  const checker = program.getTypeChecker();
-  const source = program.getSourceFile(file);
-  const moduleSymbol = source === undefined ? undefined : checker.getSymbolAtLocation(source);
-  return new Set((moduleSymbol === undefined ? [] : checker.getExportsOfModule(moduleSymbol)).map((symbol) => symbol.getName()));
-}
-
-function readManifest(root: string): Manifest {
-  return JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Manifest;
-}
-
 test("the exports map holds exactly the declared subpaths", () => {
   const actual = Object.keys(readManifest(ROOT).exports ?? {}).sort();
   assert.deepEqual(actual, [...Object.keys(DECLARED_EXPORTS), ...DATA_EXPORTS].sort());
@@ -146,23 +104,73 @@ test("CONTROL (the row's positive): renaming a source file the declaration does 
 test("CONTROL (the row's negative): removing a declared name, or a declared subpath, fails", () => {
   const root = fixture();
   try {
-    writeFileSync(join(root, "src", "thing.mjs"), "export const kept = 1;\n");
-    assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), ["./thing: ./src/thing.mjs does not export alsoKept"]);
-    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture", exports: {} }));
-    assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), ["./thing: not in \"exports\""]);
+    assertRemovedNameAndSubpathFail(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
+function assertRemovedNameAndSubpathFail(root: string) {
+  writeFileSync(join(root, "src", "thing.mjs"), "export const kept = 1;\n");
+  assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), ["./thing: ./src/thing.mjs does not export alsoKept"]);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture", exports: {} }));
+  assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), ["./thing: not in \"exports\""]);
+}
+
 test("CONTROL: renaming a DECLARED target without moving the map entry with it fails, naming the file", () => {
   const root = fixture();
   try {
-    renameSync(join(root, "src", "thing.mjs"), join(root, "src", "moved.mjs"));
-    assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), ['./thing: "exports" names ./src/thing.mjs, which is no file']);
-    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture", exports: { "./thing": "./src/moved.mjs" } }));
-    assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), []);
+    assertRenamedTargetFailsUntilMapMoves(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function assertRenamedTargetFailsUntilMapMoves(root: string) {
+  renameSync(join(root, "src", "thing.mjs"), join(root, "src", "moved.mjs"));
+  assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), ['./thing: "exports" names ./src/thing.mjs, which is no file']);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture", exports: { "./thing": "./src/moved.mjs" } }));
+  assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), []);
+}
+
+type Manifest = { name: string; exports?: Record<string, string> };
+
+/**
+ * Every way the declaration at `root` fails to deliver `declared`: the subpath missing, its file missing, or a name not exported.
+ * A renamed target passes once its map entry names the new file, so the name a project holds does not change.
+ */
+function interfaceProblems(root: string, declared: Readonly<Record<string, readonly string[]>>): string[] {
+  const problems: string[] = [];
+  const map = readManifest(root).exports ?? {};
+  for (const [subpath, names] of Object.entries(declared)) {
+    problems.push(...subpathProblems({ root, map, subpath, names }));
+  }
+  return problems;
+}
+
+function subpathProblems({ root, map, subpath, names }: { root: string; map: Record<string, string>; subpath: string; names: readonly string[] }): string[] {
+  const target = map[subpath];
+  if (target === undefined) return [`${subpath}: not in "exports"`];
+  if (!existsSync(join(root, target))) return [`${subpath}: "exports" names ${target}, which is no file`];
+  const problems: string[] = [];
+  const exported = exportedNames(join(root, target));
+  names.forEach((name) => { if (!exported.has(name)) problems.push(`${subpath}: ${target} does not export ${name}`); });
+  return problems;
+}
+
+/**
+ * The names `file` exports, READ and not run: importing `project-config.ts` resolves the project at import and refuses outside one, and this
+ * file's job is the declaration, not any module's behaviour. `noResolve` keeps the program to the one file; a re-exported binding
+ * (`export { REPO }`) is still an export of it. A module built on `export *` would under-read, which fails loudly rather than passing.
+ */
+function exportedNames(file: string): Set<string> {
+  const program = ts.createProgram([file], { allowJs: true, noResolve: true, noEmit: true, skipLibCheck: true });
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(file);
+  const moduleSymbol = source === undefined ? undefined : checker.getSymbolAtLocation(source);
+  return new Set((moduleSymbol === undefined ? [] : checker.getExportsOfModule(moduleSymbol)).map((symbol) => symbol.getName()));
+}
+
+function readManifest(root: string): Manifest {
+  return JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Manifest;
+}

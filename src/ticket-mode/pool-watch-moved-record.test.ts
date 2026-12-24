@@ -67,7 +67,7 @@ test("HEY-194: a record the run's round set for the same pull request while the 
   const call = host.rerunFailedChecks.bind(run.host);
   host.rerunFailedChecks = async (...args: unknown[]): Promise<unknown> => {
     const answer = await call(...args);
-    const handed = respond(run.fixture.store.get(), "NBF-1", clock.ms);
+    const handed = respond(run.fixture.store.get(), "NBF-1", { now: clock.ms });
     run.fixture.store.set({ ...handed, entries: handed.entries.map((each) => ({ ...each, checkHeads: { ...each.checkHeads, [run.second]: named } })) });
     return answer;
   };

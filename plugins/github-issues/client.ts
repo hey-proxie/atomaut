@@ -59,7 +59,7 @@ export async function fetchAllPages<T>(client: Client, path: string): Promise<T[
 
 /** Reads the one page at `path` with `client`, adds its items to `all`, and answers how many it held. */
 async function collectPage<T>(client: Client, path: string, all: T[]): Promise<number> {
-  const items = await callGitHub<T[]>(client, "GET", path);
+  const items = await callGitHub<T[]>(client, "GET", { path });
   all.push(...items);
   return items.length;
 }
@@ -70,10 +70,11 @@ async function collectPage<T>(client: Client, path: string, all: T[]): Promise<n
  *
  * @param client the token, fetch and outside client the call uses
  * @param method the HTTP method
- * @param path the path below the API's address, with its query
- * @param body the JSON body to send, when there is one
+ * @param request the path and the body of the call
+ * @param request.path the path below the API's address, with its query
+ * @param request.body the JSON body to send, when there is one
  */
-export async function callGitHub<T>(client: Client, method: string, path: string, body?: unknown): Promise<T> {
+export async function callGitHub<T>(client: Client, method: string, { path, body }: { path: string; body?: unknown }): Promise<T> {
   const response = await send(client, `${GITHUB_API}${path}`, {
     method,
     headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${client.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },

@@ -135,18 +135,28 @@ export async function serveBoard({ queue, ticketsMs = 0, tickets = 0, plugins }:
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { providers: BLOCKS } }));
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { providers: BLOCKS } });
-  const tracker = createFakeTracker(Array.from({ length: tickets }, (_, n) => ticketOf(n + 1, "Todo", "unstarted") as unknown as Ticket));
-  const source: TicketSource = { ...tracker, assigned: async () => { await new Promise((done) => setTimeout(done, ticketsMs)); return tracker.assigned(); } };
-  const noop = () => {};
-  const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
-    releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
   const queuePath = join(dir, "tickets", "queue.json");
   saveQueue(queuePath, queue);
-  const board = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(dir, "choice.json"), hostPath, pool, now: () => NOW, version: null, next: () => null, plugins });
+  const board = createBoard({ settings, source: slowSource(tickets, ticketsMs), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(dir, "choice.json"), hostPath, pool: stubPool(), now: () => NOW, version: null, next: () => null, plugins });
+  return listenBoard(board, dir, settings.port);
+}
+
+function slowSource(tickets: number, ticketsMs: number): TicketSource {
+  const tracker = createFakeTracker(Array.from({ length: tickets }, (_, n) => ticketOf(n + 1, "Todo", "unstarted") as unknown as Ticket));
+  return { ...tracker, assigned: async () => { await new Promise((done) => setTimeout(done, ticketsMs)); return tracker.assigned(); } };
+}
+
+function stubPool() {
+  const noop = () => {};
+  return { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
+    releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
+}
+
+async function listenBoard(board: ReturnType<typeof createBoard>, dir: string, port: number): Promise<Served> {
   const server = createServer((request, response) => void board.handle(request, response));
   const socketDir = mkdtempSync("/tmp/ao-qv-");
   const socket = join(socketDir, "s");
   await new Promise<void>((done) => server.listen(socket, done));
   server.unref();
-  return { board, socket, host: `127.0.0.1:${settings.port}`, key: KEY, dir, close: () => new Promise<void>((done) => server.close(() => { rmSync(socketDir, { recursive: true, force: true }); done(); })) };
+  return { board, socket, host: `127.0.0.1:${port}`, key: KEY, dir, close: () => new Promise<void>((done) => server.close(() => { rmSync(socketDir, { recursive: true, force: true }); done(); })) };
 }

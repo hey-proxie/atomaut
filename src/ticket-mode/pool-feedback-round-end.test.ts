@@ -69,7 +69,7 @@ test("HEY-83: a round a person asked for with Respond to review is held to the s
   const run = await standoffRun();
   block(run, HEAD);
   clock.ms = 40 * MINUTE;
-  run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", clock.ms));
+  run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", { now: clock.ms }));
   await startQueuedRound(run);
   await workerStops(run, { kind: "reviewed" });
   assert.equal(run.entry().outcome?.kind, "needs-human");
@@ -126,7 +126,7 @@ test("HEY-83: Respond to review on a run stopped for a repeated finding gives th
   block(run, "aaaaaaa4");
   await run.pool.watchFeedback();
   await settled();
-  const answered = respond(run.fixture.store.get(), "NBF-1", clock.ms);
+  const answered = respond(run.fixture.store.get(), "NBF-1", { now: clock.ms });
   assert.equal(answered.entries[0].phase, "queued");
   assert.equal(answered.entries[0].findingRounds, undefined);
 });
@@ -173,7 +173,7 @@ test("HEY-83: a round that asks the person's session about its finding waits, li
   assert.equal(workingNote(run.entry())?.waiting, true);
   assert.deepEqual(run.prompted(), []);
   const board = { stateDir: run.fixture.settings.stateDir, now: () => clock.ms, queue: run.fixture.store.get };
-  const { asks } = sessionAsksRoute(board, "GET", "/api/session-asks", new URLSearchParams())![1] as SessionAsksView;
+  const { asks } = sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })![1] as SessionAsksView;
   assert.deepEqual(asks.map(({ kind, key, ask }) => ({ kind, key, ask })), [{ kind: "waiting-run", key: "NBF-1", ask: ASK }]);
 });
 

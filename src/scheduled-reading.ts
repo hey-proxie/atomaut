@@ -99,16 +99,18 @@ const defaultRun: RunCommand = async (file, args, cwd) => {
 export async function takeDueReading(row: ScheduledRow, deps: TakeDueReadingDeps): Promise<ReadingRun> {
   if (fieldValue(row.body, SCRIPT_FIELD) === null) return { kind: "none" };
   const declared = readingsDeclared(row.body);
-  if (declared.length === 0) {
-    return { kind: "refused", n: null, reason: "Reading-script is declared but the row has no `Reading: <n> at <time>` line, so there is nothing to run it for." };
-  }
+  if (declared.length === 0) return refuseUndeclaredReading();
   const reposRoot = deps.reposRoot ?? join(homedir(), "repos");
   const declaration = declarationOf(row, reposRoot);
   const owed = nextOwed(row);
   if ("refused" in declaration) return { kind: "refused", n: owed?.n ?? null, reason: declaration.refused };
   if (owed === null) return { kind: "none" };
   if (Date.parse(owed.at) > deps.now) return { kind: "not-due", n: owed.n, at: owed.at };
-  return measureAndPost(row, owed.n, declaration, deps);
+  return measureAndPost({ row, readingNumber: owed.n, declaration, deps });
+}
+
+function refuseUndeclaredReading(): ReadingRun {
+  return { kind: "refused", n: null, reason: "Reading-script is declared but the row has no `Reading: <n> at <time>` line, so there is nothing to run it for." };
 }
 
 /**
@@ -148,19 +150,27 @@ function declarationOf(row: ScheduledRow, reposRoot: string): Declaration | { re
   return { command, measure, checkout: join(reposRoot, name) };
 }
 
-async function measureAndPost(row: ScheduledRow, readingNumber: number, declaration: Declaration, deps: TakeDueReadingDeps): Promise<ReadingRun> {
-  let value: number;
+type MeasureAndPostArgs = { row: ScheduledRow; readingNumber: number; declaration: Declaration; deps: TakeDueReadingDeps };
+
+async function measureAndPost({ row, readingNumber, declaration, deps }: MeasureAndPostArgs): Promise<ReadingRun> {
+  const measured = await measureDeclared(declaration, deps.run ?? defaultRun);
+  if ("reason" in measured) return { kind: "failed", n: readingNumber, reason: measured.reason };
+  const verdict = judgeExpectation(row.body, measured.value);
+  const at = new Date(deps.now).toISOString();
+  const comment = readingComment({ n: readingNumber, value: measured.value, command: declaration.command, at, verdict });
+  await deps.post(row.number, comment);
+  return { kind: "posted", n: readingNumber, value: measured.value, comment, verdict };
+}
+
+type Measured = { value: number } | { reason: string };
+
+async function measureDeclared(declaration: Declaration, run: RunCommand): Promise<Measured> {
   try {
-    value = await declaration.measure(declaration.checkout, deps.run ?? defaultRun);
+    return { value: await declaration.measure(declaration.checkout, run) };
   } catch (cause) {
     const why = cause instanceof Error ? cause.message : String(cause);
-    return { kind: "failed", n: readingNumber, reason: `\`${declaration.command}\` failed in ${declaration.checkout}: ${why}` };
+    return { reason: `\`${declaration.command}\` failed in ${declaration.checkout}: ${why}` };
   }
-  const verdict = judgeExpectation(row.body, value);
-  const at = new Date(deps.now).toISOString();
-  const comment = readingComment({ n: readingNumber, value, command: declaration.command, at, verdict });
-  await deps.post(row.number, comment);
-  return { kind: "posted", n: readingNumber, value, comment, verdict };
 }
 
 /**

@@ -30,6 +30,7 @@ export type Unjoined = { name: string; reason: string };
 export type FloorReading = { floor: number; calibrated: boolean; reason: string; sample: number; rightRate?: number };
 export type Calibration = { judged: number; floors: Record<string, FloorReading>; unjoined: Unjoined[] };
 type Sample = { confidence: number; right: boolean };
+type Judged = { routing: Routing; right: boolean };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -51,30 +52,39 @@ export function calibrateFloors(lines: readonly unknown[], options: { use: strin
   const flat = options.flatFloor ?? FLAT_FLOOR;
   const routings = routingsIn(lines, options.use);
   const questions = [...new Set(routings.flatMap((routing) => Object.keys(routing.answers)))];
-  const unjoined: Unjoined[] = [];
-  const judged: { routing: Routing; right: boolean }[] = [];
-  for (const routing of routings) {
-    const outcomeVerdict = verdictOfRouting(routing.outcomes);
-    const figures = routing.id === undefined ? undefined : options.measured?.get(routing.id);
-    const overCapped = figures !== undefined && ((figures.compactions ?? 0) > COMPACTIONS_TOO_MANY || (figures.turns ?? 0) > TURNS_TOO_MANY);
-    const right = outcomeVerdict === true && overCapped ? false : outcomeVerdict;
-    if (right !== undefined) {
-      judged.push({ routing, right });
-      continue;
-    }
-    if (questions.every((question) => confidenceOf(routing, question) === undefined)) continue;
-    const name = routing.id ?? `the request at ${routing.at}`;
-    const last = routing.outcomes.at(-1);
-    unjoined.push({ name, reason: last === undefined ? "no outcome has been recorded" : `no outcome that judges it (last: ${last})` });
-  }
-  const floors = Object.fromEntries(questions.map((question) => {
-    const samples = judged.flatMap(({ routing, right }): Sample[] => {
-      const confidence = confidenceOf(routing, question);
-      return confidence === undefined ? [] : [{ confidence, right }];
-    });
-    return [question, readingFor(samples, flat)];
-  }));
+  const { judged, unjoined } = judgeRoutings({ routings, questions, measured: options.measured });
+  const floors = Object.fromEntries(questions.map((question) => [question, readingFor(samplesOf(judged, question), flat)]));
   return { judged: judged.length, floors, unjoined };
+}
+
+function judgeRoutings({ routings, questions, measured }: { routings: Routing[]; questions: string[]; measured: ReadonlyMap<string, Measured> | undefined }): { judged: Judged[]; unjoined: Unjoined[] } {
+  const unjoined: Unjoined[] = [];
+  const judged: Judged[] = [];
+  for (const routing of routings) {
+    const right = verdictWithFigures(routing, measured);
+    if (right !== undefined) judged.push({ routing, right });
+    else if (questions.some((question) => confidenceOf(routing, question) !== undefined)) unjoined.push(unjoinedOf(routing));
+  }
+  return { judged, unjoined };
+}
+
+function verdictWithFigures(routing: Routing, measured: ReadonlyMap<string, Measured> | undefined): boolean | undefined {
+  const outcomeVerdict = verdictOfRouting(routing.outcomes);
+  const figures = routing.id === undefined ? undefined : measured?.get(routing.id);
+  const overCapped = figures !== undefined && ((figures.compactions ?? 0) > COMPACTIONS_TOO_MANY || (figures.turns ?? 0) > TURNS_TOO_MANY);
+  return outcomeVerdict === true && overCapped ? false : outcomeVerdict;
+}
+
+function unjoinedOf(routing: Routing): Unjoined {
+  const last = routing.outcomes.at(-1);
+  return { name: routing.id ?? `the request at ${routing.at}`, reason: last === undefined ? "no outcome has been recorded" : `no outcome that judges it (last: ${last})` };
+}
+
+function samplesOf(judged: readonly Judged[], question: string): Sample[] {
+  return judged.flatMap(({ routing, right }): Sample[] => {
+    const confidence = confidenceOf(routing, question);
+    return confidence === undefined ? [] : [{ confidence, right }];
+  });
 }
 
 /**
@@ -88,14 +98,18 @@ function readingFor(samples: readonly Sample[], flat: number): FloorReading {
     return { floor: flat, calibrated: false, reason: `${samples.length} judged answers, under the minimum of ${MIN_SAMPLE}: the flat ${flat} stands`, sample: samples.length };
   }
   for (const floor of FLOOR_GRID) {
-    const above = samples.filter((s) => s.confidence >= floor);
-    if (above.length < MIN_SAMPLE) break;
-    const rightRate = above.filter((s) => s.right).length / above.length;
-    if (rightRate >= RIGHT_RATE) {
-      return { floor, calibrated: true, reason: `the lowest floor at which the answers at or above it are right at ${RIGHT_RATE} or more`, sample: above.length, rightRate };
-    }
+    const reading = readingAtFloor(samples, floor);
+    if (reading !== undefined) return reading;
   }
   return { floor: flat, calibrated: false, reason: `no floor keeps ${RIGHT_RATE} right over ${MIN_SAMPLE} answers: the flat ${flat} stands`, sample: samples.length };
+}
+
+function readingAtFloor(samples: readonly Sample[], floor: number): FloorReading | undefined {
+  const above = samples.filter((s) => s.confidence >= floor);
+  if (above.length < MIN_SAMPLE) return undefined;
+  const rightRate = above.filter((s) => s.right).length / above.length;
+  if (rightRate < RIGHT_RATE) return undefined;
+  return { floor, calibrated: true, reason: `the lowest floor at which the answers at or above it are right at ${RIGHT_RATE} or more`, sample: above.length, rightRate };
 }
 
 function confidenceOf(routing: Routing, question: string): number | undefined {
@@ -140,11 +154,15 @@ function routingsIn(lines: readonly unknown[], use: string): Routing[] {
 function noteRoutingLine({ line, use, routings, open }: { line: unknown; use: string; routings: Routing[]; open: Map<string, Routing> }): void {
   if (!isRecord(line) || line.use !== use) return;
   const id = typeof line.id === "string" ? line.id : undefined;
-  if (isRecord(line.answers)) {
-    const routing: Routing = { ...(id === undefined ? {} : { id }), at: typeof line.at === "number" ? line.at : 0, answers: line.answers, outcomes: [] };
-    routings.push(routing);
-    if (id !== undefined) open.set(id, routing);
-  } else if (typeof line.outcome === "string" && id !== undefined) {
-    open.get(id)?.outcomes.push(line.outcome);
-  }
+  if (isRecord(line.answers)) openRouting({ routing: requestRouting(line, id, line.answers), routings, open });
+  else if (typeof line.outcome === "string" && id !== undefined) open.get(id)?.outcomes.push(line.outcome);
+}
+
+function requestRouting(line: Record<string, unknown>, id: string | undefined, answers: Record<string, unknown>): Routing {
+  return { ...(id === undefined ? {} : { id }), at: typeof line.at === "number" ? line.at : 0, answers, outcomes: [] };
+}
+
+function openRouting({ routing, routings, open }: { routing: Routing; routings: Routing[]; open: Map<string, Routing> }): void {
+  routings.push(routing);
+  if (routing.id !== undefined) open.set(routing.id, routing);
 }

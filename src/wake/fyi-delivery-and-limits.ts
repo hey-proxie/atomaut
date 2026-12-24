@@ -68,13 +68,14 @@ export type HostLoad = {load: number, cores: number};
  * @param order.fallbackPrompt the `prompt` typed INSTEAD when `fallback` is who receives it
  * @param order.startFresh whether the order asks for a fresh engineer above the pilot's pace limits (#4524)
  * @param live the seats running now, each with its label and status
- * @param roster the roles that may be spawned
- * @param deps the tick's seams, as {@link TargetDeps} describes them
+ * @param options the roles that may be spawned, and the tick's seams
+ * @param options.roster the roles that may be spawned
+ * @param options.deps the tick's seams, as {@link TargetDeps} describes them
  */
-export function targetFor(order: SpawnOrder, live: { label: string; status: string; }[], roster: string[], deps: TargetDeps): TargetOutcome {
+export function targetFor(order: SpawnOrder, live: { label: string; status: string; }[], { roster, deps }: { roster: string[]; deps: TargetDeps; }): TargetOutcome {
   if (isReviewerOrder(order)) return reviewerTarget(order, live, deps);
   if (deps.accountPause) return { refusal: pauseRefusal(deps.accountPause) };
-  const routed = routeWithFallback(order, live, withSpareInstances(roster, live), ownRowOnly(order, deps.ineligibleReason));
+  const routed = routeWithFallback(order, live, { roster: withSpareInstances(roster, live), ineligibleReason: ownRowOnly(order, deps.ineligibleReason) });
   if (!("refusal" in routed)) return labelTarget(order, routed.label, deps);
   const relaned = relaneTarget(order, { deferredSince: undefined, now: Date.now(), ...deps.relane, live, roster, ineligibleReason: deps.ineligibleReason, goneSeats: deps.goneSeats });
   if (relaned !== null) return "label" in relaned ? relaned : { refusal: `${routed.refusal}; not re-laned: ${relaned.refusal}` };
@@ -262,10 +263,11 @@ export function escalatedContinuation(order: { session: string; prompt: string; 
  * @param order.cause the cause that raised the order
  * @param order.subject the row or subject the order concerns
  * @param live the seats running now
- * @param roster the roles that may be spawned
- * @param claimOrders the gate orders sent per claim, or undefined when none is kept
+ * @param options the roles that may be spawned, and the gate orders sent per claim
+ * @param options.roster the roles that may be spawned
+ * @param options.claimOrders the gate orders sent per claim, or undefined when none is kept
  */
-export function continuationOf(order: { session: string; cause?: string; subject?: string; }, live: { label: string; }[], roster: string[], claimOrders: ClaimOrders | undefined): { claim: string; number: number; escalated: boolean; } | null {
+export function continuationOf(order: { session: string; cause?: string; subject?: string; }, live: { label: string; }[], { roster, claimOrders }: { roster: string[]; claimOrders: ClaimOrders | undefined; }): { claim: string; number: number; escalated: boolean; } | null {
   const claim = claimOrders === undefined ? null : claimOfOrder(order, live, roster);
   if (claim === null || claimOrders === undefined) return null;
   const number = (claimOrders.counts.get(claim) ?? 0) + 1;
@@ -389,10 +391,11 @@ export function appendSpareCycle(path: string, cycle: SpareCycle) {
  * Each pane is read once a tick, and recording a verdict starts the signal's clock when it is first seen.
  * @param registry the reviewers' registry, by session
  * @param run runs a command and returns what it printed
- * @param doorRun the door's runner, a seam for a test
- * @param dir the reviewers' state directory
+ * @param options the door's runner, a seam for a test, and the reviewers' state directory
+ * @param options.doorRun the door's runner, a seam for a test
+ * @param options.dir the reviewers' state directory
  */
-export function postOutsideVerdictsOf(registry: Record<string, ReviewerEntry>, run: (args: string[]) => string, doorRun?: DoorRun, dir: string = REVIEWER_STATE_DIR): string[] {
+export function postOutsideVerdictsOf(registry: Record<string, ReviewerEntry>, run: (args: string[]) => string, { doorRun, dir = REVIEWER_STATE_DIR }: { doorRun?: DoorRun; dir?: string; } = {}): string[] {
   const outside = outsideReviewersOf(registry);
   if (outside.length === 0) return [];
   const read = memoizedPaneReader(run);

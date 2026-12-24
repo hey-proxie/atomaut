@@ -191,50 +191,73 @@ export function namedTicketClosesReport(body: string, keywords: Keywords): { ok:
  * @param keywords the tracker's two words
  */
 export function ticketClosesReport(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } {
+  return refusalOfWrongCloses(body, key, keywords) ?? verdictOfNamedTicket(body, key, keywords);
+}
+
+function refusalOfWrongCloses(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
+  return refusalOfNoneLine(body, key, keywords) ?? refusalOfNothingRemains(body, key, keywords) ?? refusalOfOtherTicket(body, key, keywords) ?? refusalOfTeammate(body, key, keywords);
+}
+
+function refusalOfNothingRemains(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
+  const partialWords = partialWordsOf(body)?.trim() ?? "";
+  if (!saysNothingRemains(partialWords)) return null;
+  return refuse(`CLOSES: REFUSED -- the \`Partial:\` line says nothing remains ("${cutAt(partialWords, SHOWN_WORDS)}"). The last step closes the ticket: write \`${keywords.closing} ${key}\` and no \`Partial:\` line (A11-239).`);
+}
+
+function refusalOfOtherTicket(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
+  const { closing } = keywords;
+  const others = referencesIn(body, keywords).filter(({ verb }) => verb === closing).flatMap(({ names }) => names).filter((name) => name !== key);
+  if (others.length === 0) return null;
+  return refuse(`CLOSES: REFUSED -- \`${closing} ${others.join(", ")}\` names a ticket other than ${key}. \`${closing}\` completes the ticket it names when the pull request `
+    + `merges, so only ${key} may be closed here (A11-74).`);
+}
+
+function refusalOfTeammate(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
+  const strays = closingMentionsIn(body, keywords).filter(({ names }) => names.some((name) => isTeammate(name, key)));
+  if (strays.length === 0) return null;
+  const foreign = strays[0].names.filter((name) => isTeammate(name, key));
+  return refuse(`CLOSES: REFUSED -- line \`${strays[0].line}\` reads as a closing word followed by ${foreign.join(", ")}, which is not ${key}. The tracker completes the ticket a closing word names `
+    + `when the pull request merges, wherever in the body it is, a code span or a quoted example included, so only ${key} may follow one. If it is not a ticket's key, say it in other words (A11-178).`);
+}
+
+function verdictOfNamedTicket(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } {
+  const { closing, nonClosing } = keywords;
+  const closes = referencesIn(body, keywords).filter(({ verb }) => verb === closing);
+  if (closes.some(({ names }) => names.includes(key))) return verdictOfCloses(body, key, keywords);
+  return refusalOfQuotedClose(body, key, keywords) ?? verdictOfLinks(body, key, keywords)
+    ?? refuse(`CLOSES: MISSING -- the body names no ticket: write \`${closing} ${key}\` when this pull request completes it, or \`${nonClosing} ${key}\` with a `
+      + `\`Partial:\` line when it does not (A11-74, A11-92).`);
+}
+
+function verdictOfCloses(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } {
+  const partial = partialOf(body);
+  if (partial !== null) {
+    return refuse(`CLOSES: REFUSED -- \`${keywords.closing} ${key}\` completes the ticket when the pull request merges, but the body also has a \`Partial:\` line. `
+      + `Drop the line if this pull request completes ${key}, or write \`${keywords.nonClosing} ${key}\` if it does not (A11-92).`);
+  }
+  return { ok: true, lines: [`CLOSES: ${key} -- \`${keywords.closing}\` completes it when the pull request merges`] };
+}
+
+function refusalOfQuotedClose(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
+  const partial = partialOf(body);
+  const quoted = partial === null ? undefined : closingMentionsIn(body, keywords).find(({ names }) => names.some((name) => sameKey(name, key)));
+  if (quoted === undefined) return null;
+  return refuse(`CLOSES: REFUSED -- the body has a \`Partial:\` line, but line \`${quoted.line}\` reads as a closing word followed by ${key}. The tracker completes the ticket when the pull request `
+    + `merges if it finds one anywhere in the body, a code span or a quoted example included, whatever the rest of the body declares. Drop the example, or describe it in words, such as `
+    + `"the closing keyword followed by the key"; spelling the word another way is not the fix (A11-178).`);
+}
+
+function verdictOfLinks(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
   const { closing, nonClosing } = keywords;
   const references = referencesIn(body, keywords);
-  const closes = references.filter(({ verb }) => verb === closing);
+  if (!references.some(({ names }) => names.includes(key))) return null;
   const partial = partialOf(body);
-  const noneRefusal = refusalOfNoneLine(body, key, keywords);
-  if (noneRefusal !== null) return noneRefusal;
-  const partialWords = partialWordsOf(body)?.trim() ?? "";
-  if (saysNothingRemains(partialWords)) {
-    return refuse(`CLOSES: REFUSED -- the \`Partial:\` line says nothing remains ("${cutAt(partialWords, SHOWN_WORDS)}"). The last step closes the ticket: write \`${closing} ${key}\` and no \`Partial:\` line (A11-239).`);
+  if (partial === null) {
+    return refuse(`CLOSES: REFUSED -- \`${nonClosing} ${key}\` links the ticket and does not complete it, and the body has no \`Partial:\` line. Write \`${closing} ${key}\` `
+      + `if this pull request completes ${key}, or add \`Partial: <what remains>\` if it does not (A11-92).`);
   }
-  const others = closes.flatMap(({ names }) => names).filter((name) => name !== key);
-  if (others.length > 0) {
-    return refuse(`CLOSES: REFUSED -- \`${closing} ${others.join(", ")}\` names a ticket other than ${key}. \`${closing}\` completes the ticket it names when the pull request `
-      + `merges, so only ${key} may be closed here (A11-74).`);
-  }
-  const mentions = closingMentionsIn(body, keywords);
-  const strays = mentions.filter(({ names }) => names.some((name) => isTeammate(name, key)));
-  if (strays.length > 0) {
-    const foreign = strays[0].names.filter((name) => isTeammate(name, key));
-    return refuse(`CLOSES: REFUSED -- line \`${strays[0].line}\` reads as a closing word followed by ${foreign.join(", ")}, which is not ${key}. The tracker completes the ticket a closing word names `
-      + `when the pull request merges, wherever in the body it is, a code span or a quoted example included, so only ${key} may follow one. If it is not a ticket's key, say it in other words (A11-178).`);
-  }
-  if (closes.some(({ names }) => names.includes(key))) {
-    if (partial !== null) {
-      return refuse(`CLOSES: REFUSED -- \`${closing} ${key}\` completes the ticket when the pull request merges, but the body also has a \`Partial:\` line. `
-        + `Drop the line if this pull request completes ${key}, or write \`${nonClosing} ${key}\` if it does not (A11-92).`);
-    }
-    return { ok: true, lines: [`CLOSES: ${key} -- \`${closing}\` completes it when the pull request merges`] };
-  }
-  const quoted = partial === null ? undefined : mentions.find(({ names }) => names.some((name) => sameKey(name, key)));
-  if (quoted !== undefined) {
-    return refuse(`CLOSES: REFUSED -- the body has a \`Partial:\` line, but line \`${quoted.line}\` reads as a closing word followed by ${key}. The tracker completes the ticket when the pull request `
-      + `merges if it finds one anywhere in the body, a code span or a quoted example included, whatever the rest of the body declares. Drop the example, or describe it in words, such as `
-      + `"the closing keyword followed by the key"; spelling the word another way is not the fix (A11-178).`);
-  }
-  if (references.some(({ names }) => names.includes(key))) {
-    if (partial === null) {
-      return refuse(`CLOSES: REFUSED -- \`${nonClosing} ${key}\` links the ticket and does not complete it, and the body has no \`Partial:\` line. Write \`${closing} ${key}\` `
-        + `if this pull request completes ${key}, or add \`Partial: <what remains>\` if it does not (A11-92).`);
-    }
-    return { ok: true, lines: [`CLOSES: ${key} -- \`${nonClosing}\` links it and does not complete it: the pull request is partial, and ${partial} remains${declaredNoRow(closes, closing)}`] };
-  }
-  return refuse(`CLOSES: MISSING -- the body names no ticket: write \`${closing} ${key}\` when this pull request completes it, or \`${nonClosing} ${key}\` with a `
-    + `\`Partial:\` line when it does not (A11-74, A11-92).`);
+  const closes = references.filter(({ verb }) => verb === closing);
+  return { ok: true, lines: [`CLOSES: ${key} -- \`${nonClosing}\` links it and does not complete it: the pull request is partial, and ${partial} remains${declaredNoRow(closes, closing)}`] };
 }
 
 /**

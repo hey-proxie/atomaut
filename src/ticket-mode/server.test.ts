@@ -15,10 +15,10 @@ import { ticket, KEY, board, planningBoard, trackerClaimedBy, inProgress } from 
 test("A11-129: /api/terminal-run says whether a worker link's terminal is a run's now, a run that has ended, or none the board holds", async () => {
   const served = board({ port: 4747, ticketSettings: WRITER });
   served.store.set(queueWriter(served.store.get(), { id: "w1", request: "Show the requests", mode: "grill", placement: "auto", form: {} }, 1));
-  served.store.set(markWriterRunning(markWriterStarting(served.store.get(), "w1", 2), "w1", "w1", "w1:p1"));
+  served.store.set(markWriterRunning(markWriterStarting(served.store.get(), "w1", 2), "w1", { workspace: "w1", pane: "w1:p1" }));
   const link = "http://127.0.0.1:7318/?ws=w1&pane=w1%3Ap1&view=terminal";
   assert.deepEqual(await served.api("POST", "/api/terminal-run", { body: { link } }), [200, { state: "live" }], "a waiting or working run's terminal is live");
-  served.store.set(writerFailed(served.store.get(), "w1", "its agent exited: its herdr workspace is gone", 3));
+  served.store.set(writerFailed(served.store.get(), "w1", { failure: "its agent exited: its herdr workspace is gone", now: 3 }));
   assert.deepEqual(await served.api("POST", "/api/terminal-run", { body: { link } }), [200, { state: "ended", outcome: "failed", run: "w1", kind: "writer", reason: "its agent exited: its herdr workspace is gone" }]);
   assert.deepEqual(await served.api("POST", "/api/terminal-run", { body: { link: "http://127.0.0.1:7318/?ws=w9&pane=w9%3Ap1&view=terminal" } }), [200, { state: "unknown" }], "a terminal no run holds");
   assert.deepEqual(await served.api("POST", "/api/terminal-run", { body: {} }), [200, { state: "unknown" }], "a request that names no link holds none");

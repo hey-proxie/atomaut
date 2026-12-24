@@ -9,7 +9,7 @@ import { logEvent } from "../queue/run-log.ts";
 import { eventLine, isStuck, report, verdicts, type ScenarioResult } from "./stuck-runs.ts";
 
 const NOW = Date.UTC(2026, 10, 1, 12, 0, 0);
-const queued = (...keys: string[]): Queue => enqueue(emptyQueue(3), keys.map((key) => fakeTicket(key)), { model: "sonnet", effort: "high" }, NOW);
+const queued = (...keys: string[]): Queue => enqueue(emptyQueue(3), keys.map((key) => fakeTicket(key)), { choice: { model: "sonnet", effort: "high" }, now: NOW });
 const changed = (queue: Queue, key: string, over: Partial<Entry>): Queue => replace(queue, key, (entry) => ({ ...entry, ...over }) as Entry);
 const verdictOf = (queue: Queue, key: string) => verdicts(queue, NOW).find((one) => one.key === key)!;
 
@@ -66,7 +66,7 @@ test("a failed run with no reason is stuck: Failed says that it ended, not why",
 
 test("the report lists each run, and for every stuck one its run log and the board's journal lines that name it", () => {
   let queue = changed(queued("FIX-1", "FIX-2"), "FIX-1", { phase: "running", startedAt: NOW, workspace: "w1", pane: "w1:p1" });
-  queue = logEvent(queue, "FIX-1", NOW, { kind: "started", model: "sonnet", effort: "high", instance: null });
+  queue = logEvent(queue, "FIX-1", { at: NOW, body: { kind: "started", model: "sonnet", effort: "high", instance: null } });
   queue = changed(queue, "FIX-2", { phase: "finished", finishedAt: NOW, outcome: { kind: "checked", reason: "nothing to change" } } as Partial<Entry>);
   const result: ScenarioResult = { name: "a-fault", faults: "something broke", runs: verdicts(queue, NOW), journal: ["ticket:serve: FIX-1 lost its pane", "ticket:serve: FIX-2 checked"] };
   const text = report([result]);

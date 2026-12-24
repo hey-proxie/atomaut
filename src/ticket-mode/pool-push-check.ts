@@ -103,11 +103,17 @@ export async function checkPush(ctx: PoolContext, entry: Entry, repos: readonly 
   if (unreadable !== -1) return { ok: false, repo: repos[unreadable], error: `${repos[unreadable]}: ${UNREADABLE_BRANCH}: ${(heads[unreadable] as { error: string }).error}` };
   const pushable = repos.filter((_, at) => (heads[at] as { branch: string }).branch === entry.ticket.branch);
   if (pushable.length === 0) return { unchecked: true };
-  for (const repo of pushable) {
-    const error = await pushRetried(ctx.git, join(folder, repo), entry.ticket.branch);
+  const failed = await pushEachCheckout({ git: ctx.git, folder, repos: pushable, branch: entry.ticket.branch });
+  if (failed !== null) return failed;
+  return { ok: true, repos: pushable };
+}
+
+async function pushEachCheckout({ git, folder, repos, branch }: { git: Git; folder: string; repos: readonly string[]; branch: string }): Promise<PushCheck | null> {
+  for (const repo of repos) {
+    const error = await pushRetried(git, join(folder, repo), branch);
     if (error !== null) return { ok: false, repo, error: `${repo}: ${error}` };
   }
-  return { ok: true, repos: pushable };
+  return null;
 }
 
 async function pushRetried(git: Git, worktree: string, branch: string): Promise<string | null> {
@@ -152,12 +158,16 @@ export function gitErrorText(err: unknown): string {
 async function pushOnce(git: Git, worktree: string, branch: string): Promise<string | null> {
   const to = ["origin", `HEAD:refs/heads/${branch}`];
   try {
-    await withinTime(git(worktree, ["push", "--dry-run", "--no-verify", ...to]));
-    await withinTime(git(worktree, ["push", "--no-verify", ...to]));
+    await dryRunThenPush(git, worktree, to);
     return null;
   } catch (err) {
     return gitErrorText(err);
   }
+}
+
+async function dryRunThenPush(git: Git, worktree: string, to: string[]): Promise<void> {
+  await withinTime(git(worktree, ["push", "--dry-run", "--no-verify", ...to]));
+  await withinTime(git(worktree, ["push", "--no-verify", ...to]));
 }
 
 /**

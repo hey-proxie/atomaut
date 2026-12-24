@@ -49,16 +49,46 @@ function setup() {
     view: () => readSettingsView({ hostPath, settings: parseTicketSettings(JSON.parse(readFileSync(hostPath, "utf8"))), queuePath, queueMax: 3, choicePath: join(dir, "choice.json"), pluginRecord: join(dir, "none.json") }),
   };
   const read = async (path?: string) => {
-    const answer = await settingsKeyRoute(deps, "GET", "/api/settings/keys", {}, new URLSearchParams(path === undefined ? {} : { path }));
+    const answer = await settingsKeyRoute(deps, { method: "GET", path: "/api/settings/keys", body: {}, query: new URLSearchParams(path === undefined ? {} : { path }) });
     assert.ok(answer);
     return answer as [number, KeysRead];
   };
   const set = async (body: Record<string, unknown>) => {
-    const answer = await settingsKeyRoute(deps, "POST", "/api/settings/set", body, new URLSearchParams());
+    const answer = await settingsKeyRoute(deps, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() });
     assert.ok(answer);
     return answer as [number, KeySet | { error: string }];
   };
   return { dir, hostPath, keyFile, tracker, deps, read, set };
+}
+
+type SettingSetter = ReturnType<typeof setup>["set"];
+
+async function assertPluginSettingRefused(set: SettingSetter, key: string, value: unknown) {
+  const [status, answer] = await set({ key, value, ticket: "A11-504", confirm: true });
+  assert.equal(status, 400, key);
+  assert.equal((answer as { error: string }).error, `${key} is set by atomaut plugin, which takes the plugin's secret and tailnet steps: nothing was written, and no decision was recorded`);
+}
+
+async function assertRecordingHeldRefused(set: SettingSetter) {
+  const held = holdDecisions("A11-504");
+  try {
+    assert.ok(held);
+    await assertSetRefusedWhileHeld(set);
+  } finally {
+    releaseDecisions("A11-504");
+  }
+}
+
+async function assertSetRefusedWhileHeld(set: SettingSetter) {
+  const [status, answer] = await set({ key: LABEL, value: "Ticket mode", ticket: "A11-504", confirm: true });
+  assert.equal(status, 409);
+  assert.match((answer as { error: string }).error, /; host\.json was not changed$/);
+}
+
+async function assertMalformedSetRefused(set: SettingSetter, body: Record<string, unknown>, said: RegExp) {
+  const [status, answer] = await set(body);
+  assert.equal(status, 400);
+  assert.match((answer as { error: string }).error, said);
 }
 
 test("masks a keyPath and a secret: a key file's path never leaves the route, only whether it is set and the file exists", async () => {
@@ -157,9 +187,7 @@ test("a plugin's block, its provider and enabled, and the exposure block are ato
   const before = readFileSync(hostPath, "utf8");
   for (const [key, value] of [["tickets.providers.tracker.provider", "github-issues"], ["tickets.providers.publish.enabled", true], ["tickets.providers.tracker", {}],
     ["tickets.providers.exposure.port", 4800]] as const) {
-    const [status, answer] = await set({ key, value, ticket: "A11-504", confirm: true });
-    assert.equal(status, 400, key);
-    assert.equal((answer as { error: string }).error, `${key} is set by atomaut plugin, which takes the plugin's secret and tailnet steps: nothing was written, and no decision was recorded`);
+    await assertPluginSettingRefused(set, key, value);
   }
   assert.equal(readFileSync(hostPath, "utf8"), before);
   assert.equal(decisionsOf(tracker.ticketOf("A11-504")?.description ?? ""), null);
@@ -168,14 +196,7 @@ test("a plugin's block, its provider and enabled, and the exposure block are ato
 test("a decision that cannot be recorded writes nothing, and says so", async () => {
   const { set, hostPath } = setup();
   const before = readFileSync(hostPath, "utf8");
-  assert.ok(holdDecisions("A11-504"));
-  try {
-    const [status, answer] = await set({ key: LABEL, value: "Ticket mode", ticket: "A11-504", confirm: true });
-    assert.equal(status, 409);
-    assert.match((answer as { error: string }).error, /; host\.json was not changed$/);
-  } finally {
-    releaseDecisions("A11-504");
-  }
+  await assertRecordingHeldRefused(set);
   const [missing, refusal] = await set({ key: LABEL, value: "Ticket mode", ticket: "A11-999", confirm: true });
   assert.equal(missing, 404);
   assert.match((refusal as { error: string }).error, /the tracker has no ticket A11-999; host\.json was not changed$/);
@@ -187,9 +208,7 @@ test("a malformed set is refused before anything is read, and a board with no se
   const { set } = setup();
   for (const [body, said] of [[{ value: 1, ticket: "A11-504" }, /^key must be/], [{ key: LABEL, ticket: "A11-504" }, /^value must be/], [{ key: LABEL, value: "x" }, /^ticket must be/],
     [{ key: LABEL, value: "x", ticket: "A11-504", who: "a\nb" }, /^who is one line/]] as const) {
-    const [status, answer] = await set(body);
-    assert.equal(status, 400);
-    assert.match((answer as { error: string }).error, said);
+    await assertMalformedSetRefused(set, body, said);
   }
-  assert.equal(await settingsKeyRoute(undefined, "GET", "/api/settings/keys", {}, new URLSearchParams()), undefined);
+  assert.equal(await settingsKeyRoute(undefined, { method: "GET", path: "/api/settings/keys", body: {}, query: new URLSearchParams() }), undefined);
 });

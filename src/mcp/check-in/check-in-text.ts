@@ -28,7 +28,7 @@ const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 
 const unread = (name: string, { failure }: Part<unknown>): string[] => (failure === null ? [] : [`${name}: not read (${oneLine(failure, 160)})`]);
 
 /** `head` and as many of `lines` as fit, or nothing when there are none. PURE. */
-const listed = (head: string, lines: readonly string[]): string[] => (lines.length === 0 ? [] : [fitLines(head, lines, LIST_BYTES)]);
+const listed = (head: string, lines: readonly string[]): string[] => (lines.length === 0 ? [] : [fitLines(head, lines, { limit: LIST_BYTES })]);
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
@@ -42,7 +42,7 @@ function lanesPart({ record, reads, now }: Said): string[] {
   const { counts, items } = attention;
   const head = `needs you: ${counts["needs-you"]} · watching: ${counts.watching} · health: ${counts.health} · held filings: ${counts["findings-waiting"]}`;
   const blocks = items.filter(({ lane }) => lane === "needs-you").map((item) => itemBlock(item, now));
-  return [fitLines(`${head}${unreadWords(reads.health.failure, reads.signals.failure, reads.filings.failure)}`, blocks, NEEDS_YOU_BYTES)];
+  return [fitLines(`${head}${unreadWords(reads.health.failure, reads.signals.failure, reads.filings.failure)}`, blocks, { limit: NEEDS_YOU_BYTES })];
 }
 
 /** One `item` with its whole reason, which holds the question and its options, what acts on it, and its age at `now`. PURE. */
@@ -56,7 +56,7 @@ function itemBlock(item: LanedItem, now: number): string {
 function changesPart({ record, reads }: Said): string[] {
   if (reads.changes.value === null) return unread("Changes", reads.changes);
   if (record.changes.length === 0) return [];
-  return [fitLines(`Since ${clockOf(record.since)}:`, record.changes.map(changeLine), LIST_BYTES, { fromEnd: true })];
+  return [fitLines(`Since ${clockOf(record.since)}:`, record.changes.map(changeLine), { limit: LIST_BYTES, fromEnd: true })];
 }
 
 /** One `change` as a line. PURE. */

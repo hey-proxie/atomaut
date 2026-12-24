@@ -15,8 +15,8 @@ const PR = { repo: "a11ign/agent-org", url: "https://github.com/a11ign/agent-org
 
 /** NBF-1 running in `w1`, with NBF-2 queued behind it. */
 function running(): Queue {
-  const queue = resumeQueue(enqueue(emptyQueue(2), [ticket("NBF-1"), ticket("NBF-2")], { model: "sonnet", effort: "high" }, 0));
-  return markRunning(markStarting(queue, "NBF-1", 10), "NBF-1", "w1", "w1:p1");
+  const queue = resumeQueue(enqueue(emptyQueue(2), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
+  return markRunning(markStarting(queue, "NBF-1", { now: 10 }), "NBF-1", { workspace: "w1", pane: "w1:p1" });
 }
 
 test("A11-490: a site's fallback is left until it is taken, and taking it twice records it once", () => {
@@ -54,8 +54,8 @@ test("A11-490: only the start the board queued with a fresh agent is told of it,
 
 test("A11-490: the board's requeues carry the fallbacks taken, and a person's Retry starts the ticket with none", () => {
   const ended = finish(replace(running(), "NBF-1", (entry) => ({ ...entry, fallbacks: ["no-outcome"], review: [PR] })), "NBF-1", { outcome: { kind: "no-outcome" }, now: 900 });
-  assert.equal(find(retry(ended, "NBF-1", 1_000), "NBF-1")!.fallbacks, undefined, "a person's Retry");
-  for (const why of ["crash-retry", "network-recovered", "rerouted", "replan"] as const) assert.deepEqual(find(retry(ended, "NBF-1", 1_000, why), "NBF-1")!.fallbacks, ["no-outcome"], why);
+  assert.equal(find(retry(ended, "NBF-1", { now: 1_000 }), "NBF-1")!.fallbacks, undefined, "a person's Retry");
+  for (const why of ["crash-retry", "network-recovered", "rerouted", "replan"] as const) assert.deepEqual(find(retry(ended, "NBF-1", { now: 1_000, why }), "NBF-1")!.fallbacks, ["no-outcome"], why);
   assert.deepEqual(reviewRound(find(ended, "NBF-1")!, [PR], 1_000).fallbacks, ["no-outcome"], "a review round");
   const planning = replace(running(), "NBF-1", (entry) => ({ ...entry, fallbacks: ["idle-after-resume"] }));
   assert.deepEqual(find(planDone(planning, "NBF-1"), "NBF-1")!.fallbacks, ["idle-after-resume"], "the work run queued once the plan is attached");
@@ -63,7 +63,7 @@ test("A11-490: the board's requeues carry the fallbacks taken, and a person's Re
 
 test("A11-490: a fresh agent caught starting by a restart is still the fresh agent at its next start", () => {
   const fresh = requeueFresh(running(), "NBF-1", { site: "no-outcome", why: "it stopped without writing an outcome", at: 900 });
-  const again = find(requeueStarting(markStarting(fresh, "NBF-1", 950), "NBF-1", 1_000), "NBF-1")!;
+  const again = find(requeueStarting(markStarting(fresh, "NBF-1", { now: 950 }), "NBF-1", 1_000), "NBF-1")!;
   assert.deepEqual([again.phase, again.queuedAt, replacedThisStart(again)], ["queued", 1_000, "it stopped without writing an outcome"]);
 });
 

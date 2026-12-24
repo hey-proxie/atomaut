@@ -37,16 +37,17 @@ function herdr(others: Pane[], gone: string[] = [], readFails: Record<string, Er
     const verb = args.slice(2).join(" ");
     if (verb === "workspace list") return JSON.stringify({ result: { workspaces: panes.map((p) => ({ label: p.name, agent_status: p.status, workspace_id: p.pane.split(":")[0] })) } });
     if (verb === "agent list") return JSON.stringify({ result: { agents: panes.map((p) => ({ name: p.name, agent_status: p.status, pane_id: p.pane })) } });
-    if (args[2] === "pane" && args[3] === "read") {
-      const pane = args[4];
-      reads.push(pane);
-      if (pane in readFails) throw readFails[pane];
-      if (gone.includes(pane)) throw paneNotFound(pane);
-      return "a readable screen\n";
-    }
+    if (args[2] === "pane" && args[3] === "read") return readPaneScreen(args[4], reads, { gone, readFails });
     throw new Error(`unexpected herdr call: ${args.join(" ")}`);
   };
   return { run, reads };
+}
+
+function readPaneScreen(pane: string, reads: string[], refused: { gone: string[]; readFails: Record<string, Error> }): string {
+  reads.push(pane);
+  if (pane in refused.readFails) throw refused.readFails[pane];
+  if (refused.gone.includes(pane)) throw paneNotFound(pane);
+  return "a readable screen\n";
 }
 
 /**
@@ -136,32 +137,40 @@ test("(1) a paneless agent stays LISTED, in its own status: presence still means
 test("(2) an order addressed to a PANELESS worker with an open row is dropped at the bound; the queue no longer holds it", () => {
   const dir = mkdtempSync(join(tmpdir(), "paneless-order-"));
   try {
-    const queuePath = join(dir, HANDOFF_QUEUE_FILE);
-    const prompt = "Sent to you by `ceo` (reply on the row):\n\nThe review of #5470 is still owed.";
-    const order = queueHandoff(queuePath, { session: "worker-5470", prompt, now: NOW });
-    const { run } = herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], ["w4N1:p1"]);
-    const agents = readAgents(run)!;
-    const holder = (ref: number) => (ref === 5470 ? { open: true, sessions: ["worker-5470"] } : null);
-    const host = createFakeCodeHost();
-    host.rowsWorld.rows.set(5470, fakeRow(host.rowsWorld, 5470, { title: "row 5470" }));
-    substituteCodeHost(host);
-    const tick = (now: number) => dropUnknownHandoffs(readHandoffs(queuePath), { agents, roster: [], isLead: () => false, holder,
-      post: noGh, queuePath, paused: false, now });
-
-    const first = tick(NOW);
-    assert.deepEqual(first.kept.map((h) => h.id), [order.id], "the first tick that sees it starts the clock and keeps it");
-    const dropped = tick(NOW + UNKNOWN_SESSION_MS);
-    assert.deepEqual(dropped.kept, [], "at the bound it is dropped");
-    assert.equal(dropped.lines.length, 1, "one line says so");
-    assert.match(dropped.lines[0], /^DROPPED /);
-    assert.deepEqual(readHandoffs(queuePath).map((h) => h.id), [], "the queue no longer holds it");
-    const told = host.rowsWorld.rows.get(5470)!.comments;
-    assert.equal(told.length, 1, "the row the order carried is told once");
-    assert.match(told[0].body, new RegExp(`Order ${order.id} was written for "worker-5470"`), "and the comment names the order and the session it was for");
+    assertPanelessOrderDropsAtBound(dir, readAgents(herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], ["w4N1:p1"]).run)!);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertPanelessOrderDropsAtBound(dir: string, agents: ListedAgent[]): void {
+  const queuePath = join(dir, HANDOFF_QUEUE_FILE);
+  const prompt = "Sent to you by `ceo` (reply on the row):\n\nThe review of #5470 is still owed.";
+  const order = queueHandoff(queuePath, { session: "worker-5470", prompt, now: NOW });
+  const host = createFakeCodeHost();
+  host.rowsWorld.rows.set(5470, fakeRow(host.rowsWorld, 5470, { title: "row 5470" }));
+  substituteCodeHost(host);
+  assertKeptThenDropped(panelessDropTick(queuePath, agents), queuePath, order.id);
+  const told = host.rowsWorld.rows.get(5470)!.comments;
+  assert.equal(told.length, 1, "the row the order carried is told once");
+  assert.match(told[0].body, new RegExp(`Order ${order.id} was written for "worker-5470"`), "and the comment names the order and the session it was for");
+}
+
+function panelessDropTick(queuePath: string, agents: ListedAgent[]): (now: number) => { kept: readonly { id: string }[]; lines: string[] } {
+  const holder = (ref: number) => (ref === 5470 ? { open: true, sessions: ["worker-5470"] } : null);
+  return (now: number) => dropUnknownHandoffs(readHandoffs(queuePath), { agents, roster: [], isLead: () => false, holder,
+    post: noGh, queuePath, paused: false, now });
+}
+
+function assertKeptThenDropped(tick: (now: number) => { kept: readonly { id: string }[]; lines: string[] }, queuePath: string, orderId: string): void {
+  const first = tick(NOW);
+  assert.deepEqual(first.kept.map((h) => h.id), [orderId], "the first tick that sees it starts the clock and keeps it");
+  const dropped = tick(NOW + UNKNOWN_SESSION_MS);
+  assert.deepEqual(dropped.kept, [], "at the bound it is dropped");
+  assert.equal(dropped.lines.length, 1, "one line says so");
+  assert.match(dropped.lines[0], /^DROPPED /);
+  assert.deepEqual(readHandoffs(queuePath).map((h) => h.id), [], "the queue no longer holds it");
+}
 
 test("(1) a paneless seat is not read as idle: `unknown` is in neither the statuses that may receive a prompt nor the statuses that mean nobody is working", () => {
   assert.equal(WAKEABLE.includes("unknown"), false);
@@ -196,16 +205,18 @@ test("(2) the one line says what was treated as ended, ONCE per change in the pa
 test("(3) a LIVE agent with `unknown` status and a readable pane is NOT treated as ended: its order with an open row is kept at the bound", () => {
   const dir = mkdtempSync(join(tmpdir(), "live-unknown-order-"));
   try {
-    const queuePath = join(dir, HANDOFF_QUEUE_FILE);
-    const order = queueHandoff(queuePath, { session: "worker-5471", prompt: "Sent to you by `ceo` (reply on the row):\n\nKeep going on #5471.", now: NOW });
-    const { run } = herdr([{ name: "worker-5471", status: "unknown", pane: "w4N2:p1" }]);
-    const agents = readAgents(run)!;
-    assert.equal(agents.find((a) => a.label === "worker-5471")?.paneless, undefined);
-    const holder = (ref: number) => (ref === 5471 ? { open: true, sessions: ["worker-5471"] } : null);
-    const later = dropUnknownHandoffs(readHandoffs(queuePath), { agents, roster: [], isLead: () => false, holder, post: noGh, queuePath, paused: false, now: NOW });
-    const bound = dropUnknownHandoffs(readHandoffs(queuePath), { agents, roster: [], isLead: () => false, holder, post: noGh, queuePath, paused: false, now: NOW + UNKNOWN_SESSION_MS });
-    assert.deepEqual([later.kept.map((h) => h.id), bound.kept.map((h) => h.id), bound.lines], [[order.id], [order.id], []], "kept, and not dropped, past the bound");
+    assertLiveUnknownOrderIsKept(dir, readAgents(herdr([{ name: "worker-5471", status: "unknown", pane: "w4N2:p1" }]).run)!);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertLiveUnknownOrderIsKept(dir: string, agents: ListedAgent[]): void {
+  const queuePath = join(dir, HANDOFF_QUEUE_FILE);
+  const order = queueHandoff(queuePath, { session: "worker-5471", prompt: "Sent to you by `ceo` (reply on the row):\n\nKeep going on #5471.", now: NOW });
+  assert.equal(agents.find((a) => a.label === "worker-5471")?.paneless, undefined);
+  const holder = (ref: number) => (ref === 5471 ? { open: true, sessions: ["worker-5471"] } : null);
+  const later = dropUnknownHandoffs(readHandoffs(queuePath), { agents, roster: [], isLead: () => false, holder, post: noGh, queuePath, paused: false, now: NOW });
+  const bound = dropUnknownHandoffs(readHandoffs(queuePath), { agents, roster: [], isLead: () => false, holder, post: noGh, queuePath, paused: false, now: NOW + UNKNOWN_SESSION_MS });
+  assert.deepEqual([later.kept.map((h) => h.id), bound.kept.map((h) => h.id), bound.lines], [[order.id], [order.id], []], "kept, and not dropped, past the bound");
+}

@@ -201,7 +201,7 @@ async function releaseAndSave({ plan, outgoing, changes }: PlanWrite, { confirme
   refuseStale(preview.base, base);
   refuseUnconfirmed(preview.changes, confirmed);
   const released = releasePlugin(plan, outgoing);
-  const save = () => saveEdit(options, file, changes, { base: preview.base, confirmed });
+  const save = () => saveEdit(options, file, { changes, answer: { base: preview.base, confirmed } });
   return { released, saved: await saveOrRestore({ save, plan, outgoing, released }) };
 }
 

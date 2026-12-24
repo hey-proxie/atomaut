@@ -63,13 +63,23 @@ export function lowResources(reading: FilesystemReading, minFraction: number = M
   for (const [resource, free, total] of ([
     ["bytes", reading.bytesFree, reading.bytesTotal],
     ["inodes", reading.inodesFree, reading.inodesTotal]] as [Resource, number, number | null][])) {
-    const isUnreadable = total === null || !Number.isFinite(free) || !Number.isFinite(total) || total <= 0;
-    if (isUnreadable) continue;
-    const fraction = free / total;
-    if (fraction < minFraction) found.push({ mounts: reading.mounts, resource, free, total, fraction });
+    const finding = lowFinding(reading.mounts, { resource, free, total }, minFraction);
+    if (finding !== null) found.push(finding);
   }
   return found;
 }
+
+function lowFinding(mounts: string[], { resource, free, total }: { resource: Resource; free: number; total: number | null }, minFraction: number): LowFinding | null {
+  const isUnreadable = total === null || !Number.isFinite(free) || !Number.isFinite(total) || total <= 0;
+  if (isUnreadable) return null;
+  const fraction = free / total;
+  return fraction < minFraction ? { mounts, resource, free, total, fraction } : null;
+}
+
+type MountProbes = {
+  statfs: (path: string) => { bsize: number; blocks: number; bavail: number; files: number; ffree: number; };
+  deviceOf: (path: string) => number;
+};
 
 /**
  * Read every watched mount ONCE PER FILESYSTEM. Two mounts with the same `st_dev` are one filesystem, and
@@ -85,25 +95,28 @@ export function lowResources(reading: FilesystemReading, minFraction: number = M
  * @returns
  */
 export function readFilesystems({ mounts = WATCHED_MOUNTS, statfs = statfsSync,
-  deviceOf = (path) => statSync(path).dev }: {
-        mounts?: readonly string[]; statfs?: (path: string) => {
-            bsize: number; blocks: number; bavail: number;
-            files: number; ffree: number;
-        }; deviceOf?: (path: string) => number;
-    } = {}): { readings: FilesystemReading[]; unreadable: { mount: string; reason: string; }[]; } {
+  deviceOf = (path) => statSync(path).dev }: Partial<MountProbes> & { mounts?: readonly string[]; } = {}): { readings: FilesystemReading[]; unreadable: { mount: string; reason: string; }[]; } {
   const byDevice: Map<number, FilesystemReading> = new Map();
   const unreadable: { mount: string; reason: string; }[] = [];
   for (const mount of mounts) {
-    try {
-      noteMountReading({ mount, byDevice, statfs, deviceOf });
-    } catch (err) {
-      unreadable.push({ mount, reason: String((err as any)?.message ?? err).split("\n")[0] });
-    }
+    const reason = mountFailure({ mount, byDevice, statfs, deviceOf });
+    if (reason !== null) unreadable.push({ mount, reason });
   }
   return { readings: [...byDevice.values()], unreadable };
 }
 
-function noteMountReading({ mount, byDevice, statfs, deviceOf }: { mount: string; byDevice: Map<number, FilesystemReading>; statfs: (path: string) => { bsize: number; blocks: number; bavail: number; files: number; ffree: number; }; deviceOf: (path: string) => number; }): void {
+type MountRead = MountProbes & { mount: string; byDevice: Map<number, FilesystemReading>; };
+
+function mountFailure(read: MountRead): string | null {
+  try {
+    noteMountReading(read);
+    return null;
+  } catch (err) {
+    return String((err as any)?.message ?? err).split("\n")[0];
+  }
+}
+
+function noteMountReading({ mount, byDevice, statfs, deviceOf }: MountRead): void {
   const device = deviceOf(mount);
   const known = byDevice.get(device);
   if (known) {

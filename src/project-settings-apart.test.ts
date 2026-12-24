@@ -191,8 +191,8 @@ test("HEY-2 DONE-WHEN 3: `primary:update` moves the CHECKOUT to origin/main, and
   write(host, JSON.stringify({ schema: 1, primary: "widgets", projects: [{ id: "widgets", checkout, settings }] }));
   const root = resolveHomeProject({ env: { ATOMAUT_HOST: host } }).checkout;
   const built: string[] = [];
-  const sha = updatePrimary(root, undefined, (at, argv) => { built.push(`${at} ${argv.join(" ")}`); }, () => []);
+  const sha = updatePrimary(root, { run: undefined, runAt: (at, argv) => { built.push(`${at} ${argv.join(" ")}`); }, changed: () => [] });
   assert.equal(sha, git(origin, ["rev-parse", "HEAD"]), "the checkout is at origin/main's newest commit");
   assert.equal(git(checkout, ["rev-parse", "HEAD"]), sha);
-  assert.throws(() => updatePrimary(settings, undefined, () => {}, () => []), /origin/, "CONTROL: the settings folder, which has no remote, is what would have failed");
+  assert.throws(() => updatePrimary(settings, { run: undefined, runAt: () => {}, changed: () => [] }), /origin/, "CONTROL: the settings folder, which has no remote, is what would have failed");
 });

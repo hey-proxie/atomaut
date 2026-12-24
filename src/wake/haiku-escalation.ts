@@ -256,7 +256,7 @@ function escalationOfStart({ recordText, session, row, counts, haikuDefault, cap
  * @param reader.readHead reads the start of a transcript
  */
 export function instanceRefused(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): boolean {
-  return newestTranscriptRead(label, root, reader, (text) => latestStopReason(text) === "refusal" ? true : null) === true;
+  return newestTranscriptRead(label, root, { reader, pick: (text) => latestStopReason(text) === "refusal" ? true : null }) === true;
 }
 
 /**

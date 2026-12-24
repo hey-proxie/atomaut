@@ -1,0 +1,218 @@
+/**
+ * Runs the onboard steps of the bundled plugins the host enables, in block order, and says what each came to: its own lines, and its line in setup words.
+ */
+import { join } from "node:path";
+import { settingsOfBlock, type LoadResult } from "../../plugins/loader.ts";
+import { coreRowsHelpers, realMode, realPlace, realProbe } from "../../plugins/active.ts";
+import { messagingHelpers } from "../../messaging/plugin-helpers.ts";
+import { corePolicy } from "../../plugins/policy.ts";
+import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
+import { gateHelpers } from "../../plugins/reviewing-gate.ts";
+import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
+import type { CatalogPlugin, OnboardStep, OnboardStepDeps, PluginDeps, PluginSettings, StepResult } from "../../plugins/manifest.ts";
+import { type BlockReport, type Providers } from "../../ticket-mode/providers.ts";
+import { agentOrgHome } from "../paths.ts";
+import type { OnboardOutput } from "../onboard-output.ts";
+import { type OnboardOptions, OnboardRefusal, type Session } from "./run-inputs.ts";
+import { plannedProviders, type PlannedBlocks } from "./provider-blocks.ts";
+
+/**
+ * What a person named for a plugin's settings, on the command line or in the profile: the tracker's key (`--linear-keychain`, `--linear-key-file`), and the App the profile names for the reviewer
+ * (`reviewerApp`, which the code host's step copies the key of).
+ * @param block the provider block whose settings are named
+ * @param options the command's options, which name the tracker's key
+ * @param planned the profile's provider blocks, or null without a profile
+ */
+const flagsOf = (block: ProviderBlock, options: OnboardOptions, planned: PlannedBlocks | null): PluginSettings => {
+  if (block === "tracker") return { keychain: options.keychain, keyFile: options.keyFile };
+  return block === "codeHost" && planned?.reviewerApp !== undefined ? { reviewerApp: planned.reviewerApp } : {};
+};
+
+/**
+ * What onboard says of a plugin the host file already names, for `--verbose`: it is the concern's, or it is installed and switched off, which onboard leaves as it is.
+ * @param provider the plugin's name
+ * @param label the concern the plugin serves, as a person reads it
+ * @param held the block the host file already names
+ */
+const alreadyWords = (provider: string, label: string, held: BlockReport): string =>
+  (held.enabled ? `${provider} is already the ${label}` : `${provider} is already installed as the ${label}, and disabled: onboard leaves it off`);
+
+/**
+ * What a person reads of a plugin once it is set up: its manifest's `setUp` sentence, else its description, never its bare name.
+ * @param plugin the catalog entry of the plugin
+ */
+const setUpWords = (plugin: Pick<CatalogPlugin, "setUp" | "description">): string => plugin.setUp ?? plugin.description;
+
+/**
+ * Whether the host file names `provider` for the block and has it switched off.
+ * @param held the block the host file already names
+ * @param provider the plugin's name
+ */
+const isSwitchedOff = (held: BlockReport, provider: string): boolean => held.from === "block" && held.provider === provider && !held.enabled && provider !== "none";
+
+/**
+ * Runs the onboard steps of each bundled plugin the host will enable, in block order, giving each the block's settings as the steps before it left them, and says what each
+ * step says. @returns the settings the steps chose, by block, for the caller to write. A plugin the loader refuses is refused by name, unless only its `create` threw (a key that is
+ * not stored yet): onboard needs its module, not its implementation, and is the step that stores the key.
+ * Block order makes the lines read as the host file's blocks do: the tracker first.
+ * @param input what the steps read: onboard's options, the host file, its tickets, the profile's blocks and the clones
+ * @param input.options the command's options
+ * @param input.host the host file as an object
+ * @param input.tickets the host file's tickets object
+ * @param input.planned the profile's provider blocks, or null without a profile
+ * @param input.answered whether a profile answered the questions
+ * @param input.clones the repositories' clone paths
+ * @param input.existing the blocks the host file already names
+ * @param deps the session's dependencies
+ */
+export async function runPluginSteps({ options, host, tickets, planned, answered, clones, existing }: Readonly<{ options: OnboardOptions; host: Record<string, unknown>; tickets: Record<string, unknown>; planned: PlannedBlocks | null; answered: boolean; clones: Readonly<Record<string, string>>; existing: Providers["blocks"] }>,
+  deps: Session): Promise<Record<string, Record<string, unknown>>> {
+  const providers = plannedProviders({ host, tickets, planned, catalog: deps.catalog() });
+  sayDisabled(providers, existing, deps);
+  const pluginDeps = pluginDepsOf({ host, clones }, deps);
+  const result = await deps.loadPlugins(providers, pluginDeps);
+  refuseRefusedPlugins(result);
+  return setUpEachPlugin(result, { options, planned, answered, providers, existing, pluginDeps, deps });
+}
+
+/**
+ * Runs the steps of each loaded plugin in block order, and gives the settings the steps chose, by block.
+ * @param result what the loader loaded, built and refused
+ * @param context what each plugin's steps are run with
+ */
+async function setUpEachPlugin(result: LoadResult, context: PluginContext): Promise<Record<string, Record<string, unknown>>> {
+  const chosen: Record<string, Record<string, unknown>> = {};
+  for (const loaded of [...result.loaded, ...result.unbuilt].sort((a, b) => inBlockOrder(a.plugin) - inBlockOrder(b.plugin))) {
+    const block = blockOf(loaded.plugin.concern);
+    if (block !== null) chosen[block] = await setUpPlugin(loaded, block, context);
+  }
+  return chosen;
+}
+
+type PluginContext = Readonly<{ options: OnboardOptions; planned: PlannedBlocks | null; answered: boolean; providers: Providers; existing: Providers["blocks"]; pluginDeps: PluginDeps; deps: Session }>;
+
+/**
+ * Runs the steps of `plugin`'s `module` for its `block`, with what onboard knows in `context`, and says what they came to. @returns the settings the steps chose
+ * A plugin's step never echoes a key: it stores one only when none is readable and a person is at the terminal, and says where it is, never what it is.
+ */
+async function setUpPlugin({ plugin, module }: LoadResult["unbuilt"][number], block: ProviderBlock, context: PluginContext): Promise<Record<string, unknown>> {
+  const { options, planned, answered, providers, existing, pluginDeps, deps } = context;
+  const stepDeps = { ...pluginDeps, interactive: deps.interactive, answered, ask: deps.ask, askSecret: deps.askHidden, writeFile: deps.writeFile, platform: deps.platform, home: deps.home,
+    agentOrgHome: agentOrgHome(deps.env, deps.home), flags: flagsOf(block, options, planned) };
+  const answers = await runSteps(module.onboardSteps, settingsOfBlock(providers.blocks[block]), stepDeps);
+  sayPlugin({ plugin, answers, installed: installedWords(block, providers, existing) }, deps.say);
+  return decidedBy(answers);
+}
+
+/**
+ * Runs `steps` in order through `stepDeps`, each given the block's `settings` as the steps before it left them.
+ * A step that throws refuses onboard by its sentence: it asked for something that cannot be done, and nothing is written.
+ */
+async function runSteps(steps: readonly OnboardStep[], settings: PluginSettings, stepDeps: OnboardStepDeps): Promise<StepResult[]> {
+  const answers: StepResult[] = [];
+  let current = settings;
+  for (const step of steps) {
+    answers.push(await step.run(current, stepDeps).catch((error: unknown) => { throw new OnboardRefusal(error instanceof Error ? error.message : String(error)); }));
+    current = { ...current, ...decidedBy(answers.slice(-1)) };
+  }
+  return answers;
+}
+
+/**
+ * The settings the `answers` decided, a later answer's over an earlier one's. A setting a step leaves `undefined` is one it has no opinion on, so the block keeps what it holds.
+ */
+function decidedBy(answers: readonly StepResult[]): Record<string, unknown> {
+  return Object.fromEntries(answers.flatMap((answer) => Object.entries(answer.settings ?? {}).filter(([, value]) => value !== undefined)));
+}
+
+/**
+ * The sentence under `--verbose` of what onboard did to a block's plugin: it installed it as the concern's, or the host file already names it.
+ * @param block the provider block the plugin fills
+ * @param providers the providers onboard will write
+ * @param existing the blocks the host file already names
+ */
+function installedWords(block: ProviderBlock, providers: Providers, existing: Providers["blocks"]): string {
+  const { provider } = providers.blocks[block];
+  const label = CONCERN_LABEL[CONCERN_OF_BLOCK[block]];
+  const held = existing[block];
+  return held.from === "block" && held.provider === provider ? alreadyWords(provider, label, held) : `installed ${provider} as the ${label}`;
+}
+
+/**
+ * Says each plugin the host file names that is installed and switched off, which onboard leaves off. It is not loaded, so its steps do not run.
+ * @param providers the providers onboard will write
+ * @param existing the blocks the host file already names
+ * @param deps the session's dependencies
+ */
+function sayDisabled(providers: Providers, existing: Providers["blocks"], deps: Session): void {
+  for (const block of PROVIDER_BLOCKS) sayIfSwitchedOff(providers.blocks[block].provider, existing[block], deps);
+}
+
+function sayIfSwitchedOff(provider: string, held: BlockReport, deps: Session): void {
+  const plugin = deps.catalog().plugins.find(({ name }) => name === provider);
+  if (plugin !== undefined && isSwitchedOff(held, provider)) deps.say.note(`${setUpWords(plugin)}: switched off; onboard leaves it off`);
+}
+
+/**
+ * Says what a plugin's steps came to: a step with a `summary` is its own ✓ or ✗ line, one without says nothing when it passed (its detail shows under `--verbose`), and then the plugin's line in setup words: ✓ when every
+ * step passed, else ✗ with the fix of the steps that said none of their own. A failing step that already drew its ✗ is not counted twice.
+ * @param input the plugin, its steps' answers and what the block was before
+ * @param input.plugin the plugin the steps belong to
+ * @param input.answers what each step said
+ * @param input.installed the sentence of what onboard did to the block
+ * @param say where the lines are said
+ */
+function sayPlugin({ plugin, answers, installed }: Readonly<{ plugin: CatalogPlugin; answers: readonly StepResult[]; installed: string }>, say: OnboardOutput): void {
+  say.detail(installed);
+  sayEachStep(answers, say);
+  const failing = answers.filter(({ ok }) => !ok);
+  const words = setUpWords(plugin);
+  if (failing.length === 0) return say.done(words);
+  const unsaid = failing.filter(({ summary }) => summary === undefined);
+  if (unsaid.length === 0) return say.failedAbove(words);
+  say.failed(words, unsaid.map(({ detail }) => detail).filter((detail) => detail !== "").join("\n") || "Run `atomaut doctor` to see what is missing.");
+}
+
+/**
+ * Says each step's own line: a step with a `summary` is a ✓ or ✗ line, and a step without one says its detail only when it passed.
+ * @param answers what each step said
+ * @param say where the lines are said
+ */
+function sayEachStep(answers: readonly StepResult[], say: OnboardOutput): void {
+  for (const answer of answers) {
+    if (answer.summary !== undefined) (answer.ok ? say.done(answer.summary, answer.detail) : say.failed(answer.summary, answer.detail));
+    else if (answer.ok) say.detail(answer.detail);
+  }
+}
+
+/**
+ * The place of a plugin's block in the order onboard writes them: the tracker first.
+ * @param plugin the plugin whose block is placed
+ */
+function inBlockOrder(plugin: CatalogPlugin): number {
+  return PROVIDER_BLOCKS.indexOf(blockOf(plugin.concern) as ProviderBlock);
+}
+
+/**
+ * Refuses onboard by name for each plugin the loader refused, unless only its `create` threw (a key that is not stored yet).
+ * @param result what the loader loaded, built and refused
+ */
+function refuseRefusedPlugins(result: LoadResult): void {
+  const unbuilt = new Set(result.unbuilt.map(({ plugin }) => plugin.name));
+  const refused = result.refusals.filter(({ plugin }) => !unbuilt.has(plugin));
+  if (refused.length > 0) throw new OnboardRefusal(refused.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "));
+}
+
+/**
+ * The dependencies the plugins' steps run with: the machine's, the state folder, and the clones.
+ * @param input the host file as an object and the clones
+ * @param input.host the host file as an object
+ * @param input.clones the repositories' clone paths
+ * @param deps the session's dependencies
+ */
+function pluginDepsOf({ host, clones }: Readonly<{ host: Record<string, unknown>; clones: Readonly<Record<string, string>> }>, deps: Session): PluginDeps {
+  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "atomaut");
+  return { env: deps.env, stateDir, log: (line) => deps.say.note(line), fetch: (input, init) => deps.fetch(input, init),
+    exec: deps.exec, execAsync: (file, args, options) => Promise.resolve(deps.exec(file, args, options)), readFile: deps.readFile, mode: realMode, probe: realProbe, messaging: messagingHelpers(), pick: "assigned", clones, policy: corePolicy(),
+    publishing: publishingHelpers(), reviewing: gateHelpers(), rows: coreRowsHelpers, place: realPlace };
+}

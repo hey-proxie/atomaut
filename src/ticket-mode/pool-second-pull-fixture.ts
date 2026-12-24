@@ -31,7 +31,7 @@ export function withSecondPull<Run extends Standing>(run: Run, second: Partial<F
 
 /** The first call of `method` of the fake host of `run` hands the run a round, as a person pressing Respond does, once the call has answered. Answers whether that call has happened. */
 export function handRoundAfter(run: SecondPullRun, method: HostMethod): () => boolean {
-  return afterFirstCall(run.host, method, () => run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", clock.ms)));
+  return afterFirstCall(run.host, method, () => run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", { now: clock.ms })));
 }
 
 /** Runs `then` once, after the first call of `method` of `fake` has answered. Answers whether that has happened. */

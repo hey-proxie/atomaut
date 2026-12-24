@@ -380,7 +380,7 @@ const redHead = { number: 2880, headRefOid: "24b0e94f00000000", isDraft: false, 
   statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-01T14:05:00Z", completedAt: "2026-10-01T14:40:00Z" }] };
 
 test("POSITIVE CONTROL: the #2880 shape, a red PR NO SESSION CAN BE NAMED FOR that its own account has commented on, is OFFERED once it is 120 min red", () => {
-  const prs = withPrOwners([{ ...redHead, comments: [{ author: { login: "a11ign-ai-workers" }, createdAt: "2026-10-01T15:00:00Z" }] }], ROWS, () => null);
+  const prs = withPrOwners([{ ...redHead, comments: [{ author: { login: "a11ign-ai-workers" }, createdAt: "2026-10-01T15:00:00Z" }] }], ROWS, { stampOf: () => null });
   const decided = decide({ prs, readyRows: [], openRows: ROWS });
   assert.equal(decided.find((o: Order) => o.cause === "pr-checks-failing")!.session, "ceo", "the precondition: nobody could be named");
   const facts = redPrFacts(prs, decided);
@@ -397,7 +397,7 @@ test("redPrFacts consumes the orders `pr-checks-failing` gave: a PR whose red th
   const owned = { ...redHead, number: 2881, labels: [{ name: "session:worker-7" }], comments: [{ author: { login: "a11ign-ai-workers" }, createdAt: "2026-10-01T15:00:00Z" },
     { author: { login: "reviewer-9" }, createdAt: "2026-10-01T15:30:00Z" }, { author: { login: "a11ign-ai-workers" }, createdAt: "garbage" }] };
   const green = { ...redHead, number: 2882, statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }] };
-  const prs = withPrOwners([owned, green], ROWS, () => null);
+  const prs = withPrOwners([owned, green], ROWS, { stampOf: () => null });
   const decided = decide({ prs, readyRows: [], openRows: ROWS });
   assert.deepEqual(redPrFacts(prs, decided), [{ number: 2881, owner: "worker-7", redSince: Date.parse("2026-10-01T14:40:00Z"),
     ownerCommentAts: [Date.parse("2026-10-01T15:00:00Z")] }]);
@@ -420,7 +420,7 @@ const heldByCeo = (extra: unknown[] = [], over: Record<string, unknown> = {}) =>
  * @param pr the pull request, as the gate reads it
  */
 function offeredFor(pr: object) {
-  const prs = withPrOwners([pr], ROWS, () => null);
+  const prs = withPrOwners([pr], ROWS, { stampOf: () => null });
   const decided = decide({ prs, readyRows: [], openRows: ROWS });
   const facts = redPrFacts(prs, decided);
   const now = Date.parse("2026-10-01T21:45:00Z");

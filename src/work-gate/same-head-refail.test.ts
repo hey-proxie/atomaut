@@ -33,7 +33,7 @@ const quiet = () => undefined;
 const HEAD = "24b0e94f00000000";
 const KEY = "worker-7/pr-checks-failing/pr-1130/24b0e94f";
 
-const run = (job: number, conclusion: string, minute: number, name = "suite") => ({
+const run = (job: number, conclusion: string, { minute, name = "suite" }: { minute: number; name?: string; }) => ({
   name, status: "COMPLETED", conclusion, startedAt: `2026-10-13T11:${String(minute).padStart(2, "0")}:00Z`,
   completedAt: `2026-10-13T11:${String(minute + 5).padStart(2, "0")}:30Z`, detailsUrl: `https://github.com/o/r/actions/runs/555/job/${job}`,
 });
@@ -44,12 +44,12 @@ const run = (job: number, conclusion: string, minute: number, name = "suite") =>
 const prOf = (statusCheckRollup: unknown[]) => ({
   number: 1130, headRefOid: HEAD, isDraft: false, headRefName: "agent/some-slug-1130", labels: [{ name: "session:worker-7" }], closingIssuesReferences: [], statusCheckRollup,
 });
-const FIRST = [run(666, "FAILURE", 10)];
-const SECOND = [run(666, "FAILURE", 10), run(667, "FAILURE", 20)];
-const THIRD = [...SECOND, run(668, "TIMED_OUT", 30)];
+const FIRST = [run(666, "FAILURE", { minute: 10 })];
+const SECOND = [run(666, "FAILURE", { minute: 10 }), run(667, "FAILURE", { minute: 20 })];
+const THIRD = [...SECOND, run(668, "TIMED_OUT", { minute: 30 })];
 
-const ordersOf = (rollup: unknown[], { sameHeadRefail }: { sameHeadRefail?: boolean } = {}) => perPullRequestOrders([prOf(rollup)], null, null,
-  { nowMs: NOW, identities: {} as never, ...(sameHeadRefail === undefined ? {} : { sameHeadRefail }) }) as Order[];
+const ordersOf = (rollup: unknown[], { sameHeadRefail }: { sameHeadRefail?: boolean } = {}) => perPullRequestOrders([prOf(rollup)], null,
+  { baseTip: null, now: { nowMs: NOW, identities: {} as never, ...(sameHeadRefail === undefined ? {} : { sameHeadRefail }) } }) as Order[];
 const red = (orders: Order[]) => orders.filter((order) => order.cause === "pr-checks-failing");
 
 test("(1) FLAG OFF, today's code: the re-fail at the same head has the first failure's key, and the delivered ledger drops it", () => {
@@ -76,14 +76,14 @@ test("(2) FLAG ON: the re-fail is its own key, reaches the same owner through th
 
 test("(3) FLAG ON: the first failure's order is today's byte for byte, and so is every key of a head that has not failed twice", () => {
   assert.deepEqual(ordersOf(FIRST, { sameHeadRefail: true }), ordersOf(FIRST, { sameHeadRefail: false }));
-  const pending = [run(666, "FAILURE", 10), { ...run(667, "SUCCESS", 20), conclusion: "", status: "IN_PROGRESS" }];
+  const pending = [run(666, "FAILURE", { minute: 10 }), { ...run(667, "SUCCESS", { minute: 20 }), conclusion: "", status: "IN_PROGRESS" }];
   assert.deepEqual(ordersOf(pending, { sameHeadRefail: true }), ordersOf(pending, { sameHeadRefail: false }), "an earlier failure and a rerun still running: nothing is settled red, nothing is ordered either way");
 });
 
 test("(4) FLAG ON: a CANCELLED earlier run is not a failure that was reported, so the first red after it is a first failure", () => {
-  const [order] = red(ordersOf([run(666, "CANCELLED", 10), run(667, "FAILURE", 20)], { sameHeadRefail: true }));
+  const [order] = red(ordersOf([run(666, "CANCELLED", { minute: 10 }), run(667, "FAILURE", { minute: 20 })], { sameHeadRefail: true }));
   assert.equal(order.causeKey, KEY);
-  const [other] = red(ordersOf([run(666, "FAILURE", 10, "lint"), run(667, "FAILURE", 20)], { sameHeadRefail: true }));
+  const [other] = red(ordersOf([run(666, "FAILURE", { minute: 10, name: "lint" }), run(667, "FAILURE", { minute: 20 })], { sameHeadRefail: true }));
   assert.equal(other.causeKey, KEY, "an earlier failure of ANOTHER check is not this check failing again");
 });
 

@@ -7,6 +7,7 @@ type BarKind = "turn" | "order" | "ci" | "queue" | "review" | "compaction";
 type Bar = { id: string; lane: string; kind: BarKind; from: number; to: number; text: string; costUsd?: number | null; model?: string; cause?: string; note?: string; repeat?: Repeat };
 type WaitSegment = { lane: string; from: number; to: number; text: string; source: string; inferred: boolean; evidence: string[] };
 type Arrow = { order: Bar; turn: Bar };
+type Page = { title: string; now: number; wf: ReturnType<typeof waterfall>; model: ReturnType<typeof collect>; axis: ReturnType<typeof axisOf>; dearest: number; layout: ReturnType<typeof layoutOf>; };
 
 export const GATE = "gate";
 export const CI_LANE = "CI";
@@ -95,27 +96,58 @@ const repeatRow = (repeat: Repeat) => `<li><span class="red">${esc(repeat.kind)}
 export function swimlane({ events, now, title }: { events: TraceEvent[]; now: number; title: string; }): string {
   const wf = waterfall({ events, now });
   const model = collect(events, wf, now);
+  const axis = axisOf(wf, model, now);
+  const dearest = Math.max(0, ...model.bars.map((bar) => (typeof bar.costUsd === "number" ? bar.costUsd : 0)));
+  return pageOf({ title, now, wf, model, axis, dearest, layout: layoutOf(model, axis) });
+}
+
+function axisOf(wf: ReturnType<typeof waterfall>, model: ReturnType<typeof collect>, now: number) {
   const all = [...model.bars, ...model.waits];
   const start = Math.min(wf.start ?? Infinity, ...all.map((item) => item.from));
   const end = Math.max(wf.end ?? -Infinity, ...all.map((item) => item.to));
   const empty = !Number.isFinite(start);
-  const axis = { start: empty ? now : start, end: empty ? now : end };
-  const dearest = Math.max(0, ...model.bars.map((bar) => (typeof bar.costUsd === "number" ? bar.costUsd : 0)));
-  const layout = layoutOf(model, axis);
-  const turns = model.bars.filter((bar) => bar.kind === "turn");
-  const unlaned = [...model.unlaned].map(([session, count]) => `${session} (${count})`);
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Swimlane ${esc(title)}</title><style>${STYLE}</style></head>
-<body><h1>Swimlane: ${esc(title)}</h1>
-<p class="sub">${empty ? "No record in the store names this row: nothing to draw (widen --since)." : `${stamp(axis.start)} to ${wf.open ? "OPEN" : stamp(axis.end)} UTC, ${duration(axis.end - axis.start)} wall-clock; ${turns.length} turns, ${model.waits.length} waits, ${model.arrows.length} orders joined to the turn they woke, ${wf.repeats.length} repeats. Read ${stamp(now)}Z.`}</p>
-${legendOf(dearest)}
-<div class="scroll">${svgOf({ layout, axis, arrows: model.arrows, dearest })}</div>
-<h2>Waits</h2><table><thead><tr><th>lane</th><th>from-to</th><th>for</th><th>source</th><th>what was waited on</th></tr></thead><tbody>${model.waits.sort(byTime).map(waitRow).join("") || '<tr><td colspan="5">none recorded</td></tr>'}</tbody></table>
-<h2>Repeats</h2>${wf.repeats.length > 0 ? `<ul>${wf.repeats.map(repeatRow).join("")}</ul>` : "<p>none</p>"}
-<h2>Every bar</h2><table><thead><tr><th>lane</th><th>kind</th><th>at</th><th>for</th><th>cost</th><th>cause</th><th>model</th><th>what</th></tr></thead><tbody>${model.bars.sort(byTime).map(barRow).join("")}</tbody></table>
-<p class="sub">${unlaned.length > 0 ? `Turns by sessions that have no lane here, not drawn: ${esc(unlaned.join(", "))}. ` : ""}A turn's span is the store's INFERRED model time before its end; a long tool call is in no turn's span, and a wait with no record is not drawn. Cost is the store's own $ per turn; a turn with no price is "$?", never zero. Times are UTC.</p>
+  return { start: empty ? now : start, end: empty ? now : end, empty };
+}
+
+function pageOf(page: Page): string {
+  return `${headOf(page.title)}
+${subtitleOf(page)}
+${legendOf(page.dearest)}
+<div class="scroll">${svgOf({ layout: page.layout, axis: page.axis, arrows: page.model.arrows, dearest: page.dearest })}</div>
+${waitsSection(page.model)}
+${repeatsSection(page.wf)}
+${barsSection(page.model)}
+${footnoteOf(page.model)}
 </body></html>
 `;
+}
+
+function headOf(title: string): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Swimlane ${esc(title)}</title><style>${STYLE}</style></head>
+<body><h1>Swimlane: ${esc(title)}</h1>`;
+}
+
+function subtitleOf({ axis, wf, model, now }: Page): string {
+  const turns = model.bars.filter((bar) => bar.kind === "turn");
+  return `<p class="sub">${axis.empty ? "No record in the store names this row: nothing to draw (widen --since)." : `${stamp(axis.start)} to ${wf.open ? "OPEN" : stamp(axis.end)} UTC, ${duration(axis.end - axis.start)} wall-clock; ${turns.length} turns, ${model.waits.length} waits, ${model.arrows.length} orders joined to the turn they woke, ${wf.repeats.length} repeats. Read ${stamp(now)}Z.`}</p>`;
+}
+
+function waitsSection(model: ReturnType<typeof collect>): string {
+  return `<h2>Waits</h2><table><thead><tr><th>lane</th><th>from-to</th><th>for</th><th>source</th><th>what was waited on</th></tr></thead><tbody>${model.waits.sort(byTime).map(waitRow).join("") || '<tr><td colspan="5">none recorded</td></tr>'}</tbody></table>`;
+}
+
+function repeatsSection(wf: ReturnType<typeof waterfall>): string {
+  return `<h2>Repeats</h2>${wf.repeats.length > 0 ? `<ul>${wf.repeats.map(repeatRow).join("")}</ul>` : "<p>none</p>"}`;
+}
+
+function barsSection(model: ReturnType<typeof collect>): string {
+  return `<h2>Every bar</h2><table><thead><tr><th>lane</th><th>kind</th><th>at</th><th>for</th><th>cost</th><th>cause</th><th>model</th><th>what</th></tr></thead><tbody>${model.bars.sort(byTime).map(barRow).join("")}</tbody></table>`;
+}
+
+function footnoteOf(model: ReturnType<typeof collect>): string {
+  const unlaned = [...model.unlaned].map(([session, count]) => `${session} (${count})`);
+  return `<p class="sub">${unlaned.length > 0 ? `Turns by sessions that have no lane here, not drawn: ${esc(unlaned.join(", "))}. ` : ""}A turn's span is the store's INFERRED model time before its end; a long tool call is in no turn's span, and a wait with no record is not drawn. Cost is the store's own $ per turn; a turn with no price is "$?", never zero. Times are UTC.</p>`;
 }
 
 function legendOf(dearest: number) {

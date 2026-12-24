@@ -34,10 +34,12 @@ export const reviewTurnsAfter = (run: OutcomeRun, pr: string): number => (run.re
  * The run's whole record is appended again with the review, and the latest line is the record.
  * @param entry the queue entry of the run
  * @param seen the review the board saw
- * @param read the reviewer's transcript as it was read, or why it could not be
- * @param now the time the review is recorded
+ * @param recording the reviewer's transcript as it was read, and the time the review is recorded
+ * @param recording.read the reviewer's transcript as it was read, or why it could not be
+ * @param recording.now the time the review is recorded
  */
-export function reviewEndOf(entry: Entry, seen: SeenReview, read: TranscriptRead, now: number): Readonly<{ outcomeRun: OutcomeRun; record: OutcomeRecord }> | null {
+export function reviewEndOf(entry: Entry, seen: SeenReview, recording: { read: TranscriptRead; now: number }): Readonly<{ outcomeRun: OutcomeRun; record: OutcomeRecord }> | null {
+  const { read, now } = recording;
   const run = entry.outcomeRun;
   if (run === undefined || holdsReview(run, seen)) return null;
   const spent = "turns" in read ? { tokens: roundTokens(read.turns, reviewTurnsAfter(run, seen.pr)) } : { unread: read.unreadable };

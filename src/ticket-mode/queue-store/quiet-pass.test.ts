@@ -57,7 +57,7 @@ function watched(store: QueueStore): Readonly<{ store: QueueStore; unchanged: st
 /** The queue `held` with one of each run the board looks at again and again: NBF-1 working, NBF-2 finished with the pull request `url` open, NBF-3 queued behind NBF-2, and a new-ticket run and a publish run that work. */
 function withOneOfEach(held: Queue, url: string): Queue {
   const asked = queueWriter(held, { id: "w8", request: "a request", mode: "quick", placement: "auto", form: {}, model: "opus", effort: "high" }, START);
-  const writing = markWriterRunning(markWriterStarting(asked, "w8", START), "w8", "w8", "w8:p1");
+  const writing = markWriterRunning(markWriterStarting(asked, "w8", START), "w8", { workspace: "w8", pane: "w8:p1" });
   const working = withFields(writing, "NBF-1", { phase: "running", startedAt: START, workspace: "w1", pane: "w1:p1", session: "s1" });
   const finished = withFields(working, "NBF-2", { phase: "finished", startedAt: START, finishedAt: START, repos: ["nbl-ui-netbox"], outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } });
   return { ...finished, publish: { id: "p9", keys: ["NBF-2"], prs: [{ repo: "nbl-ui-netbox", url }], phase: "running", queuedAt: START, startedAt: START, workspace: "w9", pane: "w9:p1" } };

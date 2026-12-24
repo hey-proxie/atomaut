@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/work-gate.ts`, #2401 ruling 2: THE DETECTOR that ships with per-PR reviewers.
@@ -13,6 +14,12 @@
  * from that binary where one is installed. What is NOT measured is whether it RENDERS in a pane as written, which
  * needs a live failure; `docs/known-gaps.md` says so. (b) `last_refresh` needs no codex at all and is measured
  * from the credential file's real shape.
+ *
+ * The startup-screen fixture is provenance only: codex 0.157.0, its TUI started with a REJECTED credential (expired, structurally
+ * valid, private CODEX_HOME, 401), 2026-09-25. It does NOT establish what a pane that loses its login MID-SESSION renders (`docs/known-gaps.md` §49).
+ *
+ * The wiring is tested as a process as well: a test that injects the seam cannot see a deleted call in the gate's `main`, so the
+ * gate runs against a stub `gh` and a stub `herdr`, in a HOME whose credential and registry say the instance is failing.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +44,10 @@ const noPane = () => null;
 interface Line { type: string; session?: string; lastRefresh?: string; live?: number; firstRecorded?: boolean }
 const OWES = (n: number) => ({ session: `reviewer-${n}`, cause: "draft-awaiting-verdict" });
 
-/** The credential's real SHAPE, measured 2026-09-24: `last_refresh` beside the tokens, which no reader may touch. */
+/**
+ * The credential's real SHAPE, measured 2026-09-24: `last_refresh` beside the tokens, which no reader may touch.
+ * @param lastRefresh The `last_refresh` stamp, as the credential file spells it.
+ */
 const authFile = (lastRefresh: string) => JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: null,
   tokens: { access_token: "SECRET-DO-NOT-READ", refresh_token: "SECRET-DO-NOT-READ" }, last_refresh: lastRefresh });
 
@@ -49,8 +59,6 @@ function withDir<T>(body: (dir: string) => T): T {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-
-// --- the credential and the registry
 
 test("#2401: `last_refresh` is read from the credential file's real shape -- and only that field", () => {
   withDir((dir) => {
@@ -77,9 +85,6 @@ test("#2401: an unreadable or unstamped credential is `null` -- 'could not ask' 
   });
 });
 
-// --- signal (a): codex's own text
-
-// THE POSITIVE CONTROL for every `null` in this file: a pane mid-review reads healthy, and so does no pane at all.
 testEach("#2401 (a): codex's auth-failure text is matched verbatim as codex spells it -- and a healthy pane matches none", [
   { name: "codex's own access-token text", pane: "> review #2398\n■ Your access token could not be refreshed. Please log out and sign in again.\n", expected: "Your access token could not be refreshed" },
   { name: "codex's own session text", pane: "Your authentication session could not be refreshed automatically. Please log out and sign in again.", expected: "Your authentication session could not be refreshed automatically" },
@@ -89,13 +94,8 @@ testEach("#2401 (a): codex's auth-failure text is matched verbatim as codex spel
   { name: "an empty pane", pane: "", expected: null },
 ], (c) => assert.equal(authFailureShownIn(c.pane), c.expected));
 
-// PROVENANCE OF THE FIXTURE, a comment and not an assertion: codex 0.157.0, its TUI started in tmux with a REJECTED
-// credential (expired, structurally valid, private CODEX_HOME, 401), 2026-09-25. It does NOT establish what a pane
-// that loses its login MID-SESSION renders; that stays unseen (`docs/known-gaps.md` §49).
 const LOGGED_OUT_STARTUP = "Welcome to Codex, OpenAI's command-line coding agent\n  Sign in with ChatGPT\n  or connect an API key";
 
-// The four phrases still win where a pane shows one, so their answers are unchanged.
-// FALSE-POSITIVE CONTROLS: a reviewer DISCUSSING the screen, and each half alone, read healthy.
 testEach("#2555 (a): codex's logged-out startup screen is recognised by its welcome line -- and quoting the sign-in phrase is not it", [
   { name: "the startup screen", pane: LOGGED_OUT_STARTUP, expected: CODEX_LOGGED_OUT_SCREEN.anchor },
   { name: "the startup screen, indented", pane: `  ${LOGGED_OUT_STARTUP}\n`, expected: CODEX_LOGGED_OUT_SCREEN.anchor },
@@ -103,7 +103,6 @@ testEach("#2555 (a): codex's logged-out startup screen is recognised by its welc
   { name: "a reviewer discussing the screen", pane: "• The docs say to choose \"Sign in with ChatGPT\" or connect an API key.\n› Ask Codex to do anything", expected: null },
   { name: "the sign-in phrase alone", pane: "Sign in with ChatGPT", expected: null },
   { name: "the welcome line alone", pane: "Welcome to Codex, OpenAI's command-line coding agent", expected: null },
-  // Positive control for those nulls: the same healthy pane as above, and an invented phrase, are absent.
   { name: "a healthy pane", pane: "• Reading packages/agent-org/src/wake.ts\n› Ask Codex to do anything", expected: null },
 ], (c) => assert.equal(authFailureShownIn(c.pane), c.expected));
 
@@ -129,8 +128,6 @@ test("#2401 (a) PROVENANCE: every phrase the detector matches IS in the installe
     assert.ok(!binary.includes("Nothing in codex says this, invented"), "and the check can fail: an invented phrase is absent");
   });
 
-// --- signal (b) and the two-directional core
-
 const FRESH = { "reviewer-2398": { spawnedAt: T0 } };
 const facts = (over: Record<string, unknown> = {}) => ({ instances: FRESH, owing: new Set(["reviewer-2398"]),
   lastRefresh: T0 + 5 * MIN, paneText: noPane, now: T0 + 5 * MIN + REVIEWER_SILENCE_MS + MIN, ...over });
@@ -141,14 +138,10 @@ test("#2401 (b): a credential refresh AFTER the instance started, with a verdict
 });
 
 test("#2401 (b) CONTROLS: each condition removed, in turn, makes the failure go away -- so the one above is the AND", () => {
-  // NO refresh since the instance started: it lived through no refresh, so it has nothing to fail on.
   assert.deepEqual(reviewerAuthFailures(facts({ lastRefresh: T0 - MIN }) as never), []);
   assert.deepEqual(reviewerAuthFailures(facts({ lastRefresh: T0 }) as never), [], "a refresh AT the start is not after it");
-  // The credential could not be read: says nothing.
   assert.deepEqual(reviewerAuthFailures(facts({ lastRefresh: null }) as never), []);
-  // The verdict is NOT owed (posted, PR waiting to merge): an idle instance is not a failed one.
   assert.deepEqual(reviewerAuthFailures(facts({ owing: new Set() }) as never), []);
-  // Inside the bound: a healthy reviewer that refreshed mid-review is still answering.
   assert.deepEqual(reviewerAuthFailures(facts({ now: T0 + 5 * MIN + REVIEWER_SILENCE_MS - 1 }) as never), []);
   assert.deepEqual(reviewerAuthFailures(facts({ now: T0 + 5 * MIN + REVIEWER_SILENCE_MS }) as never), [],
     "exactly at the bound is not past it");
@@ -160,7 +153,6 @@ test("#2401 (a)+(b): the pane signal needs no bound and no refresh -- and both s
     [{ session: "reviewer-2398", signals: ["pane"] }]);
   assert.deepEqual(reviewerAuthFailures(facts({ paneText: sick }) as never),
     [{ session: "reviewer-2398", signals: ["pane", "refresh-silence"] }]);
-  // Two instances, one sick: only that one is named -- the healthy one is the positive control for the empty half.
   const two = { ...FRESH, "reviewer-2399": { spawnedAt: T0 } };
   const failures = reviewerAuthFailures(facts({ instances: two, owing: new Set(), lastRefresh: null,
     paneText: (s: string) => (s === "reviewer-2399" ? sick() : "working") }) as never);
@@ -174,8 +166,6 @@ test("#2401: which reviewers OWE a verdict is read from this tick's orders -- re
   assert.deepEqual([...owing].sort(), ["reviewer-1", "reviewer-3"],
     "`reviewer-2` is the retired standing pane, and a non-verdict cause owes no verdict");
 });
-
-// --- the order
 
 test("#2401 (Acceptance 3): a reviewer whose `last_refresh` moved while it produced no verdict yields the incident "
   + "order to `ceo`; a healthy reviewer yields none", () => {
@@ -192,10 +182,8 @@ test("#2401 (Acceptance 3): a reviewer whose `last_refresh` moved while it produ
     assert.match(failed[0].prompt, /RE-LOGIN OF THE REVIEWER'S CODEX ACCOUNT/, "the remedy is named -- it is the chairman's");
     assert.ok(CAUSES.includes(failed[0].cause), "a declared cause, so `wake` can route it");
 
-    // THE POSITIVE CONTROL FOR THE EMPTY HALF: the SAME instance and credential, verdict no longer owed.
     const healthy = reviewerAuthTick({ orders: [], dir, authFile: join(dir, "auth.json"), now: late, run, log: () => {} });
     assert.deepEqual(healthy, [], "a reviewer that owes nothing is healthy whatever the credential did");
-    // And the same tick with the refresh BEFORE the instance started.
     writeFileSync(join(dir, "auth.json"), authFile(new Date(T0 - MIN).toISOString()));
     assert.deepEqual(reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: join(dir, "auth.json"), now: late, run,
       log: () => {} }), []);
@@ -215,8 +203,6 @@ test("#2401: the incident is a JUDGMENT keyed on the failed set and the refresh,
   assert.ok(!START_CAUSES.includes("reviewer-auth-failed"), "it starts no work, so a drain does not withhold it");
   assert.equal("refusal" in profileFor("reviewer-auth-failed"), false, "and it has a profile, or it cannot be dispatched");
 });
-
-// --- the ledger
 
 test("#2401: EVERY `last_refresh` change is a ledger line with the live-instance count, and a failure is its own line naming the refresh", () => {
   const live = ["reviewer-2398", "reviewer-2399", "reviewer-2400"];
@@ -263,7 +249,7 @@ test("#2401: a ledger that cannot be appended is SAID and the order is still ret
     writeFileSync(join(dir, REVIEWER_REGISTRY_FILE), JSON.stringify(FRESH));
     const auth = join(dir, "auth.json");
     writeFileSync(auth, authFile(new Date(T0 + 5 * MIN).toISOString()));
-    mkdirSync(join(dir, REVIEWER_REFRESH_LEDGER_FILE)); // a directory where the ledger file should be
+    mkdirSync(join(dir, REVIEWER_REFRESH_LEDGER_FILE));
     const said: string[] = [];
     const orders = reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: auth,
       now: T0 + 5 * MIN + REVIEWER_SILENCE_MS + MIN, run: () => "{}", log: (line) => said.push(line) });
@@ -287,12 +273,6 @@ test("#2401: the pane reader asks herdr for the workspace, then its pane, then t
   assert.equal(herdrPaneReader(run)("reviewer-9999"), null, "no such workspace");
   assert.equal(herdrPaneReader(() => { throw new Error("down"); })("reviewer-2398"), null, "herdr down is not an empty pane");
 });
-
-// --- THE WIRING, AS A PROCESS
-//
-// The gate's `main` must call the detector, and a test that injects the seam cannot see a deleted call. This runs the
-// real gate against a stub `gh` that lists one GREEN DRAFT with no verdict and a stub `herdr` that shows codex's own
-// failure text, in a HOME whose credential and registry say the instance is failing.
 
 test("#2401 THE GATE: `main` emits the incident to `ceo` beside the reviewer's own order, and records the refresh", () => {
   withDir((home) => {

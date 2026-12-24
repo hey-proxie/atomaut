@@ -3,6 +3,7 @@
  * Pure text, apart from `worker-files.ts`, so that module keeps to the public API a module may have.
  */
 import { diffLines } from "./board-view/ticket-change.ts";
+import type { DiffLine } from "./board-view/ticket-change.ts";
 import { lineForm } from "./blocker-findings-check.ts";
 import { FINDINGS_HEADING } from "./plan-stamp.ts";
 import type { Blocker, PullState } from "./source.ts";
@@ -45,23 +46,29 @@ type Listed = Readonly<{ key: string; status: string; pulls: readonly Readonly<{
 export function findingsText(blockers: readonly Blocker[], findings: readonly Finding[]): string {
   const rows = listed(blockers, findings);
   if (rows.length === 0) return "";
-  const list = rows.map(({ key, status, pulls }) => (pulls.length === 0 ? `- ${key}, ${status}: no pull request linked: needs no line.` : `- ${key}, ${status}:\n${pulls.map(pullLine).join("\n")}`)).join("\n");
-  const rule = findings.length === 0
+  return `
+## Its blockers and what they found
+
+This ticket waits on these tickets. Under each is every pull request it links, with its state, title and address:
+
+${blockerListText(rows)}
+
+${findingsRuleText(findings)}
+`;
+}
+
+function blockerListText(rows: readonly Listed[]): string {
+  return rows.map(({ key, status, pulls }) => (pulls.length === 0 ? `- ${key}, ${status}: no pull request linked: needs no line.` : `- ${key}, ${status}:\n${pulls.map(pullLine).join("\n")}`)).join("\n");
+}
+
+function findingsRuleText(findings: readonly Finding[]): string {
+  return findings.length === 0
     ? `No pull request here needs a line, so the plan needs no \`${FINDINGS_HEADING}\` section.`
     : `Each file named above holds the pull request's title and body, and the markdown sections it added to the repository, such as a write-up's new section.
 
 The plan must carry a \`${FINDINGS_HEADING}\` section, before \`## Paths\`, with one bullet for each pull request marked "needs a line". Name each by its address, as written above, and say how each finding applies to this ticket or why it does not. A plan without that section, or one that leaves one of them out, is refused. The board checks your plan against this list before you end, and asks you once to add what it misses, in this session. Write the section in exactly this form:
 
 ${lineForm(findings.map(({ url }) => url))}`;
-  return `
-## Its blockers and what they found
-
-This ticket waits on these tickets. Under each is every pull request it links, with its state, title and address:
-
-${list}
-
-${rule}
-`;
 }
 
 /**
@@ -126,21 +133,26 @@ Plan from the ticket's text above, which is the latest. Keep what still holds fr
  * @param to the description after the change
  */
 export function diffText(from: string, to: string): string {
-  const lines = diffLines(from, to);
-  const near = (index: number): boolean => lines.slice(Math.max(0, index - 2), index + 3).some(({ kind }) => kind !== "same");
+  return `\`\`\`diff\n${shownDiffLines(diffLines(from, to)).join("\n")}\n\`\`\``;
+}
+
+function shownDiffLines(lines: readonly DiffLine[]): string[] {
   const shown: string[] = [];
   let gap = false;
-  lines.forEach(({ kind, text }, index) => {
-    if (kind === "same" && !near(index)) {
-      gap = true;
-      return;
-    }
-    if (gap) shown.push("...");
-    gap = false;
-    shown.push(`${kind === "removed" ? "-" : kind === "added" ? "+" : " "} ${text}`);
+  lines.forEach((line, index) => {
+    const hidden = line.kind === "same" && !nearChange(lines, index);
+    if (!hidden) shown.push(...(gap ? ["..."] : []), diffLineText(line));
+    gap = hidden;
   });
-  if (gap) shown.push("...");
-  return `\`\`\`diff\n${shown.join("\n")}\n\`\`\``;
+  return gap ? [...shown, "..."] : shown;
+}
+
+function nearChange(lines: readonly DiffLine[], index: number): boolean {
+  return lines.slice(Math.max(0, index - 2), index + 3).some(({ kind }) => kind !== "same");
+}
+
+function diffLineText({ kind, text }: DiffLine): string {
+  return `${kind === "removed" ? "-" : kind === "added" ? "+" : " "} ${text}`;
 }
 
 /**

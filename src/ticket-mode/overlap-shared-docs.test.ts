@@ -24,12 +24,12 @@ const CI_LIMITS_PLAN = inRepo(".github/workflows/ci.yml", "src/install/doctor.te
 
 /** A queue of `plans`' tickets (key to paths), each plan read, with room for all of them. */
 const queued = (plans: Record<string, string[]>) =>
-  recordPaths(resumeQueue(enqueue(emptyQueue(Object.keys(plans).length), Object.keys(plans).map(ticket), { model: "opus", effort: "high" }, 1)), new Map(Object.entries(plans)));
+  recordPaths(resumeQueue(enqueue(emptyQueue(Object.keys(plans).length), Object.keys(plans).map(ticket), { choice: { model: "opus", effort: "high" }, now: 1 })), new Map(Object.entries(plans)));
 
 /** HEY-290 finished with its pull request open. */
 const learnMemory = { ticket: ticket("HEY-290"), phase: "finished", paths: [], outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: PULL }] }, pullStates: { [PULL]: "open" }, pullFiles: { [PULL]: LEARN_MEMORY_PULL } };
 
-const started = (queue: ReturnType<typeof queued>) => nextStarts(queue, 0, 14).map((entry) => entry.ticket.key);
+const started = (queue: ReturnType<typeof queued>) => nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key);
 
 test("HEY-297: HEY-280 starts at once beside HEY-290's open pull request, which shares only a help page with it, and so does the run that shares only a test file with HEY-280", () => {
   const queue = queued({ "HEY-280": OWN_RENAME_PLAN, "HEY-285": WRITER_FILING_PLAN, "HEY-278": CI_LIMITS_PLAN });
@@ -42,7 +42,7 @@ test("HEY-297: two runs that change one source file still take turns", () => {
   const source = inRepo("src/ticket-mode/queue.ts", "src/ticket-mode/queue.test.ts");
   const both = queued({ "A-1": source, "A-2": source });
   assert.deepEqual(started(both), ["A-1"], "only the first starts");
-  const running = markRunning(markStarting(both, "A-1", 2), "A-1", "w1", "w1:p1");
+  const running = markRunning(markStarting(both, "A-1", { now: 2 }), "A-1", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(started(running), [], "the second waits while the first runs");
   assert.equal(waitNote(running.entries[1], running.entries), "Waits on A-1: both touch src/ticket-mode/queue.ts", "and the test file they share is not named");
   const ended = { ...running, entries: running.entries.map((entry) => (entry.ticket.key === "A-1" ? { ...entry, phase: "finished" as const } : entry)) };

@@ -30,10 +30,18 @@ export function recoverCrashed(ctx: PoolContext): void {
   const { now, store, calls } = ctx;
   const canStart = (entry: Entry): boolean => isRecoveryDue(entry, now()) && retryRefusal(entry) === null && networkUpSince(calls, entry.finishedAt ?? Number.POSITIVE_INFINITY);
   const due = store.get().entries.flatMap((entry) => (canStart(entry) ? [{ key: entry.ticket.key, retries: entry.crashRetry! }] : []));
-  for (const { key, retries } of due) {
-    const at = now();
-    const restarts = [...recentRestarts(retries.recovery, at), at];
-    update(ctx, (queue) => replace(retry(queue, key, at, "network-recovered"), key, (entry) => ({ ...entry, crashRetry: { count: retries.count, recovery: { restarts } } })));
-    log(`${key} is queued again now its network calls succeed (restart ${restarts.length} of ${RECOVERY_RESTARTS} in 24 h)`);
-  }
+  for (const { key, retries } of due) queueRecoveredRun(ctx, key, retries);
+}
+
+/**
+ * Queue one crashed run again, keeping its count and the restarts of the window (see `recoverCrashed`).
+ * @param ctx the pool's context
+ * @param key the ticket's key
+ * @param retries the run's crash retries and recovery
+ */
+function queueRecoveredRun(ctx: PoolContext, key: string, retries: NonNullable<Entry["crashRetry"]>): void {
+  const at = ctx.now();
+  const restarts = [...recentRestarts(retries.recovery, at), at];
+  update(ctx, (queue) => replace(retry(queue, key, { now: at, why: "network-recovered" }), key, (entry) => ({ ...entry, crashRetry: { count: retries.count, recovery: { restarts } } })));
+  log(`${key} is queued again now its network calls succeed (restart ${restarts.length} of ${RECOVERY_RESTARTS} in 24 h)`);
 }

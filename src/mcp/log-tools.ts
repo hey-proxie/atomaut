@@ -56,7 +56,7 @@ async function boardLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const kind = kindArg(args);
   const read = await readBoardLog(deps.board, since, kind);
   if (wantsDetail(args)) return { text: detailText({ since: new Date(since).toISOString(), kind: kind ?? null, ...read }, [LOG_LINES], "board_log without detail: true") };
-  return { text: conciseLog(read, kind, since, now) };
+  return { text: conciseLog(read, kind, { since, now }) };
 }
 
 /**
@@ -73,14 +73,16 @@ function kindArg(args: Args): LogKind | undefined {
  * The concise answer: the head, then the lines newest last within 2 KB, the oldest dropped first; an empty `fill` read says why it may be empty. PURE.
  * @param read the lines read from the board, with what was cut
  * @param kind the kind of line asked for, when one was named
- * @param since the start of the window, in milliseconds
- * @param now the current time, in milliseconds
+ * @param options the window that was read
+ * @param options.since the start of the window, in milliseconds
+ * @param options.now the current time, in milliseconds
  */
-export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, since: number, now: number): string {
+export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, options: { since: number; now: number }): string {
+  const { since, now } = options;
   const head = headLine(read, kind, since);
   if (read.lines.length === 0) return `${head}${kind === "fill" ? `: ${FILL_SAID_ONCE}` : ""}.`;
   const timeWords = now - since > DAY_MS ? datedClock : clock;
-  return fitLines(`${head}:`, read.lines.map((line) => lineWords(line, timeWords)), CONCISE_BYTES, { fromEnd: true });
+  return fitLines(`${head}:`, read.lines.map((line) => lineWords(line, timeWords)), { limit: CONCISE_BYTES, fromEnd: true });
 }
 
 /**

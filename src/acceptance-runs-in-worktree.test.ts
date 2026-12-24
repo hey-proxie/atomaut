@@ -27,6 +27,14 @@ let worktree: string;
 let elsewhere: string;
 let runner: string;
 
+function initRepository(dir: string): void {
+  mkdirSync(join(dir, "sub"), { recursive: true });
+  writeFileSync(join(dir, "sub", "kept.txt"), "x\n");
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", ".");
+  git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "init");
+}
+
 function git(cwd: string, ...args: string[]): void {
   execFileSync("git", args, { cwd, env: sandboxGitEnv(), stdio: "ignore" });
 }
@@ -36,13 +44,7 @@ before(() => {
   primary = join(root, "primary");
   worktree = join(root, "wt");
   elsewhere = join(root, "elsewhere");
-  for (const dir of [primary, elsewhere]) {
-    mkdirSync(join(dir, "sub"), { recursive: true });
-    writeFileSync(join(dir, "sub", "kept.txt"), "x\n");
-    git(dir, "init", "-q", "-b", "main");
-    git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", ".");
-    git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "init");
-  }
+  for (const dir of [primary, elsewhere]) initRepository(dir);
   git(primary, "worktree", "add", "-q", "-b", "agent/x-1", worktree);
   writeFileSync(join(worktree, "only-in-worktree.test.ts"), "");
   runner = join(root, "runner.mjs");

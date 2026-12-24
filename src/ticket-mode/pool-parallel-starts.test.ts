@@ -51,7 +51,7 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   const tracker = createFakeTracker([fakeTicket(RUNNING), ...keys.map((key) => fakeTicket(key))]);
   for (const key of keys) tracker.attach(key, `${key}-0001-plan-work.md`, planOf(plans[key]));
   for (const [key, blockers] of Object.entries(after)) await tracker.addBlockers!(key, blockers);
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(SLOTS), [fakeTicket(RUNNING)], { model: "sonnet", effort: "high" }, 0));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(SLOTS), [fakeTicket(RUNNING)], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
@@ -64,7 +64,7 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   await pool.startReadsSettled();
   status.set(herdrName(RUNNING), "working");
   const batch = { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: true };
-  store.set(keys.reduce((next, key) => batchPlanDone(next, key, "agent-org", [], START), enqueue(store.get(), keys.map((key) => fakeTicket(key)), { model: "sonnet", effort: "high" }, 1, batch)));
+  store.set(keys.reduce((next, key) => batchPlanDone(next, key, { repo: "agent-org", waitMerged: [], now: START }), enqueue(store.get(), keys.map((key) => fakeTicket(key)), { choice: { model: "sonnet", effort: "high" }, now: 1, planFirst: batch })));
   const started = (): string[] => herdr.calls.filter((args) => args.includes("agent") && args.includes("start"))
     .map((args) => String(args[args.indexOf("start") + 1])).filter((label) => label !== herdrName(RUNNING));
   const passHeld = async (): Promise<void> => {

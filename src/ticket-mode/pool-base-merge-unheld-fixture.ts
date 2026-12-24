@@ -20,7 +20,7 @@ export const BEHIND_LINE = "a11ign/auth-capture-check #1 is behind main: merging
 export const CONFLICT_LINE = "a11ign/auth-capture-check #1 conflicts with main: no ticket holds it, so no round is started";
 
 /** A queued ticket that holds no pull request. */
-export const queuedWithNoPull = (): Queue => enqueue(emptyQueue(3), [ticketOf(KEY)], { model: "sonnet", effort: "high" }, 0);
+export const queuedWithNoPull = (): Queue => enqueue(emptyQueue(3), [ticketOf(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0 });
 
 /** What a test says of its world: what the feedback on the lone pull request reads (`pull`), the rest of it (`seed`), and the queue, which holds no ticket unless one is given. */
 type LoneOptions = Readonly<{ pull?: FakePull["feedback"]; seed?: Partial<FakePull>; queue?: Queue }>;

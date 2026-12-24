@@ -84,7 +84,7 @@ test("HEY-108: the merged pull request of a plan step is an earlier run's work a
 test("HEY-108: a pull request the log saw merge before this run started is an earlier run's work and is not adopted", async () => {
   const made = await reviewing();
   accessHandBack(made, "Closes NBF-1");
-  made.store.set(logEvent({ ...made.store.get(), entries: [{ ...run(made), startedAt: 500 }] }, "NBF-1", 400, { kind: "merged", url: made.person }));
+  made.store.set(logEvent({ ...made.store.get(), entries: [{ ...run(made), startedAt: 500 }] }, "NBF-1", { at: 400, body: { kind: "merged", url: made.person } }));
   await made.pool.refreshTracker();
   assert.deepEqual([run(made).review, runStatus(run(made))], [undefined, "needs-you"]);
 });

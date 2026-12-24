@@ -10,6 +10,13 @@ import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 
 const scratch = tmpDirForFile("roles-4740-");
 let files = 0;
+function assertBadFieldRefused(fields: object, field: string): void {
+  const path = roster([{ name: "liaison", persistent: true, brief: "b.md", ...fields }]);
+  const [entry] = persistentEntries(path);
+  assert.match(entry.refusal ?? "", new RegExp(`\`liaison\`.*\`${field}\``), JSON.stringify(fields));
+  assert.deepEqual(persistentRoles(path), ["liaison"], "a bad field does not make the seat stop being checked");
+}
+
 function roster(live: object[]): string {
   const path = join(scratch, `sessions-${files++}.json`);
   writeFileSync(path, JSON.stringify({ live }));
@@ -42,13 +49,9 @@ test("a malformed field is refused by naming the entry and the field, and the se
     [{ effort: "HIGH" }, "effort"], [{ effort: 3 }, "effort"],
     [{ autocompact: 0 }, "autocompact"], [{ autocompact: -1 }, "autocompact"], [{ autocompact: 2.5 }, "autocompact"], [{ autocompact: "90000" }, "autocompact"], [{ autocompact: null }, "autocompact"],
   ];
-  for (const [fields, field] of bad) {
-    const path = roster([{ name: "liaison", persistent: true, brief: "b.md", ...fields }]);
-    const [entry] = persistentEntries(path);
-    assert.match(entry.refusal ?? "", new RegExp(`\`liaison\`.*\`${field}\``), JSON.stringify(fields));
-    assert.deepEqual(persistentRoles(path), ["liaison"], "a bad field does not make the seat stop being checked");
-  }
+  for (const [fields, field] of bad) assertBadFieldRefused(fields, field);
 });
+
 
 test("one seat's bad field does not touch another's entry", () => {
   const entries = persistentEntries(roster([

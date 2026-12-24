@@ -18,12 +18,16 @@ async function main(): Promise<void> {
   const root = defaultOut();
   try {
     const server = await serveTracePages({ root, port: TRACE_PAGES_PORT });
-    const address = server.address();
-    process.stdout.write(`trace-publish-serve: serving ${root} on http://${LOOPBACK}:${typeof address === "object" && address !== null ? address.port : TRACE_PAGES_PORT}\n`);
+    process.stdout.write(listeningLine(root, server));
   } catch (error) {
     process.stderr.write(`trace-publish-serve: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   }
+}
+
+function listeningLine(root: string, server: Server): string {
+  const address = server.address();
+  return `trace-publish-serve: serving ${root} on http://${LOOPBACK}:${typeof address === "object" && address !== null ? address.port : TRACE_PAGES_PORT}\n`;
 }
 
 /**
@@ -48,21 +52,28 @@ export function serveTracePages({ root, port }: { root: string, port: number }):
  * @param root the directory the files are served from
  */
 export function tracePagesHandler(root: string): (request: IncomingMessage, response: ServerResponse) => void {
-  return (request, response) => {
-    const method = request.method ?? "";
-    if (method !== "GET" && method !== "HEAD") {
-      response.writeHead(405, { allow: "GET, HEAD", connection: "close" }).end();
-      return;
-    }
-    const file = fileFor(root, request.url);
-    if (file === null) {
-      response.writeHead(404, { connection: "close" }).end();
-      return;
-    }
-    response.writeHead(200, { "content-type": CONTENT_TYPES[extname(file)] ?? OCTET_STREAM, "content-length": statSync(file).size, "x-content-type-options": "nosniff", "cache-control": "no-cache" });
-    if (method === "HEAD") return response.end();
-    pipeline(createReadStream(file), response, (error) => { if (error) response.destroy(); });
-  };
+  return (request, response) => answerRequest(root, request, response);
+}
+
+function answerRequest(root: string, request: IncomingMessage, response: ServerResponse): void {
+  const method = request.method ?? "";
+  if (method !== "GET" && method !== "HEAD") return endWith(response, 405, { allow: "GET, HEAD", connection: "close" });
+  const file = fileFor(root, request.url);
+  if (file === null) return endWith(response, 404, { connection: "close" });
+  sendFile(response, method, file);
+}
+
+function endWith(response: ServerResponse, status: number, headers: Record<string, string>): void {
+  response.writeHead(status, headers).end();
+}
+
+function sendFile(response: ServerResponse, method: string, file: string): void {
+  response.writeHead(200, { "content-type": CONTENT_TYPES[extname(file)] ?? OCTET_STREAM, "content-length": statSync(file).size, "x-content-type-options": "nosniff", "cache-control": "no-cache" });
+  if (method === "HEAD") {
+    response.end();
+    return;
+  }
+  pipeline(createReadStream(file), response, (error) => { if (error) response.destroy(); });
 }
 
 /**
@@ -73,17 +84,21 @@ export function tracePagesHandler(root: string): (request: IncomingMessage, resp
  */
 export function fileFor(root: string, url: string | undefined): string | null {
   try {
-    const { pathname } = new URL(url ?? "/", "http://localhost");
-    const decoded = decodeURIComponent(pathname);
-    const refused = decoded.includes("\0") || (decoded !== "/" && decoded.endsWith("/"));
-    if (refused) return null;
-    const realRoot = realpathSync(root);
-    const real = realpathSync(join(realRoot, decoded === "/" ? "index.html" : decoded));
-    if (!real.startsWith(realRoot + sep) || !statSync(real).isFile()) return null;
-    return real;
+    return realFileUnder(root, url);
   } catch {
     return null;
   }
+}
+
+function realFileUnder(root: string, url: string | undefined): string | null {
+  const { pathname } = new URL(url ?? "/", "http://localhost");
+  const decoded = decodeURIComponent(pathname);
+  const refused = decoded.includes("\0") || (decoded !== "/" && decoded.endsWith("/"));
+  if (refused) return null;
+  const realRoot = realpathSync(root);
+  const real = realpathSync(join(realRoot, decoded === "/" ? "index.html" : decoded));
+  if (!real.startsWith(realRoot + sep) || !statSync(real).isFile()) return null;
+  return real;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();

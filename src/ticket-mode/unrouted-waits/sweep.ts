@@ -4,7 +4,7 @@ import type { TicketRequest } from "../dependency-updates/request.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { WaitingRun } from "../session-answers.ts";
 import type { TicketSource } from "../source.ts";
-import { firingWaits, KIND_WORDS, UNROUTED_WAIT_SIGNAL, unroutedWaits, WAIT_KINDS, type FiringWait, type WaitKind } from "./detect.ts";
+import { firingWaits, KIND_WORDS, UNROUTED_WAIT_SIGNAL, unroutedWaits, WAIT_KINDS, type FiringWait, type WaitCase, type WaitKind } from "./detect.ts";
 import { waitedFor } from "./request.ts";
 import { firstLine, kindSettler } from "./settle.ts";
 import type { FixMerge, FixRunning } from "./running.ts";
@@ -37,58 +37,92 @@ export type WaitSweep = Readonly<{ sweep: () => Promise<void>; requests: (ticket
  * @param deps what the sweep reads and writes, and the clock and log it uses
  */
 export function unroutedWaitSweep(deps: WaitSweepDeps): WaitSweep {
-  let pending: TicketRequest[] = [];
-  const said = new Set<string>();
-  const sayOnce = (line: string): void => {
-    if (said.has(line)) return;
-    said.add(line);
-    deps.log(line);
+  const sweeper = new WaitSweeper(deps);
+  return {
+    sweep: () => sweeper.sweep(),
+    requests: () => sweeper.pending,
   };
-  const settleKind = kindSettler({ deps, ask: (request) => void pending.push(request), sayOnce });
-  let running = false;
+}
 
-  async function sweepOnce(): Promise<void> {
-    pending = [];
-    let loaded: WaitsState;
+class WaitSweeper {
+  readonly #deps: WaitSweepDeps;
+  readonly #said = new Set<string>();
+  readonly #settleKind: (kind: WaitKind, cases: readonly FiringWait[]) => Promise<void>;
+  #pending: TicketRequest[] = [];
+  #running = false;
+
+  constructor(deps: WaitSweepDeps) {
+    this.#deps = deps;
+    this.#settleKind = kindSettler({ deps, ask: (request) => void this.#pending.push(request), sayOnce: (line) => this.#logOnce(line) });
+  }
+
+  get pending(): readonly TicketRequest[] {
+    return this.#pending;
+  }
+
+  sweep(): Promise<void> {
+    return this.#running ? Promise.resolve() : this.#runSweep();
+  }
+
+  async #runSweep(): Promise<void> {
     try {
-      loaded = loadWaitsState(deps.statePath);
-    } catch (err) {
-      sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${deps.statePath} cannot be read (${firstLine(err)}), so no wait is read or filed: fix or delete it`);
-      return;
-    }
-    let cases;
-    try {
-      cases = unroutedWaits(deps.store.get(), deps.unanswered());
-    } catch (err) {
-      sayOnce(`${UNROUTED_WAIT_SIGNAL}: the asks of the session cannot be read (${firstLine(err)}), so no wait is read until they can`);
-      return;
-    }
-    const now = deps.now();
-    const seen = Object.fromEntries(cases.map(({ id }) => [id, loaded.seen[id] ?? now]));
-    const firing = firingWaits(cases, seen, now);
-    for (const each of firing) if (!loaded.firing.some(({ id }) => id === each.id)) deps.log(`${UNROUTED_WAIT_SIGNAL}: ${each.what} has waited ${waitedFor(each.since, now)} since ${new Date(each.since).toISOString()}: ${each.why}`);
-    saveWaitsState(deps.statePath, { ...loaded, seen, firing, kinds: forgetEnded(loaded.kinds, firing) });
-    for (const [kind, kindCases] of byKind(firing)) {
-      try {
-        await settleKind(kind, kindCases);
-      } catch (err) {
-        sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${KIND_WORDS[kind]} could not be settled (${firstLine(err)}), so the next tick tries again`);
-      }
+      this.#running = true;
+      await this.#sweepOnce();
+    } finally {
+      this.#running = false;
     }
   }
 
-  return {
-    sweep: async () => {
-      if (running) return;
-      running = true;
-      try {
-        await sweepOnce();
-      } finally {
-        running = false;
-      }
-    },
-    requests: () => pending,
-  };
+  async #sweepOnce(): Promise<void> {
+    this.#pending = [];
+    const loaded = this.#loadWaitsOrSay();
+    if (loaded === undefined) return;
+    const cases = this.#unroutedCasesOrSay();
+    if (cases === undefined) return;
+    const firing = this.#recordFiring(loaded, cases);
+    for (const [kind, kindCases] of byKind(firing)) await this.#settleKindOrSay(kind, kindCases);
+  }
+
+  #logOnce(line: string): void {
+    if (this.#said.has(line)) return;
+    this.#said.add(line);
+    this.#deps.log(line);
+  }
+
+  #loadWaitsOrSay(): WaitsState | undefined {
+    try {
+      return loadWaitsState(this.#deps.statePath);
+    } catch (err) {
+      this.#logOnce(`${UNROUTED_WAIT_SIGNAL}: ${this.#deps.statePath} cannot be read (${firstLine(err)}), so no wait is read or filed: fix or delete it`);
+      return undefined;
+    }
+  }
+
+  #unroutedCasesOrSay(): WaitCase[] | undefined {
+    try {
+      return unroutedWaits(this.#deps.store.get(), this.#deps.unanswered());
+    } catch (err) {
+      this.#logOnce(`${UNROUTED_WAIT_SIGNAL}: the asks of the session cannot be read (${firstLine(err)}), so no wait is read until they can`);
+      return undefined;
+    }
+  }
+
+  #recordFiring(loaded: WaitsState, cases: readonly WaitCase[]): FiringWait[] {
+    const now = this.#deps.now();
+    const seen = Object.fromEntries(cases.map(({ id }) => [id, loaded.seen[id] ?? now]));
+    const firing = firingWaits(cases, seen, now);
+    for (const each of firing) if (!loaded.firing.some(({ id }) => id === each.id)) this.#deps.log(`${UNROUTED_WAIT_SIGNAL}: ${each.what} has waited ${waitedFor(each.since, now)} since ${new Date(each.since).toISOString()}: ${each.why}`);
+    saveWaitsState(this.#deps.statePath, { ...loaded, seen, firing, kinds: forgetEnded(loaded.kinds, firing) });
+    return firing;
+  }
+
+  async #settleKindOrSay(kind: WaitKind, kindCases: readonly FiringWait[]): Promise<void> {
+    try {
+      await this.#settleKind(kind, kindCases);
+    } catch (err) {
+      this.#logOnce(`${UNROUTED_WAIT_SIGNAL}: ${KIND_WORDS[kind]} could not be settled (${firstLine(err)}), so the next tick tries again`);
+    }
+  }
 }
 
 /**

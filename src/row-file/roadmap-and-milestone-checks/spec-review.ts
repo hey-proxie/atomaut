@@ -86,7 +86,7 @@ async function reviewAndRaise(issueNumber: number, writes: SpecReviewWrites, { a
 function providerAsk(issueNumber: number, given?: DecisionDeps): Parameters<typeof reviewSpec>[1] {
   return async (question, specText) => {
     const deps = given ?? hostDecisionDeps();
-    const decision = await decide("spec-review", { spec: specText }, { spec: question }, { id: `${REPO}#${issueNumber}`, ...deps });
+    const decision = await decide("spec-review", { state: { spec: specText }, questions: { spec: question }, deps: { id: `${REPO}#${issueNumber}`, ...deps } });
     const answer = decision.answers.spec;
     return answer === undefined ? null : { value: answer.value, fellBack: answer.fellBack };
   };

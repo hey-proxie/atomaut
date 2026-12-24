@@ -21,12 +21,6 @@ after(() => { for (const directory of directories) rmSync(directory, { recursive
 const sign = (body: string | Buffer, secret = SECRET) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 const PULL_REQUEST = JSON.stringify({ action: "opened", number: 7, repository: { full_name: "a11ign/agent-org" }, pull_request: { number: 7, head: { sha: "abc123" } } });
 
-function harness() {
-  const queue: QueueLine[] = [];
-  const ids = new Set<string>();
-  const ports = { secret: SECRET, seen: { has: (id: string) => ids.has(id), add: (id: string) => void ids.add(id) }, append: (line: QueueLine) => void queue.push(line), now: () => NOW };
-  return { queue, ids, ports };
-}
 const delivery = (body: string, over: Record<string, string | undefined> = {}) => ({
   headers: { "x-hub-signature-256": sign(body), "x-github-delivery": "d-1", "x-github-event": "pull_request", ...over },
   rawBody: body,
@@ -49,13 +43,17 @@ test("NEGATIVE CONTROL: a body altered by one byte, a wrong secret, a missing he
     ["sha256= of the wrong length", delivery(PULL_REQUEST, { "x-hub-signature-256": "sha256=abcd" })],
   ];
   for (const [name, attempt] of cases) {
-    const { queue, ids, ports } = harness();
-    assert.equal(receiveDelivery(attempt, ports).status, 401, name);
-    assert.deepEqual(queue, [], name);
-    assert.equal(ids.size, 0, `${name}: a refused delivery must not mark its id seen`);
-    assert.equal(receiveDelivery(delivery(PULL_REQUEST), ports).status, 200, name);
+    assertRefusedAndNotStored(name, attempt);
   }
 });
+
+function assertRefusedAndNotStored(name: string, attempt: ReturnType<typeof delivery>) {
+  const { queue, ids, ports } = harness();
+  assert.equal(receiveDelivery(attempt, ports).status, 401, name);
+  assert.deepEqual(queue, [], name);
+  assert.equal(ids.size, 0, `${name}: a refused delivery must not mark its id seen`);
+  assert.equal(receiveDelivery(delivery(PULL_REQUEST), ports).status, 200, name);
+}
 
 test("a replayed delivery id is appended once and answered 202", () => {
   const { queue, ports } = harness();
@@ -66,11 +64,15 @@ test("a replayed delivery id is appended once and answered 202", () => {
 
 test("a missing X-GitHub-Delivery or X-GitHub-Event is 400, and nothing is stored", () => {
   for (const header of ["x-github-delivery", "x-github-event"]) {
-    const { queue, ports } = harness();
-    assert.equal(receiveDelivery(delivery(PULL_REQUEST, { [header]: undefined }), ports).status, 400, header);
-    assert.deepEqual(queue, []);
+    assertMissingHeaderIs400(header);
   }
 });
+
+function assertMissingHeaderIs400(header: string) {
+  const { queue, ports } = harness();
+  assert.equal(receiveDelivery(delivery(PULL_REQUEST, { [header]: undefined }), ports).status, 400, header);
+  assert.deepEqual(queue, []);
+}
 
 test("a signed body that is not JSON is 400 and the id is not marked seen", () => {
   const { queue, ids, ports } = harness();
@@ -105,12 +107,23 @@ test("every listed event type is stored, with number and sha read from where tha
     pull_request_review: [3, "s1"], check_suite: [4, "s2"], check_run: [null, "s3"], workflow_run: [6, "s4"], issues: [9, null], issue_comment: [10, null], merge_group: [null, "s5"],
   };
   for (const [event, payload] of Object.entries(bodies)) {
-    const { queue, ports } = harness();
-    assert.equal(receiveDelivery(delivery(JSON.stringify(payload), { "x-github-event": event }), ports).status, 200, event);
-    assert.deepEqual([queue[0].number, queue[0].sha], expected[event], event);
-    assert.equal(queue[0].event, event);
+    assertListedEventStored(event, payload, expected[event]);
   }
 });
+
+function assertListedEventStored(event: string, payload: object, expected: [number | null, string | null]) {
+  const { queue, ports } = harness();
+  assert.equal(receiveDelivery(delivery(JSON.stringify(payload), { "x-github-event": event }), ports).status, 200, event);
+  assert.deepEqual([queue[0].number, queue[0].sha], expected, event);
+  assert.equal(queue[0].event, event);
+}
+
+function harness() {
+  const queue: QueueLine[] = [];
+  const ids = new Set<string>();
+  const ports = { secret: SECRET, seen: { has: (id: string) => ids.has(id), add: (id: string) => void ids.add(id) }, append: (line: QueueLine) => void queue.push(line), now: () => NOW };
+  return { queue, ids, ports };
+}
 
 test("an oversize body is 413, even when it is signed", () => {
   const { queue, ports } = harness();
@@ -153,6 +166,45 @@ test("parseArgs takes the three flags in both spellings and has no way to name a
   assert.throws(() => parseArgs(["--port=99999", "--secret-file=/a", "--queue=/b"]), /not a port/);
 });
 
+test("serve: binds 127.0.0.1, queues a signed delivery once, refuses a wrong signature and an oversize body", async () => {
+  const directory = scratch();
+  const secretFile = join(directory, "secret");
+  const queue = join(directory, "queue.ndjson");
+  writeFileSync(secretFile, `${SECRET}\n`);
+  const logs: string[] = [];
+  const headers = { "x-hub-signature-256": sign(PULL_REQUEST), "x-github-delivery": "live-1", "x-github-event": "pull_request" };
+  await assertServeAnswersEachDelivery({ secretFile, queue, logs, headers });
+});
+
+type Started = Awaited<ReturnType<typeof serve>>;
+
+async function assertServeAnswersEachDelivery({ secretFile, queue, logs, headers }: { secretFile: string; queue: string; logs: string[]; headers: Record<string, string>; }) {
+  const started = await serve({ port: 0, secretFile, queue, log: (line) => logs.push(line), now: () => NOW, every: () => () => undefined });
+  try {
+    await assertBindsAndQueuesOnce(started, queue, headers);
+    await assertRefusesTheRest({ started, queue, logs, headers });
+  } finally {
+    await started.stop();
+  }
+}
+
+async function assertBindsAndQueuesOnce(started: Started, queue: string, headers: Record<string, string>) {
+  const address = started.server.address();
+  assert.ok(typeof address === "object" && address !== null);
+  assert.equal(address.address, "127.0.0.1");
+  assert.equal((await post(started.port, PULL_REQUEST, headers)).status, 200);
+  assert.equal((await post(started.port, PULL_REQUEST, headers)).status, 202);
+  assert.equal(readFileSync(queue, "utf8").trim().split("\n").length, 1);
+}
+
+async function assertRefusesTheRest({ started, queue, logs, headers }: { started: Started; queue: string; logs: string[]; headers: Record<string, string>; }) {
+  assert.equal((await post(started.port, PULL_REQUEST, { ...headers, "x-hub-signature-256": sign(PULL_REQUEST, "wrong"), "x-github-delivery": "live-2" })).status, 401);
+  assert.equal(readFileSync(queue, "utf8").trim().split("\n").length, 1);
+  const huge = "x".repeat(MAX_BODY_BYTES + 10);
+  assert.equal((await post(started.port, huge, headers)).status, 413);
+  assert.doesNotMatch(logs.join("\n"), new RegExp(SECRET));
+}
+
 /**
  * Sends a request to a real socket, for the cases only a socket shows: the bound address and a body refused before it is read.
  * @param port the port the receiver listens on
@@ -171,59 +223,48 @@ function post(port: number, body: string, headers: Record<string, string>): Prom
   });
 }
 
-test("serve: binds 127.0.0.1, queues a signed delivery once, refuses a wrong signature and an oversize body", async () => {
-  const directory = scratch();
-  const secretFile = join(directory, "secret");
-  const queue = join(directory, "queue.ndjson");
-  writeFileSync(secretFile, `${SECRET}\n`);
-  const logs: string[] = [];
-  const started = await serve({ port: 0, secretFile, queue, log: (line) => logs.push(line), now: () => NOW, every: () => () => undefined });
-  try {
-    const address = started.server.address();
-    assert.ok(typeof address === "object" && address !== null);
-    assert.equal(address.address, "127.0.0.1");
-    const headers = { "x-hub-signature-256": sign(PULL_REQUEST), "x-github-delivery": "live-1", "x-github-event": "pull_request" };
-    assert.equal((await post(started.port, PULL_REQUEST, headers)).status, 200);
-    assert.equal((await post(started.port, PULL_REQUEST, headers)).status, 202);
-    assert.equal(readFileSync(queue, "utf8").trim().split("\n").length, 1);
-    assert.equal((await post(started.port, PULL_REQUEST, { ...headers, "x-hub-signature-256": sign(PULL_REQUEST, "wrong"), "x-github-delivery": "live-2" })).status, 401);
-    assert.equal(readFileSync(queue, "utf8").trim().split("\n").length, 1);
-    const huge = "x".repeat(MAX_BODY_BYTES + 10);
-    assert.equal((await post(started.port, huge, headers)).status, 413);
-    assert.doesNotMatch(logs.join("\n"), new RegExp(SECRET));
-  } finally {
-    await started.stop();
-  }
-});
-
 test("heartbeat: written at start, refreshed on the timer by the injected clock; not written by a start that refused", async () => {
   const directory = scratch();
   const secretFile = join(directory, "secret");
   const queue = join(directory, "queue.ndjson");
   const alive = `${queue}.alive`;
+  await assertRefusedStartLeavesNoHeartbeat({ directory, secretFile, queue, alive });
+  await assertHeartbeatRefreshesOnTimer({ secretFile, queue, alive });
+});
 
+async function assertRefusedStartLeavesNoHeartbeat({ directory, secretFile, queue, alive }: { directory: string; secretFile: string; queue: string; alive: string; }) {
   const missing = join(directory, "absent");
   await assert.rejects(serve({ port: 0, secretFile: missing, queue, log: () => undefined }), (error: Error) => error.message.includes(missing) && !error.message.includes(SECRET));
   writeFileSync(secretFile, "\n");
   await assert.rejects(serve({ port: 0, secretFile, queue, log: () => undefined }), /missing or empty/);
   assert.equal(existsSync(alive), false, "a process that refused to start must not look alive");
-
   writeFileSync(secretFile, SECRET);
+}
+
+async function assertHeartbeatRefreshesOnTimer({ secretFile, queue, alive }: { secretFile: string; queue: string; alive: string; }) {
   let clock = new Date("2026-10-11T14:00:00.000Z");
   let tick: (() => void) | null = null;
   let interval = 0;
   const started = await serve({ port: 0, secretFile, queue, log: () => undefined, now: () => clock, every: (run, ms) => { tick = run; interval = ms; return () => undefined; } });
   try {
-    assert.equal(readFileSync(alive, "utf8").trim(), "2026-10-11T14:00:00.000Z");
-    assert.equal(interval, HEARTBEAT_MS);
-    clock = new Date("2026-10-11T14:00:30.000Z");
-    assert.ok(tick !== null);
-    (tick as () => void)();
-    assert.equal(readFileSync(alive, "utf8").trim(), "2026-10-11T14:00:30.000Z");
+    assertStartedBeat(alive, interval);
+    assertTickRefreshesBeat(alive, tick, (next) => { clock = next; });
   } finally {
     await started.stop();
   }
-});
+}
+
+function assertStartedBeat(alive: string, interval: number) {
+  assert.equal(readFileSync(alive, "utf8").trim(), "2026-10-11T14:00:00.000Z");
+  assert.equal(interval, HEARTBEAT_MS);
+}
+
+function assertTickRefreshesBeat(alive: string, tick: (() => void) | null, setClock: (next: Date) => void) {
+  setClock(new Date("2026-10-11T14:00:30.000Z"));
+  assert.ok(tick !== null);
+  (tick as () => void)();
+  assert.equal(readFileSync(alive, "utf8").trim(), "2026-10-11T14:00:30.000Z");
+}
 
 test("HEY-287: a queue over 16 MB is renamed to .1 before the next delivery, replacing the one before", async () => {
   const { queue, post, receiver } = await received();

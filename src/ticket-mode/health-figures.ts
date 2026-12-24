@@ -106,10 +106,12 @@ export type MeasuredFigures = Readonly<{ loop: LoopReading; hour: LoopSpan; hold
  * The figures of what was measured, what the pool remembers and the queue, at `now`. PURE.
  * @param measured what the loop, the holds and the calls gave
  * @param pool what the pool remembers of its passes, and the queue's run figures
- * @param startedAt when this instance started, in ms since the epoch
- * @param now the time the figures are worked out at, in ms since the epoch
+ * @param options when this instance started, and the time the figures are worked out at
+ * @param options.startedAt when this instance started, in ms since the epoch
+ * @param options.now the time the figures are worked out at, in ms since the epoch
  */
-export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, startedAt: number, now: number): HealthFigures {
+export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, options: { startedAt: number; now: number }): HealthFigures {
+  const { startedAt, now } = options;
   const { loop, hour } = measured;
   return { at: now, uptimeMs: Math.max(0, now - startedAt), loop: { lastMinute: { p50Ms: loop.p50Ms, p99Ms: loop.p99Ms }, lastHour: { p50Ms: hour.p50Ms, p99Ms: hour.p99Ms } },
     syncHolds: { lastHour: measured.holds, holdMs: HOLD_MS }, calls: measured.calls, outsideCalls: totalOf(measured.calls), runs: pool.runs, fill: pool.fill,
@@ -123,11 +125,13 @@ export const sinceOrNull = (at: number | undefined | null, now: number): number 
  * pass would start (`startableNow`), the free slots, and the runs still starting. `holding` zeroes `startable`: a board that starts nothing on purpose has nothing a restart would start. PURE.
  * @param queue the queue whose run figures are worked out
  * @param startable the queued entries a pass would start now
- * @param holding why the board starts nothing on purpose, or null
- * @param lastStartAt when this instance last started a run, or null
- * @param now the time the figures are worked out at, in ms since the epoch
+ * @param options the holding, the last start and the time the figures are worked out at
+ * @param options.holding why the board starts nothing on purpose, or null
+ * @param options.lastStartAt when this instance last started a run, or null
+ * @param options.now the time the figures are worked out at, in ms since the epoch
  */
-export function runFiguresOf(queue: Queue, startable: number, holding: string | null, lastStartAt: number | null, now: number): RunFigures {
+export function runFiguresOf(queue: Queue, startable: number, options: { holding: string | null; lastStartAt: number | null; now: number }): RunFigures {
+  const { holding, lastStartAt, now } = options;
   const started = queue.entries.map((entry) => entry.startedAt).filter((at): at is number => at !== undefined);
   const latest = Math.max(lastStartAt ?? -Infinity, ...started);
   const startingSince = queue.entries.filter((entry) => entry.phase === "starting" && entry.startedAt !== undefined).map((entry) => entry.startedAt as number);

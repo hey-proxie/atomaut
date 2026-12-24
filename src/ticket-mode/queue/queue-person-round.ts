@@ -11,12 +11,13 @@ const PERSON_ROUND = { respond: "asked", approve: "approved", talk: "talk" } as 
  * `queued` is the queue with the round already in it. PURE.
  * @param queued the queue, with the round already in it
  * @param before the run as it was before the person's word
- * @param by the way the word came: respond, approve or talk
- * @param now the time the events are logged at
- * @param reason the conflict the round answers, or null
+ * @param options the way the word came, when the events are logged, and the conflict the round answers
+ * @param options.by the way the word came: respond, approve or talk
+ * @param options.now the time the events are logged at
+ * @param options.reason the conflict the round answers, or null
  */
-export function loggedPersonRound(queued: Queue, before: Entry, by: keyof typeof PERSON_ROUND, now: number, reason: string | null): Queue {
+export function loggedPersonRound(queued: Queue, before: Entry, { by, now, reason }: { by: keyof typeof PERSON_ROUND; now: number; reason: string | null }): Queue {
   const key = before.ticket.key;
-  const answered = runStatus(before) === "needs-you" ? logEvent(queued, key, now, { kind: "answered", by }) : queued;
-  return logEvent(answered, key, now, { kind: "round", cause: PERSON_ROUND[by], reason });
+  const answered = runStatus(before) === "needs-you" ? logEvent(queued, key, { at: now, body: { kind: "answered", by } }) : queued;
+  return logEvent(answered, key, { at: now, body: { kind: "round", cause: PERSON_ROUND[by], reason } });
 }

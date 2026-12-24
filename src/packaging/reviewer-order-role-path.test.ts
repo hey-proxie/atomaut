@@ -38,7 +38,7 @@ const awaiting = (number: number, repoKey?: string) => ({
  * @param pr the pull request the order is for
  */
 function reviewerPromptFor(pr: ReturnType<typeof awaiting>): string {
-  const asked = perPullRequestOrders([pr] as never, null, null, { nowMs: NOW, identities: DECLARED }).filter((o: { cause: string }) => o.cause === "draft-awaiting-verdict");
+  const asked = perPullRequestOrders([pr] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }).filter((o: { cause: string }) => o.cause === "draft-awaiting-verdict");
   assert.equal(asked.length, 1, "the pull request earns one reviewer order");
   return (asked[0] as { prompt: string }).prompt;
 }

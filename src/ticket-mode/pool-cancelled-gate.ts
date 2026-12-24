@@ -15,6 +15,9 @@ export { MAX_CANCELLED_RUNS, MAX_REFUSALS };
 /** An open pull request and what the board read of it. */
 type OpenPull = Readonly<{ url: string; read: PullFeedback }>;
 
+/** The cancelled runs to rerun, and the head they block. */
+type CancelledPlan = Readonly<{ runs: readonly string[]; head: string }>;
+
 /** A `cancelled-rerun` event of the log. */
 type RerunEvent = Extract<RunEvent, { kind: "cancelled-rerun" }>;
 
@@ -55,7 +58,7 @@ export async function rerunCancelledGate(ctx: PoolContext, entry: Entry, pull: O
   const runs = cancelledGateRuns(pull.read);
   const { head } = pull.read;
   const isStoppedForOverrun = holdsCancelledRuns(overrunAt(entry.checkHeads?.[pull.url], head), pull.read);
-  if (runs.length > 0 && head !== null && !isStoppedForOverrun) await actOn(ctx, key, pull, { runs, head });
+  if (runs.length > 0 && head !== null && !isStoppedForOverrun) await actOn(ctx, { key, pull, plan: { runs, head } });
   showStop(ctx, entry, pull);
 }
 
@@ -115,18 +118,19 @@ function triesAt(ctx: PoolContext, key: string, { url, head }: Readonly<{ url: s
  * What the board does about cancelled runs it has not stopped on, once the head is quiet, as {@link cancelledStep} decides: it logs the stop when `MAX_CANCELLED_RERUNS` (`pr-state-machine.ts`) reruns were taken and the runs still block it, and else reruns one. It waits while a run of
  * the workflow is in progress, which is also what keeps it from reading the rerun it just made, still shown as cancelled, as another cancelled run. A refusal is asked again at the next watch, up to {@link MAX_REFUSALS} times for a head, so a refusal that cannot change does not become a call at every watch.
  * @param ctx the pool's context
- * @param key the ticket key of the run
- * @param pull the open pull request
- * @param plan the cancelled runs to rerun and the head they block
+ * @param acting the ticket key of the run, the open pull request and the cancelled runs to rerun
+ * @param acting.key the ticket key of the run
+ * @param acting.pull the open pull request
+ * @param acting.plan the cancelled runs to rerun and the head they block
  */
-async function actOn(ctx: PoolContext, key: string, pull: OpenPull, plan: Readonly<{ runs: readonly string[]; head: string }>): Promise<void> {
+async function actOn(ctx: PoolContext, { key, pull, plan }: Readonly<{ key: string; pull: OpenPull; plan: CancelledPlan }>): Promise<void> {
   const { url, read } = pull;
   const { runs, head } = plan;
   const tries = triesAt(ctx, key, { url, head });
   if (cancelledStep(tries, "unread").do === "leave") return;
   const step = cancelledStep(tries, await headIsBusy(ctx, runs, head));
   if (step.do === "stop") recordRerun(ctx, key, { url, head, checks: checksOf(read), stopped: true });
-  else if (step.do === "rerun") await rerunOne(ctx, key, pull, plan);
+  else if (step.do === "rerun") await rerunOne(ctx, { key, pull, plan });
 }
 
 /**
@@ -139,8 +143,20 @@ async function actOn(ctx: PoolContext, key: string, pull: OpenPull, plan: Readon
 export async function headIsBusy(ctx: PoolContext, runs: readonly string[], head: string): Promise<boolean> {
   const { runsInProgress } = ctx.codeHost;
   if (runsInProgress === undefined) return false;
+  return askRunsInProgress({ codeHost: ctx.codeHost, runsInProgress, runs, head });
+}
+
+/**
+ * The code host's answer on whether a run of the workflow is in progress at `head`, read as busy when the host cannot answer.
+ * @param asked the host, its `runsInProgress` and the runs and head asked about
+ * @param asked.codeHost the code host the answer is asked of
+ * @param asked.runsInProgress the code host's `runsInProgress`
+ * @param asked.runs the cancelled runs whose workflow is asked about
+ * @param asked.head the head the runs are at
+ */
+async function askRunsInProgress({ codeHost, runsInProgress, runs, head }: Readonly<{ codeHost: PoolContext["codeHost"]; runsInProgress: NonNullable<PoolContext["codeHost"]["runsInProgress"]>; runs: readonly string[]; head: string }>): Promise<boolean> {
   try {
-    return (await runsInProgress.call(ctx.codeHost, runs, head)) !== false;
+    return (await runsInProgress.call(codeHost, runs, head)) !== false;
   } catch {
     return true;
   }
@@ -154,19 +170,19 @@ export async function headIsBusy(ctx: PoolContext, runs: readonly string[], head
  */
 function recordRerun(ctx: PoolContext, key: string, rerun: CancelledRerun): void {
   log(`${key}: ${cancelledRerunWords(rerun)}`);
-  update(ctx, (queue) => logEvent(queue, key, ctx.now(), { kind: "cancelled-rerun", ...rerun }));
+  update(ctx, (queue) => logEvent(queue, key, { at: ctx.now(), body: { kind: "cancelled-rerun", ...rerun } }));
 }
 
 /**
  * Reruns the first of the cancelled `runs` and logs it. The host takes one run per call because two reruns of one workflow cancel each other.
  * @param ctx the pool's context
- * @param key the ticket key of the run
- * @param pull the open pull request
- * @param pull.url the pull request's address
- * @param pull.read what the board read of the pull request
- * @param plan the cancelled runs to rerun and the head they block
+ * @param rerun the ticket key of the run, the open pull request and the cancelled runs to rerun
+ * @param rerun.key the ticket key of the run
+ * @param rerun.pull the open pull request, with its address and what the board read of it
+ * @param rerun.plan the cancelled runs to rerun and the head they block
  */
-async function rerunOne(ctx: PoolContext, key: string, { url, read }: OpenPull, plan: Readonly<{ runs: readonly string[]; head: string }>): Promise<void> {
+async function rerunOne(ctx: PoolContext, { key, pull, plan }: Readonly<{ key: string; pull: OpenPull; plan: CancelledPlan }>): Promise<void> {
+  const { url, read } = pull;
   const { runs, head } = plan;
   const { rerunRuns } = ctx.codeHost;
   if (rerunRuns === undefined) return;

@@ -82,6 +82,12 @@ test("5. each phrase the row names is an act, and each has its own control (the 
   });
 });
 
+function assertOneFindingOf(item: string, kind: string) {
+  const found = findings(bodyWith(item));
+  assert.equal(found.length, 1, `one finding for one item: ${item}`);
+  assert.equal(found[0].kind, kind, item);
+}
+
 test("6. an item already `future-time`, `seat-act` or `row-outcome` KEEPS that kind and is not counted twice", () => {
   const cases: [string, string][] = [
     ["1. Read it on day 3 and `compact-store` is run on the host.", "future-time"],
@@ -90,9 +96,7 @@ test("6. an item already `future-time`, `seat-act` or `row-outcome` KEEPS that k
     ["1. Once #4438 merges, `compact-store` is run on the host.", "row-outcome"],
   ];
   for (const [item, kind] of cases) {
-    const found = findings(bodyWith(item));
-    assert.equal(found.length, 1, `one finding for one item: ${item}`);
-    assert.equal(found[0].kind, kind, item);
+    assertOneFindingOf(item, kind);
   }
   assert.deepEqual(kindsOf(bodyWith(`1. Read it on day 3.\n2. ${FIX_IN_FORCE_DONE_WHEN.split("\n")[1].slice(3)}\n3. Once #4438 merges, go.`)), ["future-time", "post-merge-act", "row-outcome"],
     "three items, three kinds, in order");
@@ -122,10 +126,26 @@ test("8. THE REFUSAL names the item and the split: the build row first, the veri
   assert.equal(unsplitDoneWhenRefusal(bodyWith(FIX_IN_FORCE_DONE_WHEN.split("\n")[0]), { now: NOW }), null, "the build row without the act is not refused");
 });
 
-test("9. WIRED IN: `createIssue` refuses #560's Done-when before anything is filed, and does not refuse the build row without the act", () => {
-  const written: string[] = [];
+function captureStderrInto(written: string[]): () => void {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
+function assertPostMergeRefused(result: { status: number; said: string }, creates: number) {
+  assert.equal(result.status, 1);
+  assert.match(result.said, /post-merge-act/);
+  assert.match(result.said, /READY MEANS FINISHABLE/);
+  assert.equal(creates, 0, "nothing was filed");
+}
+
+function assertBuildRowNotRefused(result: { said: string }) {
+  assert.doesNotMatch(result.said, /READY MEANS FINISHABLE/, "the build row alone is not refused for it");
+}
+
+test("9. WIRED IN: `createIssue` refuses #560's Done-when before anything is filed, and does not refuse the build row without the act", () => {
+  const written: string[] = [];
+  const restore = captureStderrInto(written);
   let creates = 0;
   const attempt = (doneWhen: string) => {
     written.length = 0;
@@ -133,14 +153,9 @@ test("9. WIRED IN: `createIssue` refuses #560's Done-when before anything is fil
     return { status, said: written.join("") };
   };
   try {
-    const unsplit = attempt(FIX_IN_FORCE_DONE_WHEN);
-    assert.equal(unsplit.status, 1);
-    assert.match(unsplit.said, /post-merge-act/);
-    assert.match(unsplit.said, /READY MEANS FINISHABLE/);
-    assert.equal(creates, 0, "nothing was filed");
-    const split = attempt(FIX_IN_FORCE_DONE_WHEN.split("\n")[0]);
-    assert.doesNotMatch(split.said, /READY MEANS FINISHABLE/, "the build row alone is not refused for it");
+    assertPostMergeRefused(attempt(FIX_IN_FORCE_DONE_WHEN), creates);
+    assertBuildRowNotRefused(attempt(FIX_IN_FORCE_DONE_WHEN.split("\n")[0]));
   } finally {
-    process.stderr.write = write;
+    restore();
   }
 });

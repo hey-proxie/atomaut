@@ -128,13 +128,13 @@ test("A11-434: a worker held on the limit menu that then sits on another dialog 
 
 test("A11-434: a run held on the allowance and stopped for an update is queued again without its hold", () => {
   const queue = { max: 1, entries: [{ ticket: { key: "NBF-1" }, phase: "running", queuedAt: 0, workspace: "w1", allowance: { until: RESET, text: SAID, since: T0 } }] } as never;
-  const requeued = requeueForUpdate(queue, "NBF-1", "v0.343.0", T0 + MIN) as { entries: readonly { phase: string; allowance?: unknown }[] };
+  const requeued = requeueForUpdate(queue, "NBF-1", { target: "v0.343.0", now: T0 + MIN }) as { entries: readonly { phase: string; allowance?: unknown }[] };
   assert.deepEqual([requeued.entries[0].phase, requeued.entries[0].allowance], ["queued", undefined]);
 });
 
 test("A11-434: a hold already on the same message and reset changes nothing, so a pass writes nothing for it", () => {
   const spent = { until: RESET, text: SAID };
-  const held = holdAllowance({ max: 1, entries: [{ ticket: { key: "NBF-1" }, phase: "running", queuedAt: 0, waiting: true, prompt: "What do you want to do?" }] } as never, "NBF-1", spent, T0);
+  const held = holdAllowance({ max: 1, entries: [{ ticket: { key: "NBF-1" }, phase: "running", queuedAt: 0, waiting: true, prompt: "What do you want to do?" }] } as never, "NBF-1", { spent, now: T0 });
   const entry = held.entries[0];
   assert.equal(holdChanges(entry, spent), false);
   assert.equal(holdChanges(entry, { ...spent, until: RESET + 60 * MIN }), true, "a later reset is recorded");

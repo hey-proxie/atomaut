@@ -3,7 +3,7 @@
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer, request } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -31,8 +31,12 @@ async function overHttp(run: (base: string, made: ReturnType<typeof parkedBoard>
   const made = parkedBoard(port, outcome);
   const server = createServer((req, res) => { void made.handle(req, res); });
   await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
+  await closeAfter(server, () => run(`http://127.0.0.1:${port}`, made));
+}
+
+async function closeAfter(server: Server, work: () => Promise<void>): Promise<void> {
   try {
-    await run(`http://127.0.0.1:${port}`, made);
+    await work();
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
   }
@@ -63,8 +67,8 @@ function parkedBoard(port: number, outcome: Outcome = { kind: "needs-human", rea
     answer: (key: string, given: { answer: string; who?: string }) => lazy.pool!.answer(key, given) };
   const made = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7 });
   lazy.pool = createSettledPool(made.store, { settings, source, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: run, now: () => new Date(2026, 9, 25, 12).getTime(), wait: async () => {}, transcriptsRoot: dir });
-  made.store.set({ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { model: "sonnet", effort: "high" }, 0),
-    entries: [{ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { model: "sonnet", effort: "high" }, 0).entries[0], phase: "finished", workspace: "w1", pane: "w1:p1", outcome }] });
+  made.store.set({ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }),
+    entries: [{ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }).entries[0], phase: "finished", workspace: "w1", pane: "w1:p1", outcome }] });
   const prompts = () => herdr.calls.filter((args) => args.includes("prompt"));
   const herdrRefusesPrompts = (): void => { refuse.on = true; };
   const herdrTakesPrompts = (): void => { refuse.on = false; };
@@ -91,6 +95,12 @@ const rawPost = (base: string, headers: Record<string, string>): Promise<number>
 });
 const post = (base: string, body: unknown, headers: Record<string, string> = { "x-ticket-token": KEY }) =>
   fetch(`${base}/api/queue/NBF-1/answer`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+async function assertBadAnswer(base: string, body: unknown, reason: RegExp): Promise<void> {
+  const response = await post(base, body);
+  assert.equal(response.status, 400, JSON.stringify(body));
+  assert.match((await response.json() as { error: string }).error, reason);
+}
 
 test("A11-250: POST /api/queue/<KEY>/answer with the instance's key writes the answer into the ticket's Decisions, tells the run, and answers the queue with what happened", async () => {
   await overHttp(async (base, made) => {
@@ -123,9 +133,7 @@ test("A11-250: a request without the key, from another origin, or to another hos
 test("A11-250: a body with no answer text, or a run that is not waiting, is a 400 with the reason, and nothing is written", async () => {
   await overHttp(async (base, made) => {
     for (const [body, reason] of [[{}, /answer must be the text/], [{ answer: 5 }, /answer must be the text/], [{ answer: "ok", who: 3 }, /who must be the name/], [{ answer: "   " }, /the answer is empty/]] as const) {
-      const response = await post(base, body);
-      assert.equal(response.status, 400, JSON.stringify(body));
-      assert.match((await response.json() as { error: string }).error, reason);
+      await assertBadAnswer(base, body, reason);
     }
     assert.equal(made.held.description, "Fix the toast.");
   });

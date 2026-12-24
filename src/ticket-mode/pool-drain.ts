@@ -6,14 +6,14 @@ import { defaultServiceDeps, runAutoUpdateNow } from "../install/service.ts";
 import { herdrReason } from "../herdr-agents.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { liveRunCount } from "./queue/live-runs.ts";
-import { isLive, LIVE, writerLive, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { isLive, LIVE, writerLive, type Entry, type Queue, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "./queue/queue-pins.ts";
 import { writerFailed } from "./queue.ts";
 import { endPublish, endWriter, retryWriterOnce } from "./pool-board-runs.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";
 import { clockOf, type UpdateNote } from "./board-view/update-banner.ts";
 import { type PoolContext } from "./pool-context.ts";
-import { attempt } from "../lib/attempt.ts";
+import { attempt, attemptAsync } from "../lib/attempt.ts";
 
 /** Where the pool reads and writes the drain record: the agent-org home's file by default, and a test's own. */
 export type DrainStore = Readonly<{ read: () => Drain; write: (record: DrainRecord) => void }>;
@@ -93,27 +93,45 @@ async function stopForUpdate(ctx: PoolContext, record: DrainRecord): Promise<voi
  * @param at the time of the stop, for the log
  */
 async function stopLiveRuns(ctx: PoolContext, target: string, at: string): Promise<string[]> {
+  const stopped = await stopLiveEntries(ctx, target);
+  const { store } = ctx;
+  const { publish } = store.get();
+  if (publish !== undefined && LIVE.has(publish.phase)) {
+    endPublish(ctx, publish, { failure: `stopped for the update to ${target} at ${at}: publish again` });
+    stopped.push("the publish run");
+  }
+  for (const run of (store.get().writers ?? []).filter(writerLive)) stopped.push(stopWriter(ctx, run, `stopped for the update to ${target} at ${at}`));
+  return stopped;
+}
+
+/**
+ * Stops each live run that holds a ticket, and returns the keys of the tickets stopped.
+ * @param ctx the pool's context
+ * @param target the version the update goes to
+ */
+async function stopLiveEntries(ctx: PoolContext, target: string): Promise<string[]> {
   const { store } = ctx;
   const stopped: string[] = [];
   for (const listed of store.get().entries.filter(isLive)) {
     const entry = store.get().entries.find((e) => e.ticket.key === listed.ticket.key);
     if (entry !== undefined && isLive(entry) && await stopEntry(ctx, entry, target)) stopped.push(entry.ticket.key);
   }
-  const { publish } = store.get();
-  if (publish !== undefined && LIVE.has(publish.phase)) {
-    endPublish(ctx, publish, { failure: `stopped for the update to ${target} at ${at}: publish again` });
-    stopped.push("the publish run");
-  }
-  for (const run of (store.get().writers ?? []).filter(writerLive)) {
-    const failure = `stopped for the update to ${target} at ${at}`;
-    if (run.phase === "running") endWriter(ctx, run, failure);
-    else {
-      update(ctx, (queue) => writerFailed(queue, run.id, failure, ctx.now()));
-      retryWriterOnce(ctx, run.id, null);
-    }
-    stopped.push(`new-ticket run ${run.id}`);
-  }
   return stopped;
+}
+
+/**
+ * Stops one live new-ticket run: a running one is ended, a waiting one fails and is retried once. Returns its name for the log.
+ * @param ctx the pool's context
+ * @param run the live new-ticket run
+ * @param failure what the run is failed with
+ */
+function stopWriter(ctx: PoolContext, run: WriterRun, failure: string): string {
+  if (run.phase === "running") endWriter(ctx, run, failure);
+  else {
+    update(ctx, (queue) => writerFailed(queue, run.id, { failure, now: ctx.now() }));
+    retryWriterOnce(ctx, run.id, null);
+  }
+  return `new-ticket run ${run.id}`;
 }
 
 /**
@@ -128,7 +146,7 @@ async function stopEntry(ctx: PoolContext, entry: Entry, target: string): Promis
   if (!ctx.store.get().entries.some((e) => e.ticket.key === entry.ticket.key && isLive(e))) return false;
   const id = entry.workspace === undefined ? undefined : claudeSessions.get(entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
-  update(ctx, (queue) => requeueForUpdate(queue, entry.ticket.key, target, now(), id));
+  update(ctx, (queue) => requeueForUpdate(queue, entry.ticket.key, { target, now: now(), session: id }));
   return true;
 }
 
@@ -140,16 +158,24 @@ async function stopEntry(ctx: PoolContext, entry: Entry, target: string): Promis
  * @param forWhat what the close is for, in the log's words
  */
 export async function closedOrGone(ctx: PoolContext, entry: Entry, forWhat: string): Promise<boolean> {
-  if (entry.workspace === undefined) return true;
-  try {
-    await ctx.herdrCall(["--session", ctx.session.session, "workspace", "close", entry.workspace], HERDR_CALL_MS);
-    return true;
-  } catch (err) {
-    const why = `${herdrRefusal(err)} ${herdrReason(err)}`;
-    if (/not_found|not found/i.test(why)) return true;
-    log(`${entry.ticket.key}: its workspace ${entry.workspace} would not close ${forWhat} (${why.trim()}), so it is left running and tried again`);
-    return false;
-  }
+  const { workspace } = entry;
+  if (workspace === undefined) return true;
+  const closed = await attemptAsync(() => ctx.herdrCall(["--session", ctx.session.session, "workspace", "close", workspace], HERDR_CALL_MS));
+  if (closed.ok) return true;
+  return closeRefused(entry, forWhat, closed.error);
+}
+
+/**
+ * Whether a refused close means the workspace is already gone (true). Otherwise the refusal is logged and false is returned.
+ * @param entry the run whose workspace would not close
+ * @param forWhat what the close is for, in the log's words
+ * @param err what the close threw
+ */
+function closeRefused(entry: Entry, forWhat: string, err: unknown): boolean {
+  const why = `${herdrRefusal(err)} ${herdrReason(err)}`;
+  if (/not_found|not found/i.test(why)) return true;
+  log(`${entry.ticket.key}: its workspace ${entry.workspace} would not close ${forWhat} (${why.trim()}), so it is left running and tried again`);
+  return false;
 }
 
 

@@ -60,9 +60,9 @@ test("capText cuts on a character boundary and says what it cut; fitLines keeps 
   assert.match(cut, /^é+\n\[cut: 200 bytes, shown up to 60\]$/);
   assert.equal(capText("short", 60), "short");
   const lines = Array.from({ length: 50 }, (_, n) => `line ${n}`);
-  const oldest = fitLines("head", lines, 120);
+  const oldest = fitLines("head", lines, { limit: 120 });
   assert.match(oldest, /^head\nline 0\n.*\nand \d+ more: call again with detail: true for all of them$/s);
-  const newest = fitLines("head", lines, 120, { fromEnd: true });
+  const newest = fitLines("head", lines, { limit: 120, fromEnd: true });
   assert.match(newest, /^head\nand \d+ more: call again with detail: true for all of them\n.*line 49$/s);
 });
 

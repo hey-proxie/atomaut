@@ -25,7 +25,7 @@ const prOf = (over: Record<string, unknown> = {}) => ({
   headRefName: "agent/some-slug-3419", labels: [{ name: "session:worker-3419" }], closingIssuesReferences: [], comments: [], reviews: [],
   author: { login: "worker-3419" }, ...CLEAN, ...over,
 });
-const ordersOf = (pr: unknown): Order[] => perPullRequestOrders([pr as object], null, null, NOW) as Order[];
+const ordersOf = (pr: unknown): Order[] => perPullRequestOrders([pr as object], null, { baseTip: null, now: NOW }) as Order[];
 const requests = (pr: unknown): Order[] => ordersOf(pr).filter((o) => o.cause === "draft-awaiting-verdict");
 const causes = (pr: unknown) => ordersOf(pr).map((o) => o.cause);
 
@@ -83,7 +83,7 @@ const GATE_OK = check("gate", {});
 const TYPECHECK_RED = check("typecheck", { conclusion: "FAILURE" });
 const TYPECHECK_RUNNING = check("typecheck", { status: "IN_PROGRESS", conclusion: "" });
 const keyedPr = (rollup: unknown[]) => prOf({ repoKey: "agent-org", repo: "a11ign/agent-org", statusCheckRollup: rollup });
-const withRequired = (pr: unknown, required: string[] | null): Order[] => perPullRequestOrders([pr as object], required, null, NOW) as Order[];
+const withRequired = (pr: unknown, required: string[] | null): Order[] => perPullRequestOrders([pr as object], required, { baseTip: null, now: NOW }) as Order[];
 const causesWith = (pr: unknown, required: string[] | null) => withRequired(pr, required).map((o) => o.cause);
 
 test("(7) green on the REQUIRED check, red on one that is not: the review IS asked, to reviewer-agent-org-<n>", () => {

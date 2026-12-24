@@ -46,20 +46,28 @@ export function haikuBriefTail(model: string | null | undefined, { enabled = hai
  */
 export function haikuBriefEnabled({ path = hostConfigPath(), read = (file: string) => readFileSync(file, "utf8"), log = (line: string) => process.stderr.write(`${line}\n`) }:
   { path?: string; read?: (path: string) => string; log?: (line: string) => void } = {}): boolean {
-  const say = (line: string) => {
-    if (said.has(line)) return;
-    said.add(line);
-    log(line);
-  };
-  let declared: unknown;
-  try {
-    declared = JSON.parse(read(path));
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") say(`haiku-brief: ${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}); ${HAIKU_BRIEF_FLAG} is off`);
-    return false;
-  }
-  const workers = (declared as { workers?: unknown } | null)?.workers;
-  const flag = typeof workers === "object" && workers !== null ? (workers as { haikuBrief?: unknown }).haikuBrief : undefined;
-  if (flag !== undefined && typeof flag !== "boolean") say(`haiku-brief: ${HAIKU_BRIEF_FLAG} in ${path} is ${JSON.stringify(flag)}, not true or false; it is off`);
+  const declared = readHostDeclaration(path, read, log);
+  const flag = haikuBriefFlagOf(declared);
+  if (flag !== undefined && typeof flag !== "boolean") sayOnce(log, `haiku-brief: ${HAIKU_BRIEF_FLAG} in ${path} is ${JSON.stringify(flag)}, not true or false; it is off`);
   return flag === true;
+}
+
+function sayOnce(log: (line: string) => void, line: string): void {
+  if (said.has(line)) return;
+  said.add(line);
+  log(line);
+}
+
+function readHostDeclaration(path: string, read: (path: string) => string, log: (line: string) => void): unknown {
+  try {
+    return JSON.parse(read(path));
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") sayOnce(log, `haiku-brief: ${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}); ${HAIKU_BRIEF_FLAG} is off`);
+    return undefined;
+  }
+}
+
+function haikuBriefFlagOf(declared: unknown): unknown {
+  const workers = (declared as { workers?: unknown } | null)?.workers;
+  return typeof workers === "object" && workers !== null ? (workers as { haikuBrief?: unknown }).haikuBrief : undefined;
 }

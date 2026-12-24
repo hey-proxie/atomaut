@@ -179,8 +179,8 @@ class BoardThread {
   private snapshot() {
     const at = this.hooks.now();
     const view = this.deps.health();
-    if (this.figures === null || at - this.figures.at >= SNAPSHOT_MS) this.figures = { at, value: figuresOf(this.deps.board, view, at, this.startedAt) };
-    const made = snapshotOf(this.deps.board, this.terminal, view, at, this.figures.value);
+    if (this.figures === null || at - this.figures.at >= SNAPSHOT_MS) this.figures = { at, value: figuresOf(this.deps.board, view, { at, startedAt: this.startedAt }) };
+    const made = snapshotOf(this.deps.board, this.terminal, { health: view, at, figures: this.figures.value });
     return { ...made, queue: this.card(made.queue), eventSources: this.deps.eventSources?.() ?? null };
   }
 }
@@ -249,22 +249,26 @@ async function routedAnswer(board: Pick<ThreadBoard, "api">, call: CallMessage):
  * The rolling health figures of `board` as they are at `at`, or null when its pool keeps none.
  * @param board the board whose pool keeps the figures
  * @param health the board thread's health view
- * @param at the time the figures are read at, in ms
- * @param startedAt when this instance started, in ms
+ * @param options the time the figures are read at, and when this instance started
+ * @param options.at the time the figures are read at, in ms
+ * @param options.startedAt when this instance started, in ms
  */
-export function figuresOf(board: Pick<ThreadBoard, "pool">, health: HealthView, at: number, startedAt: number): HealthFigures | null {
-  return board.pool.figures === undefined ? null : healthFigures(health.measured, board.pool.figures(), startedAt, at);
+export function figuresOf(board: Pick<ThreadBoard, "pool">, health: HealthView, options: { at: number; startedAt: number }): HealthFigures | null {
+  const { at, startedAt } = options;
+  return board.pool.figures === undefined ? null : healthFigures(health.measured, board.pool.figures(), { startedAt, now: at });
 }
 
 /**
  * The snapshot of `board` as it is now, with the terminal address last worked out and the board thread's health.
  * @param board the board the snapshot is of
  * @param terminal the terminal address last worked out, or null
- * @param health the board thread's health view
- * @param at the time of the snapshot, in ms
- * @param figures the rolling health figures, or null when there are none
+ * @param options the board thread's health view, the time of the snapshot and the rolling health figures
+ * @param options.health the board thread's health view
+ * @param options.at the time of the snapshot, in ms
+ * @param options.figures the rolling health figures, or null when there are none
  */
-export function snapshotOf(board: Pick<ThreadBoard, "store" | "pool" | "update">, terminal: string | null, health: HealthView, at: number, figures: HealthFigures | null = null): BoardSnapshot {
+export function snapshotOf(board: Pick<ThreadBoard, "store" | "pool" | "update">, terminal: string | null, options: { health: HealthView; at: number; figures?: HealthFigures | null }): BoardSnapshot {
+  const { health, at, figures = null } = options;
   const { pool } = board;
   return { queue: board.store.get(), held: pool.held?.() ?? null, pullReviews: pool.pullReviews?.() ?? {}, claimWarning: pool.claimWarning?.() ?? null, hostAlerts: pool.hostAlerts?.() ?? [], reviewerState: pool.reviewerState?.() ?? null,
     terminal, update: board.update(), loop: health.loop.board, blocking: health.blocking, githubCalls: health.githubCalls, load: health.load ?? null, figures, at };

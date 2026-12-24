@@ -71,6 +71,20 @@ const REPORT_ISSUE = 928;
  */
 const noGh: Deps["gh"] = (args) => { throw new Error(`no gh expected, got ${args.join(" ")}`); };
 type Reads = { couldNotAsk: true } | { malformed: unknown[] } | { ghPrints: () => string };
+function assertBlindWatchPosts(reads: Reads): void {
+  const blind = issue928([{ at: Date.UTC(2026, 9, 16, 11, 40), body: RED }], { reads });
+  assert.equal(runJobs(["watch"], AS_WATCH, blind.deps(1, RED)), 0);
+  assert.equal(blind.posted.length, 1, "not knowing is not 'already said'");
+  assert.match(blind.said.join("\n"), /could not read #928's recent comments/);
+}
+
+function assertMalformedWatchPosts(answer: unknown[]): void {
+  const world = issue928([], { reads: { malformed: answer } });
+  assert.equal(runJobs(["watch"], AS_WATCH, world.deps(1, RED)), 0, JSON.stringify(answer));
+  assert.deepEqual(world.posted, [RED], `not knowing is not 'already said': ${JSON.stringify(answer)}`);
+  assert.match(world.said.join("\n"), /could not read #928's recent comments/, JSON.stringify(answer));
+}
+
 /**
  * A report issue as a list of comments with the time each was written, in the fake code host's world.
  * A code host that cannot be asked answers null, which is never "no comment".
@@ -134,12 +148,7 @@ test("4. watch: the project's job being the first actor is the same as the home 
 
 test("5. watch: a comment read that fails posts anyway and says so; a post that fails is a failed job", () => {
   const unreadable: Reads[] = [{ couldNotAsk: true }, { ghPrints: () => { throw new Error("HTTP 502"); } }, { ghPrints: () => "<html>bad gateway</html>" }, { ghPrints: () => "{}" }];
-  for (const reads of unreadable) {
-    const blind = issue928([{ at: Date.UTC(2026, 9, 16, 11, 40), body: RED }], { reads });
-    assert.equal(runJobs(["watch"], AS_WATCH, blind.deps(1, RED)), 0);
-    assert.equal(blind.posted.length, 1, "not knowing is not 'already said'");
-    assert.match(blind.said.join("\n"), /could not read #928's recent comments/);
-  }
+  for (const reads of unreadable) assertBlindWatchPosts(reads);
   const readable = issue928([{ at: Date.UTC(2026, 9, 16, 11, 40), body: RED }], { reads: { ghPrints: () => JSON.stringify([{ body: RED, created_at: "2026-10-16T11:40:00Z", issue_url: "https://api.github.com/repos/o/r/issues/928" }]) } });
   runJobs(["watch"], AS_WATCH, readable.deps(1, RED));
   assert.deepEqual(readable.posted, [], "CONTROL: a runner that answers a list of comments is read, and the finding is already said");
@@ -150,12 +159,7 @@ test("5. watch: a comment read that fails posts anyway and says so; a post that 
 
 test("5b. watch: a comment read that answers with records that are not comments is a read that failed: it posts anyway, says so, and does not crash", () => {
   const records: unknown[][] = [[{ body: RED.trim() }], [null], ["MAIN IS RED"], [{ body: 7, issue_url: "https://api.github.com/repos/o/r/issues/928" }]];
-  for (const answer of records) {
-    const world = issue928([], { reads: { malformed: answer } });
-    assert.equal(runJobs(["watch"], AS_WATCH, world.deps(1, RED)), 0, JSON.stringify(answer));
-    assert.deepEqual(world.posted, [RED], `not knowing is not 'already said': ${JSON.stringify(answer)}`);
-    assert.match(world.said.join("\n"), /could not read #928's recent comments/, JSON.stringify(answer));
-  }
+  for (const answer of records) assertMalformedWatchPosts(answer);
   const wellFormed = issue928([], { reads: { malformed: [{ body: RED, created_at: "2026-10-16T11:40:00Z", issue_url: "https://api.github.com/repos/o/r/issues/928" }] } });
   assert.equal(runJobs(["watch"], AS_WATCH, wellFormed.deps(1, RED)), 0);
   assert.deepEqual(wellFormed.posted, [], "CONTROL: the same words as a well-formed comment ARE already said, so the cases above fail for being malformed");
@@ -209,6 +213,12 @@ test("7. gateSweep: the first actor dispatches the gate for a tip with no check 
   actor(["trunk.yml"], /already carries 1 check run/, "the second actor dispatched nothing");
 });
 
+function silenceConsoleLog(): () => void {
+  const log = console.log;
+  console.log = () => {};
+  return () => { console.log = log; };
+}
+
 test("8. closeRowsSweep: the first actor closes the row and files its verify row; the second finds it ALREADY CLOSED and closes and files nothing", () => {
   const body = "## Region\n\nsrc/foo.ts\n\n## Done-when\n\n1. The tests pass.\n2. One record per use is quoted on #4627.\n";
   const filed: number[] = [];
@@ -220,9 +230,8 @@ test("8. closeRowsSweep: the first actor closes the row and files its verify row
     blockBy: () => {}, addSubIssue: () => {}, board: () => null,
   };
   const sweep = () => {
-    const log = console.log;
-    console.log = () => {};
-    try { return closeOnePr(900, "o/r", { strip: () => {}, settle: () => ({ settled: true, refused: [] }), verify }); } finally { console.log = log; }
+    const restoreLog = silenceConsoleLog();
+    try { return closeOnePr(900, "o/r", { strip: () => {}, settle: () => ({ settled: true, refused: [] }), verify }); } finally { restoreLog(); }
   };
   assert.deepEqual(sweep(), { failed: [], unsettled: [], skipped: [] });
   assert.deepEqual([closes(), filed], [[4630], [9001]], "POSITIVE CONTROL: the first actor closed the row and filed its verify row");

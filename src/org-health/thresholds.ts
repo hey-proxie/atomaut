@@ -93,8 +93,9 @@ export const COPIES_DIR = "src/lib";
 export const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** The checkout the tool serves, when the caller names none. Where it holds no `COPIES_DIR` no copy is found, and the reading says so. */
 export const DEFAULT_ROOT = HOME_CHECKOUT;
-export const COPY_HEADER_START = /^\/\/ COPIED FROM `([^`]+)` at /;
-export const COPY_HEADER_END = "// ==== end of copy header ====";
+/** A copy's header is `//` lines, or the lines of a block comment: either is read. */
+export const COPY_HEADER_START = /^(?:\/\/| \*) COPIED FROM `([^`]+)` at /;
+export const COPY_HEADER_END = /^(?:\/\/| \*) ==== end of copy header ====$/;
 /** What a header says it changed: `NOTHING`, `ONE LINE`, or `N NAMED LINES`. */
 export const COPY_HEADER_CHANGES = /CHANGED FROM THE ORIGINAL(?:,\s*(?:(\d+) NAMED LINES?|ONE LINE)|:\s*NOTHING)/;
 /**

@@ -15,13 +15,17 @@ const ON = { [OUTSIDE_REPORTS_SWITCH]: true };
 const declaration = (reports: unknown): string => JSON.stringify({ units: { reports } });
 const DECLARED = declaration({ "ci-health": { script: "scripts/ci-health.ts", args: ["--post"] }, "token-cost": { script: "scripts/token-cost.ts", args: ["--post"] } });
 
+const assertOffIsAbsent = (switches: OutsideReportsDeps["switches"]) => {
+  const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
+  const result = outsideReport("ci-health", [], { switches, onRunner: true, say: tripwire("say"), declaration: tripwire("declaration"), scriptExists: tripwire("scriptExists"), run: tripwire("run") });
+  assert.deepEqual(result, { ran: false, why: "off" });
+  assert.equal(outsideReportsOn(switches), false);
+  assert.equal(exitCodeOf(result), 0, "off is not a fault");
+};
+
 test("1. OFF IS ABSENT: absent, false and a non-boolean all do nothing at all -- no declaration read, no script, no line", () => {
   for (const switches of [{}, { [OUTSIDE_REPORTS_SWITCH]: false }, { [OUTSIDE_REPORTS_SWITCH]: "true" as unknown as boolean }, { "outside.trunk": true }]) {
-    const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
-    const result = outsideReport("ci-health", [], { switches, onRunner: true, say: tripwire("say"), declaration: tripwire("declaration"), scriptExists: tripwire("scriptExists"), run: tripwire("run") });
-    assert.deepEqual(result, { ran: false, why: "off" });
-    assert.equal(outsideReportsOn(switches), false);
-    assert.equal(exitCodeOf(result), 0, "off is not a fault");
+    assertOffIsAbsent(switches);
   }
   assert.equal(outsideReportsOn(ON), true, "CONTROL: the same reader says on for the boolean true");
 });
@@ -34,6 +38,14 @@ test("2. ON runs the declared script with its declared arguments, then the calle
   assert.deepEqual(said, ["outside-reports: token-cost: exit 0"]);
 });
 
+const assertDeclarationRefused = (text: string) => {
+  const bad = rig({ declaration: () => text });
+  const refused = outsideReport("ci-health", [], bad.deps);
+  assert.equal(refused.ran === false && refused.why, "declaration-unusable", text);
+  assert.equal(exitCodeOf(refused), 2);
+  assert.equal(bad.ran.length, 0);
+};
+
 test("3. a report the project does not declare is not run: undeclared is quiet, a malformed or climbing declaration is a fault", () => {
   const undeclared = rig();
   const result = outsideReport("weekly-review", [], undeclared.deps);
@@ -41,28 +53,28 @@ test("3. a report the project does not declare is not run: undeclared is quiet, 
   assert.equal(exitCodeOf(result), 0);
   assert.equal(undeclared.ran.length, 0);
   for (const text of ["not json", declaration({ "ci-health": { script: "../elsewhere.ts" } }), declaration({ "ci-health": { script: "/etc/x.ts" } }), declaration({ "ci-health": { script: "--eval" } }), declaration({ "ci-health": { script: "a.ts", args: [1] } })]) {
-    const bad = rig({ declaration: () => text });
-    const refused = outsideReport("ci-health", [], bad.deps);
-    assert.equal(refused.ran === false && refused.why, "declaration-unusable", text);
-    assert.equal(exitCodeOf(refused), 2);
-    assert.equal(bad.ran.length, 0);
+    assertDeclarationRefused(text);
   }
   assert.equal(outsideReport("ci-health", [], rig({ declaration: () => null }).deps).ran, false, "an unreadable declaration runs nothing");
   assert.equal(scriptPathUsable("scripts/ci-health.ts"), true, "CONTROL: an ordinary relative path is usable");
   assert.equal(outsideReport("ci-health", [], rig({ scriptExists: () => false }).deps).ran, false, "a declared script that is not in the checkout runs nothing");
 });
 
+const assertWrongPlaceRefused = (name: string) => {
+  const onRunner = rig({ onRunner: true, declaration: () => declaration({ [name]: { script: "scripts/x.ts" } }) });
+  const refused = outsideReport(name, [], onRunner.deps);
+  assert.equal(refused.ran === false && refused.why, "wrong-place", name);
+  assert.equal(onRunner.ran.length, 0);
+  const onHost = rig({ onRunner: false, declaration: () => declaration({ [name]: { script: "scripts/x.ts" } }) });
+  assert.equal(outsideReport(name, [], onHost.deps).ran, true, `CONTROL: ${name} runs off a runner`);
+};
+
 test("4. a name outside the closed set is refused, and a HOST report is refused on a runner (it would post zero calls) but runs on the host", () => {
   const unknown = outsideReport("deploy", [], rig().deps);
   assert.equal(unknown.ran === false && unknown.why, "unknown-report");
   assert.equal(exitCodeOf(unknown), 2);
   for (const name of Object.keys(REPORTS).filter((n) => REPORTS[n].where === "host")) {
-    const onRunner = rig({ onRunner: true, declaration: () => declaration({ [name]: { script: "scripts/x.ts" } }) });
-    const refused = outsideReport(name, [], onRunner.deps);
-    assert.equal(refused.ran === false && refused.why, "wrong-place", name);
-    assert.equal(onRunner.ran.length, 0);
-    const onHost = rig({ onRunner: false, declaration: () => declaration({ [name]: { script: "scripts/x.ts" } }) });
-    assert.equal(outsideReport(name, [], onHost.deps).ran, true, `CONTROL: ${name} runs off a runner`);
+    assertWrongPlaceRefused(name);
   }
   const runnerReport = rig({ onRunner: true });
   assert.equal(outsideReport("ci-health", [], runnerReport.deps).ran, true, "CONTROL: a runner report runs on a runner");
@@ -156,11 +168,14 @@ test("8. THE LIVE READ: the flag comes from the project's own .agent-org/decisio
   const result = outsideReport("ci-health", [], { ...liveDeps(quietly.say, oneFolder(on)), say: quietly.say });
   assert.equal(result.ran && result.code, 0, "the flag is read from the checkout's decisions.json, so the script runs");
   assert.deepEqual(posts(on), ["2026-10-05"]);
-  for (const [what, decisions] of [["false", JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: false })], ["absent key", JSON.stringify({ "routing.haikuDefault": true })], ["no file", null], ["unreadable", "not json"]] as const) {
+  const assertNotRunWhen = (what: string, decisions: string | null) => {
     const off = project(decisions);
     const refused = outsideReport("ci-health", [], liveDeps(quietly.say, oneFolder(off)));
     assert.deepEqual(refused, { ran: false, why: "off" }, what);
     assert.deepEqual(posts(off), [], `${what}: the script did not run`);
+  };
+  for (const [what, decisions] of [["false", JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: false })], ["absent key", JSON.stringify({ "routing.haikuDefault": true })], ["no file", null], ["unreadable", "not json"]] as const) {
+    assertNotRunWhen(what, decisions);
   }
 });
 

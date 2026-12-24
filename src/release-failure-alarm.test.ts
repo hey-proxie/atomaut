@@ -40,21 +40,21 @@ const NOW = Date.parse("2026-10-11T09:30:00Z");
 const SHA = "1a1fe388b6fd11128ed5b16c7b342239265ef4417";
 
 type Run = { id: number; event: string; status: string; conclusion: string | null; sha: string; createdAt: string; updatedAt: string; url: string };
-const run = (repo: string, id: number, conclusion: string | null, at: string, status = "completed", event = "push"): Run =>
+const run = ({ repo, id, conclusion, at, status = "completed", event = "push" }: { repo: string; id: number; conclusion: string | null; at: string; status?: string; event?: string }): Run =>
   ({ id, event, status, conclusion, sha: SHA, createdAt: at, updatedAt: at.replace(/:(\d\d)Z$/, ":59Z"), url: `https://github.com/${repo}/actions/runs/${id}` });
 
 /** agent-org's morning, NEWEST FIRST as the API returns it: five failures since 08:42Z, a skipped `status` run between two of them, and the release before them. */
 const ATOMAUT_STREAK: Run[] = [
-  run(AGENT_ORG, 5005, "failure", "2026-10-11T09:22:10Z"),
-  run(AGENT_ORG, 5004, "failure", "2026-10-11T09:10:04Z"),
-  run(AGENT_ORG, 5003, "skipped", "2026-10-11T09:02:00Z", "completed", "status"),
-  run(AGENT_ORG, 5002, "failure", "2026-10-11T08:58:41Z"),
-  run(AGENT_ORG, 5001, "failure", "2026-10-11T08:42:30Z"),
-  run(AGENT_ORG, 4990, "success", "2026-10-11T07:30:00Z"),
+  run({ repo: AGENT_ORG, id: 5005, conclusion: "failure", at: "2026-10-11T09:22:10Z" }),
+  run({ repo: AGENT_ORG, id: 5004, conclusion: "failure", at: "2026-10-11T09:10:04Z" }),
+  run({ repo: AGENT_ORG, id: 5003, conclusion: "skipped", at: "2026-10-11T09:02:00Z", status: "completed", event: "status" }),
+  run({ repo: AGENT_ORG, id: 5002, conclusion: "failure", at: "2026-10-11T08:58:41Z" }),
+  run({ repo: AGENT_ORG, id: 5001, conclusion: "failure", at: "2026-10-11T08:42:30Z" }),
+  run({ repo: AGENT_ORG, id: 4990, conclusion: "success", at: "2026-10-11T07:30:00Z" }),
 ];
-const ATOMAUT_ONE_FAILURE: Run[] = [run(AGENT_ORG, 5001, "failure", "2026-10-11T08:42:30Z"), run(AGENT_ORG, 4990, "success", "2026-10-11T07:30:00Z")];
-const PROJECT_GREEN: Run[] = [run(PROJECT_REPO, 7002, "success", "2026-10-11T09:00:00Z"), run(PROJECT_REPO, 7001, "success", "2026-10-11T07:00:00Z")];
-const PROJECT_FAILED: Run[] = [run(PROJECT_REPO, 7003, "failure", "2026-10-11T09:20:00Z"), ...PROJECT_GREEN];
+const ATOMAUT_ONE_FAILURE: Run[] = [run({ repo: AGENT_ORG, id: 5001, conclusion: "failure", at: "2026-10-11T08:42:30Z" }), run({ repo: AGENT_ORG, id: 4990, conclusion: "success", at: "2026-10-11T07:30:00Z" })];
+const PROJECT_GREEN: Run[] = [run({ repo: PROJECT_REPO, id: 7002, conclusion: "success", at: "2026-10-11T09:00:00Z" }), run({ repo: PROJECT_REPO, id: 7001, conclusion: "success", at: "2026-10-11T07:00:00Z" })];
+const PROJECT_FAILED: Run[] = [run({ repo: PROJECT_REPO, id: 7003, conclusion: "failure", at: "2026-10-11T09:20:00Z" }), ...PROJECT_GREEN];
 
 const JOB = [{ id: 880001, name: "release", steps: ["Version the release"] }];
 const QUOTE = 'ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "changeset" not found';
@@ -114,29 +114,31 @@ test("BOTH repositories failing trip under their OWN discriminators, and a later
   assert.deepEqual(both.map((r) => r.discriminator).sort(), [`${SIGNAL}@${PROJECT_REPO}@7003`, `${SIGNAL}@${AGENT_ORG}@5001`]);
   assert.match(both.find((r) => r.discriminator?.includes(PROJECT_REPO))!.detail, /release\.yml on a11ign\/a11ign's main FAILED and no later run succeeded/);
 
-  const agentOrgFixed = [run(AGENT_ORG, 5006, "success", "2026-10-11T09:40:00Z"), ...ATOMAUT_STREAK];
+  const agentOrgFixed = [run({ repo: AGENT_ORG, id: 5006, conclusion: "success", at: "2026-10-11T09:40:00Z" }), ...ATOMAUT_STREAK];
   const remaining = tripped([read(PROJECT_REPO, PROJECT_FAILED, LINE), read(AGENT_ORG, agentOrgFixed)]);
   assert.deepEqual(remaining.map((r) => r.discriminator), [`${SIGNAL}@${PROJECT_REPO}@7003`], "atomaut cleared; the project's reading is the same key");
 });
 
+function assertLaterRunNeitherClearsNorJoins(conclusion: string | null, status: string) {
+  const later = run({ repo: AGENT_ORG, id: 5100, conclusion, at: "2026-10-11T09:40:00Z", status });
+  assert.equal(tripped([read(AGENT_ORG, [later, ...ATOMAUT_STREAK], LINE)]).length, 1, `a later ${conclusion ?? status} run does not clear`);
+  assert.deepEqual(failureStreak([later, ...ATOMAUT_STREAK]).failures.map((r) => r.id), [5005, 5004, 5002, 5001], `nor does it break or join the streak`);
+}
+
 test("no repository failing is `clear`; a cancelled, skipped or running run neither trips nor clears", () => {
-  const clear = readings([read(PROJECT_REPO, PROJECT_GREEN), read(AGENT_ORG, [run(AGENT_ORG, 6000, "success", "2026-10-11T09:00:00Z")])]);
+  const clear = readings([read(PROJECT_REPO, PROJECT_GREEN), read(AGENT_ORG, [run({ repo: AGENT_ORG, id: 6000, conclusion: "success", at: "2026-10-11T09:00:00Z" })])]);
   assert.deepEqual(clear.map((r) => r.status), ["clear"]);
-  for (const [conclusion, status] of [["cancelled", "completed"], ["skipped", "completed"], [null, "in_progress"]] as const) {
-    const later = run(AGENT_ORG, 5100, conclusion, "2026-10-11T09:40:00Z", status);
-    assert.equal(tripped([read(AGENT_ORG, [later, ...ATOMAUT_STREAK], LINE)]).length, 1, `a later ${conclusion ?? status} run does not clear`);
-    assert.deepEqual(failureStreak([later, ...ATOMAUT_STREAK]).failures.map((r) => r.id), [5005, 5004, 5002, 5001], `nor does it break or join the streak`);
-  }
+  for (const [conclusion, status] of [["cancelled", "completed"], ["skipped", "completed"], [null, "in_progress"]] as const) assertLaterRunNeitherClearsNorJoins(conclusion, status);
 });
 
 /** The 2026-10-12 sequence, NEWEST FIRST as the API returns it: two failed push runs, a successful `status` run between them and two around them. The streak is TWO. */
 const AGENT_ORG_2026_10_12: Run[] = [
-  run(AGENT_ORG, 6106, "success", "2026-10-12T19:13:07Z", "completed", "status"),
-  run(AGENT_ORG, 6105, "failure", "2026-10-12T18:48:11Z"),
-  run(AGENT_ORG, 6104, "success", "2026-10-12T18:19:27Z", "completed", "status"),
-  run(AGENT_ORG, 6103, "success", "2026-10-12T18:17:46Z", "completed", "status"),
-  run(AGENT_ORG, 6102, "failure", "2026-10-12T18:13:33Z"),
-  run(AGENT_ORG, 6101, "success", "2026-10-12T18:12:18Z", "completed", "status"),
+  run({ repo: AGENT_ORG, id: 6106, conclusion: "success", at: "2026-10-12T19:13:07Z", status: "completed", event: "status" }),
+  run({ repo: AGENT_ORG, id: 6105, conclusion: "failure", at: "2026-10-12T18:48:11Z" }),
+  run({ repo: AGENT_ORG, id: 6104, conclusion: "success", at: "2026-10-12T18:19:27Z", status: "completed", event: "status" }),
+  run({ repo: AGENT_ORG, id: 6103, conclusion: "success", at: "2026-10-12T18:17:46Z", status: "completed", event: "status" }),
+  run({ repo: AGENT_ORG, id: 6102, conclusion: "failure", at: "2026-10-12T18:13:33Z" }),
+  run({ repo: AGENT_ORG, id: 6101, conclusion: "success", at: "2026-10-12T18:12:18Z", status: "completed", event: "status" }),
 ];
 
 test("the 2026-10-12 sequence is a streak of TWO: the successful status runs neither clear it nor join it, and the second failure is an order to `ceo` quoting the first error line", () => {
@@ -153,17 +155,17 @@ test("the 2026-10-12 sequence is a streak of TWO: the successful status runs nei
 });
 
 test("a status run's SUCCESS newest of all does not clear the streak, however many follow it", () => {
-  const newest = run(AGENT_ORG, 6107, "success", "2026-10-12T19:30:00Z", "completed", "status");
+  const newest = run({ repo: AGENT_ORG, id: 6107, conclusion: "success", at: "2026-10-12T19:30:00Z", status: "completed", event: "status" });
   assert.deepEqual(failureStreak([newest, ...AGENT_ORG_2026_10_12]).failures.map((r) => r.id), [6105, 6102]);
   assert.equal(tripped([read(AGENT_ORG, [newest, ...AGENT_ORG_2026_10_12], LINE)]).length, 1);
 });
 
 test("a push's success clears; a dispatch's clears only when its release job published; a promote-only dispatch neither clears nor joins", () => {
-  const push = run(AGENT_ORG, 6110, "success", "2026-10-12T19:40:00Z");
+  const push = run({ repo: AGENT_ORG, id: 6110, conclusion: "success", at: "2026-10-12T19:40:00Z" });
   assert.deepEqual(readings([read(AGENT_ORG, [push, ...AGENT_ORG_2026_10_12])]).map((x) => x.status), ["clear"]);
-  const published = { ...run(AGENT_ORG, 6111, "success", "2026-10-12T19:40:00Z", "completed", "workflow_dispatch"), published: true };
+  const published = { ...run({ repo: AGENT_ORG, id: 6111, conclusion: "success", at: "2026-10-12T19:40:00Z", status: "completed", event: "workflow_dispatch" }), published: true };
   assert.deepEqual(readings([read(AGENT_ORG, [published, ...AGENT_ORG_2026_10_12])]).map((x) => x.status), ["clear"]);
-  const promoteOnly = { ...run(AGENT_ORG, 6112, "success", "2026-10-12T19:40:00Z", "completed", "workflow_dispatch"), published: false };
+  const promoteOnly = { ...run({ repo: AGENT_ORG, id: 6112, conclusion: "success", at: "2026-10-12T19:40:00Z", status: "completed", event: "workflow_dispatch" }), published: false };
   assert.equal(tripped([read(AGENT_ORG, [promoteOnly, ...AGENT_ORG_2026_10_12], LINE)]).length, 1);
   assert.deepEqual(failureStreak([promoteOnly, ...AGENT_ORG_2026_10_12]).failures.map((r) => r.id), [6105, 6102]);
 });
@@ -173,7 +175,7 @@ test("a repository that could not be read is UNKNOWN and NEVER clear, and does n
   assert.deepEqual(allReadings.map((x) => x.status), ["tripped", "unknown"]);
   assert.match(allReadings[1].detail, /a11ign\/a11ign: the runs of release\.yml on main could not be read/);
   assert.deepEqual(readings([read(AGENT_ORG, null)]).map((x) => x.status), ["unknown"]);
-  assert.deepEqual(readings([read(AGENT_ORG, [run(AGENT_ORG, 1, "skipped", "2026-10-11T09:00:00Z")])]).map((x) => x.status), ["unknown"], "a window of skipped runs says nothing");
+  assert.deepEqual(readings([read(AGENT_ORG, [run({ repo: AGENT_ORG, id: 1, conclusion: "skipped", at: "2026-10-11T09:00:00Z" })])]).map((x) => x.status), ["unknown"], "a window of skipped runs says nothing");
   assert.equal(readings(null)[0].status, "unknown");
 });
 
@@ -357,7 +359,7 @@ test("a closed list that cannot be read files NOTHING and says so: an unread lis
 
 test("a repository that RELEASES again closes its open incident, and only its own", () => {
   const fakeTracker = tracker({ open: [item(AGENT_ORG, 5001, 41), item(PROJECT_REPO, 7003, 42)] });
-  const fixed = [run(AGENT_ORG, 5006, "success", "2026-10-11T09:40:00Z"), ...ATOMAUT_STREAK];
+  const fixed = [run({ repo: AGENT_ORG, id: 5006, conclusion: "success", at: "2026-10-11T09:40:00Z" }), ...ATOMAUT_STREAK];
   const out = fileReleaseIncidents([read(AGENT_ORG, fixed), read(PROJECT_REPO, PROJECT_FAILED, LINE)], { run: never, tracker: TRACKER, say: quiet([]) });
   assert.deepEqual(out.closed, [41]);
   assert.deepEqual(fakeTracker.closedNow(), [41], "the item that was closed is the atomaut one");

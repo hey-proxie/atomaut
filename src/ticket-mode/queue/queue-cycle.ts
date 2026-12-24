@@ -39,15 +39,15 @@ export const breaksAnEdgeOf = (edges: readonly CycleEdge[], { from, blocker }: P
  * @param cycle.id the cycle's id
  * @param cycle.sentence the board's sentence for the cycle
  * @param cycle.edges the blocker relations the planner may break
- * @param now the time, in ms, the round is queued at
+ * @param cycle.now the time, in ms, the round is queued at
  */
-export function cycleRoundStarted(queue: Queue, seat: string, { id, sentence, edges }: Pick<CycleRound, "id" | "sentence" | "edges">, now: number): Queue {
+export function cycleRoundStarted(queue: Queue, seat: string, { id, sentence, edges, now }: Pick<CycleRound, "id" | "sentence" | "edges"> & { now: number }): Queue {
   const entry = find(queue, seat);
   if (entry === undefined || entry.phase !== "queued" || isCyclePlanner(entry)) return queue;
   const { ticket, repos } = entry;
   const { model, effort } = entry.plan ?? entry.plannedWith ?? entry;
   const round: Entry = { ticket, repos, model, effort, plan: { model, effort }, cycleRound: { id, sentence, edges, before: entry }, phase: "queued", queuedAt: now };
-  return logEvent(replace(queue, seat, () => round), seat, now, { kind: "round", cause: "cycle-planner", reason: shortReason(id) });
+  return logEvent(replace(queue, seat, () => round), seat, { at: now, body: { kind: "round", cause: "cycle-planner", reason: shortReason(id) } });
 }
 
 /**
@@ -63,13 +63,14 @@ const withBroken = (entry: Entry, broken: BrokenBlocker): Entry => ({ ...entry, 
  * The break is the board's own record, because the tracker's contract has no remove, and the tracker still lists the relation.
  * @param queue the queue the seat is in
  * @param seat the seat of the planner's round
- * @param decision the planner's decision
- * @param now the time, in ms, the decision is made at
+ * @param options the planner's decision, and the time, in ms, it is made at
+ * @param options.decision the planner's decision
+ * @param options.now the time, in ms, the decision is made at
  */
-export function cycleDecided(queue: Queue, seat: string, decision: CycleDecision, now: number): Queue {
+export function cycleDecided(queue: Queue, seat: string, { decision, now }: { decision: CycleDecision; now: number }): Queue {
   const round = find(queue, seat)?.cycleRound;
   if (round === undefined || !breaksAnEdgeOf(round.edges, decision)) return queue;
   const restored = replace(queue, seat, () => round.before);
   const broken = replace(restored, decision.from, (entry) => withBroken(entry, { key: decision.blocker, reason: decision.reason, since: now }));
-  return logEvent(broken, decision.from, now, { kind: "requeued", why: "cycle-broken" });
+  return logEvent(broken, decision.from, { at: now, body: { kind: "requeued", why: "cycle-broken" } });
 }

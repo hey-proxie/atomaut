@@ -52,7 +52,7 @@ test("the route answers only GET /api/host, and is one of the MCP routes", async
   assert.equal(await hostRoute({ host }, "POST", "/api/host"), undefined);
   assert.equal(await hostRoute({ host }, "GET", "/api/hosts"), undefined);
   const deps = { source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], host };
-  assert.deepEqual(await mcpRoutes(deps, "GET", "/api/host", {}), [200, await readHost(DEPS)]);
+  assert.deepEqual(await mcpRoutes(deps, { method: "GET", path: "/api/host", body: {} }), [200, await readHost(DEPS)]);
 });
 
 test("HEY-143: the pressure read gives the state, the figures, what waits to fit and what is frozen by its ticket's key", () => {

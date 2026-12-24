@@ -18,24 +18,39 @@ export const LESSON_DELETE_PATH = "/api/lessons/delete";
 /**
  * The Lessons routes, or undefined when the request names none of them. Each change answers the list after it, and the next brief reads the file again, so it carries the edit, or no lesson.
  * @param board the state folder, and whether `tickets.lessons` is on
- * @param method the request's HTTP method
- * @param path the request's path
- * @param body the request's JSON body
+ * @param request the request's method, path and JSON body
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path
+ * @param request.body the request's JSON body
  */
-export function lessonsRoute(board: LessonsBoard, method: string, path: string, body: Json): [number, unknown] | undefined {
+export function lessonsRoute(board: LessonsBoard, request: { method: string; path: string; body: Json }): [number, unknown] | undefined {
+  const { method, path, body } = request;
   if (method === "GET" && path === LESSONS_PATH) return [200, lessonsView(board)];
-  const notALessonRoute = method !== "POST" || (path !== LESSON_EDIT_PATH && path !== LESSON_DELETE_PATH);
-  if (notALessonRoute) return undefined;
+  if (!isLessonChangeRoute(method, path)) return undefined;
+  const refusal = refusalOfLessonChange(board, path, body);
+  if (refusal !== undefined) return [400, { error: refusal.message }];
+  return [200, lessonsView(board)];
+}
+
+function isLessonChangeRoute(method: string, path: string): boolean {
+  return method === "POST" && (path === LESSON_EDIT_PATH || path === LESSON_DELETE_PATH);
+}
+
+function refusalOfLessonChange(board: LessonsBoard, path: string, body: Json): LessonRefusal | undefined {
   try {
-    const repo = named(body, "repo");
-    const id = named(body, "id");
-    if (path === LESSON_EDIT_PATH) editLesson(board.stateDir, repo, id, lessonTextOf({ text: body.text }));
-    else deleteLesson(board.stateDir, repo, id);
+    applyLessonChange(board, path, body);
+    return undefined;
   } catch (error) {
     if (!(error instanceof LessonRefusal)) throw error;
-    return [400, { error: error.message }];
+    return error;
   }
-  return [200, lessonsView(board)];
+}
+
+function applyLessonChange(board: LessonsBoard, path: string, body: Json): void {
+  const repo = named(body, "repo");
+  const id = named(body, "id");
+  if (path === LESSON_EDIT_PATH) editLesson(board.stateDir, repo, { id, text: lessonTextOf({ text: body.text }) });
+  else deleteLesson(board.stateDir, repo, id);
 }
 
 function lessonTextOf({ text }: { text: unknown }): string {

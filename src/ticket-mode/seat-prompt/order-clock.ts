@@ -28,20 +28,24 @@ export function orderClockIn(dir: string, now: () => number = Date.now, stateDir
   return {
     now,
     stateFile: (label) => join(stateDir, `${label.replaceAll(/[^\w.-]/g, "_")}.md`),
-    lastOrderAt(label) {
-      try {
-        const at = Number(readFileSync(lastOrderFile(dir, label), "utf8").trim());
-        return Number.isFinite(at) && at > 0 ? at : null;
-      } catch { return null; }
-    },
-    recordOrder(label) {
-      try {
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(lastOrderFile(dir, label), `${now()}\n`);
-      } catch (err: any) {
-        process.stderr.write(`the order to ${label} WAS delivered, but its time could not be recorded in ${dir} `
-          + `(${String(err?.message ?? err).split("\n")[0].slice(0, 120)}), so the next order clears. Do not send it again.\n`);
-      }
-    },
+    lastOrderAt: (label) => lastOrderAtIn(dir, label),
+    recordOrder: (label) => recordOrderIn(dir, now, label),
   };
+}
+
+function lastOrderAtIn(dir: string, label: string): number | null {
+  try {
+    const at = Number(readFileSync(lastOrderFile(dir, label), "utf8").trim());
+    return Number.isFinite(at) && at > 0 ? at : null;
+  } catch { return null; }
+}
+
+function recordOrderIn(dir: string, now: () => number, label: string): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(lastOrderFile(dir, label), `${now()}\n`);
+  } catch (err: any) {
+    process.stderr.write(`the order to ${label} WAS delivered, but its time could not be recorded in ${dir} `
+      + `(${String(err?.message ?? err).split("\n")[0].slice(0, 120)}), so the next order clears. Do not send it again.\n`);
+  }
 }

@@ -171,12 +171,16 @@ test("agent-org#912: a refused post writes NO marker, so the next run retries an
 });
 
 
+function assertNoStoreRefused(name: string, store: string | null) {
+  const result = run({ store });
+  assert.notEqual(result.status, 0, `${name}: the unit must FAIL`);
+  assert.match(result.stderr, /is absent or holds no events: an empty store is no reading/, name);
+  assert.deepEqual([result.comments.length, result.trace.length, result.marker], [0, 0, false], `${name}: nothing read, nothing posted, no marker`);
+}
+
 test("agent-org#912: NEGATIVE CONTROL -- an EMPTY or ABSENT store posts nothing, exits non-zero, and says the store holds no events", () => {
   for (const [name, store] of [["an empty store", ""], ["no store at all", null]] as const) {
-    const result = run({ store });
-    assert.notEqual(result.status, 0, `${name}: the unit must FAIL`);
-    assert.match(result.stderr, /is absent or holds no events: an empty store is no reading/, name);
-    assert.deepEqual([result.comments.length, result.trace.length, result.marker], [0, 0, false], `${name}: nothing read, nothing posted, no marker`);
+    assertNoStoreRefused(name, store);
   }
 });
 
@@ -192,6 +196,13 @@ test("agent-org#912: NEGATIVE CONTROL -- a STALE store (newest event before the 
 });
 
 
+function assertUndeclaredRefused(name: string, declaration: unknown, message: RegExp) {
+  const result = run({ declaration });
+  assert.notEqual(result.status, 0, `${name}: the unit must FAIL`);
+  assert.match(result.stderr, message, name);
+  assert.deepEqual([result.comments.length, result.trace.length], [0, 0], `${name}: nothing read or posted on a guess`);
+}
+
 test("agent-org#912: NEGATIVE CONTROL -- a project with NO traceWeeklyIssue (or no repository, or a malformed issue) posts nothing, and says so", () => {
   const cases: Array<[string, unknown, RegExp]> = [
     ["no file at all", null, /ENOENT|does not declare|no such file/i],
@@ -200,10 +211,7 @@ test("agent-org#912: NEGATIVE CONTROL -- a project with NO traceWeeklyIssue (or 
     ["an issue that is a string", { tracker: [{ repo: "acme/widgets" }], units: { traceWeeklyIssue: "4242" } }, /does not declare units\.traceWeeklyIssue/],
   ];
   for (const [name, declaration, message] of cases) {
-    const result = run({ declaration });
-    assert.notEqual(result.status, 0, `${name}: the unit must FAIL`);
-    assert.match(result.stderr, message, name);
-    assert.deepEqual([result.comments.length, result.trace.length], [0, 0], `${name}: nothing read or posted on a guess`);
+    assertUndeclaredRefused(name, declaration, message);
   }
 });
 

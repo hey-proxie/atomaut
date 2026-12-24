@@ -51,7 +51,7 @@ const HELD = (): Pr[] => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], 
 const OVERLAPPING = (): Pr[] => [prOf(148, ["src/a.ts", "src/shared.ts"]), HELD()[1]];
 
 const releases = (orders: Order[]) => orders.filter((order) => RELEASE.test(order.prompt));
-const perPr = (prs: Pr[], now?: number | { nowMs?: number; recheck?: boolean }) => perPullRequestOrders(prs, null, null, now) as Order[];
+const perPr = (prs: Pr[], now?: number | { nowMs?: number; recheck?: boolean }) => perPullRequestOrders(prs, null, { baseTip: null, now }) as Order[];
 
 test("(1) perPullRequestOrders passes `recheck` to sharedFileOrders: ON orders the release of the hold whose overlap has gone, and OFF does not", () => {
   assert.equal(releases(sharedFileOrders(HELD(), quiet, { recheck: true }) as Order[]).length, 1, "POSITIVE CONTROL: the fixture is one the re-check releases");

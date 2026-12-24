@@ -84,19 +84,27 @@ function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] 
  * @param key the ticket key whose pull requests are listed
  */
 export async function ticketPullsOf(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
-  const { codeHost, settings } = ctx;
-  if (codeHost.pullsNaming === undefined) return [];
+  return namingPullsOf(ctx, key);
+}
+
+async function namingPullsOf(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
   try {
-    const found = await codeHost.pullsNaming(key, reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones)));
-    if (found === null) {
-      log(`${key}: the pull requests that name it could not be listed, so none is told to its worker or answered by Respond`);
-      return [];
-    }
-    return found.filter(({ body }) => referencesTicket(body, key, keywordsOf(ctx)));
+    return await listNamingPulls(ctx, key);
   } catch (err) {
     log(`${key}: the pull requests that name it could not be listed: ${messageOf(err).split("\n")[0]}`);
     return [];
   }
+}
+
+async function listNamingPulls(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
+  const { codeHost, settings } = ctx;
+  if (codeHost.pullsNaming === undefined) return [];
+  const found = await codeHost.pullsNaming(key, reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones)));
+  if (found === null) {
+    log(`${key}: the pull requests that name it could not be listed, so none is told to its worker or answered by Respond`);
+    return [];
+  }
+  return found.filter(({ body }) => referencesTicket(body, key, keywordsOf(ctx)));
 }
 
 /**

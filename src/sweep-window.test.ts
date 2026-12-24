@@ -24,7 +24,7 @@ import { sandboxGitEnv } from "./lib/git-env.ts";
 import { noProgram, seedFiledRow } from "./packaging/fixtures/filing-world.test.support.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { fakeRow, type FakeRowPull } from "./plugins/fakes/code-host-rows.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "sweep-window-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -236,22 +236,33 @@ const FILING_BODY = (region: string) => `${plainBody(region)}\n## Acceptance\n\n
 
 function fileThroughCreateIssue({ session, region, prMinutesAgo }: { session: string; region: string; prMinutesAgo: number }) {
   const created: string[][] = [];
-  let stderr = "";
-  const original = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write;
-  try {
+  const { result: code, stderr } = runCapturingStderr(() => {
     const body = FILING_BODY(region);
     filingWorld(prMinutesAgo, `${body}\nFiled-by: ${session}\n`);
-    const code = createIssue(["--title", "a follow-up", "--body", body, `--session=${session}`, "--milestone", "CI reset"], {
+    return createIssue(["--title", "a follow-up", "--body", body, `--session=${session}`, "--milestone", "CI reset"], {
       spawnGh: (argv) => { created.push(argv); return "https://github.com/a11ign/a11ign/issues/900"; },
       run: noProgram, loadLanesConfig: () => ({ lanes: [] }),
       ensureLabels: () => {}, fetchBoardStatus: () => "Backlog", fetchLabels: () => ({ number: 900, title: "", labels: ["backlog", "lane:any"] }),
       moveStatus: () => ({ moved: true as const }),
     });
-    return { code, created, stderr };
+  });
+  return { code, created, stderr };
+}
+
+function runCapturingStderr<T>(run: () => T): { result: T; stderr: string } {
+  const capture = captureStderr();
+  try {
+    return { result: run(), stderr: capture.text() };
   } finally {
-    process.stderr.write = original;
+    capture.restore();
   }
+}
+
+function captureStderr() {
+  let stderr = "";
+  const original = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write;
+  return { text: () => stderr, restore: () => { process.stderr.write = original; } };
 }
 
 /**
@@ -286,16 +297,18 @@ function claimWorld({ sweeps, comments, prs = [], asker = ["atomaut:src/b.ts"] }
       comments: comments.map((comment, i) => ({ id: i + 1, body: comment.body, createdAt: comment.createdAt, author: comment.author?.login })) }));
   }
   const codeRepoPulls = new Map<number, ReturnType<typeof pullOf>>();
-  for (const pr of prs) {
-    const pull = pullOf(pr);
-    world.pulls.set(pr.number, pull);
-    codeRepoPulls.set(pr.number, pull);
-  }
+  for (const pr of prs) recordPull(world.pulls, codeRepoPulls, pr);
   world.rules.otherRepos.set(AGENT_ORG.repo, codeRepoPulls);
   const before = new Map([...world.rows].map(([number, row]) => [number, row.comments.length]));
   substituteCodeHost(host);
   const written = { get all(): string[] { return [...world.rows].flatMap(([number, row]) => row.comments.slice(before.get(number) ?? 0).map((comment) => comment.body)); } };
   return { world, written };
+}
+
+function recordPull(pulls: Map<number, FakeRowPull>, codeRepoPulls: Map<number, ReturnType<typeof pullOf>>, pr: ReturnType<typeof sweepPr>) {
+  const pull = pullOf(pr);
+  pulls.set(pr.number, pull);
+  codeRepoPulls.set(pr.number, pull);
 }
 
 test("(4) WIRING: `row-file` refuses the holder of a claimed sweep a follow-up into its area, with nothing created -- and files it for another session, and once the window overran", () => {

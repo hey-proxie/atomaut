@@ -35,33 +35,42 @@ export type McpRouteDeps = Readonly<{
 } & Pick<TrackerWriteDeps, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDeps, "review"> & Pick<RunChangesDeps, "queue">>;
 
 type Body = Readonly<Record<string, unknown>>;
-type McpRoute = (deps: McpRouteDeps, method: string, path: string, body: Body, query: URLSearchParams) => Promise<[number, unknown] | undefined>;
+type McpRequest = Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>;
+type McpRoute = (deps: McpRouteDeps, request: McpRequest) => Promise<[number, unknown] | undefined>;
 
 /**
  * The routes, tried in order: the first that answers is the answer. Each route is added here, not to `server.ts`, so each child ticket adds its route to this one list.
  * Every route here is the person's: the ticket hook refuses each of these paths to every run, as it refuses the queue actions.
  */
-const MCP_ROUTES: readonly McpRoute[] = [trackerWriteRoute, pullRoute, boardLogRoute, hostRoute, paneRoute, pageAddressRoute,
-  (deps, method, path, body, query) => settingsKeyRoute(deps.settings === undefined ? undefined : { ...deps.settings, decision: deps }, method, path, body, query),
-  (deps, method, path) => doctorRoute(deps.doctor ?? defaultDoctor, method, path),
-  (...[deps, method, path, , query]: Parameters<McpRoute>) => repoFileRoute(deps, { method, path, query }),
-  (...[deps, method, path, body]: Parameters<McpRoute>) => pullArmRoute(deps, { method, path, body }),
-  (...[deps, method, path, body]: Parameters<McpRoute>) => pullRerunRoute(deps, { method, path, body }),
-  (deps, method, path) => trackerReadRoute(deps, { method, path }),
-  (...[deps, method, path, , query]: Parameters<McpRoute>) => errorsRoute(deps, { method, path, query }),
-  async (...[deps, method, path, , query]: Parameters<McpRoute>) => runChangesRoute(deps, { method, path, query })];
+const MCP_ROUTES: readonly McpRoute[] = [
+  (deps, { method, path, body }) => trackerWriteRoute(deps, { method, path, body }),
+  (deps, { method, path, body, query }) => pullRoute(deps, method, { path, body, query }),
+  (deps, { method, path, body, query }) => boardLogRoute(deps, { method, path, body, query }),
+  (deps, { method, path }) => hostRoute(deps, method, path),
+  (deps, { method, path, query }) => paneRoute(deps, { method, path, query }),
+  (deps, { method, path }) => pageAddressRoute(deps, method, path),
+  (deps, { method, path, body, query }) => settingsKeyRoute(deps.settings === undefined ? undefined : { ...deps.settings, decision: deps }, { method, path, body, query }),
+  (deps, { method, path }) => doctorRoute(deps.doctor ?? defaultDoctor, method, path),
+  (deps, { method, path, query }) => repoFileRoute(deps, { method, path, query }),
+  (deps, { method, path, body }) => pullArmRoute(deps, { method, path, body }),
+  (deps, { method, path, body }) => pullRerunRoute(deps, { method, path, body }),
+  (deps, { method, path }) => trackerReadRoute(deps, { method, path }),
+  (deps, { method, path, query }) => errorsRoute(deps, { method, path, query }),
+  async (deps, { method, path, query }) => runChangesRoute(deps, { method, path, query })];
 
 /**
  * The answer of the first MCP route that names `method` and `path`, or undefined when none does.
  * @param deps the board's dependencies the routes read and act through
- * @param method the request's HTTP method
- * @param path the request's path, without its search string
- * @param body the request's parsed JSON body
- * @param query the request's search parameters, empty when it has none
+ * @param request the request's fields
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path, without its search string
+ * @param request.body the request's parsed JSON body
+ * @param request.query the request's search parameters, empty when it has none
  */
-export async function mcpRoutes(deps: McpRouteDeps, method: string, path: string, body: Body, query: URLSearchParams = new URLSearchParams()): Promise<[number, unknown] | undefined> {
+export async function mcpRoutes(deps: McpRouteDeps, { method, path, body, query = new URLSearchParams() }: Readonly<{ method: string; path: string; body: Body; query?: URLSearchParams }>): Promise<[number, unknown] | undefined> {
+  const request = { method, path, body, query };
   for (const route of MCP_ROUTES) {
-    const answer = await route(deps, method, path, body, query);
+    const answer = await route(deps, request);
     if (answer !== undefined) return answer;
   }
   return undefined;

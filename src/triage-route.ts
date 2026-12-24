@@ -33,6 +33,7 @@ export type Outcome = { at: number; causeKey: string; session: string; delivered
 type DigestLine = { asked: Asked; prompt?: string } | { delivered: string[]; at: number; carrier: string } | { outcome: Outcome };
 /** The log folded once: what is held, when each held order was last delivered (by seat and cause), and which deliveries already have an outcome line. */
 type Folded = { pending: Held[]; deliveredAt: Map<string, number>; recorded: Set<string> };
+type Folding = { pending: Map<string, Held>; deliveredAt: Map<string, number>; recorded: Set<string> };
 
 /**
  * The digest log sits beside the wake ledger, the way every other piece of the tick's state does.
@@ -61,32 +62,44 @@ export const readDigest = (path: string, read: typeof readFileSync = readFileSyn
  * @param read the function that reads the log
  */
 function foldDigest(path: string, read: typeof readFileSync): Folded {
-  let raw: string;
+  const raw = readLogText(path, read);
+  if (raw === undefined) return { pending: [], deliveredAt: new Map(), recorded: new Set() };
+  const state: Folding = { pending: new Map(), deliveredAt: new Map(), recorded: new Set() };
+  for (const text of raw.split("\n").filter((line) => line.trim() !== "")) foldLine(JSON.parse(text) as DigestLine, state);
+  return { pending: [...state.pending.values()], deliveredAt: state.deliveredAt, recorded: state.recorded };
+}
+
+/**
+ * The log's text, or undefined when there is no log yet.
+ * @param path the digest log's file
+ * @param read the function that reads the log
+ */
+function readLogText(path: string, read: typeof readFileSync): string | undefined {
   try {
-    raw = String(read(path, "utf8"));
+    return String(read(path, "utf8"));
   } catch (err) {
-    if ((err as { code?: string })?.code === "ENOENT") return { pending: [], deliveredAt: new Map(), recorded: new Set() };
+    if ((err as { code?: string })?.code === "ENOENT") return undefined;
     throw err;
   }
-  const pending = new Map<string, Held>();
-  const deliveredAt = new Map<string, number>();
-  const recorded = new Set<string>();
-  for (const text of raw.split("\n").filter((line) => line.trim() !== "")) {
-    const line = JSON.parse(text) as DigestLine;
-    if ("outcome" in line) {
-      recorded.add(`${seatKey(line.outcome.session, line.outcome.causeKey)}\t${line.outcome.deliveredAt}`);
-    } else if ("delivered" in line) {
-      line.delivered.forEach((key) => {
-        const held = pending.get(key);
-        if (held !== undefined) deliveredAt.set(seatKey(held.session, key), line.at);
-        pending.delete(key);
-      });
-    } else if (line.asked.held && typeof line.prompt === "string" && !pending.has(line.asked.causeKey)) {
-      const { at, causeKey, session, triage } = line.asked;
-      pending.set(causeKey, { at, causeKey, session, prompt: line.prompt, triage });
-    }
+}
+
+function foldLine(line: DigestLine, state: Folding): void {
+  if ("outcome" in line) {
+    state.recorded.add(`${seatKey(line.outcome.session, line.outcome.causeKey)}\t${line.outcome.deliveredAt}`);
+  } else if ("delivered" in line) {
+    retireDelivered(line, state);
+  } else if (line.asked.held && typeof line.prompt === "string" && !state.pending.has(line.asked.causeKey)) {
+    const { at, causeKey, session, triage } = line.asked;
+    state.pending.set(causeKey, { at, causeKey, session, prompt: line.prompt, triage });
   }
-  return { pending: [...pending.values()], deliveredAt, recorded };
+}
+
+function retireDelivered(line: { delivered: string[]; at: number }, state: Folding): void {
+  line.delivered.forEach((key) => {
+    const held = state.pending.get(key);
+    if (held !== undefined) state.deliveredAt.set(seatKey(held.session, key), line.at);
+    state.pending.delete(key);
+  });
 }
 
 const appendLine = (path: string, line: DigestLine): void => {
@@ -112,25 +125,45 @@ const routing = ({ route, via, confidence, reason }: Triage): Routing => ({ rout
  */
 export async function routeOrders<T extends GateOrder>(orders: readonly T[], deps: RouteDeps): Promise<{ deliver: T[]; held: Held[] }> {
   if ((deps.host.triage?.provider ?? "none") === "none") return { deliver: [...orders], held: [] };
+  const round = await askRound(orders, deps);
+  const deliver: T[] = [];
+  const held: Held[] = [];
+  for (const order of orders) {
+    const placed = placeOrder(order, round);
+    if (placed === "delivered") deliver.push(order);
+    else if (placed !== "skipped") held.push(placed);
+  }
+  return { deliver, held };
+}
+
+/** What one tick's read shares: the causeKeys already held, the provider's answers, the time, and where the log is. */
+type Round<T> = { alreadyHeld: Set<string>; answers: Map<T, Triage>; at: number; digestPath: string; exclude: RouteDeps["exclude"] };
+
+async function askRound<T extends GateOrder>(orders: readonly T[], deps: RouteDeps): Promise<Round<T>> {
   const history = foldDigest(deps.digestPath, readFileSync);
   const alreadyHeld = new Set(history.pending.map((h) => h.causeKey));
   const asking = orders.filter((o) => routable(o, deps.exclude) && !alreadyHeld.has(o.causeKey));
   const at = (deps.now ?? Date.now)();
   recordNeededAction(asking, history, { digestPath: deps.digestPath, at });
   const answers = new Map(await Promise.all(asking.map(async (o) => [o, await askSafely(o, deps, at)] as const)));
-  const deliver: T[] = [];
-  const held: Held[] = [];
-  for (const order of orders) {
-    if (alreadyHeld.has(order.causeKey) && routable(order, deps.exclude)) continue;
-    const answer = answers.get(order);
-    if (answer === undefined) { deliver.push(order); continue; }
-    const { causeKey, session, prompt } = order;
-    const keep = answer.route !== "wake";
-    const asked: Asked = { at, causeKey, session, triage: routing(answer), held: keep, ...(answer.answers === undefined ? {} : { answers: answer.answers }), ...(answer.said === undefined ? {} : { said: answer.said }) };
-    appendLine(deps.digestPath, { asked, ...(keep ? { prompt } : {}) });
-    if (keep) held.push({ at, causeKey, session, prompt, triage: routing(answer) }); else deliver.push(order);
-  }
-  return { deliver, held };
+  return { alreadyHeld, answers, at, digestPath: deps.digestPath, exclude: deps.exclude };
+}
+
+/**
+ * Writes the order's ledger line, then says whether the order is held (returned), delivered, or skipped because it is already held.
+ * @param order the gate order to place
+ * @param round the tick's read: what is held, the answers, the time and the log
+ */
+function placeOrder<T extends GateOrder>(order: T, round: Round<T>): Held | "delivered" | "skipped" {
+  if (round.alreadyHeld.has(order.causeKey) && routable(order, round.exclude)) return "skipped";
+  const answer = round.answers.get(order);
+  if (answer === undefined) return "delivered";
+  const { causeKey, session, prompt } = order;
+  const keep = answer.route !== "wake";
+  const asked: Asked = { at: round.at, causeKey, session, triage: routing(answer), held: keep, ...(answer.answers === undefined ? {} : { answers: answer.answers }), ...(answer.said === undefined ? {} : { said: answer.said }) };
+  appendLine(round.digestPath, { asked, ...(keep ? { prompt } : {}) });
+  if (keep) return { at: round.at, causeKey, session, prompt, triage: routing(answer) };
+  return "delivered";
 }
 
 /**
@@ -143,14 +176,16 @@ export async function routeOrders<T extends GateOrder>(orders: readonly T[], dep
  * @param given.at the time of this read, in milliseconds
  */
 function recordNeededAction(offered: readonly GateOrder[], history: Folded, { digestPath, at }: { digestPath: string; at: number }): void {
-  for (const { session, causeKey } of offered) {
-    const deliveredAt = history.deliveredAt.get(seatKey(session, causeKey));
-    if (deliveredAt === undefined || at - deliveredAt > OUTCOME_WINDOW_MS) continue;
-    const identity = `${seatKey(session, causeKey)}\t${deliveredAt}`;
-    if (history.recorded.has(identity)) continue;
-    history.recorded.add(identity);
-    appendLine(digestPath, { outcome: { at, causeKey, session, deliveredAt, "needed-action": true, proxy: NEEDED_ACTION_PROXY } });
-  }
+  for (const { session, causeKey } of offered) recordOutcomeOf({ session, causeKey }, history, { digestPath, at });
+}
+
+function recordOutcomeOf({ session, causeKey }: Pick<GateOrder, "session" | "causeKey">, history: Folded, { digestPath, at }: { digestPath: string; at: number }): void {
+  const deliveredAt = history.deliveredAt.get(seatKey(session, causeKey));
+  if (deliveredAt === undefined || at - deliveredAt > OUTCOME_WINDOW_MS) return;
+  const identity = `${seatKey(session, causeKey)}\t${deliveredAt}`;
+  if (history.recorded.has(identity)) return;
+  history.recorded.add(identity);
+  appendLine(digestPath, { outcome: { at, causeKey, session, deliveredAt, "needed-action": true, proxy: NEEDED_ACTION_PROXY } });
 }
 
 /**
@@ -209,15 +244,14 @@ const age = (ms: number): string => `${Math.max(0, Math.round(ms / MS_PER_MINUTE
 export function ridingDigest<T extends { session: string; causeKey: string; prompt: string }>(orders: readonly T[], pending: readonly Held[], now: number): { orders: T[]; rides: Map<string, string[]> } {
   const rides = new Map<string, string[]>();
   const taken = new Set<string>();
-  const carrying = orders.map((order) => {
+  return { orders: orders.map((order) => {
     const mine = pending.filter((h) => h.session === order.session);
     if (mine.length === 0 || taken.has(order.session)) return order;
     taken.add(order.session);
     const take = fit(mine, DIGEST_RIDE_BYTES);
     rides.set(order.causeKey, take.map((h) => h.causeKey));
     return { ...order, prompt: `${order.prompt}\n\n${digestSection(take, now)}` };
-  });
-  return { orders: carrying, rides };
+  }), rides };
 }
 
 /**
@@ -227,14 +261,14 @@ export function ridingDigest<T extends { session: string; causeKey: string; prom
  */
 function fit(items: readonly Held[], budget: number): Held[] {
   const take: Held[] = [];
-  let used = 0;
   for (const item of [...items].sort((a, b) => a.at - b.at)) {
-    used += Buffer.byteLength(item.prompt);
-    if (take.length > 0 && used > budget) break;
+    if (take.length > 0 && promptBytes(take) + Buffer.byteLength(item.prompt) > budget) break;
     take.push(item);
   }
   return take;
 }
+
+const promptBytes = (items: readonly Held[]): number => items.reduce((sum, h) => sum + Buffer.byteLength(h.prompt), 0);
 
 /**
  * The held orders as a section of the order they ride in. It says they asked nothing yet and are readings at the moment they were held.
@@ -261,18 +295,30 @@ export const digestDue = (pending: readonly Held[], now: number): boolean => pen
  * @param now the time, in milliseconds
  */
 export function flushOrders(pending: readonly Held[], carried: ReadonlySet<string>, now: number): { orders: GateOrder[]; rides: Map<string, string[]> } {
-  const orders: GateOrder[] = [];
-  const rides = new Map<string, string[]>();
+  const flushes: { order: GateOrder; ridden: string[] }[] = [];
   const left = pending.filter((h) => !carried.has(h.causeKey));
   for (const session of new Set(left.map((h) => h.session))) {
-    const mine = left.filter((h) => h.session === session);
-    if (!digestDue(mine, now)) continue;
-    const take = fit(mine, DIGEST_RIDE_BYTES);
-    const causeKey = `${session}/${DIGEST_CAUSE}/${take[0].at}`;
-    orders.push({ session, causeKey, cause: DIGEST_CAUSE, prompt: digestSection(take, now) });
-    rides.set(causeKey, take.map((h) => h.causeKey));
+    const flush = flushSeat(session, left, now);
+    if (flush !== undefined) flushes.push(flush);
   }
-  return { orders, rides };
+  return {
+    orders: flushes.map((f) => f.order),
+    rides: new Map(flushes.map((f) => [f.order.causeKey, f.ridden] as const)),
+  };
+}
+
+/**
+ * The flush order for one seat's held items, or undefined while its oldest is not yet due.
+ * @param session the seat
+ * @param left the held items no real order carried
+ * @param now the time, in milliseconds
+ */
+function flushSeat(session: string, left: readonly Held[], now: number): { order: GateOrder; ridden: string[] } | undefined {
+  const mine = left.filter((h) => h.session === session);
+  if (!digestDue(mine, now)) return undefined;
+  const take = fit(mine, DIGEST_RIDE_BYTES);
+  const causeKey = `${session}/${DIGEST_CAUSE}/${take[0].at}`;
+  return { order: { session, causeKey, cause: DIGEST_CAUSE, prompt: digestSection(take, now) }, ridden: take.map((h) => h.causeKey) };
 }
 
 /**
@@ -314,16 +360,25 @@ async function main(): Promise<void> {
     const { stateEntryPath } = await import("./host-config.ts");
     path = digestPathFrom(stateEntryPath("wake-ledger"));
   }
-  let text = "";
+  process.stdout.write(`${formatDigestShare(digestShareByDay(readDigestText(path)))}\n`);
+}
+
+/**
+ * The digest log's text, or "" when there is no log yet. A log that cannot be read ends the run.
+ * @param path the digest log's file
+ */
+function readDigestText(path: string): string {
   try {
-    text = readFileSync(path, "utf8");
+    return readFileSync(path, "utf8");
   } catch (err) {
-    if ((err as { code?: string })?.code !== "ENOENT") {
-      process.stderr.write(`CANNOT ASK: the digest log could not be read (${(err as { code?: string })?.code ?? "unknown error"}). That is a failed read, NOT a day with no asks.\n`);
-      process.exit(2);
-    }
+    if ((err as { code?: string })?.code === "ENOENT") return "";
+    failUnreadableLog(err);
   }
-  process.stdout.write(`${formatDigestShare(digestShareByDay(text))}\n`);
+}
+
+function failUnreadableLog(err: unknown): never {
+  process.stderr.write(`CANNOT ASK: the digest log could not be read (${(err as { code?: string })?.code ?? "unknown error"}). That is a failed read, NOT a day with no asks.\n`);
+  process.exit(2);
 }
 
 /**
@@ -334,28 +389,47 @@ async function main(): Promise<void> {
 export function digestShareByDay(text: string): { days: DigestDay[]; unreadable: number } {
   const byDay = new Map<string, { asked: number; held: number }>();
   let unreadable = 0;
-  for (const raw of text.split("\n").filter((line) => line.trim() !== "")) {
-    let line: Partial<DigestLine> & { asked?: Partial<Asked> };
-    try {
-      line = JSON.parse(raw);
-    } catch {
-      unreadable += 1;
-      continue;
-    }
-    if (typeof line !== "object" || line === null || !("asked" in line)) continue;
-    const { at, held } = line.asked ?? {};
-    if (typeof at !== "number" || !Number.isFinite(at) || typeof held !== "boolean") { unreadable += 1; continue; }
-    const day = new Date(at).toISOString().slice(0, 10);
-    const count = byDay.get(day) ?? { asked: 0, held: 0 };
-    count.asked += 1;
-    if (held) count.held += 1;
-    byDay.set(day, count);
-  }
+  for (const raw of text.split("\n").filter((line) => line.trim() !== "")) unreadable += tallyLine(raw, byDay);
   const days = [...byDay].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, { asked, held }]): DigestDay => {
     const share = held / asked;
     return { day, asked, held, share, incident: asked >= INCIDENT_MIN_ASKS && share < DIGEST_SHARE_FLOOR };
   });
   return { days, unreadable };
+}
+
+/**
+ * Counts one line of the log into its day. Returns 1 when the line cannot be read, else 0.
+ * @param raw the line
+ * @param byDay the asks counted so far, per UTC day
+ */
+function tallyLine(raw: string, byDay: Map<string, { asked: number; held: number }>): number {
+  const line = parseLine(raw);
+  if (line === undefined) return 1;
+  if (typeof line !== "object" || line === null || !("asked" in line)) return 0;
+  const { at, held } = line.asked ?? {};
+  if (typeof at !== "number" || !Number.isFinite(at) || typeof held !== "boolean") return 1;
+  countAsk({ at, held }, byDay);
+  return 0;
+}
+
+/**
+ * The line as JSON, or undefined when it is not JSON.
+ * @param raw the line
+ */
+function parseLine(raw: string): (Partial<DigestLine> & { asked?: Partial<Asked> }) | undefined {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+function countAsk(ask: { at: number; held: boolean }, byDay: Map<string, { asked: number; held: number }>): void {
+  const day = new Date(ask.at).toISOString().slice(0, 10);
+  const count = byDay.get(day) ?? { asked: 0, held: 0 };
+  count.asked += 1;
+  if (ask.held) count.held += 1;
+  byDay.set(day, count);
 }
 
 /**

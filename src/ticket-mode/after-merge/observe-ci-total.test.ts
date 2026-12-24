@@ -121,7 +121,7 @@ test("a second week whose jobs all ran self-hosted weighs nothing, and is a fall
 
 test("the sweep reads the ledger only while a ci-total check is open, and Run detail says what is watched", () => {
   assert.deepEqual([...watchedSources(fileWith())], ["ci-total"]);
-  const closed = closeCheck(fileWith(), "HEY-26#1", { result: "passed", evidence: "seen", by: "board" }, END);
+  const closed = closeCheck(fileWith(), "HEY-26#1", { request: { result: "passed", evidence: "seen", by: "board" }, now: END });
   assert.ok(closed.ok);
   assert.deepEqual([...watchedSources(closed.file)], []);
   assert.equal(describeObserve(spec()), "a fall in the weekly CI total", "no window length: the weeks end later than the written window");

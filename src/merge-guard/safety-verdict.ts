@@ -128,6 +128,11 @@ function textBeforeNextHeading(lines: readonly string[]): string {
   return lines.slice(0, heading === -1 ? lines.length : heading).join("\n");
 }
 
+type VerdictFacts = {
+  pr: VerdictPr; branchTip: string | null;
+  prLabels?: string[] | null; approvals?: ApprovalFacts | null; testsFirst?: TestsFirstFacts | null;
+};
+
 /**
  * It never asks about this run's own sibling checks, which would read STILL_RUNNING on every push and block every merge. A hold is enforced here because auto-merge consults no label, so a hold placed on an armed PR used to stop nothing.
  * @param given the pull request and the facts read for the verdict
@@ -137,24 +142,25 @@ function textBeforeNextHeading(lines: readonly string[]): string {
  * @param given.approvals the approval facts, `undefined` when the caller did not ask, or `null` when they could not be read
  * @param given.testsFirst the tests-first facts, `undefined` when there is nothing to ask, or `null` when they could not be read
  */
-export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, testsFirst }: {
-        pr: VerdictPr; branchTip: string | null;
-        prLabels?: string[] | null; approvals?: ApprovalFacts | null; testsFirst?: TestsFirstFacts | null;
-    }): { code: number; reasons: string[]; } {
+export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, testsFirst }: VerdictFacts): { code: number; reasons: string[]; } {
   if (branchTip === null) return unreadTipVerdict(pr);
   if (prLabels === null) return unreadLabelsVerdict(pr);
   const holders = heldSessionsOf(pr, prLabels);
   if (holders.length > 0) return heldVerdict(pr, holders);
   if (approvals === null) return unreadApprovalsVerdict(pr);
   if (testsFirst === null) return unreadTestsFirstVerdict(pr);
-  const reasons = [...headTipMismatchReason(pr, branchTip),
-    ...(approvals === undefined || pr.state === "closed" ? [] : approvalHeadReasons(pr.headRefOid, approvals)),
-    ...(testsFirst === undefined || pr.state === "closed" ? [] : testsFirstEditReasons(pr.number ?? "?", testsFirst))];
+  const reasons = movedOnReasons(pr, branchTip, { approvals, testsFirst });
   return { code: reasons.length > 0 ? EXIT.REFUSED : EXIT.READY, reasons };
 }
 
 /** The pull request the merge-safety verdict reads: its head OID, its number when the read named one, and its state. */
 type VerdictPr = { headRefOid: string; number?: number; state?: string; };
+
+function movedOnReasons(pr: VerdictPr, branchTip: string, { approvals, testsFirst }: Readonly<{ approvals?: ApprovalFacts; testsFirst?: TestsFirstFacts }>): string[] {
+  return [...headTipMismatchReason(pr, branchTip),
+    ...(approvals === undefined || pr.state === "closed" ? [] : approvalHeadReasons(pr.headRefOid, approvals)),
+    ...(testsFirst === undefined || pr.state === "closed" ? [] : testsFirstEditReasons(pr.number ?? "?", testsFirst))];
+}
 
 /**
  * Unreadable refuses and says so in its own words, because different facts need different actions, and one shared sentence teaches a reader to ignore it.

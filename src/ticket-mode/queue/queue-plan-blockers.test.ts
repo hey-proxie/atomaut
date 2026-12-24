@@ -8,7 +8,7 @@ import { enqueue } from "./queue-entries-and-outcomes.ts";
 import { recordPlanBlockers } from "./queue-plan-blockers.ts";
 import { resumeQueue } from "./queue-transitions.ts";
 
-const queue = resumeQueue(enqueue(emptyQueue(1), [fakeTicket("NBF-1")], { model: "sonnet", effort: "high" }, 0));
+const queue = resumeQueue(enqueue(emptyQueue(1), [fakeTicket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
 
 test("A11-272: recording a plan's blockers drops the entry's read blockers and sets its waitMerged; no keys change nothing", () => {
   assert.equal(recordPlanBlockers(queue, "NBF-1", []), queue);

@@ -233,22 +233,80 @@ test("(5g) a seat that showed the usage-limit menu on one tick and a different d
 test("(5e) the memory is a file:an absent or damaged one is `nothing raised`, and one that did not change is not rewritten", () => {
   const dir = mkdtempSync(join(tmpdir(), "pane-dialog-"));
   try {
-    const path = join(dir, "state", "pane-dialog-raised.json");
-    assert.deepEqual(readRaised(path), {});
-    writeRaised(path, {}, { "reviewer-lab-45": "abc123" });
-    assert.deepEqual(readRaised(path), { "reviewer-lab-45": "abc123" });
-    assert.equal(existsSync(`${path}.tmp`), false, "written by rename");
-    writeRaised(path, { "reviewer-lab-45": "abc123" }, { "reviewer-lab-45": "abc123" });
-    assert.equal(readFileSync(path, "utf8"), '{"reviewer-lab-45":"abc123"}\n');
-    assert.deepEqual(readRaised(join(dir, "missing.json"), () => "{not json"), {});
-    assert.deepEqual(readRaised(path, () => '["a"]'), {}, "an array is not a memory");
+    assertRaisedMemoryFile(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+function assertRaisedMemoryFile(dir: string) {
+  const path = join(dir, "state", "pane-dialog-raised.json");
+  assert.deepEqual(readRaised(path), {});
+  writeRaised(path, {}, { "reviewer-lab-45": "abc123" });
+  assert.deepEqual(readRaised(path), { "reviewer-lab-45": "abc123" });
+  assert.equal(existsSync(`${path}.tmp`), false, "written by rename");
+  writeRaised(path, { "reviewer-lab-45": "abc123" }, { "reviewer-lab-45": "abc123" });
+  assert.equal(readFileSync(path, "utf8"), '{"reviewer-lab-45":"abc123"}\n');
+  assert.deepEqual(readRaised(join(dir, "missing.json"), () => "{not json"), {});
+  assert.deepEqual(readRaised(path, () => '["a"]'), {}, "an array is not a memory");
+}
+
 test("(6) an accepted order is recorded in the failure ledger under `tool-drift-interactive-prompt`, once per dialog, so a second dialog is a counted repeat and a quiet tick adds none", () => {
   const dir = mkdtempSync(join(tmpdir(), "pane-dialog-"));
+  const fixture = dialogLedgerFixture(dir);
+  const restoreStderr = silenceStderr();
+  try {
+    const memory = assertFirstTickRaisesOnce(fixture);
+    assertSecondDialogRaisedAndCounted(fixture, memory);
+  } finally {
+    restoreStderr();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function silenceStderr(): () => void {
+  const stderr = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (() => true) as typeof process.stderr.write;
+  return () => { process.stderr.write = stderr; };
+}
+
+function assertFirstTickRaisesOnce(fixture: ReturnType<typeof dialogLedgerFixture>): Memory {
+  const { roster, order, panes } = fixture;
+  const first = raisePaneDialogs({ roster, memory: {}, read: (label) => (panes as Record<string, string>)[label] ?? null, order });
+  assert.deepEqual(first.sent.map((s) => s.label), ["reviewer-lab-45"]);
+  const second = raisePaneDialogs({ roster, memory: first.raised, read: (label) => (panes as Record<string, string>)[label] ?? null, order });
+  assert.equal(second.sent.length, 0);
+  assertLedgerHoldsOneDialogLine(fixture);
+  return second.raised;
+}
+
+function assertLedgerHoldsOneDialogLine(fixture: ReturnType<typeof dialogLedgerFixture>) {
+  const { queue, ledger } = fixture;
+  const entries = parseFailureLedger(readFileSync(ledger, "utf8"));
+  assert.deepEqual(entries.map((e) => e.classKey), [TOOL_DRIFT_KIND], "one line of the kind, and no `unclassified` order beside it");
+  assert.ok(entries[0].ref.startsWith("product-manager/"), entries[0].ref);
+  assert.ok(readFileSync(queue, "utf8").includes(REVIEWER_QUESTION), "and the order is on the queue the gate delivers from");
+  assert.deepEqual(repeatsIn(entries, { windowMs: DAY }), [], "one incident is not a repeat");
+}
+
+function assertSecondDialogRaisedAndCounted(fixture: ReturnType<typeof dialogLedgerFixture>, memory: Memory) {
+  const { roster, order, panes } = fixture;
+  const third = raisePaneDialogs({ roster, memory, order,
+    read: (label) => (label === "worker-4202" ? CLAUDE_PERMISSION : (panes as Record<string, string>)[label] ?? null) });
+  assert.deepEqual(third.sent.map((s) => s.label), ["worker-4202"]);
+  assertLedgerCountsTheRepeat(fixture);
+}
+
+function assertLedgerCountsTheRepeat(fixture: ReturnType<typeof dialogLedgerFixture>) {
+  const { ledger, reported } = fixture;
+  const after = parseFailureLedger(readFileSync(ledger, "utf8"));
+  assert.equal(after.filter((e) => e.classKey === TOOL_DRIFT_KIND).length, 2, "a second dialog is a second line of the kind");
+  assert.equal(after.filter((e) => e.classKey !== TOOL_DRIFT_KIND).length, 0);
+  assert.deepEqual(repeatsIn(after, { windowMs: DAY }).map((r) => r.classKey), [TOOL_DRIFT_KIND], "and the kind now reads as a repeat");
+  assert.deepEqual(reported, []);
+}
+
+function dialogLedgerFixture(dir: string) {
   const queue = join(dir, "handoffs.jsonl");
   const ledger = failureLedgerPath(queue);
   const reported: string[] = [];
@@ -258,31 +316,6 @@ test("(6) an accepted order is recorded in the failure ledger under `tool-drift-
       ledger: { report: (line) => reported.push(line) } });
     return code === EXIT.OK || code === EXIT.QUEUED;
   };
-  const stderr = process.stderr.write.bind(process.stderr);
-  process.stderr.write = (() => true) as typeof process.stderr.write;
-  try {
-    const panes = { "reviewer-lab-45": REVIEWER_LAB_45, "worker-4202": WORKING };
-    const first = raisePaneDialogs({ roster, memory: {}, read: (label) => (panes as Record<string, string>)[label] ?? null, order });
-    assert.deepEqual(first.sent.map((s) => s.label), ["reviewer-lab-45"]);
-    const second = raisePaneDialogs({ roster, memory: first.raised, read: (label) => (panes as Record<string, string>)[label] ?? null, order });
-    assert.equal(second.sent.length, 0);
-
-    const entries = parseFailureLedger(readFileSync(ledger, "utf8"));
-    assert.deepEqual(entries.map((e) => e.classKey), [TOOL_DRIFT_KIND], "one line of the kind, and no `unclassified` order beside it");
-    assert.ok(entries[0].ref.startsWith("product-manager/"), entries[0].ref);
-    assert.ok(readFileSync(queue, "utf8").includes(REVIEWER_QUESTION), "and the order is on the queue the gate delivers from");
-    assert.deepEqual(repeatsIn(entries, { windowMs: DAY }), [], "one incident is not a repeat");
-
-    const third = raisePaneDialogs({ roster, memory: second.raised, order,
-      read: (label) => (label === "worker-4202" ? CLAUDE_PERMISSION : (panes as Record<string, string>)[label] ?? null) });
-    assert.deepEqual(third.sent.map((s) => s.label), ["worker-4202"]);
-    const after = parseFailureLedger(readFileSync(ledger, "utf8"));
-    assert.equal(after.filter((e) => e.classKey === TOOL_DRIFT_KIND).length, 2, "a second dialog is a second line of the kind");
-    assert.equal(after.filter((e) => e.classKey !== TOOL_DRIFT_KIND).length, 0);
-    assert.deepEqual(repeatsIn(after, { windowMs: DAY }).map((r) => r.classKey), [TOOL_DRIFT_KIND], "and the kind now reads as a repeat");
-    assert.deepEqual(reported, []);
-  } finally {
-    process.stderr.write = stderr;
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  const panes = { "reviewer-lab-45": REVIEWER_LAB_45, "worker-4202": WORKING };
+  return { queue, ledger, reported, roster, order, panes };
+}

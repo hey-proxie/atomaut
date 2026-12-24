@@ -9,14 +9,16 @@ const hold = (reason: string, at: number): CiHold => ({ reason, at, passes: 0 })
  * Nothing pauses a live run in place, so the hold is a stop: the run is queued again with its Claude session, and the hold counts the passes from there. A run that started before the board recorded its first start is counted from its latest start, which the stop would drop, so that start is kept.
  * @param queue the queue the run is on
  * @param key the ticket key of the run to stop
- * @param reason why the run is held
- * @param now the time of the stop
- * @param session the Claude session the run's agent had, if any
+ * @param stop why the run is held, when, and in which session
+ * @param stop.reason why the run is held
+ * @param stop.now the time of the stop
+ * @param stop.session the Claude session the run's agent had, if any
  */
-export function requeueForCiHold(queue: Queue, key: string, reason: string, now: number, session?: string): Queue {
+export function requeueForCiHold(queue: Queue, key: string, stop: { reason: string; now: number; session?: string }): Queue {
+  const { reason, now, session } = stop;
   const entry = find(queue, key);
   const since = entry?.ciSince === undefined && entry?.startedAt !== undefined ? { ciSince: entry.startedAt } : {};
-  return requeueStopped(queue, key, now, { why: "ci-budget", record: { ciHold: hold(reason, now), ...since }, ...(session === undefined ? {} : { session }) });
+  return requeueStopped(queue, key, { now: now, why: "ci-budget", record: { ciHold: hold(reason, now), ...since }, ...(session === undefined ? {} : { session }) });
 }
 
 /**

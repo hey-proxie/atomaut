@@ -62,15 +62,23 @@ export function unreachablePlugins(wanted: readonly string[], folder: string, op
 export function pluginStates(wanted: readonly string[], folder: string,
   { read = (path: string) => readFileSync(path, "utf8"), exists = existsSync, record = INSTALLED_PLUGINS }: RecordOptions = {}): { readable: boolean; plugins: PluginState[] } {
   if (wanted.length === 0) return { readable: true, plugins: [] };
-  let text: string;
-  try {
-    text = read(record);
-  } catch {
-    return { readable: false, plugins: unknownStates(wanted) };
-  }
-  const installs = installsIn(text);
+  const text = recordTextOf(read, record);
+  const installs = text === null ? null : installsIn(text);
   if (installs === null) return { readable: false, plugins: unknownStates(wanted) };
   return { readable: true, plugins: wanted.map((plugin) => ({ plugin, installs: installsOf(installs[plugin]), ...reachability(plugin, installs[plugin], { folder, exists }) })) };
+}
+
+/**
+ * The record's text, or null when it cannot be read.
+ * @param read reads the record's text from a path
+ * @param record the path of Claude Code's install record
+ */
+function recordTextOf(read: (path: string) => string, record: string): string | null {
+  try {
+    return read(record);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -108,20 +116,38 @@ function installsOf(raw: unknown): PluginInstall[] {
  */
 function reachability(plugin: string, raw: unknown, where: Readonly<{ folder: string; exists: (path: string) => boolean }>): Pick<PluginState, "loads" | "why" | "installPath"> {
   const { folder, exists } = where;
-  const userInstall = `install it for every folder with \`claude plugin install ${plugin} --scope user\`.`;
-  const notLoaded = (why: string) => ({ loads: false, why, installPath: null });
-  if (raw === undefined) return notLoaded(`${plugin} is not installed: ${userInstall}`);
+  if (raw === undefined) return notLoaded(`${plugin} is not installed: ${userInstallOf(plugin)}`);
   if (!Array.isArray(raw) || !raw.every(isObject)) return { loads: null, why: null, installPath: null };
   const installs = raw as Install[];
-  if (installs.length === 0) return notLoaded(`${plugin} is not installed: ${userInstall}`);
+  if (installs.length === 0) return notLoaded(`${plugin} is not installed: ${userInstallOf(plugin)}`);
   const forFolder = installs.filter(({ scope, projectPath }) => scope === "user" || projectPath === folder);
-  if (forFolder.length === 0) {
-    const where = installs.map(({ projectPath }) => projectPath).filter((path): path is string => typeof path === "string" && path !== "");
-    return notLoaded(`${plugin} is installed only for ${where.length > 0 ? where.join(", ") : "another folder"}, so a worker in ${folder} runs without it: ${userInstall}`);
-  }
+  if (forFolder.length === 0) return notLoaded(installedElsewhereWhy(plugin, installs, folder));
   const loaded = forFolder.map(({ installPath }) => installPath).find((path): path is string => typeof path === "string" && exists(path));
   if (loaded === undefined) return notLoaded(`${plugin}'s files are missing from Claude Code's plugin cache: run /plugin and update it.`);
   return { loads: true, why: null, installPath: loaded };
+}
+
+/**
+ * The state of a plugin a session does not get, with the sentence that names the fix.
+ * @param why the sentence that names the fix
+ */
+const notLoaded = (why: string): Pick<PluginState, "loads" | "why" | "installPath"> => ({ loads: false, why, installPath: null });
+
+/**
+ * The command that installs a plugin for every folder, as the sentences that name the fix say it.
+ * @param plugin the plugin's name
+ */
+const userInstallOf = (plugin: string): string => `install it for every folder with \`claude plugin install ${plugin} --scope user\`.`;
+
+/**
+ * The sentence for a plugin installed only for other folders, which a session in `folder` does not load.
+ * @param plugin the plugin's name
+ * @param installs the plugin's installs, each for a folder or for the user
+ * @param folder the folder the session starts in
+ */
+function installedElsewhereWhy(plugin: string, installs: readonly Install[], folder: string): string {
+  const where = installs.map(({ projectPath }) => projectPath).filter((path): path is string => typeof path === "string" && path !== "");
+  return `${plugin} is installed only for ${where.length > 0 ? where.join(", ") : "another folder"}, so a worker in ${folder} runs without it: ${userInstallOf(plugin)}`;
 }
 
 export type ProblemOptions = RecordOptions & Readonly<{

@@ -53,7 +53,7 @@ const CLEAR = githubIncidentOf({ status: 200, body: summary("operational") });
  */
 function redPrSignal(pr: ReturnType<typeof prOf>, incident: Incident, jobs: Record<string, typeof NEVER_STARTED>) {
   const rows = [{ number: 3709, labels: [{ name: "in-progress" }, { name: "session:worker-3709" }] }];
-  const prs = withPrOwners([pr] as never, rows as never, () => null);
+  const prs = withPrOwners([pr] as never, rows as never, { stampOf: () => null });
   const decided = decide({ prs, readyRows: [], openRows: rows, nowMs: NOW } as never) as Order[];
   hostWithJobs(jobs);
   const { held } = holdForGithubIncident(decided, incident, { prs, nowMs: NOW });

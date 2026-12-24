@@ -35,10 +35,10 @@ export async function watchStall(ctx: PoolContext, entry: Entry, seen: string): 
   const before = workingNoteOf(ctx, entry);
   const wasResumed = before?.resumed === true;
   const background = await backgroundForStall(ctx, { entry, seen, before });
-  if (before !== undefined && stoppedWorking(seen)) pollWhenDue(waitPolls, name, before, now, waitSeamsOf(ctx, entry, before), (wait, why) => log(unreadableLine({ who: entry.batch ?? entry.ticket.key, wait, why, until: deadlineOf(before) })));
+  if (before !== undefined && stoppedWorking(seen)) pollWhenDue(waitPolls, name, { note: before, clock: now, seams: waitSeamsOf(ctx, entry, before), say: (wait, why) => log(unreadableLine({ who: entry.batch ?? entry.ticket.key, wait, why, until: deadlineOf(before) })) });
   const judged = before === undefined ? null : judgedWait(waitPolls, name, before);
   const at = now();
-  updateEach(ctx, runMembers(ctx, entry), (queue, member) => watchWorking(queue, member, seen, at, stallMs, background, judged));
+  updateEach(ctx, runMembers(ctx, entry), (queue, member) => watchWorking(queue, member, { status: seen, now: at, stallMs, background, judged }));
   await sayStallNotes(ctx, { entry, before, note: workingNoteOf(ctx, entry), wasResumed, judged });
 }
 

@@ -153,7 +153,7 @@ function world(description = "") {
   const entry = (checkHeads?: Readonly<Record<string, CheckHead>>): Entry =>
     ({ ticket: { key: "A11-294", description }, paths: [], phase: "finished", startedAt: NOW - 30 * MINUTE, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" }, ...(checkHeads === undefined ? {} : { checkHeads }) }) as unknown as Entry;
   const watch = async (read: PullFeedback, known?: Readonly<Record<string, CheckHead>>) => {
-    const answer = await answerChecks(ctx, entry(known), [{ url: URL_1, read }]);
+    const answer = await answerChecks(ctx, entry(known), { open: [{ url: URL_1, read }] });
     return { ...answer, record: answer.heads };
   };
   return { host, ctx, recorded, clock, advance, reply, watch, entry };
@@ -228,7 +228,7 @@ test("A11-300: a rerun still under way keeps its record when only a check red on
   const { host, ctx, entry, recorded, clock } = world();
   host.checksAndClaims.logs.set(FOREIGN_JOB, SANDBOX);
   const both = feedback(["suite (2)", "ui"], { failures: [{ name: "suite (2)", detailsUrl: SUITE_JOB }, { name: "ui", detailsUrl: FOREIGN_JOB }] });
-  const watch = (read: PullFeedback, known?: Readonly<Record<string, CheckHead>>) => answerChecks(ctx, entry(known), [{ url: URL_1, read }], onMain);
+  const watch = (read: PullFeedback, known?: Readonly<Record<string, CheckHead>>) => answerChecks(ctx, entry(known), { open: [{ url: URL_1, read }], foreign: onMain });
   const first = await watch(both);
   assert.deepEqual([first.heads[URL_1]?.step, host.checksAndClaims.reruns], ["rerun", [[SUITE_JOB]]], "the code's own check is rerun, and the one red on main is not");
   clock.at += 10 * MINUTE;
@@ -246,7 +246,7 @@ test("A11-300: a rerun of a worker's reply that is red again is named even with 
   host.checksAndClaims.logs.set(FOREIGN_JOB, SANDBOX);
   reply("This is unrelated to my change.");
   const both = feedback(["suite (2)", "ui"], { failures: [{ name: "suite (2)", detailsUrl: SUITE_JOB }, { name: "ui", detailsUrl: FOREIGN_JOB }] });
-  const watch = (read: PullFeedback, known: Readonly<Record<string, CheckHead>>) => answerChecks(ctx, entry(known), [{ url: URL_1, read }], onMain);
+  const watch = (read: PullFeedback, known: Readonly<Record<string, CheckHead>>) => answerChecks(ctx, entry(known), { open: [{ url: URL_1, read }], foreign: onMain });
   const rerun = await watch(both, ROUND);
   assert.equal(rerun.heads[URL_1]?.rerun?.for, "reply");
   clock.at += 10 * MINUTE;

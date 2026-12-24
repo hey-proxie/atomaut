@@ -128,8 +128,7 @@ class QueueWorld {
   /** One watch of the pull request, as `answerQueue` makes it: the machine's steps made one after the other until it answers. A pull request no longer open has no record. */
   watch(): void {
     if (this.#state !== "open") {
-      this.ends.add(this.#state);
-      this.#record = undefined;
+      this.#endWithoutRecord(this.#state);
       return;
     }
     const pull: QueuePull = {
@@ -206,6 +205,11 @@ class QueueWorld {
     return this.#state === "open" && !this.#queued && this.#removals.length > 0;
   }
 
+  #endWithoutRecord(end: "merged" | "closed"): void {
+    this.ends.add(end);
+    this.#record = undefined;
+  }
+
   /** Why it waits, as the card shows it: the record's note at the head, or a round, which is the reason itself. */
   #shownReason(): string | null {
     const record = this.#record;
@@ -214,17 +218,25 @@ class QueueWorld {
   }
 }
 
+function endsReachedFrom(record: QueueHead | undefined): Set<string> {
+  const reached = new Set<string>(record?.step === "held" || record?.step === "named" ? ["needs-a-person"] : []);
+  for (let seed = 1; seed <= SEQUENCES && reached.size < 3; seed += 1) assertSequenceWithinBounds(seed, record).forEach((end) => reached.add(end));
+  return reached;
+}
+
 /** Runs one random sequence from the seed `seed` and the board's `record`, asserting the bounds and the reasons after every watch, and returns the ends it came to. */
 function assertSequenceWithinBounds(seed: number, record?: QueueHead): Set<string> {
   const random = generator(seed);
   const world = new QueueWorld(random, record);
-  for (let index = 0; index < EVENTS_PER_SEQUENCE; index += 1) {
-    const event = EVENTS[Math.floor(random() * EVENTS.length)];
-    world.happen(event, random);
-    world.watch();
-    world.assertWithinBounds(`seed ${seed}, event ${index} (${event})`);
-  }
+  for (let index = 0; index < EVENTS_PER_SEQUENCE; index += 1) assertEventWithinBounds({ world, random, seed, index });
   return world.ends;
+}
+
+function assertEventWithinBounds({ world, random, seed, index }: { world: QueueWorld; random: () => number; seed: number; index: number }): void {
+  const event = EVENTS[Math.floor(random() * EVENTS.length)];
+  world.happen(event, random);
+  world.watch();
+  world.assertWithinBounds(`seed ${seed}, event ${index} (${event})`);
 }
 
 /**
@@ -257,19 +269,24 @@ const START_STATES: Readonly<Record<string, QueueHead | undefined>> = {
 };
 
 test("A11-437: from every start state of the merge queue, merged, closed and needs-a-person are each reachable", () => {
-  for (const [name, record] of Object.entries(START_STATES)) {
-    const reached = new Set<string>(record?.step === "held" || record?.step === "named" ? ["needs-a-person"] : []);
-    for (let seed = 1; seed <= SEQUENCES && reached.size < 3; seed += 1) assertSequenceWithinBounds(seed, record).forEach((end) => reached.add(end));
-    assert.deepEqual([...reached].sort(), ["closed", "merged", "needs-a-person"], `from ${name}`);
-  }
+  for (const [name, record] of Object.entries(START_STATES)) assert.deepEqual([...endsReachedFrom(record)].sort(), ["closed", "merged", "needs-a-person"], `from ${name}`);
 });
 
 test("A11-437: the merge queue's transition reads no clock", () => {
-  const realNow = Date.now;
-  Date.now = () => { throw new Error("the transition read the clock"); };
+  assertSequencesWithoutClock();
+});
+
+function assertSequencesWithoutClock(): void {
+  const restore = banClock();
   try {
     for (let seed = 1; seed <= 20; seed += 1) assertSequenceWithinBounds(seed);
   } finally {
-    Date.now = realNow;
+    restore();
   }
-});
+}
+
+function banClock(): () => void {
+  const realNow = Date.now;
+  Date.now = () => { throw new Error("the transition read the clock"); };
+  return () => { Date.now = realNow; };
+}

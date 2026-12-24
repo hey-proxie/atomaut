@@ -58,26 +58,35 @@ export const LOCKFILE = "pnpm-lock.yaml";
  * `before` is read before the checkout, since afterwards HEAD is the new commit and the old one is the only way to ask what the move changed.
  * The install runs before the build, because the build compiles against `node_modules`.
  * @param root the primary checkout to move
- * @param run runs a git command in `root` and returns its output
- * @param runAt runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
- * @param changed the paths a range touched
+ * @param options the git runner, the tool runner and the reader of the paths a range touched, each defaulted
+ * @param options.run runs a git command in `root` and returns its output
+ * @param options.runAt runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
+ * @param options.changed the paths a range touched
  */
-export function updatePrimary(root: string, run: (args: string[]) => string = (args) =>
-  execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt: (root: string, argv: string[]) => void = runTool,
-changed: (range: string[], pathspec: string[]) => string[] = (range, pathspec) => changedFiles(range, { repoRoot: root, pathspec })) {
+export function updatePrimary(root: string, options: { run?: (args: string[]) => string; runAt?: (root: string, argv: string[]) => void; changed?: (range: string[], pathspec: string[]) => string[]; } = {}) {
+  const { run = (args: string[]) => execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt = runTool, changed = (range: string[], pathspec: string[]) => changedFiles(range, { repoRoot: root, pathspec }) } = options;
   projectRootOrRefuse(root, "`primary:update` (the primary checkout)");
-  if (!isPrimaryWorktree(root)) {
-    throw new Error(`${root} is not the primary checkout (its .git is a linked worktree's, not a real `
-      + "directory) — this script only ever updates the primary. Use plain `git pull`/`git fetch` here.");
-  }
-  run(["fetch", "origin"]);
-  const before = run(["rev-parse", "HEAD"]).trim();
-  run(["checkout", "--detach", "origin/main", "--quiet"]);
-  const sha = run(["rev-parse", "HEAD"]).trim();
+  refuseWhenNotPrimary(root);
+  const { before, sha } = detachAtOriginMain(run);
   moveLocalMain(run, sha);
   if (lockfileMoved(changed, before, sha)) installAt(root, runAt);
   buildUnlessCurrent(root, runAt, { before, sha });
   return sha;
+}
+
+function refuseWhenNotPrimary(root: string) {
+  if (!isPrimaryWorktree(root)) {
+    throw new Error(`${root} is not the primary checkout (its .git is a linked worktree's, not a real `
+      + "directory) — this script only ever updates the primary. Use plain `git pull`/`git fetch` here.");
+  }
+}
+
+function detachAtOriginMain(run: (args: string[]) => string): { before: string; sha: string; } {
+  run(["fetch", "origin"]);
+  const before = run(["rev-parse", "HEAD"]).trim();
+  run(["checkout", "--detach", "origin/main", "--quiet"]);
+  const sha = run(["rev-parse", "HEAD"]).trim();
+  return { before, sha };
 }
 
 /**
@@ -130,23 +139,31 @@ export function lockfileMoved(changed: (range: string[], pathspec: string[]) => 
  * @param sha the commit `origin/main` is at
  */
 function moveLocalMain(run: (args: string[]) => string, sha: string) {
-  let before: string;
+  const before = localMainOrNull(run);
+  if (before === null || before === sha) return;
+  if (!warnUnlessMainIsAncestor(run, sha)) return;
+  run(["update-ref", "refs/heads/main", sha, before]);
+}
+
+function localMainOrNull(run: (args: string[]) => string): string | null {
   try {
-    before = run(["rev-parse", "refs/heads/main"]).trim();
+    return run(["rev-parse", "refs/heads/main"]).trim();
   } catch {
-    return;
+    return null;
   }
-  if (before === sha) return;
+}
+
+function warnUnlessMainIsAncestor(run: (args: string[]) => string, sha: string): boolean {
   try {
     run(["merge-base", "--is-ancestor", "refs/heads/main", sha]);
+    return true;
   } catch {
     process.stderr.write("local `main` is NOT an ancestor of origin/main -- it carries commits origin "
       + "does not have, so it is somebody's unpushed work and this command will not move it. Ranges "
       + "against bare `main` in any worktree answer a different question until that is resolved; use "
       + "`origin/main`.\n");
-    return;
+    return false;
   }
-  run(["update-ref", "refs/heads/main", sha, before]);
 }
 
 /**
@@ -176,18 +193,26 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
 export function readPrimaryDrift(root: string, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
   if (root === "" || !isPrimaryWorktree(root)) return null;
+  return driftOrNullWhenUnaskable(run);
+}
+
+function driftOrNullWhenUnaskable(run: (args: string[]) => string): PrimaryDrift | null {
   try {
-    const sha = run(["rev-parse", "HEAD"]).trim();
-    const originSha = run(["rev-parse", "refs/remotes/origin/main"]).trim();
-    const count = (range: string) => Number(run(["rev-list", "--count", range]).trim());
-    const behind = count(`${sha}..${originSha}`);
-    const ahead = count(`${originSha}..${sha}`);
-    const dirty = run(["status", "--porcelain", "--untracked-files=no"]).split("\n").filter(Boolean)
-      .map((line) => line.slice(3));
-    return Number.isInteger(behind) && Number.isInteger(ahead) ? { sha, originSha, behind, ahead, dirty } : null;
+    return measureDrift(run);
   } catch {
     return null;
   }
+}
+
+function measureDrift(run: (args: string[]) => string): PrimaryDrift | null {
+  const sha = run(["rev-parse", "HEAD"]).trim();
+  const originSha = run(["rev-parse", "refs/remotes/origin/main"]).trim();
+  const count = (range: string) => Number(run(["rev-list", "--count", range]).trim());
+  const behind = count(`${sha}..${originSha}`);
+  const ahead = count(`${originSha}..${sha}`);
+  const dirty = run(["status", "--porcelain", "--untracked-files=no"]).split("\n").filter(Boolean)
+    .map((line) => line.slice(3));
+  return Number.isInteger(behind) && Number.isInteger(ahead) ? { sha, originSha, behind, ahead, dirty } : null;
 }
 
 /**
@@ -293,6 +318,10 @@ function buildIsCurrent(root: string, sha: string) {
  */
 function readBuildStamp(root: string): { sha?: unknown; outputs?: unknown; } | null {
   if (!existsSync(join(root, BUILD_STAMP))) return null;
+  return parseBuildStampOrNull(root);
+}
+
+function parseBuildStampOrNull(root: string): { sha?: unknown; outputs?: unknown; } | null {
   try {
     return JSON.parse(readFileSync(join(root, BUILD_STAMP), "utf8"));
   } catch {

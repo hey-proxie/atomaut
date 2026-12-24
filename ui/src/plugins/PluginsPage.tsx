@@ -65,11 +65,34 @@ function Reading() {
  * answer, since it is sent the bases the instance last answered; while the settings are, so do Review, Save and Restore of the host file.
  */
 function Content() {
+  const reads = usePluginsReads();
+  const flows = useChangeFlows(reads);
+  const [tab, setTab] = useState<Tab>("integrations");
+  const [open, setOpen] = useState<string | null>("tracker");
+  return (
+    <>
+      <PluginsScreen reads={reads} flows={flows} tabs={{ tab, setTab, open, setOpen }} />
+      <PluginsDialogs reads={reads} flows={flows} />
+    </>
+  );
+}
+
+type Reads = ReturnType<typeof usePluginsReads>;
+
+type Flows = ReturnType<typeof useChangeFlows>;
+
+function usePluginsReads() {
   const { client, connection, queue, checkNow } = useShell();
   const plugins = useProvidedPluginsRead() ?? NOT_READ_YET;
   const settings = usePoll<SettingsView>(client.settings, { connection, repeat: false, isEmpty: () => false });
   const state = useDrafts(connection?.name ?? "");
   const rows = useMemo(() => (settings.data === null ? [] : editableRows(settings.data)), [settings.data]);
+  const unknown = unreachableRead(plugins, queue);
+  return { client, connection, checkNow, plugins, settings, state, rows, unknown };
+}
+
+function useChangeFlows(reads: Reads) {
+  const { client, plugins, settings, state, rows } = reads;
   const readAgain = () => {
     settings.refresh();
     plugins.refresh();
@@ -78,34 +101,75 @@ function Content() {
   const changing = useChanges({ client, read: readAgain, held: { answer: plugins.data, state: plugins.state }, started: flow.clearOutcome });
   const changes = plugins.cached ? { ...changing, busy: true } : changing;
   const busy = flow.busy || settings.cached;
-  const [tab, setTab] = useState<Tab>("integrations");
-  const [open, setOpen] = useState<string | null>("tracker");
-  const local = isLocal(connection);
-  const unknown = unreachableRead(plugins, queue);
-  const bars = local ? filesStaged(flow.staging.staged).map((file) => ({ file, count: stagedIn(flow.staging.staged, file).length })) : [];
-  const discard = (file: EditFile) => state.discard(rows.filter((row) => row.file === file && state.drafts[idOf(row)] !== undefined).map(idOf));
-  const retry = () => {
-    checkNow();
-    plugins.refresh();
-  };
+  return { flow, changes, busy, readAgain };
+}
+
+function PluginsScreen({ reads, flows, tabs }: Readonly<{ reads: Reads; flows: Flows; tabs: Views }>) {
+  const { connection, plugins, unknown, settings } = reads;
   const viewWords = settings.refusal ?? "Reading the settings…";
   return (
+    <div className="plugins">
+      <Header />
+      <Lifecycle view={unknown ? { ...plugins, state: "ready" } : plugins} skeleton={<Reading />} empty={null} connection={connection?.name ?? ""}>
+        {(answer) => <Loaded answer={answer} unknown={unknown} view={settings.data} viewWords={viewWords} changes={flows.changes} onRetry={retryUnknown(reads)} onReadAgain={clearThen(flows.changes, flows.readAgain)} editing={editingOf(reads, flows)} flowBanner={flowBannerOf(flows)} {...tabs} />}
+      </Lifecycle>
+    </div>
+  );
+}
+
+function PluginsDialogs({ reads, flows }: Readonly<{ reads: Reads; flows: Flows }>) {
+  const { flow, changes, busy } = flows;
+  const bars = barsOf(reads, flows);
+  return (
     <>
-      <div className="plugins">
-        <Header />
-        <Lifecycle view={unknown ? { ...plugins, state: "ready" } : plugins} skeleton={<Reading />} empty={null} connection={connection?.name ?? ""}>
-          {(answer) => (
-            <Loaded answer={answer} unknown={unknown} view={settings.data} viewWords={viewWords} changes={changes} onRetry={retry} onReadAgain={() => { changes.clear(); readAgain(); }} tab={tab} setTab={setTab} open={open} setOpen={setOpen}
-              editing={{ drafts: state.drafts, staged: flow.staging.staged, problems: flow.staging.problems, type: state.type }}
-              flowBanner={<OutcomeBanner outcome={flow.outcome} actions={{ busy, onRestore: () => { changes.clear(); if (flow.outcome?.kind === "saved") flow.restore(flow.outcome.file); }, onReadAgain: () => { changes.clear(); flow.readAgain(); } }} />} />
-          )}
-        </Lifecycle>
-      </div>
-      <UnsavedBars files={bars} busy={busy || changes.busy} onDiscard={discard} onReview={(file) => { changes.clear(); flow.openReview(file); }} />
+      <UnsavedBars files={bars} busy={busy || changes.busy} onDiscard={discardOf(reads)} onReview={reviewOf(flows)} />
       {flow.review === null ? null : <ReviewDialog review={flow.review} busy={busy} onBack={flow.closeReview} onSave={flow.save} />}
       {changes.pending === null ? null : <ConfirmDialog pending={changes.pending} onCancel={changes.cancel} onConfirm={changes.confirm} />}
     </>
   );
+}
+
+function retryUnknown({ checkNow, plugins }: Reads): () => void {
+  return () => {
+    checkNow();
+    plugins.refresh();
+  };
+}
+
+function clearThen(changes: Changes, next: () => void): () => void {
+  return () => {
+    changes.clear();
+    next();
+  };
+}
+
+function editingOf({ state }: Reads, { flow }: Flows): Omit<Editing, "remote"> {
+  return { drafts: state.drafts, staged: flow.staging.staged, problems: flow.staging.problems, type: state.type };
+}
+
+function flowBannerOf({ flow, changes, busy }: Flows): ReactNode {
+  const onRestore = () => {
+    changes.clear();
+    if (flow.outcome?.kind === "saved") flow.restore(flow.outcome.file);
+  };
+  const onReadAgain = clearThen(changes, () => flow.readAgain());
+  return <OutcomeBanner outcome={flow.outcome} actions={{ busy, onRestore, onReadAgain }} />;
+}
+
+function barsOf({ connection }: Reads, { flow }: Flows) {
+  if (!isLocal(connection)) return [];
+  return filesStaged(flow.staging.staged).map((file) => ({ file, count: stagedIn(flow.staging.staged, file).length }));
+}
+
+function discardOf({ state, rows }: Reads): (file: EditFile) => void {
+  return (file) => state.discard(rows.filter((row) => row.file === file && state.drafts[idOf(row)] !== undefined).map(idOf));
+}
+
+function reviewOf({ flow, changes }: Flows): (file: EditFile) => void {
+  return (file) => {
+    changes.clear();
+    flow.openReview(file);
+  };
 }
 
 /**
@@ -125,27 +189,57 @@ function Content() {
  * @param props.open the concern whose card is open, or null
  * @param props.setOpen opens a concern's card, or closes it with null
  */
-function Loaded({ answer, unknown, view, viewWords, changes, editing, onRetry, onReadAgain, flowBanner, tab, setTab, open, setOpen }: LoadedProps) {
+function Loaded(props: LoadedProps) {
   const { connection } = useShell();
+  return (
+    <PageProvider value={pageOf(props, connection)}>
+      <LoadedStatus {...props} />
+      <LoadedNotes answer={props.answer} />
+      <LoadedTabs {...props} />
+    </PageProvider>
+  );
+}
+
+function pageOf({ answer, unknown, changes, view, viewWords, editing }: LoadedProps, connection: ViewConnection | null) {
   const remote = remoteNoteOf(connection);
   const controls = remote === null && answer.note === null;
   const instance = unknown ? (connection?.name ?? "") : null;
   const unchecked = uncheckedWords(answer, instance);
-  const page = { answer, instance, unchecked, controls, changes, view, viewWords, editing: { ...editing, remote: controls ? null : (remote ?? answer.note) } };
+  return { answer, instance, unchecked, controls, changes, view, viewWords, editing: { ...editing, remote: controls ? null : (remote ?? answer.note) } };
+}
+
+function LoadedStatus({ answer, unknown, changes, flowBanner, onRetry, onReadAgain }: LoadedProps) {
+  const { connection } = useShell();
   const age = checkedWords(answer, Date.now());
   return (
-    <PageProvider value={page}>
+    <>
       {age === null ? null : <p className="plugins-checked">{age}</p>}
       {unknown ? <UnknownBanner instance={connection?.name ?? ""} onRetry={onRetry} /> : null}
       <NoticeBanner notice={changes.notice} busy={changes.busy} onReadAgain={onReadAgain} />
       {flowBanner}
+    </>
+  );
+}
+
+function LoadedNotes({ answer }: Readonly<{ answer: PluginsAnswer }>) {
+  const { connection } = useShell();
+  const remote = remoteNoteOf(connection);
+  return (
+    <>
       {remote === null ? null : <p className="plugins-remote">{remote}</p>}
       {answer.note === null ? null : <HostNote note={answer.note} />}
+    </>
+  );
+}
+
+function LoadedTabs({ answer, tab, setTab, open, setOpen }: LoadedProps) {
+  return (
+    <>
       <PluginTabs tab={tab} counts={{ integrations: answer.concerns.length, claude: answer.claude.plugins.length }} onChoose={setTab} />
       <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} className="plugin-panel-tab">
         {tab === "integrations" ? <Integrations answer={answer} open={open} onOpen={setOpen} /> : <ClaudeTab />}
       </div>
-    </PageProvider>
+    </>
   );
 }
 

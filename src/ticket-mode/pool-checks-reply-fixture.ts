@@ -27,6 +27,6 @@ export async function answerAfterReplyBy(author: string) {
   const ctx = { codeHost: host, now: () => NOW, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: BOARD } } as unknown as PoolContext;
   const entry = { ticket: { key: "A11-294", description: "" }, paths: [], phase: "finished", startedAt: NOW - 30 * MINUTE, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] },
     pullStates: { [URL_1]: "open" }, checkHeads: { [URL_1]: { head: HEAD, step: "round" } } } as unknown as Entry;
-  const { heads } = await answerChecks(ctx, entry, [{ url: URL_1, read: red }]);
+  const { heads } = await answerChecks(ctx, entry, { open: [{ url: URL_1, read: red }] });
   return { reruns: host.checksAndClaims.reruns.length, step: heads[URL_1]?.step, rerunFor: heads[URL_1]?.rerun?.for };
 }

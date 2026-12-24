@@ -19,6 +19,15 @@ const CHANGED = [{ kind: "removed", text: "Refs NBF-1" }, { kind: "removed", tex
 /** The clock of a test, in milliseconds. */
 const clock = { ms: 0 };
 
+async function assertBodyFixReReviewed(why: string, state: Partial<Entry>) {
+  const { reviewer, pool, pull, entry } = await blockedWhile({ ...RUNNING, ...state });
+  pull.body = FIXED;
+  await pool.reviewNewHeads();
+  assert.equal(reviewer.started.length, 2, why);
+  assert.deepEqual(reviewer.briefs[1]?.rereview?.body, CHANGED, why);
+  assert.equal(entry().rounds, 1, why);
+}
+
 /**
  * The state of NBF-1 as the reviewer blocks: `state` is set on the run, which holds pull request 1 of `REPO` as its round's (`review`) and last finished, or was started, before the block. A block that comes after the run has stopped starts no round, so the chairman's body fix would otherwise never be looked at.
  * @param state the fields of the run to set, such as its phase or outcome
@@ -63,12 +72,7 @@ test("A11-274: a parked run that stopped without an outcome before the block has
 
 test("A11-274: a running run waiting in its terminal, and one idle on a working note, have a body fix re-reviewed within one sweep", async () => {
   for (const [why, state] of [["on a dialog", { waiting: true }], ["idle on a working note", { working: { reason: "step 2", at: 12 * MINUTE, idleSince: 12 * MINUTE } }]] as const) {
-    const { reviewer, pool, pull, entry } = await blockedWhile({ ...RUNNING, ...state });
-    pull.body = FIXED;
-    await pool.reviewNewHeads();
-    assert.equal(reviewer.started.length, 2, why);
-    assert.deepEqual(reviewer.briefs[1]?.rereview?.body, CHANGED, why);
-    assert.equal(entry().rounds, 1, why);
+    await assertBodyFixReReviewed(why, state);
   }
 });
 

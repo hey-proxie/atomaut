@@ -16,7 +16,7 @@ const PUSH: RepoHold = { kind: "push", reason: "remote: denied", since: 10, by: 
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 20, configured: "a/x", movedTo: "b/y" };
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const queueOf = (keys: readonly string[], over: Partial<Entry> = {}, held?: Queue["repoHolds"]): Queue => {
-  const queue = resumeQueue(enqueue(emptyQueue(3), keys.map(ticket), { model: "sonnet", effort: "high" }, 0, null));
+  const queue = resumeQueue(enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
   return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: 100, paths: [], ...over })), ...(held === undefined ? {} : { repoHolds: held }) };
 };
 
@@ -64,15 +64,15 @@ test("holdWords says what holds the repository and how it is cleared", () => {
 test("nextStarts leaves a queued run of a held repository queued, starts one of another, and starts a run of the repository once it is released", () => {
   const held = queueOf(["NBF-1", "NBF-2"], {}, { x: PUSH });
   const withRepos: Queue = { ...held, entries: [{ ...held.entries[0], plannedRepo: "x" }, { ...held.entries[1], plannedRepo: "y" }] };
-  assert.deepEqual(nextStarts(withRepos, 0, 4, 100).map((entry) => entry.ticket.key), ["NBF-2"]);
-  assert.deepEqual(nextStarts(releaseRepo(withRepos, "x"), 0, 4, 100).map((entry) => entry.ticket.key), ["NBF-1", "NBF-2"]);
+  assert.deepEqual(nextStarts(withRepos, { load: 0, cores: 4, now: 100 }).map((entry) => entry.ticket.key), ["NBF-2"]);
+  assert.deepEqual(nextStarts(releaseRepo(withRepos, "x"), { load: 0, cores: 4, now: 100 }).map((entry) => entry.ticket.key), ["NBF-1", "NBF-2"]);
   assert.equal(repoHoldReason(withRepos.entries[0], withRepos), holdWords("x", PUSH));
   assert.equal(repoHoldReason(withRepos.entries[1], withRepos), null);
 });
 
 test("a held repository does not hold a talk session, and a run already running is not a queued run to hold", () => {
   const held = queueOf(["NBF-1"], { plannedRepo: "x", talk: true }, { x: PUSH });
-  assert.equal(nextStarts(held, 0, 4, 100).length, 1);
+  assert.equal(nextStarts(held, { load: 0, cores: 4, now: 100 }).length, 1);
   const running: Queue = { ...held, entries: [{ ...held.entries[0], talk: false, phase: "running" }] };
   assert.equal(repoHoldReason(running.entries[0], running), null);
 });
@@ -87,7 +87,7 @@ test("a held repository does not hold the planner's round for a wait cycle, whic
   const queue = queueOf(["NBF-1"], { plannedRepo: "x", cycleRound: { id: "c1", sentence: "a waits on b", edges: [] } } as unknown as Partial<Entry>, { x: PUSH });
   assert.equal(heldRepoOf(queue.entries[0], queue), undefined);
   assert.equal(repoHoldReason(queue.entries[0], queue), null);
-  assert.deepEqual(nextStarts(queue, 0, 4, 100).map((entry) => entry.ticket.key), ["NBF-1"]);
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 4, now: 100 }).map((entry) => entry.ticket.key), ["NBF-1"]);
 });
 
 test("a failed check holds a repository only for the access reason, and not when it could not read the checkout's branch", () => {

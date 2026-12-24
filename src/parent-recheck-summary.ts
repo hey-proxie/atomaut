@@ -26,12 +26,20 @@ function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/parent-recheck-summary.ts <log-file>" });
   const path = process.argv[2];
   if (!path) {
-    process.stderr.write("usage: node packages/agent-org/src/parent-recheck-summary.ts <log-file>\n");
-    process.exitCode = 2;
+    reportMissingLogPath();
     return;
   }
   const text = readFileSync(path, "utf8");
-  const { verdict, notOkLines, failCount, reason } = summarizeTestLog(text);
+  printSummary(summarizeTestLog(text));
+}
+
+function reportMissingLogPath(): void {
+  process.stderr.write("usage: node packages/agent-org/src/parent-recheck-summary.ts <log-file>\n");
+  process.exitCode = 2;
+}
+
+function printSummary(summary: ReturnType<typeof summarizeTestLog>): void {
+  const { verdict, notOkLines, failCount, reason } = summary;
   if (verdict === "fail") {
     process.stdout.write(`# fail ${failCount ?? notOkLines.length}\n`);
     for (const line of notOkLines) process.stdout.write(`${line}\n`);
@@ -53,20 +61,27 @@ function main() {
  */
 export function summarizeTestLog(text: string): { verdict: "fail" | "unknown"; notOkLines: string[]; failCount: number | null; reason: string | null; } {
   const notOkLines = text.split("\n").filter((line) => /^not ok \d+/.test(line));
-  const failMatch = /^# fail (\d+)/m.exec(text);
-  const failCount = failMatch ? Number(failMatch[1]) : null;
-
+  const failCount = failCountOf(text);
   if (notOkLines.length > 0) {
     return { verdict: "fail", notOkLines, failCount, reason: null };
   }
-  if (failCount !== null && failCount > 0) {
-    return { verdict: "unknown", notOkLines: [], failCount,
-      reason: `the log states "# fail ${failCount}" but names no "not ok" line -- the summary line and `
-        + "the detail lines disagree, so neither is trusted alone" };
-  }
-  return { verdict: "unknown", notOkLines: [], failCount,
-    reason: "no \"not ok\" line or \"# fail N > 0\" summary found in the log -- this is not a node:test TAP "
-      + "failure this function recognises, so the cause cannot be named" };
+  const reason = failCount !== null && failCount > 0 ? mismatchedSummaryReason(failCount) : unrecognisedLogReason();
+  return { verdict: "unknown", notOkLines: [], failCount, reason };
+}
+
+function failCountOf(text: string): number | null {
+  const failMatch = /^# fail (\d+)/m.exec(text);
+  return failMatch ? Number(failMatch[1]) : null;
+}
+
+function mismatchedSummaryReason(failCount: number): string {
+  return `the log states "# fail ${failCount}" but names no "not ok" line -- the summary line and `
+    + "the detail lines disagree, so neither is trusted alone";
+}
+
+function unrecognisedLogReason(): string {
+  return "no \"not ok\" line or \"# fail N > 0\" summary found in the log -- this is not a node:test TAP "
+    + "failure this function recognises, so the cause cannot be named";
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

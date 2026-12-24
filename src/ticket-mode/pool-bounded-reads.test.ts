@@ -20,12 +20,16 @@ async function logged(run: () => Promise<void>): Promise<string> {
   const said: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
+  await restoringStderr(run, write);
+  return said.join("");
+}
+
+async function restoringStderr(run: () => Promise<void>, write: typeof process.stderr.write): Promise<void> {
   try {
     await run();
   } finally {
     process.stderr.write = write;
   }
-  return said.join("");
 }
 
 /**
@@ -152,11 +156,11 @@ test("A11-359: whyNothingStarts says what holds the queue: nothing queued or no 
   const { store } = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], max: 3 });
   const queue = store.get();
   const NOW = 1_000_000;
-  assert.equal(whyNothingStarts({ ...queue, entries: [] }, 1, 4, NOW), null, "nothing is queued");
-  assert.equal(whyNothingStarts({ ...queue, max: 0 }, 1, 4, NOW), null, "a full board starts nothing and says nothing");
-  assert.equal(whyNothingStarts({ ...queue, paused: true }, 1, 4, NOW), "3 queued, and the queue is paused");
-  assert.equal(whyNothingStarts(queue, 5.25, 4, NOW), "3 queued, and the host's load is past its 4 cores", "the load is not in the line, which would then be new on every pass");
+  assert.equal(whyNothingStarts({ ...queue, entries: [] }, { load: 1, cores: 4, now: NOW }), null, "nothing is queued");
+  assert.equal(whyNothingStarts({ ...queue, max: 0 }, { load: 1, cores: 4, now: NOW }), null, "a full board starts nothing and says nothing");
+  assert.equal(whyNothingStarts({ ...queue, paused: true }, { load: 1, cores: 4, now: NOW }), "3 queued, and the queue is paused");
+  assert.equal(whyNothingStarts(queue, { load: 5.25, cores: 4, now: NOW }), "3 queued, and the host's load is past its 4 cores", "the load is not in the line, which would then be new on every pass");
   const held = { ...queue, entries: queue.entries.map((entry, at) => (at === 0 ? { ...entry, blockers: [BLOCKED], blockersReadAt: NOW, paths: [] } : at === 1 ? { ...entry, blockersFailure: { error: "Linear answered 500", retryAt: NOW + 25_000 } } : { ...entry, blockers: [], blockersReadAt: NOW, paths: undefined })) };
-  assert.equal(whyNothingStarts({ ...held, entries: held.entries.map((entry, at) => (at === 2 ? { ...entry, plan: undefined, review: undefined } : entry)) }, 1, 4, NOW),
+  assert.equal(whyNothingStarts({ ...held, entries: held.entries.map((entry, at) => (at === 2 ? { ...entry, plan: undefined, review: undefined } : entry)) }, { load: 1, cores: 4, now: NOW }),
     "3 queued with free slots, and none starts: NBF-1 (Waits for NBF-0: no repository is planned for this ticket, so it cannot stack); NBF-2 (blockers unread: Linear answered 500); NBF-3 (plan unread: not read yet)", "the time a retry is at is left out, so a read that keeps failing is said once");
 });

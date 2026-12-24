@@ -52,11 +52,14 @@ const lockFiles = (dir: string): string[] => Array.from({ length: SLOT_COUNT }, 
 const isLocked = (file: string): boolean => spawnSync("flock", ["--nonblock", file, "true"]).status !== 0;
 const runsLogged = (dir: string): number => (existsSync(join(dir, RUNS_LOG)) ? readFileSync(join(dir, RUNS_LOG), "utf8").split("\n").filter(Boolean).length : 0);
 
-/** Hold slot `index` of `dir` from another process, until this file ends. */
+/** Hold slot `index` of `dir` from another process, until this file ends. On a host without `flock` it fails at once, and does not wait for a holder that never started. */
 async function holdSlotOf(dir: string, index: number): Promise<void> {
   const holder = spawn("flock", [lockFiles(dir)[index], "sh", "-c", "echo held; exec sleep 120"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
-  endings.push(() => process.kill(-holder.pid!, "SIGKILL"));
-  await new Promise((done) => holder.stdout?.once("data", done));
+  if (holder.pid !== undefined) endings.push(() => process.kill(-holder.pid!, "SIGKILL"));
+  await new Promise((done, fail) => {
+    holder.once("error", fail);
+    holder.stdout?.once("data", done);
+  });
   assert.ok(isLocked(lockFiles(dir)[index]));
 }
 

@@ -114,7 +114,7 @@ test("HEY-120: a failed login check holds every start, and the one item names th
   assert.deepEqual(run.store.get().claudeLogin, { since: T0, via: "check", host: HOST });
   const signals = loadSignals(run.settings.stateDir);
   assert.deepEqual(signals.map(({ kind, key, target, reason }) => ({ kind, key, target, reason })), [{ kind: "claude-login", key: null, target: HOST, reason: SENTENCE }]);
-  assert.equal(deliberateHold(run.store.get(), 1, 14, run.now()), `2 queued, and ${SENTENCE}`, "the watchdog reads a deliberate hold and does not restart the instance for `no-start`");
+  assert.equal(deliberateHold(run.store.get(), { load: 1, cores: 14, now: run.now() }), `2 queued, and ${SENTENCE}`, "the watchdog reads a deliberate hold and does not restart the instance for `no-start`");
   await run.advance(0);
   assert.deepEqual(run.pool.hostAlerts().map(({ sentence }) => sentence), [SENTENCE]);
   const written = readFileSync(boardSignalsPath(run.settings.stateDir), "utf8");

@@ -25,13 +25,22 @@ const quotable = (decisions: string | null | undefined): string[] => (decisions 
 export function disputedDecision(replies: readonly string[], decisions: readonly (string | null | undefined)[]): string | null {
   const quoted = decisions.flatMap(quotable);
   for (const reply of replies) {
-    const said = disputeLine(reply);
+    const said = disputeIn(reply, quoted);
     if (said !== null) return said;
-    const flat = plain(reply.replace(/\n/g, " "));
-    const hit = quoted.find((line) => flat.includes(line));
-    if (hit !== undefined) return hit;
   }
   return null;
+}
+
+/**
+ * The dispute a reply makes, as {@link disputedDecision} reads it: the line it says so in, or else the quoted decision line it contains, or null.
+ * @param reply one of the worker's replies
+ * @param quoted the decision lines long enough to be quoted, as {@link plain} reads them
+ */
+function disputeIn(reply: string, quoted: readonly string[]): string | null {
+  const said = disputeLine(reply);
+  if (said !== null) return said;
+  const flat = plain(reply.replace(/\n/g, " "));
+  return quoted.find((line) => flat.includes(line)) ?? null;
 }
 
 /**

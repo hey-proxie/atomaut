@@ -84,13 +84,14 @@ export type FixReading = { status: "row"; row: FixRow } | { status: "none" } | {
  * (`I could not read it`, `not known`) and never costs the event.
  * @param events the events to annotate
  * @param readers the readers the two lines are read through
- * @param log writes a line for a failed read
- * @param now the clock, in epoch milliseconds, that durations are counted to
+ * @param options the clock and the writer of failed reads
+ * @param options.log writes a line for a failed read
+ * @param options.now the clock, in epoch milliseconds, that durations are counted to
  */
-export async function withMeaning(events: Record<string, unknown>[], readers: Record<string, unknown>, log: (line: string) => void, now: number): Promise<Record<string, unknown>[]> {
+export async function withMeaning(events: Record<string, unknown>[], readers: Record<string, unknown>, { log, now }: { log: (line: string) => void; now: number }): Promise<Record<string, unknown>[]> {
   return Promise.all(events.map(async (event) => {
     const key = String(event.key);
-    const more = event.resolved === true ? await lastedLine(readers, key, now, log) : meaningLines(key, await readFix(readers, key, log), now);
+    const more = event.resolved === true ? await lastedLine(readers, key, { now, log }) : meaningLines(key, await readFix(readers, key, log), now);
     return { ...event, text: `${event.text}\n${more}` };
   }));
 }
@@ -101,10 +102,11 @@ export async function withMeaning(events: Record<string, unknown>[], readers: Re
  * `null` or a throw is `not known`: a duration nobody could read is never a short one.
  * @param readers the readers, which may hold `readEpisodeStart`
  * @param key the event key whose episode is read
- * @param now the clock, in epoch milliseconds
- * @param log writes a line for a failed read
+ * @param options the clock and the writer of failed reads
+ * @param options.now the clock, in epoch milliseconds
+ * @param options.log writes a line for a failed read
  */
-async function lastedLine(readers: Record<string, unknown>, key: string, now: number, log: (line: string) => void): Promise<string> {
+async function lastedLine(readers: Record<string, unknown>, key: string, { now, log }: { now: number; log: (line: string) => void }): Promise<string> {
   try {
     return await readLastedLine(readers, key, now);
   } catch (error) {

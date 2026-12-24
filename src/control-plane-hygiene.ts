@@ -47,62 +47,8 @@ export type QuotaReading = { mountOptions: string | null, quota: UserQuota | nul
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "pnpm run hygiene:report" });
 
-  const trees = worktrees(REPO_ROOT);
-  const nmStates = trees.map((t) => linkState(join(t, "node_modules")));
-  const venvStates = trees.map((t) => linkState(join(t, ".venv")));
-  const nmRealBytes = trees.reduce((sum, t, i) => sum + (nmStates[i] === "real" ? du(join(t, "node_modules")) : 0), 0);
-  const venvRealBytes = trees.reduce((sum, t, i) => sum + (venvStates[i] === "real" ? du(join(t, ".venv")) : 0), 0);
-  const runsBytes = du(join(REPO_ROOT, "runs"));
-  const diskFreeOut = execFileSync("df", ["-k", homedir()], { encoding: "utf8" }).trim().split("\n").pop() ?? "";
-  const diskFreeKb = Number(diskFreeOut.trim().split(/\s+/)[3]);
-  const trap = distTrapReport(REPO_ROOT);
-
-  const rows: Array<[string, string, string]> = [
-    ["Worktrees registered", `${trees.length}`,
-      "RULE: prune stale/fully-merged trees regularly; `git worktree remove` refuses a dirty tree by "
-      + "design, which is the existing safety net. Manual practice today (dispatcher), no new command."],
-    ["node_modules — real (own install)", `${nmStates.filter((s) => s === "real").length} of ${trees.length}, ${humanMb(nmRealBytes)}`,
-      "DEFAULT since #57 (pnpm 3/6, #2300): a worktree gets its own with `pnpm install --frozen-lockfile` "
-      + "(`corepack pnpm install --frozen-lockfile` where pnpm is not on PATH) -- hard-linked from one "
-      + "content-addressed store, so an install costs seconds rather than a per-unit choice "
-      + "between disk and staleness. The 2026-09-06 figure (25 trees at ~169 MB each, 3.4 GB) was taken when "
-      + "an install was a full copy."],
-    ["node_modules — symlinked to primary", `${nmStates.filter((s) => s === "symlink").length} of ${trees.length}`,
-      "LEGACY, being retired: such a tree reads the PRIMARY's `dist` (#2181), and `pnpm install` refuses to "
-      + "run through the link (`.pnpmfile.cjs`). `rm node_modules` (the link: no trailing slash, no -r) "
-      + "then `pnpm install --frozen-lockfile`. Converting them is host housekeeping; this row only counts."],
-    ["node_modules — missing (no install, no symlink)", `${nmStates.filter((s) => s === "missing").length} of ${trees.length}`,
-      "EXPECTED for a worktree mid-setup (created but `pnpm install --frozen-lockfile` not yet run) or one "
-      + "kept only for its git history. Not a defect on its own; becomes one only if a worktree is actually "
-      + "being worked in this state, which this script cannot tell from the outside."],
-    [".venv — real (own copy)", `${venvStates.filter((s) => s === "real").length} of ${trees.length}, ${humanMb(venvRealBytes)}`,
-      "RULE: always symlink `.venv` to the primary's, never install a fresh one per worktree -- one real "
-      + "copy (the primary's) is correct; any other is the accumulator to fix by hand if this count "
-      + "ever exceeds 1."],
-    ["Per-worktree `dist`, for packages another package imports by name",
-      `${trap.exposed.length} of ${trap.importedByOthers} exposed (${trap.checked} packages checked)`,
-      trap.protectedByRoot
-        ? "VERIFIED, not assumed: the repo ROOT's own `prepare` script builds every package (#168) -- one "
-          + "coordinated `tsc --build`, run automatically by `pnpm install` the identical way a per-package "
-          + "`prepare` used to, but as ONE process instead of five racing each other. That guarantee is "
-          + "global, so no individual package can be exposed while it holds."
-        : `RULE VIOLATED — the root's own prepare no longer builds everything (#168's own guarantee is `
-          + `broken): ${trap.exposed.map((p) => p.name).join(", ")} resolve into dist/ and are imported `
-          + "by name elsewhere, with nothing left to build them at install time."],
-    ["Local `runs/` copy", humanMb(runsBytes),
-      "RULE (already the answer, restated so nobody re-derives it): KEEP — it is what lets this machine "
-      + "read the corpus at all. Staleness, not size, is the risk; `pnpm run lab:inventory` reports how "
-      + "stale a copy is. Never delete without `orchestrator` — it is a copy several tools read."],
-    tmpQuotaRow(),
-    ["Disk free", `${(diskFreeKb / (1024 * 1024)).toFixed(0)} GB`,
-      "Informational only — not an accumulator, no rule needed at current scale."],
-  ];
-
-  const width = Math.max(...rows.map(([label]) => label.length));
-  for (const [label, measured, rule] of rows) {
-    console.log(`${label.padEnd(width)}  ${measured}`);
-    console.log(`  ${rule}\n`);
-  }
+  const rows = hygieneRows(measureHygiene());
+  printRows(rows);
 
   const refusal = undecidedRefusal(rows);
   if (refusal) {
@@ -110,6 +56,100 @@ function main() {
     process.exit(1);
   }
   process.exit(0);
+}
+
+type DistTrap = ReturnType<typeof distTrapReport>;
+type Measured = { trees: string[]; nmStates: string[]; venvStates: string[]; nmRealBytes: number; venvRealBytes: number; runsBytes: number; diskFreeKb: number; trap: DistTrap };
+
+function measureHygiene(): Measured {
+  const trees = worktrees(REPO_ROOT);
+  const nmStates = trees.map((t) => linkState(join(t, "node_modules")));
+  const venvStates = trees.map((t) => linkState(join(t, ".venv")));
+  const nmRealBytes = trees.reduce((sum, t, i) => sum + (nmStates[i] === "real" ? du(join(t, "node_modules")) : 0), 0);
+  const venvRealBytes = trees.reduce((sum, t, i) => sum + (venvStates[i] === "real" ? du(join(t, ".venv")) : 0), 0);
+  const runsBytes = du(join(REPO_ROOT, "runs"));
+  const diskFreeKb = diskFreeKbOf();
+  const trap = distTrapReport(REPO_ROOT);
+  return { trees, nmStates, venvStates, nmRealBytes, venvRealBytes, runsBytes, diskFreeKb, trap };
+}
+
+function diskFreeKbOf(): number {
+  const diskFreeOut = execFileSync("df", ["-k", homedir()], { encoding: "utf8" }).trim().split("\n").pop() ?? "";
+  return Number(diskFreeOut.trim().split(/\s+/)[3]);
+}
+
+function hygieneRows(measured: Measured): Array<[string, string, string]> {
+  return [worktreeRow(measured.trees), nodeModulesRealRow(measured), nodeModulesSymlinkRow(measured), nodeModulesMissingRow(measured),
+    venvRealRow(measured), distRow(measured.trap), runsRow(measured.runsBytes), tmpQuotaRow(), diskFreeRow(measured.diskFreeKb)];
+}
+
+function printRows(rows: Array<[string, string, string]>): void {
+  const width = Math.max(...rows.map(([label]) => label.length));
+  for (const [label, measured, rule] of rows) {
+    console.log(`${label.padEnd(width)}  ${measured}`);
+    console.log(`  ${rule}\n`);
+  }
+}
+
+function worktreeRow(trees: string[]): [string, string, string] {
+  return ["Worktrees registered", `${trees.length}`,
+    "RULE: prune stale/fully-merged trees regularly; `git worktree remove` refuses a dirty tree by "
+    + "design, which is the existing safety net. Manual practice today (dispatcher), no new command."];
+}
+
+function nodeModulesRealRow(measured: Measured): [string, string, string] {
+  return ["node_modules — real (own install)", `${measured.nmStates.filter((s) => s === "real").length} of ${measured.trees.length}, ${humanMb(measured.nmRealBytes)}`,
+    "DEFAULT since #57 (pnpm 3/6, #2300): a worktree gets its own with `pnpm install --frozen-lockfile` "
+    + "(`corepack pnpm install --frozen-lockfile` where pnpm is not on PATH) -- hard-linked from one "
+    + "content-addressed store, so an install costs seconds rather than a per-unit choice "
+    + "between disk and staleness. The 2026-09-06 figure (25 trees at ~169 MB each, 3.4 GB) was taken when "
+    + "an install was a full copy."];
+}
+
+function nodeModulesSymlinkRow(measured: Measured): [string, string, string] {
+  return ["node_modules — symlinked to primary", `${measured.nmStates.filter((s) => s === "symlink").length} of ${measured.trees.length}`,
+    "LEGACY, being retired: such a tree reads the PRIMARY's `dist` (#2181), and `pnpm install` refuses to "
+    + "run through the link (`.pnpmfile.cjs`). `rm node_modules` (the link: no trailing slash, no -r) "
+    + "then `pnpm install --frozen-lockfile`. Converting them is host housekeeping; this row only counts."];
+}
+
+function nodeModulesMissingRow(measured: Measured): [string, string, string] {
+  return ["node_modules — missing (no install, no symlink)", `${measured.nmStates.filter((s) => s === "missing").length} of ${measured.trees.length}`,
+    "EXPECTED for a worktree mid-setup (created but `pnpm install --frozen-lockfile` not yet run) or one "
+    + "kept only for its git history. Not a defect on its own; becomes one only if a worktree is actually "
+    + "being worked in this state, which this script cannot tell from the outside."];
+}
+
+function venvRealRow(measured: Measured): [string, string, string] {
+  return [".venv — real (own copy)", `${measured.venvStates.filter((s) => s === "real").length} of ${measured.trees.length}, ${humanMb(measured.venvRealBytes)}`,
+    "RULE: always symlink `.venv` to the primary's, never install a fresh one per worktree -- one real "
+    + "copy (the primary's) is correct; any other is the accumulator to fix by hand if this count "
+    + "ever exceeds 1."];
+}
+
+function distRow(trap: DistTrap): [string, string, string] {
+  return ["Per-worktree `dist`, for packages another package imports by name",
+    `${trap.exposed.length} of ${trap.importedByOthers} exposed (${trap.checked} packages checked)`,
+    trap.protectedByRoot
+      ? "VERIFIED, not assumed: the repo ROOT's own `prepare` script builds every package (#168) -- one "
+        + "coordinated `tsc --build`, run automatically by `pnpm install` the identical way a per-package "
+        + "`prepare` used to, but as ONE process instead of five racing each other. That guarantee is "
+        + "global, so no individual package can be exposed while it holds."
+      : `RULE VIOLATED — the root's own prepare no longer builds everything (#168's own guarantee is `
+        + `broken): ${trap.exposed.map((p) => p.name).join(", ")} resolve into dist/ and are imported `
+        + "by name elsewhere, with nothing left to build them at install time."];
+}
+
+function runsRow(runsBytes: number): [string, string, string] {
+  return ["Local `runs/` copy", humanMb(runsBytes),
+    "RULE (already the answer, restated so nobody re-derives it): KEEP — it is what lets this machine "
+    + "read the corpus at all. Staleness, not size, is the risk; `pnpm run lab:inventory` reports how "
+    + "stale a copy is. Never delete without `orchestrator` — it is a copy several tools read."];
+}
+
+function diskFreeRow(diskFreeKb: number): [string, string, string] {
+  return ["Disk free", `${(diskFreeKb / (1024 * 1024)).toFixed(0)} GB`,
+    "Informational only — not an accumulator, no rule needed at current scale."];
 }
 
 function humanMb(bytes: number) {
@@ -139,28 +179,41 @@ export function tmpQuotaRow(read: (path: string) => QuotaReading = readTmpQuota)
  * @param exec runs a host command, injectable for a test
  */
 export function readTmpQuota(path: string = TMP, exec: typeof execFileSync = execFileSync): QuotaReading {
-  const reading: QuotaReading = { mountOptions: null, quota: null, quotaError: null, dfFreeBytes: null };
+  const mount = mountOptionsOf(path, exec);
+  if (mount.quotaError !== null) return { mountOptions: null, quota: null, quotaError: mount.quotaError, dfFreeBytes: null };
+  const dfFreeBytes = dfFreeBytesOf(path);
+  const { quota, quotaError } = quotaOf(path, exec);
+  return { mountOptions: mount.mountOptions, quota, quotaError, dfFreeBytes };
+}
+
+function mountOptionsOf(path: string, exec: typeof execFileSync): { mountOptions: string | null; quotaError: string | null } {
   try {
-    reading.mountOptions = String(exec("findmnt", ["-no", "OPTIONS", "-T", path], { encoding: "utf8" })).trim();
+    return { mountOptions: String(exec("findmnt", ["-no", "OPTIONS", "-T", path], { encoding: "utf8" })).trim(), quotaError: null };
   } catch (cause) {
-    reading.quotaError = `findmnt failed: ${errorLine(cause)}`;
-    return reading;
+    return { mountOptions: null, quotaError: `findmnt failed: ${errorLine(cause)}` };
   }
+}
+
+function dfFreeBytesOf(path: string): number | null {
   try {
     const fs = statfsSync(path);
-    reading.dfFreeBytes = fs.bavail * fs.bsize;
+    return fs.bavail * fs.bsize;
   } catch {
-    reading.dfFreeBytes = null;
+    return null;
   }
+}
+
+function quotaOf(path: string, exec: typeof execFileSync): { quota: UserQuota | null; quotaError: string | null } {
   try {
-    const out = String(exec("python3", ["-c", QUOTACTL_PY, path, String(process.getuid?.() ?? -1)], { encoding: "utf8" }));
-    const parsed = JSON.parse(out);
-    if (parsed.error) reading.quotaError = `quotactl_fd: ${parsed.error}`;
-    else reading.quota = parsed;
+    return quotaFromOutput(String(exec("python3", ["-c", QUOTACTL_PY, path, String(process.getuid?.() ?? -1)], { encoding: "utf8" })));
   } catch (cause) {
-    reading.quotaError = `python3 quotactl_fd failed: ${errorLine(cause)}`;
+    return { quota: null, quotaError: `python3 quotactl_fd failed: ${errorLine(cause)}` };
   }
-  return reading;
+}
+
+function quotaFromOutput(out: string): { quota: UserQuota | null; quotaError: string | null } {
+  const parsed = JSON.parse(out);
+  return parsed.error ? { quota: null, quotaError: `quotactl_fd: ${parsed.error}` } : { quota: parsed, quotaError: null };
 }
 
 function errorLine(cause: unknown) {
@@ -181,9 +234,13 @@ export function classifyTmpQuota(reading: QuotaReading): { state: "EXHAUSTED" | 
   if (reading.quota === null) return notMeasurable(reading.quotaError ?? "the quota could not be read");
   const limits = [reading.quota.hardKb, reading.quota.softKb].filter((kb) => kb > 0);
   if (limits.length === 0) return notMeasurable("usrquota is on but no limit is set for this user");
+  return usedVerdict(reading.quota, limits);
+}
+
+function usedVerdict(quota: UserQuota, limits: number[]): { state: "EXHAUSTED" | "CONSTRAINED" | "OK"; detail: string; } {
   const limitBytes = Math.min(...limits) * KIB;
-  const usedFraction = reading.quota.usedBytes / limitBytes;
-  const detail = `${humanMb(reading.quota.usedBytes)} of ${humanMb(limitBytes)} used (${(usedFraction * 100).toFixed(0)}%)`;
+  const usedFraction = quota.usedBytes / limitBytes;
+  const detail = `${humanMb(quota.usedBytes)} of ${humanMb(limitBytes)} used (${(usedFraction * 100).toFixed(0)}%)`;
   if (usedFraction >= 1) return { state: "EXHAUSTED", detail };
   return { state: usedFraction >= QUOTA_CONSTRAINED_AT ? "CONSTRAINED" : "OK", detail };
 }
@@ -271,13 +328,19 @@ export function rootPrepareBuildsEverything(repoRoot: string) {
 export function packagesImportedByName(repoRoot: string, packages: WorkspacePackage[]) {
   const bareQuoted = packages.map((p) => `from "${p.name}"`);
   const grepArgs = ["grep", "-l", "-F", ...bareQuoted.flatMap((pattern) => ["-e", pattern])];
-  let rgOut: string[];
+  const rgOut = filesMatchingGrep(repoRoot, grepArgs);
+  return packagesNamedIn({ repoRoot, packages, rgOut });
+}
+
+function filesMatchingGrep(repoRoot: string, grepArgs: string[]): string[] {
   try {
-    rgOut = execFileSync("git", grepArgs, { cwd: repoRoot, encoding: "utf8", env: sandboxGitEnv() })
-      .split("\n").filter(Boolean);
+    return execFileSync("git", grepArgs, { cwd: repoRoot, encoding: "utf8", env: sandboxGitEnv() }).split("\n").filter(Boolean);
   } catch {
-    rgOut = [];
+    return [];
   }
+}
+
+function packagesNamedIn({ repoRoot, packages, rgOut }: { repoRoot: string; packages: WorkspacePackage[]; rgOut: string[]; }): Set<string> {
   const needed: Set<string> = new Set();
   for (const pkg of packages) {
     const pattern = `from "${pkg.name}"`;
@@ -314,9 +377,13 @@ export function worktrees(repoRoot = REPO_ROOT) {
 
 function du(path: string) {
   if (!existsSync(path)) return 0;
+  return duKilobytes(path) * 1024;
+}
+
+function duKilobytes(path: string): number {
   try {
     const out = execFileSync("du", ["-sk", path], { encoding: "utf8" });
-    return Number(out.split("\t")[0]) * 1024;
+    return Number(out.split("\t")[0]);
   } catch {
     return 0;
   }

@@ -20,7 +20,7 @@ import { queueRegenerationWords } from "./generated-files/conflict-words.ts";
 import type { Generated } from "./generated-files/declared.ts";
 import { generatedOf } from "./generated-files/read.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
-import { attempt } from "../lib/attempt.ts";
+import { attempt, attemptAsync } from "../lib/attempt.ts";
 
 export { HOLD_AFTER, MAX_REARMS } from "./pr-state-machine.ts";
 
@@ -32,6 +32,8 @@ type Pull = Readonly<{ url: string; read: PullFeedback }>;
 
 /** What a pass over one pull request's removals found: the lines of a fix round or of a conflict round, if one is due, and the record the entry should hold for it (none: drop what it held). */
 type PullAnswer = Readonly<{ feedback?: string; conflict?: string; record?: QueueHead }>;
+
+type Gathered = { feedback: string[]; conflict: string[]; heads: Record<string, QueueHead>; withoutRound: Record<string, QueueHead> };
 
 /** What a pass over a run's removals found. */
 export type QueueAnswer = Readonly<{
@@ -70,11 +72,9 @@ const holdRefusal = (ctx: PoolContext, url: string): Promise<string | null> => r
 async function refusalOf(ctx: PoolContext, call: HoldCall, stillSo: string): Promise<string | null> {
   const { holdFromQueue } = ctx.codeHost;
   if (holdFromQueue === undefined) return "the code host cannot hold a pull request";
-  try {
-    return (await call(holdFromQueue)) ? null : stillSo;
-  } catch (err) {
-    return messageOf(err);
-  }
+  const asked = await attemptAsync(() => call(holdFromQueue));
+  if (!asked.ok) return messageOf(asked.error);
+  return asked.value ? null : stillSo;
 }
 
 /**
@@ -176,39 +176,50 @@ function isFirstAskBarred(ctx: PoolContext, entry: Entry, url: string): boolean 
  * @param open the open pull requests of the run
  */
 export async function answerQueue(ctx: PoolContext, entry: Entry, open: readonly Pull[]): Promise<QueueAnswer> {
-  const feedback: string[] = [];
-  const conflict: string[] = [];
-  let heads: Record<string, QueueHead> = {};
-  let withoutRound: Record<string, QueueHead> = {};
+  let gathered: Gathered = { feedback: [], conflict: [], heads: {}, withoutRound: {} };
   for (const pull of open) {
-    const answer = await answerPull(ctx, entry, pull, entry.queueHeads?.[pull.url]);
-    if (answer.feedback !== undefined) feedback.push(answer.feedback);
-    if (answer.conflict !== undefined) conflict.push(answer.conflict);
-    const asRecord = answer.record === undefined ? {} : { [pull.url]: answer.record };
-    heads = { ...heads, ...asRecord };
-    withoutRound = { ...withoutRound, ...(answer.feedback !== undefined || answer.conflict !== undefined ? {} : asRecord) };
+    const answer = await answerPull(ctx, entry, { pull, kept: entry.queueHeads?.[pull.url] });
+    gathered = addPullAnswer(gathered, pull.url, answer);
   }
-  return { feedback: feedback.length === 0 ? null : feedback.join("\n"), conflict: conflict.length === 0 ? null : conflict.join("\n"), heads, withoutRound };
+  return { feedback: gathered.feedback.length === 0 ? null : gathered.feedback.join("\n"), conflict: gathered.conflict.length === 0 ? null : gathered.conflict.join("\n"), heads: gathered.heads, withoutRound: gathered.withoutRound };
+}
+
+function addPullAnswer(gathered: Gathered, url: string, answer: PullAnswer): Gathered {
+  if (answer.feedback !== undefined) gathered.feedback.push(answer.feedback);
+  if (answer.conflict !== undefined) gathered.conflict.push(answer.conflict);
+  const asRecord = answer.record === undefined ? {} : { [url]: answer.record };
+  return {
+    feedback: gathered.feedback,
+    conflict: gathered.conflict,
+    heads: { ...gathered.heads, ...asRecord },
+    withoutRound: { ...gathered.withoutRound, ...(answer.feedback !== undefined || answer.conflict !== undefined ? {} : asRecord) },
+  };
 }
 
 /**
  * The answer for one open pull request, given the record the entry has `kept` for it: the machine's steps, made one after the other until it answers, each step's lines logged first. A held one is not answered (HEY-305): nothing is asked of the arm bot, so none of its counts is spent, and no round is started for a removal somebody made on purpose.
  * @param ctx the pool's context, with its settings and code host
  * @param entry the finished run the pull request is in
- * @param pull the open pull request
- * @param kept the record the entry holds for the pull request, if any
+ * @param target the open pull request, and the record the entry holds for it, if any
+ * @param target.pull the open pull request
+ * @param target.kept the record the entry holds for the pull request, if any
  */
-async function answerPull(ctx: PoolContext, entry: Entry, pull: Pull, kept: QueueHead | undefined): Promise<PullAnswer> {
+async function answerPull(ctx: PoolContext, entry: Entry, { pull, kept }: { pull: Pull; kept: QueueHead | undefined }): Promise<PullAnswer> {
   const known = kept?.holding === undefined ? kept : kept.holding.before;
   const note = holdNoteOf(ctx.settings.stateDir, pull.url);
   if (note !== null) return { record: heldRecord(pull, note, known) };
   const seen = queuePullOf(ctx, entry, pull);
-  let step = queueStep(seen, { on: "watch", known });
+  let step = nextQueueStep(entry, seen, { on: "watch", known });
   for (;;) {
-    for (const line of step.say ?? []) log(`${entry.ticket.key}: ${line}`);
     if (step.do === "answer") return { ...briefOf(pull, step.round, generatedOf(ctx, repoOfPull(entry, pull))), record: step.record };
-    step = queueStep(seen, await perform(ctx, entry, pull.url, step));
+    step = nextQueueStep(entry, seen, await perform(ctx, entry, { url: pull.url, step }));
   }
+}
+
+function nextQueueStep(entry: Entry, seen: QueuePull, event: QueueEvent): QueueStep {
+  const step = queueStep(seen, event);
+  for (const line of step.say ?? []) log(`${entry.ticket.key}: ${line}`);
+  return step;
 }
 
 /**
@@ -225,26 +236,31 @@ const heldRecord = ({ read }: Pull, note: string, before: QueueHead | undefined)
  * Make what a step names, and return what the code host answered, as the machine's next event. A first removal for a failed job is rerun before a worker is asked, since a single failing test can be a flake.
  * @param ctx the pool's context, with its code host and clock
  * @param entry the finished run the pull request is in
- * @param url the address of the pull request
- * @param step the step the machine names, which is not an answer
+ * @param request the address of the pull request, and the step the machine names, which is not an answer
+ * @param request.url the address of the pull request
+ * @param request.step the step the machine names, which is not an answer
  */
-async function perform(ctx: PoolContext, entry: Entry, url: string, step: Exclude<QueueStep, { do: "answer" }>): Promise<QueueEvent> {
+async function perform(ctx: PoolContext, entry: Entry, { url, step }:{ url: string; step: Exclude<QueueStep, { do: "answer" }> }): Promise<QueueEvent> {
   switch (step.do) {
     case "release": return { on: "released", record: step.record, why: await releaseUnlessHeld(ctx, url) };
     case "read-runs": return { on: "runs", known: step.known, runs: await readRuns(ctx, url, step.known.retry.runs), now: ctx.now() };
     case "read-failure": return { on: "failure", seen: await readFailed(ctx, url, step) };
-    case "read-jobs": {
-      const failure = await readFailure(ctx, url, step.removal);
-      return { on: "jobs", known: step.known, count: step.count, names: failure === null ? null : jobsToAnswer(failure).map(({ name }) => name) };
-    }
+    case "read-jobs": return await readJobsEvent(ctx, url, step);
     case "rerun-jobs": return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: await ctx.codeHost.rerunFailedChecks(step.addresses), now: ctx.now() };
-    case "record-flakes": {
-      recordFlakes(ctx, entry, url, step);
-      return { on: "flakes-written", then: step.then };
-    }
+    case "record-flakes": return flakesWritten(ctx, entry, { url, step });
     case "ask-arm-bot": return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(ctx, url), now: ctx.now() };
     case "hold": return { on: "held", record: step.record, count: step.count, then: step.then, why: await holdRefusal(ctx, url) };
   }
+}
+
+async function readJobsEvent(ctx: PoolContext, url: string, step: Extract<QueueStep, { do: "read-jobs" }>): Promise<QueueEvent> {
+  const failure = await readFailure(ctx, url, step.removal);
+  return { on: "jobs", known: step.known, count: step.count, names: failure === null ? null : jobsToAnswer(failure).map(({ name }) => name) };
+}
+
+function flakesWritten(ctx: PoolContext, entry: Entry, { url, step }: { url: string; step: Extract<QueueStep, { do: "record-flakes" }> }): QueueEvent {
+  recordFlakes(ctx, entry, { url, step });
+  return { on: "flakes-written", then: step.then };
 }
 
 /**
@@ -262,12 +278,12 @@ async function releaseUnlessHeld(ctx: PoolContext, url: string): Promise<string 
  * Write a passed rerun's tests to the flake log, with its run, the head and the pull request: a log that cannot be written is said and does not keep the pull request out of the queue.
  * @param ctx the pool's context, with its flake log and clock
  * @param entry the finished run the pull request is in
- * @param url the address of the pull request
- * @param step the record-flakes step, with the head and the candidate tests
- * @param step.head the head the rerun passed at
- * @param step.candidates the tests that passed on the rerun
+ * @param record the pull request and the record-flakes step
+ * @param record.url the address of the pull request
+ * @param record.step the step, with the head the rerun passed at and the tests that passed on the rerun
  */
-function recordFlakes(ctx: PoolContext, entry: Entry, url: string, { head, candidates }: Extract<QueueStep, { do: "record-flakes" }>): void {
+function recordFlakes(ctx: PoolContext, entry: Entry, { url, step }: { url: string; step: Extract<QueueStep, { do: "record-flakes" }> }): void {
+  const { head, candidates } = step;
   const at = ctx.now();
   const recorded = attempt(() => ctx.flakes.record(candidates.map((candidate) => ({ ...candidate, head, pull: url, at }))));
   if (!recorded.ok) log(`${entry.ticket.key}: the flakes of ${url} could not be recorded: ${messageOf(recorded.error)}`);
@@ -310,8 +326,12 @@ async function readRun(ctx: PoolContext, repo: string, id: number): Promise<CiRu
  */
 async function readFailure(ctx: PoolContext, url: string, removal: QueueRemoval): Promise<QueueFailure | null> {
   if (removal.groupCommit === null || ctx.codeHost.readQueueFailure === undefined) return null;
+  return readFailureAt(ctx, url, removal.groupCommit);
+}
+
+async function readFailureAt(ctx: PoolContext, url: string, groupCommit: string): Promise<QueueFailure | null> {
   try {
-    return await ctx.codeHost.readQueueFailure(url, removal.groupCommit);
+    return (await ctx.codeHost.readQueueFailure?.(url, groupCommit)) ?? null;
   } catch (err) {
     log(`the merge_group run behind the removal of ${url} could not be read: ${messageOf(err)}`);
     return null;
@@ -361,14 +381,16 @@ async function readJob(ctx: PoolContext, job: QueueFailureJob): Promise<ReadJob>
  * @param url the address of the pull request
  */
 async function armBotRefusal(ctx: PoolContext, url: string): Promise<string | null> {
-  try {
-    const request = stackMergeRequestOf(url);
-    if (request === null) return "it is not a GitHub pull request address";
-    await ctx.codeHost.requestStackMerge?.(request);
-    return null;
-  } catch (err) {
-    return messageOf(err);
-  }
+  const asked = await attemptAsync(() => requestArmBot(ctx, url));
+  if (!asked.ok) return messageOf(asked.error);
+  return asked.value;
+}
+
+async function requestArmBot(ctx: PoolContext, url: string): Promise<string | null> {
+  const request = stackMergeRequestOf(url);
+  if (request === null) return "it is not a GitHub pull request address";
+  await ctx.codeHost.requestStackMerge?.(request);
+  return null;
 }
 
 /**
@@ -382,7 +404,7 @@ function briefOf(pull: Pull, round: QueueRound | undefined, generated: readonly 
   if (round.kind === "conflict") return { conflict: conflictBrief(pull, round.removal, generated) };
   const { removal, failure, jobs, prior } = round.seen;
   const read = { own: jobs.filter(({ check }) => check.infrastructure === null), infrastructure: jobs.filter(({ check }) => check.infrastructure !== null) };
-  return { feedback: failedBrief(pull, removal, failure, read, { rearms: round.rearms, willRearm: round.willRearm, earlier: prior }) };
+  return { feedback: failedBrief({ pull, removal, failure, read, history: { rearms: round.rearms, willRearm: round.willRearm, earlier: prior } }) };
 }
 
 /**
@@ -408,13 +430,14 @@ function conflictBrief({ url, read }: Pull, removal: QueueRemoval, generated: re
 
 /**
  * The brief of a round for a removal after a failed `merge_group` run: what happened, which jobs failed and where, and what to do. PURE.
- * @param pull the open pull request
- * @param removal the removal the queue made
- * @param failure the failing run, or null when it could not be read
- * @param read the failed jobs, split into those the code caused and those of the infrastructure
- * @param then the rearms counted, whether the board will ask again, and the round before
+ * @param brief the open pull request, the removal the queue made, the failing run, the failed jobs, and the rearms
+ * @param brief.pull the open pull request
+ * @param brief.removal the removal the queue made
+ * @param brief.failure the failing run, or null when it could not be read
+ * @param brief.read the failed jobs, split into those the code caused and those of the infrastructure
+ * @param brief.history the rearms counted, whether the board will ask again, and the round before
  */
-function failedBrief(pull: Pull, removal: QueueRemoval, failure: QueueFailure | null, read: Readonly<{ own: readonly ReadJob[]; infrastructure: readonly ReadJob[] }>, then: Readonly<{ rearms: number; willRearm: boolean; earlier?: QueueHead }>): string {
+function failedBrief({ pull, removal, failure, read, history }: { pull: Pull; removal: QueueRemoval; failure: QueueFailure | null; read: Readonly<{ own: readonly ReadJob[]; infrastructure: readonly ReadJob[] }>; history: Readonly<{ rearms: number; willRearm: boolean; earlier?: QueueHead }> }): string {
   const { url, read: feedback } = pull;
   const base = feedback.base ?? "its base branch";
   const run = failure === null ? "" : ` (${failure.runUrl})`;
@@ -423,8 +446,8 @@ function failedBrief(pull: Pull, removal: QueueRemoval, failure: QueueFailure | 
   const named = failure === null ? ["Its merge_group run could not be read, so the failing job is not named."]
     : failure.jobs.length === 0 ? ["The run names no failing job."]
       : read.own.length === 0 ? ownJobLines(read.infrastructure) : [...ownJobLines(read.own), ...read.infrastructure.map(infrastructureJobLine)];
-  const closing = beforeTheCodeOnly ? beforeTheCode(base, then.rearms) : `Merge ${base} in, reproduce the failure, fix it, and push.`;
-  return [`${url} was removed from the merge queue at ${timeOf(removal.at)} because its merge_group run failed${run}. ${where}`, ...rerunLines(then.earlier, read.own), ...named, closing, ...(then.willRearm ? [WHEN_NOTHING_TO_FIX] : [])].join("\n");
+  const closing = beforeTheCodeOnly ? beforeTheCode(base, history.rearms) : `Merge ${base} in, reproduce the failure, fix it, and push.`;
+  return [`${url} was removed from the merge queue at ${timeOf(removal.at)} because its merge_group run failed${run}. ${where}`, ...rerunLines(history.earlier, read.own), ...named, closing, ...(history.willRearm ? [WHEN_NOTHING_TO_FIX] : [])].join("\n");
 }
 
 /**

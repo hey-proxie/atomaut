@@ -6,8 +6,8 @@ import { join } from "node:path";
 export type Remembered = Readonly<{ value: unknown; readAt: string }>;
 
 export type LastKnown = Readonly<{
-  /** Keep `value` as the last good answer of `connection`, reached as `identity`, to `path` (its `/api` path with any query). */
-  remember: (connection: string, identity: string, path: string, value: unknown) => void;
+  /** Keep `answer.value` as the last good answer of `connection`, reached as `identity`, to `answer.path` (its `/api` path with any query). */
+  remember: (connection: string, identity: string, answer: { path: string; value: unknown }) => void;
   /** The last good answer of `connection` reached as `identity` to `path`, or undefined when none was read. */
   recall: (connection: string, identity: string, path: string) => Remembered | undefined;
 }>;
@@ -44,25 +44,36 @@ export type LastKnownOptions = Readonly<{ now?: () => number; writeGapMs?: numbe
  * @param options.writeGapMs the fewest milliseconds between two writes of one connection's file
  */
 export function createLastKnown(dir: string, { now = Date.now, writeGapMs = WRITE_GAP_MS }: LastKnownOptions = {}): LastKnown {
+  const connectionOf = connectionLookup(dir, { now, writeGapMs });
+  return {
+    remember(name, identity, { path, value }) {
+      connectionOf(name).remember(path, { value, readAt: new Date(now()).toISOString(), identity });
+    },
+    recall(name, identity, path) {
+      return answerRecalledFrom(connectionOf(name).held(path), identity);
+    },
+  };
+}
+
+function connectionLookup(dir: string, clock: Required<LastKnownOptions>): (name: string) => Connection {
   const connections = new Map<string, Connection>();
-  const connectionOf = (name: string): Connection => {
+  return (name) => {
     let held = connections.get(name);
     if (held === undefined) {
-      if (!CONNECTION_NAME.test(name)) throw new Error(`${name} is not a connection name`);
-      held = new Connection(dir, join(dir, `${name}.json`), { now, writeGapMs });
+      held = openConnection(dir, name, clock);
       connections.set(name, held);
     }
     return held;
   };
-  return {
-    remember(name, identity, path, value) {
-      connectionOf(name).remember(path, { value, readAt: new Date(now()).toISOString(), identity });
-    },
-    recall(name, identity, path) {
-      const held = connectionOf(name).held(path);
-      return held === undefined || held.identity !== identity ? undefined : { value: held.value, readAt: held.readAt };
-    },
-  };
+}
+
+function openConnection(dir: string, name: string, clock: Required<LastKnownOptions>): Connection {
+  if (!CONNECTION_NAME.test(name)) throw new Error(`${name} is not a connection name`);
+  return new Connection(dir, join(dir, `${name}.json`), clock);
+}
+
+function answerRecalledFrom(held: Held | undefined, identity: string): Remembered | undefined {
+  return held === undefined || held.identity !== identity ? undefined : { value: held.value, readAt: held.readAt };
 }
 
 /**
@@ -124,15 +135,23 @@ class Connection {
   #write(): void {
     this.#pending = undefined;
     this.#wroteAt = this.#clock.now();
+    this.#onDisk = this.#saveFile();
+  }
+
+  #saveFile(): Entries {
     try {
-      mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
-      const next = `${this.#path}.${process.pid}.tmp`;
-      writeFileSync(next, JSON.stringify(Object.fromEntries(this.#entries)), { mode: 0o600 });
-      renameSync(next, this.#path);
-      this.#onDisk = new Map(this.#entries);
+      this.#writeFile();
+      return new Map(this.#entries);
     } catch {
-      this.#onDisk = new Map();
+      return new Map();
     }
+  }
+
+  #writeFile(): void {
+    mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
+    const next = `${this.#path}.${process.pid}.tmp`;
+    writeFileSync(next, JSON.stringify(Object.fromEntries(this.#entries)), { mode: 0o600 });
+    renameSync(next, this.#path);
   }
 }
 
@@ -142,14 +161,17 @@ class Connection {
  */
 function readEntries(path: string): Entries {
   try {
-    const saved: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (saved === null || typeof saved !== "object" || Array.isArray(saved)) return new Map();
-    const entries = Object.entries(saved).filter((entry): entry is [string, Held] => {
-      const held = entry[1] as Partial<Held> | null;
-      return held !== null && typeof held === "object" && "value" in held && typeof held.identity === "string" && typeof held.readAt === "string" && Number.isFinite(Date.parse(held.readAt));
-    });
-    return new Map(entries);
+    return entriesOf(JSON.parse(readFileSync(path, "utf8")));
   } catch {
     return new Map();
   }
+}
+
+function entriesOf(saved: unknown): Entries {
+  if (saved === null || typeof saved !== "object" || Array.isArray(saved)) return new Map();
+  const entries = Object.entries(saved).filter((entry): entry is [string, Held] => {
+    const held = entry[1] as Partial<Held> | null;
+    return held !== null && typeof held === "object" && "value" in held && typeof held.identity === "string" && typeof held.readAt === "string" && Number.isFinite(Date.parse(held.readAt));
+  });
+  return new Map(entries);
 }

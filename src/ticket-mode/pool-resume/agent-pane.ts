@@ -1,0 +1,51 @@
+/**
+ * The run's agent reached by its pane: the herdr target it is asked at, a read of its screen, and the prompt the board sends it.
+ */
+import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../herdr-agents.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { type RunPlace } from "../pool-paths.ts";
+
+/**
+ * The arguments of the prompt that sends `text` to the agent at `target`, in the board's session. PURE.
+ * @param ctx The pool context.
+ */
+const promptArgs = (ctx: PoolContext, target: string, text: string): string[] => ["--session", ctx.settings.herdrSession, "agent", "prompt", target, text];
+
+/** How long the board waits for herdr on a prompt or a listing it asks of a run's agent, in ms: the cut the synchronous call has always had. The wait holds no loop (A11-282). */
+const PROMPT_MS = 30_000;
+
+/**
+ * What a run's agent shows on screen now, or null when herdr cannot read it.
+ * @param ctx The pool context.
+ * @param place The run's place.
+ */
+export async function readScreen(ctx: PoolContext, place: Pick<RunPlace, "name" | "pane">): Promise<string | null> { try { return await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], PROMPT_MS); } catch { return null; } }
+
+/**
+ * The herdr target of a run's agent: its pane, or the root pane of the workspace herdr lists under the run's label, asked over `herdrCall` so the board thread's loop goes on while herdr answers (A11-282). Throws when
+ * herdr lists no workspace for it, so a caller's refusal path says why. A run that has its pane asks herdr nothing. Never the agent's name: herdr 0.9.3 answers `agent_not_found` to it.
+ * @param ctx The pool context.
+ * @param place The run's place, with its pane when it has one.
+ */
+export async function agentTargetAsync(ctx: PoolContext, place: Pick<RunPlace, "name" | "pane">): Promise<string> {
+  if (place.pane !== undefined) return place.pane;
+  return rootPaneOfListed(await readAgentsAsync((args) => ctx.herdrCall(args, PROMPT_MS), ctx.session), place.name);
+}
+
+/**
+ * The root pane of the workspace herdr lists under `name`, or the refusal that says herdr lists none (a listing that failed lists none). PURE.
+ * @param agents The pass's listing of the agents.
+ */
+function rootPaneOfListed(agents: readonly ListedAgent[] | null, name: string): string {
+  const workspace = agents?.find((agent) => agent.label === name)?.workspace;
+  if (workspace === undefined) throw new Error(`herdr lists no workspace for ${name}, so its agent has no pane to reach`);
+  return rootPaneOf(workspace);
+}
+
+/**
+ * Send `text` to a run's agent by its pane: null when herdr took it, or why it could not be sent. A prompt held the board thread for as long as herdr took, 300 ms and more, every time a worker was told of a pull request,
+ * a budget or a wake (A11-282); the board's other work goes on while herdr answers.
+ * @param ctx The pool context.
+ * @param place The run's place.
+ */
+export async function sendToAgentAsync(ctx: PoolContext, place: Pick<RunPlace, "name" | "pane">, text: string): Promise<string | null> { try { await ctx.herdrCall(promptArgs(ctx, await agentTargetAsync(ctx, place), text), PROMPT_MS); return null; } catch (err) { return herdrReason(err); } }

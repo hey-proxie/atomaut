@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isRunning } from "../lib/stop-child.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { BOARD_THREAD_ROUTES, type Health, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../scripts/loop-load.ts";
+import { BOARD_THREAD_ROUTES, type Health, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, type Throwaway, waitFor } from "../../scripts/loop-load.ts";
 import type { RequestHealthView } from "./health-route.ts";
 
 const ROUNDS = 3;
@@ -25,37 +25,57 @@ const callsIn = (log: string): string[] => (existsSync(log) ? readFileSync(log, 
 /** How long the stand-in's held call lasts before it cuts itself, in ms (`HOLD_LIMIT_S` in `scripts/loop-load-hold.ts`): the test's reads are made inside it. */
 const HELD_CALL_LIMIT_MS = 5_000;
 
+async function assertHeldBoardThreadAnswers(instance: Throwaway): Promise<void> {
+  const holdLog = join(instance.dir, HOLD_LOG);
+  instance.holdBoardThread();
+  await waitFor("a synchronous call holding the board thread", () => callsIn(holdLog).includes("held"));
+  const healths: Health[] = [];
+  await assertRoundsAnsweredWhileHeld(instance.port, holdLog, healths);
+  assertSplitLoops(healths);
+  await assertWriteAnsweredAfterRelease(instance, holdLog);
+}
+
+async function assertRoundsAnsweredWhileHeld(port: number, holdLog: string, healths: Health[]): Promise<void> {
+  const heldAt = Date.now();
+  for (let round = 0; round < ROUNDS; round += 1) await assertRoundAnswered({ port, holdLog, round, healths });
+  assert.ok(Date.now() - heldAt < HELD_CALL_LIMIT_MS, `the reads took ${Date.now() - heldAt} ms, longer than the tick lets the held call run`);
+}
+
+async function assertRoundAnswered({ port, holdLog, round, healths }: { port: number; holdLog: string; round: number; healths: Health[] }): Promise<void> {
+  const reads = await Promise.all(LOCAL_ROUTES.map(async (route) => [route, await timedRead(port, route)] as const));
+  reads.forEach(([route, read]) => {
+    assert.notEqual(read.status, 0, `${route} was answered while the board thread was held`);
+    if (route === "/api/health") healths.push(JSON.parse(read.body) as Health);
+  });
+  assert.deepEqual(callsIn(holdLog), ["held"], `round ${round + 1} was answered before the held call returned`);
+}
+
+function assertSplitLoops(healths: Health[]): void {
+  const split = healths as RequestHealthView[];
+  assert.ok(split.every((health) => health.loop.requests !== undefined && health.loop.board !== undefined), "the health names both threads' loops");
+  assert.equal(new Set(split.map((health) => health.loop.board.at)).size, 1, "the board thread posted no snapshot while the reads were answered (it was held by the stand-in's synchronous call: if that call did not hold it, this is where that shows): every health carries the one snapshot's reading");
+  assert.deepEqual(split.map((health) => health.requestThreadSyncCalls).filter((calls) => calls !== 0), [], "no synchronous spawn on the request thread");
+}
+
+async function assertWriteAnsweredAfterRelease(instance: Throwaway, holdLog: string): Promise<void> {
+  const paused = fetch(`http://127.0.0.1:${instance.port}/api/paused`, { method: "POST", headers: { "x-ticket-token": instance.key }, body: JSON.stringify({ paused: true }) });
+  instance.releaseGh();
+  assert.equal((await paused).status, 200, "a write is forwarded to the board thread, and answered when it is free");
+  assert.deepEqual(callsIn(holdLog), ["held", "released"], "the write was answered only after the held call returned");
+  const queue = JSON.parse((await timedRead(instance.port, "/api/queue")).body) as { paused?: boolean };
+  assert.equal(queue.paused, true, "the next read shows the write: the board thread posts its snapshot before it answers");
+}
+
+async function assertSecondInstancesRefused(env: NodeJS.ProcessEnv): Promise<void> {
+  await assertSecondInstanceRefused(env, 2);
+  await assertSecondInstanceRefused({ ...env, ATOMAUT_REFUSED_EXIT: "0" }, 0);
+}
+
 test("while a synchronous call holds the board thread, every read the request thread answers is answered before that call returns, a write lands once it does, and the request thread spawns nothing synchronously", { timeout: 240_000 }, async () => {
   const instance = await startThrowawayInstance(tmpDir("request-thread-load-"), { gated: true, holdsBoardThread: true });
-  const holdLog = join(instance.dir, HOLD_LOG);
   try {
-    instance.holdBoardThread();
-    await waitFor("a synchronous call holding the board thread", () => callsIn(holdLog).includes("held"));
-    const healths: Health[] = [];
-    const heldAt = Date.now();
-    for (let round = 0; round < ROUNDS; round += 1) {
-      const reads = await Promise.all(LOCAL_ROUTES.map(async (route) => [route, await timedRead(instance.port, route)] as const));
-      reads.forEach(([route, read]) => {
-        assert.notEqual(read.status, 0, `${route} was answered while the board thread was held`);
-        if (route === "/api/health") healths.push(JSON.parse(read.body) as Health);
-      });
-      assert.deepEqual(callsIn(holdLog), ["held"], `round ${round + 1} was answered before the held call returned`);
-    }
-    assert.ok(Date.now() - heldAt < HELD_CALL_LIMIT_MS, `the reads took ${Date.now() - heldAt} ms, longer than the tick lets the held call run`);
-    const split = healths as RequestHealthView[];
-    assert.ok(split.every((health) => health.loop.requests !== undefined && health.loop.board !== undefined), "the health names both threads' loops");
-    assert.equal(new Set(split.map((health) => health.loop.board.at)).size, 1, "the board thread posted no snapshot while the reads were answered (it was held by the stand-in's synchronous call: if that call did not hold it, this is where that shows): every health carries the one snapshot's reading");
-    assert.deepEqual(split.map((health) => health.requestThreadSyncCalls).filter((calls) => calls !== 0), [], "no synchronous spawn on the request thread");
-
-    const paused = fetch(`http://127.0.0.1:${instance.port}/api/paused`, { method: "POST", headers: { "x-ticket-token": instance.key }, body: JSON.stringify({ paused: true }) });
-    instance.releaseGh();
-    assert.equal((await paused).status, 200, "a write is forwarded to the board thread, and answered when it is free");
-    assert.deepEqual(callsIn(holdLog), ["held", "released"], "the write was answered only after the held call returned");
-    const queue = JSON.parse((await timedRead(instance.port, "/api/queue")).body) as { paused?: boolean };
-    assert.equal(queue.paused, true, "the next read shows the write: the board thread posts its snapshot before it answers");
-
-    await assertSecondInstanceRefused(instance.env, 2);
-    await assertSecondInstanceRefused({ ...instance.env, ATOMAUT_REFUSED_EXIT: "0" }, 0);
+    await assertHeldBoardThreadAnswers(instance);
+    await assertSecondInstancesRefused(instance.env);
   } finally {
     await instance.stop();
   }
@@ -76,21 +96,41 @@ async function assertSecondInstanceRefused(env: NodeJS.ProcessEnv, expected: num
   assert.doesNotMatch(stderr, /started again/, "it is not started again");
 }
 
+async function assertBoardThreadFreeWhileListingHeld(instance: Throwaway): Promise<void> {
+  await waitFor("the tick's herdr agent list", () => callsIn(instance.herdrLog).some((call) => call.includes("agent list")));
+  const snapshots = new Set<number>();
+  await waitFor("the board thread posting its snapshot again while the listing is held", async () => {
+    const health = JSON.parse((await timedRead(instance.port, "/api/health")).body) as RequestHealthView;
+    snapshots.add(health.loop.board.at);
+    return snapshots.size >= 3;
+  });
+  assert.deepEqual(callsIn(instance.ghDoneLog), [], "and the listing is still held: the board thread was free, not the listing done");
+}
+
 test("A11-282: while the tick's herdr listing is held, the board thread goes on: a synchronous listing would have held it, and its snapshot would not move", { timeout: 240_000 }, async () => {
   const instance = await startThrowawayInstance(tmpDir("request-thread-listing-"), { gated: true });
   try {
-    await waitFor("the tick's herdr agent list", () => callsIn(instance.herdrLog).some((call) => call.includes("agent list")));
-    const snapshots = new Set<number>();
-    await waitFor("the board thread posting its snapshot again while the listing is held", async () => {
-      const health = JSON.parse((await timedRead(instance.port, "/api/health")).body) as RequestHealthView;
-      snapshots.add(health.loop.board.at);
-      return snapshots.size >= 3;
-    });
-    assert.deepEqual(callsIn(instance.ghDoneLog), [], "and the listing is still held: the board thread was free, not the listing done");
+    await assertBoardThreadFreeWhileListingHeld(instance);
   } finally {
     await instance.stop();
   }
 });
+
+async function stopAfterWriterStarts(instance: Throwaway): Promise<number> {
+  try {
+    return await writerStartedBy(instance);
+  } finally {
+    await instance.stop();
+  }
+}
+
+async function writerStartedBy(instance: Throwaway): Promise<number> {
+  const pidFile = placeLateWriter(instance.dir);
+  await waitFor("the instance starting the late writer", () => existsSync(pidFile));
+  const writer = Number(readFileSync(pidFile, "utf8"));
+  assert.ok(isRunning(writer), "the late writer runs while the instance does");
+  return writer;
+}
 
 /**
  * Puts in place a stand-in `herdr` that, on the tick's next call, starts in the background a writer that waits for `stopped` and then writes into the state folder, and records the writer's pid in the file it answers.
@@ -113,15 +153,7 @@ function placeLateWriter(dir: string): string {
 
 test("A11-449: once stop() resolves, no process the instance started is left to write under its directory", { timeout: 240_000 }, async () => {
   const instance = await startThrowawayInstance(tmpDir("request-thread-stop-"));
-  let writer = 0;
-  try {
-    const pidFile = placeLateWriter(instance.dir);
-    await waitFor("the instance starting the late writer", () => existsSync(pidFile));
-    writer = Number(readFileSync(pidFile, "utf8"));
-    assert.ok(isRunning(writer), "the late writer runs while the instance does");
-  } finally {
-    await instance.stop();
-  }
+  const writer = await stopAfterWriterStarts(instance);
   writeFileSync(join(instance.dir, "stopped"), "");
   assert.equal(isRunning(writer), false, `the instance's process ${writer} outlived stop(), and writes to ${join(instance.dir, "state")} after it`);
 });

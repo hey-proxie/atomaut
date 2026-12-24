@@ -27,14 +27,24 @@ const withRouting = (block: unknown): string => JSON.stringify({ ...BASE, routin
 const routingOf = (block: unknown) => parseProjectDeclaration(withRouting(block), "fixture/project.json").routing;
 
 function fieldRefused(text: string): string {
+  const thrown = refusalThrownBy(text);
+  if (thrown === null) return assert.fail("the block was ACCEPTED where a refusal was required");
+  return fieldNamedBy(thrown.error);
+}
+
+function refusalThrownBy(text: string): { error: unknown } | null {
   try {
     parseProjectDeclaration(text, "fixture/project.json");
+    return null;
   } catch (error) {
-    assert.ok(error instanceof ProjectDeclarationRefusal, String(error));
-    assert.ok(error.message.includes(`\`${(error as unknown as { field: string }).field}\``), `the message names its field: ${error.message}`);
-    return (error as unknown as { field: string }).field;
+    return { error };
   }
-  return assert.fail("the block was ACCEPTED where a refusal was required");
+}
+
+function fieldNamedBy(error: unknown): string {
+  assert.ok(error instanceof ProjectDeclarationRefusal, String(error));
+  assert.ok(error.message.includes(`\`${(error as unknown as { field: string }).field}\``), `the message names its field: ${error.message}`);
+  return (error as unknown as { field: string }).field;
 }
 
 test("an ABSENT routing block reads as today: every route, the four questions composed, and the acceptance thresholds 0.5 and 0.7", () => {

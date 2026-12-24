@@ -68,7 +68,7 @@ test("HEY-171: every kind of finished run is read, a needs-human run holding a p
 test("HEY-171: a merged event with no commit is amended once from one read of the host, in place", async () => {
   const made = board([{ key: "A-1", pulls: [121], states: { 121: "merged" } }]);
   made.codeHost.seedPull(REPOSITORY, 121, { state: "merged", ended: { mergedAt: MERGED_AT, mergeCommit: COMMIT } });
-  made.store.set(logEvent(made.store.get(), "A-1", T0 - 20 * MINUTE, { kind: "merged", url: pullUrl(121) }));
+  made.store.set(logEvent(made.store.get(), "A-1", { at: T0 - 20 * MINUTE, body: { kind: "merged", url: pullUrl(121) } }));
   await syncPullMerges(made.ctx);
   await syncPullMerges(made.ctx);
   assert.deepEqual(mergedEvents(made.store, "A-1"), [{ kind: "merged", url: pullUrl(121), at: T0 - 20 * MINUTE, commit: COMMIT, mergedAt: MERGED_AT }], "the event's own time stays, and nothing is added");
@@ -78,7 +78,7 @@ test("HEY-171: a merged event with no commit is amended once from one read of th
 test("HEY-171: a read that fails is tried again after ten minutes, and one that answers no commit records null and is not asked again", async () => {
   const made = board([{ key: "A-1", pulls: [121], states: { 121: "merged" } }]);
   made.codeHost.seedPull(REPOSITORY, 121, { state: "merged", ended: { mergedAt: MERGED_AT } });
-  made.store.set(logEvent(made.store.get(), "A-1", T0 - 20 * MINUTE, { kind: "merged", url: pullUrl(121) }));
+  made.store.set(logEvent(made.store.get(), "A-1", { at: T0 - 20 * MINUTE, body: { kind: "merged", url: pullUrl(121) } }));
   const real = made.codeHost.readPullMerge!.bind(made.codeHost);
   let failing = true;
   made.codeHost.readPullMerge = async (url) => (failing ? null : real(url));
@@ -109,7 +109,7 @@ test("HEY-171: one pass reads the host at most MAX_READS times, so the refresh a
   const made = board(numbers.map((number) => ({ key: `A-${number}`, pulls: [number], states: { [number]: "merged" as const } })));
   for (const number of numbers) {
     made.codeHost.seedPull(REPOSITORY, number, { state: "merged", ended: { mergeCommit: COMMIT } });
-    made.store.set(logEvent(made.store.get(), `A-${number}`, T0 - 20 * MINUTE, { kind: "merged", url: pullUrl(number) }));
+    made.store.set(logEvent(made.store.get(), `A-${number}`, { at: T0 - 20 * MINUTE, body: { kind: "merged", url: pullUrl(number) } }));
   }
   await syncPullMerges(made.ctx);
   assert.equal(asked(made).length, MAX_READS);

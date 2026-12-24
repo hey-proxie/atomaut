@@ -50,7 +50,7 @@ function board({ fixRedMain }: { fixRedMain: boolean }) {
   });
   const finish = (index: number, keys: readonly string[]) => {
     const id = store.get().writers![index]!.id;
-    store.set(writerEnded(store.get(), id, { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })) }, clock.at));
+    store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })) }, now: clock.at }));
   };
   return { sweep, store, queued, clock, finish, record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
 }

@@ -91,17 +91,30 @@ export function repeatingLinesTick({ run = journalctl, allow = loadAllowlist, mi
         minTicks?: number; log?: (line: string) => void; settle?: (groups: RepeatingGroup[]) => RepeatingGroup[];
     } = {}) {
   try {
-    const ticks = parseTicks(run(["--user", "-u", "a11ign-work-tick", "--since", JOURNAL_SINCE, "-o", "short-iso"]));
-    const groups = repeatingLines({ ticks, minTicks, allow: typeof allow === "function" ? allow() : allow });
-    for (const g of groups) {
-      log(`${SELF} ${g.atLeast ? ">=" : ""}${g.count} ticks since ${g.since}: ${headline(g).slice(0, 160)}\n`);
-    }
-    const open = settledGroups({ settle, groups, log });
-    return repeatingLineOrders(open);
+    return ordersFromJournal({ run, allow, minTicks, log, settle });
   } catch (err) {
     log(`${SELF} could not run (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}) -- no order this tick.\n`);
     return [];
   }
+}
+
+/**
+ * Reads the journal through the seams and returns the orders for what repeats, logging each group.
+ * @param seams the journal reader, the allowlist, the threshold, the log and the settle seam
+ * @param seams.run the function that reads the journal
+ * @param seams.allow the allowlist, or a function that loads it
+ * @param seams.minTicks how many consecutive ticks make a repetition
+ * @param seams.log where each report line is written
+ * @param seams.settle the function handed every group that repeats
+ */
+function ordersFromJournal({ run, allow, minTicks, log, settle }: { run: (args: string[]) => string; allow: ReturnType<typeof loadAllowlist> | (() => ReturnType<typeof loadAllowlist>); minTicks: number; log: (line: string) => void; settle: ((groups: RepeatingGroup[]) => RepeatingGroup[]) | undefined; }) {
+  const ticks = parseTicks(run(["--user", "-u", "a11ign-work-tick", "--since", JOURNAL_SINCE, "-o", "short-iso"]));
+  const groups = repeatingLines({ ticks, minTicks, allow: typeof allow === "function" ? allow() : allow });
+  for (const g of groups) {
+    log(`${SELF} ${g.atLeast ? ">=" : ""}${g.count} ticks since ${g.since}: ${headline(g).slice(0, 160)}\n`);
+  }
+  const open = settledGroups({ settle, groups, log });
+  return repeatingLineOrders(open);
 }
 
 /**
@@ -128,29 +141,48 @@ function settledGroups({ settle, groups, log }: { settle: ((groups: RepeatingGro
  * @param groups the repetition groups, longest-running first
  */
 export function repeatingLineOrders(groups: RepeatingGroup[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
-  return groups.slice(0, MAX_GROUPS_PER_TICK).map((group) => {
-    const id = lineId(headline(group));
-    const others = groups.filter((o) => o !== group).map((o) => `"${headline(o).slice(0, 100)}"`);
-    const quoted = group.lines.slice(0, MAX_LINES_QUOTED).map((line) => `  ${line.slice(0, 300)}`).join("\n");
-    const more = group.lines.length > MAX_LINES_QUOTED ? `\n  ... and ${group.lines.length - MAX_LINES_QUOTED} more line(s) of the same fault` : "";
-    return {
-      session: "orchestrator",
-      cause: "repeating-log-line",
-      subject: "repeating-line",
-      discriminator: id,
-      prompt: `A LOG LINE HAS REPEATED ${group.atLeast ? "AT LEAST " : ""}${group.count} CONSECUTIVE TICKS (about ${spanOf(group.count)}), `
-        + `first seen ${group.since}${group.atLeast ? " or earlier (the read covers the last 24 hours only)" : ""}:\n${quoted}${more}\n`
-        + "A LINE THAT REPEATS ABOUT A FAULT IS A DEFECT (the chairman's standing Boy Scout rule, #2848): the tick is not a "
-        + "reader of its own stderr, so nothing else would tell anyone, and the two `NOT RELEASED`/`UNDELIVERED` lines this "
-        + "was built for were logged for days before a person saw them. Read it with `journalctl --user -u "
-        + "a11ign-work-tick --since -3h -o cat | grep -F '<a distinctive fragment>'`.\n"
-        + `FIX THE CAUSE, OR FILE IT \`${READY_LABEL}\` WITH AN OWNER IN THIS TURN. If it is an expected state, add it to `
-        + "`packages/agent-org/src/repeating-lines.allowlist.json` with the reason it is expected, which stops this being asked "
-        + "and is the only way it stops. Do not rewrite the line to make it stop matching: that hides the fault and keeps it."
-        + (others.length > 0 ? `\nALSO REPEATING (${others.length}): ${others.join("; ")}.` : ""),
-      causeKey: `orchestrator/repeating-log-line/${id}`,
-    };
-  });
+  return groups.slice(0, MAX_GROUPS_PER_TICK).map((group) => orderFor(group, groups));
+}
+
+/**
+ * The order for one repetition group, with the other groups named in its prompt.
+ * @param group the group the order is for
+ * @param groups every group that repeats this tick
+ */
+function orderFor(group: RepeatingGroup, groups: RepeatingGroup[]) {
+  const id = lineId(headline(group));
+  const others = groups.filter((o) => o !== group).map((o) => `"${headline(o).slice(0, 100)}"`);
+  return {
+    session: "orchestrator",
+    cause: "repeating-log-line",
+    subject: "repeating-line",
+    discriminator: id,
+    prompt: promptFor(group, others),
+    causeKey: `orchestrator/repeating-log-line/${id}`,
+  };
+}
+
+/** The fixed part of a repetition prompt: what a repetition is, how to read it, and what to do. */
+const FIX_INSTRUCTIONS = "A LINE THAT REPEATS ABOUT A FAULT IS A DEFECT (the chairman's standing Boy Scout rule, #2848): the tick is not a "
+  + "reader of its own stderr, so nothing else would tell anyone, and the two `NOT RELEASED`/`UNDELIVERED` lines this "
+  + "was built for were logged for days before a person saw them. Read it with `journalctl --user -u "
+  + "a11ign-work-tick --since -3h -o cat | grep -F '<a distinctive fragment>'`.\n"
+  + `FIX THE CAUSE, OR FILE IT \`${READY_LABEL}\` WITH AN OWNER IN THIS TURN. If it is an expected state, add it to `
+  + "`packages/agent-org/src/repeating-lines.allowlist.json` with the reason it is expected, which stops this being asked "
+  + "and is the only way it stops. Do not rewrite the line to make it stop matching: that hides the fault and keeps it.";
+
+/**
+ * The prompt for one repetition group: its run, the lines quoted, the fixed instructions, and the other groups.
+ * @param group the group the prompt is for
+ * @param others the other repeating headlines, already quoted
+ */
+function promptFor(group: RepeatingGroup, others: string[]): string {
+  const quoted = group.lines.slice(0, MAX_LINES_QUOTED).map((line) => `  ${line.slice(0, 300)}`).join("\n");
+  const more = group.lines.length > MAX_LINES_QUOTED ? `\n  ... and ${group.lines.length - MAX_LINES_QUOTED} more line(s) of the same fault` : "";
+  return `A LOG LINE HAS REPEATED ${group.atLeast ? "AT LEAST " : ""}${group.count} CONSECUTIVE TICKS (about ${spanOf(group.count)}), `
+    + `first seen ${group.since}${group.atLeast ? " or earlier (the read covers the last 24 hours only)" : ""}:\n${quoted}${more}\n`
+    + FIX_INSTRUCTIONS
+    + (others.length > 0 ? `\nALSO REPEATING (${others.length}): ${others.join("; ")}.` : "");
 }
 
 /**
@@ -170,20 +202,56 @@ export function repeatingLines({ ticks, minTicks = REPEAT_TICKS, allow = [] }: {
     }): RepeatingGroup[] {
   const newest = ticks.at(-1);
   if (!newest) return [];
+  return groupsOfRuns(newest.lines, { ticks, minTicks, allow });
+}
+
+/**
+ * Groups the newest tick's lines by the tick each one's run began on, keeping the runs of `minTicks` or more.
+ * @param lines the newest tick's lines, normalised to raw
+ * @param seams the ticks read, the threshold and the allowlist
+ * @param seams.ticks the complete ticks, oldest first
+ * @param seams.minTicks how many consecutive ticks make a repetition
+ * @param seams.allow the allowlist patterns
+ */
+function groupsOfRuns(lines: Map<string, string>, { ticks, minTicks, allow }: { ticks: { at: string; lines: Map<string, string>; }[]; minTicks: number; allow: { pattern: RegExp; reason: string; }[]; }): RepeatingGroup[] {
   const byStart: Map<number, { lines: string[]; count: number; }> = new Map();
-  for (const [line, raw] of newest.lines) {
-    if (allow.some((a) => a.pattern.test(line))) continue;
-    let start = ticks.length - 1;
-    while (start > 0 && ticks[start - 1].lines.has(line)) start -= 1;
-    const count = ticks.length - start;
-    if (count < minTicks) continue;
-    const group = byStart.get(start) ?? { lines: [], count };
-    group.lines.push(raw);
-    byStart.set(start, group);
+  for (const [line, raw] of lines) {
+    const run = repeatingRunOf({ ticks, line, minTicks, allow });
+    if (run) addToGroup({ byStart, start: run.start, count: run.count, raw });
   }
-  return [...byStart].map(([start, { lines, count }]) =>
-    ({ lines, count, since: ticks[start].at, atLeast: start === 0 }))
+  return [...byStart].map(([start, { lines: grouped, count }]) =>
+    ({ lines: grouped, count, since: ticks[start].at, atLeast: start === 0 }))
     .sort((a, b) => b.count - a.count);
+}
+
+/**
+ * The run of ticks a line ends in, from the newest tick back, or `undefined` when the line is allowed or the run is too short.
+ * @param input the ticks, the line, the threshold and the allowlist
+ * @param input.ticks the complete ticks, oldest first
+ * @param input.line the line's normalised text
+ * @param input.minTicks how many consecutive ticks make a repetition
+ * @param input.allow the allowlist patterns
+ */
+function repeatingRunOf({ ticks, line, minTicks, allow }: { ticks: { at: string; lines: Map<string, string>; }[]; line: string; minTicks: number; allow: { pattern: RegExp; reason: string; }[]; }): { start: number; count: number; } | undefined {
+  if (allow.some((a) => a.pattern.test(line))) return undefined;
+  let start = ticks.length - 1;
+  while (start > 0 && ticks[start - 1].lines.has(line)) start -= 1;
+  const count = ticks.length - start;
+  return count < minTicks ? undefined : { start, count };
+}
+
+/**
+ * Adds one raw line to the group of the run that began at `start`, starting the group when it is new.
+ * @param input the groups by start, the run's start and length, and the raw line
+ * @param input.byStart the groups, keyed by the tick their run began on
+ * @param input.start the tick index the run began on
+ * @param input.count the run's length in ticks
+ * @param input.raw the raw line to add
+ */
+function addToGroup({ byStart, start, count, raw }: { byStart: Map<number, { lines: string[]; count: number; }>; start: number; count: number; raw: string; }): void {
+  const group = byStart.get(start) ?? { lines: [], count };
+  group.lines.push(raw);
+  byStart.set(start, group);
 }
 
 /**
@@ -202,15 +270,22 @@ export function loadAllowlist(path: URL | string = ALLOWLIST_FILE) {
 export function parseAllowlist(parsed: unknown): { pattern: RegExp; reason: string; }[] {
   const entries = (parsed as any)?.allow;
   if (!Array.isArray(entries)) throw new Error("repeating-lines allowlist: `allow` must be an array");
-  return entries.map((entry: any, entryIndex) => {
-    if (typeof entry?.pattern !== "string" || entry.pattern === "") {
-      throw new Error(`repeating-lines allowlist: entry ${entryIndex} has no \`pattern\``);
-    }
-    if (typeof entry?.reason !== "string" || entry.reason.trim() === "") {
-      throw new Error(`repeating-lines allowlist: entry ${entryIndex} (${entry.pattern}) has no \`reason\` -- an exemption must say why`);
-    }
-    return { pattern: new RegExp(entry.pattern), reason: entry.reason };
-  });
+  return entries.map((entry: any, entryIndex) => allowEntryOf(entry, entryIndex));
+}
+
+/**
+ * One allowlist entry, parsed; throws when it has no `pattern` or no `reason`.
+ * @param entry the entry as written in the file
+ * @param entryIndex the entry's position in the file's `allow` array
+ */
+function allowEntryOf(entry: { pattern?: unknown; reason?: unknown; } | null | undefined, entryIndex: number): { pattern: RegExp; reason: string; } {
+  if (typeof entry?.pattern !== "string" || entry.pattern === "") {
+    throw new Error(`repeating-lines allowlist: entry ${entryIndex} has no \`pattern\``);
+  }
+  if (typeof entry?.reason !== "string" || entry.reason.trim() === "") {
+    throw new Error(`repeating-lines allowlist: entry ${entryIndex} (${entry.pattern}) has no \`reason\` -- an exemption must say why`);
+  }
+  return { pattern: new RegExp(entry.pattern), reason: entry.reason };
 }
 
 /**
@@ -223,16 +298,24 @@ export function parseTicks(journal: string): { at: string; lines: Map<string, st
   const ticks: { at: string; lines: Map<string, string>; done: boolean; }[] = [];
   for (const entry of journal.split("\n")) {
     const match = entry.match(/^(\S+) \S+ [^\s[]+(?:\[\d+\])?: (.*)$/);
-    if (!match) continue;
-    const [, at, message] = match;
-    if (TICK_START.test(message)) {
-      ticks.push({ at, lines: new Map(), done: false });
-      continue;
-    }
-    const current = ticks.at(-1);
-    if (!current) continue;
-    if (TICK_END.test(message)) current.done = true;
-    else if (!message.startsWith(SELF)) current.lines.set(normaliseLine(message), message);
+    if (match) addJournalLine(ticks, match[1], match[2]);
   }
   return ticks.filter((t) => t.done).map(({ at, lines }) => ({ at, lines }));
+}
+
+/**
+ * Applies one journal line to the ticks: a start opens a tick, an end completes the newest one, and any other line is kept in it.
+ * @param ticks the ticks read so far, oldest first
+ * @param at the journal line's timestamp
+ * @param message the journal line's message
+ */
+function addJournalLine(ticks: { at: string; lines: Map<string, string>; done: boolean; }[], at: string, message: string): void {
+  if (TICK_START.test(message)) {
+    ticks.push({ at, lines: new Map(), done: false });
+    return;
+  }
+  const current = ticks.at(-1);
+  if (!current) return;
+  if (TICK_END.test(message)) current.done = true;
+  else if (!message.startsWith(SELF)) current.lines.set(normaliseLine(message), message);
 }

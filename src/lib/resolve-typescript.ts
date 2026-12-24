@@ -26,18 +26,21 @@ export function tryResolveTypescript(where: { from?: string; } = {}): Typescript
  * @throws {Error} naming each place it looked and why it was rejected, when none holds a `typescript` with the JS compiler API
  */
 export function resolveTypescript({ from = process.cwd() }: { from?: string; } = {}): TypeScript {
-  const places = [
-    { name: `the project (\`${from}\`)`, load: createRequire(join(from, "noop.cjs")) },
-    { name: "the tool's own tree", load: createRequire(import.meta.url) },
-  ];
   const failures: Error[] = [];
-  for (const place of places) {
+  for (const place of placesToLook(from)) {
     const tried = loadFrom(place);
     if (tried instanceof Error) failures.push(tried);
     else return tried;
   }
   throw new Error(`\`typescript\` with the JS compiler API is a peer dependency of atomaut and none was usable: add it with \`pnpm add -D typescript\` (5 or 6). Rejected: ${failures.map((failure) => failure.message).join("; ")}`,
     { cause: new AggregateError(failures, "each place `typescript` was looked for") });
+}
+
+function placesToLook(from: string): { name: string; load: NodeJS.Require }[] {
+  return [
+    { name: `the project (\`${from}\`)`, load: createRequire(join(from, "noop.cjs")) },
+    { name: "the tool's own tree", load: createRequire(import.meta.url) },
+  ];
 }
 
 function loadFrom({ name, load }: { name: string; load: NodeJS.Require }): TypeScript | Error {

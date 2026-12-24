@@ -17,7 +17,7 @@ const NOW = 2_000;
 
 /** `KEY` finished on `outcome` with every one of the board's own rounds used, holding `PRS` open. */
 const capped = (outcome: Parameters<typeof finishedWith>[1] = { kind: "ready-pr", prs: PRS }): Queue =>
-  replace(finishedWith(KEY, outcome, ENDED), KEY, (entry) => ({ ...entry, review: PRS, rounds: MAX_FEEDBACK_ROUNDS, pullStates: { [URL]: "open" } }));
+  replace(finishedWith(KEY, outcome, { at: ENDED }), KEY, (entry) => ({ ...entry, review: PRS, rounds: MAX_FEEDBACK_ROUNDS, pullStates: { [URL]: "open" } }));
 
 const entryOf = (queue: Queue): Entry => find(queue, KEY)!;
 
@@ -38,7 +38,7 @@ test("A11-495: a red check on a watched run at its cap starts the deciding agent
 });
 
 test("A11-495: a block answered on a watched run with no round left starts the deciding agent's round, not a hand-back", () => {
-  const routed = rereviewAtCap(capped(), KEY, "the block was answered by editing the description", NOW);
+  const routed = rereviewAtCap(capped(), KEY, { answered: "the block was answered by editing the description", now: NOW });
   assert.deepEqual([entryOf(routed).handedBack, entryOf(routed).capRound?.latest], [undefined, "the block was answered by editing the description"]);
   assert.deepEqual(said(routed), ["cap-planner"]);
 });
@@ -48,7 +48,7 @@ test("A11-495 kept: a run the board does not watch is still handed to a person a
   const checked = checkRound(parked, KEY, { feedback: "test failed", now: NOW, heads: {} });
   assert.match(entryOf(checked).handedBack ?? "", /^The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped\./);
   assert.deepEqual([entryOf(checked).capRound, said(checked).slice(-1), said(checked).includes("cap-planner")], [undefined, ["needs-you"], false]);
-  const answered = rereviewAtCap(parked, KEY, "answered", NOW);
+  const answered = rereviewAtCap(parked, KEY, { answered: "answered", now: NOW });
   assert.match(entryOf(answered).handedBack ?? "", /keep getting feedback/);
   assert.equal(entryOf(answered).capRound, undefined);
 });

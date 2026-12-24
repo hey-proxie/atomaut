@@ -50,17 +50,35 @@ export function safetyCheckDenials({ text, file = "", since = Number.NEGATIVE_IN
   const days: DenialDays = new Map();
   const collect: DenialCollect = { commands: new Map(), fileDir, fileSession, days };
   for (const line of text.split("\n")) {
-    if (line.trim() === "") continue;
-    let record: any;
-    try { record = JSON.parse(line); } catch { return null; }
-    const content = record?.message?.content;
-    if (!Array.isArray(content)) continue;
-    for (const block of content as Block[]) {
-      rememberCommand(block, collect.commands);
-      collectDenial(block, record, collect);
-    }
+    if (!collectRecordLine(line, collect)) return null;
   }
   return [...days.values()].filter(({ latest }) => latest >= since).map(({ latest: _latest, ...incident }) => incident);
+}
+
+/**
+ * @param line one line of the transcript, as text
+ * @param collect the commands, the file's dir and session, and the days
+ * @returns false when the line is not JSON, so the transcript cannot be read
+ */
+function collectRecordLine(line: string, collect: DenialCollect): boolean {
+  if (line.trim() === "") return true;
+  const parsed = parseRecord(line);
+  if (parsed === null) return false;
+  const content = parsed.record?.message?.content;
+  if (!Array.isArray(content)) return true;
+  for (const block of content as Block[]) {
+    rememberCommand(block, collect.commands);
+    collectDenial(block, parsed.record, collect);
+  }
+  return true;
+}
+
+function parseRecord(line: string) {
+  try {
+    return { record: JSON.parse(line) };
+  } catch {
+    return null;
+  }
 }
 
 /** The days a transcript's denials are collected into: each day's incident and the latest denial's timestamp. */
@@ -88,7 +106,10 @@ function collectDenial(block: Block, record: any, collect: DenialCollect): void 
   const denied = denialKeyOf(block, record, collect);
   if (denied === null) return;
   const seen = collect.days.get(denied.key);
-  if (seen !== undefined) { seen.denials += 1; seen.latest = Math.max(seen.latest, denied.at); return; }
+  if (seen !== undefined) {
+    collect.days.set(denied.key, { ...seen, denials: seen.denials + 1, latest: Math.max(seen.latest, denied.at) });
+    return;
+  }
   const shape = denialShape(typeof block.tool_use_id === "string" ? collect.commands.get(block.tool_use_id) ?? null : null);
   collect.days.set(denied.key, { cwdDir: denied.cwdDir, session: denied.session, day: denied.day, shape, denials: 1, ref: `${denied.key} ${shape}`, latest: denied.at });
 }

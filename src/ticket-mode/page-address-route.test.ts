@@ -13,7 +13,7 @@ const UI_PORT = 4748;
 
 /** The route's answer over `exposure`, as `mcpRoutes` serves it. */
 const answerOver = (exposure: Exposure | undefined) =>
-  mcpRoutes({ source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], pageAddress: () => pageAddressOf(exposure, UI_PORT) }, "GET", "/api/page-address", {});
+  mcpRoutes({ source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], pageAddress: () => pageAddressOf(exposure, UI_PORT) }, { method: "GET", path: "/api/page-address", body: {} });
 
 test("an exposure that serves under a name gives the page's tailnet address for the page's port", async () => {
   assert.deepEqual(await answerOver(createFakeExposure(NAME)), [200, { page: `https://${NAME}:9443/`, reach: "tailnet" } satisfies PageAddress]);

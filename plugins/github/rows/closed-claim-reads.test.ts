@@ -14,7 +14,7 @@ import { createRows } from "./index.ts";
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/agent-org";
 const CLAIM = [{ name: "in-progress" }, { name: "started" }, { name: "session:worker-5011" }];
-const issue = (number: number, state: "open" | "closed", labels: { name: string }[], comments = 0) => ({ number, state, labels, comments });
+const issue = (number: number, state: "open" | "closed", { labels, comments = 0 }: { labels: { name: string }[]; comments?: number }) => ({ number, state, labels, comments });
 const comment = (body: string, login = "a11ign-ai-workers") => ({ body, created_at: "2026-10-12T19:30:00Z", user: { login } });
 const pathOf = (args: string[]) => args[args.length - 1].replace(/^repos\/[^/]+\/[^/]+\//, "");
 
@@ -41,7 +41,7 @@ const read = (numbers: number[], run: (args: string[], repo?: string) => string,
 
 test("#1113 (1) a closed claimed row comes back with its labels, its last comments and the pull request that cross-referenced it, over REST only", () => {
   const { calls, run } = seam({
-    "issues/5011": issue(5011, "closed", CLAIM, 1),
+    "issues/5011": issue(5011, "closed", { labels: CLAIM, comments: 1 }),
     "issues/5011/comments?per_page=100&page=1": [comment("the claim record")],
     "issues/5011/timeline": [{ event: "labeled" }, { event: "cross-referenced", source: { issue: { number: 412, title: "the fix", pull_request: {} } } }],
     "pulls/412": { head: { ref: "agent/a-fix-5011" } },
@@ -53,20 +53,20 @@ test("#1113 (1) a closed claimed row comes back with its labels, its last commen
 });
 
 test("#1113 (2) an open row, a closed row without the claim and an absent row are dropped, and only their issue is ever read; an absent row (HTTP 404) is no claim, not a refusal", () => {
-  const { calls, run } = seam({ "issues/5011": issue(5011, "open", CLAIM), "issues/5012": issue(5012, "closed", [{ name: "started" }], 3) });
+  const { calls, run } = seam({ "issues/5011": issue(5011, "open", { labels: CLAIM }), "issues/5012": issue(5012, "closed", { labels: [{ name: "started" }], comments: 3 }) });
   assert.deepEqual(read([5011, 5012, 5013], run), []);
   assert.deepEqual(calls.map(({ args }) => pathOf(args)), ["issues/5011", "issues/5012", "issues/5013"], "the comments and the timeline are read only for a closed claimed row");
 });
 
 test("#1113 (3, 4) a refused issue read, and a refused comments read, THROW: a closed claimed row whose record cannot be read is not returned without it", () => {
   assert.throws(() => read([5011], seam({}, { "issues/5011": "HTTP 502: Bad Gateway" }).run), (error: { stderr?: string }) => error.stderr === "HTTP 502: Bad Gateway");
-  const comments = seam({ "issues/5011": issue(5011, "closed", CLAIM, 1) }, { "issues/5011/comments?per_page=100&page=1": "HTTP 502: Bad Gateway" });
+  const comments = seam({ "issues/5011": issue(5011, "closed", { labels: CLAIM, comments: 1 }) }, { "issues/5011/comments?per_page=100&page=1": "HTTP 502: Bad Gateway" });
   assert.throws(() => read([5011], comments.run), (error: { stderr?: string }) => error.stderr === "HTTP 502: Bad Gateway");
 });
 
 test("#1113 (6) a keyed tracker's rows are read in that tracker's repository, every call aimed at it", () => {
   const { calls, run } = seam({
-    "issues/730": issue(730, "closed", [{ name: "in-progress" }, { name: "session:worker-agent-org-730" }], 1),
+    "issues/730": issue(730, "closed", { labels: [{ name: "in-progress" }, { name: "session:worker-agent-org-730" }], comments: 1 }),
     "issues/730/comments?per_page=100&page=1": [comment("the claim record")],
     "issues/730/timeline": [],
   });
@@ -78,7 +78,7 @@ test("#1113 (6) a keyed tracker's rows are read in that tracker's repository, ev
 test("#1113 (7) the comments read is the LAST 100, as GraphQL's `comments(last: 100)` gave them: a row with 150 comments reads pages 1 and 2 and keeps 51 to 150", () => {
   const pages = Array.from({ length: 150 }, (_, i) => comment(`c${i + 1}`));
   const { calls, run } = seam({
-    "issues/5011": issue(5011, "closed", CLAIM, 150),
+    "issues/5011": issue(5011, "closed", { labels: CLAIM, comments: 150 }),
     "issues/5011/comments?per_page=100&page=1": pages.slice(0, 100),
     "issues/5011/comments?per_page=100&page=2": pages.slice(100),
     "issues/5011/timeline": [],
@@ -92,7 +92,7 @@ test("#1113 (7) the comments read is the LAST 100, as GraphQL's `comments(last: 
 test("#1113 (8) a timeline on two pages is read whole: `gh api --paginate` prints one array per page back to back, so the read asks for --slurp and flattens the pages", () => {
   const firstPage = Array.from({ length: 100 }, (_, i) => ({ event: "labeled", id: i }));
   const secondPage = [{ event: "cross-referenced", source: { issue: { number: 412, title: "the fix", pull_request: {} } } }];
-  const answers: Record<string, unknown> = { "issues/5011": issue(5011, "closed", CLAIM, 1), "issues/5011/comments?per_page=100&page=1": [comment("the claim record")], "pulls/412": { head: { ref: "agent/a-fix-5011" } } };
+  const answers: Record<string, unknown> = { "issues/5011": issue(5011, "closed", { labels: CLAIM, comments: 1 }), "issues/5011/comments?per_page=100&page=1": [comment("the claim record")], "pulls/412": { head: { ref: "agent/a-fix-5011" } } };
   const calls: string[][] = [];
   const run = (args: string[]) => {
     calls.push(args);
@@ -108,6 +108,6 @@ test("#1113 (8) a timeline on two pages is read whole: `gh api --paginate` print
 
 test("#948 (2, 3) an answer that is not JSON THROWS, saying so, on the issue read and on the timeline read", () => {
   assert.throws(() => read([5011], () => "garbage"), /^Error: its answer was not JSON/);
-  const answers = { "issues/5011": JSON.stringify(issue(5011, "closed", CLAIM)), "issues/5011/comments?per_page=100&page=1": "[]", "issues/5011/timeline": "<html>bad gateway</html>" } as Record<string, string>;
+  const answers = { "issues/5011": JSON.stringify(issue(5011, "closed", { labels: CLAIM })), "issues/5011/comments?per_page=100&page=1": "[]", "issues/5011/timeline": "<html>bad gateway</html>" } as Record<string, string>;
   assert.throws(() => read([5011], (args) => answers[pathOf(args)]), /^Error: its answer was not JSON/);
 });

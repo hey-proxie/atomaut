@@ -122,12 +122,12 @@ test("a row closed AFTER the boundary with no claim event is a finding", () => {
     .map((r) => r.number), [4]);
 });
 
-const line = (number: number, event: string, label: string, at: string) =>
+const line = (number: number, event: string, { label, at }: { label: string; at: string; }) =>
   JSON.stringify({ number, event, label, at });
 
 test("line-delimited events parse, and blank lines between pages are not events", () => {
   const parsed = parseEventLines(
-    `${line(1, "labeled", "session:a", "2026-09-09T10:00:00Z")}\n\n${line(1, "unlabeled", "session:a", "2026-09-09T11:00:00Z")}\n`);
+    `${line(1, "labeled", { label: "session:a", at: "2026-09-09T10:00:00Z" })}\n\n${line(1, "unlabeled", { label: "session:a", at: "2026-09-09T11:00:00Z" })}\n`);
   assert.equal(parsed.length, 2);
 });
 
@@ -137,7 +137,7 @@ test("a line that is not JSON THROWS -- skipping it drops a claim and mislabels 
 
 test("events group by issue number, keeping both kinds", () => {
   const grouped = labelEventsByIssue(parseEventLines(
-    `${line(7, "labeled", "session:a", "2026-09-09T10:00:00Z")}\n${line(8, "labeled", "ready", "2026-09-09T10:00:00Z")}`));
+    `${line(7, "labeled", { label: "session:a", at: "2026-09-09T10:00:00Z" })}\n${line(8, "labeled", { label: "ready", at: "2026-09-09T10:00:00Z" })}`));
   assert.deepEqual([...grouped.keys()], [7, 8]);
   assert.equal(grouped.get(7)![0]!.label, "session:a");
 });
@@ -159,7 +159,7 @@ test("a closed row missing closedAt THROWS -- the boundary cannot be applied to 
 });
 
 test("THE FLOOR: a live session label whose applying event is absent means the log is SHORT", () => {
-  const byNumber = labelEventsByIssue(parseEventLines(line(1, "labeled", "session:a", "2026-09-09T10:00:00Z")));
+  const byNumber = labelEventsByIssue(parseEventLines(line(1, "labeled", { label: "session:a", at: "2026-09-09T10:00:00Z" })));
   assert.deepEqual(claimsWithNoEvent([{ number: 1, labels: ["session:a"] }], byNumber), []);
   assert.deepEqual(claimsWithNoEvent([{ number: 2, labels: ["session:b"] }], byNumber), [2]);
 });
@@ -169,7 +169,7 @@ test("a row carrying no session label is not held to the floor", () => {
 });
 
 test("an UNLABELED event does not satisfy the floor -- only the event that APPLIED the label does", () => {
-  const byNumber = labelEventsByIssue(parseEventLines(line(4, "unlabeled", "session:a", "2026-09-09T10:00:00Z")));
+  const byNumber = labelEventsByIssue(parseEventLines(line(4, "unlabeled", { label: "session:a", at: "2026-09-09T10:00:00Z" })));
   assert.deepEqual(claimsWithNoEvent([{ number: 4, labels: ["session:a"] }], byNumber), [4]);
 });
 

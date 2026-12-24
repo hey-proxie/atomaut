@@ -183,23 +183,27 @@ const EMPTY_HERDR = "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/herdr-calls\"
 function gateProcess({ ghWorks }: { ghWorks: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), "disk-gate-"));
   try {
-    writeFileSync(join(dir, "journalctl"), JOURNALCTL);
-    chmodSync(join(dir, "journalctl"), STUB_MODE);
-    writeFileSync(join(dir, "gh"), ghWorks
-      ? "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n"
-      : "#!/bin/sh\nexit 1\n");
-    chmodSync(join(dir, "gh"), STUB_MODE);
-    writeFileSync(join(dir, "herdr"), EMPTY_HERDR);
-    chmodSync(join(dir, "herdr"), STUB_MODE);
-    writeFileSync(join(dir, "preload.cjs"), PRELOAD);
-    const ran = spawnSync(process.execPath, ["--require", join(dir, "preload.cjs"), GATE_ENTRY], { encoding: "utf8",
-      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
-    const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string });
-    const calls = join(dir, "herdr-calls");
-    return { ran, orders, herdrAsked: existsSync(calls) ? readFileSync(calls, "utf8") : "" };
+    return runGateIn(dir, { ghWorks });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runGateIn(dir: string, { ghWorks }: { ghWorks: boolean }) {
+  writeFileSync(join(dir, "journalctl"), JOURNALCTL);
+  chmodSync(join(dir, "journalctl"), STUB_MODE);
+  writeFileSync(join(dir, "gh"), ghWorks
+    ? "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n"
+    : "#!/bin/sh\nexit 1\n");
+  chmodSync(join(dir, "gh"), STUB_MODE);
+  writeFileSync(join(dir, "herdr"), EMPTY_HERDR);
+  chmodSync(join(dir, "herdr"), STUB_MODE);
+  writeFileSync(join(dir, "preload.cjs"), PRELOAD);
+  const ran = spawnSync(process.execPath, ["--require", join(dir, "preload.cjs"), GATE_ENTRY], { encoding: "utf8",
+    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
+  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string });
+  const calls = join(dir, "herdr-calls");
+  return { ran, orders, herdrAsked: existsSync(calls) ? readFileSync(calls, "utf8") : "" };
 }
 
 test("#2163: the real gate emits the disk order FIRST of several, and writes DISK LOW on stderr", () => {
@@ -229,22 +233,26 @@ const SKIP_ROOT = isRoot ? "running as root: a 0444 file is still writable, so a
 function wakeProcess(lock: "none" | "wake-emitted" | "wake-ledger") {
   const dir = mkdtempSync(join(tmpdir(), "disk-wake-"));
   try {
-    const herdrLog = join(dir, "herdr-calls");
-    writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$*" >> ${herdrLog}\ncase "$*" in\n  *'workspace list') printf '%s' `
-      + `'{"result":{"workspaces":[{"label":"ceo","workspace_id":"w1","agent_status":"idle"}]}}' ;;\n  *) : ;;\nesac\n`);
-    chmodSync(join(dir, "herdr"), STUB_MODE);
-    if (lock !== "none") {
-      writeFileSync(join(dir, lock), "");
-      chmodSync(join(dir, lock), READ_ONLY);
-    }
-    writeFileSync(herdrLog, "");
-    const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], { encoding: "utf8",
-      input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
-    const prompts = readFileSync(herdrLog, "utf8").split("\n").filter((line) => line.includes("agent prompt ceo") && !line.includes("/clear"));
-    return { ran, prompts: prompts.length };
+    return runWakeIn(dir, lock);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runWakeIn(dir: string, lock: "none" | "wake-emitted" | "wake-ledger") {
+  const herdrLog = join(dir, "herdr-calls");
+  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$*" >> ${herdrLog}\ncase "$*" in\n  *'workspace list') printf '%s' `
+    + `'{"result":{"workspaces":[{"label":"ceo","workspace_id":"w1","agent_status":"idle"}]}}' ;;\n  *) : ;;\nesac\n`);
+  chmodSync(join(dir, "herdr"), STUB_MODE);
+  if (lock !== "none") {
+    writeFileSync(join(dir, lock), "");
+    chmodSync(join(dir, lock), READ_ONLY);
+  }
+  writeFileSync(herdrLog, "");
+  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], { encoding: "utf8",
+    input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+  const prompts = readFileSync(herdrLog, "utf8").split("\n").filter((line) => line.includes("agent prompt ceo") && !line.includes("/clear"));
+  return { ran, prompts: prompts.length };
 }
 
 test("#2163 done-when 4 (control): with every state file writable, `wake` delivers the order and exits QUIET", () => {

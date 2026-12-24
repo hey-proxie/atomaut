@@ -59,7 +59,7 @@ function board(settings: Partial<TicketSettings>) {
     await dependency();
   };
   const writers = () => store.get().writers ?? [];
-  const finishWriters = () => writers().forEach(({ id }, index) => store.set(writerEnded(store.get(), id, { tickets: [{ key: `ENG-${20 + index}`, url: "https://linear.app/x/ticket", inPick: true }] }, clock.at)));
+  const finishWriters = () => writers().forEach(({ id }, index) => store.set(writerEnded(store.get(), id, { ended: { tickets: [{ key: `ENG-${20 + index}`, url: "https://linear.app/x/ticket", inPick: true }] }, now: clock.at })));
   return { reads, log, ticks, dependency, writers, finishWriters };
 }
 

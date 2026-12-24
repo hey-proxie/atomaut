@@ -41,7 +41,7 @@ test("A11-370: #5734's words, read with the run's two pull requests both merged,
   const entry = finished();
   const declared = declare([read(WEB, A11_370_WORDS)], runPullUrls(entry).length, mergedPullSet(entry));
   assert.deepEqual(declared, { kind: "closes", urls: [WEB] });
-  const [done] = recordDeclared(queueOf(entry), "A11-370", declared, "Closes").entries;
+  const [done] = recordDeclared(queueOf(entry), "A11-370", { declared, closing: "Closes" }).entries;
   assert.equal(done.partial, undefined);
   assert.equal(done.partialOverruled, undefined);
 });
@@ -56,7 +56,7 @@ test("A11-254: step 2 of 2 with every pull request of the run merged closes the 
   assert.deepEqual(runPullUrls(entry), [WEB, CONTROL]);
   assert.deepEqual(declare([read(WEB, A11_254_WORDS)], 2, mergedPullSet(entry)), { kind: "closes", urls: [WEB] });
   const declared = declare([read(WEB, A11_254_WORDS)], 2, mergedPullSet(entry));
-  const [done] = recordDeclared(queueOf({ ...entry, partial: A11_254_WORDS }), "A11-254", declared, "Closes").entries;
+  const [done] = recordDeclared(queueOf({ ...entry, partial: A11_254_WORDS }), "A11-254", { declared, closing: "Closes" }).entries;
   assert.equal(done.partial, undefined);
   assert.equal(done.partialOverruled, undefined);
 });
@@ -78,11 +78,11 @@ test("A11-394: the earlier readings keep their answers when no merged set is pas
 
 test("A11-394: an outcome that says the ticket completes on merge agrees with a `Closes`; one that names work does not", () => {
   const closes = { kind: "closes" as const, urls: [WEB] };
-  const [same] = recordDeclared(queueOf(finished({ partial: A11_370_WORDS })), "A11-370", closes, "Closes").entries;
+  const [same] = recordDeclared(queueOf(finished({ partial: A11_370_WORDS })), "A11-370", { declared: closes, closing: "Closes" }).entries;
   assert.equal(same.partialOverruled, undefined);
-  const [later] = recordDeclared(queueOf(finished({ partial: "step 1 of 3: x. The ticket completes when step 3 has merged" })), "A11-370", closes, "Closes").entries;
+  const [later] = recordDeclared(queueOf(finished({ partial: "step 1 of 3: x. The ticket completes when step 3 has merged" })), "A11-370", { declared: closes, closing: "Closes" }).entries;
   assert.notEqual(later.partialOverruled, undefined, "an outcome that still names an earlier step disagrees with `Closes`");
-  const [other] = recordDeclared(queueOf(finished({ partial: "the docs" })), "A11-370", closes, "Closes").entries;
+  const [other] = recordDeclared(queueOf(finished({ partial: "the docs" })), "A11-370", { declared: closes, closing: "Closes" }).entries;
   assert.equal(other.partialOverruled?.outcome, "the docs");
 });
 

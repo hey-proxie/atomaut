@@ -112,14 +112,29 @@ test("a record the board cannot read asks for no ticket and says so once, rather
   const path = join(tmpDir("watchdog-defect-record-"), "tickets", "watchdog.json");
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, "{ torn");
-  const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
-  try {
+  const written = stderrOf(() => {
     assert.deepEqual([defectRequestsOf(path, HOUR_ONE), defectRequestsOf(path, HOUR_ONE)], [[], []]);
-  } finally {
-    process.stderr.write = write;
-  }
+  });
   assert.equal(written.length, 1, "said once for the reason");
   assert.match(written[0]!, /^ticket:serve: the watchdog's record cannot be read \(.*\), so no defect ticket is asked for from it until it can\n$/);
 });
+
+function stderrOf(act: () => void): string[] {
+  const written: string[] = [];
+  runRestoring(redirectStderr(written), act);
+  return written;
+}
+
+function redirectStderr(written: string[]): typeof process.stderr.write {
+  const write = process.stderr.write;
+  process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
+  return write;
+}
+
+function runRestoring(restore: typeof process.stderr.write, act: () => void): void {
+  try {
+    act();
+  } finally {
+    process.stderr.write = restore;
+  }
+}

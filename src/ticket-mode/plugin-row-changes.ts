@@ -22,14 +22,22 @@ export function sayRowChanges(stateDir: string, rows: PluginRows, log: (line: st
   const { lines, said } = changesOf(readSaid(stateDir), rows);
   if (lines.length === 0) return;
   for (const line of lines) log(line);
+  recordSaid(stateDir, said);
+}
+
+function recordSaid(stateDir: string, said: Said): void {
   try {
-    const scratch = join(stateDir, `${SAID_FILE}.${process.pid}.tmp`);
-    writeFileSync(scratch, `${JSON.stringify(said)}\n`);
-    renameSync(scratch, join(stateDir, SAID_FILE));
+    writeRecord(stateDir, said);
   } catch {
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Not recorded: the next run says it again.
   }
+}
+
+function writeRecord(stateDir: string, said: Said): void {
+  const scratch = join(stateDir, `${SAID_FILE}.${process.pid}.tmp`);
+  writeFileSync(scratch, `${JSON.stringify(said)}\n`);
+  renameSync(scratch, join(stateDir, SAID_FILE));
 }
 
 /**
@@ -38,12 +46,16 @@ export function sayRowChanges(stateDir: string, rows: PluginRows, log: (line: st
  */
 function readSaid(stateDir: string): Said {
   try {
-    const recorded: unknown = JSON.parse(readFileSync(join(stateDir, SAID_FILE), "utf8"));
-    if (recorded === null || typeof recorded !== "object" || Array.isArray(recorded)) return {};
-    return Object.fromEntries(Object.entries(recorded).filter(([, detail]) => typeof detail === "string"));
+    return parseSaid(readFileSync(join(stateDir, SAID_FILE), "utf8"));
   } catch {
     return {};
   }
+}
+
+function parseSaid(text: string): Said {
+  const recorded: unknown = JSON.parse(text);
+  if (recorded === null || typeof recorded !== "object" || Array.isArray(recorded)) return {};
+  return Object.fromEntries(Object.entries(recorded).filter(([, detail]) => typeof detail === "string"));
 }
 
 /**
@@ -53,18 +65,21 @@ function readSaid(stateDir: string): Said {
  * @param rows the checks of each plugin run this time
  */
 export function changesOf(said: Said, rows: PluginRows): Readonly<{ lines: readonly string[]; said: Said }> {
-  const next: Record<string, string> = Object.fromEntries(Object.entries(said).filter(([key]) => !(key.split("/")[0] in rows)));
   const lines: string[] = [];
   for (const [plugin, checks] of Object.entries(rows)) {
-    checks.forEach(({ name, ok, detail, fix }) => {
-      const key = `${plugin}/${name}`;
-      if (!ok) {
-        next[key] = detail;
-        if (said[key] !== detail) lines.push(`plugin ${plugin}: ${name} fails: ${detail}${fix === null ? "" : ` (fix: ${fix})`}`);
-      } else if (key in said) {
-        lines.push(`plugin ${plugin}: ${name} passes now`);
-      }
-    });
+    for (const check of checks) noteCheck({ plugin, check, said, lines });
   }
-  return { lines, said: next };
+  return { lines, said: nextSaid(said, rows) };
+}
+
+function nextSaid(said: Said, rows: PluginRows): Said {
+  const kept = Object.fromEntries(Object.entries(said).filter(([key]) => !(key.split("/")[0] in rows)));
+  const failing = Object.entries(rows).flatMap(([plugin, checks]) => checks.filter((check) => !check.ok).map((check) => [`${plugin}/${check.name}`, check.detail] as const));
+  return { ...kept, ...Object.fromEntries(failing) };
+}
+
+function noteCheck({ plugin, check, said, lines }: { plugin: string; check: PluginCheck; said: Said; lines: string[] }): void {
+  const key = `${plugin}/${check.name}`;
+  if (!check.ok && said[key] !== check.detail) lines.push(`plugin ${plugin}: ${check.name} fails: ${check.detail}${check.fix === null ? "" : ` (fix: ${check.fix})`}`);
+  else if (check.ok && key in said) lines.push(`plugin ${plugin}: ${check.name} passes now`);
 }

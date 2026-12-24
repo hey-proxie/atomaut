@@ -75,7 +75,7 @@ type NextPass = Readonly<{ starting: ReadonlySet<string>; isFull: boolean }>;
 
 /** The next pass over the `queue` of the reads at `now`, under `load` on `cores`, asked of the pool's own choice of starts, with what the last pass did not fit left out. PURE. */
 function nextPass({ queue, load, cores, now }: FigureReads): NextPass {
-  const starts = nextStarts(queue, load, cores, now, (entry) => entry.fitWait === undefined);
+  const starts = nextStarts(queue, { load, cores, now, fits: (entry) => entry.fitWait === undefined });
   const taken = slotsHeld(queue) + new Set(starts.map(runOf)).size + keptSlots(queue, now);
   return { starting: new Set(starts.map((entry) => entry.ticket.key)), isFull: taken >= queue.max };
 }

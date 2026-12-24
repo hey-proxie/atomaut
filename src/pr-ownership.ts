@@ -68,11 +68,12 @@ function titleEndsWithReference(title: string, reference: string): boolean {
  * left out and counted on `say`: a refused read is not the ladder failing to name an owner, and a tick that read nothing must not file one.
  * @param prs the pull requests the owner ladder was run over
  * @param sourceOf the ladder (`ownerOfPr`) that names a pull request's owner, handed in so this stays a leaf
- * @param homeRepo the repository of a pull request that carries no `repo`
- * @param say where the count of the pull requests left out goes (stderr, like the other recorders)
+ * @param options the repository of a pull request that carries no `repo`, and where the count of the pull requests left out goes
+ * @param options.homeRepo the repository of a pull request that carries no `repo`
+ * @param options.say where the count of the pull requests left out goes (stderr, like the other recorders)
  */
-export function unresolvedOwnerEvents(prs: any[], sourceOf: (pr: any) => { source: string }, homeRepo: string,
-  say: (line: string) => void = (line) => process.stderr.write(`${line}\n`)): FailureEvent[] {
+export function unresolvedOwnerEvents(prs: any[], sourceOf: (pr: any) => { source: string }, options: { homeRepo: string; say?: (line: string) => void; }): FailureEvent[] {
+  const { homeRepo, say = (line: string) => process.stderr.write(`${line}\n`) } = options;
   const unowned = prs.filter((pr) => sourceOf(pr).source === "ceo");
   const unread = unowned.filter((pr) => pr?.ownerRowsUnread === true).length;
   if (unread > 0) say(`owner-unresolved: ${unread} pull request(s) not recorded, the open rows were not read this tick`);

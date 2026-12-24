@@ -75,7 +75,7 @@ function recordCheckOutcome(ctx: PoolContext, run: WriterRun, text: string): voi
   else if (outcome.kind === "migrated") changeChecks(afterMergeChecksPath(settings.stateDir), (file) => applyMigration(file, answered(run, outcome.entries), now()));
   else return endWriter(ctx, run, `it wrote ${outcome.kind}, which a check run cannot end on`);
   closeCheckRun(ctx, run);
-  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: [] }, now()));
+  update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
 }
 
 function closeVerifiedCheck(ctx: PoolContext, run: WriterRun, verdict: VerifyOutcome): void {
@@ -101,14 +101,14 @@ function closeCheckRun(ctx: PoolContext, run: WriterRun): void {
  */
 function closeVerified(ctx: PoolContext, id: string, verdict: VerifyOutcome): void {
   if (verdict.kind === "cannot-run-here") {
-    changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => parkCheck(file, id, verdict.needs, verdict.evidence));
+    changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => parkCheck(file, id, { capability: verdict.needs, why: verdict.evidence }));
     return;
   }
   if (verdict.kind === "read-again") {
     changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => readAgain(file, { id, ...verdict }, ctx.now()));
     return;
   }
-  const [status, body] = afterMergeRoute({ stateDir: ctx.settings.stateDir, now: ctx.now }, "POST", `/api/after-merge/${id.replace("#", "/")}`, { result: verdict.kind, evidence: verdict.evidence, by: "agent" }) ?? [500, "no route"];
+  const [status, body] = afterMergeRoute({ stateDir: ctx.settings.stateDir, now: ctx.now }, { method: "POST", path: `/api/after-merge/${id.replace("#", "/")}`, body: { result: verdict.kind, evidence: verdict.evidence, by: "agent" } }) ?? [500, "no route"];
   if (status !== 200) log(`the verifier run for ${id} could not close it: ${JSON.stringify(body)}`);
 }
 
@@ -373,7 +373,7 @@ function dismissOldCheckRuns(ctx: PoolContext): void {
  */
 function closeResult(args: { file: ChecksFile; check: CheckRecord; why: string; now: number }): ChecksFile {
   const { file, check, why, now } = args;
-  const closed = closeCheck(file, check.id, { result: "failed", evidence: `the verifier run ended without a result after ${check.verifier?.tries ?? 0} tries: ${why}`.slice(0, 300), by: "board" }, now);
+  const closed = closeCheck(file, check.id, { request: { result: "failed", evidence: `the verifier run ended without a result after ${check.verifier?.tries ?? 0} tries: ${why}`.slice(0, 300), by: "board" }, now });
   return closed.ok ? closed.file : file;
 }
 

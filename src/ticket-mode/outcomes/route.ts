@@ -21,14 +21,22 @@ export type OutcomesReads = Readonly<{ stateDir: string; hostPath: string; now: 
  * @param query the request's query string, with `from` and `to`
  */
 export function outcomesAnswer({ stateDir, hostPath, now }: OutcomesReads, query: URLSearchParams): [number, unknown] {
-  let window: OutcomeWindow;
+  const window = windowOrError(query, now);
+  if (typeof window === "string") return [400, { error: window }];
+  return rollupAnswer({ stateDir, hostPath, window });
+}
+
+function windowOrError(query: URLSearchParams, now: number): OutcomeWindow | string {
   try {
-    window = windowOf(query, now);
+    return windowOf(query, now);
   } catch (err) {
-    return [400, { error: (err as Error).message }];
+    return (err as Error).message;
   }
+}
+
+function rollupAnswer({ stateDir, hostPath, window }: { stateDir: string; hostPath: string; window: OutcomeWindow }): [number, unknown] {
   try {
-    return [200, rollupOf(latestOutcomes(readOutcomes(outcomesPath(stateDir))), window, pricesNow(hostPath), PRICED_AT)];
+    return [200, rollupOf(latestOutcomes(readOutcomes(outcomesPath(stateDir))), window, { prices: pricesNow(hostPath), pricedAt: PRICED_AT })];
   } catch (err) {
     return [500, { error: (err as Error).message }];
   }
@@ -36,13 +44,15 @@ export function outcomesAnswer({ stateDir, hostPath, now }: OutcomesReads, query
 
 /** The prices the host file at `hostPath` names now. THROWS naming the file or the field when it cannot be read. */
 function pricesNow(hostPath: string): ReturnType<typeof pricesOf> {
-  let host: unknown;
+  return pricesOf(ticketsBlock(readHostFile(hostPath)).prices);
+}
+
+function readHostFile(hostPath: string): unknown {
   try {
-    host = JSON.parse(readFileSync(hostPath, "utf8"));
+    return JSON.parse(readFileSync(hostPath, "utf8"));
   } catch (err) {
     throw new Error(`the host file ${hostPath}, which ${PRICES_KEY} is read from, could not be read (${(err as Error).message})`);
   }
-  return pricesOf(ticketsBlock(host).prices);
 }
 
 /**
