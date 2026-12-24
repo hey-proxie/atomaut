@@ -28,7 +28,7 @@ import type { Board, BoardDeps } from "./board-types.ts";
 export function mcpDepsOf(board: Board): McpRouteDeps {
   const { deps } = board;
   const { readPane, review, following } = board.pool;
-  return { source: board.source, now: board.now, queue: () => board.store.get(), codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
+  return { source: board.source, now: board.now, queue: () => board.store.get(), stateDir: board.settings.stateDir, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
     pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? null, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing),

@@ -254,7 +254,7 @@ test("A11-365: the query asks for everything the readers read, so no reader need
   const { gh, calls } = github({ "o/r": { pulls: [pull("o/r", 1)] } });
   await createPullSnapshots({ gh }).snapshot("o/r");
   const query = calls[0].find((arg) => arg.startsWith("query="))!;
-  for (const wanted of ["headRefOid", "reviewDecision", "reviews(last: 50)", "statusCheckRollup", "contexts(first: 100)", "mergeable", "mergeStateStatus", "mergeQueueEntry { state }", "autoMergeRequest { enabledAt }",
+  for (const wanted of ["headRefOid", "reviewDecision", "reviews(last: 50)", "statusCheckRollup", "contexts(first: 100)", "mergeable", "mergeStateStatus", "mergeQueueEntry { state position }", "autoMergeRequest { enabledAt }",
     "itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT]", "on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }",
     "files(first: 100)", "comments(last: 50)", "reviewThreads(last: 50)", "isResolved comments(last: 20) { nodes { createdAt body url path line", "isCrossRepository", "isDraft", "updatedAt", "baseRef", "RequiredStatusChecksParameters", "requiredStatusChecks", "branchProtectionRule", "merge-bot.yml"]) {
     assert.ok(query.includes(wanted), `the query asks ${wanted}`);

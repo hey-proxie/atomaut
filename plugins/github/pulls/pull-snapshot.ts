@@ -68,7 +68,7 @@ const PULL_SELECTION = `
   number url state title body isDraft isCrossRepository headRefName headRefOid baseRefName updatedAt
   ${AUTHOR}
   reviewDecision mergeable mergeStateStatus
-  mergeQueueEntry { state }
+  mergeQueueEntry { state position }
   autoMergeRequest { enabledAt }
   labels(first: 50) { pageInfo { hasNextPage } nodes { name } }
   timelineItems(last: ${QUEUE_WINDOW}, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT]) { nodes {

@@ -9,7 +9,7 @@ export type PullMergeable = "mergeable" | "conflicting" | "unknown";
  * Where the pull request stands for a merge: `mergeable`, the host's own merge state as it words it (GitHub's `mergeStateStatus`, such as `BLOCKED`, `BEHIND` or `CLEAN`, or null when it gives none), the review decision, whether auto-merge is on
  * (`armed`) and whether it is in the merge queue now (`queued`).
  */
-export type PullMergeState = Readonly<{ mergeable: PullMergeable; mergeState: string | null; reviewDecision: ReviewDecision; armed: boolean; queued: boolean }>;
+export type PullMergeState = Readonly<{ mergeable: PullMergeable; mergeState: string | null; reviewDecision: ReviewDecision; armed: boolean; queued: boolean; /** Its place in the merge queue (contract 5.1, OPTIONAL): 1 is next. Null or absent when it is not queued or the host does not report it. */ queuePosition?: number | null }>;
 
 /** One review: who, its state as the host words it (`APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED`), when (ISO), the commit it was left on (null when the host names none), its text and its address. */
 export type PullRecordReview = Readonly<{ author: string; state: string; at: string; commit: string | null; body: string; url: string }>;

@@ -39,7 +39,7 @@ If the command refuses, change the text as its refusal says and send it once mor
 
 ## Before you change anything
 
-A spoken request can be misheard. Before you call any tool that changes something, say back in a reply what you will do, in plain words, and wait. Act only on the person's yes in a later message. The tools that change something are `respond`, `approve`, `retry`, `queue`, `stop`, `remove`, `dismiss`, `close`, `pause`, `unpause`, `add_decision`, `start_anyway`, `restart_board`, `file_ticket`, `write_tickets`, `comment`, `set_state`, `link`, `unlink`, `review`, `close_pr`, `arm`, `follow_pr`, `answer_session_ask`, `pane_input`, `move_ticket`, `rerun_checks`, `ask_rebase`, `release_repo`, `filing_release`, `filing_dismiss`, `filing_merge`, `pair_code` and `config`. When you are not sure whether a tool changes something, treat it as one that does. A yes to one action is not a yes to the next.
+A spoken request can be misheard. Before you call any tool that changes something, say back in a reply what you will do, in plain words, and wait. Act only on the person's yes in a later message. The tools that change something are `respond`, `approve`, `retry`, `queue`, `stop`, `remove`, `dismiss`, `close`, `pause`, `unpause`, `add_decision`, `start_anyway`, `restart_board`, `file_ticket`, `write_tickets`, `comment`, `set_state`, `link`, `unlink`, `review`, `close_pr`, `arm`, `disarm`, `follow_pr`, `answer_session_ask`, `pane_input`, `move_ticket`, `rerun_checks`, `ask_rebase`, `release_repo`, `filing_release`, `filing_dismiss`, `filing_merge`, `pair_code` and `config`. When you are not sure whether a tool changes something, treat it as one that does. A yes to one action is not a yes to the next.
 
 ## When a message was spoken
 

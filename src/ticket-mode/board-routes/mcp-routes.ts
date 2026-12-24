@@ -10,6 +10,7 @@ import { type PageAddress, pageAddressRoute } from "./page-address-route.ts";
 import { paneRoute } from "../pane-screen/pane-route.ts";
 import type { PaneTail } from "../pane-screen/pool-pane-read.ts";
 import { pullArmRoute } from "../pull-routes/pull-arm-route.ts";
+import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { pullRerunRoute } from "../pull-routes/pull-rerun-route.ts";
 import { type PullRouteDeps, pullRoute } from "../pull-routes/pull-route.ts";
 import { repoFileRoute } from "./repo-file-route.ts";
@@ -33,6 +34,8 @@ export type McpRouteDeps = Readonly<{
   settings?: Omit<SettingsKeyDeps, "decision">; doctor?: () => Promise<DoctorRead>;
   /** VictoriaLogs' address (`tickets.monitoring.logs`, HEY-289), which the errors route reads; absent or null on a board told of none. */
   monitoringLogs?: string | null;
+  /** The board's state directory, where `disarm` keeps its holds (HEY-368) and `arm` ends them; absent on a board that serves none. */
+  stateDir?: string;
 } & Pick<TrackerWriteDeps, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDeps, "review"> & Pick<RunChangesDeps, "queue"> & Pick<FollowRouteDeps, "following">>;
 
 type Body = Readonly<Record<string, unknown>>;
@@ -54,6 +57,7 @@ const MCP_ROUTES: readonly McpRoute[] = [
   (deps, { method, path }) => doctorRoute(deps.doctor ?? defaultDoctor, method, path),
   (deps, { method, path, query }) => repoFileRoute(deps, { method, path, query }),
   (deps, { method, path, body }) => pullArmRoute(deps, { method, path, body }),
+  (deps, { method, path, body }) => pullDisarmRoute(deps, { method, path, body }),
   (deps, { method, path, body }) => pullRerunRoute(deps, { method, path, body }),
   (deps, { method, path }) => trackerReadRoute(deps, { method, path }),
   (deps, { method, path, query }) => errorsRoute(deps, { method, path, query }),

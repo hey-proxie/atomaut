@@ -1,0 +1,104 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the code host is the in-memory fake, and the state is a directory of the test's own
+/**
+ * HEY-368: A HOLD `disarm` PLACED. No round, commit or review lifts it: only `arm` does, or the pull request merging or closing.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { rmSync, writeFileSync } from "node:fs";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { AT_2328, HEAD, NEW_HEAD, push, review } from "../../holds/person-hold.fixtures.ts";
+import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Hold } from "./decide.ts";
+import { askRefusal, holdNoteOf, isPersonHeld, updateRefusal, watchPersonHolds } from "./person.ts";
+import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
+import { sweepMergeHolds } from "./sweep.ts";
+
+const REPO = "hey-proxie/atomaut";
+const URL = `https://github.com/${REPO}/pull/2603`;
+const PR = { repo: "atomaut", url: URL };
+const HAND: Hold = { key: "HEY-299", since: 1, forPerson: true, byHand: { who: null, at: "2026-12-05T23:28:00.000Z" } };
+
+const entry = (phase: string, kind: string | null = null): Entry =>
+  ({ ticket: { key: "HEY-299" }, phase, review: [PR], ...(kind === null ? {} : { outcome: { kind, prs: [PR], reason: "r" } }) }) as unknown as Entry;
+
+/** A board whose one run is `first`, with `hold` on record, and a pull request the board itself dequeued; `pass` watches and sweeps, and answers the calls made to the code host's hold. */
+function world(hold: Hold = HAND, first: Entry = entry("finished", "ready-pr")) {
+  const host = createFakeCodeHost();
+  const seed = (record: Partial<PullRecord> = {}) => host.seedPull(REPO, 2603, { record: { head: HEAD, holdEvents: [], ...record } });
+  seed();
+  let entries = [first];
+  const stateDir = tmpDir("hand-holds-");
+  writeHolds(stateDir, { [URL]: hold });
+  const ctx = { codeHost: host, store: { get: () => ({ entries }) as unknown as Queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
+  return {
+    host, ctx, stateDir, seed,
+    set: (next: Entry[]) => { entries = next; },
+    update: () => updateRefusal(ctx, URL),
+    pass: async () => { await watchPersonHolds(ctx, entries.filter((each) => each.phase === "finished")); await sweepMergeHolds(ctx); return host.queues.holds.splice(0); },
+  };
+}
+
+test("HEY-368: a hand hold survives a sweep, a new reviewed commit, and a round that starts and answers", async () => {
+  const board = world();
+  assert.deepEqual(await board.pass(), []);
+  board.seed({ head: NEW_HEAD, holdEvents: [...AT_2328, push(NEW_HEAD), review(NEW_HEAD)] });
+  assert.deepEqual(await board.pass(), []);
+  board.set([entry("running")]);
+  assert.deepEqual(await board.pass(), []);
+  board.set([entry("finished", "reviewed")]);
+  assert.deepEqual(await board.pass(), []);
+  assert.deepEqual(readHolds(board.stateDir)[URL]?.byHand, HAND.byHand);
+});
+
+test("HEY-368: the card, the arm bot and a branch update are told the pull request is held by hand", async () => {
+  const board = world();
+  assert.equal(holdNoteOf(board.stateDir, URL), "Held by a person (taken out of the merge queue with disarm at 23:28 UTC): the board leaves it until it is armed again with arm");
+  const words = "held by a person (taken out of the merge queue with disarm at 2026-12-05T23:28:00.000Z)";
+  assert.deepEqual([askRefusal(board.stateDir, URL), isPersonHeld(board.stateDir, URL), await updateRefusal(board.ctx, URL)], [words, true, words]);
+});
+
+test("HEY-368: a hand hold the host refused is placed again, though no person holds the pull request on GitHub", async () => {
+  const board = world({ ...HAND, refused: true, why: "no" });
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+});
+
+test("HEY-368: a hand hold ends when the pull request closes, and the sweep clears the record and the label", async () => {
+  const board = world(HAND, entry("failed"));
+  board.host.pullAt(URL)!.state = "closed";
+  board.set([]);
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
+  assert.deepEqual(readHolds(board.stateDir), {});
+});
+
+test("HEY-368: a disarm made while the sweep was lifting keeps its record, and the label is put back", async () => {
+  const board = world({ key: "HEY-299", since: 1 }, entry("finished", "reviewed"));
+  const original = board.host.holdFromQueue!;
+  board.host.holdFromQueue = async (url, on) => {
+    if (!on) writeHolds(board.stateDir, { [URL]: HAND });
+    return original(url, on);
+  };
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+  assert.deepEqual(readHolds(board.stateDir)[URL]?.byHand, HAND.byHand);
+});
+
+test("HEY-368: a hold disarm made is lifted from a run's pull request that closed, so one reopened keeps no label", async () => {
+  const board = world(HAND, { ...entry("finished", "ready-pr"), pullStates: { [URL]: "closed" } } as Entry);
+  board.host.pullAt(URL)!.state = "closed";
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
+  assert.deepEqual(readHolds(board.stateDir), {});
+});
+
+test("HEY-368: a branch update is refused while the hold record cannot be read, and an absent record is no hold", async () => {
+  const board = world();
+  rmSync(mergeHoldsPath(board.stateDir));
+  assert.equal(await board.update(), null);
+  writeFileSync(mergeHoldsPath(board.stateDir), "{ torn");
+  const words = await board.update();
+  assert.ok(words?.includes(mergeHoldsPath(board.stateDir)), String(words));
+  assert.match(String(words), /cannot be read \(.*JSON/);
+});

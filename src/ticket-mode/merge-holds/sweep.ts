@@ -10,7 +10,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
 import { holdChanges, type HoldChanges } from "./decide.ts";
-import { readPersonHold } from "./person-read.ts";
+import { readPersonHold, type PersonHoldRead } from "./person-read.ts";
 import { amendHolds, recordedHolds, without } from "./store.ts";
 
 /** One of the two things the code host is asked of a hold: whether it is to be `on`, and `what` a refusal says could not be done. */
@@ -80,7 +80,8 @@ async function hasMerged(ctx: PoolContext, url: string): Promise<boolean> {
  * Whether the hold on `url` was a person's alone and the person, asked through `ctx`, no longer holds it, or cannot be asked: holding it again would take out of the queue what they have just put in.
  */
 async function mayHaveLetGo(ctx: PoolContext, url: string): Promise<boolean> {
-  if (recordedHolds(ctx.settings.stateDir)?.[url]?.forPerson !== true) return false;
+  const hold = recordedHolds(ctx.settings.stateDir)?.[url];
+  if (hold?.forPerson !== true || hold.byHand !== undefined) return false;
   ctx.codeHost.refreshPull?.(url);
   const read = await readPersonHold(ctx, url);
   return read === "unread" || (read !== "untold" && (read.state !== "open" || read.hold === null));
@@ -94,10 +95,15 @@ async function lifted(ctx: PoolContext, url: string): Promise<void> {
   ctx.codeHost.refreshPull?.(url);
   const read = await readPersonHold(ctx, url);
   if (read === "unread") return;
+  if (isHeldByHand(ctx, url, read)) return;
   const hold = read === "untold" || read.state !== "open" ? null : read.hold;
   if (hold !== null) leftToPerson(ctx, url, hold);
   else await released(ctx, url, before);
 }
+
+/** Whether `disarm` recorded a hold on `url`, by the record of `ctx`, while the host was asked: then an open pull request, as `read` has it, keeps its label (HEY-368). */
+const isHeldByHand = (ctx: PoolContext, url: string, read: Exclude<PersonHoldRead, "unread">): boolean =>
+  recordedHolds(ctx.settings.stateDir)?.[url]?.byHand !== undefined && (read === "untold" || read.state === "open");
 
 /** The person's hold `ctx` has on record for `url`, as text to compare. */
 const recordedPersonOf = (ctx: PoolContext, url: string): string => JSON.stringify(recordedHolds(ctx.settings.stateDir)?.[url]?.person ?? null);
@@ -113,7 +119,8 @@ async function released(ctx: PoolContext, url: string, before: string): Promise<
   if ((await refusalOfAsk(ctx, url, RELEASE)) !== null) return;
   log(`${key}: the hold on ${url} is lifted`);
   const since = recordedPersonOf(ctx, url);
-  const isHeldAnew = since !== NOBODY && since !== before;
+  const isDisarmedMeanwhile = recordedHolds(ctx.settings.stateDir)?.[url]?.byHand !== undefined && MERGED.get(ctx)?.has(url) !== true;
+  const isHeldAnew = isDisarmedMeanwhile || (since !== NOBODY && since !== before);
   amendHolds(ctx.settings.stateDir, (holds) => (isHeldAnew ? { ...holds, [url]: { ...holds[url], refused: true, forPerson: true } } : without(holds, url)));
 }
 

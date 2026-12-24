@@ -1,6 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the sweep over the fake code host: a hand-made stack is seeded in memory, and a branch is brought up to date only through the fake's `updateBranch`
 /** HEY-89: the members of a stack the board holds no record of follow the branch of the open member below them. */
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
@@ -52,7 +53,7 @@ function world(over: World = {}) {
     finishedRun({ key: "A11-3", branch: TOP_BRANCH, url: TOP }, over.top),
   ] } as unknown as Queue;
   const context = () => ({
-    settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(), baseMerges: new Map(),
+    settings: { planner: null, stateDir: tmpDir("pool-state-") }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(), baseMerges: new Map(),
   }) as unknown as PoolContext;
   let ctx = context();
   const run = (key = "A11-3"): Entry => queue.entries.find((each) => each.ticket.key === key)!;

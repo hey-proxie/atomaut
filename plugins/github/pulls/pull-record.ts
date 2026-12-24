@@ -96,7 +96,14 @@ function mergeOf(node: PullNode): PullRecord["merge"] {
     reviewDecision: REVIEW_DECISIONS[text(node.reviewDecision)] ?? null,
     armed: node.autoMergeRequest !== null && node.autoMergeRequest !== undefined,
     queued: node.mergeQueueEntry !== null && node.mergeQueueEntry !== undefined,
+    queuePosition: positionOf(node.mergeQueueEntry),
   };
+}
+
+/** The place a merge queue `entry` names, or null when there is no entry or it names none. PURE. */
+function positionOf(entry: unknown): number | null {
+  const position = (entry as { position?: unknown } | null | undefined)?.position;
+  return typeof position === "number" ? position : null;
 }
 
 /**

@@ -167,3 +167,11 @@ test("HEY-365: a pull request whose state cannot be read is held", async () => {
   await assertHeldUnread(async () => null);
   await assertHeldUnread(async () => { throw new Error("HTTP 502"); });
 });
+
+test("HEY-368: a round's hold on a pull request that closed is lifted once the round answers, so one reopened keeps no label", async () => {
+  const board = world();
+  await board.pass();
+  board.set(finished("reviewed", { pullStates: { [URL]: "closed" } }));
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
+  assert.deepEqual(readHolds(board.stateDir), {});
+});

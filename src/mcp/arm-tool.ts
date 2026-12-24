@@ -47,7 +47,7 @@ export function armTools(deps: ArmToolDeps): Tool[] {
       inputSchema: objectSchema({ pull: PULL_SCHEMA, key: { ...KEY_SCHEMA, description: "the ticket whose Decisions receive the decision to arm" },
         who: { type: "string", description: "the name the decision is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["pull", "key", "confirm"]),
       description: "Ask the arm bot (the repository's auto-arm workflow) to arm an approved, green pull request that sits out of the merge queue: auto-merge for a plain one, the stack merge for a stacked one. "
-        + "Refused, naming every unmet condition, unless it is open, into the default branch, approved at its head or at an equal patch, green on its required checks and carries no hold: label. "
+        + "Refused, naming every unmet condition, unless it is open, into the default branch, approved at its head or at an equal patch, green on its required checks and carries no hold: label (the hold:board that disarm placed is lifted). "
         + "Records the decision in the ticket's Decisions first, then waits up to 90 s and says whether it reached the merge queue. Never merges and never bypasses review. Needs confirm: true." },
     (args) => armPull(deps, args)),
   ];
@@ -61,8 +61,13 @@ async function armPull(deps: ArmToolDeps, args: Args): Promise<ToolAnswer> {
   const unconfirmed = confirmRefusal(args, `arming ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
   const answer = (await deps.board.send("/api/pulls/arm", { pull, key, ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Armed | AlreadyArmed;
-  if ("already" in answer) return { text: `${answer.url} is ${ALREADY[answer.already]}: nothing was recorded or asked` };
+  if ("already" in answer) return { text: alreadyText(answer) };
   return { text: armedText(answer, await reachedAfterAsk(deps, answer.url)) };
+}
+
+/** The line `arm` answers when there was nothing to ask: the pull request at `url` is `already` queued, merged or armed, and `handHoldEnded` says a hand hold went with it. PURE. */
+function alreadyText({ url, already, handHoldEnded }: AlreadyArmed): string {
+  return `${url} is ${ALREADY[already]}: nothing was recorded or asked${handHoldEnded === true ? "; the hold disarm placed is ended" : ""}`;
 }
 
 /** The one line `arm` answers for the dispatched `armed`, given where the pull request `reached`. PURE. */
