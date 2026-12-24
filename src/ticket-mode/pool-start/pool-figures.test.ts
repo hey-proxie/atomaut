@@ -2,14 +2,14 @@
 // no-token: gh -- herdr, the tracker and the clock are injected; the pool is driven over fakes
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { fillFiguresOf, newFillState, runFiguresOf } from "./instance-health/health-figures.ts";
-import { memoryDrain, poolFixture } from "./pool-fixture.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { fillFiguresOf, newFillState, runFiguresOf } from "../instance-health/health-figures.ts";
+import { memoryDrain, poolFixture } from "../pool-fixture.ts";
 import { deliberateHold } from "./pool-start.ts";
-import { replace } from "./queue/queue-entries-and-outcomes.ts";
-import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "./queue-store/queue.ts";
-import { recordBlockers, recordPaths } from "./queue/queue-transitions.ts";
-import type { Blocker, TicketSource } from "./ticket-source/source.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "../queue-store/queue.ts";
+import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
+import type { Blocker, TicketSource } from "../ticket-source/source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 });
 

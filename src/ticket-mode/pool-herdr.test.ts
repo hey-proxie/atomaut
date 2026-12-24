@@ -14,7 +14,7 @@ import { CRASH_RETRIES } from "./outside-calls/crash-retry.ts";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { newPoolContext } from "./pool-context.ts";
-import { ensureSession } from "./pool-start.ts";
+import { ensureSession } from "./pool-start/pool-start.ts";
 
 const LIST = ["--session", "tickets", "workspace", "list"];
 const START = ["--session", "tickets", "agent", "start", "t-nbf-1", "--pane", "w1:p1"];

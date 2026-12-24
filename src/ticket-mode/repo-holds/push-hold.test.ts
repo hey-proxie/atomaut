@@ -15,7 +15,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { heldRuns } from "../pool-figures.ts";
+import { heldRuns } from "../pool-start/pool-figures.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadQueue, saveQueue } from "../queue-store/queue.ts";

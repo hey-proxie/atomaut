@@ -15,7 +15,7 @@ import { outcomeWritten, parseOutcome } from "../pool-outcome.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume.ts";
 import { type PoolContext } from "../pool-context.ts";
-import { readoptCrashed } from "../pool-readopt.ts";
+import { readoptCrashed } from "../pool-start/pool-readopt.ts";
 import { recordOpenedPulls, watchWaitedPulls } from "../pool-wait-pulls.ts";
 import { freshAgentOnce } from "../pool-fresh-agent.ts";
 import { readListings } from "./herdr-listing.ts";

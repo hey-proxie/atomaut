@@ -1,23 +1,23 @@
 // @ts-check
 
-import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../agents/herdr-agents.ts";
-import { publishBoardFigures } from "./board-figures/publish.ts";
-import { closeWorkspaceLater } from "./pool-close.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
-import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "./pool-state.ts";
+import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
+import { publishBoardFigures } from "../board-figures/publish.ts";
+import { closeWorkspaceLater } from "../pool-close.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-board-runs.ts";
+import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "../pool-state.ts";
 import { takeTicket } from "./pool-start.ts";
-import { isParked } from "./board-view/pull-status-and-notes.ts";
-import { isLive, type Entry, type Phase, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
-import { markPublishRunning, unpark } from "./queue/queue-transitions.ts";
-import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "./queue/queue-readopt.ts";
-import { joined, markWriterRunning, writerEnded } from "./queue-store/queue.ts";
-import { HERDR_CALL_MS } from "./pool-herdr.ts";
-import { capPane, raisePanes } from "./run-scope/cap-pane.ts";
-import { runUnitName } from "./run-scope/scope.ts";
-import { endLeftProcesses } from "./run-scope/end-left-processes.ts";
-import { endLeftScopes } from "./run-scope/end-left-scopes.ts";
-import { keepTicketProcesses } from "./ticket-process/pass.ts";
+import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isLive, type Entry, type Phase, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { markPublishRunning, unpark } from "../queue/queue-transitions.ts";
+import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "../queue/queue-readopt.ts";
+import { joined, markWriterRunning, writerEnded } from "../queue-store/queue.ts";
+import { HERDR_CALL_MS } from "../pool-herdr.ts";
+import { capPane, raisePanes } from "../run-scope/cap-pane.ts";
+import { runUnitName } from "../run-scope/scope.ts";
+import { endLeftProcesses } from "../run-scope/end-left-processes.ts";
+import { endLeftScopes } from "../run-scope/end-left-scopes.ts";
+import { keepTicketProcesses } from "../ticket-process/pass.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
 const RESTARTED = "the pool restarted while it was running";

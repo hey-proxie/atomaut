@@ -17,7 +17,7 @@ import { createPool } from "../pool.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
 import type { QueuedWritten } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
-import { defaultDrainStore, updateNoteOf } from "../pool-drain.ts";
+import { defaultDrainStore, updateNoteOf } from "../pool-start/pool-drain.ts";
 import { runningToolVersion, toolDir } from "../../install/tool-copy/tool-versions.ts";
 import { nextVersion, toolFolderReads } from "../ui-server/update-next.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";

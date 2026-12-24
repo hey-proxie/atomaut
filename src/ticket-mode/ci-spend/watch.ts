@@ -1,6 +1,6 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { sendToAgentAsync } from "../pool-resume.ts";
-import { closedOrGone } from "../pool-drain.ts";
+import { closedOrGone } from "../pool-start/pool-drain.ts";
 import { forgetRun, log, runPlace, update } from "../pool-state.ts";
 import { find, isLive, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";

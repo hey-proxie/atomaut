@@ -11,7 +11,7 @@ import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isPlanning, log, messageOf, phaseOf, runChoice, runPlace, update, updateEach } from "../pool-state.ts";
 import { current, prepare, prepareBatch, talkSession, writeRunFiles } from "../pool-prepare.ts";
-import { noteRunStarted } from "../pool-figures.ts";
+import { noteRunStarted } from "./pool-figures.ts";
 import { plannedStepsOf } from "../pool-plan-steps.ts";
 import { withoutSettled } from "../pool-settled-drop.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";

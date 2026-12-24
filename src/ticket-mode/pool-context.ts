@@ -39,7 +39,7 @@ import { FillLog } from "./instance-health/fill-log.ts";
 import { FirstPass } from "./first-pass.ts";
 import { IdleReason } from "./background-work/idle-reason.ts";
 import { type FlakeLog, flakesPath, flakesViewOf, recordFlakes } from "./pull-reading/flakes.ts";
-import type { StartReadsState } from "./pool-start-reads.ts";
+import type { StartReadsState } from "./pool-start/pool-start-reads.ts";
 import { READ_TIMEOUT_MS } from "./queue/start-reads.ts";
 import { callOutcomes, type CallLedger } from "./outside-calls/call-outcomes.ts";
 import { DEPENDENCY_TICKETS_FILE } from "./dependency-updates/board.ts";

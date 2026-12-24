@@ -23,7 +23,7 @@ import { isPlanning, log, messageOf, runPlace, update } from "./pool-state.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { descriptionHash, ticketReadOf, type TicketRead } from "./ticket-source/ticket-read.ts";
-import { noteRegion } from "./pool-overlap.ts";
+import { noteRegion } from "./pool-start/pool-overlap.ts";
 import { diffText, type Finding, PREVIOUS_PLAN_DIR } from "./brief-text/brief-ticket-text.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "./ticket-source/source.ts";

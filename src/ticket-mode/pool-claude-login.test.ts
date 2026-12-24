@@ -9,7 +9,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { loadSignals, boardSignalsPath, setSignals } from "./board-signals/store.ts";
-import { deliberateHold } from "./pool-start.ts";
+import { deliberateHold } from "./pool-start/pool-start.ts";
 import { loginAct, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, type ClaudeLoginReads } from "./claude-account/claude-login.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";

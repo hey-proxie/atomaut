@@ -9,7 +9,7 @@ import { settleResumed } from "./pool-resume/restart-reading.ts";
 import { end } from "./pool-settle.ts";
 import { retryClosedRun } from "./pool-crash-retry.ts";
 import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "./pool-state.ts";
-import { settleStart, start } from "./pool-start.ts";
+import { settleStart, start } from "./pool-start/pool-start.ts";
 import { replace, type Entry, type Queue, type ResumeNote } from "./queue/queue-entries-and-outcomes.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
 import { attemptAsync } from "../lib/attempt.ts";

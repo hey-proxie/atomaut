@@ -87,7 +87,7 @@ test("A11-152: an outcome the board marked stale is no outcome for the stop hook
 });
 
 test("A11-152: the watcher and the start never rename a file: the board moves an outcome only for a Grill question", () => {
-  for (const file of ["pool-watch/pool-watch.ts", "pool-start.ts"]) {
+  for (const file of ["pool-watch/pool-watch.ts", "pool-start/pool-start.ts"]) {
     assert.doesNotMatch(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), /\brenameSync\b/, file);
   }
 });

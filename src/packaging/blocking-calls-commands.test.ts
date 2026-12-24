@@ -55,5 +55,5 @@ test("NEGATIVE CONTROL for the command check: pair-command.ts is a program of sr
   const file = "src/ticket-mode/pair-command.ts";
   assert.ok(PROGRAMS.has(file));
   assert.deepEqual(importersOf(file), ["src/ticket-mode/capture-command.ts"]);
-  assert.ok(!PROGRAMS.has("src/ticket-mode/pool-start.ts"), "CONTROL: a module of the instance is no program");
+  assert.ok(!PROGRAMS.has("src/ticket-mode/pool-start/pool-start.ts"), "CONTROL: a module of the instance is no program");
 });

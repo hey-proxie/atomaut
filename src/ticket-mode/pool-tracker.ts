@@ -4,8 +4,8 @@
 import { boardGuard } from "./missing-tickets/board.ts";
 import { GONE, writeOnTicket } from "./missing-tickets/post.ts";
 import { joinRunning } from "./pool-reads.ts";
-import { headsToRead, readHeads, undoEarlyCompletion } from "./pool-start.ts";
-import { readBlockersRecorded } from "./pool-start-reads.ts";
+import { headsToRead, readHeads, undoEarlyCompletion } from "./pool-start/pool-start.ts";
+import { readBlockersRecorded } from "./pool-start/pool-start-reads.ts";
 import { completableRuns, recordPullStates, recordRetargets, recordTrackerStates, unsettledKeys } from "./queue/queue-transitions.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { type ConflictOn } from "./queue/queue-conflict-rounds.ts";

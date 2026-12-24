@@ -11,7 +11,7 @@
  * Two runs that touch one file would conflict, so a queued run that shares a path with a held one waits.
  * Only a publish run may run the publisher plugin's skill and the connectors `tickets.publish.connectors` names.
  */
-import { ensureSession, talkTo } from "./pool-start.ts";
+import { ensureSession, talkTo } from "./pool-start/pool-start.ts";
 import { applyEdit, discardEdit, dismiss, remove, respond, retryRun, stop, stopWriterRun } from "./pool-actions.ts";
 import { cloneMissing } from "./pool-org-repos.ts";
 import { closesSettledWithin } from "./pool-close.ts";
@@ -24,12 +24,12 @@ import { lookAtFollowed } from "./followed-pulls/look.ts";
 import { reviewByHand } from "./pool-reviewers/pool-review-by-hand.ts";
 import { tick, quickWatch, watchFeedback } from "./pool-watch/pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge/pool-base-merge.ts";
-import { keepRunsCapped, reconcile } from "./pool-readopt.ts";
+import { keepRunsCapped, reconcile } from "./pool-start/pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "./pool-tracker.ts";
 import { hostAlertsSettled } from "./run-environment/host-alerts.ts";
 import { claudeLoginSettled } from "./claude-account/claude-login-hold.ts";
-import { noteStopping, poolFigures } from "./pool-figures.ts";
-import { startReadsSettled } from "./pool-start-reads.ts";
+import { noteStopping, poolFigures } from "./pool-start/pool-figures.ts";
+import { startReadsSettled } from "./pool-start/pool-start-reads.ts";
 import { heldForFit, phaseOfRun, tellRun, waitsOnFleetJob } from "./host-pressure/pool-fit.ts";
 import { type CommandStoppedBody, noteCommandStopped } from "./host-pressure/pool-stopped.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "./pool-reviewers/pool-reviewers.ts";
@@ -43,7 +43,7 @@ export { MAX_REPOST_ATTEMPTS } from "./pool-reviewers/pool-reviewers.ts";
 export { AnswerNotDelivered, type Answered } from "./pool-answer.ts";
 export { herdrName, herdrServerCommand, type Herdr, type HerdrAsync } from "./pool-herdr.ts";
 export { batchDir, batchFolder, publishDir, publishFolder, worktreesIn } from "./pool-paths.ts";
-export { isStartDialog } from "./pool-start.ts";
+export { isStartDialog } from "./pool-start/pool-start.ts";
 export { findFolderSession, findTranscript } from "./pool-transcripts.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "./pool-outcome.ts";
 export { readEdit } from "./ticket-source/outcome.ts";

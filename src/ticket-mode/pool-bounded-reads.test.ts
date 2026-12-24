@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
-import { whyNothingStarts } from "./pool-start.ts";
+import { whyNothingStarts } from "./pool-start/pool-start.ts";
 import { waitNote } from "./board-view/pull-status-and-notes.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { Blocker, TicketSource } from "./ticket-source/source.ts";

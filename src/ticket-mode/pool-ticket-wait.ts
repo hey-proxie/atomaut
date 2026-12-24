@@ -1,5 +1,5 @@
 // @ts-check
-import { closedOrGone } from "./pool-drain.ts";
+import { closedOrGone } from "./pool-start/pool-drain.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";
 import { find, type Entry, type WorkingNote } from "./queue/queue-entries-and-outcomes.ts";
 import { type BlockerWait, recordStoppedStates, requeueBehindBlocker, sameKey, unlistedKeysDue } from "./queue/queue-blocker-wait.ts";

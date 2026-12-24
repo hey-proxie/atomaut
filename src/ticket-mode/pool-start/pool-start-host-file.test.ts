@@ -5,14 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { attemptAsync } from "../lib/attempt.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakePublisher } from "../plugins/fakes/publisher.ts";
-import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
-import type { CheckRecord } from "./after-merge/checks.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { hostFileReadable } from "./run-environment/host-file-check.ts";
-import { queueWriter } from "./queue-store/queue.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
+import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
+import type { CheckRecord } from "../after-merge/checks.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { hostFileReadable } from "../run-environment/host-file-check.ts";
+import { queueWriter } from "../queue-store/queue.ts";
 
 const HOST_FILE = "/work/.agent-org/host.json";
 const TICKETS = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." },

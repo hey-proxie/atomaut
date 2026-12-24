@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holderClaimOf } from "./board-view/overlap-hold.ts";
 import type { PoolContext } from "./pool-context.ts";
-import { readCommittedFiles, takeWorktreesToRead } from "./pool-overlap.ts";
+import { readCommittedFiles, takeWorktreesToRead } from "./pool-start/pool-overlap.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
 import { recordCommittedFiles } from "./queue/queue-overlap-stack.ts";
 import { markRunning, markStarting, resumeQueue } from "./queue/queue-transitions.ts";

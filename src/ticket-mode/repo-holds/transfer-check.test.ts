@@ -13,7 +13,7 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
-import { heldRuns } from "../pool-figures.ts";
+import { heldRuns } from "../pool-start/pool-figures.ts";
 import { releaseRepo } from "./holds.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";

@@ -1,12 +1,12 @@
 // @ts-check
 import { availableParallelism, loadavg } from "node:os";
-import { fillFiguresOf, type HeldRun, runFiguresOf, sinceOrNull, type PoolFigures, type RunFigures } from "./instance-health/health-figures.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { nextStarts } from "./queue-store/queue.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { repoHoldReason } from "./repo-holds/holds.ts";
-import { startReadHold } from "./queue/start-reads.ts";
-import { reviewerRestartFigures } from "./reviewer-port/reviewer-restarts.ts";
+import { fillFiguresOf, type HeldRun, runFiguresOf, sinceOrNull, type PoolFigures, type RunFigures } from "../instance-health/health-figures.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { nextStarts } from "../queue-store/queue.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { repoHoldReason } from "../repo-holds/holds.ts";
+import { startReadHold } from "../queue/start-reads.ts";
+import { reviewerRestartFigures } from "../reviewer-port/reviewer-restarts.ts";
 
 /**
  * A pass ran to its end. A pass that gives up early is not a completed pass, so a long gap without one means a pass that hangs or gives up at every try.

@@ -9,7 +9,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ALLOWANCE_BACK_PROMPT, ALLOWANCE_RETRY_MS } from "./allowance.ts";
 import { ALLOWANCE_GRACE_MS, allowanceHolds, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
 import { RESUME_PROMPT } from "../pool-resume.ts";
-import { whyNothingStarts } from "../pool-start.ts";
+import { whyNothingStarts } from "../pool-start/pool-start.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { liveRuns, MENU, MIN, RESET, SAID, T0 } from "./allowance-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

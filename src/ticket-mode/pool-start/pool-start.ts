@@ -1,28 +1,28 @@
 // @ts-check
-import { markApprovedRounds } from "./decision-rounds/approved-rounds.ts";
-import { type Entry, leaveBatch } from "./queue/queue-entries-and-outcomes.ts";
-import { closesOut, closesSettled } from "./pool-close.ts";
+import { markApprovedRounds } from "../decision-rounds/approved-rounds.ts";
+import { type Entry, leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
+import { closesOut, closesSettled } from "../pool-close.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { followOverlaps, recordStacks } from "./pool-overlap.ts";
 import { heldRuns, noteFillCompleted, noteFillHeld, noteFillHolding } from "./pool-figures.ts";
 import { isDraining, isRebootHeld } from "./pool-drain.ts";
-import { type Wait, fitGate, forgetBoardWaits, recordFitWaits } from "./host-pressure/pool-fit.ts";
-import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "./short-run-turn/start.ts";
-import { nextStarts } from "./queue-store/queue.ts";
-import { startsAfterLoginCheck } from "./claude-account/claude-login-hold.ts";
+import { type Wait, fitGate, forgetBoardWaits, recordFitWaits } from "../host-pressure/pool-fit.ts";
+import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "../short-run-turn/start.ts";
+import { nextStarts } from "../queue-store/queue.ts";
+import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";
 import { availableParallelism, loadavg } from "node:os";
-import { log, messageOf, updateEach } from "./pool-state.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { startBatch, startOne, startTalkBatch } from "./pool-start/ticket-run-starts.ts";
-import { startPublish, startWriter } from "./pool-start/writer-and-publish-starts.ts";
-import { DRAINING, deliberateHold, fitHold, holdForDrain, holdForStop, isShutToStarts, PREFLIGHT_FAILING, preflightHold, REBOOTING, saidWhyIdle, unlessRebootHeld, whyNothingStarts } from "./pool-start/start-holds.ts";
+import { log, messageOf, updateEach } from "../pool-state.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { startBatch, startOne, startTalkBatch } from "./ticket-run-starts.ts";
+import { startPublish, startWriter } from "./writer-and-publish-starts.ts";
+import { DRAINING, deliberateHold, fitHold, holdForDrain, holdForStop, isShutToStarts, PREFLIGHT_FAILING, preflightHold, REBOOTING, saidWhyIdle, unlessRebootHeld, whyNothingStarts } from "./start-holds.ts";
 
-export { readBlockers, headsToRead, readHeads, readPaths } from "./pool-start/blocker-and-plan-reads.ts";
-export { PREFLIGHT_FAILING, deliberateHold, whyNothingStarts } from "./pool-start/start-holds.ts";
-export { start, talkTo } from "./pool-start/ticket-run-starts.ts";
-export { ensureSession, paneShellNotReady } from "./pool-start/agent-pane-start.ts";
-export { answerStartDialog, isStartDialog, settleStart } from "./pool-start/start-dialogs.ts";
-export { takeTicket, undoEarlyCompletion } from "./pool-start/tracker-start-writes.ts";
+export { readBlockers, headsToRead, readHeads, readPaths } from "./blocker-and-plan-reads.ts";
+export { PREFLIGHT_FAILING, deliberateHold, whyNothingStarts } from "./start-holds.ts";
+export { start, talkTo } from "./ticket-run-starts.ts";
+export { ensureSession, paneShellNotReady } from "./agent-pane-start.ts";
+export { answerStartDialog, isStartDialog, settleStart } from "./start-dialogs.ts";
+export { takeTicket, undoEarlyCompletion } from "./tracker-start-writes.ts";
 
 /** How the short runs open (HEY-284): the publish, writer and preflight starts of `pool-start/`. */
 const STARTERS: Starters = { publish: (ctx) => unlessRebootHeld(ctx, () => startPublish(ctx)), writer: (ctx, run) => unlessRebootHeld(ctx, () => startWriter(ctx, run)), preflight: (ctx) => preflightHold(ctx) };
