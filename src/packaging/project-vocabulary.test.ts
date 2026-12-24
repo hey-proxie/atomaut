@@ -198,7 +198,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/seat-prompt/delivered-text.ts", ['"answer:'], "prose that starts a string segment with the English word (`REFUSED_CLAIM_IS_AN_ANSWER`)"),
   ...nonVocabulary("pr-hold-state.ts", ['"blocked"'], "a worker's declared state (`blocked <row> <reason>`), not the `blocked` label"),
   ...nonVocabulary("pr-hold-state.ts", ["`answer:"], "prose in an order's text naming the `answer:<session>` field, quoted and never matched"),
-  ...nonVocabulary("work-gate/orders.ts", ["`blocked`"], "the `herdr` status mentioned in a report string"),
+  ...nonVocabulary("work-gate/orders.ts", ["`blocked`", '"blocked"'], "the `herdr` status mentioned in a report string, and the field of the waiting breakdown it reads"),
   ...nonVocabulary("work-gate/orders.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, not the row `ready` label"),
   ...nonVocabulary("ticket-port/port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
   ...nonVocabulary("decision-run/classes/unclaimed-blocker-cleared.ts", ['"backlog"', '"ready"', "`ready`"], "the port's own state names (ADR 0046 decision 1) in a class's StateChange, and the word the run's excerpt uses for it"),
