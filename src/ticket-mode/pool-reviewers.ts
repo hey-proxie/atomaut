@@ -20,7 +20,7 @@ import { wroteVerdictSinceStart, keepBlock } from "./pool-reviewers/unposted-ver
 import { lookAt, CLAIM_PROBLEM, showStartRefusals } from "./pool-reviewers/reviewer-look.ts";
 export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers } from "./pool-reviewers/reviewer-start-attempts.ts";
 export type { ReviewedHead } from "./pool-reviewers/reviewer-start-attempts.ts";
-export { namedCommitOf, sayOnce, oneLookAtATime } from "./pool-reviewers/rereview-starts.ts";
+export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./pool-reviewers/rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./pool-reviewers/unposted-verdicts.ts";
 export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./pool-reviewers/reviewer-look.ts";
 

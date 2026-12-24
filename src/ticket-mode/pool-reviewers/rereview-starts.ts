@@ -13,6 +13,7 @@ import { type PoolContext } from "../pool-context.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { isRereviewComment } from "../standoff-words.ts";
+import { bodyDigest } from "../body-digest.ts";
 import type { Reply, Review } from "../../plugins/contracts/code-host.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerReply } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";
@@ -387,6 +388,17 @@ export function decisionsLookOf(ctx: PoolContext, url: string, state: ReviewStat
  */
 export function bodyChangeSince(look: Look | undefined, state: ReviewState): ReviewBodyLine[] {
   return look === undefined ? [] : changedLines(look.body, bodyOf(state));
+}
+
+/**
+ * Whether the pull request body reads differently now, in `state`, from the one the head's last review was started with (HEY-363). A head with no look, whose body is not known, has not changed.
+ * @param ctx the pool
+ * @param url the pull request's address
+ * @param state what the code host says of it
+ */
+export function bodyChangedSinceReview(ctx: PoolContext, url: string, state: ReviewState): boolean {
+  const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
+  return look !== undefined && bodyDigest(look.body) !== bodyDigest(bodyOf(state));
 }
 
 /**

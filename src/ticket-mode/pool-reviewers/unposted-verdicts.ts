@@ -15,7 +15,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { blockedFrom, blockedLine, couldNotRun } from "../review-blocks/block.ts";
 import { type StartAnswer, type ReviewedHead, rememberReviewers, type AnsweredBy, decisionsChangeSince, startAgain, type Answers, briefOf, startOnLookingAgain, isReviewBlocked } from "./reviewer-start-attempts.ts";
-import { forgetAttempts, isAnswered, keptAskSince, sessionAnswersSince, sayOnce, personAnsweredSince, editedSince, repliesToQuote, startRereview, startBriefedRereview } from "./rereview-starts.ts";
+import { forgetAttempts, isAnswered, keptAskSince, sessionAnswersSince, sayOnce, personAnsweredSince, editedSince, repliesToQuote, startRereview, startBriefedRereview, bodyChangeSince } from "./rereview-starts.ts";
 
 /**
  * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the
@@ -437,7 +437,7 @@ export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
   const block = standingBlock(state.reviews, head);
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
   const held = heldBy(ctx, url);
-  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, block, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
+  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, block, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }), changed: bodyChangeSince(look, state) };
   const replies = await repliesToQuote(on, answered.at) ?? [];
   return startRereview({ ...on, replaces: true }, { ...answeredBy, replies, askedDecision: block === null });
 }

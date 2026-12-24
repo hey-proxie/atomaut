@@ -136,7 +136,7 @@ function queuedRow(event: TimelineEvent, ago: string, note: string | null): Time
     case "queued": return { text: event.by === "board" ? boardQueuedWords(event.reason) : "Queued", when: joined(ago, choiceOf(event.model, event.effort, event.planFirst ? "plan first" : null), note), tone: "grey" };
     case "planned": return { text: "Plan written", when: joined(ago, note), tone: "grey" };
     case "round": return { text: ROUND_WORDS[event.cause], when: joined(ago, event.reason, note), tone: "amber" };
-    case "round-dropped": return event.approved !== undefined ? settledRow(event.approved, joined(event.reason, ago, note)) : event.cause === "decisions"
+    case "round-dropped": return event.approved !== undefined ? settledRow(event.cause, event.approved, joined(event.reason, ago, note)) : event.cause === "decisions"
       ? { text: "Decisions round dropped before it started: the change to the ticket's Decisions went unanswered", when: joined(ROUND_WORDS.decisions, event.reason, ago, note), tone: "amber" }
       : { text: "Queued round dropped before it started: its pull requests merged or closed", when: joined(event.cause === null ? null : ROUND_WORDS[event.cause], event.reason, ago, note), tone: "grey" };
     case "push-check": return { text: PUSH_CHECK_WORDS[event.step] ?? PUSH_CHECK_WORDS.failed, when: joined(ago, event.detail, note), tone: PUSH_CHECK_TONES[event.step] ?? "red" };
@@ -152,10 +152,11 @@ function heldRow(event: TimelineEvent, ago: string, note: string | null): Timeli
     : { text: "The change of the ticket's Decisions no longer waits for a round", when: joined(ago, note), tone: "grey" };
 }
 
-/** The row of a Decisions round that ended with no worker, with each `approved` pull request and its head before `rest`. PURE. */
-function settledRow(approved: readonly Readonly<{ url: string; head: string }>[], rest: string): TimelineRow {
+/** The row of a round that ended with no worker, worded by the `cause` it was queued for, with each `approved` pull request and its head before `rest`. PURE. */
+function settledRow(cause: string | null, approved: readonly Readonly<{ url: string; head: string }>[], rest: string): TimelineRow {
   const pulls = approved.map(({ url, head }) => `${pullLabel(url)} at ${head.slice(0, SHORT_HEAD)}`);
-  return { text: "Decisions round ended without a worker: the reviewer read the decision and approved the pull request as it stands", when: joined(...pulls, rest), tone: "grey" };
+  const text = cause === "decisions" ? "Decisions round ended without a worker: the reviewer read the decision and approved" : "Feedback round ended without a worker: the reviewer approved";
+  return { text: `${text} the pull request as it stands`, when: joined(...pulls, rest), tone: "grey" };
 }
 
 /**

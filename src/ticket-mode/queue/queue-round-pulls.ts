@@ -99,6 +99,48 @@ export function waitsOnlyForDecision(queue: Queue, entry: Entry): boolean {
   return !answersMore && end !== undefined && ANSWERED.has(end.outcome) && queuedRoundCause(queue, entry.ticket.key).cause === "decisions";
 }
 
+/**
+ * `queue` with the round of `key` ended as `reviewed`, with no worker, since its pull requests are `approved` (HEY-363). `briefedAgainst` does not move and no Decisions are settled, so a change of them still gets its own round. The run ends as of `readAt`, so feedback posted while the pull requests were read is still new to the watch.
+ * `queue` is returned as it is when the round no longer {@link answersOnlyBlocks} or a pull request of it is not among the approved. PURE.
+ * @param queue the queue holding the rounds
+ * @param key the round's ticket key
+ * @param settlement what proves the round settled
+ * @param settlement.approved the pull requests approved, with the head of each
+ * @param settlement.readAt when the reads that saw them approved began
+ * @param settlement.now the time of the settlement
+ */
+export function endApprovedRound(queue: Queue, key: string, { approved, readAt, now }: Readonly<{ approved: readonly ApprovedPull[]; readAt: number; now: number }>): Queue {
+  const entry = find(queue, key);
+  if (entry === undefined || !answersOnlyBlocks(queue, entry) || !openPulls(entry).every((pull) => approved.some(({ url }) => url === pull.url))) return queue;
+  const ended = replace(queue, key, () => withoutKeys(unheld(entry), "feedback", "capRound", "approvedPulls"));
+  const logged = logEvent(ended, key, { at: now, body: { kind: "round-dropped", ...droppedCause(queue, entry), approved } });
+  return finish(logged, key, { outcome: { kind: "reviewed", prs: entry.review ?? [] }, now: readAt });
+}
+
+/**
+ * Whether `entry` is a queued round of `queue` that answers only the reviewer's requested changes (its `round` event is marked with `blocks`, HEY-363), and that no worker has begun: not one that also answers a Decisions change, a Respond, a conflict or an open stand-off, or follows a run that did not end {@link ANSWERED}. PURE.
+ * @param queue the queue holding the rounds
+ * @param entry the round
+ */
+export function answersOnlyBlocks(queue: Queue, entry: Entry): boolean {
+  if (!isQueuedRound(entry) || holdsOtherWork(entry)) return false;
+  const end = lastEndOf(queue, entry.ticket.key);
+  return end !== undefined && ANSWERED.has(end.outcome) && waitingRoundOf(queue, entry.ticket.key)?.blocks !== undefined;
+}
+
+/**
+ * Whether a queued round holds work an approval does not cover: a Decisions change, a Respond, a conflict or an open stand-off. PURE.
+ * @param entry the queued round
+ * @param entry.decisions set when a change of the Decisions is to be answered
+ * @param entry.asked set when a person's Respond is
+ * @param entry.conflict the conflict it resolves
+ * @param entry.standoff the stand-off the run holds
+ */
+function holdsOtherWork({ decisions, asked, conflict, standoff }: Entry): boolean {
+  const standsOff = standoff !== undefined && standoff.stage !== "done";
+  return decisions === true || asked === true || conflict !== undefined || standsOff;
+}
+
 /** The outcomes of a run that left nothing but its pull requests' review: any other may hold a question or unpushed work that the round is to take up. */
 const ANSWERED: ReadonlySet<string> = new Set(["reviewed", "ready-pr"]);
 
@@ -170,10 +212,15 @@ const queuesWorker = (event: RunEvent): event is Extract<RunEvent, { kind: "roun
  * @param key the ticket's key
  */
 function queuedRoundCause(queue: Queue, key: string): Readonly<{ cause: RoundCause | null; reason: string | null }> {
+  const queued = waitingRoundOf(queue, key);
+  return queued === undefined ? { cause: null, reason: null } : { cause: queued.cause, reason: queued.reason };
+}
+
+/** The newest worker's `round` event in the log of `key` on `queue` with no `started` event after it, or undefined. PURE. */
+function waitingRoundOf(queue: Queue, key: string) {
   const log = logOf(queue, key);
   const started = log.findLastIndex((event) => event.kind === "started");
-  const queued = log.slice(started + 1).findLast(queuesWorker);
-  return queued === undefined ? { cause: null, reason: null } : { cause: queued.cause, reason: queued.reason };
+  return log.slice(started + 1).findLast(queuesWorker);
 }
 
 /**
