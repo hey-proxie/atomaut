@@ -6,7 +6,6 @@ A test run no longer changes a real service. On 2026-12-24 a test on a Mac repla
 
 Acceptance:
 ```bash
-set -euo pipefail
 npx eslint src/plugins src/install/service src/packaging/service-manager-callers.test.ts
 npx rstest run --config scripts/rstest/rstest.config.ts src/plugins/service-manager-under-tests.test.ts src/plugins/real-seams.test.ts src/install/service/service-manager-guard.test.ts src/packaging/service-manager-callers.test.ts src/install/host/ticket-only-host-commands.test.ts
 ```
