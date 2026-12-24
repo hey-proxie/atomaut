@@ -10,14 +10,14 @@ import { lastDeliveredTo, readDeclarations, WORKER_STATE_DIR } from "../worker-s
 import { type Agent, IDLE_CLAIMANT_MS, type IdlePr } from "../claims/idle-claimant.ts";
 import { type SafetyCheckDenialReading, safetyCheckDenials } from "../safety-check-denial-incident.ts";
 import { readJsonObject, STALL_STATE_FILE, type StallState } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { newestPerName } from "../newest-check-run.ts";
+import { newestPerName } from "../ci/newest-check-run.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { readDora } from "../dora.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
 import { type UnderspecifiedReading, underspecifiedReading, underspecifiedStops } from "../spec-lint.ts";
 import { commentsSince } from "../ticket-port/comments-since.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
-import { SHARED_FAILURE_LABEL } from "../ci-failure-class.ts";
+import { SHARED_FAILURE_LABEL } from "../ci/ci-failure-class.ts";
 import { asListJson } from "../ticket-port/rows-since.ts";
 import { freshRetroReads, ghJson, type RetroReads, runThrough, WINDOW_MS } from "./retro-read-seams.ts";
 import { MERGED_ROW_OPEN_LOOKBACK_MS, readNamingPrs, readOpenRows, type TrackerRow } from "./merged-and-open-row-reads.ts";

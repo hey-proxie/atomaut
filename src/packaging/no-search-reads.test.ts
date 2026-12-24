@@ -80,7 +80,7 @@ const SEARCH_FLAGS = new Set(["--label", "-l", "--search", "-S", "--author", "-A
  * `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not listed here.
  */
 const COVERED = [
-  "row-claim.ts", "sweep-window.ts", "ci-failure-class.ts",
+  "row-claim.ts", "sweep-window.ts", "ci/ci-failure-class.ts",
   "work-gate.ts", "queue-table.ts", "work-tick.ts",
   "wake.ts", "row-file.ts",
   "ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts", "dora.ts",

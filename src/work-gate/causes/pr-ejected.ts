@@ -1,5 +1,5 @@
 
-import { READS_OUTSIDE, touchesDiff } from "../../ci-failure-class.ts";
+import { READS_OUTSIDE, touchesDiff } from "../../ci/ci-failure-class.ts";
 import { UNQUEUED_MINUTES } from "../../org-health.ts";
 import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
 import { ejectionQueryArgs, queueEjectionOf } from "../../pulls/pr-armed-state.ts";

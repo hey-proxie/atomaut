@@ -19,7 +19,7 @@ import {
   stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS,
   behindByCount, supersedingGateVerdict, supersededLine, examinePr,
   neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../queue-stalled.ts";
-import { newestConclusion } from "../newest-check-run.ts";
+import { newestConclusion } from "../ci/newest-check-run.ts";
 
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { thrownBy } from "../lib/thrown-by.ts";

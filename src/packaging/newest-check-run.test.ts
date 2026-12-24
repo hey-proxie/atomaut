@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newestConclusion, newestRun, normaliseConclusion, SUCCESS } from "../newest-check-run.ts";
+import { newestConclusion, newestRun, normaliseConclusion, SUCCESS } from "../ci/newest-check-run.ts";
 
 /**
  * GitHub keeps a superseded check run attached to its head for ever, so the newest run decides and a failure in a cancelled run must not outrank the success that replaced it.

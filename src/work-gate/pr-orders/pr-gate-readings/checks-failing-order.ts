@@ -2,7 +2,7 @@
  * The `pr-checks-failing` order: one order for a red pull request nobody is answering, its prompt, the key a re-fail at the same head adds to,
  * and the holds and waits that answer a red instead.
  */
-import { newestPerName } from "../../../newest-check-run.ts";
+import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { blockingChecks, checksSettledGreen, conclusionOf } from "../../../ticket-mode/reviewer-gate/verdict-orders.ts";
 import { isHeldRed, isWaitingRed } from "../../../pulls/red-pr.ts";
 import { CONFLICT_STATE, conflictStateOf } from "../../pr-state.ts";

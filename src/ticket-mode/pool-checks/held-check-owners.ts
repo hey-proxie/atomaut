@@ -5,7 +5,7 @@
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
-import { isRollUpCheck } from "../../newest-check-run.ts";
+import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { FixOwner, FixReads } from "../main-red/fix-owners.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";

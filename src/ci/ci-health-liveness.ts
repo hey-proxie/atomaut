@@ -6,10 +6,10 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { homeHostConfig, primarySettingsOf } from "./host-config.ts";
-import { READY_LABEL } from "./claims/claim-labels.ts";
-import { rows } from "./plugins/rows.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { homeHostConfig, primarySettingsOf } from "../host-config.ts";
+import { READY_LABEL } from "../claims/claim-labels.ts";
+import { rows } from "../plugins/rows.ts";
 
 /**
  * CANNOT TELL is never reported as healthy: a rate limit must not read as "nothing to see here", and the gate raises no order for it, so the tick prints it instead.
@@ -67,7 +67,7 @@ const cannotTell = (unread: string[]): Reading => ({ verdict: VERDICT.CANNOT_TEL
 const gh = (args: string[]): string => rows().runnerWith({ maxBuffer: 32 * PAGE_SIZE * 1024, echo: false })(args);
 
 function main() {
-  refuseUnknownFlags(["--repo=", "--workflow=", "--issue="], { entry: import.meta.url, command: "node src/ci-health-liveness.ts" });
+  refuseUnknownFlags(["--repo=", "--workflow=", "--issue="], { entry: import.meta.url, command: "node src/ci/ci-health-liveness.ts" });
   const readings = readCiHealthAll(declaredByFlags(), new Date());
   const several = readings.length > 1;
   for (const { repo, reading } of readings) logReading(reading, several ? repo : "");

@@ -2,7 +2,7 @@
  * What the check rollup and the review gate say about a pull request's checks: whether they have settled, which red is only a superseded run,
  * which review a red check waits on, which blocking check has run too long, when the newest red run started, and what the refusals job said.
  */
-import { newestPerName } from "../../../newest-check-run.ts";
+import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { NO_VERDICT } from "../../../merge-guard/checks-rule.ts";
 import { anyChecksRed } from "../../pr-state.ts";
 import { requiredCheckNames } from "../../causes/pr-checks.ts";

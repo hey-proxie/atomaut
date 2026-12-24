@@ -7,16 +7,16 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { REPO } from "./project-identity.ts";
-import { gh, lookup, lookupRequiredContexts, lookupCheckRuns, checkReasons } from "./pulls/merge-guard.ts";
-import { rows } from "./plugins/rows.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+import { REPO } from "../project-identity.ts";
+import { gh, lookup, lookupRequiredContexts, lookupCheckRuns, checkReasons } from "../pulls/merge-guard.ts";
+import { rows } from "../plugins/rows.ts";
 
 export const EXIT = { TESTED: 0, NOT_TESTED: 1, CANNOT_TELL: 2 };
 
 function main() {
   const KNOWN_FLAGS = ["--sha"];
-  refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/workflow-run-liveness.ts" });
+  refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/ci/workflow-run-liveness.ts" });
   const sha = flagValue(process.argv, "sha") ?? process.env.GITHUB_SHA;
   if (!sha) {
     printUsage();
@@ -29,7 +29,7 @@ function main() {
 }
 
 function printUsage() {
-  console.error("Usage: node packages/agent-org/src/workflow-run-liveness.ts --sha=<commit>\n"
+  console.error("Usage: node packages/agent-org/src/ci/workflow-run-liveness.ts --sha=<commit>\n"
     + "Answers whether the pull request that produced this commit was actually tested before it reached\n"
     + "main, by reading its check RUNS rather than `mergeStateStatus`. Defaults to $GITHUB_SHA.");
 }

@@ -13,7 +13,7 @@ import { rows } from "./plugins/rows.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "./newest-check-run.ts";
+import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "./ci/newest-check-run.ts";
 /**
  * A lookup that failed exits CANNOT_ASK, which is inconclusive and never read as fine.
  */

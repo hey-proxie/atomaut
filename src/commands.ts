@@ -107,7 +107,7 @@ export const COMMANDS = {
   "work:wake": "wake.ts",
   "worker:state": "worker-state.ts",
   "worker:stop-hook": "worker-stop-hook.ts",
-  "workflow:liveness": "workflow-run-liveness.ts",
+  "workflow:liveness": "ci/workflow-run-liveness.ts",
   "worktree:stamp": "worktree/worktree-owner.ts",
   "worktree:whose": "worktree/worktree-owner.ts",
   "worktrees:prune": "prune-worktrees.ts",

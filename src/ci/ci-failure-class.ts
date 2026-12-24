@@ -4,20 +4,20 @@
  * The log readers re-exported here live in `ci-log-lines.ts`, which must read no project declaration.
  * The incident row is the only state: nothing is kept in a file.
  */
-import { CLAIM_LABEL } from "./claims/claim-labels.ts";
-import { rows } from "./plugins/rows.ts";
-import type { RecentRunRead, RedCheckRead } from "./plugins/contracts/code-host-rows-classes.ts";
-import { decide, MAX_STATE_BYTES, type Decision, type DecisionDeps, type Question } from "./decision-provider.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { rows } from "../plugins/rows.ts";
+import type { RecentRunRead, RedCheckRead } from "../plugins/contracts/code-host-rows-classes.ts";
+import { decide, MAX_STATE_BYTES, type Decision, type DecisionDeps, type Question } from "../decision-provider.ts";
 import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
-import { attempt } from "./lib/attempt.ts";
-import { MAX_LINE_CHARS, type HeldOrder, type OrderLike, type ReleasedOrder, type RedPr, type Run, type SharedGroup, type Standing } from "./ci-failure-class/shared-failure-groups.ts";
-import { HOLD_MAX_MS, markerOf, readRows, recordIncident, refreshFixed, refusedOf, standingOf, type IncidentRow } from "./ci-failure-class/shared-failure-rows.ts";
-import { holdSharedFailures, notedAs } from "./ci-failure-class/shared-failure-groups.ts";
+import { attempt } from "../lib/attempt.ts";
+import { MAX_LINE_CHARS, type HeldOrder, type OrderLike, type ReleasedOrder, type RedPr, type Run, type SharedGroup, type Standing } from "../ci-failure-class/shared-failure-groups.ts";
+import { HOLD_MAX_MS, markerOf, readRows, recordIncident, refreshFixed, refusedOf, standingOf, type IncidentRow } from "../ci-failure-class/shared-failure-rows.ts";
+import { holdSharedFailures, notedAs } from "../ci-failure-class/shared-failure-groups.ts";
 
 export { CI_CLASS, ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE };
-export type { FailureSignature, RedCheck, RedPr, Run, SharedGroup } from "./ci-failure-class/shared-failure-groups.ts";
-export { holdSharedFailures, notedAs, readSignature, sharedFailureGroups, touchesDiff } from "./ci-failure-class/shared-failure-groups.ts";
-export { recordIncident, refreshFixed, readRows, SHARED_FAILURE_LABEL, standingOf } from "./ci-failure-class/shared-failure-rows.ts";
+export type { FailureSignature, RedCheck, RedPr, Run, SharedGroup } from "../ci-failure-class/shared-failure-groups.ts";
+export { holdSharedFailures, notedAs, readSignature, sharedFailureGroups, touchesDiff } from "../ci-failure-class/shared-failure-groups.ts";
+export { recordIncident, refreshFixed, readRows, SHARED_FAILURE_LABEL, standingOf } from "../ci-failure-class/shared-failure-rows.ts";
 
 export const CI_FAILURE_CLASSES = Object.freeze(["own-defect", "flaky", "another-repository-changed", "infrastructure", "stale-merge-ref"] as const);
 export type CiFailureClass = (typeof CI_FAILURE_CLASSES)[number];

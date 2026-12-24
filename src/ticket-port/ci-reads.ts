@@ -3,4 +3,4 @@ export type { CiJob, RedRun } from "../plugins/contracts/code-host-rows.ts";
 
 export const { headOfChange, checkRunsOfHead, workflowRunsOf, jobsOfRun, failedLogOfRun, stateOfRow, redRunOfHead, rerunFailedJobsOf } = delegates("headOfChange", "checkRunsOfHead", "workflowRunsOf", "jobsOfRun", "failedLogOfRun", "stateOfRow", "redRunOfHead", "rerunFailedJobsOf");
 
-export { isRollUpCheck } from "../newest-check-run.ts";
+export { isRollUpCheck } from "../ci/newest-check-run.ts";

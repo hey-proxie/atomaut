@@ -2,7 +2,7 @@
  * The orders a stalled or conflicted pull request gets: one order per stalled pull request addressed to its owner, and the rebase order for
  * a conflict, which is the same text whether the pull request is green or not.
  */
-import { newestPerName } from "../../../newest-check-run.ts";
+import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { sessionOf } from "../../vocabulary.ts";
 import { CAUSE_OF_STALL, STALL_REASON, stallReasonOf } from "./stall-reasons.ts";

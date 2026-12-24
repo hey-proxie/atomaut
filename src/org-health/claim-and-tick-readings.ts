@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { stateEntryPath } from "../host-config.ts";
-import { CI_RERUN_LEDGER_FILE, rerunOn5xx } from "../ci-rerun-on-5xx.ts";
+import { CI_RERUN_LEDGER_FILE, rerunOn5xx } from "../ci/ci-rerun-on-5xx.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, parseFailureLedger } from "../failure-ledger.ts";
 import type { FlagLedger } from "../flag-switch-ledger.ts";
 import { tickHealthLine, tickRecordUnwrittenLine, tickWallIsHigh, type TickHealth, type TickRecordState } from "../work-tick-health.ts";

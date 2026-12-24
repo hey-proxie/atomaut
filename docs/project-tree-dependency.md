@@ -98,7 +98,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/tracker-leak-refusal.test.ts` | 2 / 14 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/work-gate-awaiting-evidence.test.ts` | 2 / 13 | `.claude/rules/org-routing-and-timers.md` | project content |
 | `src/work-gate-unordered-review-pr.test.ts` | 2 / 12 | not identified | unresolved (read the test body) |
-| `src/ci-health-liveness.test.ts` | 1 / 30 | not identified | unresolved (read the test body) |
+| `src/ci/ci-health-liveness.test.ts` | 1 / 30 | not identified | unresolved (read the test body) |
 | `src/duplicate-row.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
 | `src/event-tunnel.test.ts` | 1 / 18 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance-exit-code.test.ts` | 1 / 23 | not identified | unresolved (read the test body) |
@@ -385,7 +385,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
 | `src/packaging/project-roles.test.ts` | roles, causes, profiles; absence check on `packages/agent-org/docs/roles` | declaration, pure | Not skipped; the absence check passes on the fixture |
 | `src/packaging/project-vocabulary.test.ts` | `.agent-org/project.json`; `RESOURCES.length === 15` and `named === 5` | declaration | Not skipped; the pins are a11ign's numbers |
-| `src/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (3 tests) | project-content | Skips on the fixture; runs under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) |
+| `src/ci/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (3 tests) | project-content | Skips on the fixture; runs under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) |
 | `src/event-tunnel.test.ts` | live-host test, already guarded | declaration, pure | Live test already guarded |
 | `src/work-gate-truncated-pr-files.test.ts` | `docs/messaging.md` Region | project-content | Not guarded; open |
 | `src/defect-class-line.test.ts` | `packages/` Region at 163 | project-content | Not guarded; open |
@@ -440,7 +440,7 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 |---|---|---|
 | `src/ceo-one-shot.test.ts` | 9 | The fixture's `project.json` has one tracker key (`""`), so a spare named `worker-agent-org-914` names no spare; `vocabulary.resources` is `[]`, so `FLEET_LAB_PATTERNS` is empty. |
 | `src/orchestrator-one-shot.test.ts` | 10 | The same two declarations, for the same reason (agent-org#832). |
-| `src/ci-health-liveness.test.ts` | 1 | The pin and the pipeline test run `scripts/ci-health.ts`, which the fixture does not ship. A meta test skips with them until `ATOMAUT_TEST_PROJECT_TREE` names a checkout, and then fails if they skipped; `project-tree-tests.yml` runs both (HEY-76). |
+| `src/ci/ci-health-liveness.test.ts` | 1 | The pin and the pipeline test run `scripts/ci-health.ts`, which the fixture does not ship. A meta test skips with them until `ATOMAUT_TEST_PROJECT_TREE` names a checkout, and then fails if they skipped; `project-tree-tests.yml` runs both (HEY-76). |
 | `src/event-tunnel.test.ts` | 1 | The #5197 test reads `events.tunnel` from the host `ATOMAUT_HOST` names. The fixture's `host.json` declares no `events`. It skips only when the named host declares no funnel; a host that does still runs it. |
 | `src/dora-release-commit.test.ts` | 5 | The fixture's `project.json` has `dora: []`, so there is no repository population to read. |
 | `src/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
@@ -480,13 +480,13 @@ The runner serves the fixture project whatever `ATOMAUT_HOST` names (HEY-74), so
 ```
 git clone --depth 1 https://github.com/a11ign/a11ign <dir>
 ATOMAUT_TEST_PROJECT_TREE=<dir> node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts \
-  src/packaging/work-gate-a11ign-readers.test.ts src/ci-health-liveness.test.ts
+  src/packaging/work-gate-a11ign-readers.test.ts src/ci/ci-health-liveness.test.ts
 ```
 
 Or one file under `node --test`, which also prints why a test skipped (rstest lists a skipped test by name only):
 
 ```
-ATOMAUT_TEST_PROJECT_TREE=<dir> node --import ./src/test-host/test-host-setup.ts --test src/ci-health-liveness.test.ts
+ATOMAUT_TEST_PROJECT_TREE=<dir> node --import ./src/test-host/test-host-setup.ts --test src/ci/ci-health-liveness.test.ts
 ```
 
 - The runner tests a clone of the checkout's committed `HEAD`, in the run's own temporary directory, and changes nothing in the checkout. Uncommitted changes are not seen, and the run is told the clone's path, not the checkout's.

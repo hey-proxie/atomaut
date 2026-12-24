@@ -57,7 +57,7 @@ export type OutsideTrunkDeps = {
  */
 export const commitChecks = (sha: string): Check[] => [
   { name: `trunk-revert-guard ${sha.slice(0, 10)}`, script: "trunk-revert-guard.ts", args: [`--merge=${sha}`] },
-  { name: `workflow:liveness ${sha.slice(0, 10)}`, script: "workflow-run-liveness.ts", args: [`--sha=${sha}`] },
+  { name: `workflow:liveness ${sha.slice(0, 10)}`, script: "ci/workflow-run-liveness.ts", args: [`--sha=${sha}`] },
 ];
 
 const here = (script: string): string => fileURLToPath(new URL(`./${script}`, import.meta.url));

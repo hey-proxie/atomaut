@@ -21,7 +21,7 @@
     "./board-document": "./src/board/board-document.ts",
     "./leak-patterns": "./src/lib/leak-patterns.ts",
     "./merge-guard-lookups": "./src/merge-guard/lookups.ts",
-    "./newest-check-run": "./src/newest-check-run.ts",
+    "./newest-check-run": "./src/ci/newest-check-run.ts",
     "./pr-open": "./src/pulls/pr-open.ts",
     "./project-config": "./src/project-config.ts",
     "./tree-wide-guard": "./src/lib/tree-wide-guard.ts",

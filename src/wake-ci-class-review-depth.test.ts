@@ -14,7 +14,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeF
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CiFailure } from "./ci-failure-class.ts";
+import type { CiFailure } from "./ci/ci-failure-class.ts";
 import type { DepthState } from "./review/review-depth.ts";
 import { INSIDE } from "./review/review-trust.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
@@ -38,7 +38,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { ENRICH_AHEAD } = await import("./wake/release-line-and-seats.ts");
 const { withCiFailureClass, withReviewDepth } = await import("./wake/ci-class-and-spares.ts");
-const { classifyCiFailure, readCiFailure } = await import("./ci-failure-class.ts");
+const { classifyCiFailure, readCiFailure } = await import("./ci/ci-failure-class.ts");
 const { parseHostConfig } = await import("./host-config.ts");
 const { depthEffort, readDepthState } = await import("./review/review-depth.ts");
 const { freshState } = await import("./triage-provider.ts");

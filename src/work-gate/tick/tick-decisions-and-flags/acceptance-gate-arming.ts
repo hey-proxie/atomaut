@@ -10,7 +10,7 @@ import { allSlotsHeld } from "../../../suite-slots/suite-slot-hold.ts";
 import { treeWideGuardFilesIn, runTreeWideGuards, outsideGuardsOn, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/tree-wide-guard-org-side.ts";
 import { outsideOwnedPathsOn, ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../../owned-path-signoff.ts";
 import { readFileSync } from "node:fs";
-import { newestPerName } from "../../../newest-check-run.ts";
+import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { decisionSwitchesPath, readSwitches } from "../../../decision-provider.ts";
 import { HOME_SETTINGS } from "../../../project-config.ts";
 import { printDiagnostic, processState } from "../../../triage-provider.ts";

@@ -2,7 +2,7 @@
  * The failure signatures of a red check, the groups of open pull requests that share one failure outside their own diff, and the hold each group's orders take.
  */
 import { attempt } from "../lib/attempt.ts";
-import { ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, withoutColour } from "../ci-log-lines.ts";
+import { ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, withoutColour } from "../ci/ci-log-lines.ts";
 import { rows } from "../plugins/rows.ts";
 
 export type Run = (args: string[]) => string;

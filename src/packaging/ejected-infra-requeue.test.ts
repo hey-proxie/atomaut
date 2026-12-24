@@ -163,10 +163,10 @@ test("a log that names a file in the pull request's diff is still the owner's, e
   assert.deepEqual([...own.arming.ejections.keys()], [NUMBER]);
   assert.deepEqual(armCalls(own.gh), []);
   assert.deepEqual(own.arming.networkNotRequeued, [], "not a network failure, so not the detector's");
-  const mixed = tick({ log: `${installFailure()}\n${testFailure("src/ci-failure-class.ts")}`, changed: ["src/ci-failure-class.ts"] });
+  const mixed = tick({ log: `${installFailure()}\n${testFailure("src/ci/ci-failure-class.ts")}`, changed: ["src/ci/ci-failure-class.ts"] });
   assert.deepEqual([...mixed.arming.ejections.keys()], [NUMBER]);
   assert.deepEqual(armCalls(mixed.gh), []);
-  const outside = tick({ log: `${installFailure()}\n${testFailure("src/ci-failure-class.ts")}`, changed: ["README.md"] });
+  const outside = tick({ log: `${installFailure()}\n${testFailure("src/ci/ci-failure-class.ts")}`, changed: ["README.md"] });
   assert.deepEqual(armCalls(outside.gh), [], "...but the file-naming job is not the network's");
   assert.equal(tick({ changed: ["README.md"] }).arming.ejections.size, 0);
 });

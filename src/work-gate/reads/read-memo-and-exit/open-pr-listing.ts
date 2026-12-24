@@ -1,5 +1,5 @@
 /** The open pull request list: its page sizes, the `--json` fields it asks, the list read without conditional GETs, and the checks-pending reading of a rollup. */
-import { newestPerName } from "../../../newest-check-run.ts";
+import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { stillRunning } from "../../pr-state.ts";
 import { withPagedFiles } from "./paged-pr-files.ts";

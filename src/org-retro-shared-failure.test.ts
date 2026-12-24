@@ -123,7 +123,7 @@ test("a held-then-released PR files an incident too, and a window with neither f
 });
 
 test("the gate writes the lines this count reads, in the words it reads them with", () => {
-  const gate = readFileSync(new URL("./ci-failure-class.ts", import.meta.url), "utf8");
+  const gate = readFileSync(new URL("./ci/ci-failure-class.ts", import.meta.url), "utf8");
   assert.ok(gate.includes("ci-shared-failure: holding ${out.held.length} red order(s) of a shared failure:"), "the hold line");
   assert.ok(gate.includes("ci-shared-failure: released ${out.released.length} red order(s), their hold is over:"), "the release line");
   assert.ok(gate.includes("${r.subject} (${r.why})"), "a released subject with its reason in brackets");

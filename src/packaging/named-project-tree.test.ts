@@ -156,7 +156,7 @@ function shellNaming(label: string, tree?: string) {
 
 /** The meta tests of the two real files that need a named checkout, and the pin, as `shell` runs them. */
 function runRealFiles(shell: Shell): ChildRun {
-  const files = ["src/ci-health-liveness.test.ts", "src/packaging/work-gate-a11ign-readers.test.ts"];
+  const files = ["src/ci/ci-health-liveness.test.ts", "src/packaging/work-gate-a11ign-readers.test.ts"];
   return runNode(shell, REPO, ["--import", PRELOAD, "--test", "--test-reporter=spec", "--test-name-pattern=RAN|still the script's", ...files]);
 }
 

@@ -19,7 +19,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - src/packaging/work-gate-a11ign-readers.test.ts
-      - src/ci-health-liveness.test.ts
+      - src/ci/ci-health-liveness.test.ts
       - src/test-host/test-host.ts
       - src/test-host/test-host-setup.ts
       - src/test-host/test-host-project-tree.ts
@@ -60,4 +60,4 @@ jobs:
       - name: Install the tool
         run: npx pnpm@10.34.5 install --frozen-lockfile --ignore-scripts
       - name: The project-tree tests, against the project's checkout
-        run: ATOMAUT_TEST_PROJECT_TREE="$GITHUB_WORKSPACE/project" node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/work-gate-a11ign-readers.test.ts src/ci-health-liveness.test.ts
+        run: ATOMAUT_TEST_PROJECT_TREE="$GITHUB_WORKSPACE/project" node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/work-gate-a11ign-readers.test.ts src/ci/ci-health-liveness.test.ts

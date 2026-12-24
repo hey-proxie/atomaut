@@ -2,7 +2,7 @@
  * This file and the gate's entry point, `work-gate.ts`, form an import cycle, so nothing here may read an imported binding at load time: a top-level `const` computed from one would read it before it exists.
  * `AWAITING_EVIDENCE_QUIET_MS` stayed in `work-gate.ts` for that reason, since it multiplies `HOUR_MS`. `work-gate.ts` re-exports every name this file exports, so a caller of the gate is unchanged, and imports stay relative and leaf-shaped.
  */
-import { newestPerName } from "../newest-check-run.ts";
+import { newestPerName } from "../ci/newest-check-run.ts";
 import { reviewerSeat, subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { armabilityOf } from "../pulls/pr-hold-state.ts";
 import { sharedFileOrders } from "./shared-file-orders.ts";

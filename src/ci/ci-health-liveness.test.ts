@@ -13,12 +13,12 @@ import {
   GRACE_HOURS, VERDICT, ciHealthLiveness, ciHealthOrders, declarationFrom, headingForRun, latestSlot, readCiHealth, readingLine, slotFromWorkflow,
 } from "./ci-health-liveness.ts";
 import * as everyTracker from "./ci-health-liveness.ts";
-import { homeHostConfig } from "./host-config.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { PROJECT_TREE_ENV } from "./test-host/test-host-project-tree.ts";
-import { parseReadingText } from "./ticket-mode/readings/reading.ts";
+import { homeHostConfig } from "../host-config.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
+import { parseReadingText } from "../ticket-mode/readings/reading.ts";
 
 const MONDAY_SLOT = { minute: 43, hour: 6, weekday: 1 };
 const SLOT_AT = "2026-10-05T06:43:00.000Z";

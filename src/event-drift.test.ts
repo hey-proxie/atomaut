@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Run } from "./ci-failure-class.ts";
+import type { Run } from "./ci/ci-failure-class.ts";
 import type { Drift } from "./event-drift.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -25,7 +25,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { countSuppressed, fileDrift, groupOf, probeName, readSuppressed, suppressedPath } = await import("./event-drift.ts");
 const { refreshTickSnapshot, probePaths } = await import("./tick-snapshot.ts");
-const { SHARED_FAILURE_LABEL } = await import("./ci-failure-class.ts");
+const { SHARED_FAILURE_LABEL } = await import("./ci/ci-failure-class.ts");
 
 const SEC = 1000;
 const DAY = "2026-10-11";

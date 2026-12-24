@@ -3,8 +3,8 @@
  * What a failing check's job log says: the cause of a failure that is the infrastructure's or the package registry's, and the reading of one failing
  * check, with its error lines and refusals.
  */
-import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../../ci-log-lines.ts";
-import { rerunOn5xx } from "../../ci-rerun-on-5xx.ts";
+import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../../ci/ci-log-lines.ts";
+import { rerunOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";

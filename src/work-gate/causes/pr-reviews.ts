@@ -1,5 +1,5 @@
 import { patchIdOfDiff, evidenceHeads, refusalHeads, refusalLiftedAt } from "../../review/review-verdict.ts";
-import { newestPerName } from "../../newest-check-run.ts";
+import { newestPerName } from "../../ci/newest-check-run.ts";
 import { subjectIdentity } from "../../review/review-attribution.ts";
 import { holdersOf } from "../../pulls/pr-hold-state.ts";
 import { worktreeOwner } from "../../worktree/worktree-owner.ts";
