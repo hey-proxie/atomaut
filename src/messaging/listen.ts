@@ -48,7 +48,7 @@ import { createIntentHandler } from "./intent.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
 import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
-import { listenUntilReplaced, loadedRoot } from "./release-watch.ts";
+import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
 import { type NoticeSend, sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
 import { messagingListener } from "./providers/plugin.ts";
 import type { MessagingProvider } from "./providers/provider-contract.ts";
@@ -56,7 +56,7 @@ import { SecretFileRefusal } from "./providers/secret.ts";
 import { speaking } from "./answers/spoken.ts";
 import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./ledger/state.ts";
 import type { Readers } from "./placeholders.ts";
-import { createWatchReaders, hostFiles } from "./watch-list.ts";
+import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";

@@ -1,7 +1,7 @@
-import { stateFingerprint } from "../event.ts";
+import { stateFingerprint } from "../watch/event.ts";
 import type { Readers } from "../placeholders.ts";
-import type { Watch } from "../watch-list.ts";
-import { WATCHABLE, WATCH_KIND, activeWatches, readState, watchKey } from "../watch-list.ts";
+import type { Watch } from "../watch/watch-list.ts";
+import { WATCHABLE, WATCH_KIND, activeWatches, readState, watchKey } from "../watch/watch-list.ts";
 import { observe } from "./stall.ts";
 
 /**

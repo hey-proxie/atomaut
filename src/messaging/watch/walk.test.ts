@@ -8,14 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { createAnswers } from "./answers.ts";
-import { actionData, createInbound } from "./inbound.ts";
-import { createForwarder } from "./listen.ts";
-import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
+import { createAnswers } from "../answers.ts";
+import { actionData, createInbound } from "../inbound.ts";
+import { createForwarder } from "../listen.ts";
+import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { walkPosition } from "./walk.ts";
-import { NEEDS_CHAIRMAN, parseSteps, readWalk, requestEvent } from "./sources/requests.ts";
+import { NEEDS_CHAIRMAN, parseSteps, readWalk, requestEvent } from "../sources/requests.ts";
 import { runWatch } from "./watch.ts";
-import { briefSource } from "./brief-source.test.support.ts";
+import { briefSource } from "../brief-source.test.support.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const REPO = "a11ign/a11ign";

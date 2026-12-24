@@ -4,19 +4,19 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { attemptAsync } from "../lib/attempt.ts";
-import { completionPath } from "../lib/tick-completion.ts";
-import { hostFilePath } from "../install/paths.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import { completionPath } from "../../lib/tick-completion.ts";
+import { hostFilePath } from "../../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { stateFingerprint } from "./event.ts";
-import { STATUS, createLedger, describeError } from "./ledger/ledger.ts";
-import { createGhReaders, parsePlaceholders, readPlaceholders } from "./placeholders.ts";
-import type { Readers } from "./placeholders.ts";
-import { assertReadOnlyGh, assertReadOnlySystemctl } from "./replies/reply-cli.ts";
-import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
-import { rows } from "../plugins/rows.ts";
-import { checkMessage } from "./ledger/record.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
+import { STATUS, createLedger, describeError } from "../ledger/ledger.ts";
+import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
+import type { Readers } from "../placeholders.ts";
+import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli.ts";
+import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
+import { rows } from "../../plugins/rows.ts";
+import { checkMessage } from "../ledger/record.ts";
+import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "../ledger/state.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.
@@ -84,7 +84,7 @@ const guardedGh: AsyncRowsRun = (argv) => rows().asyncRunnerWith({ timeoutMs: EX
 export async function hostFiles({ root, err }: { root: string; err: (line: string) => void; }): Promise<{ fleet: { statePath: string; capturesPath: string; }; gateRecordPath?: string; }> {
   const fleet = { statePath: join(root, "runs", "fleet-watch-state.json"), capturesPath: join(root, "runs", "fleet-captures-state.json") };
   try {
-    const { stateEntryPath } = await import("../host-config.ts");
+    const { stateEntryPath } = await import("../../host-config.ts");
     return { fleet, gateRecordPath: completionPath(stateEntryPath("wake-ledger")) };
   } catch (error) {
     err(`this host could not name the work-tick completion record, so {{gate.*}} will refuse: ${describeError(error)}`);

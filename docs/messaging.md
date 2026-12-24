@@ -329,7 +329,7 @@ Nothing in this row sends a message to anyone.
 
 | File | What it is |
 |---|---|
-| `src/messaging/event.ts` | `normalizeEvent`: the one door an event comes in through; throws a `TypeError` naming the field. |
+| `src/messaging/watch/event.ts` | `normalizeEvent`: the one door an event comes in through; throws a `TypeError` naming the field. |
 | `src/messaging/core.ts` | `createMessenger({ provider, ledger, now, config }).tick(events)`; the pure `planNotification`; `composeText`, `composeDigest`. |
 | `src/messaging/ledger/ledger.ts` | The delivery log, `redact`, `describeError`, and `foldLedger`, which rebuilds the core's memory from the log. |
 | `src/messaging/rate-limit.ts` | The token bucket and the hourly cap, on an injected clock. |

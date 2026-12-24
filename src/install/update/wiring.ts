@@ -22,7 +22,7 @@ import { toolDir } from "../tool-versions.ts";
 import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mirrorGit, pruneVersions, seedMirror, swapCurrent, uiBuildReleased, type Exec, type Git } from "../tool-install.ts";
 import { migrateInstall } from "../tool-migrate.ts";
 import { migrateThroughCurrent } from "../update-units.ts";
-import { isAlive, listenerRelease, restartsItself } from "../../messaging/release-watch.ts";
+import { isAlive, listenerRelease, restartsItself } from "../../messaging/watch/release-watch.ts";
 import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
 import { findBun } from "../bun.ts";
 import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr, writeHerdrStatus, type HerdrNewest, type HerdrRun, type PluginReinstallDeps } from "../herdr-upkeep.ts";

@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { createInbound } from "./inbound.ts";
-import { createAnswers } from "./answers.ts";
-import { createFakeProvider } from "./providers/fake-provider.ts";
-import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { NEEDS_CHAIRMAN, type RequestRow } from "./sources/requests.ts";
+import { createInbound } from "../inbound.ts";
+import { createAnswers } from "../answers.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
+import { NEEDS_CHAIRMAN, type RequestRow } from "../sources/requests.ts";
 import { runWatch } from "./watch.ts";
-import { briefSource } from "./brief-source.test.support.ts";
+import { briefSource } from "../brief-source.test.support.ts";
 
 const REPO = "a11ign/a11ign";
 const ROW = 3423;

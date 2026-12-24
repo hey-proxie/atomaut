@@ -61,19 +61,19 @@ const AGENT_ORG = { key: "agent-org", repo: "a11ign/agent-org" };
 const MILESTONES_REGION = [
   "agent-org:src/messaging/sources/milestones.ts", "agent-org:src/messaging/sources/milestones.test.ts",
   "agent-org:src/messaging/config.ts", "agent-org:src/messaging/config.test.ts", "agent-org:src/messaging/selftest/check.ts",
-  "agent-org:src/messaging/watch.ts", "agent-org:src/messaging/event.ts", "agent-org:src/messaging/core.ts",
+  "agent-org:src/messaging/watch/watch.ts", "agent-org:src/messaging/watch/event.ts", "agent-org:src/messaging/core.ts",
 ];
 /** #3423's Region, as filed: 17 entries. */
 const TELEGRAM_REGION = [
   "agent-org:src/messaging/providers/telegram/send.ts", "agent-org:src/messaging/providers/telegram/send.test.ts",
   "agent-org:src/messaging/answers.ts", "agent-org:src/messaging/answers.test.ts", "agent-org:src/messaging/inbound.ts",
-  "agent-org:src/messaging/inbound.test.ts", "agent-org:src/messaging/watch.ts", "agent-org:src/messaging/event.ts",
+  "agent-org:src/messaging/inbound.test.ts", "agent-org:src/messaging/watch/watch.ts", "agent-org:src/messaging/watch/event.ts",
   "agent-org:src/messaging/core.ts", "agent-org:src/messaging/core.test.ts", "agent-org:src/messaging/listen.ts",
   "agent-org:src/messaging/listen.test.ts", "agent-org:src/messaging/converse.ts", "agent-org:src/messaging/converse.test.ts",
-  "agent-org:src/messaging/providers/telegram/poll.test.ts", "agent-org:src/messaging/watch-buttons.test.ts",
+  "agent-org:src/messaging/providers/telegram/poll.test.ts", "agent-org:src/messaging/watch/watch-buttons.test.ts",
   "agent-org:docs/messaging.md",
 ];
-const SHARED = ["agent-org:src/messaging/core.ts", "agent-org:src/messaging/event.ts", "agent-org:src/messaging/watch.ts"];
+const SHARED = ["agent-org:src/messaging/core.ts", "agent-org:src/messaging/watch/event.ts", "agent-org:src/messaging/watch/watch.ts"];
 
 const claimed3423 = { number: 3423, files: TELEGRAM_REGION, blockedBy: [] as number[] };
 
@@ -317,7 +317,7 @@ const NARROWING_3418 = "**Narrowed by `product-manager` 2026-10-04T18:45Z: done-
 const BODY_3418 = (fence: string[]) => `## Region\n\n\`\`\`\n${fence.join("\n")}\n\`\`\`\n\n${NARROWING_3418}\n\n`
   + "The repository is **`a11ign/agent-org`**; paths are relative to its root.\n";
 const ROOT = { rootFiles: new Set(["tsconfig.json"]) };
-const WATCH_LIST = "agent-org:src/messaging/watch-list.ts";
+const WATCH_LIST = "agent-org:src/messaging/watch/watch-list.ts";
 const holder = (number: number, body: string, labels = ["in-progress"]) =>
   ({ number, labels: labels.map((name) => ({ name })), body, blockedBy: { nodes: [] } });
 const shelvedBy = (ready: unknown, openRows: unknown[], prFiles: Parameters<typeof partitionUnclaimed>[1] = []) =>

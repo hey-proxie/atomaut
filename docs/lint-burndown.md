@@ -112,7 +112,7 @@ The files of the live product come first (`src/ticket-mode/`, `src/install/`, `s
 | 6 | `src/ticket-mode/queue/queue-entries-and-outcomes.ts`, `src/ticket-mode/queue/queue-transitions.ts`, `src/ticket-mode/board-view/pull-status-and-notes.ts`, `src/ticket-mode/board-view/view-types-and-filters.ts` |
 | 7 | `src/install/service.ts`, `src/install/onboard.ts`, `src/install/update.ts` |
 | 8 | `src/plugins/contracts/code-host.ts`, `src/plugins/contracts/code-host-rows.ts`, `src/plugins/conformance/code-host.ts`, `src/plugins/fakes/code-host.ts`, `src/plugins/fakes/code-host-rows.ts` |
-| 9 | `plugins/atomic-reviewer/port.ts`, `plugins/linear/linear.ts`, `src/ticket-mode/after-merge/observe.ts`, `src/ticket-mode/pr-state-machine.ts`, `src/messaging/watch.ts` |
+| 9 | `plugins/atomic-reviewer/port.ts`, `plugins/linear/linear.ts`, `src/ticket-mode/after-merge/observe.ts`, `src/ticket-mode/pr-state-machine.ts`, `src/messaging/watch/watch.ts` |
 | 10 onwards | The list below, in order, at most five at a time |
 
 An over-long test file goes with the source file it tests. `pool.test.ts` (8,324 lines) goes with pull requests 2 and 5, by behaviour, and the last of them leaves none of it over 500 lines. An over-long test file whose source is within the limit comes after the source files, ordered the same way.

@@ -142,7 +142,7 @@ function environmentOf(unit: string, home: string): Record<string, string> {
 /** What each unit does when it starts for a project with messaging off: the next real step after the declaration is read. */
 const UNITS = [
   { name: "chairman-listen", entry: "src/messaging/listen.ts", stdout: /messaging: OFF/ },
-  { name: "chairman-watch", entry: "src/messaging/watch.ts", stdout: /^$/ },
+  { name: "chairman-watch", entry: "src/messaging/watch/watch.ts", stdout: /^$/ },
 ];
 
 /**

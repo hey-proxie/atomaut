@@ -8,14 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { createFakeProvider } from "./providers/fake-provider.ts";
-import { COMPLETION_FILE, writeCompletion } from "../lib/tick-completion.ts";
-import { createLedger } from "./ledger/ledger.ts";
-import { parsePlaceholders, readPlaceholders } from "./placeholders.ts";
-import { defaultLedgerPath } from "./ledger/state.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { COMPLETION_FILE, writeCompletion } from "../../lib/tick-completion.ts";
+import { createLedger } from "../ledger/ledger.ts";
+import { parsePlaceholders, readPlaceholders } from "../placeholders.ts";
+import { defaultLedgerPath } from "../ledger/state.ts";
 import { WATCHED, runWatch } from "./watch.ts";
 import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 const TRACKER = "a11ign/a11ign";
 /** The ref of a message the ledger took in from the chairman. */

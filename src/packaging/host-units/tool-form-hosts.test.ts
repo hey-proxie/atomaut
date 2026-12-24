@@ -51,7 +51,7 @@ test("#3443 (6): the chairman listener and watcher render `node <tool>/src/...` 
   const checkout = PROJECT_ROOT;
   const messagingUnits = [
     ["chairman-listen.service.in", "src/messaging/listen.ts", "ExecStart=%h/.local/bin/pnpm run messaging:listen"],
-    ["chairman-watch.service.in", "src/messaging/watch.ts", "ExecStart=%h/.local/bin/pnpm run messaging:watch"],
+    ["chairman-watch.service.in", "src/messaging/watch/watch.ts", "ExecStart=%h/.local/bin/pnpm run messaging:watch"],
   ] as const;
   const assertMessagingUnit = (template: string, script: string, pnpmLine: string) => {
     const unit = renderedName(template, units.prefix);

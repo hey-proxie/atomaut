@@ -50,14 +50,14 @@
 
 import type { Readers } from "./placeholders.ts";
 import type { Walk } from "./sources/requests.ts";
-import type { WalkReply } from "./walk.ts";
+import type { WalkReply } from "./watch/walk.ts";
 import { PROVENANCE } from "./answers/answer-provenance.ts";
 import { RECIPIENT } from "./converse.ts";
 import { isAccepted, parseButtonData } from "./inbound.ts";
 import { describeError, STATUS } from "./ledger/ledger.ts";
 import { FORME_STEP } from "./session-queue.ts";
 import { latestBrief, NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, readWalk } from "./sources/requests.ts";
-import { createWalk, stepMessageOf, stepOf, walkProgress } from "./walk.ts";
+import { createWalk, stepMessageOf, stepOf, walkProgress } from "./watch/walk.ts";
 import { ACTION_LABELS, buttonsOf, RESOLVING, SIDE_ACTIONS } from "./answers/keyboards.ts";
 import { answerComment, askOf, FORME_ALREADY, FORME_QUEUED, ORDER_LOST, quoted } from "./answers/answer-texts.ts";
 

@@ -1,5 +1,5 @@
 // @ts-check
-import { READ_METHODS } from "../watch.ts";
+import { READ_METHODS } from "../watch/watch.ts";
 
 export const REPO = "a11ign/a11ign";
 

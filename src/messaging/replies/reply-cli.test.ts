@@ -322,7 +322,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
     const real = readFileSync(SOURCE, "utf8");
     const mutations: [string, string, RegExp][] = [
       ["another provider", `import { createFakeProvider } from "../providers/fake-provider.ts";\n${real}`, /imports \.\.\/providers\/fake-provider\.ts/],
-      ["another reader", `import { createGhReader } from "../watch.ts";\n${real}`, /imports \.\.\/watch\.ts/],
+      ["another reader", `import { createGhReader } from "../watch/watch.ts";\n${real}`, /imports \.\.\/watch\/watch\.ts/],
       ["the watcher's reader", real.replace("createGhReaders({ gh,", "createGhReader({ gh,"), /does not build its readers with createGhReaders/],
       ["a local copy of a shared helper", `${real}\nfunction trackerRepo(root) { return root; }\n`, /defines trackerRepo itself/],
       ["its own network call", `${real}\nawait fetch("https://example.com");\n`, /calls the network itself/],

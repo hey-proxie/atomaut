@@ -20,7 +20,7 @@ import { main as pair } from "./providers/pair.ts";
 import { main as record } from "./ledger/record.ts";
 import { main as reply } from "./replies/reply-cli.ts";
 import { main as queue } from "./session-queue.ts";
-import { main as watch } from "./watch-list.ts";
+import { main as watch } from "./watch/watch-list.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-commands-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

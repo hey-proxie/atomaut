@@ -10,7 +10,7 @@ import { createAnswers, requestActions } from "./answers.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { FORME_STEP } from "./session-queue.ts";
 import { NEEDS_CHAIRMAN, type RequestRow, parseChairmanAct } from "./sources/requests.ts";
-import { runWatch } from "./watch.ts";
+import { runWatch } from "./watch/watch.ts";
 import { briefSource } from "./brief-source.test.support.ts";
 
 const REPO = "a11ign/a11ign";

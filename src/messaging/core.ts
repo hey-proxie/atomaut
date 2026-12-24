@@ -1,8 +1,8 @@
 import { HALF, announcementAsks, excerptOf, refusalEventOf } from "./ledger/audit.ts";
 import { askFields, createAsks, firstLineOf, refusalFor } from "./asks.ts";
 import type { FailureEvent } from "../failure-ledger.ts";
-import { normalizeEvent, stateFingerprint } from "./event.ts";
-import type { MessagingEvent } from "./event.ts";
+import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
+import type { MessagingEvent } from "./watch/event.ts";
 import { RELEASE_GIVE_UP, giveUp, planAbandonment, type GiveUp, type GiveUpPlan } from "./give-up.ts";
 import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, applyLine } from "./ledger/ledger.ts";
 import type { KeyRecord, createLedger } from "./ledger/ledger.ts";
