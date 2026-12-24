@@ -139,8 +139,9 @@ async function heldBy(deps: WaitSweepDeps, closed: string): Promise<string | nul
   } catch (err) {
     return cannotTell(`its pull requests cannot be read: ${firstLine(err)}`);
   }
+  const mergeCommits = new Map(mergesIn(deps.store.get().runLog?.[closed]).map((merge) => [merge.url, merge.commit]));
   for (const url of Object.keys(pulls).filter((each) => pulls[each] === "merged").sort()) {
-    const running = await deps.fixRunning(url, mergesIn(deps.store.get().runLog?.[closed]).find((merge) => merge.url === url)?.commit);
+    const running = await deps.fixRunning(url, mergeCommits.get(url));
     if (typeof running === "object") return cannotTell(running.unknown);
     if (running === "not-running") return `${closed} is closed by ${url}, which the version the board runs does not contain yet`;
   }
