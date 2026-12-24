@@ -62,8 +62,8 @@ export type ReviewBriefInputs = {
 export function reviewBriefText(brief: ReviewBriefInputs): string {
   const { previous, read } = brief;
   const round = reviewRoundOfBrief(brief);
-  const differs = previous === undefined || read === undefined ? null : decisionsChange(previous.description, read.description);
-  const change = recordsLinksOnly(differs) ? null : differs;
+  const anyChange = previous === undefined || read === undefined ? null : decisionsChange(previous.description, read.description);
+  const change = recordsLinksOnly(anyChange) ? null : anyChange;
   return `${reviewHeadText(brief, round, change)}${reviewRequestText(brief, round)}${reviewRulesText(brief)}${reviewOutcomeText(brief, round, change)}`;
 }
 

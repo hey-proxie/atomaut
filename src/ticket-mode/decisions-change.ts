@@ -8,6 +8,9 @@ import { decisionsOf } from "./ticket-decisions.ts";
  */
 export type DecisionsChange = Readonly<{ added: readonly string[]; removed: readonly string[]; diff: string }>;
 
+/** The new and the gone lines of a change, which is all that says what kind of entries it adds. */
+type ChangedLines = Pick<DecisionsChange, "added" | "removed">;
+
 /** The words a brief opens with when the Decisions changed (A11-305): make the pull requests meet them, or reply quoting why they already do. */
 export const DECISIONS_CHANGED = "The ticket's Decisions changed: make the pull requests meet them, or reply quoting why they already do.";
 
@@ -83,7 +86,7 @@ export const recordsStartAnywayOnly = (change: DecisionsChange | null): boolean 
  * @param change the change to the Decisions, or null when none was made
  * @param entry what each new line must match
  */
-function addsOnly(change: DecisionsChange | null, entry: RegExp): boolean {
+function addsOnly(change: ChangedLines | null, entry: RegExp): boolean {
   if (change === null || change.removed.length > 0) return false;
   const entries = change.added.filter((line) => !DECISIONS_ENTRY_HEADING.test(line));
   return entries.length > 0 && entries.every((line) => entry.test(line));
@@ -93,7 +96,7 @@ function addsOnly(change: DecisionsChange | null, entry: RegExp): boolean {
  * Whether the `change` only records links the board made or removed (HEY-365), every new entry opening with {@link LINK_MARK} or {@link UNLINK_MARK}. A link asks the run's worker for nothing: the ticket it blocks waits through the tracker's relation. PURE.
  * @param change the change to the Decisions, or null when none was made
  */
-export const recordsLinksOnly = (change: DecisionsChange | null): boolean => addsOnly(change, LINK_ENTRY);
+export const recordsLinksOnly = (change: ChangedLines | null): boolean => addsOnly(change, LINK_ENTRY);
 
 /**
  * The brief's first section when the Decisions changed (A11-305): the instruction, the lines that differ, and what a reply that disputes the change must hold. PURE.

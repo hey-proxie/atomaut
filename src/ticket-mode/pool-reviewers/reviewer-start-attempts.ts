@@ -375,7 +375,7 @@ export function decisionsChangeSince(look: Look | undefined, held: Entry | undef
 /** Whether the changed `lines` of the Decisions only record links. PURE. */
 function areLinksOnly(lines: readonly ReviewBodyLine[]): boolean {
   const of = (kind: ReviewBodyLine["kind"]): string[] => lines.filter((line) => line.kind === kind).map(({ text }) => text);
-  return recordsLinksOnly({ added: of("added"), removed: of("removed"), diff: "" });
+  return recordsLinksOnly({ added: of("added"), removed: of("removed") });
 }
 
 /**

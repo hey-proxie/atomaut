@@ -337,7 +337,7 @@ test("HEY-348: a run told of the change that ended with its pull request open ha
 /** A finished run whose ticket gains a link of `kind` gets no round and no hold. */
 async function assertLinkAsksNothing(kind: "blocks" | "related"): Promise<void> {
   const run = finishedRun({ description: BEFORE });
-  await linkFromRun(run.text, kind);
+  await recordLink(run.text, kind);
   assert.notEqual(run.text.description, BEFORE, "POSITIVE CONTROL: the link is in the Decisions");
   assert.deepEqual(await holdsAfterRead(run), [], kind);
   assert.equal(run.entry().phase, "finished", kind);
@@ -347,7 +347,7 @@ async function assertLinkAsksNothing(kind: "blocks" | "related"): Promise<void> 
 /**
  * A link from NBF-1 to another ticket, recorded as `link` records it, into the `text` the board's tracker reads, as the relation `kind`.
  */
-async function linkFromRun(text: { description: string }, kind: "blocks" | "related"): Promise<void> {
+async function recordLink(text: { description: string }, kind: "blocks" | "related"): Promise<void> {
   const { tracker } = trackerOf(text);
   const source: TicketSource = {
     ...tracker,
@@ -385,7 +385,7 @@ async function assertDecisionHolds(first: (text: { description: string }) => Pro
 
 test("HEY-365: a person's decision, alone or beside a link, still starts a round and holds the pull request", async () => {
   await assertDecisionHolds(async () => {});
-  await assertDecisionHolds((text) => linkFromRun(text, "blocks"));
+  await assertDecisionHolds((text) => recordLink(text, "blocks"));
 });
 
 test("HEY-365: a link recorded while the worker runs leaves a held decision in place", async () => {
@@ -396,14 +396,14 @@ test("HEY-365: a link recorded while the worker runs leaves a held decision in p
   assert.ok(held, "POSITIVE CONTROL: the decision is held, since no agent could be told");
   text.description = BEFORE;
   fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), briefedAgainst: ticketReadOf({ description: BEFORE }, 0) }] });
-  await linkFromRun(text, "blocks");
+  await recordLink(text, "blocks");
   await pool.refreshTracker();
   assert.deepEqual(entry().decisionsPending, held);
 });
 
 test("HEY-365: a round started for something else after a link opens with no change of the Decisions", async () => {
   const run = finishedRun({ description: BEFORE });
-  await linkFromRun(run.text, "blocks");
+  await recordLink(run.text, "blocks");
   const brief = await respondAndRead(run);
   assert.ok(brief.includes("Linked: NBF-1 blocks NBF-2"), "the ticket's text still shows the link");
   assert.ok(!brief.includes("## The ticket's Decisions changed"));

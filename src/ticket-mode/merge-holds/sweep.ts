@@ -49,7 +49,10 @@ async function apply(ctx: PoolContext, { place, lift, forget, claim }: HoldChang
 
 /** Place the hold on `url` for the ticket `key` through `ctx`, and record whether the host took it. A merged pull request gets none (HEY-365). */
 async function placed(ctx: PoolContext, { url, key }: { url: string; key: string }): Promise<void> {
-  if (await hasMerged(ctx, url)) return void amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
+  if (await hasMerged(ctx, url)) {
+    amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
+    return;
+  }
   if (await mayHaveLetGo(ctx, url)) return lifted(ctx, url);
   const why = await refusalOfAsk(ctx, url, HOLD);
   const refusal = why === null ? {} : { refused: true as const, why };
@@ -58,14 +61,17 @@ async function placed(ctx: PoolContext, { url, key }: { url: string; key: string
 }
 
 /**
- * Whether the code host of `ctx` says now that the pull request at `url` has merged. The queue's own record can be behind it, as for a round that does not carry its pull requests' states. A state that cannot be read is not a merge,
+ * Whether the code host of `ctx` says now that the pull request at `url` has merged; a merge is remembered in {@link MERGED}. The queue's own record can be behind it, as for a round that does not carry its pull requests' states. A state that cannot be read is not a merge,
  * since a missed hold can merge work that is about to change and a needless one is lifted later.
  */
 async function hasMerged(ctx: PoolContext, url: string): Promise<boolean> {
   ctx.codeHost.refreshPull?.(url);
   const read = await attemptAsync(() => ctx.codeHost.readPullState(url));
-  if (!read.ok) log(`the state of ${url} could not be read (${messageOf(read.error).split("\n")[0]}), so it is held as if open`);
-  if (!read.ok || read.value !== "MERGED") return false;
+  if (!read.ok) {
+    log(`the state of ${url} could not be read (${messageOf(read.error).split("\n")[0]}), so it is held as if open`);
+    return false;
+  }
+  if (read.value !== "MERGED") return false;
   MERGED.set(ctx, (MERGED.get(ctx) ?? new Set()).add(url));
   return true;
 }

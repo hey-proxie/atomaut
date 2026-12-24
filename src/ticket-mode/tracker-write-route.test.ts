@@ -192,6 +192,11 @@ test("HEY-365: a blocks or related link is recorded with the board's mark on one
   assert.equal(last(), "* **Decision:** Linked: A11-1 is related to A11-2: it needs the route first");
   await link("duplicate");
   assert.ok(tracker.ticketOf("A11-1")?.description.includes("* **Decision:** A11-1 is a duplicate of A11-2: it needs"));
+});
+
+test("HEY-365: the removal of a blocks link is recorded with the board's mark on one line, and of a duplicate without it", async () => {
+  const { post, tracker } = overTracker();
+  const last = () => (tracker.ticketOf("A11-1")?.description ?? "").trimEnd().split("\n").at(-1);
   const unlink = (kind: string) => post("/api/tracker/A11-1/unlink", { other: "A11-2", kind, reason: "no longer\nneeded", confirm: true });
   await unlink("blocks");
   assert.equal(last(), "* **Decision:** Unlinked: A11-1 blocks A11-2: no longer needed");
