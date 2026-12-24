@@ -8,6 +8,8 @@ type Files = Readonly<Record<string, string>>;
 type Commit = Readonly<{ parents: readonly string[]; files: Files }>;
 type Command = (args: readonly string[]) => string;
 type Write = Readonly<{ file: string; text: string }>;
+/** The blocker's branch and the ticket's own. */
+type Branches = Readonly<{ blocker: string; own: string }>;
 
 const SHA_CHARS = 40;
 const NUMBER_CHARS = 7;
@@ -28,6 +30,7 @@ class StackedRepo {
   private checkedOut = "";
   private fetched = "";
   private unmerged: readonly string[] = [];
+  private readonly names: Branches;
   readonly branchedAt: string;
 
   readonly git: Git = async (_cwd, args) => {
@@ -37,7 +40,7 @@ class StackedRepo {
     return command(args.slice(at + 1));
   };
   head = (): string => this.checkedOut;
-  parents = (): readonly string[] => this.commitOf(this.checkedOut).parents;
+  parents = (sha: string = this.checkedOut): readonly string[] => this.commitOf(sha).parents;
   onOrigin = (branch: string): string | undefined => this.origin.get(branch);
   tracked = (branch: string): string | undefined => this.tracking.get(branch);
   /**
@@ -51,8 +54,8 @@ class StackedRepo {
    * @param text what it writes there
    */
   moveBlocker = (file: string, text: string): string => {
-    const sha = this.commitOn(this.origin.get("nbf-1-fit") ?? this.branchedAt, { file, text });
-    this.origin.set("nbf-1-fit", sha);
+    const sha = this.commitOn(this.origin.get(this.names.blocker) ?? this.branchedAt, { file, text });
+    this.origin.set(this.names.blocker, sha);
     return sha;
   };
   /**
@@ -63,17 +66,18 @@ class StackedRepo {
   mergeByHand = (theirs: string, text: string): string => {
     const { files, conflicts } = this.mergeOf(theirs);
     this.commitMerge(theirs, { ...files, ...Object.fromEntries(conflicts.map((name) => [name, text])) });
-    this.publish("nbf-2", this.checkedOut);
+    this.publish(this.names.own, this.checkedOut);
     return this.checkedOut;
   };
 
-  constructor() {
+  constructor(names: Branches) {
+    this.names = names;
     const main = this.addCommit([], {});
     this.branchedAt = this.commitOn(main, { file: "blocker.txt", text: "one\n" });
     this.checkedOut = this.commitOn(this.branchedAt, { file: "ticket.txt", text: "ours\n" });
     this.publish("main", main);
-    this.publish("nbf-1-fit", this.branchedAt);
-    this.publish("nbf-2", this.checkedOut);
+    this.publish(names.blocker, this.branchedAt);
+    this.publish(this.names.own, this.checkedOut);
   }
 
   private commandNamed(name: string): Command | undefined {
@@ -198,5 +202,8 @@ class StackedRepo {
   }
 }
 
-/** The stacked repositories: the `git` over them, and what a test reads of them and does to them as the blocker or the worker would. */
-export const stackedRepoStandIn = (): StackedRepo => new StackedRepo();
+/**
+ * The stacked repositories: the `git` over them, and what a test reads of them and does to them as the blocker or the worker would.
+ * @param names the blocker's branch and the ticket's own
+ */
+export const stackedRepoStandIn = (names: Branches = { blocker: "nbf-1-fit", own: "nbf-2" }): StackedRepo => new StackedRepo(names);

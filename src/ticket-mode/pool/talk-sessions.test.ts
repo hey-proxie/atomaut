@@ -27,9 +27,8 @@ import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { draftOfNbf1, endWith, approvalAt, reviewOn } from "./tracker-and-writer-fixture.test.support.ts";
 import { agentIs, approvedPr, startedRun, source } from "./run-setup-fixture.test.support.ts";
-import { feedbackPull, ghFor, stackedRun, FINISHED_WATCHED, PULL, readyRun } from "./pull-and-reviewer-fixture.test.support.ts";
+import { feedbackPull, ghFor, stackedRunOverStandIn, FINISHED_WATCHED, PULL, readyRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { parkedOnQuestion } from "./plan-and-ci-fixture.test.support.ts";
-import { gitIn } from "./real-git.test.support.ts";
 
 test("a person who talks to a finished draft's run resumes its own session, told a person is here", async () => {
   const { pool, fakeHerdr, entry, dir } = await draftOfNbf1();
@@ -220,12 +219,12 @@ test("A11-153: a conflict a stacked run records with its blocker's branch clears
 });
 
 test("A11-153: a merge atomaut pushes to a finished run's branch moves its outcome head with it, so the push is not read as an answer", async () => {
-  const { pool, entry, worktree, setRun, moveBlocker } = stackedRun("ticket-pool-answer-");
-  const own = gitIn(worktree, ["rev-parse", "HEAD"]);
+  const { pool, entry, repo, setRun, moveBlocker } = stackedRunOverStandIn();
+  const own = repo.head();
   setRun({ ...FINISHED_WATCHED, outcome: { kind: "needs-human", reason: "which colour?" }, review: [PULL], outcomeHeads: { [PULL.url]: own } });
   moveBlocker("blocker.txt", "one\ntwo\n");
   await pool.rebaseStacked();
-  const merged = gitIn(worktree, ["rev-parse", "HEAD"]);
+  const merged = repo.head();
   assert.notEqual(merged, own);
   assert.deepEqual(entry("NBF-2").outcomeHeads, { [PULL.url]: merged });
   setRun({ pullHeads: { [PULL.url]: { head: merged, approved: false } } });

@@ -8,12 +8,11 @@ import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
-import { defaultGit, worktreePath } from "../worktree-ready/worktree.ts";
+import { worktreePath } from "../worktree-ready/worktree.ts";
 import { createPool, herdrName, publishDir, ticketDir } from "./pool.ts";
 import { approve, queuePublish, pauseQueue } from "../queue/queue-transitions.ts";
 import { recordPullHeads } from "../queue/queue-pull-heads.ts";
 import { type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolDeps } from "./pool-context.ts";
 import { loadReviewerGate, type ReviewerPort, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost, PullFeedback } from "../../plugins/contracts/code-host.ts";
@@ -44,21 +43,7 @@ export const PULL = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-n
 export const FINISHED_WATCHED = { phase: "finished", outcome: { kind: "ready-pr", prs: [PULL] }, workspace: undefined, finishedAt: 1 };
 
 /**
- * NBF-2 stacked on NBF-1's branch `nbf-1-fit`, in a clone of `nbl-ui-netbox` on a bare origin. Its worktree is on its own branch, with its own commit
- * to `ticket.txt`, and its `stack-base.json` names the commit it was branched at. `setRun` sets the run's fields, and `moveBlocker` commits to the
- * blocker's branch and pushes it, returning the new head. Its repositories are real, so the pool asks the real git unless `git` is given.
- * @param prefix the prefix of the folder the origin and clone are copied to
- * @param git the git the pool runs, the real one by default
- */
-export function stackedRun(prefix: string, git: PoolDeps["git"] = defaultGit) {
-  const { clone, branchedAt, worktreeRoot, worktree } = stackedRepository(prefix);
-  const made = setup(3, ["NBF-2"], { tickets: { worktreeRoot }, clones: { "nbl-ui-netbox": clone }, git });
-  writeStackBase(stackBaseFile(made.settings, "NBF-2"), { repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: branchedAt });
-  return { ...made, clone, worktree, branchedAt, setRun: stackedSetRun(made), moveBlocker: moveBlockerOn(clone) };
-}
-
-/**
- * {@link stackedRun} over repositories kept in memory, which starts no program.
+ * A stacked run of NBF-2 on its blocker's branch, over repositories kept in memory, which starts no program.
  * @param around wraps the stand-in's `git`, to act as the pool asks it something
  */
 export function stackedRunOverStandIn(around: (git: Git) => Git = (git) => git) {
