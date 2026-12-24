@@ -289,13 +289,6 @@ read_head_patch_id() {
   [[ -n "$HEAD_PID" ]] || HEAD_PID="$(patch_id_of "$PR_BASE" "$PR_HEAD")" || undetermined "the head's diff would not read"
 }
 
-# THE VERDICT IS ABOUT THE COMMIT ITS OPENER NAMES, AND `gh pr review` ATTACHES IT TO THE HEAD (#3640, found on #3623). `gh pr review` has no
-# commit option, so a review posted after the author pushed lands on the NEW head while its text describes the old one: #3623's approval, headed
-# `61389c15`, was recorded on `0af5fe4a`, two commits that are not the same patch, and `reviewDecision` counted it for a changeset its text never
-# described. THE SAME TEST AS THE SECOND-REVIEW REFUSAL, BY PATCH AND NOT BY SHA: a merge of `main` moves the head and leaves the work (#3033), and
-# refusing that would send a reviewer back to re-read nothing. A read that fails is COULD-NOT-TELL, never "unchanged".
-EXIT_HEAD_MOVED=5
-
 # AN ID GITHUB DOES NOT KNOW WAS MISTYPED, AND THE CHECKOUT SAYS WHAT WAS REVIEWED (HEY-370). The review of #2755 named `edd8988c` for head `edd89888`: one dropped character cost a good approval eight minutes.
 # The door runs in the reviewer's own checkout, so `git rev-parse HEAD` is the reviewed commit without anyone typing it. Only GitHub's own "No commit found" answer is "unknown" (the compare read's 404 does not say which commit is
 # missing): a commit it has, or any other failure, stays COULD-NOT-TELL. Only a checkout AT the head is trusted, an equal patch elsewhere is not enough.
@@ -333,6 +326,13 @@ name_in_opener() {
   opener="$mended"
   named="$1"
 }
+
+# THE VERDICT IS ABOUT THE COMMIT ITS OPENER NAMES, AND `gh pr review` ATTACHES IT TO THE HEAD (#3640, found on #3623). `gh pr review` has no
+# commit option, so a review posted after the author pushed lands on the NEW head while its text describes the old one: #3623's approval, headed
+# `61389c15`, was recorded on `0af5fe4a`, two commits that are not the same patch, and `reviewDecision` counted it for a changeset its text never
+# described. THE SAME TEST AS THE SECOND-REVIEW REFUSAL, BY PATCH AND NOT BY SHA: a merge of `main` moves the head and leaves the work (#3033), and
+# refusing that would send a reviewer back to re-read nothing. A read that fails is COULD-NOT-TELL, never "unchanged".
+EXIT_HEAD_MOVED=5
 refuse_stale_head() {
   same_commit "$named" "$PR_HEAD" && return 0
   # The fallback returns only when it has put the head's own id in place of a mistyped one, so there is nothing left to compare.
