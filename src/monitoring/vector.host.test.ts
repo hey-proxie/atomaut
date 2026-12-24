@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { secretPatterns } from "./journal.ts";
-import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED } from "./line-cases.test.support.ts";
+import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
 import { vectorConfig } from "./render.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
 
@@ -20,7 +20,7 @@ const skip = process.env.ATOMAUT_HOST_TESTS === "1" && binary !== undefined ? fa
 
 const logInput = (fields: Record<string, string>) => [{ insert_at: "drop_secrets", type: "log", log_fields: fields }];
 
-const levelOf = (level: "info" | "error") => ([unit, line]: readonly [string, string]) =>
+const levelOf = (level: "info" | "warn" | "error") => ([unit, line]: readonly [string, string]) =>
   outputOf(`${level}: ${unit} ${line}`, { message: line, _SYSTEMD_USER_UNIT: unit }, `.level == "${level}"`);
 
 function outputOf(name: string, fields: Record<string, string>, assertion: string) {
@@ -34,10 +34,10 @@ test("vector test: a line with a secret of each pattern reaches no output, and o
   const kept = ORDINARY_LINES.map((line, index) => outputOf(`ordinary ${index}`, { message: line, _SYSTEMD_USER_UNIT: "a.service" }, `.message == ${JSON.stringify(line)} && .unit == "a.service"`));
   const events = EVENT_CASES.map(({ name, fields, event, level, unit }) =>
     outputOf(name, fields, `.event == "${event}" && .level == "${level}" && .unit == "${unit}" && !exists(._CMDLINE)`));
-  const unchanged = [NOT_ERRORS, STILL_ERRORS].flat().map(([unit, line], index) =>
+  const unchanged = [NOT_ERRORS, STILL_ERRORS, WARNINGS].flat().map(([unit, line], index) =>
     outputOf(`unchanged ${index}`, { message: line, _SYSTEMD_USER_UNIT: unit }, `.message == ${JSON.stringify(line)} && .unit == ${JSON.stringify(unit)}`));
   const config = join(directory, "vector.yaml");
-  writeFileSync(config, `${vectorConfig(directory, secretPatterns())}\n${stringify({ tests: [...unchanged, ...dropped, ...kept, ...events, ...NOT_ERRORS.map(levelOf("info")), ...STILL_ERRORS.map(levelOf("error"))] })}`);
+  writeFileSync(config, `${vectorConfig(directory, secretPatterns())}\n${stringify({ tests: [...unchanged, ...dropped, ...kept, ...events, ...NOT_ERRORS.map(levelOf("info")), ...STILL_ERRORS.map(levelOf("error")), ...WARNINGS.map(levelOf("warn"))] })}`);
   const run = spawnSync(binary ?? "", ["test", config], { encoding: "utf8" });
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
 });

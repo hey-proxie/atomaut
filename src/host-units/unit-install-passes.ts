@@ -13,6 +13,7 @@ import { restartStaleLongRunning, type RestartDeps } from "./long-running-restar
 import { removeUnaskedUnits } from "./unit-removal.ts";
 import { installUnitNode } from "./unit-node.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
+import { refreshRules } from "../monitoring/refresh.ts";
 import { defaultGit, defaultSystemctl, orphanedUnits, type Finding } from "./host-drift-findings-and-notes.ts";
 
 /**
@@ -70,6 +71,7 @@ export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
     { name: "the identity files, the launcher and the workers README", run: () => hostIdentityInstall({ onlyChanged: true }) },
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
+    { name: "the monitoring rules", run: () => refreshRules() },
   ];
 }
 

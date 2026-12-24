@@ -81,7 +81,9 @@ A shipper whose key line still says `command="/bin/true"` gets a tunnel too, but
 
 Wait about a minute after an install before you look for numbers: the first figures show that late.
 
-The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`, so a later atomaut update changes nothing until you run it again.
+The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`.
+
+`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed: where the release renders another `vector.yaml` (or `receive.yaml`) than the installed one, the installed Vector validates the new files, they take the old ones' place and the collector is restarted if it runs. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. Everything else stays as installed until you run the installer again: the dashboards, the alert rules, the containers, the tunnel and Vector itself.
 
 Vector reads the journal from the moment it is installed: earlier lines are not loaded. It reads the current boot only, so what a host logs after Vector stops at a shutdown is not sent either.
 
@@ -100,10 +102,15 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
 - **Last line received** turns red after 10 minutes of silence from a host: its shipper or the tunnel stopped.
 - **Units failing now**: one row for each unit whose last failure has no success after it (a `Finished` line, or a `Started` older than 5 minutes), with the last line it wrote.
 - **Units that failed or restarted** and **Top 20 repeated errors**: the unit's name opens its matching lines. Numbers and ids are collapsed, so one error with many ids is one row.
-- A line counts as an error when systemd marks a unit failed, or its priority is `err` or worse. Else a line that ends ` level=info` or ` level=error` is what it says, and only a line that states neither is judged by its text (`error`, `failed`, `refused`, `not found` and the like).
-- Docker states its level in its own `level=` field, which is believed the same way. The missing bridge or veth of a container that ended (`br-…`, `veth…`, said by networkd-dispatcher) is not an error.
+- Each line is stored as `info`, `warn` or `error`. The dashboards, the alerts and `atomaut errors` count errors only; a warning stays searchable (`level:=warn`). The level is the first of these that applies:
+  1. A line of a test unit or a run's scope, and the missing bridge or veth of a container that ended (`br-…`, `veth…`, said by networkd-dispatcher), are `info`.
+  2. A unit systemd marks failed, or a priority of `err` or worse, is an `error`.
+  3. Quoted text is `info`: a line of a diff the updater printed, and what the board typed into a terminal.
+  4. A level the line states is believed: ` level=info`, ` level=warn` or ` level=error` at its end, docker's own `level=` field, or the `WARN` or `ERROR` of Vector's own lines.
+  5. Some lines are known: a ticket's process that failed is a `warn`; snapd with no updates available is `info`.
+  6. Any other line is judged by its text (`error`, `failed`, `refused`, `not found` and the like).
 - A terminal's `machine.local.failed` is stored at once as an ordinary line. When no `machine.local.recovered` of its episode follows within a minute, one more line says so, as an error.
-- Some lines say "error" and are no failure, and are not counted: a page server's access line (`announcement-emulator-frozen-pages`) with a status under 500; the kernel's AppArmor denial for `who`, and for a headless browser under `unprivileged_userns`; anything of a `*-frozen-pages-test-*` unit, which tests make fail; anything of a run's `agent-org-run-*.scope`, whose programs are not the board's (the run's record says when it failed); and a prune job's report of what it kept. This is decided on the host that writes the line, so after an update run the install again on every host; lines already stored keep their old mark.
+- Some lines say "error" and are no failure, and are not counted: a page server's access line (`announcement-emulator-frozen-pages`) with a status under 500; the kernel's AppArmor denial for `who`, and for a headless browser under `unprivileged_userns`; anything of a `*-frozen-pages-test-*` unit, which tests make fail; anything of a run's `agent-org-run-*.scope`, whose programs are not the board's (the run's record says when it failed); and a prune job's report of what it kept. This is decided on the host that writes the line, from the rules its last update left there; lines already stored keep their old mark.
 
 ## What holds us back
 

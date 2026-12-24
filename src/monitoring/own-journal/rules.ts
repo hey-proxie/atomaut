@@ -26,18 +26,31 @@ export const SHAPE_RULES = {
   testUnit: /-frozen-pages-test-\d+/,
   runScope: /^agent-org-run-.*\.scope$/,
   statedError: / level=error$/,
+  statedWarn: / level=warn(ing)?$/,
   statedInfo: / level=info$/,
-  dockerQuiet: /^time="[^"]*" level=(debug|info|warning) /,
+  dockerQuiet: /^time="[^"]*" level=(debug|info) /,
+  dockerWarn: /^time="[^"]*" level=warning /,
   dockerError: /^time="[^"]*" level=(error|fatal|panic) /,
   containerLink: /^(Interface "(br-|veth)[0-9a-f]+" not found\.|ERROR:Failed to get interface "(br-|veth)[0-9a-f]+" status:)/,
   terminalEpisode: /"event":"machine\.local\.(failed|recovered)"/,
+  vectorError: /^\S+Z +ERROR /,
+  vectorWarn: /^\S+Z +WARN /,
+  vectorQuiet: /^\S+Z +(INFO|DEBUG|TRACE) /,
+  updateUnit: /-auto-update\.service$/,
+  printedDiff: /^atomaut update:   \/\S+: [+-]( |$)/,
+  instanceUnit: /-instance\.service$/,
+  typedText: /^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) /,
+  processFailed: /^ticket:serve: \S+: its process \S+: failed( |$)/,
+  noSnapUpdates: /^\S+\.go:\d+: cannot refresh: snap has no updates available/,
 } as const;
 
 /** The priority of a line that states none, and the worst one that is not by itself an error. */
 const INFO_PRIORITY = 6;
 const ERROR_PRIORITY = 3;
 
-export type Shaped = Readonly<{ unit: string; event: string; level: "info" | "error" }>;
+type Level = "info" | "warn" | "error";
+
+export type Shaped = Readonly<{ unit: string; event: string; level: Level }>;
 
 /** The unit, event and level of the journal `entry` whose message is `line`. */
 export function shapeOf(entry: Record<string, unknown>, line: string): Shaped {
@@ -49,21 +62,38 @@ export function shapeOf(entry: Record<string, unknown>, line: string): Shaped {
 
 type Line = Readonly<{ unit: string; line: string; event: string; priority: number }>;
 
-/** The level of the `line` that `unit` wrote, with its `event` and `priority`. The missing link of an ended container is info at any priority. For every other line, a unit's failure and a priority of error are errors whatever the line states; else a stated level is believed, and only a line that states none is judged by its words. */
-function levelOf({ unit, line, event, priority }: Line): "info" | "error" {
+/** The level of the `line` that `unit` wrote, with its `event` and `priority`. The missing link of an ended container is info at any priority. For every other line, a unit's failure and a priority of error are errors whatever the line says; else quoted text is info, then a stated level is believed, then a known line has its own, and only what is left is judged by its words. */
+function levelOf({ unit, line, event, priority }: Line): Level {
   if (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) return "info";
   const isFailure = event === "failed" || priority <= ERROR_PRIORITY;
-  if (saysItIsAnError(unit, line)) return "error";
-  if (saysItIsNone(unit, line)) return isFailure ? "error" : "info";
-  return levelByWords({ unit, line, isFailure });
+  const said = isQuoted(unit, line) ? "info" : (statedLevel(unit, line) ?? knownLevel(unit, line));
+  if (said === null) return levelByWords({ unit, line, isFailure });
+  return isFailure ? "error" : said;
 }
 
-/** Whether the `line` of `unit` states that it is an error: at its end, or in docker's own `level=` field. */
-const saysItIsAnError = (unit: string, line: string): boolean => SHAPE_RULES.statedError.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerError.test(line));
+/** Whether the `line` of `unit` only quotes text: a line of a diff the updater printed, or what the board typed into a terminal. It is read before a stated level, which the quoted text may hold. */
+const isQuoted = (unit: string, line: string): boolean =>
+  (SHAPE_RULES.updateUnit.test(unit) && SHAPE_RULES.printedDiff.test(line)) || (SHAPE_RULES.instanceUnit.test(unit) && SHAPE_RULES.typedText.test(line));
 
-/** Whether the `line` of `unit` states that it is no error, is one event of a terminal's episode, which is judged as a pair, or is a browser's refused sandbox. None of them hides a failure of a unit or a priority of error. */
-const saysItIsNone = (unit: string, line: string): boolean =>
-  SHAPE_RULES.statedInfo.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerQuiet.test(line)) || isTerminalEpisode(unit, line) || isSandboxRefusal(unit, line);
+/** The level the `line` of `unit` states itself: at its end, in docker's own `level=` field, or after Vector's timestamp. Null for a line that states none. */
+function statedLevel(unit: string, line: string): Level | null {
+  if (SHAPE_RULES.statedError.test(line)) return "error";
+  if (SHAPE_RULES.statedWarn.test(line)) return "warn";
+  if (SHAPE_RULES.statedInfo.test(line)) return "info";
+  if (unit === "docker.service") return levelOfField(line, { error: SHAPE_RULES.dockerError, warn: SHAPE_RULES.dockerWarn, info: SHAPE_RULES.dockerQuiet });
+  if (unit === "monitoring-vector.service") return levelOfField(line, { error: SHAPE_RULES.vectorError, warn: SHAPE_RULES.vectorWarn, info: SHAPE_RULES.vectorQuiet });
+  return null;
+}
+
+/** The level whose shape in `shapes` the `line` matches, or null. */
+const levelOfField = (line: string, shapes: Readonly<Record<Level, RegExp>>): Level | null => (["error", "warn", "info"] as const).find((level) => shapes[level].test(line)) ?? null;
+
+/** The level of a `line` of `unit` that is known whatever it says: a ticket's process that failed, which the board tells the ticket's run; snapd with nothing to update; and what is info by being one event of a terminal's episode, judged as a pair, or a browser's refused sandbox. Null for any other line. */
+function knownLevel(unit: string, line: string): Level | null {
+  if (SHAPE_RULES.instanceUnit.test(unit) && SHAPE_RULES.processFailed.test(line)) return "warn";
+  if (unit === "snapd.service" && SHAPE_RULES.noSnapUpdates.test(line)) return "info";
+  return isTerminalEpisode(unit, line) || isSandboxRefusal(unit, line) ? "info" : null;
+}
 
 /** The level of a `line` of `unit` that states none, where `isFailure` says systemd or its priority already calls it one. A page server's access line is judged by its status alone: the path it asks for may say "error". */
 function levelByWords({ unit, line, isFailure }: Readonly<{ unit: string; line: string; isFailure: boolean }>): "info" | "error" {
