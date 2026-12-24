@@ -2,6 +2,8 @@
 // no-token: gh -- the code host, the reviewer, the paperwork read and the clock are all injected fakes; nothing is spawned
 /** HEY-375: the board starts no reviewer for a head whose paperwork is incomplete. */
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -16,7 +18,6 @@ import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer } from "./command-read.ts";
-import { loadSendBacks } from "./send-backs.ts";
 
 const HEAD = "a".repeat(40);
 const START = 100 * 60_000;
@@ -85,7 +86,7 @@ test("a review that asks for changes and a head held back are recorded by kind, 
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "c".repeat(40), at: START, body: "Review\nSend-back: paperwork" }];
   await run.look();
   await run.look();
-  assert.deepEqual(loadSendBacks(run.fixture.settings.stateDir).map(({ kind }) => kind), ["paperwork", "held"]);
+  assert.deepEqual(recordedKinds(run.fixture.settings.stateDir), ["paperwork", "held"]);
 });
 
 test("a head held after its reviewer started keeps one block and one round through the looks, and the block ends with the edit", async () => {
@@ -179,4 +180,11 @@ async function stderrOf(work: () => Promise<unknown>): Promise<string> {
 function edit(run: Readonly<{ pull: { body?: string } }>): void {
   const { pull } = run;
   pull.body = `${pull.body ?? ""}\nOutside-Region: src/a.ts — the check needs it`;
+}
+
+/** The kind of each send-back and held head recorded under `stateDir`, none when nothing is. */
+function recordedKinds(stateDir: string): string[] {
+  const file = join(stateDir, "tickets", "send-backs.jsonl");
+  const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+  return lines.map((line) => (JSON.parse(line) as { kind: string }).kind);
 }
