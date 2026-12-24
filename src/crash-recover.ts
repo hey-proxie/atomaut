@@ -23,6 +23,7 @@ import { recordFailures } from "./failure-ledger.ts";
 import { herdrRun } from "./herdr-agents.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
+import { importLaunchModules, launchFlags, type LaunchModules } from "./crash-recover/launch-flags.ts";
 import { planPaneActions, resumeCommand, type HerdrAgent, type LaunchProfile, type PaneAction } from "./crash-recover/pane-plan.ts";
 import { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked, type Git, type GitRepair } from "./crash-recover/git-repair.ts";
 
@@ -94,25 +95,12 @@ export async function main(): Promise<number> {
  * @param tool the tool checkout whose modules are imported
  */
 export function withLaunchFlags(ports: Ports, tool: string): Ports {
-  let release: any;
-  let profile: any;
-  let hostConfig: any;
+  const modules: LaunchModules = {};
   return {
     ...ports,
-    prepare: async () => {
-      await import(pathToFileURL(join(tool, "src/wake.ts")).href);
-      release = await import(pathToFileURL(join(tool, "src/wake/release-line-and-seats.ts")).href);
-      profile = await import(pathToFileURL(join(tool, "src/worker-profile.ts")).href);
-      hostConfig = await import(pathToFileURL(join(tool, "src/host-config.ts")).href);
-    },
-    hostPath: () => hostConfig.hostConfigPath(),
-    flagsFor: (action) => {
-      const launch = action.profile;
-      if (action.role === "seat") return release.seatStartFlags({ model: launch.model, effort: launch.effort, autocompact: launch.autocompact });
-      const model = launch.model ?? "sonnet";
-      const window = /haiku/.test(model) ? profile.HAIKU_AUTOCOMPACT_WINDOW_TOKENS : profile.AUTOCOMPACT_WINDOW_TOKENS;
-      return profile.agentArgs({ kind: "claude", model, effort: launch.effort ?? "high", autocompactWindow: window }, {});
-    },
+    prepare: () => importLaunchModules(modules, tool),
+    hostPath: () => modules.hostConfig.hostConfigPath(),
+    flagsFor: (action) => launchFlags(modules, action),
   };
 }
 

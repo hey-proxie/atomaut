@@ -66,7 +66,7 @@ export function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "headOfCh
   return {
     headOfChange: (_repo, number) => headOfPull(world, number),
     checkRunsOfHead: (_repo, head) => checkRunsOf(ci, head),
-    workflowRunsOf: (_repo, workflow, eventFilter) => [...answer(ci.runs.get(`${workflow}|${eventFilter}`) ?? [])],
+    workflowRunsOf: (_repo, { workflow, eventFilter }) => [...answer(ci.runs.get(`${workflow}|${eventFilter}`) ?? [])],
     jobsOfRun: (_repo, runId) => jobsOf(ci, runId),
     failedLogOfRun: (_repo, runId) => answer(ci.logs.get(String(runId)) ?? ""),
     stateOfRow: (repo, number) => stateOf({ world, ci }, repo, number),

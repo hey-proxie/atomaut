@@ -17,7 +17,7 @@ test("doctor hands the plugins its own execAsync, not a wrapped synchronous exec
   const handed: unknown[] = [];
   const execAsync: NonNullable<DoctorDeps["execAsync"]> = async () => ({ status: 0, stdout: "", stderr: "" });
   const seam = fakeAgentOrgPlugins();
-  await diagnose(deps({ execAsync, agentOrgPlugins: { ...seam, load: (providers, catalog, pluginDeps, blocks) => { handed.push(pluginDeps.execAsync); return seam.load(providers, catalog, pluginDeps, blocks); } } }));
+  await diagnose(deps({ execAsync, agentOrgPlugins: { ...seam, load: (providers, catalog, options) => { handed.push(options.deps.execAsync); return seam.load(providers, catalog, options); } } }));
   assert.ok(handed.length > 0, "the doctor loaded the plugins");
   assert.ok(handed.every((given) => given === execAsync), "every load was handed the doctor's execAsync");
 });

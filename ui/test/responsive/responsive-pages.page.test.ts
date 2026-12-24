@@ -111,7 +111,7 @@ describe("New ticket", () => {
 
 describe("Runs and a run's detail at 390px", () => {
   it("draws a run with a pull request: its icon in a 44px gutter, the words the full width, and the pull request, the time and 44px actions on one line", async () => {
-    const { page, context } = await openAt(browser, site.origin, "/runs", PHONE, { ready: runRows });
+    const { page, context } = await openAt(browser, { origin: site.origin, route: "/runs", size: PHONE }, { ready: runRows });
     const row = page.locator("#run-A11-180");
     const [status, main, pull, time] = await Promise.all([".run-status", ".run-main", ".pr-pill", ".run-timing"].map((selector) => boxOf(row.locator(selector).first())));
     const actions = await row.locator(".icon-button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect()).map(({ width, height, top, bottom, right }) => ({ width, height, middle: (top + bottom) / 2, right })));
@@ -183,7 +183,7 @@ describe("Settings at 390px", () => {
 describe("the Unreachable page at 390px", () => {
   it("keeps the top bar and the tab bar, with 44px buttons and 40px checkboxes", async () => {
     const link = { down: false };
-    const { page, context } = await openAt(browser, site.origin, "/tickets", PHONE, { link, ready: rows });
+    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { link, ready: rows });
     link.down = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.getByRole("button", { name: "Check now" }).waitFor();

@@ -83,7 +83,7 @@ test("A11-160: the code host plugin's rows, the wrapper's and then the stacking'
 test("A11-160: a host file the reader refuses still shows the code host's rows, as doctor always did, for the account it names, and builds no other plugin; its own row says why", async () => {
   const refusedText = JSON.stringify({ gh: { workers: "/home/agent/workers" }, tickets: {} });
   const built: string[] = [];
-  const spying = fakeAgentOrgPlugins({ load: async (providers, catalog, pluginDeps, blocks) => { built.push(...(blocks ?? ["every block"])); return (await fakeAgentOrgPlugins().load(providers, catalog, pluginDeps, blocks)); } });
+  const spying = fakeAgentOrgPlugins({ load: async (providers, catalog, options) => { built.push(...(options.blocks ?? ["every block"])); return (await fakeAgentOrgPlugins().load(providers, catalog, options)); } });
   const refused = await diagnose(deps({ readFile: () => refusedText, agentOrgPlugins: spying }));
   const row = byName(refused);
   assert.equal(row["gh stack"].ok, true, "the row is shown though the file is refused");
@@ -137,7 +137,7 @@ test("A11-291: doctor finds a repository with no merge flow: the merge flow row 
 test("A11-172: doctor hands the code host the review claim's identities (reviewer writes, scheduler reads) only on a machine that starts a reviewer", async () => {
   const claimed = async (host: string) => {
     let seen: unknown = "never asked";
-    const plugins = fakeAgentOrgPlugins({ load: (providers, catalog, pluginDeps, blocks) => { seen = pluginDeps.policy.claimIdentities.map(({ role, access }) => `${role}:${access}`); return loadEnabled(providers, catalog, { deps: pluginDeps, blocks }); } });
+    const plugins = fakeAgentOrgPlugins({ load: (providers, catalog, options) => { seen = options.deps.policy.claimIdentities.map(({ role, access }) => `${role}:${access}`); return loadEnabled(providers, catalog, options); } });
     await diagnose(deps({ readFile: () => host, agentOrgPlugins: plugins }));
     return seen;
   };

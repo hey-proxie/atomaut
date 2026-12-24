@@ -78,21 +78,39 @@ export function runnerReason(labels: string[], mySession: string): string | null
  * @param deps.now `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
  * @returns a refusal reason, or null if no live session's lane reserves this row
  */
-export function laneReason(labels: string[], mySession: string, deps?: { liveSessions?: readonly string[]; pool?: readonly string[]; lanePrefix?: string; standIns?: readonly LaneStandIn[]; row?: number; now?: number; }): string | null {
-  const live = deps?.liveSessions ?? LIVE_SESSIONS;
-  const pool = labels.includes("fleet-gated") ? (deps?.pool ?? ROUTED_TO["fleet-gated"]) : [];
+export function laneReason(labels: string[], mySession: string, deps?: LaneDeps): string | null {
   const lanePrefix = deps?.lanePrefix ?? LANE_PREFIX;
-  const owners = labels
-    .filter((label) => label.startsWith(lanePrefix))
-    .map((label) => label.slice(lanePrefix.length))
-    .filter((owner) => owner !== "any" && owner !== mySession && isLiveSession(owner, live))
-    .filter((owner) => !(pool.includes(owner) && pool.includes(mySession)))
-    .filter((owner) => !(deps?.row !== undefined && standsIn(deps.standIns ?? [], { seat: mySession, row: deps.row, owner, now: deps.now ?? Date.now() })));
+  const owners = reservingOwners(labels, mySession, { ...deps, lanePrefix });
   if (owners.length === 0) return null;
   return `this row is in ${owners.join(", ")}'s lane (a \`${lanePrefix}\` label), and a lane is not a wall: ask `
     + `${owners.join(" or ")} to assign it, and record the crossing as a \`Lane-exception:\` line in the `
     + `PR body so it is in the log rather than in somebody's memory. \`${lanePrefix}any\` reserves nothing; this `
     + "label names an owner.";
+}
+
+type LaneDeps = { liveSessions?: readonly string[]; pool?: readonly string[]; lanePrefix?: string; standIns?: readonly LaneStandIn[]; row?: number; now?: number };
+
+/**
+ * The owners the row's lane labels name who keep `mySession` out of it.
+ *
+ * @param labels the row's labels
+ * @param mySession the session asking
+ * @param deps what `laneReason` was given, with the lane prefix resolved
+ * @returns the live owners, in the order of their labels
+ */
+function reservingOwners(labels: string[], mySession: string, deps: LaneDeps & { lanePrefix: string }): string[] {
+  const live = deps.liveSessions ?? LIVE_SESSIONS;
+  const pool = labels.includes("fleet-gated") ? (deps.pool ?? ROUTED_TO["fleet-gated"]) : [];
+  return labels
+    .filter((label) => label.startsWith(deps.lanePrefix))
+    .map((label) => label.slice(deps.lanePrefix.length))
+    .filter((owner) => owner !== "any" && owner !== mySession && isLiveSession(owner, live))
+    .filter((owner) => !(pool.includes(owner) && pool.includes(mySession)))
+    .filter((owner) => !standingInFor(owner, mySession, deps));
+}
+
+function standingInFor(owner: string, seat: string, { row, standIns, now }: LaneDeps): boolean {
+  return row !== undefined && standsIn(standIns ?? [], { seat, row, owner, now: now ?? Date.now() });
 }
 
 /**

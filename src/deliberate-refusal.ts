@@ -203,7 +203,7 @@ function acceptanceFactsOf(run: (args: string[]) => string, pull: PullFacts, bod
   const added = addedFilesOf(run, pull);
   const source = acceptanceSourceOf({
     body, run: () => 0, diff: added === undefined ? { ok: false, why: "the changed files could not be read" } : { ok: true, files: added, added },
-    readFile: (path) => fileAtTextOf(pull.repo, path, pull.headSha, run),
+    readFile: (path) => fileAtTextOf(pull.repo, { path, ref: pull.headSha }, run),
     author: pull.author ?? undefined,
   });
   return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };

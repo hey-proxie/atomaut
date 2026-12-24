@@ -88,7 +88,7 @@ function changeReadOf({ pulls }: ReadsState): Pick<CodeHost, "readChange"> {
 function pullFeedbackReadOf({ pulls, calls }: ReadsState): Pick<CodeHost, "readPullFeedback"> {
   return {
     async readPullFeedback(...asked) {
-      const [url, self, alsoIgnore = [], reviewComments = []] = asked;
+      const [url, self, { alsoIgnore = [], reviewComments = [] } = {}] = asked;
       calls.push(`readPullFeedback ${url}`);
       const pull = pulls.get(url);
       if (pull === undefined) return null;

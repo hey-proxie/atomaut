@@ -23,7 +23,7 @@ export type PullNow = Readonly<{ head: string; body: string }>;
 async function printPullNow(url: string): Promise<void> {
   const settings = hostSettingsOf(process.env);
   const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["codeHost"] });
-  const read = PULL_URL.test(url) ? await active.codeHost().readPullFeedback(url, "", []) : null;
+  const read = PULL_URL.test(url) ? await active.codeHost().readPullFeedback(url, "") : null;
   const { code, out } = pullNowOf(url, read);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
   process.exit(code);

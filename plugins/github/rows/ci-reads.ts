@@ -26,11 +26,12 @@ export function headOfChange(repo: string, number: string | number, run: Run): s
 /**
  * The runs of `workflow` on `main` for one `event=<name>` filter, as the REST body carries them.
  * @param repo the repository, as `owner/name`
- * @param workflow the workflow's file name
- * @param eventFilter the `event=<name>` filter the runs are asked for
+ * @param runs which runs to list
+ * @param runs.workflow the workflow's file name
+ * @param runs.eventFilter the `event=<name>` filter the runs are asked for
  * @param run the executor that runs `gh`
  */
-export function workflowRunsOf(repo: string, workflow: string, eventFilter: string, run: Run): any[] {
+export function workflowRunsOf(repo: string, { workflow, eventFilter }: { workflow: string; eventFilter: string }, run: Run): any[] {
   const body = parse(run(["api", "--method", "GET", `repos/${repo}/actions/workflows/${workflow}/runs`, "-f", "branch=main", "-f", eventFilter, "-f", "per_page=10"]), "run list");
   return Array.isArray(body.workflow_runs) ? body.workflow_runs : [];
 }
@@ -76,11 +77,12 @@ const RUN_AND_JOB = /\/actions\/runs\/(\d+)\/job\/(\d+)/;
  * `null` when the head is no longer the one named (`head8`), when nothing is red, or when the red check is not an Actions job. Reads only, and throws on an unreadable answer.
  * It picks with the same patterns as `ci-failure-class.ts`, so the run it reruns is the run whose log was read.
  * @param repo the repository, as `owner/name`
- * @param number the pull request's number
- * @param head8 the first eight characters of the head commit the caller read
+ * @param head the pull request at the head the caller read
+ * @param head.number the pull request's number
+ * @param head.head8 the first eight characters of the head commit the caller read
  * @param run the executor that runs `gh`
  */
-export function redRunOfHead(repo: string, number: string | number, head8: string, run: Run): RedRun | null {
+export function redRunOfHead(repo: string, { number, head8 }: { number: string | number; head8: string }, run: Run): RedRun | null {
   const sha = String(parse(run(["api", `repos/${repo}/pulls/${number}`]), "change")?.head?.sha ?? "");
   if (!sha.startsWith(head8)) return null;
   const reds = checkRunsOfHead(repo, sha, run).checks.filter((check) => RED_CONCLUSIONS.has(String(check.conclusion)));

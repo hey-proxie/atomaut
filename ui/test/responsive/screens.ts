@@ -82,7 +82,7 @@ export function openScreen(browser: Browser, origin: string, { name, size = PHON
  * @param options.size the viewport to open it at, the phone's by default
  */
 export async function openScreenOf(browser: Browser, origin: string, { screen, size = PHONE }: { screen: Screen; size?: Size }): Promise<Opened> {
-  const opened = await openAt(browser, origin, screen.route, size, { ready: screen.ready });
+  const opened = await openAt(browser, { origin, route: screen.route, size }, { ready: screen.ready });
   await screen.act?.(opened.page);
   return opened;
 }

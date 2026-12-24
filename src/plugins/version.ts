@@ -22,7 +22,7 @@ export const majorOf = (version: string): number => Number(version.split(".")[0]
 export const readsMajor = (majors: readonly number[], version: string): boolean => majors.includes(majorOf(version));
 
 /** The majors of each concern's contract this atomaut reads. */
-export const READ_MAJORS: Readonly<Record<Concern, readonly number[]>> = Object.freeze({ tracker: [1], codeHost: [4], publisher: [1], reviewer: [2], exposure: [1], messaging: [1] });
+export const READ_MAJORS: Readonly<Record<Concern, readonly number[]>> = Object.freeze({ tracker: [1], codeHost: [5], publisher: [1], reviewer: [2], exposure: [1], messaging: [1] });
 
 /** Whether this atomaut reads the contract `version` of a plugin of `concern`. */
 export const readsConcernContract = (concern: Concern, version: string): boolean => readsMajor(READ_MAJORS[concern], version);

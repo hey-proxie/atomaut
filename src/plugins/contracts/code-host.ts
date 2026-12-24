@@ -209,10 +209,14 @@ export interface CodeHost extends CodeHostPort {
   /** The login of the account this host acts as, which is the board's workers' own, or null when it cannot be read. */
   readOwnLogin(): Promise<string | null>;
   /**
-   * The feedback on the pull request at `url`, leaving out what `self` wrote and what `alsoIgnore` wrote (the reviewer's, which a worker does not answer and which must never
-   * move `feedbackAt`), or null for "could not ask". `reviewComments` (contract 4.2) names the comments that say a review was done, which `commentReviewAtHead` answers; none given leaves that field out.
+   * The feedback on the pull request at `url`, leaving out what `self` wrote and what `options.alsoIgnore` wrote, or null for "could not ask".
+   * @param url the pull request's address
+   * @param self the account whose own feedback is left out
+   * @param options what else the read is told (contract 5.0)
+   * @param options.alsoIgnore further accounts whose feedback is left out: the reviewer's, which a worker does not answer and which must never move `feedbackAt`
+   * @param options.reviewComments the comments that say a review was done, which `commentReviewAtHead` answers; none given leaves that field out
    */
-  readPullFeedback(url: string, self: string, alsoIgnore?: readonly string[], reviewComments?: readonly ReviewCommentMatcher[]): Promise<PullFeedback | null>;
+  readPullFeedback(url: string, self: string, options?: Readonly<{ alsoIgnore?: readonly string[]; reviewComments?: readonly ReviewCommentMatcher[] }>): Promise<PullFeedback | null>;
   /**
    * The checks failing on the head of `repository`'s default branch (contract 1.13), or null for "could not ask": a repository the host cannot read, a branch with no head, and an answer of another shape are all
    * null. Null is never "nothing is red". A host without it is read as one that names none, and no red check is called main's.

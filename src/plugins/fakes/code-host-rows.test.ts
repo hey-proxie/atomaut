@@ -110,7 +110,7 @@ test("incidents are the rows labelled `incident`: open and closed ones are told 
   const [open] = rows.openIncidentsOf(SCOPE, refused)!;
   assert.deepEqual([open!.title, open!.body], ["Release failed", "kind: release"]);
   assert.deepEqual(rows.closedIncidentsOf(SCOPE, refused), []);
-  rows.closeIncident(SCOPE, open!.number, "Fixed.", refused);
+  rows.closeIncident(SCOPE, { number: open!.number, comment: "Fixed." }, refused);
   assert.deepEqual(rows.openIncidentsOf(SCOPE, refused), []);
   assert.deepEqual(rows.closedIncidentsOf(SCOPE, refused)?.map((row) => row.number), [open!.number]);
   assert.equal(world.rows.get(open!.number)!.comments.at(-1)?.body, "Fixed.");
@@ -191,8 +191,8 @@ test("the CI reads the cross-repo-red verdict makes (A11-160, step 5) answer fro
   assert.equal(rows.headOfChange("o/r", 9, refused), "abc");
   assert.deepEqual(rows.checkRunsOfHead("o/r", "abc", refused), { checks: [{ name: "gate", conclusion: "success" }], total: 3 });
   assert.deepEqual(rows.checkRunsOfHead("o/r", "nope", refused), { checks: [], total: 0 }, "a head nothing ran on has no checks, and says so");
-  assert.deepEqual(rows.workflowRunsOf("o/r", "ci.yml", "event=push", refused), [{ id: 5 }]);
-  assert.deepEqual(rows.workflowRunsOf("o/r", "ci.yml", "event=schedule", refused), []);
+  assert.deepEqual(rows.workflowRunsOf("o/r", { workflow: "ci.yml", eventFilter: "event=push" }, refused), [{ id: 5 }]);
+  assert.deepEqual(rows.workflowRunsOf("o/r", { workflow: "ci.yml", eventFilter: "event=schedule" }, refused), []);
   assert.deepEqual(rows.jobsOfRun("o/r", 5, refused), [{ name: "gate", conclusion: "failure" }]);
   assert.throws(() => rows.jobsOfRun("o/r", 6, refused), /no job list for run 6/, "a run with no jobs seeded is a job list the API did not return");
   assert.equal(rows.failedLogOfRun("o/r", 5, refused), "the log");

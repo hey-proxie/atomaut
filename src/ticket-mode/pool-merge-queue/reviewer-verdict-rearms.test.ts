@@ -16,7 +16,7 @@ test("A11-397: a pull request that only the reviewer approved at its head, remov
     host.queues.failures.set(queueFailureKey(URL, GROUPS[0]), lost());
   };
   const run = finishedRun({ outcome: readyPr, over: {}, seed: reviewerOnly, tickets: { reviewer: "atomic" } });
-  const read = await run.host.readPullFeedback(URL, "worker-bot", [REVIEWER_LOGIN]);
+  const read = await run.host.readPullFeedback(URL, "worker-bot", { alsoIgnore: [REVIEWER_LOGIN] });
   assert.deepEqual([read?.approvedAtHead, read?.verdictAtHead, read?.authors], [false, "approved", []], "the read leaves the reviewer's approval out of approvedAtHead and its reviews out of the feedback, and says its verdict");
   const log = await watchedWithLog(run);
   assert.deepEqual(run.host.stackMerges.requests, [ARMED], "the arm bot is asked once");
