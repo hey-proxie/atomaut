@@ -103,7 +103,7 @@ function recordChange(state: MemoryState, path: string, { file, content }: { fil
 
 /**
  * The steps that change history in `state`. `commit` commits everything written in a tree and moves its branch or detached HEAD there; `detach` is
- * `git checkout --detach`. `mergeIntoMain` puts a merge commit on main whose second parent is the given commit, and `cherryPickIntoMain` the same change
+ * `git checkout --detach`. `deleteRef` removes a ref under whatever has it checked out. `mergeIntoMain` puts a merge commit on main whose second parent is the given commit, and `cherryPickIntoMain` the same change
  * under a commit of its own; both move `origin/main` with main, as `setMain` moves it alone.
  */
 function historySteps(state: MemoryState) {
@@ -114,8 +114,17 @@ function historySteps(state: MemoryState) {
     cherryPickIntoMain: (commit: string): string => moveMain(state, { parents: [refSha(state, MAIN)], files: filesAt(state, commit), patch: state.commits.get(commit)!.patch }),
     setMain: (commit: string): void => { state.refs.set(MAIN, commit); },
     forgetMain: (): void => { state.refs.delete(MAIN); },
-    deleteRef: (ref: string): void => { state.refs.delete(ref); },
+    deleteRef: (ref: string): void => deleteRef(state, ref),
   };
+}
+
+/** As git: a tree of `state` left on a branch whose `ref` is gone has an unborn HEAD, so every file it holds reads as newly added. */
+function deleteRef(state: MemoryState, ref: string): void {
+  for (const tree of state.trees.values()) {
+    if (`refs/heads/${tree.branch}` !== ref) continue;
+    for (const [file, content] of Object.entries(filesAt(state, state.refs.get(ref)))) tree.changes.set(file, { content, untracked: false, intentToAdd: false });
+  }
+  state.refs.delete(ref);
 }
 
 function detach(state: MemoryState, tree: MemoryTree): void {

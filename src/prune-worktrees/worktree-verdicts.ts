@@ -1,9 +1,9 @@
 /**
  * What a worktree is measured as, and the verdict on it: its merge state, its working tree and its activity, read into the bucket it lands in, and whether its commits reached main under other hashes.
  */
-import { cleanliness, detachedMergeStatus, mergeStatus, type WorktreeEntry } from "../lib/worktree-git.ts";
+import { cleanlinessFrom, type WorktreeEntry } from "../lib/worktree-git.ts";
 import { recentGitActivity } from "./git-activity.ts";
-import { defaultRun } from "../lib/worktree-git.ts";
+import type { WorktreeGit } from "./worktree-git.ts";
 import type { WorktreeAssessment } from "./prune-types.ts";
 
 /**
@@ -52,7 +52,7 @@ import type { WorktreeAssessment } from "./prune-types.ts";
  *     commit of its own. A branch whose work landed is reached by main only THROUGH the merge that
  *     brought it, which makes its tip a second parent and never a point on that line.
  *
- * `commitsNotOnMain` cannot tell these apart and that is why it is not used here: a branch that never
+ * The count of commits ahead (`commitsAhead`) cannot tell these apart and that is why it is not used here: a branch that never
  * committed and a branch whose commits merged both read 0 ahead. First-parent membership is the question
  * that separates "main already contained this commit" from "main had to merge this commit".
  *
@@ -112,47 +112,49 @@ import type { WorktreeAssessment } from "./prune-types.ts";
  * A branch that reads merged can still have an unmerged working tree, so the working tree is always asked, never skipped on a clean merge status.
  * A detached tree is asked about its commit, because merge-base needs a commit and no branch name.
  *
- * @param repoRoot the repository whose branches are compared with origin/main
  * @param entry the worktree to assess
- * @param deps the git runner and the clock
- * @param deps.run the git runner
+ * @param deps git and the clock
+ * @param deps.git what git says
  * @param deps.now the time activity is measured back from
  * @param deps.ignoreAuthority the primary checkout whose ignore rules decide what is work
  */
-export function assessWorktree(repoRoot: string, entry: WorktreeEntry, { run, now, ignoreAuthority = null }: { run: typeof defaultRun; now: number; ignoreAuthority?: string | null; }): Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable"> {
-  const merge = entry.branch !== null
-    ? mergeStatus(repoRoot, entry.branch, { run })
-    : detachedMergeStatus(entry.path, { run });
-  const { clean: workingTreeClean, ignorable } = cleanliness(entry.path, { run, ignoreAuthority });
-  const contentMerged = entry.branch !== null && merge === "not-merged"
-    && isContentMerged(repoRoot, entry.branch, { run });
+export function assessWorktree(entry: WorktreeEntry, { git, now, ignoreAuthority = null }: { git: WorktreeGit; now: number; ignoreAuthority?: string | null; }): Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable"> {
+  const merge = entry.branch !== null ? git.branchMergeStatus(entry.branch) : git.headMergeStatus(entry.path);
+  const { clean: workingTreeClean, ignorable } = cleanlinessIn(git, entry.path, ignoreAuthority);
+  const contentMerged = entry.branch !== null && merge === "not-merged" && isContentMerged(git, entry.branch);
   const recentlyActive = merge === "merged" && workingTreeClean === true
-    ? recentGitActivity(entry.path, { run, now })
+    ? recentGitActivity(entry.path, { git, now })
     : false;
   return { merge, workingTreeClean, contentMerged, recentlyActive, ignorable };
 }
 
 /**
+ * `cleanliness` (`lib/worktree-git.ts`) asked through the port: whether the tree is clean, and the untracked paths a removal must clear first.
+ *
+ * @param git what git says
+ * @param tree the worktree whose status is read
+ * @param authority the checkout whose ignore rules decide what is work, or null for none
+ */
+export function cleanlinessIn(git: WorktreeGit, tree: string, authority: string | null): ReturnType<typeof cleanlinessFrom> {
+  return cleanlinessFrom(git.statusOf(tree), authority === null ? null : (path) => git.isIgnoredBy(authority, path));
+}
+
+/**
  * Whether every commit `branch` carries beyond its merge-base with `origin/main` has an EQUIVALENT patch
- * already on `origin/main` -- a cherry-pick, not a merge, so `isMergedIntoMain`'s ancestor check reads
+ * already on `origin/main` -- a cherry-pick, not a merge, so the ancestor check reads
  * NOT merged forever even though nothing on the branch is actually missing from history.
  *
- * `git cherry origin/main <branch>` prefixes each commit `-` (patch-id already upstream) or `+` (genuinely
- * new). Only called when `isMergedIntoMain` has already said false, so an EMPTY result here (no commits
+ * Only called when the merge status has already said "not merged", so an EMPTY result here (no commits
  * ahead at all) would itself be a contradiction -- treated as "not content-merged" rather than guessed at,
  * since that shape means something is wrong with the two checks agreeing, not that the branch is clean. An unanswered question is never content-merged.
  *
- * @param repoRoot the string
- * @param branch the string
- * @param [deps]
- * @param deps.run the run
+ * @param git what git says
+ * @param branch the branch asked about
  */
-export function isContentMerged(repoRoot: string, branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean {
-  const out = cherryOf(repoRoot, branch, run);
-  if (out === null) return false;
-  const lines = out.split("\n").filter((line) => line.trim() !== "");
-  if (lines.length === 0) return false;
-  return lines.every((line) => line.startsWith("-"));
+export function isContentMerged(git: WorktreeGit, branch: string): boolean {
+  const onMain = git.equivalentOnMain(branch);
+  if (onMain === "unknown" || onMain.length === 0) return false;
+  return onMain.every(Boolean);
 }
 
 /**
@@ -195,10 +197,3 @@ export function classify({ merge, workingTreeClean, contentMerged, recentlyActiv
   return "dirty";
 }
 
-function cherryOf(repoRoot: string, branch: string, run: typeof defaultRun): string | null {
-  try {
-    return run("git", ["cherry", "origin/main", branch], { cwd: repoRoot });
-  } catch {
-    return null;
-  }
-}

@@ -15,8 +15,9 @@ import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktre
 import type { OpenPulls, PruneContext, PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
 import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";
 import { recoveryFor, recoveryNote } from "./prune-worktrees/dirty-recovery.ts";
-import { defaultRun } from "./lib/worktree-git.ts";
-import { heldUnlessReleased, mainLineCommits } from "./prune-worktrees/owner-holds.ts";
+import { cliWorktreeGit } from "./prune-worktrees/worktree-git-cli.ts";
+import type { WorktreeGit } from "./prune-worktrees/worktree-git.ts";
+import { heldUnlessReleased } from "./prune-worktrees/owner-holds.ts";
 import { listOpenPulls, openPrHold } from "./prune-worktrees/open-pr-holds.ts";
 import { claimThenRemove } from "./prune-worktrees/removal-and-log.ts";
 import { ticketHoldFrom, openPrHoldOn } from "./prune-worktrees/run-settings.ts";
@@ -36,12 +37,14 @@ export { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords };
 export { ACTIVITY_WINDOW_MS, CLOSED_ROW_RELEASE_AGE_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS, PULL_LIST_LIMIT } from "./prune-worktrees/prune-limits.ts";
 export { SALVAGE_REF_PREFIX, salvageTracked } from "./prune-worktrees/salvage-pins.ts";
 export { recoveryFor, trackedStatus } from "./prune-worktrees/dirty-recovery.ts";
-export { deliveredOwnCommit, hasOwnBranch, heldByOwner, mainLineCommits } from "./prune-worktrees/owner-holds.ts";
+export { deliveredOwnCommit, heldByOwner } from "./prune-worktrees/owner-holds.ts";
 export { listOpenPulls } from "./prune-worktrees/open-pr-holds.ts";
 export { recentGitActivity } from "./prune-worktrees/git-activity.ts";
-export { classify, isContentMerged } from "./prune-worktrees/worktree-verdicts.ts";
+export { classify, cleanlinessIn, isContentMerged } from "./prune-worktrees/worktree-verdicts.ts";
 export { openPrHoldOn, ticketHoldFrom } from "./prune-worktrees/run-settings.ts";
-export { commitsNotOnMain, formatStranded, strandedWork, trackedChanges } from "./prune-worktrees/stranded-report.ts";
+export { cliWorktreeGit };
+export type { WorktreeGit };
+export { formatStranded, strandedWork, trackedChanges } from "./prune-worktrees/stranded-report.ts";
 export { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/report-text.ts";
 export type { OpenPulls, PruneContext, PruneReport, Recovery, RecoveryVerdict, ReportedWorktree, StrandedWorktree, WorktreeAssessment } from "./prune-worktrees/prune-types.ts";
 
@@ -70,13 +73,21 @@ async function main() {
   process.stdout.write(`${root} is not a git repository: it has no worktrees to prune\n`);
 }
 
-/** Prunes the worktrees of the repository at `root`, or lists what would go in a `dryRun`, and prints both reports. */
-async function pruneAndReport(root: string, { dryRun }: Readonly<{ dryRun: boolean }>): Promise<void> {
+/**
+ * Prunes the worktrees of the repository at `root`, or lists what would go in a `dryRun`, and prints both reports: the policy of one run of the command.
+ *
+ * @param root the repository
+ * @param run whether this is a listing, what to ask git with, and where the text goes
+ * @param run.dryRun whether nothing is removed
+ * @param run.git git, on the repository at `root`
+ * @param run.write takes each piece of the output
+ */
+export async function pruneAndReport(root: string, { dryRun, git = cliWorktreeGit(root), write = (text) => { process.stdout.write(text); } }: Readonly<{ dryRun: boolean; git?: WorktreeGit; write?: (text: string) => void }>): Promise<void> {
   const tickets = await ticketHoldFrom();
-  const report = pruneWorktrees(root, { dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
-  process.stdout.write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
-  if (tickets.notice !== null) process.stdout.write(`${tickets.notice}\n`);
-  process.stdout.write(`\n${formatStranded(strandedWork(root))}\n`);
+  const report = pruneWorktrees(root, { git, dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
+  write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
+  if (tickets.notice !== null) write(`${tickets.notice}\n`);
+  write(`\n${formatStranded(strandedWork(root, { git }))}\n`);
 }
 
 /** The directory the prune walks from: the positional argument in `argv` when it names a directory, and where the process is otherwise. */
@@ -91,7 +102,7 @@ function rootOf(argv: string[]): string {
  * The primary checkout is never removed: it drives the fleet, and `isPrimaryWorktree` recognises it by structure, not by path.
  *
  * @param repoRoot the repository whose `git worktree list` is authoritative
- * @param [deps] `dryRun` skips the removal
+ * @param [deps] `git` is what git says and does (`cliWorktreeGit` of `repoRoot` when not given). `dryRun` skips the removal
  *   and nothing else -- same walk, same predicate, same buckets, so the listing is the tool's own answer
  *   rather than a second one. `hash` reads a `runs/` record's sha256 (#1373). `claim` reads the ROW's claim
  *   (#2782) and `record` writes the removal's log line. `rowsClosed` reads whether the rows a HELD tree names
@@ -104,19 +115,18 @@ function rootOf(argv: string[]): string {
  *   holds a ticket-mode tree whose ticket the board still has; a caller that does not name it holds none.
  */
 export function pruneWorktrees(repoRoot: string, deps: PruneDeps = {}): PruneReport {
-  const { run = defaultRun, maxRemovals = Infinity } = deps;
-  const porcelain = run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
-  const entries = parseWorktreeList(porcelain);
+  const { git = cliWorktreeGit(repoRoot), maxRemovals = Infinity } = deps;
+  const entries = git.worktrees();
   const primaryPath = entries.find((entry) => isPrimaryWorktree(entry.path))?.path ?? null;
   const report: PruneReport = { removed: [], records: [], held: [], dirty: [], cherryPicked: [], inconclusive: [], active: [], skippedPrimary: null, unexamined: 0 };
-  const ctx = pruneContextOf(repoRoot, deps, { primaryPath, report });
+  const ctx = pruneContextOf(git, deps, { primaryPath, report });
   for (const entry of entries) { if (isPrimaryWorktree(entry.path)) report.skippedPrimary = entry.path; else if (report.removed.length >= maxRemovals) report.unexamined += 1; else pruneEntry(entry, ctx); }
   return report;
 }
 
-/** The run's seams: the git runner, the removal, the clock and the policies that decide what a dirty tree, an open PR or a ticket may hold. */
+/** The run's seams: git, the removal, the clock and the policies that decide what a dirty tree, an open PR or a ticket may hold. */
 type PruneDeps = {
-  run?: typeof defaultRun; remove?: (path: string, deps: { run: typeof defaultRun; }) => void;
+  git?: WorktreeGit; remove?: (path: string, deps: { git: WorktreeGit; }) => void;
   now?: number; dryRun?: boolean; hash?: (file: string) => string; claim?: typeof claimRefusal;
   record?: typeof recordRemoval; rowsClosed?: typeof rowsClosed; maxRemovals?: number; pauseMs?: number;
   pause?: (ms: number) => void; removeByRef?: boolean; holdOpenPr?: boolean; openPulls?: () => OpenPulls; ticketHold?: TicketHold;
@@ -129,18 +139,18 @@ type PruneStart = { primaryPath: string | null; report: PruneReport; };
 /**
  * The run's context: the seams the entries are assessed and removed through, read once for the whole run -- the main line's commits (#2020) and the
  * open PRs (#1167, the listing read only when the flag is on; a flag-off run never asks GitHub anything) are one walk each, not one per worktree.
- * @param repoRoot the repository being pruned
+ * @param git git, on the repository being pruned
  * @param deps the run's seams
  * @param start the report the run fills and the primary tree's path
  * @returns the context every entry is assessed in
  */
-function pruneContextOf(repoRoot: string, deps: PruneDeps, start: PruneStart): PruneContext {
-  const { run = defaultRun, remove, now = Date.now(), pauseMs = 0, pause = sleep, removeByRef = false, holdOpenPr = false } = deps;
+function pruneContextOf(git: WorktreeGit, deps: PruneDeps, start: PruneStart): PruneContext {
+  const { remove, now = Date.now(), pauseMs = 0, pause = sleep, removeByRef = false, holdOpenPr = false } = deps;
   return {
-    repoRoot, run, now, dryRun: deps.dryRun ?? false, primaryPath: start.primaryPath, report: start.report, hash: deps.hash, claim: deps.claim,
+    git, now, dryRun: deps.dryRun ?? false, primaryPath: start.primaryPath, report: start.report, hash: deps.hash, claim: deps.claim,
     record: deps.record, rowsClosed: deps.rowsClosed ?? rowsClosed, pause: () => pause(pauseMs), removeByRef,
-    mainLine: mainLineCommits(repoRoot, { run }),
-    remove: remove ?? ((path, { run: r }) => { r("git", ["worktree", "remove", path], { cwd: repoRoot }); }),
+    mainLine: git.mainLine(),
+    remove: remove ?? ((path, { git: asked }) => { asked.removeTree(path); }),
     openPulls: holdOpenPr ? (deps.openPulls ?? (() => listOpenPulls()))() : null,
     ticketHold: deps.ticketHold ?? (() => null),
   };
@@ -157,7 +167,7 @@ function pruneContextOf(repoRoot: string, deps: PruneDeps, start: PruneStart): P
  */
 function pruneEntry(entry: WorktreeEntry, ctx: PruneContext) {
   const reported: ReportedWorktree = { path: entry.path, branch: entry.branch };
-  const assessment = assessWorktree(ctx.repoRoot, entry, { run: ctx.run, now: ctx.now, ignoreAuthority: ctx.primaryPath });
+  const assessment = assessWorktree(entry, { git: ctx.git, now: ctx.now, ignoreAuthority: ctx.primaryPath });
   const { recovery, stop } = recoveryOrBucket(assessment, entry, ctx);
   if (stop) return;
   const ignorable = recovery !== null ? recovery.ignorable : assessment.ignorable;
@@ -202,7 +212,7 @@ function recoveryOrBucket(assessment: ReturnType<typeof assessWorktree>, entry: 
  * @returns the recovery when the tree is recoverable, and the stop that ends a tree it is not
  */
 function recoveryOfDirty(reported: ReportedWorktree, entry: WorktreeEntry, ctx: PruneContext): { recovery: Recovery | null; stop: boolean; } {
-  const found = recoveryFor(ctx.repoRoot, entry, { run: ctx.run, now: ctx.now, ignoreAuthority: ctx.primaryPath });
+  const found = recoveryFor(entry, { git: ctx.git, now: ctx.now, ignoreAuthority: ctx.primaryPath });
   if (found.into === "recoverable") return { recovery: found.recovery, stop: false };
   if (found.into === "dirty") ctx.report.dirty.push({ ...reported, reason: found.reason }); else ctx.report[found.into].push(reported);
   return { recovery: null, stop: true };
@@ -270,7 +280,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
 
 function removeEntry({ reported, ignorable, recovery }: { reported: ReportedWorktree; ignorable: string[]; recovery: Recovery | null; }, ctx: PruneContext): void {
   if (!ctx.dryRun && ctx.report.removed.length > 0) ctx.pause();
-  const outcome = claimThenRemove(reported, ignorable, { claim: ctx.claim, dryRun: ctx.dryRun, run: ctx.run, remove: ctx.remove, record: ctx.record, recovery, repoRoot: ctx.repoRoot, now: ctx.now });
+  const outcome = claimThenRemove(reported, ignorable, { claim: ctx.claim, dryRun: ctx.dryRun, git: ctx.git, remove: ctx.remove, record: ctx.record, recovery, now: ctx.now });
   if (outcome.into === "held") ctx.report.held.push({ ...reported, reason: outcome.reason });
   else if (outcome.into === "dirty") ctx.report.dirty.push(outcome.reason === undefined ? reported : { ...reported, reason: outcome.reason });
   else ctx.report.removed.push({ ...reported, cleared: ignorable, ...recoveryNote(recovery, ctx.dryRun ? undefined : outcome.salvaged) });

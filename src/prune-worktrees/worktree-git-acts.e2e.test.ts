@@ -60,6 +60,11 @@ contract(arrange, [
     assert.equal(existsSync(join(facts.clean, "node_modules")), false);
     assert.throws(() => scene.git.cleanPaths(facts.missing, ["node_modules"]));
   }],
+  ["a tree whose branch ref is deleted reads as changed, and its HEAD does not resolve", (scene, facts) => {
+    scene.deleteRef("refs/heads/agent/ita");
+    assert.equal(scene.git.statusOf(facts.ita).length > 1, true);
+    assert.throws(() => scene.git.commitOfHead(facts.ita));
+  }],
   ["removeTree() removes a clean tree from the disk and from the list", ({ git }, facts) => {
     git.removeTree(facts.clean);
     assert.equal(existsSync(facts.clean), false);

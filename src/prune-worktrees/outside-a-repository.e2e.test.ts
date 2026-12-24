@@ -1,20 +1,16 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { sandboxGitEnv } from "../lib/git-env.ts";
-
-const PRUNE = fileURLToPath(new URL("../prune-worktrees.ts", import.meta.url));
+import { runCli } from "./prune-worktrees-e2e-fixture.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prune-outside-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** Runs the prune as the hourly unit does, in `directory`. */
-const pruneIn = (directory: string) => spawnSync(process.execPath, [PRUNE, "--apply", directory], { cwd: directory, env: sandboxGitEnv(), encoding: "utf8" });
+const pruneIn = (directory: string) => runCli(directory, "--apply");
 
 test("a prune outside a repository says so and ends well, with no stack trace", () => {
   const plain = join(scratch, "plain");

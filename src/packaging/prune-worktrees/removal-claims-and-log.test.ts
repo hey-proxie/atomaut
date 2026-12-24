@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimRefusal, nestedWorktrees, recordRemoval, removalLogPath, REMOVAL_LOG_ENV, rowCandidates, rowsClosed, worktreeBranch } from "../../worktree/worktree-removal.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, LONG_AFTER, buildHeldFixture, seededRows, logLines, scratchDir, git } from "./prune-worktrees-fixture.ts";
+import { withRemoved, pruneWorktrees, LONG_AFTER, buildHeldFixture, seededRows, logLines, scratchDir, repositoryAt } from "./prune-worktrees-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -42,7 +42,7 @@ test("#2782 DONE-WHEN 1: a removal writes `removing` BEFORE the delete and `remo
       record: (line) => recordRemoval(line, { env: { [REMOVAL_LOG_ENV]: log } }),
       remove: (path) => {
         seenBeforeDelete.push(...logLines(log).map((entry) => entry.event));
-        git(root, "worktree", "remove", path);
+        repositoryAt(root).git.removeTree(path);
       } });
     const mine = logLines(log).filter((entry) => entry.path === delivered);
     assert.deepEqual(mine.map((entry) => entry.event), ["removing", "removed"]);

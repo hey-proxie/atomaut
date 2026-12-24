@@ -88,7 +88,7 @@ test("a read whose git fails answers that it could not ask, never an empty answe
   assert.throws(() => git.worktrees());
 });
 
-test("git's text is parsed into facts", () => {
+test("the adapter parses what git prints into facts", () => {
   const answers: Record<string, string> = {
     "rev-list --first-parent origin/main": "one\ntwo\n",
     "cherry origin/main b": "- a\n+ b\n",

@@ -1,10 +1,10 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, realpathSync } from "node:fs";
-import { formatAppliedReport, heldByOwner, deliveredOwnCommit, mainLineCommits, hasOwnBranch } from "../../prune-worktrees.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { existsSync } from "node:fs";
+import { formatAppliedReport, heldByOwner, deliveredOwnCommit, cliWorktreeGit } from "../../prune-worktrees.ts";
+import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, git, LONG_AFTER, buildStandingFixture, buildHeldFixture } from "./prune-worktrees-fixture.ts";
+import { withRemoved, pruneWorktrees, LONG_AFTER, newRepository, repositoryAt, buildStandingFixture, buildHeldFixture } from "./prune-worktrees-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -27,14 +27,15 @@ test("#2020: a STAMPED tree with no commit of its own is refused -- while a STAM
 test("#2020: `origin/main..HEAD` reads 0 on BOTH trees -- the count cannot tell them apart, first-parent membership can", () => {
   const { root, delivered, held, mainTip } = buildHeldFixture();
   withRemoved([root], () => {
-    for (const tree of [delivered, held]) {
-      assert.equal(git(tree, "rev-list", "--count", "origin/main..HEAD").trim(), "0",
+    const { git } = repositoryAt(root);
+    for (const branch of ["agent/delivered-1948", "agent/held-1908"]) {
+      assert.equal(git.commitsAhead(branch), 0,
         "the measurement this fix rests on: 'no commits ahead' is true of a finished branch AND of one that "
         + "never committed, so a remedy written on that count would refuse or remove both together");
     }
-    const mainLine = mainLineCommits(root);
-    assert.equal(deliveredOwnCommit(held, mainLine), false);
-    assert.equal(deliveredOwnCommit(delivered, mainLine), true);
+    const mainLine = git.mainLine();
+    assert.equal(deliveredOwnCommit(held, mainLine, { git }), false);
+    assert.equal(deliveredOwnCommit(delivered, mainLine, { git }), true);
     assert.ok(mainLine?.has(mainTip), "the merge commit is on main's own line; the branch tip it merged is not");
   });
 });
@@ -52,12 +53,17 @@ test("#2020: an UNSTAMPED tree of the same shape is still removed -- the named g
 test("#2020: a stamped tree whose delivery could not be determined is REFUSED, never guessed finished", () => {
   const { root, held } = buildHeldFixture();
   withRemoved([root], () => {
-    assert.equal(deliveredOwnCommit(held, null), "unknown", "no readable main line is not 'it delivered'");
-    const refusal = heldByOwner(held, null);
+    const { git } = repositoryAt(root);
+    const failing = cliWorktreeGit(root, fakeRunner({ fails: () => 128 }).run);
+    assert.equal(deliveredOwnCommit(held, null, { git }), "unknown", "no readable main line is not 'it delivered'");
+    const refusal = heldByOwner(held, null, { git });
     assert.equal(refusal.refused, true);
     assert.match((refusal as { reason: string }).reason, /could not be determined/);
-    assert.equal(deliveredOwnCommit(held, new Set(["deadbeef"]), { run: () => { throw new Error("no"); } }), "unknown");
-    assert.equal(mainLineCommits(realpathSync(tmpDir("a11y-no-main-"))), null,
+    assert.equal(deliveredOwnCommit(held, new Set(["deadbeef"]), { git: failing }), "unknown");
+    const noMain = newRepository();
+    noMain.forgetMain();
+    assert.equal(noMain.git.mainLine(), null);
+    assert.equal(failing.mainLine(), null,
       "a repository with no origin/main answers null -- never an empty Set, which would read as 'nothing is "
       + "on main's line' and make every stamped tree look delivered");
   });
@@ -78,8 +84,9 @@ test("#2020: the report prints the refusal and its owner under its own heading, 
 test("#2149: a stamped DETACHED tree whose own work has merged is REFUSED -- while a delivered ROW tree and an unstamped tree are still removed", () => {
   const { root, standing, delivered, unstamped, standingTip } = buildStandingFixture();
   withRemoved([root], () => {
-    const mainLine = mainLineCommits(root);
-    assert.equal(deliveredOwnCommit(standing, mainLine), true);
+    const { git } = repositoryAt(root);
+    const mainLine = git.mainLine();
+    assert.equal(deliveredOwnCommit(standing, mainLine, { git }), true);
     assert.equal(mainLine?.has(standingTip), false);
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
     assert.ok(report.held.some((r) => r.path === standing), "the standing tree must be refused after its work merged");
@@ -95,22 +102,23 @@ test("#2149: a stamped DETACHED tree whose own work has merged is REFUSED -- whi
 test("#2149: the same standing tree is refused straight from `heldByOwner`, with a delivered row tree as the control in one call", () => {
   const { root, standing, delivered } = buildStandingFixture();
   withRemoved([root], () => {
-    const mainLine = mainLineCommits(root);
-    assert.equal(heldByOwner(standing, mainLine).refused, true);
-    assert.deepEqual(heldByOwner(delivered, mainLine), { refused: false },
+    const { git } = repositoryAt(root);
+    const mainLine = git.mainLine();
+    assert.equal(heldByOwner(standing, mainLine, { git }).refused, true);
+    assert.deepEqual(heldByOwner(delivered, mainLine, { git }), { refused: false },
       "the gate answers at all: a branch-attached delivered tree passes through it");
-    assert.equal(hasOwnBranch(standing), false);
-    assert.equal(hasOwnBranch(delivered), true);
+    assert.equal(git.hasBranch(standing), false);
+    assert.equal(git.hasBranch(delivered), true);
   });
 });
 
 test("#2149: a stamped tree whose branch state cannot be read is REFUSED, never read as a disposable row tree", () => {
   const { root, delivered } = buildStandingFixture();
   withRemoved([root], () => {
-    const failing = () => { throw new Error("no"); };
-    assert.equal(hasOwnBranch(delivered, { run: failing }), "unknown");
-    assert.equal(hasOwnBranch(delivered, { run: () => "\n" }), "unknown");
-    const refusal = heldByOwner(delivered, mainLineCommits(root), { run: failing });
+    const failing = cliWorktreeGit(root, () => { throw new Error("no"); });
+    assert.equal(failing.hasBranch(delivered), "unknown");
+    assert.equal(cliWorktreeGit(root, () => "\n").hasBranch(delivered), "unknown");
+    const refusal = heldByOwner(delivered, repositoryAt(root).git.mainLine(), { git: failing });
     assert.equal(refusal.refused, true);
     assert.match((refusal as { reason: string }).reason, /whether it has a branch of its own could not be determined/);
   });

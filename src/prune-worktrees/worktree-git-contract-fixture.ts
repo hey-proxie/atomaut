@@ -12,7 +12,7 @@ import { memoryRepository, type MemoryRepository } from "./worktree-git-memory.t
 import { BASE_FILES, MAIN } from "./worktree-git-memory-state.ts";
 
 /** The steps the contract's cases arrange a repository with. */
-export type Scene = Pick<MemoryRepository, "root" | "git" | "addTree" | "write" | "commit" | "intentToAdd" | "mergeIntoMain" | "cherryPickIntoMain" | "forgetMain">;
+export type Scene = Pick<MemoryRepository, "root" | "git" | "addTree" | "write" | "commit" | "intentToAdd" | "mergeIntoMain" | "cherryPickIntoMain" | "forgetMain" | "deleteRef">;
 
 /**
  * Runs `cases` against a real repository and against the in-memory one. Each world is arranged once and shared by its cases, which run in order.
@@ -67,7 +67,7 @@ function commitAll(path: string): string {
   return fixtureGit(path, "rev-parse", "HEAD").trim();
 }
 
-function mainSteps(root: string): Pick<Scene, "mergeIntoMain" | "cherryPickIntoMain" | "forgetMain"> {
+function mainSteps(root: string): Pick<Scene, "mergeIntoMain" | "cherryPickIntoMain" | "forgetMain" | "deleteRef"> {
   const moved = () => {
     fixtureGit(root, "update-ref", MAIN, "HEAD");
     return fixtureGit(root, "rev-parse", "HEAD").trim();
@@ -76,5 +76,6 @@ function mainSteps(root: string): Pick<Scene, "mergeIntoMain" | "cherryPickIntoM
     mergeIntoMain: (commit) => { fixtureGit(root, "merge", "--no-ff", "--quiet", "-m", "merge", commit); return moved(); },
     cherryPickIntoMain: (commit) => { fixtureGit(root, "cherry-pick", commit); return moved(); },
     forgetMain: () => { fixtureGit(root, "update-ref", "-d", MAIN); },
+    deleteRef: (ref) => { fixtureGit(root, "update-ref", "-d", ref); },
   };
 }
