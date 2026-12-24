@@ -88,8 +88,11 @@ function assertFlagOffFor(cause: string) {
   if (got.kind === "claude") assert.ok(!agentArgs(got).includes("-p"), `${cause} launches headless`);
 }
 
-/** `worker-profile.ts` spells `headless:` itself on purpose; every other module that does is a caller turning the form on. */
-const SELF = new Set(["worker-profile.ts"]);
+/**
+ * `worker-profile.ts` spells `headless:` itself on purpose, and `trace/headless-pilot.ts` is the trial of that form, which a person starts by hand.
+ * Every other module that spells it is a caller turning the form on.
+ */
+const SELF = new Set(["worker-profile.ts", "trace/headless-pilot.ts"]);
 const TURNS_IT_ON = /agentArgs\([^)]*headless\s*:/;
 
 function callersTurningItOn(files: { name: string; text: string }[]) {
@@ -98,7 +101,7 @@ function callersTurningItOn(files: { name: string; text: string }[]) {
 
 test("the flag is OFF by default: no module in src/ calls agentArgs with headless", () => {
   const dir = fileURLToPath(new URL(".", import.meta.url));
-  const files = readdirSync(dir).filter((n) => /\.(mjs|ts)$/.test(n) && !n.includes(".test."))
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((n) => /\.(mjs|ts)$/.test(n) && !n.includes(".test."))
     .map((name) => ({ name, text: readFileSync(new URL(name, import.meta.url), "utf8") }));
   assert.ok(files.length > 50, "positive control: the scan read the src/ modules");
   assert.deepEqual(callersTurningItOn(files), []);
