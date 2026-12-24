@@ -27,7 +27,7 @@ const pane = (unit: string, first: number, command: string): RunProcess[] => [
 
 /** One process, with `made` naming its pid, its parent, its run's unit and what else differs. */
 function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProcess>): RunProcess {
-  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, scope: `${made.unit}-1.scope`, budget: false, ...made };
+  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, reapedTicks: 0, scope: `${made.unit}-1.scope`, budget: false, ...made };
 }
 
 /** A made-up host with two runs, whose readers are pids 13 and 23: what its disks have moved, what was told and logged, and the looks. */

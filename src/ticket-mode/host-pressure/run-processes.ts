@@ -25,6 +25,8 @@ export type RunProcess = Readonly<{
   /** What of {@link RunProcess.diskBytes} was read (HEY-326). Both counts hold those of the children the process has reaped. */
   readBytes: number;
   cpuTicks: number;
+  /** The CPU ticks of the children the process has reaped (HEY-367): a command that runs many short children does its work there. */
+  reapedTicks: number;
   scope: string;
   /** The run the scope belongs to (its unit). */
   unit: string;
@@ -122,7 +124,7 @@ async function processOf(seams: ProcSeams, pid: number, where: Pick<RunProcess, 
   const disk = ioBytesOf(io);
   if (parsed === null || disk === null) return null;
   const command = (cmdline ?? "").replace(/\0+$/, "").replaceAll("\0", " ").trim();
-  return { pid, ppid: parsed.ppid, started: parsed.started, command: command === "" ? parsed.comm : command, argv: argvOf(cmdline ?? ""), diskBytes: disk.read + disk.written, readBytes: disk.read, cpuTicks: parsed.cpuTicks, ...where };
+  return { pid, ppid: parsed.ppid, started: parsed.started, command: command === "" ? parsed.comm : command, argv: argvOf(cmdline ?? ""), diskBytes: disk.read + disk.written, readBytes: disk.read, cpuTicks: parsed.cpuTicks, reapedTicks: parsed.reapedTicks, ...where };
 }
 
 /**
@@ -144,19 +146,19 @@ export async function startTimeOf(seams: ProcSeams, pid: number): Promise<number
 }
 
 /**
- * What a `/proc/<pid>/stat` line says: the command's name, the parent, the CPU ticks (user and system) and the start time. The name is in parentheses and may hold spaces and parentheses, so the fields are counted from the LAST
+ * What a `/proc/<pid>/stat` line says: the command's name, the parent, the CPU ticks (user and system), those of the reaped children and the start time. The name is in parentheses and may hold spaces and parentheses, so the fields are counted from the LAST
  * closing parenthesis. PURE.
  *
  * @param text the line
  */
-export function parseStat(text: string): Readonly<{ comm: string; ppid: number; cpuTicks: number; started: number }> | null {
+export function parseStat(text: string): Readonly<{ comm: string; ppid: number; cpuTicks: number; reapedTicks: number; started: number }> | null {
   const open = text.indexOf("(");
   const close = text.lastIndexOf(")");
   if (open === -1 || close < open) return null;
   const fields = text.slice(close + 1).trim().split(/\s+/);
-  const [ppid, utime, stime, started] = [fields[1], fields[11], fields[12], fields[19]].map(Number);
-  if ([ppid, utime, stime, started].some((value) => value === undefined || !Number.isInteger(value))) return null;
-  return { comm: text.slice(open + 1, close), ppid: ppid!, cpuTicks: utime! + stime!, started: started! };
+  const [ppid, utime, stime, cutime, cstime, started] = [fields[1], fields[11], fields[12], fields[13], fields[14], fields[19]].map(Number);
+  if ([ppid, utime, stime, cutime, cstime, started].some((value) => value === undefined || !Number.isInteger(value))) return null;
+  return { comm: text.slice(open + 1, close), ppid: ppid!, cpuTicks: utime! + stime!, reapedTicks: cutime! + cstime!, started: started! };
 }
 
 /**
