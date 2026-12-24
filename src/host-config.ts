@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { DEFAULT_RECONCILE_MINUTES } from "./lib/reconcile-minutes.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 import { LATEST, isToolVersion } from "./lib/release-tag.ts";
 import { testRunStateDir } from "./lib/test-run-state.ts";
@@ -122,8 +123,7 @@ const TRIAGE_PROVIDERS: readonly string[] = Object.freeze(["jev", "none"]);
 export const DEFAULT_TRIAGE_MIN_CONFIDENCE = 0.9;
 
 const POLL: Readonly<EventsDeclaration> = Object.freeze({ source: "poll" });
-/** The reconcile interval a `webhook` host gets when it names none: the one stated default. A `poll` host has no default and reads none. */
-export const DEFAULT_RECONCILE_MINUTES = 20;
+export { DEFAULT_RECONCILE_MINUTES };
 
 const PUBLIC_URL_PATH = /^\/[A-Za-z0-9_.~-]+(?:\/[A-Za-z0-9_.~-]+)*$/;
 

@@ -49,6 +49,7 @@ function workspace(...identifiers: string[]) {
     if (setupRead !== undefined) return setupRead;
     if (text.includes("issueLabels(")) return { issueLabels: { nodes: [{ id: "label-ticket-mode", team: null }] } };
     const kept = () => [...held.values()].filter((entry) => entry.archivedAt === undefined);
+    if (text.includes("updatedAt: { gte: $since }")) return { issues: page(kept().filter((entry) => node(entry).updatedAt >= String(variables.since))) };
     if (text.includes("nodes { id } pageInfo")) return { issues: page(kept()) };
     if (text.includes('type: { in: ["completed", "canceled", "duplicate"]')) return { issues: page(kept().filter((entry) => TYPE_OF[entry.state] === "completed")) };
     if (text.includes("nodes { assignee { id name } } pageInfo")) return { issues: { nodes: open().map(() => ({ assignee: { id: "u-1", name: "Dan Beck" } })), pageInfo: { hasNextPage: false, endCursor: null } } };
@@ -167,6 +168,7 @@ test("the Linear plugin passes the tracker contract suite, every check of it tha
   assert.ok(result.passed.includes("texts answers each key's description and updatedAt, as read gives the description, and leaves out a key with no ticket"));
   assert.ok(result.passed.includes("detachPlan of a title the ticket has no attachment under changes nothing and is no error"));
   assert.ok(result.passed.includes("readComments answers each comment's author, ISO time and body, and is refused for a key the tracker has none of"));
+  assert.ok(result.passed.includes("changedSince answers each ticket updated since a time with its key and ISO updatedAt, and none for a time ahead"));
   assert.ok(result.passed.includes("addBlockers records a relation once, and again without error"));
   assert.ok(["projects lists the open projects by id and name", "projectPage pages a project's tickets", "search of no words finds nothing"].every((check) => result.passed.includes(check)), "the project picker's reads pass (A11-378)");
   assert.ok(["createTicket files a ticket under its parent, in the parent's team, which read gives back with its title", "setState to the state a ticket is in writes nothing, and a state its team lacks is refused",

@@ -162,6 +162,13 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     expect(text.priority === undefined || text.priority === held?.priority, `texts() must give the priority read(${probe.known}) gives, or none`);
     expect(!texts.has(probe.missing), `texts() must leave out ${probe.missing}, which the tracker has none of`);
   }),
+  "changedSince answers each ticket updated since a time with its key and ISO updatedAt, and none for a time ahead": optional("changedSince", async ({ source, probe }) => {
+    const changed: unknown = await source.changedSince!(0);
+    expect(Array.isArray(changed) && changed.every((ticket) => isObject(ticket) && isString(ticket.key) && isString(ticket.updatedAt) && !Number.isNaN(Date.parse(ticket.updatedAt))), "changedSince() must resolve [{ key, updatedAt }], the time an ISO time");
+    expect((changed as { key: string }[]).some(({ key }) => key === probe.known), `changedSince(0) must name ${probe.known}`);
+    const ahead = await source.changedSince!(Date.now() + 24 * 60 * 60_000);
+    expect(ahead.length === 0, "changedSince() of a time ahead must resolve []");
+  }),
   "readComments answers each comment's author, ISO time and body, and is refused for a key the tracker has none of": optional("readComments", async ({ source, probe }) => {
     const read: unknown = await source.readComments!(probe.known);
     expect(isObject(read) && Array.isArray(read.comments) && typeof read.complete === "boolean", "readComments() must resolve { comments, complete }");

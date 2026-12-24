@@ -13,7 +13,7 @@ import { callLog, describeCounts, type CallLog } from "./call-log.ts";
 import { linearSetup, OPEN } from "./setup.ts";
 import { linearRunFiling } from "./run-filing.ts";
 import { type Create, type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
-import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions, TicketMissing } from "../../src/plugins/contracts/tracker.ts";
+import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions, TicketMissing, ChangedTicket } from "../../src/plugins/contracts/tracker.ts";
 
 export const LINEAR_API = "https://api.linear.app/graphql";
 /**
@@ -103,6 +103,9 @@ export type PickQuery = Readonly<{ text: string; variables: Readonly<Record<stri
 
 /** Pages of the people read, which carry only the assignee, so a page can be large. */
 const PEOPLE_PAGE = 250;
+
+/** Pages of the changed tickets' read, which carries only the key and the time. */
+const CHANGED_PAGE = 250;
 
 /**
  * The seams every call to Linear goes through: the key, which goes only to Linear, the `fetch` that sends it (the board gives one that opens a connection for each call, so none can be stale), the board's outside client (`outside`), which times, retries, holds off and counts each call, the log of attempts kept for doctor, and where a failed attempt is said.
@@ -446,6 +449,8 @@ export function linearSource({ key, fetch: request = fetch, outside = once, pick
     },
 
     texts: (keys) => textsOf(client, keys),
+
+    changedSince: (since) => changedSinceOf(client, new Date(since).toISOString(), null),
 
     readComments: (identifier) => commentsOn(client, identifier),
 
@@ -986,6 +991,18 @@ async function detachPlanOf(client: Client, identifier: string, titles: readonly
 async function deleteAttachment(client: Client, id: string, what: string): Promise<void> {
   const { attachmentDelete }: { attachmentDelete: { success: boolean } } = await query(client, "mutation($id: String!) { attachmentDelete(id: $id) { success } }", { id });
   if (!attachmentDelete.success) throw new Error(`Linear did not remove ${what}`);
+}
+
+/** The key and `updatedAt` of every ticket updated at or after `since`, archived ones included, a page of {@link CHANGED_PAGE} at a time to the end.
+ * @param client the Linear client
+ * @param since the ISO time the tickets were updated at or after
+ * @param after the cursor of the page to read, null for the first
+ */
+async function changedSinceOf(client: Client, since: string, after: string | null): Promise<ChangedTicket[]> {
+  const text = `query($since: DateTimeOrDuration!, $after: String) { issues(first: ${CHANGED_PAGE}, after: $after, includeArchived: true, filter: { updatedAt: { gte: $since } }) { nodes { identifier updatedAt } pageInfo { hasNextPage endCursor } } }`;
+  const { issues }: { issues: { nodes: { identifier: string; updatedAt: string }[]; pageInfo: Connection["pageInfo"] } } = await query(client, text, { since, after });
+  const changed = issues.nodes.map(({ identifier, updatedAt }) => ({ key: identifier, updatedAt }));
+  return issues.pageInfo.hasNextPage ? [...changed, ...(await changedSinceOf(client, since, issues.pageInfo.endCursor))] : changed;
 }
 
 /** Each key's description, `updatedAt` and priority, in the batched requests `stateTypes` uses.
