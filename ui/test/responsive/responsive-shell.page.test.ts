@@ -116,7 +116,7 @@ describe("touch and input", () => {
   });
 
   it("shows a search row's actions without a hover on a touch screen", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "search");
+    const { page, context } = await openScreen(browser, site.origin, { name: "search" });
     expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
     const actions = page.locator(".search-row .search-actions");
     expect(await actions.count()).toBeGreaterThan(1);

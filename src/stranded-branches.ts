@@ -63,42 +63,57 @@ export function main(argv: string[] = process.argv.slice(2), { run = defaultRun,
   refuseUnknownFlags(["--dry-run", "--close", "--max-age-hours="],
     { entry: import.meta.url, argv, command: "node packages/agent-org/src/stranded-branches.ts" });
   if (argv.includes("--dry-run") || argv.includes("--close")) return sweepCommand(argv, { gh, err });
-  let pushed: string[];
-  let prs: { refs: Set<string>; calls: number; prs: number; };
+  const listed = listPushedAndPRs({ run, gh, err });
+  if (listed === undefined) return EXIT.CANNOT_ASK;
+  out(prListingLine(listed.prs));
+  const noPR = branchesWithNoPR(listed.pushed, listed.prs.refs);
+  const candidates = strandedOf(noPR, { run, err });
+  if (candidates === undefined) return EXIT.CANNOT_ASK;
+  return reportAudit({ candidates, pushedCount: listed.pushed.length, out, err });
+}
+
+function listPushedAndPRs({ run, gh, err }: { run: typeof defaultRun; gh?: RowsRun; err: (line: string) => void; }): { pushed: string[]; prs: { refs: Set<string>; calls: number; prs: number; } } | undefined {
   try {
-    pushed = fetchPushedBranches({ run });
-    prs = fetchAllPRHeadRefs({ gh });
+    return { pushed: fetchPushedBranches({ run }), prs: fetchAllPRHeadRefs({ gh }) };
   } catch (error) {
     err(`COULD NOT AUDIT: ${(error as Error).message}\n`);
-    return EXIT.CANNOT_ASK;
+    return undefined;
   }
+}
 
-  out(`PR listing: ${prs.prs} PR(s), ${prs.refs.size} distinct head ref(s), `
+function prListingLine(prs: { refs: Set<string>; calls: number; prs: number; }): string {
+  return `PR listing: ${prs.prs} PR(s), ${prs.refs.size} distinct head ref(s), `
     + `over ${prs.calls} REST call(s) `
-    + `(core, ${PR_PAGE_SIZE}/page; \`gh pr list\` spent GraphQL and capped at ${PR_LIST_LIMIT})\n`);
+    + `(core, ${PR_PAGE_SIZE}/page; \`gh pr list\` spent GraphQL and capped at ${PR_LIST_LIMIT})\n`;
+}
 
-  const noPR = branchesWithNoPR(pushed, prs.refs);
-  const aheadCounts = new Map();
+function strandedOf(noPR: string[], { run, err }: { run: typeof defaultRun; err: (line: string) => void; }): { branch: string; aheadCount: number; }[] | undefined {
+  const aheadCounts = new Map<string, number>();
   for (const branch of noPR) {
-    try {
-      aheadCounts.set(branch, aheadCount(branch, { run }));
-    } catch (error) {
-      err(`COULD NOT AUDIT: ${(error as Error).message}\n`);
-      return EXIT.CANNOT_ASK;
-    }
+    if (!recordAheadCount({ counts: aheadCounts, branch, run, err })) return undefined;
   }
-  const candidates = strandedCandidates(noPR, aheadCounts);
+  return strandedCandidates(noPR, aheadCounts);
+}
 
+function recordAheadCount({ counts, branch, run, err }: { counts: Map<string, number>; branch: string; run: typeof defaultRun; err: (line: string) => void; }): boolean {
+  try {
+    counts.set(branch, aheadCount(branch, { run }));
+    return true;
+  } catch (error) {
+    err(`COULD NOT AUDIT: ${(error as Error).message}\n`);
+    return false;
+  }
+}
+
+function reportAudit({ candidates, pushedCount, out, err }: { candidates: { branch: string; aheadCount: number; }[]; pushedCount: number; out: (line: string) => void; err: (line: string) => void; }): number {
   if (candidates.length === 0) {
-    out(`OK  ${pushed.length} pushed branch(es) examined, none are stranded-branch `
+    out(`OK  ${pushedCount} pushed branch(es) examined, none are stranded-branch `
       + `candidates (no PR of any state, and commits main does not have)\n`);
     return EXIT.OK;
   }
-  for (const { branch, aheadCount: count } of candidates) {
-    out(`CANDIDATE  ${branch}  +${count} commit(s) ahead of main, no PR ever opened\n`);
-  }
+  for (const { branch, aheadCount: count } of candidates) out(`CANDIDATE  ${branch}  +${count} commit(s) ahead of main, no PR ever opened\n`);
   err(`\n${candidates.length} branch(es) are CANDIDATES for stranded work, out of `
-    + `${pushed.length} pushed. NOT a finding: a rebase whose content landed under a DIFFERENT branch's PR `
+    + `${pushedCount} pushed. NOT a finding: a rebase whose content landed under a DIFFERENT branch's PR `
     + `produces the identical shape. Read each branch's own diff against main before opening a PR for it.\n`);
   return EXIT.CANDIDATES;
 }
@@ -112,14 +127,20 @@ export function main(argv: string[] = process.argv.slice(2), { run = defaultRun,
  */
 function sweepCommand(argv: string[], { gh, err }: { gh?: RowsRun; err: (line: string) => void; }): number {
   const hours = flagValue(argv, "max-age-hours");
+  const outcome = sweepOutcome({ close: argv.includes("--close"), maxAgeHours: hours ? Number(hours) : 4, gh });
+  if (outcome === undefined) return EXIT.OK;
+  const { exitCode, message } = (outcome.error as Error & { exitCode?: number });
+  err(`${exitCode === undefined ? `COULD NOT SWEEP: ${message}` : message}\n`);
+  return exitCode ?? EXIT.CANNOT_ASK;
+}
+
+function sweepOutcome(options: { close: boolean; maxAgeHours: number; gh?: RowsRun; }): { error: unknown; } | undefined {
   try {
-    sweepPullRequests({ close: argv.includes("--close"), maxAgeHours: hours ? Number(hours) : 4, gh });
+    sweepPullRequests(options);
+    return undefined;
   } catch (error) {
-    const { exitCode, message } = (error as Error & { exitCode?: number });
-    err(`${exitCode === undefined ? `COULD NOT SWEEP: ${message}` : message}\n`);
-    return exitCode ?? EXIT.CANNOT_ASK;
+    return { error };
   }
-  return EXIT.OK;
 }
 
 /**
@@ -135,34 +156,56 @@ export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = f
     gh?: RowsRun;
 } = {}) {
   const run = gh ?? codeHostRun();
+  const { decided, closing } = decideOpenPRs({ run, now, maxAgeHours });
+  reportDecisions({ decided, closing, maxAgeHours, close });
+  if (!close || closing.length === 0) return closing;
+  closeDecided({ closing, run });
+  return closing;
+}
+
+type DecidedPR = { pr: ReturnType<typeof prForDecision>; decision: ReturnType<typeof decideForPR> };
+
+function decideOpenPRs({ run, now, maxAgeHours }: { run: RowsRun; now: Date; maxAgeHours: number; }): { decided: DecidedPR[]; closing: DecidedPR[]; } {
   const prs = fetchOpenPRs({ gh: run }).map((pr) => prForDecision(pr, now));
   const decided = prs.map((pr) => ({ pr, decision: decideForPR(pr, { maxAgeHours }) }));
-  const closing = decided.filter((d) => d.decision.action === "close");
+  return { decided, closing: decided.filter((d) => d.decision.action === "close") };
+}
 
-  process.stdout.write(`lifetime sweep: ${prs.length} open PR(s) examined against a ${maxAgeHours}h line; `
+function reportDecisions({ decided, closing, maxAgeHours, close }: { decided: DecidedPR[]; closing: DecidedPR[]; maxAgeHours: number; close: boolean; }): void {
+  process.stdout.write(`lifetime sweep: ${decided.length} open PR(s) examined against a ${maxAgeHours}h line; `
     + `${closing.length} past it.\n`);
   for (const { pr, decision } of decided) {
     const verb = decision.action === "close" ? (close ? "CLOSING" : "WOULD CLOSE") : "keeping";
     process.stdout.write(`  ${verb.padEnd(11)} #${pr.number}  ${decision.why}\n`);
   }
-  if (!close || closing.length === 0) return closing;
+}
 
+function closeDecided({ closing, run }: { closing: DecidedPR[]; run: RowsRun; }): void {
   const closed: number[] = [];
-  for (const { pr, decision } of closing) {
-    try {
-      rows().commentOnCheckoutPull({ number: pr.number, body: staleClosureComment(pr, decision.why), run });
-    } catch (error) {
-      throw sweepFailure({ closed, number: pr.number, commented: false, error });
-    }
-    try {
-      rows().closeCheckoutPull({ number: pr.number, run });
-    } catch (error) {
-      throw sweepFailure({ closed, number: pr.number, commented: true, error });
-    }
-    closed.push(pr.number);
-    process.stdout.write(`  closed #${pr.number}, branch ${pr.headRefName} KEPT\n`);
+  for (const { pr, decision } of closing) closeOne({ pr, decision, run, closed });
+}
+
+function closeOne({ pr, decision, run, closed }: DecidedPR & { run: RowsRun; closed: number[]; }): void {
+  commentOnPR({ pr, decision, run, closed });
+  closeCheckoutPR({ number: pr.number, run, closed });
+  closed.push(pr.number);
+  process.stdout.write(`  closed #${pr.number}, branch ${pr.headRefName} KEPT\n`);
+}
+
+function commentOnPR({ pr, decision, run, closed }: DecidedPR & { run: RowsRun; closed: number[]; }): void {
+  try {
+    rows().commentOnCheckoutPull({ number: pr.number, body: staleClosureComment(pr, decision.why), run });
+  } catch (error) {
+    throw sweepFailure({ closed, number: pr.number, commented: false, error });
   }
-  return closing;
+}
+
+function closeCheckoutPR({ number, run, closed }: { number: number; run: RowsRun; closed: number[]; }): void {
+  try {
+    rows().closeCheckoutPull({ number, run });
+  } catch (error) {
+    throw sweepFailure({ closed, number, commented: true, error });
+  }
 }
 
 /**
@@ -175,19 +218,27 @@ export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = f
  */
 function sweepFailure({ closed, number, commented, error }: { closed: number[]; number: number; commented: boolean; error: unknown; }): Error & { exitCode: number; } {
   const cause = error instanceof Error ? error.message.split("\n")[0] : String(error);
-  if (!commented && closed.length === 0) {
-    return Object.assign(new Error(`COULD NOT SWEEP: \`gh pr comment ${number}\` failed before any PR was `
-      + `commented on or closed -- nothing was changed.\n  ${cause}`, { cause: error }), { exitCode: EXIT.CANNOT_ASK });
-  }
+  if (!commented && closed.length === 0) return failedBeforeAnyWrite(number, cause, error);
   const done = closed.length > 0 ? closed.map((n) => `#${n}`).join(", ") : "none";
-  const remedy = commented
-    ? `#${number} has its closure comment but is still OPEN. Run only \`gh pr close ${number}\` once the cause `
-      + `below is gone -- re-running --close would post a second comment on #${number}.`
-    : `Nothing was written to #${number}. Re-running --close once the cause below is gone is safe: the PRs `
-      + "already closed are no longer open.";
+  const remedy = commented ? commentedRemedy(number) : uncommentedRemedy(number);
   return Object.assign(new Error(`LANDED, THEN FAILED: \`gh pr ${commented ? "close" : "comment"} ${number}\` failed `
     + `during --close. Closed with a comment, branch kept: ${done}. ${remedy}\n  ${cause}`, { cause: error }),
   { exitCode: EXIT.LANDED_THEN_FAILED });
+}
+
+function failedBeforeAnyWrite(number: number, cause: string, error: unknown): Error & { exitCode: number; } {
+  return Object.assign(new Error(`COULD NOT SWEEP: \`gh pr comment ${number}\` failed before any PR was `
+    + `commented on or closed -- nothing was changed.\n  ${cause}`, { cause: error }), { exitCode: EXIT.CANNOT_ASK });
+}
+
+function commentedRemedy(number: number): string {
+  return `#${number} has its closure comment but is still OPEN. Run only \`gh pr close ${number}\` once the cause `
+    + `below is gone -- re-running --close would post a second comment on #${number}.`;
+}
+
+function uncommentedRemedy(number: number): string {
+  return `Nothing was written to #${number}. Re-running --close once the cause below is gone is safe: the PRs `
+    + "already closed are no longer open.";
 }
 
 /**
@@ -257,20 +308,21 @@ export function decideForPR(pr: {
         checksGreen?: boolean; behind?: number;
     }, { maxAgeHours }: { maxAgeHours: number; }): { action: "close"; why: string; } | { action: "keep"; why: string; } {
   const age = `${Math.floor(pr.ageHours)}h${String(Math.round((pr.ageHours % 1) * 60)).padStart(2, "0")}m`;
-  if (pr.ageHours < maxAgeHours) {
-    return { action: "keep", why: `${age} old, under the ${maxAgeHours}h line` };
-  }
-  if (pr.isDraft) return { action: "keep", why: "a draft is not offered for merge, so its age says nothing" };
-  if ((pr.labels ?? []).includes(BLOCKED_LABEL)) {
-    return { action: "keep", why: `labelled \`${BLOCKED_LABEL}\` -- a person refused this, and a clock does not overrule it` };
-  }
-  if (pr.checksGreen === true && (pr.behind ?? 0) > 0) {
-    return { action: "keep",
-      why: "green and behind, so it is the merge train's and is waiting its turn -- closing it would "
-        + "punish a PR for the queue's latency rather than for its own staleness" };
-  }
+  if (pr.ageHours < maxAgeHours) return { action: "keep", why: `${age} old, under the ${maxAgeHours}h line` };
+  const kept = keepReasonOf(pr);
+  if (kept !== undefined) return { action: "keep", why: kept };
   return { action: "close",
     why: `${age} old, past the ${maxAgeHours}h line, and not waiting on anything` };
+}
+
+function keepReasonOf(pr: { isDraft?: boolean; labels?: string[]; checksGreen?: boolean; behind?: number; }): string | undefined {
+  if (pr.isDraft) return "a draft is not offered for merge, so its age says nothing";
+  if ((pr.labels ?? []).includes(BLOCKED_LABEL)) return `labelled \`${BLOCKED_LABEL}\` -- a person refused this, and a clock does not overrule it`;
+  if (pr.checksGreen === true && (pr.behind ?? 0) > 0) {
+    return "green and behind, so it is the merge train's and is waiting its turn -- closing it would "
+      + "punish a PR for the queue's latency rather than for its own staleness";
+  }
+  return undefined;
 }
 
 /**
@@ -314,20 +366,23 @@ export function branchesWithNoPR(pushed: string[], prHeadRefs: Set<string>): str
  * @param deps.gh the code host's runner; the real one when absent
  */
 export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<string>; calls: number; prs: number; } {
-  const refs: Set<string> = new Set();
-  let calls = 0;
-  let prs = 0;
+  let walk: HeadWalk = { refs: new Set<string>(), calls: 0, prs: 0, last: false };
   for (let page = 1; page <= MAX_PR_PAGES; page += 1) {
-    const heads = fetchPRHeadRefPage({ gh, page });
-    calls += 1;
-    prs += heads.length;
-    for (const ref of heads) refs.add(ref);
-    if (heads.length < PR_PAGE_SIZE) return { refs, calls, prs };
+    walk = readNextHeadPage(walk, { gh, page });
+    if (walk.last) return { refs: walk.refs, calls: walk.calls, prs: walk.prs };
   }
   throw new Error(`stranded-branches: still receiving full pages after ${MAX_PR_PAGES} of `
     + `${PR_PAGE_SIZE} -- refusing to guess whether that is the end. Either this repo has more than `
     + `${MAX_PR_PAGES * PR_PAGE_SIZE} PRs, in which case raise MAX_PR_PAGES deliberately, or the walk `
     + "is not advancing.");
+}
+
+type HeadWalk = { refs: Set<string>; calls: number; prs: number; last: boolean; };
+
+function readNextHeadPage(walk: HeadWalk, { gh, page }: { gh?: RowsRun; page: number; }): HeadWalk {
+  const heads = fetchPRHeadRefPage({ gh, page });
+  for (const ref of heads) walk.refs.add(ref);
+  return { refs: walk.refs, calls: walk.calls + 1, prs: walk.prs + heads.length, last: heads.length < PR_PAGE_SIZE };
 }
 
 /**
@@ -337,15 +392,18 @@ export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<
  * @param options.page the 1-based page to read
  */
 function fetchPRHeadRefPage({ gh, page }: { gh?: RowsRun; page: number; }): string[] {
-  let read;
+  const read = pullHeadRefsPage({ gh, page });
+  if ("unreadable" in read) throw new Error(`stranded-branches: ${read.unreadable}`);
+  return read.refs;
+}
+
+function pullHeadRefsPage({ gh, page }: { gh?: RowsRun; page: number; }) {
   try {
-    read = rows().pullHeadRefsPageOf({ repo: REPO, page, pageSize: PR_PAGE_SIZE, run: gh ?? codeHostRun() });
+    return rows().pullHeadRefsPageOf({ repo: REPO, page, pageSize: PR_PAGE_SIZE, run: gh ?? codeHostRun() });
   } catch (cause) {
     throw new Error(`stranded-branches: could not list PRs from ${REPO} (page ${page}) -- refusing to `
       + `guess. ${(cause as Error).message}`, { cause });
   }
-  if ("unreadable" in read) throw new Error(`stranded-branches: ${read.unreadable}`);
-  return read.refs;
 }
 
 /**
@@ -354,15 +412,18 @@ function fetchPRHeadRefPage({ gh, page }: { gh?: RowsRun; page: number; }): stri
  * @param deps.run the function that runs git
  */
 export function fetchPushedBranches({ run = defaultRun }: { run?: typeof defaultRun; } = {}): string[] {
-  let raw: string;
+  const raw = readPushedRefs(run);
+  return raw.split("\n").map((line) => line.trim()).filter(Boolean).map((r) => r.replace(/^origin\//, ""));
+}
+
+function readPushedRefs(run: typeof defaultRun): string {
   try {
-    raw = run("git", ["for-each-ref", "--format=%(refname:short)",
+    return run("git", ["for-each-ref", "--format=%(refname:short)",
       "refs/remotes/origin/agent", "refs/remotes/origin/lead"]);
   } catch (cause) {
     throw new Error(`stranded-branches: could not list pushed branches -- refusing to guess. `
       + `${(cause as Error).message}`, { cause });
   }
-  return raw.split("\n").map((line) => line.trim()).filter(Boolean).map((r) => r.replace(/^origin\//, ""));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

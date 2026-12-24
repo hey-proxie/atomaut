@@ -96,11 +96,11 @@ test("the ticket side reaches row mode only through a listed seam, and every lis
 });
 
 test("a change to a program row mode spawns still selects the launch-guard pin, which reads it by a computed path", () => {
-  assert.ok(filesReaching(importers, sources, ["src/host-units.ts"]).has("src/unpark-satisfied.test.ts"));
+  assert.ok(filesReaching(importers, sources, { changed: ["src/host-units.ts"] }).has("src/unpark-satisfied.test.ts"));
 });
 
 test("a change to ticket mode's settings does not reach the row-mode modules that read worktrees", () => {
-  const reached = filesReaching(importers, sources, ["src/ticket-mode/settings.ts"]);
+  const reached = filesReaching(importers, sources, { changed: ["src/ticket-mode/settings.ts"] });
   assert.ok(reached.has("src/prune-worktrees.ts"), "the control: the prune does load them");
   assert.deepEqual(["src/row-claim.ts", "src/wake/ci-class-and-spares.ts", "src/work-gate.ts"].filter((path) => reached.has(path)), []);
 });

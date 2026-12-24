@@ -143,7 +143,7 @@ function SecretField({ concern, plugin, secret }: Readonly<{ concern: Concern; p
   const ready = !changes.busy && value.trim() !== "";
   const save = () => {
     if (!ready) return;
-    changes.storeSecret(plugin, concern, secret.setting, value, answer);
+    changes.storeSecret(plugin, concern, { setting: secret.setting, value, answer });
     setValue("");
   };
   return <SecretForm plugin={plugin} secret={secret} value={value} setValue={setValue} ready={ready} save={save} />;
@@ -196,7 +196,7 @@ function PluginRadio({ concern, plugin, pick, blocked }: Readonly<{ concern: Con
   const { answer, changes } = usePage();
   return (
     <input type="radio" name={`active-${concern.concern}`} checked={plugin.enabled} disabled={pick !== null && blocked} readOnly={pick === null}
-      onChange={() => pick !== null && pick.action !== null && changes.act(pick.action, plugin, concern, answer)} />
+      onChange={() => pick !== null && pick.action !== null && changes.act(pick.action, plugin, { concern, answer })} />
   );
 }
 
@@ -245,7 +245,7 @@ function ActionButton({ concern, plugin, name }: Readonly<{ concern: Concern; pl
   const { answer, changes } = usePage();
   return (
     <button type="button" className="ghost" aria-label={`${CONTROL_LABEL[name]} ${plugin.name}`} disabled={changes.busy || plugin.controls.refused[name] !== undefined}
-      onClick={() => changes.act(name, plugin, concern, answer)}>
+      onClick={() => changes.act(name, plugin, { concern, answer })}>
       {CONTROL_LABEL[name]}
     </button>
   );

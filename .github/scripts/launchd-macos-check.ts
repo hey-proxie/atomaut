@@ -1,23 +1,26 @@
-// THE INSTANCE SERVICE REGISTERED THREE TIMES AGAINST REAL LAUNCHD (HEY-21, for A11-224). `src/install/service-launchd.test.ts` stubs `launchctl`, so nothing in the suite shows that launchd itself accepts a first
-// registration, a repeat with the same plist (`kickstart -k`) or a repeat with a changed plist (`bootout`, wait, `bootstrap`). This script runs the real `atomaut start instance` three times on a macOS
-// runner and reads launchd's own answer after each. `.github/workflows/launchd-macos.yml` runs it.
-//
-// Its logic is `runLaunchdCheck`, over seams (`CheckDeps`), so `src/packaging/launchd-macos-check.test.ts` drives it on Linux against a fake launchd. The entry at the bottom wires the real ones.
-//
-// THE STEPS, one `launchd-macos: ` line each:
-//   1. the user's gui domain exists (`launchctl print gui/<uid>`), else it fails, names the domain, and runs no registration;
-//   2. a clean start: the host file `{}` and the home are the check's own, and a label a previous run left is booted out;
-//   3. run 1 of 3, the first registration;  4. run 2 of 3, the same plist;  5. run 3 of 3, the same checkout copied elsewhere, so the plist's program path differs;
-//   6. cleanup, which always runs once step 1 passed: `atomaut stop instance`, then `launchctl print` no longer finds the label;
-//   7. the verdict, `launchd-macos: passed` (exit 0) or `launchd-macos: failed: <the first failure>` (exit 1), always the last line.
-//
-// Usage: node .github/scripts/launchd-macos-check.ts, in a GitHub Actions job only: it replaces and then stops the real instance service of the user it runs as, so it refuses when GITHUB_ACTIONS is not `true`.
+/**
+ * THE INSTANCE SERVICE REGISTERED THREE TIMES AGAINST REAL LAUNCHD (HEY-21, for A11-224). `src/install/service-launchd.test.ts` stubs `launchctl`, so nothing in the suite shows that launchd itself accepts a first
+ * registration, a repeat with the same plist (`kickstart -k`) or a repeat with a changed plist (`bootout`, wait, `bootstrap`). This script runs the real `atomaut start instance` three times on a macOS
+ * runner and reads launchd's own answer after each. `.github/workflows/launchd-macos.yml` runs it.
+ *
+ * Its logic is `runLaunchdCheck`, over seams (`CheckDeps`), so `src/packaging/launchd-macos-check.test.ts` drives it on Linux against a fake launchd. The entry at the bottom wires the real ones.
+ *
+ * THE STEPS, one `launchd-macos: ` line each:
+ *   1. the user's gui domain exists (`launchctl print gui/<uid>`), else it fails, names the domain, and runs no registration;
+ *   2. a clean start: the host file `{}` and the home are the check's own, and a label a previous run left is booted out;
+ *   3. run 1 of 3, the first registration;  4. run 2 of 3, the same plist;  5. run 3 of 3, the same checkout copied elsewhere, so the plist's program path differs;
+ *   6. cleanup, which always runs once step 1 passed: `atomaut stop instance`, then `launchctl print` no longer finds the label;
+ *   7. the verdict, `launchd-macos: passed` (exit 0) or `launchd-macos: failed: <the first failure>` (exit 1), always the last line.
+ *
+ * Usage: node .github/scripts/launchd-macos-check.ts, in a GitHub Actions job only: it replaces and then stops the real instance service of the user it runs as, so it refuses when GITHUB_ACTIONS is not `true`.
+ */
 
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { StepFailed } from "./launchd-macos-check/step-failed.ts";
 
 /** The launchd label of the `instance` service (`launchdUnit` in `src/install/service.ts`). */
 export const LABEL = "io.github.atomaut.instance";
@@ -56,10 +59,22 @@ export type CheckDeps = Readonly<{
   pause: (ms: number) => void;
 }>;
 
-/** A step that did not hold: its sentence is the verdict when it is the first. */
-class StepFailed extends Error {}
+function main(): void {
+  if (process.env.GITHUB_ACTIONS !== "true") {
+    console.log(NOT_A_RUNNER);
+    process.exit(1);
+  }
+  const root = realpathSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
+  const tempDir = mkdtempSync(join(realpathSync(process.env.RUNNER_TEMP || tmpdir()), "launchd-macos-"));
+  const code = runLaunchdCheck(realDeps(root, tempDir));
+  process.exit(code);
+}
 
-/** Runs the three registrations and the cleanup. @returns the exit code: 0 when every step held, 1 otherwise */
+/**
+ * Runs the three registrations and the cleanup.
+ * @param deps What the check touches outside itself.
+ * @returns the exit code: 0 when every step held, 1 otherwise
+ */
 export function runLaunchdCheck(deps: CheckDeps): number {
   const check = new LaunchdCheck(deps);
   return check.run();
@@ -85,63 +100,49 @@ class LaunchdCheck {
   }
 
   run(): number {
-    try {
-      this.requireGuiDomain();
-    } catch (err) {
-      this.failure = (err as Error).message;
+    const domainFailure = this.guiFailure();
+    if (domainFailure !== null) {
+      this.failure = domainFailure;
       return this.verdict();
     }
-    try {
-      this.cleanStart();
-      this.firstRegistration();
-      this.samePlist();
-      this.changedPlist();
-    } catch (err) {
-      this.failure = (err as Error).message;
-    }
-    try {
-      this.cleanup();
-    } catch (err) {
-      this.failure ??= (err as Error).message;
-    }
+    this.failure = this.registrationFailure();
+    const stopFailure = this.cleanupFailure();
+    this.failure ??= stopFailure;
     return this.verdict();
   }
 
-  private say(line: string): void {
-    this.deps.say(`${SAY_PREFIX}${line}`);
-  }
-
-  /** Says the last line of the run. @returns the exit code */
-  private verdict(): number {
-    this.say(this.failure === null ? "passed" : `failed: ${this.failure}`);
-    return this.failure === null ? 0 : 1;
-  }
-
-  private launchctl(...args: string[]): RunResult {
-    return this.deps.run("launchctl", args);
-  }
-
-  private isLoaded(): boolean {
-    return this.launchctl("print", this.target).status === 0;
-  }
-
-  /** `atomaut <args>` from the checkout at `root`, with the check's own host and home. */
-  private agentOrg(root: string, ...args: string[]): RunResult {
-    return this.deps.run(this.deps.node, [join(root, "src", "bin.ts"), ...args], this.env);
-  }
-
-  /** Prints what a failing `atomaut` call said, under its step's line. */
-  private show(result: RunResult): void {
-    for (const line of `${result.stdout}\n${result.stderr}`.split("\n")) if (line.trim() !== "") this.deps.say(`    ${line}`);
-  }
-
-  /** Waits for launchd to stop listing the label. @returns whether it is gone */
-  private waitUnloaded(): boolean {
-    for (let polls = 0; polls <= UNLOAD_POLLS; polls += 1) {
-      if (!this.isLoaded()) return true;
-      if (polls < UNLOAD_POLLS) this.deps.pause(UNLOAD_POLL_MS);
+  private guiFailure(): string | null {
+    try {
+      this.requireGuiDomain();
+      return null;
+    } catch (err) {
+      return (err as Error).message;
     }
-    return false;
+  }
+
+  private registrationFailure(): string | null {
+    try {
+      this.registrations();
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  }
+
+  private registrations(): void {
+    this.cleanStart();
+    this.firstRegistration();
+    this.samePlist();
+    this.changedPlist();
+  }
+
+  private cleanupFailure(): string | null {
+    try {
+      this.cleanup();
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
   }
 
   private requireGuiDomain(): void {
@@ -162,19 +163,6 @@ class LaunchdCheck {
     }
     if (!this.waitUnloaded()) throw new StepFailed(`clean start: ${LABEL} is still loaded in ${this.gui} after a bootout, so a first registration cannot be told from a repeat`);
     this.say(`clean start: ${LABEL} is not loaded in ${this.gui}; host file ${this.hostFile} is {}`);
-  }
-
-  /** Runs `atomaut start instance` from `root` for run `number`, which must exit 0. */
-  private startInstance(number: number, what: string, root: string): void {
-    const started = this.agentOrg(root, "start", "instance");
-    if (started.status === 0) return;
-    this.say(`run ${number} of 3 (${what}): atomaut start instance exited ${started.status}`);
-    this.show(started);
-    throw new StepFailed(`run ${number} of 3 (${what}): atomaut start instance exited ${started.status}`);
-  }
-
-  private requireLoaded(number: number, what: string): void {
-    if (!this.isLoaded()) throw new StepFailed(`run ${number} of 3 (${what}): atomaut start instance exited 0 but launchctl print does not find ${LABEL} in ${this.gui}`);
   }
 
   private firstRegistration(): void {
@@ -200,12 +188,20 @@ class LaunchdCheck {
     const before = this.deps.readFile(this.plistPath);
     this.deps.copyTree(this.deps.root, moved);
     this.startInstance(3, what, moved);
+    this.requireRewrittenPlist(moved, before, what);
+    this.requireLoadedFromPlist(moved, what);
+    this.say(`run 3 of 3 (${what}): atomaut start instance exited 0; the label is loaded from the new plist (${moved})`);
+  }
+
+  private requireRewrittenPlist(moved: string, before: string | null, what: string): void {
     const after = this.deps.readFile(this.plistPath);
     if (after === before || after === null || !after.includes(moved)) throw new StepFailed(`run 3 of 3 (${what}): the plist at ${this.plistPath} does not name the copy ${moved}, so the tool root did not change it`);
+  }
+
+  private requireLoadedFromPlist(moved: string, what: string): void {
     const printed = this.launchctl("print", this.target);
     if (printed.status !== 0) throw new StepFailed(`run 3 of 3 (${what}): atomaut start instance exited 0 but launchctl print does not find ${LABEL} in ${this.gui}`);
     if (!printed.stdout.includes(moved)) throw new StepFailed(`run 3 of 3 (${what}): ${LABEL} is loaded, but launchctl print does not name ${moved}, so it was not loaded from the new plist`);
-    this.say(`run 3 of 3 (${what}): atomaut start instance exited 0; the label is loaded from the new plist (${moved})`);
   }
 
   /** Stops the instance service and waits for launchd to stop listing it. Runs whatever the registrations did. */
@@ -221,6 +217,73 @@ class LaunchdCheck {
     if (stopped.status !== 0) throw new StepFailed(`cleanup: atomaut stop instance exited ${stopped.status}`);
     throw new StepFailed(`cleanup: ${LABEL} is still loaded in ${this.gui} ${(UNLOAD_POLLS * UNLOAD_POLL_MS) / 1000} s after atomaut stop instance`);
   }
+
+  /** Says the last line of the run. @returns the exit code */
+  private verdict(): number {
+    this.say(this.failure === null ? "passed" : `failed: ${this.failure}`);
+    return this.failure === null ? 0 : 1;
+  }
+
+  /** Runs `atomaut start instance` from `root` for run `number`, which must exit 0.
+   * @param number The number of the run, from 1 to 3.
+   * @param what What the run is, in words.
+   * @param root The checkout the instance is started from.
+   */
+  private startInstance(number: number, what: string, root: string): void {
+    const started = this.agentOrg(root, "start", "instance");
+    if (started.status === 0) return;
+    this.say(`run ${number} of 3 (${what}): atomaut start instance exited ${started.status}`);
+    this.show(started);
+    throw new StepFailed(`run ${number} of 3 (${what}): atomaut start instance exited ${started.status}`);
+  }
+
+  private requireLoaded(number: number, what: string): void {
+    if (!this.isLoaded()) throw new StepFailed(`run ${number} of 3 (${what}): atomaut start instance exited 0 but launchctl print does not find ${LABEL} in ${this.gui}`);
+  }
+
+  /** Waits for launchd to stop listing the label. @returns whether it is gone */
+  private waitUnloaded(): boolean {
+    for (let polls = 0; polls <= UNLOAD_POLLS; polls += 1) {
+      if (!this.isLoaded()) return true;
+      if (polls < UNLOAD_POLLS) this.deps.pause(UNLOAD_POLL_MS);
+    }
+    return false;
+  }
+
+  private isLoaded(): boolean {
+    return this.launchctl("print", this.target).status === 0;
+  }
+
+  /** `atomaut <args>` from the checkout at `root`, with the check's own host and home.
+   * @param root The checkout the command runs from.
+   * @param args The arguments after `src/bin.ts`.
+   */
+  private agentOrg(root: string, ...args: string[]): RunResult {
+    return this.deps.run(this.deps.node, [join(root, "src", "bin.ts"), ...args], this.env);
+  }
+
+  /**
+   * Prints what a failing `atomaut` call said, under its step's line.
+   * @param result The result of the call.
+   */
+  private show(result: RunResult): void {
+    for (const line of `${result.stdout}\n${result.stderr}`.split("\n")) if (line.trim() !== "") this.deps.say(`    ${line}`);
+  }
+
+  private say(line: string): void {
+    this.deps.say(`${SAY_PREFIX}${line}`);
+  }
+
+  private launchctl(...args: string[]): RunResult {
+    return this.deps.run("launchctl", args);
+  }
+}
+
+function realDeps(root: string, tempDir: string): CheckDeps {
+  return {
+    run: runForReal, node: process.execPath, uid: userInfo().uid, user: userInfo().username, home: homedir(), root, tempDir,
+    copyTree: copyTreeForReal, readFile: readFileForReal, writeFile: writeFileForReal, say: (line) => console.log(line), pause: pauseForReal,
+  };
 }
 
 function runForReal(file: string, args: readonly string[], env: Readonly<Record<string, string>> = {}): RunResult {
@@ -246,24 +309,13 @@ function readFileForReal(path: string): string | null {
   }
 }
 
-/** The checkout, less its history and installed packages: the start of the instance service reads neither. */
+/**
+ * The checkout, less its history and installed packages: the start of the instance service reads neither.
+ * @param from The checkout to copy.
+ * @param to The folder the copy is made in.
+ */
 function copyTreeForReal(from: string, to: string): void {
   cpSync(from, to, { recursive: true, filter: (source) => ![".git", "node_modules"].includes(basename(source)) });
-}
-
-function main(): void {
-  if (process.env.GITHUB_ACTIONS !== "true") {
-    console.log(NOT_A_RUNNER);
-    process.exit(1);
-  }
-  const root = realpathSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
-  // The real path, because node reports a module's path with symlinks resolved and the plist names that one.
-  const tempDir = mkdtempSync(join(realpathSync(process.env.RUNNER_TEMP || tmpdir()), "launchd-macos-"));
-  const code = runLaunchdCheck({
-    run: runForReal, node: process.execPath, uid: userInfo().uid, user: userInfo().username, home: homedir(), root, tempDir,
-    copyTree: copyTreeForReal, readFile: readFileForReal, writeFile: writeFileForReal, say: (line) => console.log(line), pause: pauseForReal,
-  });
-  process.exit(code);
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

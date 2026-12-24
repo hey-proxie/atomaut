@@ -64,12 +64,12 @@ describe("a run parked on a wait (A11-272)", () => {
 
   it("names the wait cycle a queued ticket is in, on its card", () => {
     const files = ["lab:middleware/runtime/main.py"];
-    const queue = queueOf([parked("A11-231", { paths: files }), queuedRun("A11-229", "held", MINUTE, { paths: files })]);
+    const queue = queueOf([parked("A11-231", { paths: files }), queuedRun("A11-229", "held", { queuedAgo: MINUTE, paths: files })]);
     expect(noteLines(entryOf(queue.entries[1] as never), { queue, publisher: undefined })).toContain("in a wait cycle: A11-229 → A11-231 → A11-229");
   });
 
   it("A11-497: says on a queued card that a canceled blocker is not waited on", () => {
-    const queue = queueOf([queuedRun("A11-457", "behind a canceled ticket", MINUTE, { blockers: [{ key: "A11-425", state: "canceled", status: "Canceled" }] })]);
+    const queue = queueOf([queuedRun("A11-457", "behind a canceled ticket", { queuedAgo: MINUTE, blockers: [{ key: "A11-425", state: "canceled", status: "Canceled" }] })]);
     const lines = noteLines(entryOf(queue.entries[0] as never), { queue, publisher: undefined });
     expect(lines).toContain("Not waiting on A11-425: it was canceled, so it will never finish");
     expect(lines.join("\n")).not.toMatch(/Waits on A11-425|a person decides/);
@@ -290,9 +290,7 @@ describe("a crashed run that other tickets wait on (A11-399)", () => {
     ...working({ key: "A11-231", title: "step 2", startedAgo: 40 * MINUTE }), phase: "finished", outcome: { kind: "crashed", reason: "fetch failed (ECONNRESET)" }, finishedAt: notBefore - 10 * MINUTE,
     crashRetry: { count: 2, recovery: { notBefore, restarts: [] } }, ...more,
   });
-  const behind = queuedRun("A11-232", "step 3", MINUTE, {
-    blockers: [{ key: "A11-231", state: "started", status: "In Progress", pulls: { [PULL]: "merged" } }], blockersDeclared: { [PULL]: [{ kind: "partial", remains: "step 2 of 2: the rest" }] },
-  });
+  const behind = queuedRun("A11-232", "step 3", { queuedAgo: MINUTE, blockers: [{ key: "A11-231", state: "started", status: "In Progress", pulls: { [PULL]: "merged" } }], blockersDeclared: { [PULL]: [{ kind: "partial", remains: "step 2 of 2: the rest" }] }, });
   const now = notBefore - 5 * MINUTE;
 
   it("says on the blocked card that its blocker crashed, in the wait line and the top line, never as a plain queued wait", () => {
@@ -310,8 +308,8 @@ describe("a crashed run that other tickets wait on (A11-399)", () => {
   });
 
   it("does not name a ticket whose card says its blocker was canceled, or that its worker stopped for, as waiting on the crash", () => {
-    const canceled = queuedRun("A11-240", "t", MINUTE, { blockers: [{ key: "A11-231", state: "canceled", status: "Canceled" }] });
-    const stopped = queuedRun("A11-241", "t", MINUTE, { blockers: [{ key: "A11-231", state: "started", status: "In Progress" }], stoppedForBlocker: { at: now, keys: ["A11-231"] } });
+    const canceled = queuedRun("A11-240", "t", { queuedAgo: MINUTE, blockers: [{ key: "A11-231", state: "canceled", status: "Canceled" }] });
+    const stopped = queuedRun("A11-241", "t", { queuedAgo: MINUTE, blockers: [{ key: "A11-231", state: "started", status: "In Progress" }], stoppedForBlocker: { at: now, keys: ["A11-231"] } });
     const queue = queueOf([crashed(), behind, canceled, stopped]);
     const lines = noteLines(queue.entries.find(({ ticket }) => ticket.key === "A11-231")!, { queue, publisher: undefined, now });
     expect(lines).toContain("A11-232 waits on A11-231, which crashed; the board starts it again once its network calls succeed, not before 12:30Z");

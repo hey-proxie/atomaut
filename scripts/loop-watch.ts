@@ -45,10 +45,7 @@ export const shownReading = (health: Health): LoopReading | undefined => health.
  * @param samples the looks at the instance, oldest first
  */
 export function summarise(samples: readonly Sample[]): Summary {
-  const shown = samples.flatMap((sample) => {
-    const reading = sample.health === null ? undefined : shownReading(sample.health);
-    return reading === undefined ? [] : [reading.p99Ms];
-  });
+  const shown = shownP99s(samples);
   const reads = samples.flatMap((sample) => Object.entries(sample.reads));
   const answered = reads.flatMap(([route, ms]) => (ms === null ? [] : [{ route, ms: Math.round(ms) }]));
   const worstRead = answered.reduce<Summary["worstRead"]>((worst, read) => (worst === null || read.ms > worst.ms ? read : worst), null);
@@ -56,6 +53,13 @@ export function summarise(samples: readonly Sample[]): Summary {
   const last = samples.findLast((sample) => sample.health !== null)?.health;
   return { samples: samples.length, worstShownP99Ms, worstRead, unanswered: reads.length - answered.length, blocking: (last?.blocking ?? []).slice(0, 5),
     pass: worstShownP99Ms !== null && worstShownP99Ms < SHOWN_LIMIT_MS };
+}
+
+function shownP99s(samples: readonly Sample[]): number[] {
+  return samples.flatMap((sample) => {
+    const reading = sample.health === null ? undefined : shownReading(sample.health);
+    return reading === undefined ? [] : [reading.p99Ms];
+  });
 }
 
 /**
@@ -108,17 +112,19 @@ async function samplesOver(minutes: number, everyMs: number): Promise<Sample[]> 
 const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 
 async function look(port: number, key: string): Promise<Sample> {
-  const read = async (path: string) => {
-    const started = performance.now();
-    try {
-      return await answeredRead(`http://127.0.0.1:${port}${path}`, key, started);
-    } catch {
-      return null;
-    }
-  };
+  const read = (path: string) => readOrNull(`http://127.0.0.1:${port}${path}`, key);
   const timed = await Promise.all(TIMED.map(async (route) => [route, (await read(route))?.ms ?? null] as const));
   const health = await read("/api/health");
   return { at: Date.now(), reads: Object.fromEntries(timed), health: health?.ok === true ? (JSON.parse(health.body) as Health) : null };
+}
+
+async function readOrNull(url: string, key: string): Promise<Awaited<ReturnType<typeof answeredRead>> | null> {
+  const started = performance.now();
+  try {
+    return await answeredRead(url, key, started);
+  } catch {
+    return null;
+  }
 }
 
 async function answeredRead(url: string, key: string, started: number): Promise<Readonly<{ ms: number; ok: boolean; body: string }>> {

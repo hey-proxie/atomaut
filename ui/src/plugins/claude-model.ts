@@ -100,10 +100,11 @@ export function heldText(view: SettingsView | null, key: string): string | null 
  * The change that makes a job use `skill`: the review key is set to it, and the writer's instruction has the skill it names replaced, so its `{request}` and `{dir}` stay.
  * @param job the job whose key changes
  * @param text what the job's key holds as text, or null when it is not set
- * @param plugin the Claude plugin the skill comes from
- * @param skill the skill the job should use
+ * @param options the Claude plugin the skill comes from, and the skill the job should use
+ * @param options.plugin the Claude plugin the skill comes from
+ * @param options.skill the skill the job should use
  */
-export function skillChange(job: SkillJob, text: string | null, plugin: ClaudePlugin, skill: string): Change {
+export function skillChange(job: SkillJob, text: string | null, { plugin, skill }: { plugin: ClaudePlugin; skill: string }): Change {
   if (job.point === "prReview") return { key: job.key, value: skill };
   const current = chosenSkill(job, text, plugin);
   return { key: job.key, value: current === null || text === null ? skill : text.replaceAll(current, skill) };

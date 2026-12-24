@@ -205,18 +205,20 @@ test("#3850: a DRY run never waits, and counts the limit the way a real run does
  */
 const letterNames = (count: number) => Array.from({ length: count }, (_, i) => `wt-tree-${String.fromCharCode(97 + i)}`);
 
+function ageTreeOutOfActivity(root: string, name: string, ago: (windows: number) => string): void {
+  const tree = join(root, name);
+  const gitdir = git(tree, "rev-parse", "--absolute-git-dir").trim();
+  execFileSync("touch", ["-d", ago(3), join(tree, ".gitignore")]);
+  git(tree, "status", "--short");
+  for (const file of ["index", "HEAD", "logs/HEAD"]) execFileSync("touch", ["-d", ago(2), join(gitdir, file)]);
+}
+
 test("#3850: THE CLI is the run -- `--apply` removes MAX_REMOVALS_PER_RUN, pauses between them, and reports the rest", () => {
   const primary = buildPrimary();
   const names = letterNames(MAX_REMOVALS_PER_RUN + 1);
   const trees = names.map((name) => heldTree(primary, name, { stamped: false }));
   const ago = (windows: number) => new Date(Date.now() - windows * ACTIVITY_WINDOW_MS).toISOString();
-  for (const name of names) {
-    const tree = join(primary.root, name);
-    const gitdir = git(tree, "rev-parse", "--absolute-git-dir").trim();
-    execFileSync("touch", ["-d", ago(3), join(tree, ".gitignore")]);
-    git(tree, "status", "--short");
-    for (const file of ["index", "HEAD", "logs/HEAD"]) execFileSync("touch", ["-d", ago(2), join(gitdir, file)]);
-  }
+  for (const name of names) ageTreeOutOfActivity(primary.root, name, ago);
   const started = Date.now();
   const stdout = execFileSync(process.execPath, [PRUNE_CLI, primary.root, "--apply"],
     { env: { ...sandboxGitEnv(), ATOMAUT_HOST: process.env.ATOMAUT_HOST }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
