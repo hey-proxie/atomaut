@@ -1,6 +1,7 @@
 /**
  * The verdict a reviewer ended without posting: the attempts to post it again, the retry the pool schedules for it (A11-485), and the review the reviewer said it can give no verdict on (HEY-275).
  */
+import { isHeld, isReviewerBlock, keepingHold } from "../paperwork/holds.ts";
 import { readFileSync } from "node:fs";
 import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, type ReviewState, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { log } from "../pool/pool-state.ts";
@@ -14,7 +15,7 @@ import type { ReviewBlock, ReviewBrief, ReviewerRef } from "../../plugins/contra
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { blockedFrom, blockedLine, couldNotRun } from "../review-blocks/block.ts";
-import { type StartAnswer, type ReviewedHead, rememberReviewers, type AnsweredBy, decisionsChangeSince, startAgain, type Answers, briefOf, startOnLookingAgain, isReviewBlocked } from "./reviewer-start-attempts.ts";
+import { type StartAnswer, type ReviewedHead, rememberReviewers, type AnsweredBy, decisionsChangeSince, startAgain, type Answers, briefOf, startOnLookingAgain } from "./reviewer-start-attempts.ts";
 import { forgetAttempts, isAnswered, keptAskSince, sessionAnswersSince, sayOnce, personAnsweredSince, editedSince, repliesToQuote, startRereview, startBriefedRereview, bodyChangeSince } from "./rereview-starts.ts";
 
 /**
@@ -130,7 +131,8 @@ async function rereviewUnpostedLine(on: ReviewedHead): Promise<string | null> {
   const { ctx, url, state } = on;
   const key = `${url}@${state.head}`;
   const cycle = rereviewCycle(on);
-  if (isAnotherCycles(ctx.reviewerReposts.get(key), cycle) && ctx.reviewerReposts.delete(key)) rememberReviewers(ctx);
+  const repost = ctx.reviewerReposts.get(key);
+  if (!isHeld(repost) && isAnotherCycles(repost, cycle) && ctx.reviewerReposts.delete(key)) rememberReviewers(ctx);
   return cycle === null || awaitsAnswer(ctx, url, key) ? null : unpostedVerdict(ctx, cycle);
 }
 
@@ -183,7 +185,7 @@ const rereviewInPlace = (on: ReviewedHead, answered: ReviewBrief["rereview"]): P
  * @param given.refusal why the start was refused, null when it was not
  * @param given.skipped why no reviewer was started, when none was
  */
-const leavesPaneIdle = ({ refusal, skipped }: StartAnswer): boolean => refusal !== null || skipped === "working" || skipped === "fit";
+const leavesPaneIdle = ({ refusal, skipped }: StartAnswer): boolean => refusal !== null || skipped === "working" || skipped === "fit" || skipped === "paperwork";
 
 /** Closes through `port` the reviewer for `ref` that has ended; one still working is left as it is, and a refusal is said. */
 export async function closeEndedReviewer(port: ReviewerPort, ref: ReviewerRef): Promise<void> {
@@ -202,7 +204,7 @@ const ownerOf = ({ since }: VerdictCycle): Pick<Repost, "since"> => (since === u
  */
 async function unpostedVerdict(ctx: PoolContext, cycle: VerdictCycle): Promise<string | null> {
   const { url, state: { head } } = cycle;
-  const line = isReviewBlocked(ctx, url, head) ? null : await owedVerdict(ctx, cycle);
+  const line = isReviewerBlock(ctx.reviewerReposts.get(`${url}@${head}`)) ? null : await owedVerdict(ctx, cycle);
   const blocked = ctx.reviewerReposts.get(`${url}@${head}`)?.blocked;
   return blocked === undefined ? line : blockedVerdict(cycle, blocked);
 }
@@ -269,7 +271,7 @@ async function startRetryOf(ctx: PoolContext, cycle: VerdictCycle, { reason, ret
   const { url, state } = cycle;
   const key = `${url}@${state.head}`;
   const before = ctx.reviewerReposts.get(key);
-  ctx.reviewerReposts.set(key, { attempts: 0, ...ownerOf(cycle) });
+  ctx.reviewerReposts.set(key, keepingHold(before, { attempts: 0, ...ownerOf(cycle) }));
   const started = await cycle.startFresh({ counts: false });
   if (started.skipped === "posted") return null;
   if (started.skipped !== undefined) return restoreRetry({ ctx, key, before, line: unpostedLine(reason, retryAt) });
@@ -279,7 +281,7 @@ async function startRetryOf(ctx: PoolContext, cycle: VerdictCycle, { reason, ret
 }
 
 function restoreRetry({ ctx, key, before, line }: Readonly<{ ctx: PoolContext; key: string; before: Repost | undefined; line: string }>): string {
-  if (before !== undefined) ctx.reviewerReposts.set(key, before);
+  if (before !== undefined) ctx.reviewerReposts.set(key, keepingHold(ctx.reviewerReposts.get(key), before));
   return line;
 }
 
@@ -418,7 +420,7 @@ async function startFreshReviewer(ctx: PoolContext, cycle: VerdictCycle, record:
   record({ ...before, fresh: true });
   const started = await cycle.startFresh({ counts: true, stillOwed: () => cycle.fileOf() === null });
   if (started.skipped === "posted") return;
-  if (started.skipped !== undefined) record(before);
+  if (started.skipped !== undefined) record(keepingHold(ctx.reviewerReposts.get(`${url}@${state.head}`), before));
   else if (started.refusal === null) log(`${url}: the reviewer for ${state.head.slice(0, 8)} ended with no verdict file and its prompt did not bring one, so a fresh reviewer was started`);
   else record(before);
 }

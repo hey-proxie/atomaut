@@ -25,10 +25,15 @@ export function reviewerMemoryPath(stateDir: string): string {
  * look of the re-review it belongs to, which tells it from a first review's record and from an earlier re-review's.
  * `blocked` is set once the head's reviewer said it can give no verdict (HEY-275): the pool then prompts, starts and schedules nothing for the head by itself. An older board ignores it.
  */
-export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?: number; since?: number; blocked?: Blocked };
+export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?: number; since?: number; blocked?: Blocked; asked?: number };
 
 /** Why a head's reviewer could give no verdict (HEY-275), its words cleaned, when it wrote so (`at`, epoch ms), and when the worker was `asked` to mend the acceptance, once for the head. */
-export type Blocked = ReviewBlock & Readonly<{ asked?: number }>;
+export type Blocked = ReviewBlock & Readonly<{
+  asked?: number;
+  /** Set for a head held back for its paperwork (HEY-375): each miss, and the digest of the body they were read from. */
+  misses?: readonly string[];
+  body?: string;
+}>;
 
 /**
  * What a reviewer was started against for one `url@head` (A11-235): when it started, and the pull request body it was started with. A description edit is not a new head, so this is what a later look compares
@@ -173,7 +178,7 @@ function repostOf(value: any): boolean {
 /** Whether `value` is a well-formed record of a blocked review. PURE. */
 function isBlocked(value: any): value is Blocked {
   return value !== null && typeof value === "object" && (value.fault === "acceptance" || value.fault === "environment") && typeof value.command === "string" && typeof value.reason === "string"
-    && Number.isFinite(value.at) && (value.asked === undefined || Number.isFinite(value.asked));
+    && Number.isFinite(value.at) && (value.asked === undefined || Number.isFinite(value.asked)) && (value.misses === undefined || stringsOf(value.misses));
 }
 
 /**

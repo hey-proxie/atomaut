@@ -26,6 +26,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, bodyChangedSinceReview } from "./pool-reviewers.ts";
+import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
 import { log } from "../pool/pool-state.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { isStalled, writeStall } from "../reviewer-stall/record.ts";
@@ -244,7 +245,9 @@ async function startUnlessStanding(ask: Ask, state: ReviewState): Promise<HandRe
  * @param state what the code host says of it
  */
 async function requireStartable(ask: Ask, state: ReviewState): Promise<void> {
-  if (await isStartable(ask.ctx, state)) return;
+  const missing = await isStartable(ask.ctx, state) ? await paperworkHoldOf(ask.ctx, ask.url, state) : undefined;
+  if (missing === null) return;
+  if (missing !== undefined) throw new HandReviewRefusal(409, missing);
   throw new HandReviewRefusal(409, `${ask.url} at ${shortOf(state.head)}: ${notGreenWords(state)}, so nothing is started or retired`);
 }
 
@@ -367,11 +370,11 @@ const SAID_FIRST: Readonly<Record<Asked, string>> = { start: "", restart: "resta
  * @param asked whether a reviewer was retired for this start, and what kind of review is started
  */
 async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<HandReview> {
-  const { ctx, url } = ask;
-  const named = `review ${url} at ${shortOf(state.head)}`;
+  const [{ ctx, url }, named] = [ask, `review ${ask.url} at ${shortOf(state.head)}`];
   const started = await startKind(ask, state, asked);
   showStartRefusals(ctx, url);
-  if (started.refusal !== null) throw refusedStart(named, asked, started.refusal);
+  const refusal = started.skipped === "paperwork" ? await paperworkHoldOf(ctx, url, state) : started.refusal;
+  if (refusal !== null) throw refusedStart(named, asked, refusal);
   if (started.label === undefined) return { said: started.skipped === "fit" ? unfitWords(named, asked) : alreadyOn(url, state.head) };
   const restarted = asked !== "start";
   log(`operator: ${named}: ${restarted ? `restarted: retired the reviewer and started ${started.label}` : `started ${started.label}`}`);

@@ -17,7 +17,7 @@ import { bodyDigest } from "./body-digest.ts";
 import type { Reply, Review } from "../../plugins/contracts/code-host.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerReply } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { type AnsweredBy, type ReviewedHead, type StartAnswer, decisionsChangeSince, type Answers, briefOf, rereviewBrief, startWith, rereviewKey, bodyOf, rememberReviewers, isReviewBlocked, changedLines } from "./reviewer-start-attempts.ts";
+import { type AnsweredBy, type ReviewedHead, type StartAnswer, decisionsChangeSince, type Answers, briefOf, rereviewBrief, startWith, rereviewKey, bodyOf, rememberReviewers, stillBlockedAt, changedLines } from "./reviewer-start-attempts.ts";
 
 /** Who a re-review is told wrote what the person's session answered (HEY-100). */
 const SESSION_AUTHOR = "the person's session";
@@ -286,7 +286,7 @@ export async function startRereview(on: ReviewedHead, answers: Answers): Promise
 export async function startBriefedRereview(on: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
   const { ctx, reviewer, url, state, fresh, standsIn } = on;
   const marks = { ...(fresh === undefined ? {} : { restarts: true as const }), ...(standsIn === undefined ? {} : { standsIn }) };
-  const started = await startWith({ ctx, reviewer, url, head: state.head, kind: { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: fresh?.counts ?? true, ...marks } });
+  const started = await startWith({ ctx, reviewer, url, state, kind: { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: fresh?.counts ?? true, ...marks } });
   keepOwed(on, brief, started);
   if (standsIn !== undefined && fresh === undefined && started.label !== undefined) forgetAttempts(ctx, `${url}@${state.head}`);
   return started;
@@ -301,7 +301,7 @@ export function forgetAttempts(ctx: PoolContext, key: string): void {
 function keepOwed({ ctx, url, state, replaces, fresh }: ReviewedHead, brief: ReviewBrief, { skipped, refusal, unclaimed }: StartAnswer): void {
   const key = `${url}@${state.head}`;
   const unmade = refusal !== null && unclaimed !== undefined;
-  if (skipped !== "fit" && !unmade) ctx.fit.owed.delete(key);
+  if (skipped !== "fit" && skipped !== "paperwork" && !unmade) ctx.fit.owed.delete(key);
   else if (replaces === true && fresh === undefined) ctx.fit.owed.set(key, brief);
 }
 
@@ -348,7 +348,7 @@ function unreviewedAtCap(ctx: PoolContext, held: Entry, answered: string): void 
 async function rereviewable(query: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; look: Look | undefined }>): Promise<boolean> {
   const { ctx, reviewer, url, state, look } = query;
   const spent = look === undefined && ctx.reviewerRereviewed.has(`${url}@${state.head}`);
-  return !spent && !isReviewBlocked(ctx, url, state.head) && (state.settled || await onlyApprovalRed(ctx, state)) && !await reviewer.live({ pr: url, head: state.head });
+  return !spent && !stillBlockedAt(ctx, url, state) && (state.settled || await onlyApprovalRed(ctx, state)) && !await reviewer.live({ pr: url, head: state.head });
 }
 
 /**
