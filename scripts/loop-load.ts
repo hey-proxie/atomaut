@@ -14,6 +14,8 @@ const ROUNDS = 20;
 const ROUND_GAP_MS = 250;
 /** No round starts after this long, so a run against an instance that holds every read still ends within its caller's few minutes: it then fails, with the rounds it made. */
 export const READS_FOR_MS = 90_000;
+/** How many times a throwaway instance is started when its ports are taken: one clash is rare, and three in a row is no clash. */
+const START_TRIES = 3;
 /** A route whose p99 is this or more fails the run: the ticket's bound on a read. */
 export const READ_LIMIT_MS = 200;
 const START_WAIT_MS = 60_000;
@@ -238,17 +240,38 @@ export async function waitFor(what: string, holds: () => boolean | Promise<boole
   throw new Error(`${what} did not happen within ${START_WAIT_MS / 1000} s`);
 }
 
+type StartOptions = Readonly<{ gated?: boolean; holdsBoardThread?: boolean }>;
+
 /**
- * The instance leads a group of its own, so `stop` waits for everything it starts, not for `bin.ts` alone.
+ * Starts the instance, on other ports when one it was given was taken between `freePort` letting it go and the instance listening on it. It leads a
+ * group of its own, so `stop` waits for everything it starts, not for `bin.ts` alone.
  * @param dir the throwaway folder
  * @param options the start's options
  * @param options.gated whether every `gh` call waits until `releaseGh()`
  * @param options.holdsBoardThread whether the instance loads the preload that holds the board thread
  */
-export async function startThrowawayInstance(dir: string, { gated = false, holdsBoardThread = false }: Readonly<{ gated?: boolean; holdsBoardThread?: boolean }> = {}): Promise<Throwaway> {
-  const { port, uiPort } = await freePorts();
+export function startThrowawayInstance(dir: string, options: StartOptions = {}): Promise<Throwaway> {
+  return onOtherPortsWhenTaken(async () => startOnPorts(dir, await freePorts(), options));
+}
+
+/**
+ * What `start` gives, asked again while it fails because a port was taken, `START_TRIES` times in all. Any other failure is thrown at once.
+ * @param start starts an instance on ports it picks itself
+ * @param tries how many starts are left, this one with them
+ */
+export async function onOtherPortsWhenTaken<Started>(start: () => Promise<Started>, tries: number = START_TRIES): Promise<Started> {
+  try {
+    return await start();
+  } catch (cause) {
+    if (tries <= 1 || !String(cause).includes("EADDRINUSE")) throw cause;
+    return onOtherPortsWhenTaken(start, tries - 1);
+  }
+}
+
+async function startOnPorts(dir: string, { port, uiPort }: { port: number; uiPort: number }, { gated = false, holdsBoardThread = false }: StartOptions): Promise<Throwaway> {
   const gate = join(dir, "gh.gate");
   const ghDoneLog = join(dir, "gh.done.log");
+  forgetLastStart([gate, ghDoneLog]);
   const { env, ghLog, herdrLog } = throwaway({ dir, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(dir) : null });
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
   const holdBoardThread = () => { writeFileSync(join(dir, "board-thread.start"), ""); };
@@ -256,6 +279,14 @@ export async function startThrowawayInstance(dir: string, { gated = false, holds
   const stop = stopperOf({ instance, releaseGh, unfollow });
   await awaitAnswerOrExit({ port, uiPort, instance, output, stop });
   return { port, key: BOARD_KEY, dir, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, stop };
+}
+
+/**
+ * A start that failed was stopped, which opened its gate: the next one in the folder has to find it shut, and none of the calls that ended then.
+ * @param files the gate, and the log of the calls that ended
+ */
+function forgetLastStart(files: readonly string[]): void {
+  for (const file of files) rmSync(file, { force: true });
 }
 
 async function freePorts(): Promise<{ port: number; uiPort: number }> {
