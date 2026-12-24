@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { copiedRepository } from "./lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 
 export const BASE = realpathSync(mkdtempSync(join(tmpdir(), "prune-commits-only-")));
 
@@ -39,14 +39,14 @@ const HOST = (() => {
   return host;
 })();
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
-export const { pruneWorktrees, formatAppliedReport, formatDryRunReport, ACTIVITY_WINDOW_MS, SALVAGE_REF_PREFIX } = await import("./prune-worktrees.ts");
-export const { stampWorktree } = await import("./worktree/worktree-owner.ts");
-const { REMOVAL_LOG_ENV } = await import("./worktree/worktree-removal.ts");
-export const { sandboxGitEnv } = await import("./lib/git-env.ts");
+export const { pruneWorktrees, formatAppliedReport, formatDryRunReport, ACTIVITY_WINDOW_MS, SALVAGE_REF_PREFIX } = await import("../prune-worktrees.ts");
+export const { stampWorktree } = await import("../worktree/worktree-owner.ts");
+const { REMOVAL_LOG_ENV } = await import("../worktree/worktree-removal.ts");
+export const { sandboxGitEnv } = await import("../lib/git-env.ts");
 
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
-export const PRUNE_CLI = fileURLToPath(new URL("./prune-worktrees.ts", import.meta.url));
+export const PRUNE_CLI = fileURLToPath(new URL("../prune-worktrees.ts", import.meta.url));
 export const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
 export const NOBODY_CLAIMS = () => ({ refused: false as const });
 export const OPEN = () => ({ closed: false as const, reason: "row is open, so the stamp is not stale (stub)" });
