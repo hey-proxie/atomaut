@@ -3,7 +3,7 @@
 /**
  * A11-160 (step 9): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE CHECKS ON A ROW'S CLAIM ASK -- the open claimed rows with their newest comments and a pull request's head (`closes-mismatch-check.ts`), one file of a consumer's
  * repository (the same file's `lookupConsumerFile`) and a row's comments (`sweep-window.ts`) -- which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now (core's tests run on the
- * fake code host's rows). The argument lists are copied from the callers they were moved from, as they stood in `src/closes-mismatch-check.ts` and `src/sweep-window.ts`.
+ * fake code host's rows). The argument lists are copied from the callers they were moved from, as they stood in `src/closes-mismatch-check.ts` and `src/readings/sweep-window.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

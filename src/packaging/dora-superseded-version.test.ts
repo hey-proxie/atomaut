@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects; nothing imported here reaches the network (#1669)
 /**
- * `src/dora.ts`, a11ign/agent-org#1669: A VERSION `latest` HAS OVERTAKEN IS NOT A WAIT.
+ * `src/readings/dora.ts`, a11ign/agent-org#1669: A VERSION `latest` HAS OVERTAKEN IS NOT A WAIT.
  *
  * A version never promoted was counted at its current age, so one that `latest` moved past a week ago grew by a day every day and dragged the median and max of
  * "next to latest" with the calendar. The rule now: a version with no promotion record and an id OLDER than `latest` (in version order, not publish time) is
@@ -12,7 +12,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dora, measureRepository, renderDora, waitOf } from "../dora.ts";
+import { dora, measureRepository, renderDora, waitOf } from "../readings/dora.ts";
 
 type Any = any;
 

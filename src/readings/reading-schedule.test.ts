@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nextNotBefore, readingsDeclared, readingsPosted } from "./reading-schedule.ts";
-import { waitingOn } from "./holds/waiting-condition.ts";
+import { waitingOn } from "../holds/waiting-condition.ts";
 
 const R1 = "2026-10-09T19:03:00Z";
 const R2 = "2026-10-10T19:00:00Z";

@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { SHADOW_WINDOW_MARKER } from "../shadow-reads.ts";
+import { SHADOW_WINDOW_MARKER } from "../readings/shadow-reads.ts";
 
 /** The live tick's cadence. A tick id is its UTC milliseconds, so ticks are counted by it. */
 export const TICK_INTERVAL_MS = 120_000;

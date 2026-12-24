@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { REPO } from "../project/project-identity.ts";
 import { homeProjectDeclaration, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
-import { readSweepWindows, sweepFreezeOf, type SweepRow } from "../sweep-window.ts";
+import { readSweepWindows, sweepFreezeOf, type SweepRow } from "../readings/sweep-window.ts";
 import { lookupIssueBody } from "./template-fields-rule.ts";
 import { claimGh, type Tracker } from "./claim-runners-and-vocabulary.ts";
 import { fetchClaimComments, claimedObjects, claimStatus } from "./claim-record-reading.ts";

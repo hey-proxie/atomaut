@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dora, measureRepository, renderDora, doraNumbers, doraDeclarations, metricState, DORA_METRICS, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, UNKNOWN, NEVER_PUBLISHED } from "../dora.ts";
+import { dora, measureRepository, renderDora, doraNumbers, doraDeclarations, metricState, DORA_METRICS, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, UNKNOWN, NEVER_PUBLISHED } from "../readings/dora.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { renderReport, compareReadings, cachedDora, DORA_CACHE_FILE } from "../org-retro.ts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -344,5 +344,5 @@ test("the declaration: `dora` is read, an absent field is an empty list, and eac
 });
 
 test("`atomaut dora` is a command", () => {
-  assert.equal((COMMANDS as Any).dora, "dora.ts");
+  assert.equal((COMMANDS as Any).dora, "readings/dora.ts");
 });

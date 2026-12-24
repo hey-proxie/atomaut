@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commitFromAttestations, isNameReservation, measureRepository, npmReleasesFrom } from "./dora.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
-import { trackedTopLevelDirs } from "./specs/region-paths.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 type Any = any;
 

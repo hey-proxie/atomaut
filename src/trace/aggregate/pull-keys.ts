@@ -1,6 +1,6 @@
 /** The keys that name a row or a pull request in the store's events: a row is `row <n>`, a pull request is its repository and number. */
 import type { TraceEvent } from "../store.ts";
-import { type PullRequest, rowsClosedBy } from "../../wakes-per-row.ts";
+import { type PullRequest, rowsClosedBy } from "../../readings/wakes-per-row.ts";
 
 export type Keys = { rowRepo: string; org: string; prRows: Map<string, number[]>; };
 

@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` only through the readers this file injects; the file listing is a walk of this file's own `src/` directory (#4688)
 /**
- * `src/dora.ts`, a11ign/a11ign#4688: THE DORA READING AND `release-behind-main.ts` AGREE ON WHAT A RELEASABLE CHANGE IS.
+ * `src/readings/dora.ts`, a11ign/a11ign#4688: THE DORA READING AND `release-behind-main.ts` AGREE ON WHAT A RELEASABLE CHANGE IS.
  *
  * `a11ign/documents#13` touched one file under the declared releasable path, `src/mjs-ratchet.test.ts`. The release-behind-main detector excluded a test file and a changeset;
  * the DORA reading was a bare prefix match, so it counted the merge as an unreleased change and read a release as missed. One rule, now one definition: `isShipped`.
@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { measureRepository } from "./dora.ts";
-import { isShipped } from "./trunk/release-behind-main.ts";
+import { isShipped } from "../trunk/release-behind-main.ts";
 
 type Any = any;
 

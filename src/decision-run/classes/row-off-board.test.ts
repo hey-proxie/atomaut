@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadClasses, type DecisionOrder } from "../registry.ts";
 import { checkAgainstSchema } from "../../lib/json-schema-check.ts";
-import { serveByRun, type ServeByRunDeps } from "../../serve-by-run.ts";
+import { serveByRun, type ServeByRunDeps } from "../../readings/serve-by-run.ts";
 import cls, {
   ALLOWED, CAUSE, DECISION_KIND, DEFAULT_ANSWER, REASON_CAP_CHARS, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, SCHEMA, SONNET_BELOW_CONFIDENCE, TIER_DEFAULT, TIER_ESCALATED, rowOffBoardClass,
 } from "./row-off-board.ts";

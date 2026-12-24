@@ -23,7 +23,7 @@ import { readFlagSwitchesFor } from "./flag-switch-ledger.ts";
 import { readNodeStrips } from "./host/node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat.ts";
 
-import { tapShadowReads } from "./shadow-reads.ts";
+import { tapShadowReads } from "./readings/shadow-reads.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { verifyCheckoutOf, withVerifyStamps } from "./specs/verify-stamp.ts";

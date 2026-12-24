@@ -5,7 +5,7 @@ import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 
 import { fleetGatedRows, examinedComment, wakeText, performFiring as settlingPerformFiring, STANDING_ROW, SESSION }
-  from "../fleet-gated-nightly.ts";
+  from "../readings/fleet-gated-nightly.ts";
 import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { PROMPT_REFUSED_PREFIX } from "../sessions/prompt-session.ts";
 import { pauseRefusal } from "../accounts/account-limit.ts";

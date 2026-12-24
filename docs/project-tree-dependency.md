@@ -70,7 +70,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/cross-repo-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | 6 / 9 | not identified | unresolved (read the test body) |
 | `src/packaging/wake-engineer-brief.test.ts` | 6 / 16 | `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md` | tests the project |
-| `src/dora-release-commit.test.ts` | 5 / 10 | `<roster/order fields>` | declaration |
+| `src/readings/dora-release-commit.test.ts` | 5 / 10 | `<roster/order fields>` | declaration |
 | `src/packaging/project-roles.test.ts` | 5 / 19 | not identified | unresolved (read the test body) |
 | `src/work-gate-runner-start-red.test.ts` | 5 / 6 | not identified | unresolved (read the test body) |
 | `src/decision-run/classes/answer-owed.test.ts` | 4 / 8 | not identified | unresolved (read the test body) |
@@ -87,7 +87,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/ready-flip-on-green-checks.test.ts` | 3 / 5 | `<roster/order fields>` | declaration |
 | `src/work-gate-other-scopes-concurrent.test.ts` | 3 / 12 | not identified | unresolved (read the test body) |
 | `src/failures/defect-class-line.test.ts` | 2 / 10 | not identified | unresolved (read the test body) |
-| `src/dora-direct-to-latest-has-no-channels.test.ts` | 2 / 8 | not identified | unresolved (read the test body) |
+| `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 / 8 | not identified | unresolved (read the test body) |
 | `src/host-check-home-specifier.test.ts` | 2 / 5 | `.agent-org/project.json` | declaration |
 | `src/packaging/live-tree-independence.test.ts` | 2 / 4 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/project-vocabulary.test.ts` | 2 / 17 | not identified | unresolved (read the test body) |
@@ -382,7 +382,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/cross-repo-red-disarms.test.ts` | the default in `cross-repo-red.ts:132` | declaration | Not skipped; unverified |
 | `src/work-gate-one-wave.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/work-gate-other-scopes-concurrent.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
-| `src/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
+| `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
 | `src/packaging/project-roles.test.ts` | roles, causes, profiles; absence check on `packages/agent-org/docs/roles` | declaration, pure | Not skipped; the absence check passes on the fixture |
 | `src/packaging/project-vocabulary.test.ts` | `.agent-org/project.json`; `RESOURCES.length === 15` and `named === 5` | declaration | Not skipped; the pins are a11ign's numbers |
 | `src/ci/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (3 tests) | project-content | Skips on the fixture; runs under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) |
@@ -442,8 +442,8 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 | `src/sessions/orchestrator-one-shot.test.ts` | 10 | The same two declarations, for the same reason (agent-org#832). |
 | `src/ci/ci-health-liveness.test.ts` | 1 | The pin and the pipeline test run `scripts/ci-health.ts`, which the fixture does not ship. A meta test skips with them until `ATOMAUT_TEST_PROJECT_TREE` names a checkout, and then fails if they skipped; `project-tree-tests.yml` runs both (HEY-76). |
 | `src/event-tunnel.test.ts` | 1 | The #5197 test reads `events.tunnel` from the host `ATOMAUT_HOST` names. The fixture's `host.json` declares no `events`. It skips only when the named host declares no funnel; a host that does still runs it. |
-| `src/dora-release-commit.test.ts` | 5 | The fixture's `project.json` has `dora: []`, so there is no repository population to read. |
-| `src/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
+| `src/readings/dora-release-commit.test.ts` | 5 | The fixture's `project.json` has `dora: []`, so there is no repository population to read. |
+| `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
 | `src/host-kernel.test.ts` | 4 | The fixture ships `fixture-kernel-reboot.*` units (`units.prefix` is `fixture-`); these assert `a11ign-kernel-reboot.*`. |
 | `src/packaging/host-tool-install.test.ts` | 3 | The same `units.prefix`: no `a11ign-*` unit is shipped, so the render is empty. |
 | `src/packaging/org-retro.test.ts` | 3 | The fixture's `ci.yml` has no `deliberateRefusals` job, and its `ceo.md` has no "The daily retrospective" section. |

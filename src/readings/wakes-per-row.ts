@@ -10,23 +10,23 @@ import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { rows } from "./plugins/rows.ts";
-import { reviewerTarget } from "./ticket-mode/outcomes/session-subject.ts";
-import { MS_PER_DAY, renderReading, report, rowName } from "./wakes-per-row/reading-report.ts";
-import { readOneTranscript } from "./wakes-per-row/transcript-reading.ts";
-import { parseLedger, wakesBySession } from "./wakes-per-row/ledger-matching.ts";
-import { emptyReadingsOf, placeWakes } from "./wakes-per-row/wake-placement.ts";
-import { refOf, rowRef, rowsClosedInTrackers } from "./wakes-per-row/closing-rows.ts";
+import { rows } from "../plugins/rows.ts";
+import { reviewerTarget } from "../ticket-mode/outcomes/session-subject.ts";
+import { MS_PER_DAY, renderReading, report, rowName } from "../wakes-per-row/reading-report.ts";
+import { readOneTranscript } from "../wakes-per-row/transcript-reading.ts";
+import { parseLedger, wakesBySession } from "../wakes-per-row/ledger-matching.ts";
+import { emptyReadingsOf, placeWakes } from "../wakes-per-row/wake-placement.ts";
+import { refOf, rowRef, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
 
-import type { Instance, LedgerEntry, MergedRow, PullRequest, RowRef, TrackerRef, Transcript, UnreadClaims } from "./wakes-per-row/wakes-types.ts";
+import type { Instance, LedgerEntry, MergedRow, PullRequest, RowRef, TrackerRef, Transcript, UnreadClaims } from "../wakes-per-row/wakes-types.ts";
 
-export { DEFINITIONS, compareReadings, dailyMeans, mean, median, renderReading } from "./wakes-per-row/reading-report.ts";
-export { rowName } from "./wakes-per-row/reading-report.ts";
-export { isWake, parseTranscript } from "./wakes-per-row/transcript-reading.ts";
-export { matchLedger, parseLedger } from "./wakes-per-row/ledger-matching.ts";
-export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, UnreadClaims, Wake } from "./wakes-per-row/wakes-types.ts";
-export { rowsClosedBy, rowsClosedInTrackers } from "./wakes-per-row/closing-rows.ts";
-export { workerRowFor } from "./wakes-per-row/wake-placement.ts";
+export { DEFINITIONS, compareReadings, dailyMeans, mean, median, renderReading } from "../wakes-per-row/reading-report.ts";
+export { rowName } from "../wakes-per-row/reading-report.ts";
+export { isWake, parseTranscript } from "../wakes-per-row/transcript-reading.ts";
+export { matchLedger, parseLedger } from "../wakes-per-row/ledger-matching.ts";
+export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, UnreadClaims, Wake } from "../wakes-per-row/wakes-types.ts";
+export { rowsClosedBy, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
+export { workerRowFor } from "../wakes-per-row/wake-placement.ts";
 
 
 /** `reviewerTarget` lives in a leaf of `ticket-mode/outcomes/` (ADR 0019 step 3), so ticket mode's Codex reader names a reviewer's session without this module; it stays importable from here. */
@@ -100,8 +100,8 @@ async function main() {
 }
 
 async function measureWindow(window: { from: number; to: number; }, flagged: string[] | null) {
-  const { homeProjectDeclaration } = await import("./project/project-config.ts");
-  const { stateEntryPath } = await import("./host/host-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
+  const { stateEntryPath } = await import("../host/host-config.ts");
   const declaration = homeProjectDeclaration();
   const trackers = declaration.tracker.map(({ key, repo }) => ({ key, repo }));
   const rowRepo = (trackers.find((tracker) => tracker.key === "") as TrackerRef).repo;
@@ -282,7 +282,7 @@ function gh(args: string[]): string {
  * @param [ghJson] one `gh api` call, parsed; injected so a test reads no GitHub
  */
 export async function readMergedPulls(repo: string, window: { from: number; to: number; }, ghJson: (args: string[]) => any = (args) => rows().readRestJson({ args, run: gh })): Promise<PullRequest[]> {
-  const { listMergedPulls } = await import("./trace/trace.ts");
+  const { listMergedPulls } = await import("../trace/trace.ts");
   try {
     return listMergedPulls({ repo, window, gh: ghJson });
   } catch (cause) {

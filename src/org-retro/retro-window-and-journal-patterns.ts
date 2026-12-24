@@ -12,7 +12,7 @@ import { type SafetyCheckDenialReading, safetyCheckDenials } from "../failures/s
 import { readJsonObject, STALL_STATE_FILE, type StallState } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { readDora } from "../dora.ts";
+import { readDora } from "../readings/dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { type UnderspecifiedReading, underspecifiedReading, underspecifiedStops } from "../specs/spec-lint.ts";
 import { commentsSince } from "../ticket-port/comments-since.ts";

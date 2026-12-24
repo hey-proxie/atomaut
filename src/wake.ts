@@ -16,7 +16,7 @@ import { JUDGMENT_CAUSES } from "./failures/cause-declaration.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
 import { REPO } from "./project/project-identity.ts";
 import { roleBriefPath } from "./project/project-roles.ts";
-import { serveOrdersByRun } from "./serve-by-run.ts";
+import { serveOrdersByRun } from "./readings/serve-by-run.ts";
 import type { AccountLimit } from "./accounts/account-limit.ts";
 import { createOrchestratorOneShot } from "./sessions/orchestrator-one-shot.ts";
 import { createCeoOneShot } from "./sessions/ceo-one-shot.ts";

@@ -146,7 +146,7 @@ test("HEY-127: the crash recovery's state directory follows the `stateDir` of th
 test("HEY-127: importing the crash recovery or the wake parsers reads no declaration", () => {
   const unreadable = join(tmpDir("state-dir-spelled-cut-"), "host.json");
   writeFileSync(unreadable, "");
-  const script = `await import(${moduleAt("crash-recover.ts")}); await import(${moduleAt("wakes-per-row.ts")}); process.stdout.write("imported");`;
+  const script = `await import(${moduleAt("crash-recover.ts")}); await import(${moduleAt("readings/wakes-per-row.ts")}); process.stdout.write("imported");`;
   assert.equal(child(script, { ATOMAUT_HOST: unreadable, HOME: FIXTURE_HOME }), "imported");
 });
 

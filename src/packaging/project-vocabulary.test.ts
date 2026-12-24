@@ -250,7 +250,7 @@ const WALK_SKIPS = new Set(["project-vocabulary.ts", "prefix-pins.ts"]);
 
 /** Every distinct (file, literal) the walk of `srcDir` finds, named relative to it. */
 /** The folders the layout refactor made from loose files of src: a file in one was a top-level file, so its entries keep the name it had. */
-const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds"];
+const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings"];
 const asItWas = (rel: string): string => {
   const [first, ...rest] = rel.split("/");
   return MOVED_FOLDERS.includes(first) && rest.length > 0 ? rest.join("/") : rel;

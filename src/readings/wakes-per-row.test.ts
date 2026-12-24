@@ -17,8 +17,8 @@ import {
   compareReadings, dailyMeans, isWake, keyInstanceRows, matchLedger, measure, parseArgs, parseLedger, parseTranscript, readInstances, renderReading, reviewerTarget, rowsClosedBy, workerRowFor,
 } from "./wakes-per-row.ts";
 import * as everyTracker from "./wakes-per-row.ts";
-import { testEach } from "./lib/test-each.ts";
-import { at, WINDOW } from "./wakes-per-row/wakes-per-row-fixture.ts";
+import { testEach } from "../lib/test-each.ts";
+import { at, WINDOW } from "../wakes-per-row/wakes-per-row-fixture.ts";
 
 
 const user = (timestamp: any, content: any, extra = {}) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content }, ...extra });

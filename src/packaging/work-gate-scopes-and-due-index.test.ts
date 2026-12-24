@@ -14,7 +14,7 @@ import { DUE_INDEX_ENTRY as GATE_DUE_INDEX_ENTRY, readOpenRows } from "../work-g
 import { MAX_UNCHANGED_SECONDS, OPEN_ROWS_LIMIT, defaultRun, isAmbientRun, isGhRun, readPrs, readWithFirstWaveTogether, standingFor } from "../work-gate/reads/read-memo-and-exit.ts";
 import { readPrList, writePrList, type PrEntry } from "../pulls/pr-list-memory.ts";
 import { writeTickScopes } from "../ticks/tick-scopes.ts";
-import { dueRepos, readDueIndex, writeDueIndex, type DueEntry } from "../due-index.ts";
+import { dueRepos, readDueIndex, writeDueIndex, type DueEntry } from "../readings/due-index.ts";
 import { dueEntriesOf, recordDueInstants } from "../work-gate/due-index-write.ts";
 import { DUE_INDEX_ENTRY, TICK_SCOPES_ENV } from "../work-tick.ts";
 import { REPO } from "../project/project-identity.ts";

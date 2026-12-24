@@ -3,7 +3,7 @@
 // command: trace -- every model turn, wake and GitHub event of one row, in order (a11ign/a11ign#3494, first and second slices).
 import { DEFERRAL_LOG_FILE } from "../deferral-log.ts";
 import { type IngestState, loadState, saveState, stateFileFor } from "./ingest-state.ts";
-import { type LedgerEntry, type PullRequest, measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../wakes-per-row.ts";
+import { type LedgerEntry, type PullRequest, measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
 import { type TraceEvent, appendToStore, compactStore, costBy, duplicateIds, eventsForRow, openStore, openStoreLight, outcomeSplit, readStore, repriceEvents } from "./store.ts";
 import { type TraceJob, recordPeak, traceMemoryFile } from "./memory-share.ts";
 import { aggregate, claimsOf, renderAggregate, weekStart } from "./aggregate.ts";

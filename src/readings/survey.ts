@@ -8,9 +8,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { rows } from "./plugins/rows.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { rows } from "../plugins/rows.ts";
 
 export type GrepTask = { kind: "grep", pattern: string, paths: string[], flags?: string[] };
 export type ReadTask = { kind: "read", path: string, offset?: number, limit?: number };

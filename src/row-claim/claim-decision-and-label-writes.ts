@@ -15,7 +15,7 @@ import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
 import { resolveBlockedByOverride, blockedByExceptionNote } from "./blocked-by-rule.ts";
 import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import { isRowsByLabelRead } from "../ticket-port/rows-by-label.ts";
-import { recordOverrunRefusal } from "../sweep-window.ts";
+import { recordOverrunRefusal } from "../readings/sweep-window.ts";
 import { templateFieldsReason, lookupIssueBody } from "./template-fields-rule.ts";
 import { scopeHash } from "../claims/claim-scope.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";

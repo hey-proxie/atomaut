@@ -10,11 +10,11 @@
  * REST only), so it is drawn marked `not held` with no edge and no figure. A row whose GitHub events were not read has only its merge, and is counted apart.
  * NEVER ZERO FOR UNKNOWN. A phase with no priced turn prints `n/a`, a figure with an unpriced turn in it is a FLOOR (`>=`), and a row with no turn in the store has no dollars.
  */
-import { mergedRows, rowsClosedBy } from "../wakes-per-row.ts";
+import { mergedRows, rowsClosedBy } from "../readings/wakes-per-row.ts";
 import { nearestRank, weekStart } from "./aggregate.ts";
 import { costOf } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-import type { PullRequest } from "../wakes-per-row.ts";
+import type { PullRequest } from "../readings/wakes-per-row.ts";
 
 export const MAP_DEFINITIONS = [
   "PHASES are the chairman's ten (#3494). A row's STEPS are the phases the store has an event for, in the order of those events' times: the graph is DIRECTLY-FOLLOWS, an edge from each step to the next one the same row took, so the map shows the order rows really went in, not the order the process says.",

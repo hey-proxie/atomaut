@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { EVENT_QUEUE_ENTRY, stateEntryPath, type HostConfig } from "../host/host-config.ts";
 import { ackThrough, changedRepos, readNewEvents, scopesOf, type ReadResult, type Scope } from "../events/event-queue.ts";
-import { dueRepos, readDueIndex } from "../due-index.ts";
+import { dueRepos, readDueIndex } from "../readings/due-index.ts";
 import { HEARTBEAT_MAX_AGE_SECONDS, heartbeatAgeSeconds } from "../events/event-heartbeat.ts";
 import type { TickEvents } from "../ticks/tick-snapshot.ts";
 import { whatGhSaid } from "./tick-error-text.ts";

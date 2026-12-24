@@ -3,8 +3,8 @@
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { refuseLiveStateDir } from "../shadow-gate.ts";
-import { SHADOW_WINDOW_MARKER } from "../shadow-reads.ts";
+import { refuseLiveStateDir } from "../readings/shadow-gate.ts";
+import { SHADOW_WINDOW_MARKER } from "../readings/shadow-reads.ts";
 
 /**
  * What the marker says: T0, and the two ends derived from it. The marker is `{ schema, t0, tEnd, hardStop, ... }`; one with no readable T0 REFUSES,

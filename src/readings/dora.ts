@@ -5,27 +5,27 @@
 /**
  * This file imports nothing from the tool but the modules in `src/dora/` and `release-behind-main.ts`, so `org-retro.ts` can import it and the test can run it with injected readers and no network.
  */
-import { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MS_PER_DAY, MINUTES_PER_DAY } from "./dora/reading-rules.ts";
-import type { Repository, Release, MergedPr, Readers, PromotionRecords, DeclaredClones } from "./dora/reading-shapes.ts";
-import { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, attempt, timedOutCalls, withReadLimits } from "./dora/read-budget.ts";
-import { githubReaders } from "./dora/github-readers.ts";
-import { cloneReader, declaredClones } from "./dora/clone-ancestry.ts";
-import { ancestryOf, fixingReleases } from "./dora/ancestry-history.ts";
-import { publishesStraightToLatest, channelBlocks } from "./dora/promotion-waits.ts";
-import { utcDate, fixesOf, oldestCommit, regressionInScope, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "./dora/metric-measures.ts";
-import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "./dora/reading-text.ts";
+import { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MS_PER_DAY, MINUTES_PER_DAY } from "../dora/reading-rules.ts";
+import type { Repository, Release, MergedPr, Readers, PromotionRecords, DeclaredClones } from "../dora/reading-shapes.ts";
+import { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, attempt, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
+import { githubReaders } from "../dora/github-readers.ts";
+import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
+import { ancestryOf, fixingReleases } from "../dora/ancestry-history.ts";
+import { publishesStraightToLatest, channelBlocks } from "../dora/promotion-waits.ts";
+import { utcDate, fixesOf, oldestCommit, regressionInScope, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
+import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { isShipped, noReleaseReason } from "./trunk/release-behind-main.ts";
+import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
 
-export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS } from "./dora/reading-rules.ts";
-export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "./dora/read-budget.ts";
-export { isNameReservation, commitFromAttestations, npmReleasesFrom, tagReleasesFrom, promotionRecordsFrom, githubReaders } from "./dora/github-readers.ts";
-export { waitOf, promotionTimeFrom } from "./dora/promotion-waits.ts";
-export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "./dora/reading-shapes.ts";
-export type { Context } from "./dora/ancestry-history.ts";
-export type { Wait } from "./dora/promotion-waits.ts";
-export type { CommitReaders } from "./dora/github-readers.ts";
+export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS } from "../dora/reading-rules.ts";
+export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "../dora/read-budget.ts";
+export { isNameReservation, commitFromAttestations, npmReleasesFrom, tagReleasesFrom, promotionRecordsFrom, githubReaders } from "../dora/github-readers.ts";
+export { waitOf, promotionTimeFrom } from "../dora/promotion-waits.ts";
+export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "../dora/reading-shapes.ts";
+export type { Context } from "../dora/ancestry-history.ts";
+export type { Wait } from "../dora/promotion-waits.ts";
+export type { CommitReaders } from "../dora/github-readers.ts";
 
 /** The chairman's targets (#3911): a merge is on `next` in under 30 minutes, and a version is on `latest` in under 24 hours. */
 const NEXT_TARGET_MINUTES = 30;
@@ -132,7 +132,7 @@ const targetNote = (metric: (typeof DORA_METRICS)[number]): string => (metric.ta
  * The command's entry. The repositories come from the home project's declaration, because `agent-org` names no project: which repositories are read, and where each is read, come from `.agent-org/project.json` (field `dora`).
  */
 async function main() {
-  const { refuseUnknownFlags, flagValue } = await import("./lib/cli-flags.ts");
+  const { refuseUnknownFlags, flagValue } = await import("../lib/cli-flags.ts");
   refuseUnknownFlags(["--now"], { entry: import.meta.url, command: "atomaut dora" });
   const nowFlag = flagValue(process.argv, "now");
   const now = nowFlag === undefined ? Date.now() : Date.parse(nowFlag);
@@ -140,7 +140,7 @@ async function main() {
     process.stderr.write(`dora: --now=${nowFlag} is not a date this can read.\n`);
     process.exit(2);
   }
-  const { homeProjectDeclaration } = await import("./project/project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   process.stdout.write(`${renderDora(readDora({ repositories: homeProjectDeclaration().dora, now })).join("\n")}\n`);
 }
 

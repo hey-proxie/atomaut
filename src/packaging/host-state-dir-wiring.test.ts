@@ -46,7 +46,7 @@ const fixtureHost = (extra: Record<string, unknown> = {}) => JSON.stringify({
 const READER = `
   const gate = await import(${JSON.stringify(`${SRC}work-gate/reads/read-memo-and-exit.ts`)});
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
-  const shadow = await import(${JSON.stringify(`${SRC}shadow-gate.ts`)});
+  const shadow = await import(${JSON.stringify(`${SRC}readings/shadow-gate.ts`)});
   const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
   process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR,
     LIVE_STATE_DIR: shadow.LIVE_STATE_DIR, "ledgerPathFrom([])": wake.ledgerPathFrom([]) }));`;
@@ -142,7 +142,7 @@ test("#2799: `stateEntryPath` is `stateFilePath`'s answer under a declared `stat
 test("#2799: none of the four sites spells the state directory in code, and the documented default is spelled once", () => {
   const CODE = /^\s*(?!\/\/|\*|\/\*)\S.*\.cache\/(?:a11ign|atomaut)/;
   const spelling = (file: string) => readFileSync(join(SRC, file), "utf8").split("\n").filter((line) => CODE.test(line));
-  const sites = ["work-gate.ts", "shadow-gate.ts", "wake.ts"];
+  const sites = ["work-gate.ts", "readings/shadow-gate.ts", "wake.ts"];
   assert.equal(sites.length, 3, "POSITIVE CONTROL: the three files the row names are scanned, so an empty offender list is not a scan of nothing");
   const offenders = sites.flatMap((file) => spelling(file).map((line) => `${file}: ${line.trim()}`));
   assert.deepEqual(offenders, [], "each of these still names the state directory instead of reading the host's");

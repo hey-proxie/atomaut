@@ -11,8 +11,8 @@ import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, 
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { diffOrders, LIVE_STATE_DIR } from "./shadow-gate.ts";
-import { SHADOW_WINDOW_MARKER } from "./shadow-reads.ts";
+import { diffOrders, LIVE_STATE_DIR } from "./readings/shadow-gate.ts";
+import { SHADOW_WINDOW_MARKER } from "./readings/shadow-reads.ts";
 import { localImports } from "./lib/local-import-closure.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host/host-config.ts";

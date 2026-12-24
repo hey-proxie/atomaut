@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readRepository, githubReaders } from "../../../../src/dora.ts";
+import { readRepository, githubReaders } from "../../../../src/readings/dora.ts";
 import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/active.ts";
 import { fakePluginDeps } from "../../../../src/plugins/fakes/deps.ts";
 import { realExec } from "../../../../src/plugins/real-seams.ts";

@@ -1,7 +1,7 @@
 /** The repeat classes: the wakes, reviews, queue entries, compactions, first turns and CI runs that repeat an earlier one, each with its count, dollars and tokens. */
 import { costOf, subjectOf, subjectsOf } from "../store.ts";
 import type { Tokens, TraceEvent } from "../store.ts";
-import { reviewerTarget } from "../../wakes-per-row.ts";
+import { reviewerTarget } from "../../readings/wakes-per-row.ts";
 import { FIRST_RANK_PERCENT, NOT_DERIVABLE, NOT_HELD } from "./constants.ts";
 import { allTokens, inWeek, nearestRank, total } from "./tallies.ts";
 import { addTokensAndCost, CHANGES, classOf, priceOnce, type Part, type Priced, splitOf, sumPriced, totalOf } from "./repeat-pricing.ts";

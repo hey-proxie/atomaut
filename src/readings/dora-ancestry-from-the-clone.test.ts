@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 import { readRepository, renderDora } from "./dora.ts";
 
 type Any = any;

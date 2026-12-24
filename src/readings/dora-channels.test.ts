@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects; nothing imported here reaches the network (#3949)
 /**
- * `src/dora.ts`, a11ign/a11ign#3949: DORA READS THE TWO CHANNELS, AND PRINTS THE TARGETS BESIDE THE NUMBERS.
+ * `src/readings/dora.ts`, a11ign/a11ign#3949: DORA READS THE TWO CHANNELS, AND PRINTS THE TARGETS BESIDE THE NUMBERS.
  *
  * A merge is published to `next`, and the fleet's verdict moves `latest` to it later. The registry's `time` map does not record when a dist-tag moved, so the
  * reading is the `Promoted to latest: <time>` line the promotion leaves in its GitHub Release's notes. This file pins each of the three things the row asked for:

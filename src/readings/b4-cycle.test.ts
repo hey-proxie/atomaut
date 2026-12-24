@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { advanceDeadlocks, deadlockKey, deadlockLine, deadlocksOf, type Sighting } from "./b4-cycle.ts";
-import { blockingImpactTick, deadlocksAmong, holdingsOf, resolverOf, type Shelved } from "./blocking-impact.ts";
+import { blockingImpactTick, deadlocksAmong, holdingsOf, resolverOf, type Shelved } from "../blocking-impact.ts";
 
 const EDGES: Record<number, number[]> = { 4575: [4514, 4580], 4514: [4516], 4580: [4278] };
 const blockersOf = (row: number) => EDGES[row] ?? [];

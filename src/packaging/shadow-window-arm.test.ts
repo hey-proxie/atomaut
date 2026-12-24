@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARD_STOP_MS, WINDOW_TICKS, armWindow, readRecordRows, readWindowMarker, ticksRecorded, windowTick } from "../shadow-window.ts";
-import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../shadow-reads.ts";
+import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../readings/shadow-reads.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
 const RUNNER = fileURLToPath(new URL("../shadow-window.ts", import.meta.url));

@@ -9,11 +9,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { removeAll, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { removeAll, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { githubReaders, readRepository, tagReleasesFrom } from "./dora.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 type Any = any;
 
@@ -171,7 +171,7 @@ test("a tag the clone does NOT hold, even after the fetch, is asked of GitHub: t
   assert.deepEqual(placed.slice(0, TAGS).map((release) => release.commit), chain);
 });
 
-const FIXTURE = fileURLToPath(new URL("./lib/tmp-fixture.ts", import.meta.url));
+const FIXTURE = fileURLToPath(new URL("../lib/tmp-fixture.ts", import.meta.url));
 
 /**
  * A child that makes a `tmpDirForFile` directory with a file in it and exits through `process.exit`, so the helper's `after` never gets to run. Returns the directory it made.

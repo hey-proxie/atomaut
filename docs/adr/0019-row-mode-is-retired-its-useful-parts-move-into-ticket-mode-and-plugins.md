@@ -117,7 +117,7 @@ Each step is one follow-up ticket, in this order.
    - **The health readings and retro:** `src/org-health.ts` and `src/org-health/`, `src/org-retro.ts` and `src/org-retro/`.
    - **The rest of `src/trace/`.**
    - **Row mode's own account limit, in `work-gate` and `wake`:** `src/accounts/account-limit.ts`, `src/accounts/account-limit-record.ts` and `src/wake/exit-and-limits.ts`.
-   - **Its programs:** `src/serve-by-run.ts`, `src/work-tick*.ts`, `src/wakes-per-row.ts`, the claim and close-rows programs, and `src/machinery-flag.ts` if step 5 kept nothing that uses it.
+   - **Its programs:** `src/readings/serve-by-run.ts`, `src/work-tick*.ts`, `src/readings/wakes-per-row.ts`, the claim and close-rows programs, and `src/machinery-flag.ts` if step 5 kept nothing that uses it.
    - **The incident detectors that feed the retro:** `src/*-incident.ts`, `found-by-chairman.ts`, `spec-lint.ts`, `untiered-ready-rows.ts`, `unwaited-stock-rows.ts` and `blocking-impact.ts`.
    - **The tests of everything above.**
    - **Their commands in `src/commands.ts`:** `row-claim`, `row-file`, `work:gate`, `work:tick`, `work:wake`, `spawn:cycles`, `wakes:per-row`, `board:settle`, `org-retro`, `trace`, `close-rows-for-merged-pr`, `close-rows-sweep`, `org-watch` and the rest.

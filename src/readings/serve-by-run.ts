@@ -11,17 +11,17 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps } from "./decisions/decision-provider.ts";
-import { applyDecision, leaseItem, releaseItem, type ApplyResult, type LeaseResult } from "./decision-run/apply.ts";
-import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type Brief } from "./decision-run/brief.ts";
-import { DecisionClassError, loadClasses, type DecisionClass, type DecisionOrder } from "./decision-run/registry.ts";
-import { runDecision, type DecisionRunDeps, type DecisionRunResult, type ExecOptions, type ExecResult } from "./decision-run/run.ts";
-import { seatModeOf, seatsPath } from "./seat/seat-mode.ts";
-import type { AccountLimit } from "./accounts/account-limit.ts";
-import { githubTicketAdapter } from "./ticket-port/github-adapter.ts";
-import type { ItemRef, TicketPort } from "./ticket-port/port.ts";
+import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps } from "../decisions/decision-provider.ts";
+import { applyDecision, leaseItem, releaseItem, type ApplyResult, type LeaseResult } from "../decision-run/apply.ts";
+import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type Brief } from "../decision-run/brief.ts";
+import { DecisionClassError, loadClasses, type DecisionClass, type DecisionOrder } from "../decision-run/registry.ts";
+import { runDecision, type DecisionRunDeps, type DecisionRunResult, type ExecOptions, type ExecResult } from "../decision-run/run.ts";
+import { seatModeOf, seatsPath } from "../seat/seat-mode.ts";
+import type { AccountLimit } from "../accounts/account-limit.ts";
+import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
+import type { ItemRef, TicketPort } from "../ticket-port/port.ts";
 import { tierFor } from "./serve-by-run-tier.ts";
-import { applicable, type RowPlan } from "./serve-by-run/row-plans.ts";
+import { applicable, type RowPlan } from "../serve-by-run/row-plans.ts";
 
 /** The tiers a run is started at: model aliases `claude --model` reads. A run is NEVER a standing seat, so there is no tier above Sonnet here. */
 export const TIER_HAIKU = "haiku";
@@ -131,7 +131,7 @@ export const causeOfOrder = (order: Pick<DecisionOrder, "causeKey" | "cause">): 
 export const servedByRunPathFrom = (ledgerPath: string): string => join(dirname(ledgerPath), "served-by-run");
 
 /** The directory a class is a file in. Absent until a class lands, which is no classes. */
-export const CLASSES_DIR = fileURLToPath(new URL("./decision-run/classes", import.meta.url));
+export const CLASSES_DIR = fileURLToPath(new URL("../decision-run/classes", import.meta.url));
 
 export type ServeOrdersOptions = Readonly<{
   /** The wake ledger's path: the lease directory, the decision log and `served-by-run` sit beside it. */

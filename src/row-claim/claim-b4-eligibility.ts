@@ -9,7 +9,7 @@ import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
 import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import { claimedRegionOverlapReason, fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
-import { sweepFreezeAtClaim } from "../sweep-window.ts";
+import { sweepFreezeAtClaim } from "../readings/sweep-window.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { claimGh } from "./claim-runners-and-vocabulary.ts";
 

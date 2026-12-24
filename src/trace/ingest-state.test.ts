@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parseLedger } from "../wakes-per-row.ts";
+import { parseLedger } from "../readings/wakes-per-row.ts";
 import { emptyState, fingerprint, HEAD_BYTES, loadState, planRead, saveState, STATE_VERSION, stateFileFor } from "./ingest-state.ts";
 import { QUIET_MS, readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";

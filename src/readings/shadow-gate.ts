@@ -4,7 +4,7 @@
  */
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { stateEntryPath } from "./host/host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 
 /**
  * Decision 5's live state directory -- the ONE directory this instrument must never operate against,

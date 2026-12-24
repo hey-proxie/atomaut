@@ -4,14 +4,14 @@
 // command: fleet-gated-nightly -- gather the open fleet-gated rows (no model), post the examined count as a fact on #914, then wake `orchestrator` to run the by-row batch #914's bar requires.
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { gh, REPO } from "./board/board-data.ts";
-import { rows } from "./plugins/rows.ts";
-import { allowanceRead, promptable, clearThenPrompt, PROMPT_REFUSED_PREFIX } from "./sessions/prompt-session.ts";
-import { readAgents } from "./agents/herdr-agents.ts";
-import { herdrRun } from "./agents/herdr-agents.ts";
-import { FLEET_GATED_SELECTOR } from "./work-gate/causes/rows-fleet-batch.ts";
-import { REVIEWER_STATE_DIR } from "./work-gate/vocabulary.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { gh, REPO } from "../board/board-data.ts";
+import { rows } from "../plugins/rows.ts";
+import { allowanceRead, promptable, clearThenPrompt, PROMPT_REFUSED_PREFIX } from "../sessions/prompt-session.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
+import { herdrRun } from "../agents/herdr-agents.ts";
+import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
+import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 
 /** The row the examined count is posted to. It is kept as a string to match `gh`'s own argv shape. */
 export const STANDING_ROW = "914";
@@ -36,7 +36,7 @@ type WakeSeams = { herdrRun: (args: string[]) => string; allowance: (label: stri
  */
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url,
-    command: "node packages/agent-org/src/fleet-gated-nightly.ts" });
+    command: "node packages/agent-org/src/readings/fleet-gated-nightly.ts" });
 
   const result = performFiring();
   if (result.kind === "cannot-ask") {

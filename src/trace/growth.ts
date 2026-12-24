@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sessionOf, transcriptFiles } from "../accounts/token-audit.ts";
-import { isWake } from "../wakes-per-row.ts";
+import { isWake } from "../readings/wakes-per-row.ts";
 import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from "./shell-segments.ts";
 import { readRecords, tokensOf } from "./store.ts";
 import type { Rec } from "./store.ts";

@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
-import { parseShadowRecord } from "../shadow-reads.ts";
+import { parseShadowRecord } from "../readings/shadow-reads.ts";
 
 /**
  * The candidate's side of the child process: `decide(args)` from the candidate's own module, orders as JSON on stdout.

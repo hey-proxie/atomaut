@@ -22,26 +22,26 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL, verdictOf, type Label } from "./review/review-eval.ts";
-import { filesOutside, readDiff, similarity } from "./run-eval/diff-score.ts";
-import { offlineEnv, PULL_BODY_FILE, writeStandIns, type Git, cloneAt } from "./run-eval/sandbox.ts";
-import { compareTable } from "./run-eval/compare.ts";
-import { localReviewsOf } from "./run-eval/local-review.ts";
-import { barText, feedbackRoundTokens } from "./run-eval/pre-review-bar.ts";
-import { DEFAULT_TEST, type EvalEntry } from "./run-eval/set.ts";
-import { loadRun, setNameOf, storeRun, type Stopped } from "./run-eval/store.ts";
-import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArgs, type HostBrief, type Place } from "./run-eval/worker.ts";
-import { type SchemaEntry } from "./ticket-mode/config-schema.ts";
-import { latestOutcomes, readOutcomes } from "./ticket-mode/outcomes/outcome-record.ts";
-import { type Ticket } from "./ticket-mode/source.ts";
-import { BRIEF_FILE, type ParentTicket } from "./ticket-mode/worker-files.ts";
-import { firstLine, refuse, twoRuns, type TwoRuns } from "./run-eval/command-line.ts";
-import { askedRun, type StoreOptions } from "./run-eval/asked-run.ts";
-import { report, type Scores, type TicketResult } from "./run-eval/score-table.ts";
+import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL, verdictOf, type Label } from "../review/review-eval.ts";
+import { filesOutside, readDiff, similarity } from "../run-eval/diff-score.ts";
+import { offlineEnv, PULL_BODY_FILE, writeStandIns, type Git, cloneAt } from "../run-eval/sandbox.ts";
+import { compareTable } from "../run-eval/compare.ts";
+import { localReviewsOf } from "../run-eval/local-review.ts";
+import { barText, feedbackRoundTokens } from "../run-eval/pre-review-bar.ts";
+import { DEFAULT_TEST, type EvalEntry } from "../run-eval/set.ts";
+import { loadRun, setNameOf, storeRun, type Stopped } from "../run-eval/store.ts";
+import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArgs, type HostBrief, type Place } from "../run-eval/worker.ts";
+import { type SchemaEntry } from "../ticket-mode/config-schema.ts";
+import { latestOutcomes, readOutcomes } from "../ticket-mode/outcomes/outcome-record.ts";
+import { type Ticket } from "../ticket-mode/source.ts";
+import { BRIEF_FILE, type ParentTicket } from "../ticket-mode/worker-files.ts";
+import { firstLine, refuse, twoRuns, type TwoRuns } from "../run-eval/command-line.ts";
+import { askedRun, type StoreOptions } from "../run-eval/asked-run.ts";
+import { report, type Scores, type TicketResult } from "../run-eval/score-table.ts";
 
-export { parseArgs, USAGE } from "./run-eval/command-line.ts";
-export { SETS_DIR, setFile, type StoreOptions } from "./run-eval/asked-run.ts";
-export { report, stoppedLine, type Scores, type TicketResult } from "./run-eval/score-table.ts";
+export { parseArgs, USAGE } from "../run-eval/command-line.ts";
+export { SETS_DIR, setFile, type StoreOptions } from "../run-eval/asked-run.ts";
+export { report, stoppedLine, type Scores, type TicketResult } from "../run-eval/score-table.ts";
 
 /** What the eval reads and runs. Every one is read-only toward the tracker and the code host. */
 export type RunEvalDeps = Readonly<{

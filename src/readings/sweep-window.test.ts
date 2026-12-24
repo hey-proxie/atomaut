@@ -20,16 +20,16 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { noProgram, seedFiledRow } from "./packaging/fixtures/filing-world.test.support.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowPull } from "./plugins/fakes/code-host-rows.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test.support.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "sweep-window-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
+cpSync(fileURLToPath(new URL("../packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 /** The state directory is named in the host file so the overrun's ledger line lands in the scratch directory, never the host's own. */
 const STATE_DIR = join(SCRATCH, "state");
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -49,9 +49,9 @@ const {
   OVERRUN_ADVICE, OVERRUN_MARKER, STALLED_MARKER, SWEEP_CI_BOX_MINUTES, SWEEP_OVERRUN_KIND, SWEEP_PR_OPEN_MINUTES,
   readSweepWindows, reportSweepWindows, sweepFilingReason, sweepFreezeReason, sweepMinutesLeft, sweepWindowState,
 } = await import("./sweep-window.ts");
-const { reportB4, sessionEligibilityReason } = await import("./row-claim.ts");
-const { createIssue } = await import("./row-file/roadmap-and-milestone-checks.ts");
-const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("./failures/failure-ledger.ts");
+const { reportB4, sessionEligibilityReason } = await import("../row-claim.ts");
+const { createIssue } = await import("../row-file/roadmap-and-milestone-checks.ts");
+const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("../failures/failure-ledger.ts");
 
 const MIN = 60_000;
 const TRACKER = "a11ign/a11ign";

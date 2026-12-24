@@ -1,6 +1,6 @@
 /**
  * What a session's NAME says about its subject: a spawned `worker-<n>` is row n, `reviewer-<n>` is pull request n. It imports nothing, so the Codex reader of ticket mode
- * (`codex-turns.ts`) names a reviewer's session without row mode's `wakes-per-row.ts`. `src/wakes-per-row.ts` re-exports `reviewerTarget` and `src/trace/store.ts` re-exports `subjectOfSession`.
+ * (`codex-turns.ts`) names a reviewer's session without row mode's `wakes-per-row.ts`. `src/readings/wakes-per-row.ts` re-exports `reviewerTarget` and `src/trace/store.ts` re-exports `subjectOfSession`.
  */
 
 /**

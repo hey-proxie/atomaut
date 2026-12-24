@@ -7,8 +7,8 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 
 const README_REL = ".agent-org/roles/README.md";
 const MEMORY_INDEX_REL = ".agent-org/roles/memory/MEMORY.md";
@@ -18,7 +18,7 @@ type WorkerBlock = { kind: "worker"; names: string[]; text: string };
 type Block = { kind: "single"; agent: string; text: string } | WorkerBlock;
 
 function main() {
-  refuseUnknownFlags(["--checkout", "--clone", "--repo-url", "--json", "--out-dir"], { entry: import.meta.url, command: "node packages/agent-org/src/reconstitution-drill.ts" });
+  refuseUnknownFlags(["--checkout", "--clone", "--repo-url", "--json", "--out-dir"], { entry: import.meta.url, command: "node packages/agent-org/src/readings/reconstitution-drill.ts" });
   const argv = process.argv.slice(2);
   const flag: (name: string) => string | undefined = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
   const has = (name: string) => argv.includes(name);

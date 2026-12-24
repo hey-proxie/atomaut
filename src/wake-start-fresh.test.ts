@@ -174,7 +174,7 @@ const WAKE_PR: OpenPr = { number: 545, repo: "a11ign/agent-org", files: ["src/wa
 const asChairman = orderFor(CHAIRMAN_ROW, { startFresh: true });
 
 test("#4524 MIXED BATCH: a chairman row B4 refuses is NOT skipped silently -- its refusal names the PR and is written on the row; the plain rows are untouched", () => {
-  const gh = github({ prs: [WAKE_PR], regions: { [CHAIRMAN_ROW]: [WAKE_TS], 4563: ["agent-org:src/wakes-per-row.ts"], 4443: ["agent-org:src/work-gate.ts"], 4644: ["agent-org:src/agents/herdr-agents.ts"], 4570: [WAKE_TS] } });
+  const gh = github({ prs: [WAKE_PR], regions: { [CHAIRMAN_ROW]: [WAKE_TS], 4563: ["agent-org:src/readings/wakes-per-row.ts"], 4443: ["agent-org:src/work-gate.ts"], 4644: ["agent-org:src/agents/herdr-agents.ts"], 4570: [WAKE_TS] } });
   const herdr = recordingHerdr();
   const batch = [asChairman, orderFor(4570), orderFor(4563), orderFor(4443), orderFor(4644)];
   const got = deliver(batch, { agents: BUSY, roster: [] }, { run: herdr.run, claimable: claimable() });

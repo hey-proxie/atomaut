@@ -1,16 +1,16 @@
 // @ts-check
-import { declaresSweep, openRestListing } from "./trunk/blast-radius.ts";
-import { claimRecordOf, type RowComment } from "./claims/claim-record.ts";
-import { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, recordFailures } from "./failures/failure-ledger.ts";
-import { stateEntryPath } from "./host/host-config.ts";
-import { gh, lookup } from "./merge-guard/lookups.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
-import { REPO } from "./project/project-identity.ts";
-import { SESSION_PREFIX } from "./project/project-vocabulary.ts";
-import { readClaimedRows } from "./ticket-port/rows-by-label.ts";
-import { rows } from "./plugins/rows.ts";
-import { claimedRegionOverlapReason, claimedRegionsOf, declaredClosedRows } from "./row-claim/file-overlap-rule.ts";
-import { declaredRegionFiles } from "./specs/region-paths.ts";
+import { declaresSweep, openRestListing } from "../trunk/blast-radius.ts";
+import { claimRecordOf, type RowComment } from "../claims/claim-record.ts";
+import { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, recordFailures } from "../failures/failure-ledger.ts";
+import { stateEntryPath } from "../host/host-config.ts";
+import { gh, lookup } from "../merge-guard/lookups.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { REPO } from "../project/project-identity.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
+import { rows } from "../plugins/rows.ts";
+import { claimedRegionOverlapReason, claimedRegionsOf, declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 
 const MS_PER_MINUTE = 60_000;
 

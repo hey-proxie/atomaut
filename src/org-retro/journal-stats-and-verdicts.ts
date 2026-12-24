@@ -12,7 +12,7 @@ import { readAgents } from "../agents/herdr-agents.ts";
 import { rows } from "../plugins/rows.ts";
 import { correctionsPerDay } from "../decisions/found-by-chairman.ts";
 import { BLOCKING_FILE, deadlockSummary, type DeadlockSummary, parseRecord as parseBlockingRecord, topBlocker, type TopBlocker } from "../blocking-impact.ts";
-import { readDora, doraNumbers } from "../dora.ts";
+import { readDora, doraNumbers } from "../readings/dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { unwaitedStockRows, ghTrackerReader } from "../unwaited-stock-rows.ts";
 import { untieredReadyRows, ghReadyReader } from "../untiered-ready-rows.ts";

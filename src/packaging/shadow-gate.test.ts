@@ -19,7 +19,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { diffOrders, shadowRun, simulateCutover, stateSnapshot, refuseLiveStateDir, LIVE_STATE_DIR }
-  from "../shadow-gate.ts";
+  from "../readings/shadow-gate.ts";
 import { VOIDED, handoffId, queueHandoff, readHandoffs, HANDOFF_QUEUE_FILE } from "../wake/seat-reset.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
 

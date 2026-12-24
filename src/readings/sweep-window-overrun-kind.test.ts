@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host is the fake's (A11-160, step 9); nothing here reaches the network (agent-org#1314)
 /**
- * The host file is set before `./sweep-window.ts` and `./row-claim.ts` are imported, since the project is resolved from it at import.
+ * The host file is set before `./sweep-window.ts` and `../row-claim.ts` are imported, since the project is resolved from it at import.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -10,14 +10,14 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "sweep-window-overrun-kind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
+cpSync(fileURLToPath(new URL("../packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 const STATE_DIR = join(SCRATCH, "state");
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), stateDir: STATE_DIR, primary: "fixture",
@@ -33,12 +33,12 @@ execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnv() });
 process.chdir(PROJECT);
 
 const { OVERRUN_MARKER, SWEEP_OVERRUN_KIND, readSweepWindows, recordOverrunRefusal, reportSweepWindows } = await import("./sweep-window.ts");
-const { claimRow, sessionEligibilityReason } = await import("./row-claim.ts");
-const { forgetActivation, substituteCodeHost } = await import("./plugins/active.ts");
-const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, parseFailureLedger, repeatsIn } = await import("./failures/failure-ledger.ts");
-const { groupByClass } = await import("./failures/class-repeat.ts");
-const { stateEntryPath } = await import("./host/host-config.ts");
-const { CHAIRMAN_LOGINS } = await import("./work-gate/vocabulary.ts");
+const { claimRow, sessionEligibilityReason } = await import("../row-claim.ts");
+const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");
+const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, parseFailureLedger, repeatsIn } = await import("../failures/failure-ledger.ts");
+const { groupByClass } = await import("../failures/class-repeat.ts");
+const { stateEntryPath } = await import("../host/host-config.ts");
+const { CHAIRMAN_LOGINS } = await import("../work-gate/vocabulary.ts");
 
 const MIN = 60_000;
 const TRACKER = "a11ign/a11ign";
