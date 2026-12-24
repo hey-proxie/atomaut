@@ -13,7 +13,7 @@ import type { PoolContext } from "./pool-context.ts";
 import { wokenPassFinished } from "./pool-settled-fixture.ts";
 import { find } from "./queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting } from "./queue/queue-transitions.ts";
-import { logged } from "./stack-sweep-fixture.ts";
+import { logged } from "./stacked-pulls/stack-sweep-fixture.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const TEN_MINUTES = 10 * 60_000;

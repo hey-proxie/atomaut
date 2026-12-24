@@ -142,7 +142,7 @@
     "src/ticket-mode/reviewer-gate/review-diff.test.ts": 128,
     "src/ticket-mode/reviewer-gate/review-head-fetch.test.ts": 121,
     "src/ticket-mode/serve-ticket-only-host.test.ts": 183,
-    "src/ticket-mode/stack-rebase.test.ts": 339,
+    "src/ticket-mode/stacked-pulls/stack-rebase.test.ts": 339,
     "src/ticket-mode/unrouted-waits/running.test.ts": 204,
     "src/ticket-mode/worktree-command.test.ts": 157,
     "src/ticket-mode/worktree-ready/install.test.ts": 48,

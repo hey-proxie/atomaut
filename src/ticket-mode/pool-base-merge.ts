@@ -4,7 +4,7 @@ import { askUpdate } from "./pool-checks.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
 import { baseMergeLines, type BaseMerge } from "./pool-outcome.ts";
 import { baseMergeWords } from "./board-view/base-merge-words.ts";
-import { isRestackProblemNote } from "./stack-restack.ts";
+import { isRestackProblemNote } from "./stacked-pulls/stack-restack.ts";
 import { isParked, resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
 import { parsePull } from "./board-view/pull-url.ts";
 import { CONCLUDED, openPulls, type CheckHead } from "./board-view/view-types-and-filters.ts";

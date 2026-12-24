@@ -5,7 +5,7 @@ import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
 import { isPullReadyToMerge } from "../board-view/pull-readiness.ts";
 import { askRefusal } from "../merge-holds/person.ts";
 import { log, messageOf } from "../pool-state.ts";
-import { handBackNote, isStackMergeNote, stackMergeRequestOf, stackMergeStep } from "../stack-merge.ts";
+import { handBackNote, isStackMergeNote, stackMergeRequestOf, stackMergeStep } from "../stacked-pulls/stack-merge.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 
 /**

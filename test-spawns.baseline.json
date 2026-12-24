@@ -323,7 +323,7 @@
     "src/ticket-mode/seat-prompt/prompt-session-ticket-host.test.ts",
     "src/ticket-mode/serve-ticket-only-host.test.ts",
     "src/ticket-mode/server/search-ignore.test.ts",
-    "src/ticket-mode/stack-rebase.test.ts",
+    "src/ticket-mode/stacked-pulls/stack-rebase.test.ts",
     "src/ticket-mode/ticket-process/process.host.test.ts",
     "src/ticket-mode/unrouted-waits/running.test.ts",
     "src/ticket-mode/worktree-command.test.ts",

@@ -9,7 +9,7 @@ import { ticketOf } from "./kept-pulls-fixture.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
-import { logged } from "./stack-sweep-fixture.ts";
+import { logged } from "./stacked-pulls/stack-sweep-fixture.ts";
 
 export const NOW = 1_000_000;
 export const KEY = "A11-1";

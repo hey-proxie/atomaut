@@ -4,8 +4,8 @@ import { conflictRoundLeft, type ConflictAt, type ConflictOn } from "../queue/qu
 import { mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
-import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep, type ConflictRound, type RestackBelow, type RestackDone } from "../stack-restack.ts";
-import { mergeable } from "../stack-rebase.ts";
+import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep, type ConflictRound, type RestackBelow, type RestackDone } from "../stacked-pulls/stack-restack.ts";
+import { mergeable } from "../stacked-pulls/stack-rebase.ts";
 import { applyRestackOutcome, settleWithoutRestack, type MemberRestack } from "../pool-restack-close.ts";
 import { askUpdate } from "../pool-checks.ts";
 import { restackMembers } from "../pool-restack-members.ts";

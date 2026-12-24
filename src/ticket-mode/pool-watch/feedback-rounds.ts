@@ -10,7 +10,7 @@ import { rerunCancelledGate } from "../pool-cancelled-gate.ts";
 import { conflictLines } from "../pool-outcome.ts";
 import { isWatched, mergesBase } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { afterConflictCleared, stackBaseIn } from "../stack-rebase.ts";
+import { afterConflictCleared, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
 import { recordBlockAsked } from "../queue/queue-pull-heads.ts";
 import { markBlocks, type ApprovedPull } from "../queue/run-log.ts";
 import { blocksToAnswer, type StaleBlock } from "../board-view/stale-block.ts";

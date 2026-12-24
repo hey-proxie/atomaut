@@ -9,7 +9,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { type Blocker, type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { repoOfProject } from "../ticket-picking/project-repo.ts";
-import { remoteHead } from "../stack-rebase.ts";
+import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import { repoOf } from "../board-view/pull-status-and-notes.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";

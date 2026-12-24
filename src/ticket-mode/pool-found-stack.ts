@@ -19,7 +19,7 @@ import { log } from "./pool-state.ts";
 import { mergeFlowOf } from "./pool-watch.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { logOf, type RunEvent } from "./queue/run-log.ts";
-import { isRestackedNote, memberNamedBy } from "./stack-restack.ts";
+import { isRestackedNote, memberNamedBy } from "./stacked-pulls/stack-restack.ts";
 
 /** A read for a pull request's base or files, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";

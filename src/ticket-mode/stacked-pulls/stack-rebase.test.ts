@@ -9,11 +9,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { defaultGit, type Git } from "./worktree-ready/worktree.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
 import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
-import { conflictsIn } from "./worker-files/worker-files.ts";
+import { conflictsIn } from "../worker-files/worker-files.ts";
 
 /**
  * Real git with every `GIT_*` scrubbed, synchronous for the test's own setup.
@@ -270,7 +270,7 @@ test("A11-116: a stacked branch is read from its remote, and its base is kept re
 
 test("A11-150: no source says a person resolves a stacked branch's conflict", () => {
   const phrase = ["a person", "resolves it"].join(" ");
-  const src = fileURLToPath(new URL("../", import.meta.url));
+  const src = fileURLToPath(new URL("../../", import.meta.url));
   assert.equal(spawnSync("grep", ["-rl", phrase, src], { encoding: "utf8" }).stdout, "", "no file under src/ says it");
 });
 

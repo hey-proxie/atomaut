@@ -1,16 +1,16 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { leftAlone } from "./board-view/pull-status-and-notes.ts";
-import type { StackBaseRecord } from "./board-view/view-types-and-filters.ts";
-import { find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import type { TicketSettings } from "./settings/settings.ts";
-import { conflictLine } from "./worker-files/worker-files.ts";
-import type { Generated } from "./generated-files/declared.ts";
-import { regenerationWords } from "./generated-files/conflict-words.ts";
-import type { Git } from "./worktree-ready/worktree.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { leftAlone } from "../board-view/pull-status-and-notes.ts";
+import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { find, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { TicketSettings } from "../settings/settings.ts";
+import { conflictLine } from "../worker-files/worker-files.ts";
+import type { Generated } from "../generated-files/declared.ts";
+import { regenerationWords } from "../generated-files/conflict-words.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** The file `ticket:worktree --from` writes beside a ticket's files: the repository, branch and commit its worktree was made from. */
 export const STACK_BASE_FILE = "stack-base.json";

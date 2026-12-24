@@ -8,7 +8,7 @@ import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "./pool-tracker.ts";
 import { retargetNote } from "./board-view/pull-status-and-notes.ts";
-import { STACK_MERGE_ASK_AGAIN_MS } from "./stack-merge.ts";
+import { STACK_MERGE_ASK_AGAIN_MS } from "./stacked-pulls/stack-merge.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { writeHolds } from "./merge-holds/store.ts";
 

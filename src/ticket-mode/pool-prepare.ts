@@ -25,7 +25,7 @@ import { unclonedNames } from "./pool-org-repos.ts";
 import { isPlanning, runChoice, runPlace, update } from "./pool-state.ts";
 import { heldClaims } from "./board-view/overlap-hold.ts";
 import { repoOf, stackedOn } from "./board-view/pull-status-and-notes.ts";
-import { STACK_BASE_FILE } from "./stack-rebase.ts";
+import { STACK_BASE_FILE } from "./stacked-pulls/stack-rebase.ts";
 import { pluginProblems } from "./plugins.ts";
 import { hostFactsOf } from "./plugin-contract.ts";
 import { type RunPlace } from "./pool-paths.ts";

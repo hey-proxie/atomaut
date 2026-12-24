@@ -9,7 +9,7 @@ import { log, messageOf, update } from "./pool-state.ts";
 import { moveOutcomeHeads } from "./queue/queue-pull-heads.ts";
 import type { ConflictAt } from "./queue/queue-conflict-rounds.ts";
 import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { closeComment, closeNote, emptyMember, holdsOwnFile, isEmptyMemberNote, isClosedMemberNote, isRestackedNote, looksEmpty, restackFeedback, restackNote, type CloseOutcome, type ConflictRound, type EmptyMemberInput, type RestackBelow, type RestackDone, type RestackOutcome } from "./stack-restack.ts";
+import { closeComment, closeNote, emptyMember, holdsOwnFile, isEmptyMemberNote, isClosedMemberNote, isRestackedNote, looksEmpty, restackFeedback, restackNote, type CloseOutcome, type ConflictRound, type EmptyMemberInput, type RestackBelow, type RestackDone, type RestackOutcome } from "./stacked-pulls/stack-restack.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
 /** The feedback is read for its files and its head, which no account's own words change, so it names no account as the board's own. */

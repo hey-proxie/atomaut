@@ -7,7 +7,7 @@ import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "./queue/queue-transitions.ts";
 import { update } from "./pool-state.ts";
-import { afterConflictCleared, mergeable, mergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "./stack-rebase.ts";
+import { afterConflictCleared, mergeable, mergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "./stacked-pulls/stack-rebase.ts";
 
 /**
  * The branch the run `entry` was branched from, as the pool `ctx` keeps it: the one it recorded, or the one `ticket:worktree --from` wrote, matched to its blocker or, for a plan step stacked on the open pull request of the step before it (A11-557),

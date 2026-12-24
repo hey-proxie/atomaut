@@ -13,7 +13,7 @@ import { worktreesIn } from "./pool-paths.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import type { Git } from "./worktree-ready/worktree.ts";
 import { regionClaimsOf } from "./region-claims.ts";
-import { remoteHead } from "./stack-rebase.ts";
+import { remoteHead } from "./stacked-pulls/stack-rebase.ts";
 import { DEFAULT_BRANCH_REFS, declaredPaths } from "./generated-files/read.ts";
 import { withinTime } from "../install/time-limit.ts";
 import type { PoolContext } from "./pool-context.ts";

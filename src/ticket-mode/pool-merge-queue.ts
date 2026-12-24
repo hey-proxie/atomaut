@@ -14,7 +14,7 @@ import { log, messageOf } from "./pool-state.ts";
 import { type FailedRead, queueStep, type QueueEvent, type QueuePull, type QueueRound, type QueueStep, type ReadJob } from "./pr-state-machine/pr-state-machine.ts";
 import { holdNoteOf } from "./merge-holds/person.ts";
 import { isHeld } from "./merge-holds/store.ts";
-import { isRefusalNote, stackMergeRequestOf } from "./stack-merge.ts";
+import { isRefusalNote, stackMergeRequestOf } from "./stacked-pulls/stack-merge.ts";
 import { conflictLine } from "./worker-files/worker-files.ts";
 import { queueRegenerationWords } from "./generated-files/conflict-words.ts";
 import type { Generated } from "./generated-files/declared.ts";

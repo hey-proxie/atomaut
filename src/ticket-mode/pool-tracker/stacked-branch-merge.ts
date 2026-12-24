@@ -11,7 +11,7 @@ import { settledRun } from "../pool-restack-close.ts";
 import { startStackConflictRound } from "../pool-watch.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { afterMerge, conflictFeedback, mergeBaseIn, mergeDue, mergeable, mergesMovedBlocker, protectStack, remoteHead, type MergeResult, stackBaseIn, stackRef } from "../stack-rebase.ts";
+import { afterMerge, conflictFeedback, mergeBaseIn, mergeDue, mergeable, mergesMovedBlocker, protectStack, remoteHead, type MergeResult, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import { attemptAsync } from "../../lib/attempt.ts";

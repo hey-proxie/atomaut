@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { stackBaseFile, writeStackBase } from "../stack-rebase.ts";
+import { stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import { createPool, herdrName, publishDir, ticketDir } from "../pool.ts";
 import { approve, queuePublish, pauseQueue } from "../queue/queue-transitions.ts";

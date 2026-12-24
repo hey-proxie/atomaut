@@ -8,7 +8,7 @@ import { recordStackBase } from "../queue/queue-transitions.ts";
 import { mergeCommand } from "../pool-outcome.ts";
 import { log, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "../stack-rebase.ts";
+import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
