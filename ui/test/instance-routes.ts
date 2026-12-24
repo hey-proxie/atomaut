@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { BrowserContext, Page, Response, Route } from "playwright-core";
-import { locate } from "../../src/ticket-mode/ui-build.ts";
+import { locate } from "../../src/ticket-mode/ui-server/ui-build.ts";
 import { answerFor, type Request, type Stand } from "./fixtures.ts";
 import { UI_ROOT } from "./site.ts";
 

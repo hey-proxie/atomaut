@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext } from "playwright-core";
-import { captureName, pngSize, type Size } from "../../src/ticket-mode/capture.ts";
+import { captureName, pngSize, type Size } from "../../src/ticket-mode/ui-server/capture.ts";
 import { UI_ROOT } from "./site.ts";
 
 /** The two screens a page is shown at: a desktop's and a phone's. Only the widths are fixed; the full-page capture shows the whole page at either height. */

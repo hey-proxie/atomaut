@@ -45,7 +45,7 @@ import { createLastKnown, lastKnownDir, type LastKnown } from "./last-known.ts";
 import type { Forward } from "./remote-proxy.ts";
 import { readTicketSettings, type TicketSettings } from "./settings.ts";
 import { refuseOnListenFailure, startExitCode } from "./start-exit.ts";
-import { isAssetPath, movedFromNext, servedCandidates } from "./ui-build.ts";
+import { isAssetPath, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
 import { startLoopMonitor, type LoopReading } from "./loop-delay.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";

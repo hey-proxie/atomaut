@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
-import { parseTicketSettings, readTicketSettings } from "./settings.ts";
-import { readSettingsView } from "./settings-read.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { parseTicketSettings, readTicketSettings } from "../settings.ts";
+import { readSettingsView } from "../settings-read.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 /** The facts the throwaway host file is built from. The tests read it with the reader the instance uses, so a key renamed on either side breaks them rather than a capture. */
 const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir: "/tmp/cap/bin", port: 47901, uiPort: 47902, keyPath: "/tmp/cap/linear-key" };

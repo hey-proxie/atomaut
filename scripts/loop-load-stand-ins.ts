@@ -4,7 +4,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { captureHost, HERDR_STUB } from "../src/ticket-mode/capture.ts";
+import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings.ts";
 
 export const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");

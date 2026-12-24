@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { locate } from "../../src/ticket-mode/ui-build.ts";
+import { locate } from "../../src/ticket-mode/ui-server/ui-build.ts";
 import { requireBuild, UI_ROOT } from "./site.ts";
 
 const DIST = join(UI_ROOT, "dist");

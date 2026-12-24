@@ -7,12 +7,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
-import { memoryDrain } from "./pool-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { createBoard } from "../server.ts";
+import { parseTicketSettings } from "../settings.ts";
+import { memoryDrain } from "../pool-fixture.ts";
 import { nextVersion, toolFolderReads, type UpdateReads } from "./update-next.ts";
 
 /**

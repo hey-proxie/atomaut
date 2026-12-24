@@ -24,7 +24,7 @@ import { runVersions } from "../../ticket-mode/queue/queue-pins.ts";
 import { longWaits } from "../../ticket-mode/board-view/long-waits.ts";
 import { readWaitDays } from "./doctor-wait-days.ts";
 import { readSpans } from "./doctor-spans.ts";
-import { findBuild, buildCandidates, UI_BUILD_DIR } from "../../ticket-mode/ui-build.ts";
+import { findBuild, buildCandidates, UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
 import { declaresUiBuild } from "../update/ui-asset.ts";
 import { pluginCopiesOf } from "../../ticket-mode/pool-pin.ts";
 import { pluginProblems } from "../../ticket-mode/plugins.ts";

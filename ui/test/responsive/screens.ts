@@ -1,5 +1,5 @@
 import type { Browser, Locator, Page } from "playwright-core";
-import type { Size } from "../../../src/ticket-mode/capture.ts";
+import type { Size } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { boxOf, drawn, openAt, PHONE, type Opened } from "./layout.ts";
 import { DETAIL_KEY } from "./responsive-stand.ts";
 

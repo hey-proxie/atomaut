@@ -19,7 +19,7 @@ import type { QueuedWritten } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import { defaultDrainStore, updateNoteOf } from "../pool-drain.ts";
 import { runningToolVersion, toolDir } from "../../install/tool-copy/tool-versions.ts";
-import { nextVersion, toolFolderReads } from "../update-next.ts";
+import { nextVersion, toolFolderReads } from "../ui-server/update-next.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { markQueuedBy } from "../queue/run-log.ts";
 import { enqueue, find, type PlanFirst } from "../queue/queue-entries-and-outcomes.ts";

@@ -8,7 +8,7 @@ import { fetchMissingUiBuild } from "../../install/tool-copy/tool-install.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { declaresUiBuild, type UiSource } from "../../install/update/ui-asset.ts";
 import { runningToolVersion } from "../../install/tool-copy/tool-versions.ts";
-import { fileHeaders, findBuild, isPage, isReleaseFolder, locate } from "../ui-build.ts";
+import { fileHeaders, findBuild, isPage, isReleaseFolder, locate } from "./ui-build.ts";
 import { missingBuildPage, updatingPage } from "./pages.ts";
 
 /** The page's content security policy: its own origin's scripts and images, and inline styles and scripts, which the built UI's island bootstrap and its old-address redirect use. */

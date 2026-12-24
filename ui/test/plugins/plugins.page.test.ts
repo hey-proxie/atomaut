@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { captureName } from "../../../src/ticket-mode/capture.ts";
+import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { MessagingState } from "../../../src/plugins/view.ts";
 import type { ViewConnection } from "../../src/api/types.ts";
 import { boardSizedStand, HERE, PERSONAL, type Stand } from "../fixtures.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { captureHost } from "../capture.ts";
+import { captureHost } from "../ui-server/capture.ts";
 import { herdrName } from "../pool.ts";
 import { fixtureInstance, type FixtureInstance } from "./fixture-instance.ts";
 

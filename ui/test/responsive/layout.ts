@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
-import type { Size } from "../../../src/ticket-mode/capture.ts";
+import type { Size } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { serveResponsive, type Options } from "./responsive-stand.ts";
 
 /** The canvas's frames: a phone, a tablet upright and a tablet on its side. */
