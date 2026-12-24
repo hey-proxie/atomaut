@@ -22,50 +22,54 @@ type Names = Readonly<{ calls: ReadonlySet<string>; modifiable: ReadonlySet<stri
 export type Import = Readonly<{ target: string; name: string; local: string }>;
 
 /**
- * Every test title of a file, in the order the file writes them. PURE.
+ * One file, parsed once for everything that is read from it. Doc comments are not parsed: nothing here reads them. PURE.
  * @param path the file's path, whose extension says how it is parsed
  * @param source the file's text
+ * @returns the parsed file
+ */
+export function parseSource(path: string, source: string): ts.SourceFile {
+  const options = { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone };
+  return ts.createSourceFile(path, source, options, false, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+}
+
+/**
+ * Every test title of a file, in the order the file writes them. PURE.
+ * @param file the parsed file
  * @param importedWrappers the names under which the file imports another file's wrappers
  * @returns one entry for each registering call
  */
-export function readTitles(path: string, source: string, importedWrappers: readonly string[] = []): Title[] {
-  const file = parse(path, source);
+export function readTitles(file: ts.SourceFile, importedWrappers: readonly string[] = []): Title[] {
   const imported = importedNamesOf(file);
   const nodes = nodesOf(file);
   const names = { ...imported, calls: new Set([...imported.calls, ...importedWrappers, ...wrappersAmong(nodes, imported)]) };
   return nodes.flatMap((node) => {
     const argument = titleArgumentOf(node, names);
-    return argument === undefined ? [] : [titleOf(path, argument, file)];
+    return argument === undefined ? [] : [titleOf(argument, file)];
   });
 }
 
 /**
  * The wrappers a file declares. PURE.
- * @param path the file's path
- * @param source the file's text
+ * @param file the parsed file
  * @returns their names
  */
-export function wrappersOf(path: string, source: string): string[] {
-  const file = parse(path, source);
+export function wrappersOf(file: ts.SourceFile): string[] {
   return wrappersAmong(nodesOf(file), importedNamesOf(file));
 }
 
 /**
  * The names a file imports by `{ … }` from a relative path. PURE.
- * @param path the file's path, which the specifiers are relative to
- * @param source the file's text
+ * @param file the parsed file, whose path the specifiers are relative to
  * @returns one entry for each name
  */
-export function relativeImportsOf(path: string, source: string): Import[] {
-  return parse(path, source).statements.filter(ts.isImportDeclaration).flatMap((declaration) => {
+export function relativeImportsOf(file: ts.SourceFile): Import[] {
+  return file.statements.filter(ts.isImportDeclaration).flatMap((declaration) => {
     const specifier = specifierOf(declaration);
     if (!specifier.startsWith(".")) return [];
-    const target = posix.join(posix.dirname(path), specifier);
+    const target = posix.join(posix.dirname(file.fileName), specifier);
     return importedElementsOf(declaration).map((element) => ({ target, name: (element.propertyName ?? element.name).text, local: element.name.text }));
   });
 }
-
-const parse = (path: string, source: string): ts.SourceFile => ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 
 const specifierOf = (declaration: ts.ImportDeclaration): string => (declaration.moduleSpecifier as ts.StringLiteral).text;
 
@@ -208,12 +212,12 @@ const isNamedTitle = (property: ts.ObjectLiteralElementLike): boolean => propert
 
 /**
  * The entry for one title expression.
- * @param path the file that holds it
  * @param argument the expression
- * @param file the parsed file, for the source text
+ * @param file the parsed file that holds it
  * @returns the title, plain or not
  */
-function titleOf(path: string, argument: ts.Expression, file: ts.SourceFile): Title {
+function titleOf(argument: ts.Expression, file: ts.SourceFile): Title {
+  const path = file.fileName;
   const plain = plainTextOf(argument);
   return plain === undefined ? { path, text: argument.getText(file).replace(/\s+/g, " "), plain: false } : { path, text: plain, plain: true };
 }

@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
-import { readTitles } from "./read-titles.ts";
+import { parseSource, readTitles } from "./read-titles.ts";
 
-const read = (source: string, path = "a.test.ts"): string[] => readTitles(path, source).map((title) => `${title.plain ? "" : "~"}${title.text}`);
+const read = (source: string, path = "a.test.ts"): string[] => readTitles(parseSource(path, source)).map((title) => `${title.plain ? "" : "~"}${title.text}`);
 
 const CASES = [
   { name: "tests in nested describes, whose own titles are not counted", source: `describe("outer", () => { describe("inner", () => { it("one", () => {}); }); test("two", () => {}); });`, titles: ["one", "two"] },

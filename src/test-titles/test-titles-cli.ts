@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { readTitles, relativeImportsOf, wrappersOf, type Title } from "./read-titles.ts";
+import { parseSource, readTitles, relativeImportsOf, wrappersOf, type Title } from "./read-titles.ts";
 import { verdictOf } from "./test-titles.ts";
 
 const USAGE = "usage: test-titles-cli.ts --base <rev> --head <rev> [--checkout <dir>]";
@@ -100,10 +100,10 @@ export function readSides({ base, head, checkout }: Args): Sides {
  * @returns their titles
  */
 function titlesOfFiles(git: Git, tree: Tree, paths: readonly string[]): Title[] {
-  const sources = [...textsOf(git, tree, paths)].map(([path, source]) => ({ path, source, imports: relativeImportsOf(path, source) }));
+  const sources = [...textsOf(git, tree, paths)].map(([path, source]) => parseSource(path, source)).map((file) => ({ file, imports: relativeImportsOf(file) }));
   const targets = sources.flatMap(({ imports }) => imports.map(({ target }) => target)).filter((target) => tree.has(target));
-  const wrappers = new Map([...textsOf(git, tree, targets)].map(([path, source]) => [path, new Set(wrappersOf(path, source))]));
-  return sources.flatMap(({ path, source, imports }) => readTitles(path, source, imports.filter(({ target, name }) => wrappers.get(target)?.has(name)).map(({ local }) => local)));
+  const wrappers = new Map([...textsOf(git, tree, targets)].map(([path, source]) => [path, new Set(wrappersOf(parseSource(path, source)))]));
+  return sources.flatMap(({ file, imports }) => readTitles(file, imports.filter(({ target, name }) => wrappers.get(target)?.has(name)).map(({ local }) => local)));
 }
 
 /**
