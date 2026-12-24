@@ -29,7 +29,7 @@ const CHECK_ROWS = Array.from({ length: 6 }, (_, n) => ({ name: `check ${n}`, ok
 function pluginsChecking(ended: Promise<unknown>, limitMs: number) {
   const plugin = (name: string) => ({ plugin: defaultCatalog().plugins.find((candidate) => candidate.name === name)!,
     module: { doctorChecks: () => ended.then(() => CHECK_ROWS) } as unknown as PluginModule });
-  return { load: async () => ({ loaded: [], unbuilt: [plugin("linear"), plugin("github")], refusals: [] }), limitMs };
+  return { load: async () => ({ loaded: [], unbuilt: [plugin("linear"), plugin("github")], refusals: [] }), limitMs, version: "v0.0.0" };
 }
 
 const queue = hostShapedQueue();
