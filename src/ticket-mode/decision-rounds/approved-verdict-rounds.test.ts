@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log-capture.ts";
-import { EDITED, queuedBoard, rules, watch } from "../body-change-fixture.ts";
+import { blockedAt50, EDITED, holdSlots, KEY, queuedBoard, rules, watch } from "../body-change-fixture.ts";
+import { logOf } from "../queue/run-log.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 type Run = Awaited<ReturnType<typeof queuedBoard>>;
@@ -66,6 +67,27 @@ test("HEY-363: a round that also answers a conflict is not marked, and stays", a
   assert.equal(run.entry().phase, "queued");
   assert.deepEqual(dropsOf(run), []);
 });
+
+test("HEY-363: a round that also answers a red check is not marked", async () => {
+  const run = await blockedAt50({});
+  await rerunOfRedCheck(run);
+  Object.assign(run.pull, { feedback: redGate(Date.now() + 60_000) });
+  holdSlots(run);
+  await watch(run);
+  const round = logOf(run.fixture.store.get(), KEY).find((event) => event.kind === "round");
+  assert.match(round?.kind === "round" ? String(run.fixture.store.get().entries[0]?.feedback) : "", /gate/);
+  assert.equal(round !== undefined && "blocks" in round, false);
+});
+
+const redGate = (failedAt: number) => ({ failing: ["gate"], failures: [{ name: "gate", detailsUrl: "https://github.com/a11ign/nbl-ui-netbox/actions/runs/1/job/2" }], failedAt });
+
+/** Has the board of `run` see its head's check red with no review to answer, so that it reruns the check once before a worker is asked. */
+async function rerunOfRedCheck(run: Awaited<ReturnType<typeof blockedAt50>>): Promise<void> {
+  const { reviews } = run.pull;
+  Object.assign(run.pull, { reviews: [], feedback: redGate(40) });
+  await watch(run);
+  Object.assign(run.pull, { reviews });
+}
 
 test("HEY-363: a second open pull request that is not approved keeps the round", async () => {
   const run = await queuedBoard();

@@ -24,7 +24,7 @@ export async function queuedBoard(deps: Partial<PoolDeps> = {}, over: Partial<Fa
 }
 
 /** A board whose reviewer ended after looking at the head, and requested changes; `deps` replaces parts of the pool's. */
-async function blockedAt50(deps: Partial<PoolDeps>) {
+export async function blockedAt50(deps: Partial<PoolDeps>) {
   const run = await board(deps);
   await run.ask();
   run.reviewer.wrote(run.ref, null);
@@ -39,7 +39,7 @@ export function rules(run: Awaited<ReturnType<typeof board>>, state: "CHANGES_RE
 }
 
 /** Records the run of `run` as ended, and leaves it no slot, so a queued round waits. */
-function holdSlots(run: Awaited<ReturnType<typeof board>>): void {
+export function holdSlots(run: Awaited<ReturnType<typeof board>>): void {
   const queue = logEvent(run.fixture.store.get(), KEY, { at: 15, body: { kind: "finished", outcome: "ready-pr" } });
   run.fixture.store.set({ ...queue, max: 0 });
 }
