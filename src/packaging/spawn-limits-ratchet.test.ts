@@ -16,7 +16,7 @@ import { branchOffList, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 type Limits = Record<string, number>;
 
 /** The size of the first list, in files and in programs: the most it may hold wherever no base can be read. Lower both when the list has shrunk a long way. */
-const FIRST = { files: 158, programs: 24_397 };
+const FIRST = { files: 150, programs: 24_045 };
 
 const limitsIn = (text: string): Limits => (JSON.parse(text) as { files: Limits }).files;
 const listed = (): Limits => limitsIn(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8"));

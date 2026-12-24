@@ -12,8 +12,8 @@ import { countsDir, SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 
 /** The most programs a test file that is not in the list may start. */
 export const TEST_SPAWN_LIMIT = 50;
-/** PROVISIONAL: how far over its listed number a file may run, for the difference between runs. The owner measures that spread and sets this. */
-export const SPAWN_MARGIN_PERCENT = 20;
+/** How far over its listed number a file may run. In three runs on one server, 185 of the 190 files that start 30 programs or more started the same number each time, and none differed by more than 10%. */
+export const SPAWN_MARGIN_PERCENT = 10;
 export const SPAWN_LIST_FILE = "spawn-limits.baseline.json";
 export const SPAWN_COUNTS_FILE = join(".rstest", "spawn-counts.json");
 const COMMANDS_NAMED = 4;
