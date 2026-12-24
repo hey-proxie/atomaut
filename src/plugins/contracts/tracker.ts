@@ -275,6 +275,9 @@ export type TrackerSetup = Readonly<{
   createEpic(team: string, epic: Readonly<{ title: string; description: string }>): Promise<Readonly<{ key: string }>>;
 }>;
 
+/** A ticket `changedSince` names (contract 1.16): its key, and the ISO time the tracker last updated it. */
+export type ChangedTicket = Readonly<{ key: string; updatedAt: string }>;
+
 export interface TicketSource {
   /**
    * The team's states and labels, and their creation (contract 1.14, HEY-8): what `atomaut doctor` checks a new project's tracker with. A source without it cannot be checked, which doctor says.
@@ -399,6 +402,11 @@ export interface TicketSource {
    * Throws when the tracker cannot be asked.
    */
   texts?(keys: readonly string[]): Promise<ReadonlyMap<string, TicketText>>;
+  /**
+   * Every ticket updated at or after `since` (ms), archived ones included, each with its key and `updatedAt` (contract 1.16, HEY-288). The board reads a ticket's state and text again only when this names it with a new
+   * `updatedAt`, so a change of state or description must move it. A failure part way fails the whole read. A source without it has every ticket read at each refresh. Throws when the tracker cannot be asked.
+   */
+  changedSince?(since: number): Promise<readonly ChangedTicket[]>;
   /**
    * Every comment the tracker lists on the ticket `key`, in any order (contract 1.8): a planner and a worker are briefed with them, oldest first, because a later comment can correct or supersede the
    * description. The claim records {@link claim} writes are left out, since only the tracker's source knows their form. A comment written by an integration, or by someone outside the tracker's workspace, is kept,

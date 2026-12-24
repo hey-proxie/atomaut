@@ -47,20 +47,22 @@ import { syncBoardSignals } from "./board-signals/sweep.ts";
 import { syncBoardFiling } from "./board-filing/sweep.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { errorLine } from "./error-line.ts";
+import { beginTrackerPass, type TrackerPass } from "./tracker-changes/changed-tickets.ts";
 
 /**
  * Ask the tracker where each finished run's ticket and pull requests stand, so a run whose pull requests merged reads as completed, except a partial run whose ticket the tracker's integration completed, which is put back (A11-178) once the merged bodies are read, since a merged `Closes` or `Partial:` decides over the outcome's `partial`
  * (A11-181), and which tickets block each queued run, so a relation changed in the tracker and a blocker finished outside the queue both count. A refused read
- * changes nothing.
+ * changes nothing. A ticket's state and text are read again only when the tracker says it changed (HEY-288, {@link beginTrackerPass}).
  */
 export async function refreshTracker(ctx: PoolContext): Promise<void> {
   const { store } = ctx;
   // A refused or hung read is recorded on the runs it was for and said in the log (A11-364); the next refresh asks again.
   await readBlockersRecorded(ctx, store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key));
+  const pass = await beginTrackerPass(ctx);
   const keys = unsettledKeys(store.get());
   if (keys.length > 0) {
     try {
-      await askTracker(ctx, keys);
+      await askTracker(ctx, keys, pass.states);
     } catch {
       // the tracker could not be asked: the next refresh asks again
     }
@@ -81,8 +83,9 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
   await noteAfterMerge(ctx);
   // What each queued run's blockers' merged pull requests found reaches its planner, and a change in a ticket's description reaches its stamped plan or its live worker (A11-167).
   await learnFromBlockers(ctx);
-  const followed = await attemptAsync(() => followTicketTexts(ctx));
+  const followed = await attemptAsync(() => followTicketTexts(ctx, pass.texts));
   if (!followed.ok) log(`the tickets' texts and priorities could not be followed, and are asked for again at the next refresh: ${messageOf(followed.error)}`);
+  pass.finish();
   // Last, so a restore the tracker is slow to answer delays none of the reads above.
   await restoreStranded(ctx);
   // The heads of the queued runs' stacked blockers come after the tracker's own reads: a git read per branch must not delay them.
@@ -94,9 +97,9 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
   await syncReliabilityWatches(ctx).then(() => syncBoardSignals(ctx)).then(() => syncBoardFiling(ctx));
 }
 
-async function askTracker(ctx: PoolContext, keys: readonly string[]): Promise<void> {
-  if (ctx.source.stateTypes !== undefined) {
-    const states = await ctx.source.stateTypes(keys);
+async function askTracker(ctx: PoolContext, keys: readonly string[], stateTypes: TrackerPass["states"]): Promise<void> {
+  if (stateTypes !== undefined) {
+    const states = await stateTypes(keys);
     update(ctx, (queue) => recordTrackerStates(queue, states));
   }
   if (ctx.source.pullStates !== undefined) {

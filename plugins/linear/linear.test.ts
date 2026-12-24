@@ -264,6 +264,27 @@ test("the Linear source reads updatedAt with a ticket and texts in one request",
   assert.match(JSON.parse(String(requests[0].init.body)).query, /description updatedAt priority/);
 });
 
+/**
+ * A page of the changed tickets' read.
+ * @param keys the keys of the tickets on the page, each updated at the same time
+ * @param endCursor the cursor of the next page, null on the last
+ */
+const changedPage = (keys: string[], endCursor: string | null) => ({ data: { issues: { nodes: keys.map((identifier) => ({ identifier, updatedAt: "2026-12-23T16:14:25.062Z" })), pageInfo: { hasNextPage: endCursor !== null, endCursor } } } });
+
+test("HEY-288: changedSince() asks for the tickets updated at or after the time, archived ones included, and follows its pages to the end", async () => {
+  const { fetch, requests } = linear([changedPage(["HEY-1"], "c1"), changedPage(["HEY-2"], null)]);
+  const changed = await linearSource({ key: "k", fetch }).changedSince!(Date.parse("2026-12-23T16:00:00.000Z"));
+  assert.deepEqual(changed, [{ key: "HEY-1", updatedAt: "2026-12-23T16:14:25.062Z" }, { key: "HEY-2", updatedAt: "2026-12-23T16:14:25.062Z" }]);
+  const [first, second] = requests.map(({ init }) => JSON.parse(String(init.body)) as { query: string; variables: unknown });
+  assert.match(first.query, /\$since: DateTimeOrDuration!.*includeArchived: true, filter: \{ updatedAt: \{ gte: \$since \} \}/);
+  assert.deepEqual([first.variables, second.variables], [{ since: "2026-12-23T16:00:00.000Z", after: null }, { since: "2026-12-23T16:00:00.000Z", after: "c1" }]);
+});
+
+test("HEY-288: changedSince() fails as a whole when a later page does", async () => {
+  const { fetch } = linear([changedPage(["HEY-1"], "c1"), { errors: [{ message: "page two refused" }] }]);
+  await assert.rejects(linearSource({ key: "k", fetch }).changedSince!(0), /page two refused/);
+});
+
 test("detachPlan() deletes the uploads titled as asked, leaves every other attachment, and repeats without error", async () => {
   const links = { url: "https://github.com/a11ign/x/pull/3", title: "a pull request" };
   const upload = (id: string, title: string) => ({ id, url: `https://uploads.linear.app/org/${id}`, title });

@@ -413,7 +413,7 @@ function writesOf(held: Tickets, comments: { key: string; text: string }[], clai
 const textOf = (ticket: Ticket): TicketText => ({ description: ticket.description, updatedAt: ticket.updatedAt ?? EPOCH, priority: ticket.priority });
 
 /** The reads: what the board lists, looks up and asks of the tracker. */
-function readsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
+function readsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "changedSince" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
   return {
     async assigned() {
       calls.push("assigned");
@@ -441,6 +441,7 @@ function readsOf(held: Tickets, calls: string[], comments: readonly { key: strin
     },
     stateTypes: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, heldOf(held, key).statusType] as const] : []))),
     texts: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, textOf(heldOf(held, key).ticket)] as const] : []))),
+    changedSince: changesOf(held, calls),
     // The people's comments, then the ones the board posted, written as the key's person at the fake's epoch, as a tracker lists every comment on the ticket.
     async readComments(key) {
       calls.push(`readComments ${key}`);
@@ -459,6 +460,26 @@ function readsOf(held: Tickets, calls: string[], comments: readonly { key: strin
     claims: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.claimant === undefined ? [] : [[key, held.get(key)!.claimant!] as const]))),
     projectSummaries: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.ticket.projectSummary === undefined ? [] : [[key, held.get(key)!.ticket.projectSummary!] as const]))),
   };
+}
+
+/**
+ * Contract 1.16's `changedSince` over `held`. A ticket's `updatedAt` here is when the fake first saw it as it is now, whatever write changed it, so it moves on every change and never otherwise. The call is recorded in `calls`.
+ */
+function changesOf(held: Tickets, calls: string[]): NonNullable<TicketSource["changedSince"]> {
+  const seen = new Map<string, { as: string; at: number }>();
+  return async (since) => {
+    calls.push("changedSince");
+    return [...held].map(([key, entry]) => ({ key, at: changedAt(seen, key, entry) })).filter(({ at }) => at >= since).map(({ key, at }) => ({ key, updatedAt: new Date(at).toISOString() }));
+  };
+}
+
+function changedAt(seen: Map<string, { as: string; at: number }>, key: string, { ticket, statusType }: Held): number {
+  const as = JSON.stringify([statusType, ticket]);
+  const last = seen.get(key);
+  if (last?.as === as) return last.at;
+  const at = Math.max(Date.now(), (last?.at ?? 0) + 1);
+  seen.set(key, { as, at });
+  return at;
 }
 
 /** The project picker's reads (contract 1.9): the projects the open tickets are in, a project's open tickets as one page, and a search of the open tickets by key or by words of the title. */
