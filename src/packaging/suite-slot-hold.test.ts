@@ -302,7 +302,7 @@ describe("the typecheck runs at low priority and takes no slot", () => {
 
   test("both `typecheck` scripts go through `suite-slot-hold.ts low`", () => {
     const script = (manifest: string): string => JSON.parse(readFileSync(join(REPO, manifest), "utf8")).scripts.typecheck;
-    assert.match(script("package.json"), /^node src\/suite-slot-hold\.ts low -- tsc --noEmit /);
+    assert.match(script("package.json"), /^node src\/suite-slot-hold\.ts low -- env NODE_OPTIONS="[^"]*" tsc --noEmit /);
     if (existsSync(join(REPO, "ui/package.json"))) assert.match(script("ui/package.json"), /^node \.\.\/src\/suite-slot-hold\.ts low -- sh -c 'astro check && tsc --noEmit /);
   });
 

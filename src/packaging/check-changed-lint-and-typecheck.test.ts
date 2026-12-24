@@ -153,11 +153,28 @@ const typecheck = (root: string) => spawnSync("node", [TSC_ENTRY, ...typecheckFl
 
 /** The flags of this repository's `typecheck` script, which the cases below run as written. */
 function typecheckFlags(): string[] {
-  const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts.typecheck;
-  const lowPriority = "node src/suite-slot-hold.ts low -- tsc ";
-  assert.ok(script.startsWith(lowPriority), script);
-  return script.slice(lowPriority.length).split(" ");
+  return typecheckScript().flags;
 }
+
+/** This repository's `typecheck` script, cut at its `tsc`: what starts it, and the flags it gets. */
+function typecheckScript(): { launcher: string; flags: string[] } {
+  const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts.typecheck;
+  const cut = script.indexOf(" tsc ");
+  assert.ok(script.startsWith("node src/suite-slot-hold.ts low -- ") && cut !== -1, script);
+  return { launcher: script.slice(0, cut), flags: script.slice(cut + " tsc ".length).split(" ") };
+}
+
+/** The `NODE_OPTIONS` that `tsc` would get from the `typecheck` script, run by a shell as `npm run` does, when the caller's is `inherited`. */
+function typecheckNodeOptions(inherited: string | undefined): string {
+  const printed = spawnSync("sh", ["-c", `${typecheckScript().launcher} node -p process.env.NODE_OPTIONS`], { cwd: REPO, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: inherited } });
+  assert.equal(printed.status, 0, printed.stderr);
+  return printed.stdout.trim();
+}
+
+test("the typecheck script states its heap, and a caller's own NODE_OPTIONS wins", () => {
+  assert.equal(typecheckNodeOptions(undefined), "--max-old-space-size=4096");
+  assert.equal(typecheckNodeOptions("--max-old-space-size=6144"), "--max-old-space-size=4096 --max-old-space-size=6144");
+});
 
 test("the typecheck script runs incrementally and keeps its build info under node_modules/.cache", () => {
   const flags = typecheckFlags();

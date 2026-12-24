@@ -249,6 +249,8 @@ export type PoolContext = Readonly<{
   reviewerOn: boolean;
   reviewerFile: string;
   reviewerMemory: ReviewerMemory;
+  /** The seats' heads as the pool last read them from, or wrote them to, the reviewer memory file (HEY-341): one the file says otherwise, another process wrote. */
+  reviewerFileHeads: Map<string, string>;
   reviewer: ReviewerPort | undefined;
   /** The reviewer plugin was asked about and is off, or on (A11-161): what the board says of reviews. */
   reviewerState: ReviewerState;
@@ -383,7 +385,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const removing = new Set<string>();
   const batches = plansInBatches(settings.planner);
   const reviewerOn = startsReviewers(settings);
-  const { reviewerFile, reviewerMemory } = reviewerMemoryOf(deps, store);
+  const { reviewerFile, reviewerMemory, reviewerFileHeads } = reviewerMemoryOf(deps, store);
   const { reviewer, reviewerState } = reviewerGateOf(deps);
   const { started: reviewerStarted, resumed: reviewerResumed, reposts: reviewerReposts, rereviewed: reviewerRereviewed } = reviewerMemory;
   const closing = new Map<string, ReviewerRef>();
@@ -396,7 +398,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const finishing = new Set<string>();
   return {
     looks: looksOf(deps, log), store, settings, source, codeHost, hook, deps, herdr, herdrAsync, herdrCall, herdrProbe, wait, now, calls: deps.calls ?? callOutcomes, gate, transcripts, codexSessions, git, feedbackIgnores, hostFile, stallMs, session, misses, answered, rebasing: new Set<string>(),
-    startedHere, attaching, cloning: new Map<string, Promise<string>>(), cloneSweep: new SweepGate(), attachRetries, writeRetries, telling: new Set<string>(), answering: new Set<string>(), pendingMoves, removing, batches, reviewerOn, reviewerFile, reviewerMemory, reviewer, reviewerState, offPulls: new Set<string>(), publisher: deps.publisher, reviewerStarted, reviewerResumed,
+    startedHere, attaching, cloning: new Map<string, Promise<string>>(), cloneSweep: new SweepGate(), attachRetries, writeRetries, telling: new Set<string>(), answering: new Set<string>(), pendingMoves, removing, batches, reviewerOn, reviewerFile, reviewerMemory, reviewerFileHeads, reviewer, reviewerState, offPulls: new Set<string>(), publisher: deps.publisher, reviewerStarted, reviewerResumed,
     reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), capSaid: new Set<string>(), capping: new Map<string, Promise<void>>(), fit: newFitState(), waitReading: new Set<string>(), restart: new FirstPass(),
     reseating: new Map<string, Reseat>(), envLost: new Map<string, readonly string[]>(), paneEnv: deps.paneEnv ?? livePaneEnv(herdrCall, settings.herdrSession),
     paneClaudeStart: deps.paneClaudeStart ?? livePaneClaudeStart(herdrCall, settings.herdrSession),
@@ -458,7 +460,7 @@ function reviewerMemoryOf(deps: PoolDeps, store: QueueStore) {
   if (remembered !== undefined && !remembered.unreadable && reviewerMemory !== remembered.memory) moveFileAtStart(reviewerFile, store.get().repoMoves);
   if (deps.reviewerHeads !== undefined) { for (const [label, head] of reviewerMemory.heads) deps.reviewerHeads.set(label, head); reviewerMemory.heads = deps.reviewerHeads; }
   if (deps.reviewerSeen !== undefined) { for (const [instance, at] of reviewerMemory.seen) deps.reviewerSeen.set(instance, at); reviewerMemory.seen = deps.reviewerSeen; }
-  return { reviewerFile, reviewerMemory };
+  return { reviewerFile, reviewerMemory, reviewerFileHeads: new Map(reviewerMemory.heads) };
 }
 
 /**

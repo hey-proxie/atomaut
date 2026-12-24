@@ -57,7 +57,7 @@ async function world() {
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const memory = noReviewerMemory();
-  const ctx = { reviewer, reviewerStarted: memory.started, reviewerRereviewed: memory.rereviewed, reviewerReposts: memory.reposts, reviewerMemory: memory, codeHost: host, now: () => NOW } as unknown as PoolContext;
+  const ctx = { reviewer, reviewerStarted: memory.started, reviewerRereviewed: memory.rereviewed, reviewerReposts: memory.reposts, reviewerMemory: memory, reviewerFileHeads: new Map(), codeHost: host, now: () => NOW } as unknown as PoolContext;
   const asked = recorded();
   const pass = (read: RestartRead) => restartReviewersAfter(ctx, read, asked.seams);
   return { ...asked, host, reviewer, memory, ctx, pass };

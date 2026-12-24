@@ -73,7 +73,8 @@ export const rememberReviewers = (ctx: PoolContext): void => {
   if (!reviewerOn) return;
   adoptRememberedReviewers(ctx);
   const written = attempt(() => writeReviewerMemory(reviewerFile, reviewerMemory));
-  if (!written.ok) log(`${reviewerFile} cannot be written, so a restart may start a reviewer again: ${messageOf(written.error)}`);
+  if (written.ok) keepFileHeads(ctx, reviewerMemory.heads);
+  else log(`${reviewerFile} cannot be written, so a restart may start a reviewer again: ${messageOf(written.error)}`);
 };
 
 /**
@@ -258,6 +259,12 @@ type Answers = AnsweredBy & Readonly<{ replies: readonly ReviewerReply[]; askedD
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();
+
+/** The records of reviews under way, of every pool: nothing waits for one but {@link reviewsRecorded}. */
+const reviewRecords = new Set<Promise<void>>();
+
+/** Settles once the reviews being recorded now are on their records (HEY-341): for a test, which must not remove a pool's state folder while one is still to be written there. */
+export const reviewsRecorded = (): Promise<unknown> => Promise.all(reviewRecords);
 
 /** The prefix of the `refusedHeads` key under which a claim problem is said, by its reason (A11-172). A reason is not a `url@head`, so no head's key can clash with it. */
 const CLAIM_PROBLEM = "claim:";
@@ -958,13 +965,21 @@ function startedCleanOf(ctx: PoolContext, { url, head, started, kind }: Readonly
   const key = `${url}@${head}`;
   if (started.unclaimed === undefined) ctx.reviewerMemory.unclaimed.delete(key);
   else ctx.reviewerMemory.unclaimed.set(key, started.unclaimed);
-  recordStart(ctx.reviewerMemory.starts, { key, at: ctx.now(), restart: kind.restarts === true });
+  keepStart(ctx, { key, seat: started.label, restart: kind.restarts === true });
   ctx.fit.reviewerKeys.set(runUnitName(started.label), reviewerKeys(ctx, url));
   rememberReviewers(ctx);
   log(`${url}: started ${started.label} ${kind.says} ${head.slice(0, 8)}`);
   if (kind.recorded === ctx.reviewerStarted) sayGreenGap(ctx, url, head, key);
   if (started.tookOver !== undefined) log(`${url}: ${started.tookOver}`);
   return { refusal: null, tookOver: started.tookOver ?? null, label: started.label, ...withUnclaimed(started.unclaimed) };
+}
+
+/** Counts the start of `key` in `ctx`, a restart when `restart` says so, and keeps with its look the `seat` its reviewer was started in, so its review is still counted once the seat is given up (HEY-341). */
+function keepStart(ctx: PoolContext, { key, seat, restart }: Readonly<{ key: string; seat: string; restart: boolean }>): void {
+  recordStart(ctx.reviewerMemory.starts, { key, at: ctx.now(), restart });
+  const { looks } = ctx.reviewerMemory;
+  const look = looks.get(key);
+  if (look !== undefined) looks.set(key, { ...look, seat });
 }
 
 /**
@@ -1677,9 +1692,10 @@ function recordReviewBeside(ctx: PoolContext, seen: SeenReview): void {
   const key = `${seen.pr}@${seen.head}@${seen.posted}`;
   if (busy.has(key)) return;
   busy.add(key);
-  void recordReview(ctx, seen)
+  const record: Promise<void> = recordReview(ctx, seen)
     .catch((err: unknown) => log(`${seen.pr}: the reviewer's tokens for its review at ${seen.head.slice(0, 8)} could not be recorded (${messageOf(err)})`))
-    .finally(() => busy.delete(key));
+    .finally(() => { busy.delete(key); reviewRecords.delete(record); });
+  reviewRecords.add(record);
 }
 
 /**
@@ -1691,7 +1707,7 @@ function recordReviewBeside(ctx: PoolContext, seen: SeenReview): void {
 export async function recordReview(ctx: PoolContext, seen: SeenReview): Promise<void> {
   const held = heldBy(ctx, seen.pr);
   if (held?.outcomeRun === undefined || holdsReview(held.outcomeRun, seen)) return;
-  const label = [...ctx.reviewerMemory.heads].find(([, head]) => head === seen.head)?.[0];
+  const label = seatOfReview(ctx, seen);
   const read = label === undefined
     ? { unreadable: `the board holds no reviewer seat for ${seen.pr} at ${seen.head.slice(0, 8)}` }
     : await reviewerTurns({ dir: ctx.codexSessions, label, after: reviewTurnsAfter(held.outcomeRun, seen.pr), now: ctx.now() });
@@ -1701,6 +1717,11 @@ export async function recordReview(ctx: PoolContext, seen: SeenReview): Promise<
   update(ctx, (queue) => recordOutcomeRun(queue, entry.ticket.key, ended.outcomeRun));
   if ("unreadable" in read) log(`${entry.ticket.key}: the reviewer's tokens for its review of ${seen.pr} could not be read: ${read.unreadable}`);
   appendOutcomeSaying(ctx.settings.stateDir, ended.record);
+}
+
+/** The seat of the reviewer of the head `head` of `pr`: the one its start kept in `looks`, or the one `heads` says holds the head, for a reviewer the pool did not start. */
+function seatOfReview({ reviewerMemory: { heads, looks } }: PoolContext, { pr, head }: SeenReview): string | undefined {
+  return looks.get(`${pr}@${head}`)?.seat ?? [...heads].find(([, held]) => held === head)?.[0];
 }
 
 /**
@@ -1822,10 +1843,25 @@ export function adoptRememberedReviewers(ctx: PoolContext): void {
   const { memory } = readReviewerMemory(reviewerFile);
   adoptStartedHeads(ctx, memory);
   for (const key of memory.rereviewed) if (!reviewerDropped.has(rereviewKey(key))) reviewerRereviewed.add(key);
-  for (const [label, head] of memory.heads) reviewerMemory.heads.set(label, head);
+  adoptWrittenHeads(ctx, memory);
   for (const [instance, at] of memory.seen) reviewerMemory.seen.set(instance, Math.max(at, reviewerMemory.seen.get(instance) ?? at));
   for (const [instance, at] of reviewerMemory.seen) if (ctx.now() - at >= REVIEW_LEASE_MS) reviewerMemory.seen.delete(instance);
   adoptUnclaimed(ctx, memory);
+}
+
+/**
+ * Takes in the seats' `heads` that another process wrote to the file (HEY-341): one that differs from what the pool `ctx` last read or wrote there. A head the file still holds from then is old news: the pool's
+ * own stands, a newer one and a seat it has since removed alike. Taking it would write the earlier head back, and the reviews of every later head would find no seat.
+ */
+function adoptWrittenHeads(ctx: PoolContext, { heads }: ReviewerMemory): void {
+  for (const [label, head] of heads) if (ctx.reviewerFileHeads.get(label) !== head) ctx.reviewerMemory.heads.set(label, head);
+  keepFileHeads(ctx, heads);
+}
+
+/** Keeps in the pool's `reviewerFileHeads` the `heads` the memory file now holds. */
+function keepFileHeads({ reviewerFileHeads }: PoolContext, heads: ReadonlyMap<string, string>): void {
+  reviewerFileHeads.clear();
+  for (const [label, head] of heads) reviewerFileHeads.set(label, head);
 }
 
 /**

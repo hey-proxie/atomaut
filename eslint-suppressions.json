@@ -1481,6 +1481,25 @@
       "count": 1
     }
   },
+  "src/host-kernel.test.ts": {
+    "clean-code-book/max-block-statements": {
+      "count": 2
+    },
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "src/host-kernel.ts": {
+    "clean-code-book/error-handling-is-one-thing": {
+      "count": 16
+    },
+    "clean-code-book/max-block-statements": {
+      "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 4
+    }
+  },
   "src/host-pnpm.ts": {
     "clean-code-book/error-handling-is-one-thing": {
       "count": 4
@@ -5577,7 +5596,7 @@
       "count": 32
     },
     "clean-code-book/max-block-statements": {
-      "count": 16
+      "count": 15
     },
     "max-lines": {
       "count": 1

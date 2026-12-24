@@ -49,7 +49,7 @@ import { allowanceHolds, keptSlots, markWriterRunning, markWriterStarting, nextS
 import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "./short-run-turn/start.ts";
 import { toolPinOf } from "./pool-pin.ts";
 import { recordPublishPin, recordToolPin } from "./queue/queue-pins.ts";
-import { isDraining } from "./pool-drain.ts";
+import { isDraining, isRebootHeld } from "./pool-drain.ts";
 import { repoHoldReason } from "./repo-holds/holds.ts";
 import { heldRuns, noteFillCompleted, noteFillEarly, noteFillHeld, noteFillHolding, noteRunStarted } from "./pool-figures.ts";
 import { clearRunDir, current, prepare, prepareBatch, talkSession, writeBoardRunFiles, writeRunFiles } from "./pool-prepare.ts";
@@ -69,7 +69,10 @@ import { withoutKeys } from "../lib/without-keys.ts";
 import { errorLine } from "./error-line.ts";
 
 /** How the short runs open (HEY-284). Each is a function of this module, declared below. */
-const STARTERS: Starters = { publish: (ctx) => startPublish(ctx), writer: (ctx, run) => startWriter(ctx, run), preflight: (ctx) => preflightHold(ctx) };
+const STARTERS: Starters = { publish: (ctx) => unlessRebootHeld(ctx, () => startPublish(ctx)), writer: (ctx, run) => unlessRebootHeld(ctx, () => startWriter(ctx, run)), preflight: (ctx) => preflightHold(ctx) };
+
+/** Runs `start`, unless a reboot holds the starts of the pool `ctx`: the run then stays queued. Asked at the start itself, since a wait came before it. */
+const unlessRebootHeld = (ctx: PoolContext, start: () => Promise<void>): Promise<void> => (isRebootHeld(ctx) ? Promise.resolve() : start());
 
 /** herdr waits on Claude's start; a slow one has been measured past 30 s (`wake.ts`'s start budget), so a start gets 90. */
 const START_TIMEOUT_MS = 90_000;
@@ -286,6 +289,9 @@ export async function readHeads(ctx: PoolContext, keys: readonly string[]): Prom
   update(ctx, (queue) => recordHeads(queue, heads));
 }
 
+/** Whether the pool `ctx` starts nothing more, asked after a wait: the instance is stopping, or the host is draining for a reboot. */
+const isShutToStarts = (ctx: PoolContext): boolean => ctx.fillState.isStopping() || isRebootHeld(ctx);
+
 /** A stacked review round's merge before it starts, when there is nothing to merge in, or none could be made (A11-150). */
 const NO_MERGE = { held: null, feedback: null } as const;
 
@@ -355,6 +361,7 @@ function pathsIn(files: readonly string[], plan: string | null): { paths: string
 
 /** Why a pass starts nothing on purpose (`holding` in the health figures): a restart does not mend either. */
 const DRAINING = "an update is draining, so no run starts until it has applied";
+const REBOOTING = "the host is draining for a kernel reboot, so no run starts";
 const STOPPING = "the instance is stopping, so no run starts";
 export const PREFLIGHT_FAILING = "a command of tickets.preflight fails, so no run starts";
 
@@ -373,7 +380,7 @@ const WHY_LISTED = 8;
  * What the overlap hold decides on is brought up to date from the queue alone, and a stack whose base is done is cleared.
  * A batch is planned together only while this machine's planner plans batches: otherwise each of its tickets is planned alone.
  * The instance may have been told to stop during the waits above: the stop counted the runs starting then, so a run this pass recorded now would be cut off by the exit.
- * A breaking update that is draining starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone. A draining pass is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board.
+ * A breaking update that is draining starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone. A drained kernel reboot holds them the same way (HEY-344), and is asked again before the starts that follow a wait. A draining pass is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board.
  * @param ctx the pool being filled
  */
 export async function fill(ctx: PoolContext): Promise<void> {
@@ -390,17 +397,26 @@ export async function fill(ctx: PoolContext): Promise<void> {
   const at = ctx.now();
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
   noteFillHeld(ctx, heldRuns(store.get(), at));
-  if (isDraining(ctx)) {
-    noteFillHolding(ctx, DRAINING);
-    noteFillCompleted(ctx);
-    noteFillEarly(ctx, DRAINING);
-    return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
-  }
+  if (isDraining(ctx)) return holdForDrain(ctx, DRAINING, "an update is draining, so nothing starts until it has applied");
+  if (isRebootHeld(ctx)) return holdForDrain(ctx, REBOOTING, REBOOTING);
   forgetBoardWaits(ctx);
   const short = nothingToOffer(ctx, at) ?? await startDueShortRuns(ctx, at, STARTERS);
   await openBesideShortRuns(ctx, short.opening, startChosenRuns({ ctx, load, cores, at, short }));
   await startWaitingRuns(ctx, at, STARTERS);
   noteFillCompleted(ctx);
+}
+
+/**
+ * A pass of a draining host: it starts nothing, and is a completed pass that ended early on purpose, with `holding` in the health figures and `said` in the log.
+ * @param ctx the pool being filled
+ * @param holding why it holds, as the health figures say it
+ * @param said why it holds, as the log says it
+ */
+function holdForDrain(ctx: PoolContext, holding: string, said: string): void {
+  noteFillHolding(ctx, holding);
+  noteFillCompleted(ctx);
+  noteFillEarly(ctx, holding);
+  saidWhyIdle(ctx, said);
 }
 
 /**
@@ -420,7 +436,7 @@ async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: 
   const held = preflight !== undefined ? preflight : await preflightOfStarts(ctx, starts);
   if (!none) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
   saidWhyIdle(ctx, none ? fitHold(unfit) ?? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
-  if (held === null && !ctx.fillState.isStopping()) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
+  if (held === null && !isShutToStarts(ctx)) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
 }
 
 /** The ticket runs a pass of `ctx` starts at `at`, under a `load` on so many `cores`: the due deciding rounds of `short`, then those chosen beside what the due short runs took; and why each run that does not fit the host does not. */
@@ -919,7 +935,7 @@ export function talkTo(ctx: PoolContext, key: string): void {
  */
 async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   const { now } = ctx;
-  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || ctx.fillState.isStopping()) return;
+  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || isShutToStarts(ctx)) return;
   if (queued.batch !== undefined) update(ctx, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
   update(ctx, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, now(), workerOf(ctx)), [entry.ticket.key], toolPinOf(ctx)));
@@ -1029,8 +1045,17 @@ export async function takeTicket(ctx: PoolContext, run: Entry): Promise<void> {
  * @param queuedBatch the queued runs of the batch
  */
 async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Promise<void> {
-  const { now } = ctx;
   const batch = await withoutSettled(ctx, queuedBatch);
+  await unlessRebootHeld(ctx, () => openBatch(ctx, batch));
+}
+
+/**
+ * Records the runs of a batch as starting and opens their one planning run, or each alone when fewer than two are left to plan.
+ * @param ctx the pool
+ * @param batch the queued runs of the batch that are still wanted
+ */
+async function openBatch(ctx: PoolContext, batch: readonly Entry[]): Promise<void> {
+  const { now } = ctx;
   updateEach(ctx, batch, (queue, key) => recordToolPin(markStarting(queue, key, now(), workerOf(ctx)), [key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   try {

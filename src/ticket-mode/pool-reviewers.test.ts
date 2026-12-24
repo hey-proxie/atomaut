@@ -5,8 +5,12 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import type { ReviewState } from "./reviewer-port.ts";
-import { briefOf, reviewNewHeads } from "./pool-reviewers.ts";
+import { adoptRememberedReviewers, briefOf, rememberReviewers, reviewNewHeads } from "./pool-reviewers.ts";
+import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
+import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
+import { poolFixture } from "./pool-fixture.ts";
 import { escalationList } from "./escalation.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -116,4 +120,66 @@ test("A11-257: a plan the board cannot read is not a plan with no decisions: the
   assert.match(brief.planDecisions ?? "", /write a "Note \(not a finding\)" about it and approve on that point/);
   assert.equal(brief.escalation, escalationList(), "the list still goes with it");
   assert.ok(written.some((line) => /A11-203: .*so its reviewer is told the plan's decisions are unknown/.test(line)), written.join(""));
+});
+
+const SEAT = "reviewer-nbl-ui-netbox-1";
+
+/** `reviewer`, recording in `heads` the head of each seat it starts. */
+const recordingHeads = (reviewer: Reviewer, heads: Map<string, string>): Reviewer => ({
+  ...reviewer,
+  start: async (ref, brief, how) => {
+    const started = await reviewer.start(ref, brief, how);
+    if (!("refusal" in started)) heads.set(SEAT, ref.head);
+    return started;
+  },
+});
+
+/** A pool with the reviewer on, over one open green pull request, whose reviewer port records the head of each seat it starts, as the real port does. */
+async function reviewingPool() {
+  await loadReviewerGate();
+  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false } });
+  const host = createFakeCodeHost("worker-bot");
+  const { url } = host.seedPull("a11ign/nbl-ui-netbox", 1, { head: "h1", settled: true, trust: "inside" });
+  const heads = new Map<string, string>();
+  const reviewer = createFakeReviewer();
+  await reviewer.load();
+  const pool = fixture.restart({ codeHost: host, reviewer: recordingHeads(reviewer, heads), reviewerHeads: heads });
+  const file = reviewerMemoryPath(fixture.settings.stateDir);
+  return { pool, heads, url, pull: host.pullAt(url)!, remembered: () => readReviewerMemory(file).memory };
+}
+
+test("HEY-341: the second head a seat reviews is remembered, in the pool and in its memory file", async () => {
+  const run = await reviewingPool();
+  await run.pool.reviewNewHeads();
+  run.pull.head = "h2";
+  await run.pool.reviewNewHeads();
+  assert.equal(run.heads.get(SEAT), "h2", "the port's own map");
+  assert.equal(run.remembered().heads.get(SEAT), "h2", "the file");
+  assert.equal(typeof run.remembered().looks.get(`${run.url}@h2`)?.seat, "string", "and the look keeps the seat the reviewer was started in");
+});
+
+/** The parts of a pool that taking in and writing the reviewers' memory touch, over a file of its own. */
+function remembering() {
+  const ctx = { reviewerOn: true, reviewerFile: join(tmpDir("heads-"), "reviewers.json"), reviewerFileHeads: new Map<string, string>(), reviewerDropped: new Set<string>(), reviewerStarted: new Set<string>(), reviewerRereviewed: new Set<string>(),
+    reviewerMemory: readReviewerMemory("/nonexistent/reviewers.json").memory, now: () => 0 } as unknown as PoolContext;
+  ctx.reviewerMemory.heads.set(SEAT, "h1");
+  rememberReviewers(ctx);
+  return ctx;
+}
+
+test("HEY-341: a head ticket:review wrote to the memory file is taken in", () => {
+  const ctx = remembering();
+  const written = readReviewerMemory(ctx.reviewerFile).memory;
+  written.heads.set(SEAT, "h2");
+  writeReviewerMemory(ctx.reviewerFile, written);
+  adoptRememberedReviewers(ctx);
+  assert.equal(ctx.reviewerMemory.heads.get(SEAT), "h2");
+});
+
+test("HEY-341: a seat the pool removed does not come back from the memory file", () => {
+  const ctx = remembering();
+  ctx.reviewerMemory.heads.delete(SEAT);
+  rememberReviewers(ctx);
+  assert.equal(ctx.reviewerMemory.heads.has(SEAT), false);
+  assert.equal(readReviewerMemory(ctx.reviewerFile).memory.heads.has(SEAT), false);
 });

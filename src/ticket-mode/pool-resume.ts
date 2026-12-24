@@ -21,6 +21,7 @@ import { realExecAsync } from "../plugins/real-seams.ts";
 import { dirname, join } from "node:path";
 import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../herdr-agents.ts";
 import { HERDR_UNIT } from "../install/herdr-place.ts";
+import { readBootId } from "../install/reboot-hold.ts";
 import { IDLE_RESUME_MS } from "./idle-limit.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type RunPlace } from "./pool-paths.ts";
@@ -62,9 +63,6 @@ type RestartRecord = Readonly<{ bootId: string | null; herdrStartedAt: string | 
 
 /** Why this pass is a restart: the host booted, herdr's service started again, or this instance started. */
 export type Restart = "boot" | "herdr" | "instance";
-
-/** This boot's id, from the kernel; null off Linux. */
-function readBootId(): string | null { try { return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() || null; } catch { return null; } }
 
 /**
  * When `atomaut-herdr.service` last started, on the monotonic clock of this boot; null when it is not running under systemd, or the service manager cannot be asked. It is asked on every watch pass, and a
