@@ -232,6 +232,13 @@ test("A11-179: the pull request's body is read, for the `Blocked-by:` line that 
   assert.equal((await read(undefined))?.body, "", "a body GitHub does not give is empty");
 });
 
+test("HEY-369: when the body was last edited is read, null for never, and left out when the answer does not carry the field", async () => {
+  const read = async (lastEditedAt: string | null | undefined) => await readPullFeedback(URL, "me", { snapshots: answering({ ...pullWith(), lastEditedAt }).run });
+  assert.equal((await read(at(5)))?.bodyEditedAt, ms(5));
+  assert.equal((await read(null))?.bodyEditedAt, null);
+  assert.equal(Object.hasOwn(await read(undefined) ?? {}, "bodyEditedAt"), false);
+});
+
 test("A11-291: `armed` says whether auto-merge is on for the pull request, and is left out when the answer does not carry the field", async () => {
   const armedOf = async (autoMergeRequest: { enabledAt: string } | null | undefined) => (await readPullFeedback(URL, "worker-bot", { snapshots: answering(pullWith({ autoMergeRequest })).run }));
   assert.equal((await armedOf({ enabledAt: at(5) }))?.armed, true, "auto-merge is enabled");

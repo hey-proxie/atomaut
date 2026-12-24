@@ -15,6 +15,8 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { setSignals, loadSignals, type BoardSignal } from "../board-signals/store.ts";
+import { OTHER_RED } from "../body-checks/body-rerun.ts";
+import { readBodyRed } from "../body-checks/read.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import { reviewNoteOf } from "../merge-holds/person.ts";
@@ -27,7 +29,7 @@ import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
 import { reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
-import { type FollowedRead, problemWords, stateLine } from "./problem.ts";
+import { bodyActOf, type FollowedRead, problemWords, stateLine } from "./problem.ts";
 import type { Told } from "./queue-removal.ts";
 import { watchQueue } from "./queue-requeue.ts";
 import { dropFollowed, type FollowedLook, type FollowedProblem, type FollowedPull, keepLook, loadFollowed } from "./store.ts";
@@ -78,7 +80,14 @@ async function lookAt(ctx: PoolContext, pull: FollowedPull): Promise<void> {
   const state = await ctx.codeHost.readReviewState(pull.url);
   if (state === null || ctx.reviewer === undefined) return;
   if (feedback.head !== null && feedback.head !== state.head) return;
-  await lookAtHead(ctx, pull, { state, feedback, isApprovalRed: await onlyApprovalRed(ctx, state) });
+  await lookAtHead(ctx, pull, await readOf(ctx, pull.url, { state, feedback }));
+}
+
+/** The look's reads of the pull request at `url` on `ctx`: the `state` and `feedback` read already, whether it is red only for want of an approval, and else what its red checks are to its description. */
+async function readOf(ctx: PoolContext, url: string, { state, feedback }: Pick<FollowedRead, "state" | "feedback">): Promise<FollowedRead> {
+  const isApprovalRed = await onlyApprovalRed(ctx, state);
+  const body = feedback.failing.length === 0 || isApprovalRed ? OTHER_RED : await readBodyRed(ctx, url, feedback);
+  return { state, feedback, isApprovalRed, body };
 }
 
 /** Ask for the review the head of `read` owes, and record how the followed `pull` stands on `ctx`. */
@@ -91,12 +100,12 @@ async function lookAtHead(ctx: PoolContext, pull: FollowedPull, read: FollowedRe
   keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words: problem?.words ?? held, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
 }
 
-/** What waits on a person about `pull` at the head of `read`, with what is `told` of the merge queue, or null; a review's hold (`held`) is said beside it, and is no cause of its own. Its time is `ctx`'s when the words are new. The removal's own words on what to do stand only when it is the one cause. */
+/** What waits on a person about `pull`, or is only watched, at the head of `read`, with what is `told` of the merge queue, or null; a review's hold (`held`) is said beside it, and is no cause of its own. Its time is `ctx`'s when the words are new. The removal's own words on what to do stand only when it is the one cause. */
 function problemOf(ctx: PoolContext, pull: FollowedPull, { read, told, held }: Readonly<{ read: FollowedRead; told: Told | undefined; held: string | null }>): FollowedProblem | null {
   const causes = problemWords(read, told?.words ?? null);
   if (causes === null) return null;
   const words = held === null ? causes : `${causes}; ${held}`;
-  const act = told !== undefined && told.words === causes ? { act: told.act } : {};
+  const act = told !== undefined && told.words === causes ? { act: told.act } : bodyActOf(read, causes, pull.url);
   return { words, since: sinceOf(pull, { head: read.state.head, words }) ?? ctx.now(), ...act };
 }
 
@@ -188,20 +197,20 @@ function endFollowing(ctx: PoolContext, url: string, why: string): void {
 }
 
 /**
- * Write `needs_attention`'s items for the followed pull requests from the record: one for each with a problem. The file is written only when they changed.
+ * Write `needs_attention`'s items for the followed pull requests from the record: one for each with a problem, under "watching" while its description's rerun is to come. The file is written only when they changed.
  * @param ctx the board
  */
 export function writeFollowedSignals(ctx: PoolContext): void {
   const { stateDir } = ctx.settings;
   const signals = loadFollowed(stateDir).flatMap(signalOf);
-  const last = loadSignals(stateDir).filter(({ kind }) => kind === "followed-pull");
+  const last = loadSignals(stateDir).filter(({ kind }) => kind === "followed-pull" || kind === "followed-pull-waiting");
   if (JSON.stringify(signals) !== JSON.stringify(last)) setSignals(stateDir, "followed-pulls", signals);
 }
 
-/** The item of the followed pull request at `url`, as a list of one, or none when its last `look` found nothing that waits on a person. PURE. */
+/** The item of the followed pull request at `url`, as a list of one, or none when its last `look` found nothing to say. PURE. */
 function signalOf({ url, look }: FollowedPull): BoardSignal[] {
   if (look === null || look.problem === null) return [];
-  const { words, since, act: own = REVIEW_ACT } = look.problem;
+  const { words, since, act: own = REVIEW_ACT, isWaiting } = look.problem;
   const act = `${own}; or follow_pr(pull: "${url}", stop: true, confirm: true) ends the following`;
-  return [{ kind: "followed-pull", key: null, target: url, since, reason: `${pullLabel(url)} at ${look.head.slice(0, 7)} ${words}`, act }];
+  return [{ kind: isWaiting === true ? "followed-pull-waiting" : "followed-pull", key: null, target: url, since, reason: `${pullLabel(url)} at ${look.head.slice(0, 7)} ${words}`, act }];
 }

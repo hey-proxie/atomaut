@@ -9,10 +9,12 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { skipUnlessProgram } from "./lib/needs-program.ts";
+import { type BodyCheck, BODY_CHECKS_PATH, parseBodyChecks } from "./ticket-mode/body-checks/list.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filters with it");
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
+const BODY_CHECKS = `${REPO}${BODY_CHECKS_PATH}`;
 const ciText = readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8");
 const bodyEditText = readFileSync(`${REPO}.github/workflows/pr-body-edit.yml`, "utf8");
 
@@ -148,6 +150,29 @@ test("pr-body-edit's body and branch reach the script through env, never interpo
 });
 
 
+test("HEY-369: the body checks are listed in one file, which the repair step reads at its own commit and names none of", () => {
+  const script = bodyEdit.jobs.repair!.steps![0]!.run!;
+  const code = script.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
+  assert.match(code, /contents\/\.github\/body-checks\.json\?ref=\$GITHUB_SHA/);
+  const list = parseBodyChecks(readFileSync(BODY_CHECKS, "utf8"));
+  assert.ok(list !== null, "the board's parser accepts the file");
+  const names = [...list.checks.flatMap(({ job, step }) => [job, ...(step === undefined ? [] : [step])]), ...list.follows];
+  assert.deepEqual(names.filter((name) => code.includes(name)), [], "a name written into the script is a second copy");
+});
+
+test("HEY-369: each listed body check names a job of ci.yml, and each step a step of that job", () => {
+  const list = parseBodyChecks(readFileSync(BODY_CHECKS, "utf8"))!;
+  for (const check of list.checks) assertInCi(check);
+  for (const id of list.follows) assert.ok(ci.jobs[id] !== undefined, `${id} is a job of ci.yml`);
+});
+
+/** That `ci.yml` has the `job` of a listed check, and its `step`. */
+function assertInCi({ job, step }: BodyCheck): void {
+  const id = job.split(" / ")[0]!.replace(/ \(\d+\)$/, "");
+  assert.ok(ci.jobs[id] !== undefined, `${job} is a job of ci.yml`);
+  if (step !== undefined) assert.ok(ci.jobs[id]!.steps!.some(({ name }) => name?.startsWith(step)), `${job} has a step starting "${step}"`);
+}
+
 const REPOSITORY = "a11ign/agent-org";
 const HEAD = "2f3f57e1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const MOVED = "9999999999999999999999999999999999999999";
@@ -190,7 +215,7 @@ function runRepair(world: World, env: Record<string, string> = {}) {
   writeFileSync(join(dir, "script.sh"), step.run!);
   const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", join(dir, "script.sh")], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, ...step.env, REPOSITORY, HEAD_REF: "admin/a11-401-x", EVENT_HEAD: HEAD, WAIT_SECONDS: "60", POLL_SECONDS: "0", ...env },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, ...step.env, REPOSITORY, GITHUB_SHA: HEAD, HEAD_REF: "admin/a11-401-x", EVENT_HEAD: HEAD, WAIT_SECONDS: "60", POLL_SECONDS: "0", ...env },
   });
   const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
   return { status: result.status, out: `${result.stdout}${result.stderr}`, calls, reran: calls.some((call) => call.startsWith("run rerun")), listReads: calls.filter((call) => call.includes("/actions/workflows/ci.yml/runs")).length };
@@ -210,9 +235,10 @@ echo "$*" >> "${dir}/calls"
 filter=""; prev=""; for arg in "$@"; do [ "$prev" = "--jq" ] && filter="$arg"; prev="$arg"; done
 nth() { n=$(cat "${dir}/$1.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${dir}/$1.n"; f="${dir}/$1/$n"; [ -f "$f" ] || f="${dir}/$1/$(ls "${dir}/$1" | sort -n | tail -n1)"; echo "$f"; }
 case "$*" in
+  "api -H Accept: application/vnd.github.raw+json repos/${REPOSITORY}/contents/.github/body-checks.json?ref="*) cat "${BODY_CHECKS}" ;;
   "api repos/${REPOSITORY}/git/ref/heads/"*) jq -r "$filter" "$(nth heads)" ;;
   "api repos/${REPOSITORY}/actions/workflows/ci.yml/runs?head_sha="*) jq -r "$filter" "$(nth lists)" ;;
-  "api repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs"*) jq -r "$filter" "${dir}/jobs" ;;
+  "api repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs"*) cat "${dir}/jobs" ;;
   "run rerun ${RUN_ID} --repo ${REPOSITORY} --failed") echo "rerun requested" ;;
   *) echo "unexpected gh call: $*" >&2; exit 99 ;;
 esac
@@ -254,7 +280,7 @@ test("a ci run that failed in a test of suite (1) is not rerun: a body edit cann
   const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN, suiteOne("The tool's suite under rstest -- this shard's share"), job("changeset / changeset-required", "success")] });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.reran, false);
-  assert.match(result.out, /not in the changeset check, the test-titles check or the Closes check/);
+  assert.match(result.out, /failed, but in no body check/);
 });
 
 test("a ci run that failed in the changeset check AND elsewhere is not rerun: --failed would repeat the real failure", { skip: NEEDS_JQ }, () => {

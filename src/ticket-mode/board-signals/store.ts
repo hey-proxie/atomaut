@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 
 /** The kinds of signal, each one item kind of `needs_attention`. */
-export const BOARD_SIGNAL_KINDS = ["tracker-full", "workflow-not-starting", "ticketless-pull", "approval-not-covering-head", "unread-pull", "stalled", "target-missed", "filing-held", "idle-fill-cap", "claude-login", "needs-you", "run-frozen", "pressure-cause", "unblocked-idle", "long-wait", "reviewer-stalled", "board-load", "auto-update-stopped", "failure-repeats", "round-not-done", "release-failed", "scheduled-run-failed", "followed-pull", "review-hold-failed"] as const;
+export const BOARD_SIGNAL_KINDS = ["tracker-full", "workflow-not-starting", "ticketless-pull", "approval-not-covering-head", "unread-pull", "stalled", "target-missed", "filing-held", "idle-fill-cap", "claude-login", "needs-you", "run-frozen", "pressure-cause", "unblocked-idle", "long-wait", "reviewer-stalled", "board-load", "auto-update-stopped", "failure-repeats", "round-not-done", "release-failed", "scheduled-run-failed", "followed-pull", "followed-pull-waiting", "review-hold-failed"] as const;
 export type BoardSignalKind = (typeof BOARD_SIGNAL_KINDS)[number];
 
 /** The sources that write signals, each replacing its own list. */

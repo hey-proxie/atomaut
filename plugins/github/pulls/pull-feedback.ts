@@ -341,6 +341,7 @@ function waitOf(reading: Reading): Pick<PullFeedback, "pendingRequired" | "runni
     running: runningChecks(contexts, new Set([...requiredNamesOf(pr.baseRef), ...flowRequires])),
     cancelled: cancelledChecks(contexts, ask.policy),
     body: typeof pr.body === "string" ? pr.body : "",
+    ...(pr.lastEditedAt === undefined ? {} : { bodyEditedAt: time(pr.lastEditedAt) }),
     ...queueFeedback(pr),
   };
 }
