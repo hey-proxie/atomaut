@@ -7,7 +7,7 @@
  * on: a real conflict is said in the board's log, once for each head, and a person decides what becomes of it.
  */
 import type { UpdateBranchResult } from "../plugins/contracts/code-host.ts";
-import { askUpdate } from "./pool-checks.ts";
+import { askUpdate } from "./pool-checks/pool-checks.ts";
 import { sayOnce } from "./pool-reviewers.ts";
 import type { BaseMerge } from "./pool-outcome.ts";
 import { holdsWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";

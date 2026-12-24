@@ -1,24 +1,24 @@
 // @ts-check
-import type { FailingCheck, PullFeedback } from "../plugins/contracts/code-host.ts";
-import type { Flake } from "./pull-reading/flakes.ts";
-import { callsUnrelated, saysUnrelated } from "./pr-state-machine/failure-words.ts";
-import { decisionsOf } from "./decisions/ticket-decisions.ts";
-import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { type CheckHead } from "./board-view/view-types-and-filters.ts";
+import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { Flake } from "../pull-reading/flakes.ts";
+import { callsUnrelated, saysUnrelated } from "../pr-state-machine/failure-words.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { NO_FOREIGN_REDS, type ForeignReds, type ForeignRedsRead } from "./pool-foreign-checks.ts";
-import { log, messageOf } from "./pool-state.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { answerOverrun, type WatchedPull } from "./overrun/answer-overrun.ts";
-import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "./overrun/overrun-step.ts";
-import { NO_RERUN_ADVICE } from "./overrun/overrun-words.ts";
-import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "./pr-state-machine/pr-state-machine.ts";
-import { QUOTED_LINES, readCheck } from "./pool-checks/check-log-reading.ts";
-import { askUpdate, checksToAnswer, updateHeld, updateOnFix } from "./pool-checks/held-pull-update.ts";
-import { notOursAnswer } from "./pool-checks/held-check-owners.ts";
+import { log, messageOf } from "../pool-state.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { answerOverrun, type WatchedPull } from "../overrun/answer-overrun.ts";
+import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "../overrun/overrun-step.ts";
+import { NO_RERUN_ADVICE } from "../overrun/overrun-words.ts";
+import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
+import { QUOTED_LINES, readCheck } from "./check-log-reading.ts";
+import { askUpdate, checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
+import { notOursAnswer } from "./held-check-owners.ts";
 
 export { QUOTED_LINES, readCheck };
 export { askUpdate };
-export { infrastructureCause, registryCause } from "./pool-checks/check-log-reading.ts";
+export { infrastructureCause, registryCause } from "./check-log-reading.ts";
 
 /** A failing check with what its job's log says of it, as `pr-state-machine.ts` defines it: exported here too, where the log is read. */
 export type { ReadCheck };
@@ -330,7 +330,7 @@ async function repliesSayUnrelated(ctx: PoolContext, entry: Entry, { url, read }
  * @param self the board's own login
  */
 async function replyingAccounts(self: string): Promise<string[]> {
-  const trust = await import("../review/review-trust.ts").catch(() => null);
+  const trust = await import("../../review/review-trust.ts").catch(() => null);
   const workers = trust?.workersAppLogin() ?? null;
   return workers === null ? [self] : [self, workers];
 }

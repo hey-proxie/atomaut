@@ -4,11 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answerChecks } from "./pool-checks.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { CheckHead } from "./board-view/view-types-and-filters.ts";
-import type { PoolContext } from "./pool-context.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { CheckHead } from "../board-view/view-types-and-filters.ts";
+import type { PoolContext } from "../pool-context.ts";
 
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";
 const HEAD = "fc707690".padEnd(40, "0");

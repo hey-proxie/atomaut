@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The cancelled run that blocks an approved, armed pull request no ticket holds (A11-618): the board reruns it, as it does for a ticket's pull request (`../pool-cancelled-gate.ts`, A11-342, A11-403).
+ * The cancelled run that blocks an approved, armed pull request no ticket holds (A11-618): the board reruns it, as it does for a ticket's pull request (`../pool-checks/pool-cancelled-gate.ts`, A11-342, A11-403).
  *
  * a11ign/a11ign#5771 was a Dependabot bump approved at its head, armed, and BLOCKED behind three cancelled runs of `gate` (the group of `ci.yml`'s meta runs cancels the runs of a pull request's first labels). A ticket's pull request has them rerun, and
  * a pull request no ticket holds has no run to do it, so it sat BLOCKED and out of the merge queue. THE CASE, THE QUIET-HEAD TEST AND THE BOUNDS ARE THE TICKET PATH'S, NOT A SECOND RULE: {@link cancelledGateRuns}, {@link headIsBusy} and
@@ -8,7 +8,7 @@
  */
 import { messageOf, log } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { checksOf, cancelledGateRuns, headIsBusy } from "../pool-cancelled-gate.ts";
+import { checksOf, cancelledGateRuns, headIsBusy } from "../pool-checks/pool-cancelled-gate.ts";
 import { cancelledStep, type CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 import { cancelledRerunWords, type CancelledRerun } from "../board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";

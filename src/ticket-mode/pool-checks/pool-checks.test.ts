@@ -2,14 +2,14 @@
 // no-token: gh -- pure functions over a job log's text, and the fake code host that answers each read
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { errorLinesOfLog } from "../ci/ci-log-lines.ts";
+import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { answerChecks, infrastructureCause } from "./pool-checks.ts";
 import { foreignRedsOf, type ForeignReds } from "./pool-foreign-checks.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { type Flake, flakesView } from "./pull-reading/flakes.ts";
-import type { PoolContext } from "./pool-context.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { type Flake, flakesView } from "../pull-reading/flakes.ts";
+import type { PoolContext } from "../pool-context.ts";
 
 const stamped = (lines: string[]) => lines.map((line) => `2026-10-20T10:00:00.1234567Z ${line}`).join("\n");
 
@@ -94,7 +94,7 @@ test("A11-179: a check red on another run's pull request in the same repository 
   const answer = (outside: ReturnType<typeof other>) =>
     answerAfterRerun(ctx, mine, { open: [{ url: OWN_URL, read: feedback(["suite"]) }], reds: foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, outside]) });
   assert.deepEqual((await answer(other(["src/other/thing.ts"]))).heads[OWN_URL]?.step, "not-ours", "the same check is red where this run's files are not");
-  assert.deepEqual((await answer(other(["src/ticket-mode/pool-checks.ts"]))).heads[OWN_URL]?.step, "round", "a pull request that touches the run's region says nothing of it");
+  assert.deepEqual((await answer(other(["src/ticket-mode/pool-checks/pool-checks.ts"]))).heads[OWN_URL]?.step, "round", "a pull request that touches the run's region says nothing of it");
   assert.deepEqual((await answer(other(["src/other/thing.ts"], { filesComplete: false }))).heads[OWN_URL]?.step, "round", "a list of files cut short may touch it");
   const noPaths = own("A11-177", []);
   const free = await answerAfterRerun(ctx, noPaths, { open: [{ url: OWN_URL, read: feedback(["suite"]) }], reds: foreignRedsOf(ctx, [{ entry: noPaths, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, other(["src/other/thing.ts"])]) });

@@ -298,7 +298,7 @@ test("A11-437: the transition functions read no file, network or clock: the modu
   assertTransitionsWithClockBanned();
 });
 
-const TRANSITION_IMPORTS = ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./pool-checks.ts", "./board-view/pull-settled.ts", "./ticket-source/source.ts", "../lib/without-keys.ts"];
+const TRANSITION_IMPORTS = ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./pool-checks/pool-checks.ts", "./board-view/pull-settled.ts", "./ticket-source/source.ts", "../lib/without-keys.ts"];
 
 function transitionFiles(): string[] {
   const modules = readdirSync(MODULE_FOLDER).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort().map((name) => join(MODULE_FOLDER, name));

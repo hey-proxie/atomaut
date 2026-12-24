@@ -9,7 +9,7 @@
  */
 import type { PullFeedback, StackMergeFacts } from "../plugins/contracts/code-host.ts";
 import type { PoolContext } from "./pool-context.ts";
-import { askUpdate } from "./pool-checks.ts";
+import { askUpdate } from "./pool-checks/pool-checks.ts";
 import type { FoundMember } from "./pool-found-stack.ts";
 import { followHead } from "./pool-restack-close.ts";
 import { log } from "./pool-state.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 import { readEach } from "./pool-reads.ts";
-import { askUpdate } from "./pool-checks.ts";
+import { askUpdate } from "./pool-checks/pool-checks.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
 import { baseMergeLines, type BaseMerge } from "./pool-outcome.ts";
 import { baseMergeWords } from "./board-view/base-merge-words.ts";

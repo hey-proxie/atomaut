@@ -3,14 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answerChecks, type ReadCheck } from "./pool-checks.ts";
-import { callsUnrelated, failedTestOf, saysUnrelated } from "./pr-state-machine/failure-words.ts";
-import { type Flake, flakesView } from "./pull-reading/flakes.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
+import { callsUnrelated, failedTestOf, saysUnrelated } from "../pr-state-machine/failure-words.ts";
+import { type Flake, flakesView } from "../pull-reading/flakes.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ForeignReds } from "./pool-foreign-checks.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { CheckHead } from "./board-view/view-types-and-filters.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { CheckHead } from "../board-view/view-types-and-filters.ts";
+import type { PoolContext } from "../pool-context.ts";
 
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";
 const HEAD = "fc707690".padEnd(40, "0");
@@ -30,7 +30,7 @@ const SANDBOX = stamped(["FAIL  src/packaging/region-paths-checkout.test.ts > a 
  */
 const feedback = (failing: readonly string[], over: Partial<PullFeedback> = {}): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failing, failures: failing.map((name) => ({ name, detailsUrl: SUITE_JOB })), failedAt: null, conflicting: false,
-  mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files: ["src/ticket-mode/pool-checks.ts"], filesComplete: true, pendingRequired: [], ...over,
+  mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files: ["src/ticket-mode/pool-checks/pool-checks.ts"], filesComplete: true, pendingRequired: [], ...over,
 });
 const RED = feedback(["suite (2)"]);
 const GREEN = feedback([]);

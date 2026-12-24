@@ -155,7 +155,7 @@ const ROLL_UP_CHECK = /(^|[\s/])gate$/i;
 
 /**
  * Whether a check is the roll-up `gate`, which reports other jobs' results and names no cause of its own.
- * It is pure: ticket mode asks it of a red check (`ticket-mode/pool-checks.ts`).
+ * It is pure: ticket mode asks it of a red check (`ticket-mode/pool-checks/pool-checks.ts`).
  * @param name the check's name
  */
 export const isRollUpCheck = (name: string): boolean => ROLL_UP_CHECK.test(name);

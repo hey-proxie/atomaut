@@ -1,9 +1,9 @@
 /** The scenario of HEY-256's tests: a red check after a round that ended with no push, and one "not mine" reply on the pull request. A module of its own, so that a test can run it in another process too. */
 import { answerChecks } from "./pool-checks.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "./pool-context.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../pool-context.ts";
 
 export const BOARD = "x-scheduler[bot]";
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";

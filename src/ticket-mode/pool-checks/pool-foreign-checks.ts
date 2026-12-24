@@ -3,14 +3,14 @@
  * A check red on the head of the default branch, or on another open pull request whose files touch none of the run's plan paths, is red for a reason no diff of the run's changes can mend, so it gets no fix round.
  * "Fails identically" means the same check name fails: it is decided again on every watch from fresh reads, so a check main has since fixed goes back to the run, and one main reports passing brings its pull request up to date with main.
  */
-import { stackBlockersOf } from "./board-view/waits-on.ts";
-import { pathsOverlap } from "./board-view/overlap-hold.ts";
-import { openPulls } from "./board-view/view-types-and-filters.ts";
-import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { log, messageOf } from "./pool-state.ts";
-import { type PoolContext } from "./pool-context.ts";
-import type { DefaultBranchRed, PullFeedback } from "../plugins/contracts/code-host.ts";
-import { repositorySlugOf } from "./board-view/pull-url.ts";
+import { stackBlockersOf } from "../board-view/waits-on.ts";
+import { pathsOverlap } from "../board-view/overlap-hold.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { log, messageOf } from "../pool-state.ts";
+import { type PoolContext } from "../pool-context.ts";
+import type { DefaultBranchRed, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { repositorySlugOf } from "../board-view/pull-url.ts";
 
 /** One finished run of a watch pass, and what the pass read of its open pull requests. */
 export type PassRead = Readonly<{ entry: Entry; open: readonly Readonly<{ url: string; read: PullFeedback }>[] }>;

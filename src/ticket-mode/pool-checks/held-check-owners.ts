@@ -10,7 +10,7 @@ import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-ho
 import type { FixOwner, FixReads } from "../main-red/fix-owners.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
-import { type ForeignRedsRead } from "../pool-foreign-checks.ts";
+import { type ForeignRedsRead } from "./pool-foreign-checks.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";

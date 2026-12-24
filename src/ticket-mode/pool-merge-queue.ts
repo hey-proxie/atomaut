@@ -8,7 +8,7 @@ import type { QueueHead } from "./board-view/queue-head.ts";
 import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "./board-view/not-merging.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { failedTestOf } from "./pr-state-machine/failure-words.ts";
-import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "./pool-checks.ts";
+import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "./pool-checks/pool-checks.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { type FailedRead, queueStep, type QueueEvent, type QueuePull, type QueueRound, type QueueStep, type ReadJob } from "./pr-state-machine/pr-state-machine.ts";

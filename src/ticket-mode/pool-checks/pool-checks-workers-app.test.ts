@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { answerAfterReplyBy, BOARD } from "./pool-checks-reply-fixture.ts";
 
 const WORKERS = "x-workers[bot]";
@@ -35,7 +35,7 @@ test("HEY-256: the board's own login still counts where the workers are another 
 function boardReplyScript(): string {
   const url = (path: string) => JSON.stringify(new URL(path, import.meta.url).href);
   return `
-    const threw = await import(${url("../review/review-trust.ts")}).then(() => false, () => true);
+    const threw = await import(${url("../../review/review-trust.ts")}).then(() => false, () => true);
     const { answerAfterReplyBy, BOARD } = await import(${url("./pool-checks-reply-fixture.ts")});
     const { reruns } = await answerAfterReplyBy(BOARD);
     process.stdout.write(JSON.stringify({ threw, reruns }));
