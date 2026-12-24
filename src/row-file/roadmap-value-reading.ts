@@ -46,4 +46,3 @@ export function epicRoadmapValue(items: RoadmapItem[], tracker: Tracker): string
   const own = items.find((item) => item.number === tracker.board.number && item.owner.toLowerCase() === tracker.board.owner.toLowerCase());
   return own?.value ?? items.find((item) => item.value !== null)?.value ?? null;
 }
-
