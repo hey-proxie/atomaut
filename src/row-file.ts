@@ -19,8 +19,8 @@ import { fetchLabels as fetchIssueLabels } from "./row-claim.ts";
 import { launchGate } from "./board-snapshot-scope.ts";
 import { homeProjectDeclaration } from "./project-config.ts";
 import { loadLanes } from "./lane-ownership.ts";
-import { DISTINCT_FROM_FLAG, duplicateRowCheck } from "./duplicate-row.ts";
-import { homeHostConfig, primarySettingsOf, stateEntryPath } from "./host-config.ts";
+import { DISTINCT_FROM_FLAG, duplicateRowCheck, type DuplicateCheck } from "./duplicate-row.ts";
+import { homeHostConfig, primarySettingsOf, stateEntryPath, type HostConfig } from "./host-config.ts";
 import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG, bodyFromArgv, defaultRun, titleFromArgv } from "./row-file/issue-body-and-region-checks.ts";
 import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
 import { BOARD_FLAG, PROMOTE_FLAG, boardArgvRefusal, boardExisting, chooseTracker, createIssue, ensureLabelsOn, moveTrackerStatus, promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks.ts";
@@ -32,8 +32,7 @@ import { BOARD_FLAG, PROMOTE_FLAG, boardArgvRefusal, boardExisting, chooseTracke
  * `--session=` is the flag `row-claim` uses too, so a session states its identity in one place.
  */
 async function main() {
-  refuseUnknownFlags([...KNOWN_GH_ISSUE_CREATE_FLAGS, "--session=", READY_FLAG, PROMOTE_FLAG, BOARD_FLAG, "--lane=", TRACKER_FLAG, ROADMAP_FLAG, KIND_FLAG, `${KIND_FLAG}=`, ALLOW_SAME_TITLE_FLAG, DISTINCT_FROM_FLAG],
-    { entry: import.meta.url, command: "pnpm run row-file" });
+  refuseUnknownRowFileFlags();
   if (launchGate("row-file")) {
     process.exitCode = 1;
     return;
@@ -41,10 +40,13 @@ async function main() {
   const argv = process.argv.slice(2);
   const present = (flag: string) => argv.some((a) => a.startsWith(flag));
   if (present(BOARD_FLAG)) process.exitCode = boardRow(argv);
-  else if (present(PROMOTE_FLAG)) {
-    process.exitCode = await promoteAndReviewRow(argv);
-  }
+  else if (present(PROMOTE_FLAG)) process.exitCode = await promoteAndReviewRow(argv);
   else process.exitCode = (await semanticDuplicateExit(argv)) ?? createIssue(argv);
+}
+
+function refuseUnknownRowFileFlags(): void {
+  refuseUnknownFlags([...KNOWN_GH_ISSUE_CREATE_FLAGS, "--session=", READY_FLAG, PROMOTE_FLAG, BOARD_FLAG, "--lane=", TRACKER_FLAG, ROADMAP_FLAG, KIND_FLAG, `${KIND_FLAG}=`, ALLOW_SAME_TITLE_FLAG, DISTINCT_FROM_FLAG],
+    { entry: import.meta.url, command: "pnpm run row-file" });
 }
 
 /**
@@ -60,14 +62,22 @@ async function semanticDuplicateExit(argv: string[]): Promise<number | null> {
   if (title === null || body === null) return null;
   const chosen = chooseTracker(argv, body, homeProjectDeclaration());
   if ("refusal" in chosen) return null;
-  let host;
+  const host = homeHostOrNull();
+  if (host === null) return null;
+  const projectDir = primarySettingsOf(host) ?? process.cwd();
+  const check = await duplicateRowCheck({ argv, title, body, repo: chosen.tracker.repo, host, projectDir, ledgerPath: stateEntryPath("wake-ledger") });
+  return reportDuplicateCheck(check);
+}
+
+function homeHostOrNull(): Readonly<HostConfig> | null {
   try {
-    host = homeHostConfig();
+    return homeHostConfig();
   } catch {
     return null;
   }
-  const projectDir = primarySettingsOf(host) ?? process.cwd();
-  const check = await duplicateRowCheck({ argv, title, body, repo: chosen.tracker.repo, host, projectDir, ledgerPath: stateEntryPath("wake-ledger") });
+}
+
+function reportDuplicateCheck(check: DuplicateCheck): number | null {
   for (const warning of check.warnings) process.stderr.write(`${warning}\n`);
   if (check.refusal === null) return null;
   process.stderr.write(`${check.refusal}\n`);
@@ -93,8 +103,15 @@ export function boardRow(argv: string[], deps: {
 } = {}): number {
   const merged = { run: defaultRun, fetchBoardStatus: fetchIssueBoardStatus, fetchLabels: fetchIssueLabels,
     moveStatus: moveTrackerStatus, ensureLabels: ensureLabelsOn, loadLanesConfig: loadLanes, ...deps };
+  return printBoardResult(boardResultOf(argv, merged));
+}
+
+function boardResultOf(argv: string[], merged: Parameters<typeof boardExisting>[1]): ReturnType<typeof boardExisting> {
   const stray = boardArgvRefusal(argv);
-  const result = stray ? { ok: false, code: 1, message: stray } : boardExisting(argv, merged);
+  return stray ? { ok: false, code: 1, message: stray } : boardExisting(argv, merged);
+}
+
+function printBoardResult(result: ReturnType<typeof boardExisting>): number {
   if (!result.ok) {
     process.stderr.write(`${result.message}\n`);
     return (result.code as number);

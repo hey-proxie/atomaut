@@ -85,12 +85,12 @@ test("the same Region under an adopterFacing: false repository stays org, and de
 test("primaryMilestoneRefusal refuses the docs-only Region without the key and returns null with it", () => {
   const body = "## Region\n\n```\na11ign:README.md\na11ign:docs/try-it.md\n```\n";
   const deps = { primaryMilestones: () => [PRIMARY], run: () => "" } as Any;
-  const refused = primaryMilestoneRefusal(["--milestone", PRIMARY], body, TRACKERS[0] as Any, WITHOUT, deps);
+  const refused = primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Any, declaration: WITHOUT, ...deps });
   assert.match(String(refused), /REFUSING to file an org row into the primary milestone/);
   assert.match(String(refused), /`a11ign:README\.md` lies under no releasable path of an adopter-facing repository/);
-  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], body, TRACKERS[0] as Any, WITH, deps), null);
+  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Any, declaration: WITH, ...deps }), null);
   const code = "## Region\n\n```\na11ign:src/notes.md\n```\n";
-  assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, TRACKERS[0] as Any, WITH, deps), null, "a file the list does not name is still refused with the key declared");
+  assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, { tracker: TRACKERS[0] as Any, declaration: WITH, ...deps }), null, "a file the list does not name is still refused with the key declared");
 });
 
 const MILESTONE = { number: 8, title: PRIMARY, description: "Primary: yes" };
@@ -114,7 +114,7 @@ test("isReleasable and isShipped answer the SAME for README.md with and without 
       releases: () => [], regressions: () => [], range: () => ({ status: "ahead", commits: [] }),
       mergedPrs: () => [{ number: 13, mergedAt: "2026-10-09T03:27:00Z", mergeCommit: "a".repeat(40), paths }],
     } as Any;
-    return JSON.stringify(measureRepository(repo, readers, NOW)).includes("\"changes\":1") ? 1 : 0;
+    return JSON.stringify(measureRepository(repo, readers, { now: NOW })).includes("\"changes\":1") ? 1 : 0;
   };
   for (const adopterDocs of [undefined, DOCS]) assertDocsNeverReleasable(adopterDocs, { repo: repository(adopterDocs), countedFor });
 });

@@ -192,7 +192,7 @@ test("the primary milestone is read from the DESCRIPTION line, and an unreadable
   assert.deepEqual(primaryMilestoneTitles({ repo }), [PRIMARY]);
   held.milestones.set(repo, new Error("HTTP 502"));
   assert.equal(primaryMilestoneTitles({ repo }), null);
-  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], bodyOf(REGION[4360]), TRACKERS[0], TOOLING_FALSE as never, { primaryMilestones: () => [PRIMARY], run: () => "" }) !== null, true);
+  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], bodyOf(REGION[4360]), { tracker: TRACKERS[0], declaration: TOOLING_FALSE as never, primaryMilestones: () => [PRIMARY], run: () => "" }) !== null, true);
 });
 
 const HOUR = 3_600_000;

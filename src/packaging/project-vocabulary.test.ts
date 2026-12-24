@@ -142,6 +142,8 @@ const nonVocabulary = (file: string, literals: string[], reason: string): Declar
  * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state.ts`, which reads the file system.
  */
 const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
+  ...nonVocabulary("packaging/board-snapshot/board-snapshot-fixture.ts", ['"ready"'], "the rows the board-snapshot tests feed the reader, moved out of a test file"),
+  ...nonVocabulary("packaging/row-file/row-file-fixture.ts", ['"backlog"', '"lane:', '"ready"', 'Road to version one'], "the labels and milestone of the rows the row-file tests file, moved out of a test file"),
   ...nonVocabulary("messaging/reply-cli-fixture.ts", ['"lane:', '"ready"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),
   ...nonVocabulary("messaging/reply-fixture.ts", ['"in-progress"', '"lane:', '"ready"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),
   ...nonVocabulary("messaging/sources/requests-fixture.ts", ['"needs:chairman"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),

@@ -66,18 +66,41 @@ const on = (over: SpecLintAtPromotion = {}): SpecLintAtPromotion => ({ enabled: 
  * @param text the row's body, with its claim template and its spec block
  * @param specLint the lint's switch and its file seams
  */
-const reasonOf = (text: string, specLint: SpecLintAtPromotion) => promoteRefusalReason(text, ROW, { code: [] }, specLint);
+const reasonOf = (text: string, specLint: SpecLintAtPromotion) => promoteRefusalReason(text, ROW, { absentDeps: { code: [] }, specLint });
 
 /** Everything stderr said while `fn` ran. */
 async function withStderr<T>(fn: () => Promise<T> | T): Promise<{ result: T; stderr: string }> {
+  const capture = redirectStderr();
+  try {
+    return { result: await fn(), stderr: capture.stderr() };
+  } finally {
+    capture.restore();
+  }
+}
+
+function redirectStderr(): { stderr: () => string; restore: () => void } {
   const write = process.stderr.write.bind(process.stderr);
   let stderr = "";
   process.stderr.write = ((chunk: string | Uint8Array) => { stderr += String(chunk); return true; }) as typeof process.stderr.write;
-  try {
-    return { result: await fn(), stderr };
-  } finally {
-    process.stderr.write = write;
-  }
+  return { stderr: () => stderr, restore: () => { process.stderr.write = write; } };
+}
+
+async function assertTwinNotLabelled(level: number): Promise<void> {
+  const fake = fakeRow({ body: body(), labels: ["ready"] });
+  const provider = rig({ triage: JEV, switches: SWITCH_ON, reply: { body: scoreReply(level) } });
+  const verdict = await reviewPromotedSpec(ROW, { enabled: true, ...fake.deps, decision: provider.decision });
+  assert.equal(provider.calls.length, 1, `score ${level}: the provider was asked, so a no-warning is a reading and not an unasked question`);
+  assert.equal(verdict?.warn, false);
+  assert.deepEqual(fake.writes, [], `score ${level}: nothing was written`);
+}
+
+async function assertFallbackPromotesSilently(name: string, options: Parameters<typeof rig>[0]): Promise<void> {
+  const fake = fakeRow({ body: body(), labels: ["ready"] });
+  const provider = rig(options);
+  const verdict = await reviewPromotedSpec(ROW, { enabled: true, ...fake.deps, decision: provider.decision });
+  assert.equal(verdict?.warn, false, name);
+  assert.deepEqual(fake.writes, [], `${name}: no comment and no label`);
+  assert.deepEqual(fake.row.labels, ["ready"], name);
 }
 
 /**
@@ -254,13 +277,11 @@ test("1. TWIN: the same row, flag off, is promoted through the act: Status moved
 });
 
 function syncWithStderr<T>(fn: () => T): { result: T; stderr: string } {
-  const write = process.stderr.write.bind(process.stderr);
-  let stderr = "";
-  process.stderr.write = ((chunk: string | Uint8Array) => { stderr += String(chunk); return true; }) as typeof process.stderr.write;
+  const capture = redirectStderr();
   try {
-    return { result: fn(), stderr };
+    return { result: fn(), stderr: capture.stderr() };
   } finally {
-    process.stderr.write = write;
+    capture.restore();
   }
 }
 
@@ -291,19 +312,30 @@ test("3. MUTATION TARGET: the ledger line is `<kind>\\t<ts ms>\\t#<row> <field> 
   assert.equal(SPEC_LINT_REFUSED_KIND, "spec-lint-refused");
 });
 
+function runWithShadowStateDir<T>(state: string, run: () => T): T {
+  const restore = setShadowStateDir(state);
+  try {
+    return run();
+  } finally {
+    restore();
+  }
+}
+
+function setShadowStateDir(state: string): () => void {
+  const before = process.env[SHADOW_STATE_DIR_ENV];
+  process.env[SHADOW_STATE_DIR_ENV] = state;
+  return () => {
+    if (before === undefined) delete process.env[SHADOW_STATE_DIR_ENV];
+    else process.env[SHADOW_STATE_DIR_ENV] = before;
+  };
+}
+
 test("3. MUTATION TARGET: the promote act logs its own refusal to the failure ledger of the state directory (the default `record` is wired in)", () => {
   const state = tmpDir("spec-lint-state-");
   writeFileSync(join(state, SHADOW_COPY_MARKER), "");
   const fake = fakeRow({ body: body({ spec: ASSERTION_FREE }) });
-  const before = process.env[SHADOW_STATE_DIR_ENV];
-  process.env[SHADOW_STATE_DIR_ENV] = state;
-  try {
-    const { result: code } = syncWithStderr(() => promoteRow([`--promote=${ROW}`], { ...fake.deps, specLint: { enabled: true, deps: lintDeps() } }));
-    assert.equal(code, 1);
-  } finally {
-    if (before === undefined) delete process.env[SHADOW_STATE_DIR_ENV];
-    else process.env[SHADOW_STATE_DIR_ENV] = before;
-  }
+  const { result: code } = runWithShadowStateDir(state, () => syncWithStderr(() => promoteRow([`--promote=${ROW}`], { ...fake.deps, specLint: { enabled: true, deps: lintDeps() } })));
+  assert.equal(code, 1);
   const ledger = join(state, FAILURE_LEDGER_FILE);
   assert.ok(existsSync(ledger), "the refusal reached the ledger without the caller passing a `record`");
   const entries = parseFailureLedger(readFileSync(ledger, "utf8"));
@@ -329,14 +361,7 @@ test("2. MUTATION TARGET: a spec Jev scores below 3 stays Ready, carries `spec:r
 });
 
 test("2. TWIN: a spec Jev scores 3 or more is not labelled, and nobody is woken", async () => {
-  for (const level of [3, 5]) {
-    const fake = fakeRow({ body: body(), labels: ["ready"] });
-    const provider = rig({ triage: JEV, switches: SWITCH_ON, reply: { body: scoreReply(level) } });
-    const verdict = await reviewPromotedSpec(ROW, { enabled: true, ...fake.deps, decision: provider.decision });
-    assert.equal(provider.calls.length, 1, `score ${level}: the provider was asked, so a no-warning is a reading and not an unasked question`);
-    assert.equal(verdict?.warn, false);
-    assert.deepEqual(fake.writes, [], `score ${level}: nothing was written`);
-  }
+  for (const level of [3, 5]) await assertTwinNotLabelled(level);
 });
 
 test("2. MUTATION TARGET: a provider that is down, absent, switched off, low in confidence or answering garbage promotes with NO label and NO comment", async () => {
@@ -347,14 +372,7 @@ test("2. MUTATION TARGET: a provider that is down, absent, switched off, low in 
     ["the `spec-review` use is not switched on", { triage: JEV, reply: { body: scoreReply(1) } }],
     ["a low-confidence answer is the fallback, not a reading", { triage: JEV, switches: SWITCH_ON, reply: { body: scoreReply(1, 0.1) } }],
   ];
-  for (const [name, options] of cases) {
-    const fake = fakeRow({ body: body(), labels: ["ready"] });
-    const provider = rig(options);
-    const verdict = await reviewPromotedSpec(ROW, { enabled: true, ...fake.deps, decision: provider.decision });
-    assert.equal(verdict?.warn, false, name);
-    assert.deepEqual(fake.writes, [], `${name}: no comment and no label`);
-    assert.deepEqual(fake.row.labels, ["ready"], name);
-  }
+  for (const [name, options] of cases) await assertFallbackPromotesSilently(name, options);
   const fake = fakeRow({ body: body(), labels: ["ready"] });
   const verdict = await reviewPromotedSpec(ROW, { enabled: true, ...fake.deps, decision: rig({ triage: JEV, switches: SWITCH_ON, reply: { body: scoreReply(1) } }).decision });
   assert.equal(verdict?.warn, true);

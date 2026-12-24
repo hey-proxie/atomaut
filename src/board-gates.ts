@@ -106,9 +106,13 @@ export function gateVerdicts(gateOutput: string | undefined) {
   const lines = String(gateOutput ?? "").split("\n");
   const found: { verdict: string; line: string; }[] = [];
   for (const raw of lines) {
-    const line = raw.trim();
-    const match = /^(?:[A-Za-z: ]{0,24}?\b)?(PASS|FAIL|BLOCKED|INCONCLUSIVE)\b\s*(?:[—-]\s*(.*))?$/.exec(line);
-    if (match) found.push({ verdict: match[1], line });
+    const verdict = verdictOn(raw.trim());
+    if (verdict) found.push(verdict);
   }
   return found;
+}
+
+function verdictOn(line: string): { verdict: string; line: string; } | null {
+  const match = /^(?:[A-Za-z: ]{0,24}?\b)?(PASS|FAIL|BLOCKED|INCONCLUSIVE)\b\s*(?:[—-]\s*(.*))?$/.exec(line);
+  return match ? { verdict: match[1], line } : null;
 }

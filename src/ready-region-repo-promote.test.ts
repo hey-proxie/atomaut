@@ -23,7 +23,8 @@ const CODE = [
   { key: "nvda-worker", repo: "a11ign/nvda-worker" },
 ];
 const TREES: Record<string, string[]> = { primary: ["src", "docs"], "clone:nvda-worker": ["src", "packages"] };
-const deps: Parameters<typeof promoteRefusalReason>[2] & { checkoutOf: (key: string) => string | null } = {
+type AbsentDeps = NonNullable<NonNullable<Parameters<typeof promoteRefusalReason>[2]>["absentDeps"]>;
+const deps: AbsentDeps & { checkoutOf: (key: string) => string | null } = {
   code: CODE,
   trackerRepo: "a11ign/agent-org",
   checkoutOf: (key: string) => (key === "" ? "primary" : `clone:${key}`),
@@ -32,7 +33,7 @@ const deps: Parameters<typeof promoteRefusalReason>[2] & { checkoutOf: (key: str
 };
 
 const row = (region: string) => `## Region\n\n${region}\n\n## Acceptance\n\n\`\`\`\nnpx tsx --test x\n\`\`\`\n\n## Open-check\n\n\`\`\`\ngh issue view 735 --json state\n\`\`\`\n`;
-const promote = (region: string, over: Partial<typeof deps> = {}) => promoteRefusalReason(row(region), 877, { ...deps, ...over });
+const promote = (region: string, over: Partial<typeof deps> = {}) => promoteRefusalReason(row(region), 877, { absentDeps: { ...deps, ...over } });
 
 test("POSITIVE CONTROL: promoting a row whose Region directory the repository lacks is refused, naming the directory and the holder", () => {
   const reason = promote("```\npackages/guards/src/x.test.ts\n```", { checkoutOf: (key) => (key === "" ? "primary" : `clone:${key}`) });
