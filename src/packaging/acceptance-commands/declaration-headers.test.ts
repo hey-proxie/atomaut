@@ -129,6 +129,7 @@ function withBoardDocumentTree<T>(boardDocument: string, body: (entry: string) =
 function seedBoardDocumentTree(dir: string, boardDocument: string): string {
   mkdirSync(join(dir, "scripts"), { recursive: true });
   mkdirSync(join(dir, "packages/agent-org/src"), { recursive: true });
+  mkdirSync(join(dir, "packages/agent-org/src/board"), { recursive: true });
   mkdirSync(join(dir, "packages/lab/src/packaging"), { recursive: true });
   writeFileSync(join(dir, BOARD_DOCUMENT), boardDocument);
   const entry = join(dir, BOARD_STYLE_FIXTURE);
