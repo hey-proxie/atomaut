@@ -107,21 +107,6 @@ test("HEY-141: the server sweeps the panes every minute", () => {
   assert.equal(swept.length, 1);
 });
 
-/** The board's log lines while `work` runs. */
-async function logged(work: () => Promise<void>): Promise<string[]> {
-  const said: string[] = [];
-  const restore = captureInto(said);
-  await work().finally(restore);
-  return said;
-}
-
-/** Send what the board writes to its log into `said`. Returns what puts the log back. */
-function captureInto(said: string[]): () => void {
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  return () => { process.stderr.write = write; };
-}
-
 test("HEY-143: a reviewer's pane is moved into a scope of its own, so that its peaks are measured", async () => {
   const made = capping();
   const seat = "reviewer-nbl-ui-netbox-7";
@@ -145,4 +130,44 @@ test("HEY-143: the sweep lifts the caps of a scope an earlier release made", asy
   made.host.processes[SHELL]!.cgroup = `/user.slice/agent-org-runs.slice/${scope}`;
   await made.capped().keepRunsCapped();
   assert.deepEqual(made.host.calls, [liftCapsArgs(scope)]);
+});
+
+/** What the board says of a run whose pane herdr refuses to describe with `code`. */
+async function saidWhenHerdrRefuses(code: string): Promise<string[]> {
+  const made = poolFixture();
+  const stderr = `{"error":{"code":"${code}","message":"pane w6DK:p1 not found"}}\n`;
+  const herdr = (args: string[]): string => {
+    if (args.includes("process-info")) throw Object.assign(new Error(`Command failed: herdr ${args.join(" ")}\n${stderr}`), { stderr });
+    return made.herdr.run(args);
+  };
+  const pool = made.restart({ herdr, runScopes: fakeHost({}).seams });
+  return (await logged(() => pool.tick())).filter((line) => line.includes("run scope not made"));
+}
+
+/** The board's log lines while `work` runs. */
+async function logged(work: () => Promise<void>): Promise<string[]> {
+  const said: string[] = [];
+  const restore = captureInto(said);
+  await work().finally(restore);
+  return said;
+}
+
+/** Send what the board writes to its log into `said`. Returns what puts the log back. */
+function captureInto(said: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
+test("HEY-364: a pane that closed before its scope was made is one info line, without herdr's own JSON", async () => {
+  const said = await saidWhenHerdrRefuses("pane_not_found");
+  assert.equal(said.length, 1, said.join(""));
+  assert.match(said[0]!, /NBF-1: run scope not made \(its pane closed first\); there is nothing to put in a scope level=info\n$/);
+  assert.doesNotMatch(said[0]!, /"error"/);
+});
+
+test("HEY-364: a scope that cannot be made for a pane that is there stays an error, on one line", async () => {
+  const said = await saidWhenHerdrRefuses("pane_busy");
+  assert.match(said.join(""), /NBF-1: run scope not made \(Command failed: herdr .*pane_busy.*\); the run is not in a scope level=error\n$/);
+  assert.equal(said.join("").trimEnd().split("\n").length, 1);
 });

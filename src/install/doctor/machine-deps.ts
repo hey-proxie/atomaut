@@ -11,6 +11,9 @@ import { readFileSync, statSync, existsSync, existsSync as pathExists } from "no
 import { realExec, realExecAsync, realProbe, realPlace } from "../../plugins/active.ts";
 import { hostHerdrPlace } from "../herdr/herdr-place.ts";
 import { readUpdateStatus, updateStatusPath } from "../update/update-safety.ts";
+import { isStandingPair } from "../migration/folder-move.ts";
+import { stateFolders } from "../migration/state-dir-migration.ts";
+import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
 import { readShellCommand, realShellDeps } from "../shell-command/shell-command.ts";
 import { toolDir, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
@@ -56,7 +59,7 @@ const ANSWER_TIMEOUT_MS = 2000;
 export function defaultDoctorDeps(): DoctorDeps {
   const services = defaultServiceDeps();
   return {
-    ...machineReadings(), ...serviceReadings(services), ...terminalReadings(), ...installReadings(),
+    ...machineReadings(), ...serviceReadings(services), ...terminalReadings(), ...folderReadings(), ...installReadings(),
     ...boardReadings(), ...repositoryReadings(), ...pluginReadings(), ...agentOrgPluginReadings(),
     repairs: realRepairSeams({ env: process.env, home: homedir(), platform: process.platform, arch: process.arch }),
   };
@@ -77,6 +80,11 @@ function serviceReadings(services: ServiceDeps): Pick<DoctorDeps, "serviceState"
     unitProblem: (name) => unitProblem(name, services), updatesOff: () => areUpdatesOff(services), herdrPlace: (session) => hostHerdrPlace(services, session),
   };
 }
+
+/** The pairs of folders under `home` that the host file at `hostPath` leaves both standing. */
+const standingFoldersOf = (home: string, hostPath: string) => [...stateFolders({ home, hostPath }), toolHomeFolder(home)].filter(isStandingPair);
+
+const folderReadings = (): Pick<DoctorDeps, "standingFolders"> => ({ standingFolders: () => standingFoldersOf(homedir(), hostFilePath(process.env, homedir(), readOrNull)) });
 
 function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
   return {

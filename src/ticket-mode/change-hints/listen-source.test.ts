@@ -234,3 +234,29 @@ test("HEY-287: on a board with no receiver, each repository's source says pollin
   await settled();
   stop();
 });
+
+const NOT_ENABLED = "gh: event subscriptions are in preview and not enabled for this account: HTTP 403: Forbidden";
+
+/** Refuses the listener of `run` on the first pull request, and lets the day pass in which nothing is asked. */
+function refusedForADay(run: ReturnType<typeof sourced>): void {
+  run.fail(pull(1), NOT_ENABLED);
+  run.wait(24 * 60 * 60_000 - 1);
+  run.look();
+  assert.equal(run.listeners.size, 0, "not asked again before the day is over");
+  run.wait(1);
+}
+
+test("HEY-364: a refusal of the whole account is said once, at info, and the repository is asked again once a day", () => {
+  const run = sourced([pull(1), pull(2)]);
+  for (let tries = 0; tries < 3; tries += 1) refusedForADay(run);
+  assert.deepEqual(run.logged, ["change hints: GitHub event subscriptions are not enabled for this account (HTTP 403), so hey-proxie/atomaut is polled, and asked again once a day level=info"]);
+  assert.deepEqual(run.started.filter((url) => url === pull(1)).length, 3, "one try a day");
+  run.look();
+  run.listeners.get(pull(1))!.attached();
+  run.wait(STAYED_MS);
+  run.fail(pull(2), NOT_ENABLED);
+  assert.equal(run.logged.length, 1, "while another listener is attached the refusal is that pull request's, by today's path");
+  run.fail(pull(1), "HTTP 500");
+  run.fail(pull(1), NOT_ENABLED);
+  assert.equal(run.logged.length, 2, "after a listener attached, a new refusal is said again");
+});

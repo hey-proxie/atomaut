@@ -104,7 +104,7 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
   const clean = cliHome();
   const control = clean.run("--ingest", ...since);
   assert.equal(control.status, 0, `CONTROL: no ledger and no deferral log is a host that has had none, not a failure: ${control.stderr}`);
-  assert.match(control.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 0 failed/);
+  assert.match(control.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 0 failed.* level=info$/m);
 
   const unreadable = [
     { source: "gh call ledger", path: (dir: string) => join(dir, "workers", "gh", "gh-calls.tsv") },
@@ -124,7 +124,7 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
 function assertCountedAsFailed({ source, path }: { source: string; path: (dir: string) => string }, fakeHome: CliHome, since: string[]) {
   mkdirSync(path(fakeHome.dir), { recursive: true });
   const ran = fakeHome.run("--ingest", ...since);
-  assert.match(ran.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 1 failed/, `${source}: the failure is counted\n${ran.stdout}${ran.stderr}`);
+  assert.match(ran.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 1 failed.* level=error$/m, `${source}: the failure is counted\n${ran.stdout}${ran.stderr}`);
   assert.match(ran.stdout, new RegExp(`^ {2}failed: ${path(fakeHome.dir).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "m"), `${source}: and named`);
   assert.equal(ran.status, 1, `${source}: and the exit code says so, so a unit over it shows FAILED`);
 }

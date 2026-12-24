@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../journal.ts";
-import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS } from "../line-cases.test.support.ts";
+import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED } from "../line-cases.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
 import { endOf, journalReader } from "./reader.ts";
 import { EVENT_IDS, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
@@ -91,6 +91,22 @@ test("every expression and message id of vector.yaml.in's shape is one of these 
   assert.deepEqual([...new Set(theirs)].sort(), ours.sort());
   const events = [...shape.matchAll(/\.MESSAGE_ID == "([0-9a-f]+)" \{ event = "([a-z]+)" \}/g)].map((match) => [match[1], match[2]]);
   assert.deepEqual(Object.fromEntries(events), EVENT_IDS);
+});
+
+test("HEY-364: a terminal failure that recovers is no error, and one with no recovery within a minute is", () => {
+  const start = Date.parse("2026-12-24T15:54:17.288Z");
+  const at = (message: string, afterMs: number) => JSON.stringify({ MESSAGE: message, _SYSTEMD_USER_UNIT: "atomaut-terminal.service", __REALTIME_TIMESTAMP: String((start + afterMs) * 1000) });
+  const errorsAfter = (lines: string[], nowMs: number) => {
+    const tally = new JournalTally({ sinceMs: 0 }, "agents", () => start + nowMs);
+    lines.forEach((line) => tally.add(line));
+    return tally.read().errors.map((error) => [error.total, error.example]);
+  };
+  const lost = [[1, `machine.local.failed with no recovery within a minute: ${TERMINAL_FAILED}`]];
+  assert.deepEqual(errorsAfter([at(TERMINAL_FAILED, 0), at(TERMINAL_RECOVERED, 151)], 120_000), [], "the pair");
+  assert.deepEqual(errorsAfter([at(TERMINAL_FAILED, 0)], 59_000), [], "it may yet recover");
+  assert.deepEqual(errorsAfter([at(TERMINAL_FAILED, 0)], 60_000), lost, "it did not");
+  assert.deepEqual(errorsAfter([at(TERMINAL_FAILED, 0), at(TERMINAL_RECOVERED, 61_000)], 120_000), lost, "it recovered too late");
+  assert.deepEqual(errorsAfter([at(TERMINAL_FAILED, 0), at(TERMINAL_FAILED, 50_000)], 61_000), lost, "a failure that repeats is counted from its first");
 });
 
 /** A reader whose `journalctl` is the shell `script`, first on `PATH`, with the time limit `readMs` when given. */

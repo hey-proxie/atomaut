@@ -2,6 +2,7 @@
 /**
  * The answers to a pull request's removals from the merge queue: the record a head keeps, the round, the hold and the arm bot's asks. PURE: it reads no file, network or clock.
  */
+import { levelLine } from "../../lib/level-line.ts";
 import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
 import { NOT_MERGING_MINUTES } from "../board-view/not-merging.ts";
@@ -169,7 +170,7 @@ export function rearmStep(pull: QueuePull, record: QueueHead, because: string): 
   const rest = withoutKeys(record, "refused");
   const note = `removed from the merge queue: ${because}; not armed again: ${blocked}`;
   const kept = record.step === "held" && record.note !== undefined ? record.note : note;
-  return answer({ ...rest, step: record.step === "held" ? "held" : "named", ...(startedRound(record) ? { roundEnded: true } : {}), note: kept }, [`${pull.url} was ${note}`]);
+  return answer({ ...rest, step: record.step === "held" ? "held" : "named", ...(startedRound(record) ? { roundEnded: true } : {}), note: kept }, [levelLine(`${pull.url} was ${note}`, "error")]);
 }
 
 /**
@@ -283,7 +284,7 @@ function secondAsk(pull: QueuePull, record: QueueHead): QueueStep {
   const blocked = noArmBecause(pull, record);
   if (blocked === null) return rearmStep(pull, record, ASKED_TO_NO_EFFECT);
   const note = `removed from the merge queue: ${ASKED_TO_NO_EFFECT}; not armed again: ${blocked}`;
-  return answer({ ...withoutKeys(record, "rearmAskedAt"), note }, [`${pull.url} was ${note}`]);
+  return answer({ ...withoutKeys(record, "rearmAskedAt"), note }, [levelLine(`${pull.url} was ${note}`, "error")]);
 }
 
 /**

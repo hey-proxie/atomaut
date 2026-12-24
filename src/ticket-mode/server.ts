@@ -89,12 +89,11 @@ async function settingsAtStart(): Promise<TicketSettings> {
  */
 function stopOnSignals(instance: Instance): void {
   const { live } = instance;
-  let stopping = false;
   process.on("exit", () => live.stopHints());
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => {
-      if (stopping) return void endNow(instance, signal);
-      stopping = true;
+      if (live.isStopping) return void endNow(instance, signal);
+      live.isStopping = true;
       void startsSettled(instance).finally(() => endNow(instance, signal));
     });
   }
@@ -142,7 +141,7 @@ async function startServing(instance: Instance): Promise<void> {
   health.counting(() => boardDeps.codeHost.readCallCounts?.() ?? null);
   const sources = sourceBookOf(settings);
   live.thread = startRequestThread(instance, sources);
-  startTimers(board, boardDeps);
+  startTimers(board, boardDeps, () => live.isStopping);
   live.stopHints = await startHintsBesideTimers(board.pool, settings.stateDir, sources);
 }
 
@@ -168,16 +167,16 @@ function announceListening(port: number, { herdrSession, worktreeRoot }: TicketS
     + `  watch the workers: herdr session attach ${herdrSession}\n  worktrees under ${worktreeRoot}\n`);
 }
 
-function startTimers(board: ReturnType<typeof createBoard>, deps: BoardDeps): void {
+function startTimers(board: ReturnType<typeof createBoard>, deps: BoardDeps, isStopping: () => boolean): void {
   setInterval(() => { void board.pool.tick(); }, intervalMs(process.env, "TICK_MS", TICK_MS));
   void board.pool.refreshTracker();
   setInterval(() => { void board.pool.refreshTracker(); }, intervalMs(process.env, "TRACKER_MS", TRACKER_MS));
-  startSweeps(board, deps);
+  startSweeps(board, deps, isStopping);
 }
 
-function startSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps): void {
+function startSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, isStopping: () => boolean): void {
   const unroutedWaits = unroutedWaitsOf(board, deps);
-  startFeedbackSweeps(board.pool, scheduleSweep, { ...ticketSweeps(board, deps, unroutedWaits), ...recordSweeps(board, deps) });
+  startFeedbackSweeps(board.pool, scheduleSweep, { ...ticketSweeps(board, deps, unroutedWaits), ...recordSweeps(board, deps, isStopping) });
 }
 
 function scheduleSweep(run: () => void, ms: number): void {
@@ -192,12 +191,12 @@ function ticketSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, un
   };
 }
 
-function recordSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps) {
+function recordSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, isStopping: () => boolean) {
   const { settings } = deps;
   return {
     ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: deps.now ?? Date.now }),
     history: historySweep({ store: board.store, ledgerPath: ciDaysPath(settings.stateDir), now: deps.now ?? Date.now }),
-    cloneInstall: cloneInstallSweep({ clones: () => settings.clones }),
+    cloneInstall: cloneInstallSweep({ clones: () => settings.clones, isStopping }),
   };
 }
 

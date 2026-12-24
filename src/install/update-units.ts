@@ -57,7 +57,7 @@ function saidBy(result: ReturnType<Run>, current: string, warn: (line: string) =
   const failed = result.status !== 0;
   const why = result.status === null ? "it could not start" : `it exited ${result.status}`;
   if (failed) warn(`atomaut update: the units of ${current} were not rewritten (${why}):`);
-  linesOf(result.stderr).forEach(warn);
+  linesOf(result.stderr).forEach((line) => warn(line));
   return failed ? [] : linesOf(result.stdout);
 }
 

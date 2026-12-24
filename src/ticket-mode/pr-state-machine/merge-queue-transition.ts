@@ -2,6 +2,7 @@
 /**
  * The entry point of the merge queue's transition, and the answers to the watch, release, hold and arm bot events. PURE: it reads no file, network or clock.
  */
+import { levelLine } from "../../lib/level-line.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
 import type { On, QueueEvent, QueuePull, QueueStep } from "./merge-queue-types.ts";
 import { MAX_REARMS } from "./merge-queue-types.ts";
@@ -81,8 +82,9 @@ function onReleased(pull: QueuePull, { record, why }: On<"released">): QueueStep
  * @param event.why why the hold could not be put on, or null when it was
  */
 function onHeld(pull: QueuePull, { record, count, then, why }: On<"held">): QueueStep {
-  const said = why !== null ? [`${pull.url} was removed from the merge queue ${count} times with no push between, and could not be held from the arm bot (${why}); the next watch asks again`]
-    : record.held === true ? [] : [`${pull.url} was removed from the merge queue ${count} times with no push between: held from the arm bot until its head changes`];
+  const removed = `${pull.url} was removed from the merge queue ${count} times with no push between`;
+  const said = why !== null ? [levelLine(`${removed}, and could not be held from the arm bot (${why}); the next watch asks again`, "error")]
+    : record.held === true ? [] : [levelLine(`${removed}: held from the arm bot until its head changes`, "error")];
   const held: QueueHead = { ...record, step: "held", removals: count, held: why === null, note: removedNote(count, record.jobs ?? [], why === null ? undefined : `could not be held from the queue (${why})`) };
   return sayingFirst(said, afterHold(pull, held, then));
 }
@@ -130,5 +132,5 @@ function onRearmed(pull: QueuePull, { record, because, refused, now }: On<"armed
   }
   const rearms = (record.rearms ?? 0) + 1;
   const note = `removed from the merge queue: ${because}; the arm bot was asked to arm it again (${rearms} of ${MAX_REARMS})`;
-  return answer({ ...rest, step: "rearmed", rearms, rearmAskedAt: now, ...(startedRound(record) ? { roundEnded: true } : {}), note }, [`${pull.url} was ${note}`]);
+  return answer({ ...rest, step: "rearmed", rearms, rearmAskedAt: now, ...(startedRound(record) ? { roundEnded: true } : {}), note }, [levelLine(`${pull.url} was ${note}`, "info")]);
 }
