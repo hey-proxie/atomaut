@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { NODE_FS, PROJECT_NOTE, type EditOptions, type FileSystem, previewEdit, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import { readSettingsView } from "./settings-read.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 
 /**
  * A host file with no `primary`, so it is a ticket-only one and no project is read against it; its prose keys sit between its keys.

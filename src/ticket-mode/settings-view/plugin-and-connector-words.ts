@@ -2,7 +2,7 @@
  * What the plugins' installs say of a worker's session, and what the connector and deny rules of the tickets file say, in words, for the Settings page.
  */
 import type { PluginInstall, PluginState } from "../plugin-settings/plugins.ts";
-import { isObject } from "../json-value.ts";
+import { isObject } from "./json-value.ts";
 
 export type PluginLine = Readonly<{ plugin: string; installed: string; loads: string }>;
 

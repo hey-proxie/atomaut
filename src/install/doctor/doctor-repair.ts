@@ -5,7 +5,7 @@ import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import type { ExecResult, Repair, RepairResult, RepairRuns } from "../../plugins/manifest.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
-import { type Edit, spliceJson } from "../../ticket-mode/json-edit.ts";
+import { type Edit, spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
 import { ensureCloned } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
 import { ensureBun, realBunDeps } from "../programs/bun.ts";
@@ -266,7 +266,7 @@ function moveFileAside(env: Env, path: string): string {
 
 async function editProjectFileOf({ env, home }: Readonly<{ env: Env; home: string }>, edits: Parameters<RepairSeams["editProjectFile"]>[0]): Promise<string | null> {
   if (underTests(env)) throw new Error(UNDER_TESTS);
-  const { editProjectDeclaration } = await import("../../ticket-mode/settings-edit.ts");
+  const { editProjectDeclaration } = await import("../../ticket-mode/settings-view/settings-edit.ts");
   return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
 }
 

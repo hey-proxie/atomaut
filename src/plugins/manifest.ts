@@ -21,7 +21,7 @@ import type { PublishResult, PublishedPull } from "./contracts/publisher.ts";
 import type { TrackerWriting } from "./contracts/tracker.ts";
 import type { RenamedTools } from "./renamed-tools.ts";
 import type { EscalationId } from "../ticket-mode/decisions/escalation.ts";
-import type { Edit } from "../ticket-mode/json-edit.ts";
+import type { Edit } from "../ticket-mode/settings-view/json-edit.ts";
 import type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.ts";
 
 export type { ReviewDiff };

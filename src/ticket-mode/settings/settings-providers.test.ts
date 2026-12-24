@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
-import { PUBLISH_RUN, clones } from "../settings-fixture.ts";
+import { PUBLISH_RUN, clones } from "../settings-view/settings-fixture.ts";
 import { buildCatalog } from "../../plugins/registry.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 

@@ -19,7 +19,7 @@ testEach("a run may not call the setting or doctor routes from Bash", [
 testEach("a repository's own api/doctor or api/settings file, and a command that only names a route, are let through", [
   { name: "api/doctor.ts", command: "cat src/api/doctor.ts" },
   { name: "an api/settings folder", command: "ls web/api/settings/" },
-  { name: "this repository's own route modules", command: "git add src/ticket-mode/settings-key-route.ts src/ticket-mode/doctor-route.ts" },
+  { name: "this repository's own route modules", command: "git add src/ticket-mode/settings-view/settings-key-route.ts src/ticket-mode/doctor-route.ts" },
   { name: "a commit message that names the routes", command: "git commit -m \"feat(mcp): config reads GET /api/settings/keys and sets POST /api/settings/set; doctor reads GET /api/doctor\"" },
   { name: "the page's own settings read", command: "curl -s http://127.0.0.1:4747/api/settings" },
 ], ({ command }) => {

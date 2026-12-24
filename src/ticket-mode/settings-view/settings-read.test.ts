@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { readSettingsView, type SettingsReadOptions } from "./settings-read.ts";
 import type { View } from "./settings-view.ts";
 

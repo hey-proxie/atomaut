@@ -2,15 +2,15 @@
 import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, type Stats, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { createSecret, type Secret } from "../messaging/providers/secret.ts";
-import { type PluginCliDeps, planContextOf, writePlan } from "../plugins/cli.ts";
-import { blockOf } from "../plugins/concerns.ts";
-import { messagingReport, type Plan, planConfig, type PlanContext } from "../plugins/manage.ts";
-import type { CatalogPlugin } from "../plugins/manifest.ts";
-import { isPlace, pointerOf, secretPlace, type SecretPlace } from "../plugins/secret-place.ts";
-import type { BlockReport } from "./providers/providers.ts";
+import { createSecret, type Secret } from "../../messaging/providers/secret.ts";
+import { type PluginCliDeps, planContextOf, writePlan } from "../../plugins/cli.ts";
+import { blockOf } from "../../plugins/concerns.ts";
+import { messagingReport, type Plan, planConfig, type PlanContext } from "../../plugins/manage.ts";
+import type { CatalogPlugin } from "../../plugins/manifest.ts";
+import { isPlace, pointerOf, secretPlace, type SecretPlace } from "../../plugins/secret-place.ts";
+import type { BlockReport } from "../providers/providers.ts";
 import { previewEdit } from "./settings-edit.ts";
-import type { Json } from "./local-http.ts";
+import type { Json } from "../local-http.ts";
 
 /**
  * A sentence with the value cut out of it, and nothing else changed. `Secret.scrub` also redacts every token-shaped string, which would cut paths and names a person needs out of

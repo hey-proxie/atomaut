@@ -1,8 +1,8 @@
 // @ts-check
-import type { Applies } from "./config-schema/config-schema.ts";
-import { type DecisionDeps, recordDecision } from "./decisions/decision-route.ts";
-import { badName } from "./pool-answer.ts";
-import { WHO_CHARS } from "./decisions/answer-decision.ts";
+import type { Applies } from "../config-schema/config-schema.ts";
+import { type DecisionDeps, recordDecision } from "../decisions/decision-route.ts";
+import { badName } from "../pool-answer.ts";
+import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { type ChangeShown, describedEntry, type EditFile, type EditOptions, type FileSystem, type Preview, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import type { Row, View } from "./settings-view.ts";
 

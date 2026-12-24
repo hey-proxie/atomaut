@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RoleIdentity } from "../../src/plugins/contracts/code-host.ts";
 import type { DeclaredProject, PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
-import type { Edit } from "../../src/ticket-mode/json-edit.ts";
+import type { Edit } from "../../src/ticket-mode/settings-view/json-edit.ts";
 import type { OwnerInstallation, RepositoryInstallations } from "./app-token.ts";
 import { type AsyncGh, asyncGhRunner, GhFailure } from "./gh.ts";
 import { workerAccount } from "./stack-extension.ts";

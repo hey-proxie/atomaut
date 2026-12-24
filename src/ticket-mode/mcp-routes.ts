@@ -14,7 +14,7 @@ import { pullRerunRoute } from "./pull-rerun-route.ts";
 import { type PullRouteDeps, pullRoute } from "./pull-route.ts";
 import { repoFileRoute } from "./repo-file-route.ts";
 import { type RunChangesDeps, runChangesRoute } from "./run-changes-route.ts";
-import { type SettingsKeyDeps, settingsKeyRoute } from "./settings-key-route.ts";
+import { type SettingsKeyDeps, settingsKeyRoute } from "./settings-view/settings-key-route.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";
 import { type TrackerWriteDeps, trackerWriteRoute } from "./tracker-write-route.ts";

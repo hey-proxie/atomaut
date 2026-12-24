@@ -1,7 +1,7 @@
 // @ts-check
 import { dirname } from "node:path";
-import { parseTicketSettings } from "./settings/settings.ts";
-import { hasTicketOnlyShape } from "./settings/ticket-only-shape.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import { hasTicketOnlyShape } from "../settings/ticket-only-shape.ts";
 
 export type Json = Record<string, unknown>;
 
@@ -26,7 +26,7 @@ export const isTicketOnly = (host: Json): boolean => hasTicketOnlyShape(host);
 export async function hostLevelRefusal(text: string, hostPath: string, host: Json): Promise<string | null> {
   if (isTicketOnly(host)) return null;
   return refusalOfAsync(async () => {
-    const { parseHostConfig } = await import("../host/host-config.ts");
+    const { parseHostConfig } = await import("../../host/host-config.ts");
     parseHostConfig(text, hostPath);
   });
 }
@@ -51,7 +51,7 @@ export function ticketsRefusal(host: Json): string | null {
  */
 export async function projectRefusal(text: string, path: string): Promise<string | null> {
   return refusalOfAsync(async () => {
-    const { parseProjectDeclaration } = await import("../project/project-config.ts");
+    const { parseProjectDeclaration } = await import("../../project/project-config.ts");
     parseProjectDeclaration(text, path);
   });
 }
@@ -63,7 +63,7 @@ export async function projectRefusal(text: string, path: string): Promise<string
  */
 export async function messagingRefusal(text: string, path: string): Promise<string | null> {
   return refusalOfAsync(async () => {
-    const { parseMessagingConfig } = await import("../messaging/config.ts");
+    const { parseMessagingConfig } = await import("../../messaging/config.ts");
     parseMessagingConfig(JSON.parse(text), { source: path, root: dirname(dirname(path)) });
   });
 }
@@ -73,7 +73,7 @@ export async function messagingRefusal(text: string, path: string): Promise<stri
  * has no such source, and the tickets reader refuses the key there.
  */
 export const ticketHostMessagingRefusal = (text: string, path: string): Promise<string | null> => refusalOfAsync(async () => {
-  const { refuseTicketHostMessaging } = await import("../messaging/config.ts");
+  const { refuseTicketHostMessaging } = await import("../../messaging/config.ts");
   refuseTicketHostMessaging(text, path);
 });
 

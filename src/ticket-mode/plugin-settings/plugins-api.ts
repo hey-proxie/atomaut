@@ -22,11 +22,11 @@ import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems, type PluginProblems, type ProblemOptions } from "./plugins.ts";
 import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "../providers/providers.ts";
-import { baseOf, type EditFile } from "../settings-edit.ts";
+import { baseOf, type EditFile } from "../settings-view/settings-edit.ts";
 import type { Json } from "../local-http.ts";
 import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../secrets.ts";
+import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../settings-view/secrets.ts";
 
 /** What the section reads and runs through, each replaceable by a test so no plugin is imported and no program is run. */
 export type PluginsSeam = Readonly<{

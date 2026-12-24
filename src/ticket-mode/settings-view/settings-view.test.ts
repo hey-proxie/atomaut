@@ -4,14 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GROUPS } from "./config-schema/config-schema.ts";
-import { defaultSchema } from "../plugins/schema.ts";
+import { GROUPS } from "../config-schema/config-schema.ts";
+import { defaultSchema } from "../../plugins/schema.ts";
 
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings. */
 const SCHEMA = defaultSchema();
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { PAGE_ORDER, settingsPageOf, settingsView, type Row, type Section, type View, type ViewInput } from "./settings-view.ts";
-import type { PluginState } from "./plugin-settings/plugins.ts";
+import type { PluginState } from "../plugin-settings/plugins.ts";
 
 const read = (file: string, raw: Record<string, unknown>): Section => ({ file, raw, refusal: null });
 const refused = (file: string, message: string): Section => ({ file, raw: null, refusal: message });

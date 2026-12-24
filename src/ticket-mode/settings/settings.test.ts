@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { SCHEMA } from "../config-schema/config-schema.ts";
 import { defaultInstance, parseTicketSettings, plansInBatches, TicketSettingsRefusal } from "./settings.ts";
-import { clones } from "../settings-fixture.ts";
+import { clones } from "../settings-view/settings-fixture.ts";
 
 test("only `clones` is required, every repository in it is offered, and every other setting has a default", () => {
   const settings = parseTicketSettings({ clones }, { home: "/home/me" });

@@ -11,7 +11,7 @@ import { type MoveRouteDeps } from "../repo-holds/move-route.ts";
 import { fileOnOwningBoard, movedRepoNamed, owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { hostFilePath, type TicketSettings } from "../settings/settings.ts";
-import type { View } from "../settings-view.ts";
+import type { View } from "../settings-view/settings-view.ts";
 import { pageAddressOf } from "../page-address-route.ts";
 import { defaultHostDeps, readHost } from "../host-route.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";

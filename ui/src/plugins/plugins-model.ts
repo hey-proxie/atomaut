@@ -3,7 +3,7 @@
  */
 import type { EditFile, PluginsAnswer, SettingsView } from "../api/types.ts";
 import { CONCERNS, controlsOf, isProviderLine, ofAnotherPlugin, type ControlName } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
-import type { Row } from "../../../src/ticket-mode/settings-view.ts";
+import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { isControlRow, visibleGroups, type RowGroup } from "../settings/settings-model.ts";
 import { since } from "../runs/runs-model.ts";
 

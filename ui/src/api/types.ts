@@ -10,9 +10,9 @@ export type { ConfigView, ChoiceView, PickView, QueueChildrenView, QueueEntryVie
 export type { ConnectionsView } from "../../../src/ticket-mode/ui-server.ts";
 export type { RunChoice } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
 export type { People, Ticket } from "../../../src/ticket-mode/ticket-source/source.ts";
-export type { View as SettingsView } from "../../../src/ticket-mode/settings-view.ts";
-import type { restoreBackup, saveEdit } from "../../../src/ticket-mode/settings-edit.ts";
-export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-edit.ts";
+export type { View as SettingsView } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { restoreBackup, saveEdit } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
+export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 /** What a Settings save and a restore answer, as the functions that make them return it. */
 export type SettingsSaved = Awaited<ReturnType<typeof saveEdit>>;
 export type SettingsRestored = Awaited<ReturnType<typeof restoreBackup>>;

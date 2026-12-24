@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { View } from "../settings-view.ts";
+import type { View } from "../settings-view/settings-view.ts";
 import { board, epicBoard } from "./board-fixture.ts";
 
 test("preflight: the queue the page reads says why runs are held, in every answer that carries the queue, and null while none is", async () => {

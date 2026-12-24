@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOST_FILE_ENV, claimantOf, instanceIdOf, parseTicketSettings, readTicketSettings, TicketSettingsRefusal } from "./settings.ts";
-import { clones } from "../settings-fixture.ts";
+import { clones } from "../settings-view/settings-fixture.ts";
 
 /**
  * The host file read from the default path, with the env given: the path asked for is ~/.atomaut/host.json, and the three clones are read.

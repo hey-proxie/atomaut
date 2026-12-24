@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync, chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
-import { secretPlace } from "../plugins/secret-place.ts";
-import { resolveProviders } from "./providers/providers.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { secretPlace } from "../../plugins/secret-place.ts";
+import { resolveProviders } from "../providers/providers.ts";
 import { baseOf } from "./settings-edit.ts";
 import { type SecretDeps, SecretRefusal, secretRequestOf, storeSecret } from "./secrets.ts";
 
