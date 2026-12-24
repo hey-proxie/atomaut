@@ -149,7 +149,7 @@ async function heldBy(deps: WaitSweepDeps, closed: string): Promise<string | nul
     return cannotTell(`its pull requests cannot be read: ${firstLine(err)}`);
   }
   for (const url of Object.keys(pulls).filter((each) => pulls[each] === "merged").sort()) {
-    const running = await deps.fixRunning(url, mergeCommitOf(deps, closed, url));
+    const running = await deps.fixRunning(url, { key: closed, commit: mergeCommitOf(deps, closed, url) });
     if (typeof running === "object") return cannotTell(running.unknown);
     if (running === "not-running") return `${closed} is closed by ${url}, which the version the board runs does not contain yet`;
   }

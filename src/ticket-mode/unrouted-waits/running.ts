@@ -1,6 +1,7 @@
 // @ts-check
 import { execFile } from "node:child_process";
 import { dirname } from "node:path";
+import { holdsChange } from "../after-merge/acceptance-file.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { mirrorPath, versionNameOf } from "../../install/tool-versions.ts";
 import { isReleaseTag } from "../../lib/release-tag.ts";
@@ -15,6 +16,9 @@ const FULL_SHA = /^[0-9a-f]{40}$/i;
 
 /** Whether the board's version holds a pull request: `running`, `not-running`, `elsewhere` for one of another repository, or unknown with the reason. */
 export type FixRunning = "running" | "not-running" | "elsewhere" | Readonly<{ unknown: string }>;
+
+/** The merge asked about: its ticket, and the commit that merged it when the run log records one. */
+export type FixMerge = Readonly<{ key: string; commit?: string }>;
 
 /** Which of the commits asked about the board's version holds, or why its history could not be read. */
 export type CommitsHeld = Readonly<{ held: ReadonlySet<string> }> | Readonly<{ unknown: string }>;
@@ -42,10 +46,14 @@ const realGit: Git = (cwd, args) => new Promise((resolve) => {
 const repoName = (owner: string, repo: string): string => `${owner}/${repo}`.toLowerCase();
 
 /**
- * Whether the board's version holds the merge of the pull request at `url`. `toolRoot` and `git` are seams for a test. With `commit`, the merge commit the run log records, the answer is whether the history holds that commit (HEY-355): numbers repeat in the tool's history, so without it an older merge of the same number reads as this one. The version is the folder the board's process started from (`TOOL_ROOT`), not `<tool>/current`: an update moves `current` before the board restarts onto it. A pull request is in that version when a commit of its history is its merge (`Merge pull request #<n> from ...`, the subject every merge of the tool's `main` carries), asked of git with `log --grep`. A pull request of another repository is never in the tool's version: it is `elsewhere`, which the caller weighs. Anything git cannot answer is unknown, with its reason: never read as running or as not running.
+ * Whether the board's version holds the merge of the pull request at `url`. `toolRoot` and `git` are seams for a test. The version is the folder the board's process started from (`TOOL_ROOT`), not `<tool>/current`: an update moves `current` before the board restarts onto it. A pull request is in that version when its history holds the merge commit the run log records; its number is never matched, since numbers repeat in the tool's history (HEY-355). With no commit, or a history git cannot read, the acceptance file of the ticket is the answer. A pull request of another repository is never in the tool's version: it is `elsewhere`, which the caller weighs. Anything neither answers is unknown, with its reason: never read as running or as not running.
  * @param url the pull request's address
+ * @param merge the pull request's ticket and merge commit
+ * @param seams the seams of a test
+ * @param seams.toolRoot the folder the board's process started from
+ * @param seams.git how git is run
  */
-export async function fixRunning(url: string, { toolRoot = TOOL_ROOT, git = realGit, commit }: Readonly<{ toolRoot?: string; git?: Git; commit?: string }> = {}): Promise<FixRunning> {
+export async function fixRunning(url: string, merge: FixMerge, { toolRoot = TOOL_ROOT, git = realGit }: Readonly<{ toolRoot?: string; git?: Git }> = {}): Promise<FixRunning> {
   const pull = pullOf(url);
   if (pull === null) return { unknown: `${url} is not a GitHub pull request's address` };
   const version = versionAt(toolRoot);
@@ -54,20 +62,21 @@ export async function fixRunning(url: string, { toolRoot = TOOL_ROOT, git = real
   const origin = remote.status === 0 ? REPO_OF_REMOTE.exec(remote.stdout.trim())?.groups : undefined;
   if (origin === undefined) return { unknown: `${version.repo} names no repository it is a copy of` };
   if (repoName(origin.owner!, origin.repo!) !== pull.repo) return "elsewhere";
-  if (commit !== undefined) return commitRunning(commit, { toolRoot, git });
-  const merges = await git(version.repo, ["log", "--format=%H", `--grep=^Merge pull request #${pull.number} from `, version.rev, "--"]);
-  if (merges.status !== 0) return noHistory(version);
-  return merges.stdout.trim() === "" ? "not-running" : "running";
+  return mergeRunning(merge, { toolRoot, git });
 }
 
 /**
- * {@link fixRunning} of a pull request whose merge commit is known.
- * @param commit the merge commit
+ * {@link fixRunning} of a pull request of the tool's repository.
+ * @param merge the merge asked about
+ * @param merge.key the pull request's ticket
+ * @param merge.commit the commit that merged it, when the run log records one
  * @param seams the seams of a test
  */
-async function commitRunning(commit: string, seams: Readonly<{ toolRoot: string; git: Git }>): Promise<FixRunning> {
+async function mergeRunning({ key, commit }: FixMerge, seams: Readonly<{ toolRoot: string; git: Git }>): Promise<FixRunning> {
+  const byFile = (why: string): FixRunning => (holdsChange(seams.toolRoot, key) ? "running" : { unknown: `${why}, and no acceptance file names ${key}` });
+  if (commit === undefined) return byFile("no merge commit is on the run log");
   const read = await commitsHeld([commit], seams);
-  if ("unknown" in read) return read;
+  if ("unknown" in read) return byFile(read.unknown);
   return read.held.has(commit) ? "running" : "not-running";
 }
 

@@ -15,7 +15,7 @@ import type { Ticket } from "../source.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
 import type { PullState } from "../../plugins/contracts/tracker.ts";
-import type { FixRunning } from "./running.ts";
+import type { FixMerge, FixRunning } from "./running.ts";
 import { unroutedWaitSweep } from "./sweep.ts";
 import { loadWaitsState, unroutedWaitsRoute, waitsPathOf } from "./state.ts";
 
@@ -55,10 +55,10 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const clock = { at: 1_700_000_000_000 };
   const tracker = { over: new Set<string>(), comments: [] as { key: string; body: string }[], unreadable: false, pulls: {} as Record<string, Record<string, PullState>>, pullsUnreadable: false };
-  const version = { contains: new Set<string>(), unknown: null as string | null, asked: [] as string[], commits: [] as (string | undefined)[] };
-  const fixRunning = async (url: string, commit?: string): Promise<FixRunning> => {
+  const version = { contains: new Set<string>(), unknown: null as string | null, asked: [] as string[], merges: [] as FixMerge[] };
+  const fixRunning = async (url: string, merge: FixMerge): Promise<FixRunning> => {
     version.asked.push(url);
-    version.commits.push(commit);
+    version.merges.push(merge);
     if (version.unknown !== null) return { unknown: version.unknown };
     return version.contains.has(url) ? "running" : "not-running";
   };
@@ -274,7 +274,7 @@ test("HEY-355: the board's version is asked about the merge commit the closed ti
   const harness = await recurring({ [FIX]: "merged" });
   harness.store.set({ ...harness.store.get(), runLog: { "A11-700": [{ kind: "merged", url: FIX, commit: "a".repeat(40), at: 1 }] } });
   await harness.tick();
-  assert.equal(harness.version.commits.at(-1), "a".repeat(40));
+  assert.deepEqual(harness.version.merges.at(-1), { key: "A11-700", commit: "a".repeat(40) });
 });
 
 test("A11-516: once the board runs a version that contains the closed ticket's pull request, a case that still fires asks for the next generation, naming the case", async () => {

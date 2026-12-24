@@ -23,7 +23,7 @@ function install() {
     git(work, "commit", "--quiet", "-m", message);
     return git(work, "rev-parse", "HEAD");
   };
-  commit("Merge pull request #2144 from a11ign/admin/a11-509");
+  const first = commit("Merge pull request #2144 from a11ign/admin/a11-509");
   git(work, "tag", "v0.372.2");
   const merge = commit("Merge pull request #2145 from a11ign/admin/a11-510\n\nfix(ticket-mode): a Waiting holder");
   commit("chore(release): v0.372.3");
@@ -36,41 +36,60 @@ function install() {
     mkdirSync(path, { recursive: true });
     return path;
   };
-  return { folder, merge, work };
+  return { folder, first, merge, work };
 }
 
+const merged = (commit?: string) => ({ key: "A11-510", commit });
+
 test("A11-516: a release folder contains a pull request whose merge is in its history, and not one merged after it", async () => {
-  const { folder } = install();
-  assert.equal(await fixRunning(pull(2145), { toolRoot: folder("v0.372.3") }), "running");
-  assert.equal(await fixRunning(pull(2145), { toolRoot: folder("v0.372.2") }), "not-running", "the board on v0.372.2 does not run #2145");
-  assert.equal(await fixRunning(pull(2144), { toolRoot: folder("v0.372.2") }), "running");
-  assert.equal(await fixRunning(pull(214), { toolRoot: folder("v0.372.3") }), "not-running", "#214 is not #2144 or #2145");
+  const { folder, first, merge } = install();
+  assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot: folder("v0.372.3") }), "running");
+  assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot: folder("v0.372.2") }), "not-running", "the board on v0.372.2 does not run #2145");
+  assert.equal(await fixRunning(pull(2144), merged(first), { toolRoot: folder("v0.372.2") }), "running");
 });
 
 test("A11-516: a main folder is its commit, and a checkout install is its own HEAD, whatever its remote's host is called", async () => {
   const { folder, merge, work } = install();
-  assert.equal(await fixRunning(pull(2145), { toolRoot: folder(`main-${merge.slice(0, 7)}`) }), "running");
+  assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot: folder(`main-${merge.slice(0, 7)}`) }), "running");
   git(work, "remote", "add", "origin", "git@github-work:a11ign/agent-org.git");
-  assert.equal(await fixRunning(pull(2145), { toolRoot: work }), "running");
+  assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot: work }), "running");
   git(work, "checkout", "--quiet", "v0.372.2");
-  assert.equal(await fixRunning(pull(2145), { toolRoot: work }), "not-running");
+  assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot: work }), "not-running");
 });
 
 test("A11-516: a pull request of another repository is elsewhere, and one in a differently cased address of the tool's is not", async () => {
-  const { folder } = install();
-  assert.equal(await fixRunning("https://github.com/a11ign/plugin/pull/2145", { toolRoot: folder("v0.372.3") }), "elsewhere");
-  assert.equal(await fixRunning("https://github.com/A11ign/Agent-Org/pull/2145", { toolRoot: folder("v0.372.3") }), "running");
+  const { folder, merge } = install();
+  assert.equal(await fixRunning("https://github.com/a11ign/plugin/pull/2145", merged(merge), { toolRoot: folder("v0.372.3") }), "elsewhere");
+  assert.equal(await fixRunning("https://github.com/A11ign/Agent-Org/pull/2145", merged(merge), { toolRoot: folder("v0.372.3") }), "running");
 });
 
 test("A11-516: what git cannot answer is unknown, with its reason, and never running or not running", async () => {
-  const { folder } = install();
-  assert.deepEqual(await fixRunning(pull(2145), { toolRoot: folder("v9.9.9") }), { unknown: `git cannot read the history of v9.9.9 in ${join(folder("v9.9.9"), "..", "..", "repo.git")}` }, "a version the mirror has no tag for");
-  assert.deepEqual(await fixRunning("https://linear.app/a11ign/review/x", { toolRoot: folder("v0.372.3") }), { unknown: "https://linear.app/a11ign/review/x is not a GitHub pull request's address" });
-  assert.deepEqual(await fixRunning(pull(2145), { toolRoot: folder("scratch") }), { unknown: `${folder("scratch")} is neither a release nor a main folder` });
+  const { folder, merge } = install();
+  const unreadable = folder("v9.9.9");
+  assert.deepEqual(await fixRunning(pull(2145), merged(merge), { toolRoot: unreadable }), { unknown: `git cannot read the history of v9.9.9 in ${join(unreadable, "..", "..", "repo.git")}, and no acceptance file names A11-510` }, "a version the mirror has no tag for");
+  assert.deepEqual(await fixRunning("https://linear.app/a11ign/review/x", merged(merge), { toolRoot: folder("v0.372.3") }), { unknown: "https://linear.app/a11ign/review/x is not a GitHub pull request's address" });
+  assert.deepEqual(await fixRunning(pull(2145), merged(merge), { toolRoot: folder("scratch") }), { unknown: `${folder("scratch")} is neither a release nor a main folder` });
   const noRemote: Git = async () => ({ status: 1, stdout: "" });
-  assert.deepEqual(await fixRunning(pull(2145), { toolRoot: "/nowhere/versions/v0.372.3", git: noRemote }), { unknown: "/nowhere/repo.git names no repository it is a copy of" });
+  assert.deepEqual(await fixRunning(pull(2145), merged(merge), { toolRoot: "/nowhere/versions/v0.372.3", git: noRemote }), { unknown: "/nowhere/repo.git names no repository it is a copy of" });
   const failed: Git = async (_cwd, args) => (args[0] === "config" ? { status: 0, stdout: "https://github.com/a11ign/agent-org\n" } : { status: null, stdout: "" });
-  assert.equal(typeof (await fixRunning(pull(2145), { toolRoot: "/nowhere/versions/v0.372.3", git: failed })), "object", "git that did not run is unknown");
+  assert.equal(typeof (await fixRunning(pull(2145), merged(merge), { toolRoot: "/nowhere/versions/v0.372.3", git: failed })), "object", "git that did not run is unknown");
+});
+
+test("HEY-355: with no merge commit, an older merge of the same number proves nothing, and the acceptance file's answer stands", async () => {
+  const { folder } = install();
+  const toolRoot = folder("v0.372.3");
+  assert.deepEqual(await fixRunning(pull(2144), merged(), { toolRoot }), { unknown: "no merge commit is on the run log, and no acceptance file names A11-510" });
+  mkdirSync(join(toolRoot, ".acceptance"));
+  writeFileSync(join(toolRoot, ".acceptance", "a11-510-x.md"), "x");
+  assert.equal(await fixRunning(pull(2144), merged(), { toolRoot }), "running");
+});
+
+test("HEY-355: an unreadable history keeps the acceptance file's answer", async () => {
+  const { folder, merge } = install();
+  const toolRoot = folder("v9.9.9");
+  mkdirSync(join(toolRoot, ".acceptance"));
+  writeFileSync(join(toolRoot, ".acceptance", "a11-510-x.md"), "x");
+  assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot }), "running");
 });
 
 test("A11-516: an address names its repository and number, and anything else names none", () => {
@@ -116,9 +135,7 @@ test("HEY-355: after one git call that did not run, no further commit is asked a
 test("HEY-355: with its merge commit known, a pull request is not running because an older merge in the history has its number", async () => {
   const { folder, merge, work } = install();
   const toolRoot = folder("v0.372.2");
-  assert.equal(await fixRunning(pull(2144), { toolRoot, commit: merge }), "not-running", "v0.372.2 holds a merge numbered #2144, not this pull request's commit");
-  assert.equal(await fixRunning(pull(2144), { toolRoot: folder("v0.372.3"), commit: merge }), "running");
+  assert.equal(await fixRunning(pull(2144), merged(merge), { toolRoot }), "not-running", "v0.372.2 holds a merge numbered #2144, not this pull request's commit");
   git(work, "remote", "add", "origin", "https://github.com/a11ign/agent-org.git");
-  assert.equal(await fixRunning(pull(2144), { toolRoot: work, commit: "0".repeat(40) }), "not-running");
-  assert.equal(typeof (await fixRunning(pull(2144), { toolRoot: folder("v9.9.9"), commit: merge })), "object", "an unreadable history is unknown");
+  assert.equal(await fixRunning(pull(2144), merged("0".repeat(40)), { toolRoot: work }), "not-running");
 });

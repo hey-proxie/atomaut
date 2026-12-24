@@ -1,9 +1,12 @@
 // @ts-check
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../pool-state.ts";
+import { holdsChange } from "./acceptance-file.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { commitsHeld } from "../unrouted-waits/running.ts";
+
+export { holdsChange };
 
 /** How long a change merged into a repository other than the tool's has to be released and installed before it reads as installed. */
 export const OTHER_REPOSITORY_GRACE_MS = 60 * 60_000;
@@ -87,20 +90,6 @@ function unnamedCommits(toolRoot: string, merges: InstalledReads["merges"], keys
 function sayHistoryOnce(why: string): void {
   if (!historySaid.has(why)) log(`the running version's history could not be read, so a change no acceptance file names waits for a release: ${why}`);
   historySaid.add(why);
-}
-
-/**
- * Whether the tool folder holds the acceptance file of a pull request of ticket `key`: a file of `.acceptance/` named `<key>-…`, `…~<key>-…` or `<word>-<key>-…` (a branch such as `admin/<key>-…` written with a dash for its `/`), in any case.
- * A key later in a name does not count: names mention other tickets.
- * Every pull request of the tool carries one, and a release ships the files of everything merged into it, so the file shows the change is in the release.
- * @param toolRoot the tool folder this instance runs from
- * @param key the ticket's key
- */
-export function holdsChange(toolRoot: string, key: string): boolean {
-  const dir = join(toolRoot, ".acceptance");
-  if (!existsSync(dir)) return false;
-  const named = new RegExp(`(?:^(?:[^~-]+-)?|~)${key.toLowerCase()}-`);
-  return readdirSync(dir).some((name) => named.test(name.toLowerCase()));
 }
 
 /**

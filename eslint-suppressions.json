@@ -6938,11 +6938,6 @@
       "count": 1
     }
   },
-  "src/ticket-mode/unrouted-waits/running.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/ticket-mode/unrouted-waits/settle.ts": {
     "clean-code-book/error-handling-is-one-thing": {
       "count": 7
