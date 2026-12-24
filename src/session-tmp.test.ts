@@ -12,6 +12,8 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { createFakePublisher } from "./plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "./plugins/reviewing-helpers.ts";
 import { INSIDE, OUTSIDE } from "./review/review-trust.ts";
+import { BASE_ENV } from "./private-tmp.ts";
+import { spawnReviewerAsync } from "./ticket-mode/reviewer-gate/reviewer-start-async.ts";
 import { privateTmpEnv, runTmpDir } from "./session-tmp.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { poolFixture } from "./ticket-mode/pool-fixture.ts";
@@ -36,6 +38,7 @@ function assertReviewerOpensInOwnDirectory({ session, trust, base }: { session: 
   const started = spawnReviewer({ session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-1/abc12345`, trust }, [], { run: herdr.run, cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
   assert.ok("workspace" in started, JSON.stringify(started));
   assert.equal(createdWith(herdr.calls)[0]!.TMPDIR, runTmpDir(base, session), `${session} is opened with its own directory`);
+  assert.equal(createdWith(herdr.calls)[0]![BASE_ENV], runTmpDir(base, session), "and its test runs make theirs in it: the sandbox lets it write nowhere else under the home");
   assert.equal(createdWith(herdr.calls)[0]!.A11Y_REVIEWER_SESSION ?? session, session, "beside the variables it always had");
 }
 
@@ -154,4 +157,13 @@ test("HEY-294: a session bus the caller names is left as it is", () => {
   const herdr = recordingHerdr();
   openPane(herdr.run, "reviewer-7", { env: { DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }, cwd: undefined });
   assert.deepEqual(createdWith(herdr.calls), [{ DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }]);
+});
+
+test("a reviewer the board starts, which is the async start, has its test runs in its own directory too", async () => {
+  const base = tmpDir("session-tmp-");
+  const herdr = recordingHerdr();
+  await spawnReviewerAsync({ session: "reviewer-7", cause: "draft-awaiting-verdict", causeKey: "reviewer-7/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [],
+    { run: async (args) => herdr.run(args), cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
+  const [pane] = createdWith(herdr.calls);
+  assert.deepEqual([pane!.TMPDIR, pane![BASE_ENV]], [runTmpDir(base, "reviewer-7"), runTmpDir(base, "reviewer-7")]);
 });

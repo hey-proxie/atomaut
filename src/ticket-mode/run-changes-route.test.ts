@@ -1,0 +1,59 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the route is pure over a queue in memory
+/** `GET /api/run-changes`: the news of every run since a time, and when each live run last did something. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testEach } from "../lib/test-each.ts";
+import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { CHANGES_MAX, type RunChangesRead, runChangesRoute } from "./run-changes-route.ts";
+
+const NOW = Date.UTC(2026, 11, 4, 18);
+const MINUTE = 60_000;
+
+const QUEUE = {
+  entries: [
+    { ticket: { key: "K-1" }, phase: "running", idleSince: NOW - 9 * MINUTE },
+    { ticket: { key: "K-2" }, phase: "running" },
+    { ticket: { key: "K-3" }, phase: "queued" },
+  ],
+  runLog: {
+    "K-1": [{ kind: "started", at: NOW - 30 * MINUTE }, { kind: "pr-opened", url: "u", at: NOW - 12 * MINUTE }],
+    "K-9": [{ kind: "merged", url: "https://example.test/o/r/pull/1", at: NOW - 5 * MINUTE }, { kind: "finished", outcome: "crashed", at: NOW - 6 * MINUTE }],
+  },
+} as unknown as Queue;
+
+const ask = (since: string | null, { method = "GET", path = "/api/run-changes", queue = QUEUE } = {}) =>
+  runChangesRoute({ now: () => NOW, queue: () => queue }, { method, path, query: new URLSearchParams(since === null ? {} : { since }) });
+
+const readSince = (minutes: number, queue: Queue = QUEUE): RunChangesRead => ask(String(NOW - minutes * MINUTE), { queue })![1] as RunChangesRead;
+
+test("the news after since is answered oldest first with each run's key, a dismissed run's too, and nothing else of the log", () => {
+  assert.deepEqual(readSince(20).changes.map(({ key, kind }) => `${key} ${kind}`), ["K-9 finished", "K-9 merged"]);
+  assert.deepEqual(readSince(40).changes.map(({ kind }) => kind), ["started", "finished", "merged"]);
+});
+
+test("latest says when each live run last did something: an idle one when it went idle, a busy one now, a queued one not at all", () => {
+  const { latest } = readSince(20);
+  assert.equal(latest["K-1"]!.at, NOW - 9 * MINUTE);
+  assert.equal(latest["K-2"]!.at, NOW);
+  assert.equal(latest["K-3"], undefined);
+});
+
+test("only the newest changes are answered", () => {
+  const log = Array.from({ length: CHANGES_MAX + 5 }, (_, n) => ({ kind: "started", at: NOW - CHANGES_MAX - 5 + n }));
+  const { changes } = readSince(1, { entries: [], runLog: { "K-1": log } } as unknown as Queue);
+  assert.equal(changes.length, CHANGES_MAX);
+  assert.equal(changes.at(-1)!.at, NOW - 1);
+});
+
+testEach("a since that is no time is refused", [{ name: "none", since: null }, { name: "words", since: "yesterday" }], ({ since }) => {
+  assert.equal(ask(since)![0], 400);
+});
+
+testEach("any other request is not this route's", [{ name: "a POST", method: "POST", path: "/api/run-changes" }, { name: "another path", method: "GET", path: "/api/queue" }], ({ method, path }) => {
+  assert.equal(ask("0", { method, path }), undefined);
+});
+
+test("a board that serves no queue serves no changes", () => {
+  assert.equal(runChangesRoute({ now: () => NOW }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: "0" }) }), undefined);
+});

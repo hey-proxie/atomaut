@@ -9,7 +9,7 @@ export const MCP_SERVER_NAME = "atomaut";
  * A generic name such as `stop` is refused only under `agent-org`, so another server's tool of that name stays the connector allow-list's to decide.
  */
 export const MCP_TOOL_NAMES = [
-  "board_status", "needs_attention", "ticket", "search_tickets", "run_log", "board_log", "errors", "budget", "pane", "config", "doctor",
+  "check_in", "board_status", "needs_attention", "ticket", "search_tickets", "run_log", "board_log", "errors", "budget", "pane", "config", "doctor",
   "answer_session_ask", "queue", "retry", "respond", "approve", "stop", "remove", "dismiss", "close", "pause", "unpause", "add_decision", "start_anyway", "restart_board",
   "file_ticket", "comment", "set_state", "link", "unlink", "write_tickets",
   "pr", "review", "close_pr", "arm", "repo_file", "pair_code", "follow_pr",
@@ -23,7 +23,7 @@ export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
  * The tools refused under any server name: those no other server is likely to offer under these names. `close`, `review` (HEY-5) and `filings` (HEY-160) are generic names, so they are refused under `atomaut` only, as `stop` and `remove` are.
  * They are refused to every run under any server name, whatever `tickets.connectors` allows.
  */
-export const OWN_TOOL_NAMES: readonly McpToolName[] = ["board_status", "needs_attention", "answer_session_ask", "file_ticket", "write_tickets", "close_pr", "pair_code", "board_log", "restart_board", "repo_file", "pane_input", "move_ticket", "release_repo", "follow_pr", "filing_release", "filing_dismiss", "filing_merge", "start_anyway"];
+export const OWN_TOOL_NAMES: readonly McpToolName[] = ["board_status", "needs_attention", "check_in", "answer_session_ask", "file_ticket", "write_tickets", "close_pr", "pair_code", "board_log", "restart_board", "repo_file", "pane_input", "move_ticket", "release_repo", "follow_pr", "filing_release", "filing_dismiss", "filing_merge", "start_anyway"];
 
 /** Whether `toolName`, as Claude Code names a connector's tool (`mcp__<server>__<tool>`), is this server's: any tool of a server named `atomaut`, or one of {@link OWN_TOOL_NAMES} under any server. PURE. */
 export function isBoardMcpTool(toolName: string): boolean {

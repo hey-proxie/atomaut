@@ -230,7 +230,7 @@ function onBoardWords(queue: QueueRead | null, key: string): string {
  * A read that failed is null, with why, so one route down does not lose the rest of an answer.
  * @param read the read to wait for
  */
-async function settled<T>(read: Promise<T>): Promise<Readonly<{ value: T | null; failure: string | null }>> {
+export async function settled<T>(read: Promise<T>): Promise<Readonly<{ value: T | null; failure: string | null }>> {
   try {
     return { value: await read, failure: null };
   } catch (error) {
@@ -318,7 +318,7 @@ const laneLines = (items: readonly LanedItem[], now: number): string[] => ATTENT
  * @param signalsFailure why the signals read failed, or null
  * @param filingsFailure why the held filings read failed, or null
  */
-function unreadWords(healthFailure: string | null, signalsFailure: string | null, filingsFailure: string | null): string {
+export function unreadWords(healthFailure: string | null, signalsFailure: string | null, filingsFailure: string | null): string {
   const health = healthFailure === null ? "" : ` (board health unread, so a board that starts nothing is not checked: ${oneLine(healthFailure, 100)})`;
   const signals = signalsFailure === null ? "" : ` (board signals unread: ${oneLine(signalsFailure, 100)})`;
   const filings = filingsFailure === null ? "" : ` (held filings unread, so each is listed as the board's signal says it: ${oneLine(filingsFailure, 100)})`;
@@ -347,7 +347,7 @@ async function boardStatus(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
  * @param read the read to wait for
  * @param ms the longest wait (ms)
  */
-function within<T>(read: Promise<T>, ms: number): Promise<T> {
+export function within<T>(read: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_done, fail) => { timer = setTimeout(() => fail(new Error(`no answer within ${ms / 1000} s: the board thread is busy`)), ms); });
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
