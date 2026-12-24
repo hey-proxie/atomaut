@@ -3,7 +3,7 @@
  */
 import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
 import { mergeStatus, parseWorktreeList, type WorktreeEntry } from "../lib/worktree-git.ts";
-import { defaultRun } from "./git-runner.ts";
+import { defaultRun } from "../lib/worktree-git.ts";
 import type { StrandedWorktree } from "./prune-types.ts";
 
 /**

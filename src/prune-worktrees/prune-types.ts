@@ -4,7 +4,7 @@
 import type { OpenPullHeads } from "../ticket-port/open-pull-heads.ts";
 import type { TicketHold } from "../ticket-mode/worktree-hold.ts";
 import { claimRefusal, recordRemoval, rowsClosed } from "../worktree-removal.ts";
-import { defaultRun } from "./git-runner.ts";
+import { defaultRun } from "../lib/worktree-git.ts";
 
 export type WorktreeAssessment = { path: string, branch: string | null, merge: "merged" | "not-merged" | "unknown", workingTreeClean: boolean | "unknown", contentMerged: boolean, recentlyActive: boolean | "unknown", ignorable: string[], };
 

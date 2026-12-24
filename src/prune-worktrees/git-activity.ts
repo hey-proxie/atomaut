@@ -3,7 +3,7 @@
  */
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { defaultRun } from "./git-runner.ts";
+import { defaultRun } from "../lib/worktree-git.ts";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
 
 /**
