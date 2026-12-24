@@ -1,5 +1,5 @@
 import type { ClaimedRow, LabelledRead as Ask, RowsHelpers, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import { GRAPHQL_POOL_PROBE } from "../graphql-pool-probe.ts";
+import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 
 /** What core knows of GitHub's rate-limit answers, handed in by the activation (`RowsHelpers.pool`). */
 export type Pool = RowsHelpers["pool"];

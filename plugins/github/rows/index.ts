@@ -16,9 +16,9 @@ import { behindByOf, checkRunsOfCommit, closingIssuesOf, compareWithMain, delete
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, redRunOfHead, rerunFailedJobsOf, stateOfRow, workflowRunsOf } from "./ci-reads.ts";
 import { closeRowWithComment } from "./row-lifecycle/close-row.ts";
 import { commentsSince } from "./row-lifecycle/comments-since.ts";
-import { conditionalGetArgs, pullViewArgs } from "./conditional-reads.ts";
-import { CORE_POOL_PROBE } from "./core-pool-probe.ts";
-import { GRAPHQL_POOL_PROBE } from "./graphql-pool-probe.ts";
+import { conditionalGetArgs, pullViewArgs } from "./pool-probes/conditional-reads.ts";
+import { CORE_POOL_PROBE } from "./pool-probes/core-pool-probe.ts";
+import { GRAPHQL_POOL_PROBE } from "./pool-probes/graphql-pool-probe.ts";
 import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "./deliberate-refusal-reads.ts";
 import { commentOnIssue } from "./row-lifecycle/issue-comment.ts";
 import { openIncidentsOf } from "./reports/open-incidents.ts";

@@ -6,9 +6,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { AnsweringRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { createRows } from "./index.ts";
+import type { AnsweringRun, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { createRows } from "../index.ts";
 import { factsOf, parseAnswer, probeOf } from "./probe-reads.ts";
 
 const ISSUES = "repos/a11ign/agent-org/issues?state=all&sort=updated&direction=desc&per_page=5";

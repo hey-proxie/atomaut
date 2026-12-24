@@ -2,7 +2,7 @@ import type { CodeHostRows, RowsHelpers } from "../../../../src/plugins/contract
 import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { RowsReadouts } from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
 import type { RowsRunners } from "../index.ts";
-import { probeOf } from "../probe-reads.ts";
+import { probeOf } from "../pool-probes/probe-reads.ts";
 import { readoutsReads } from "./readouts-reads.ts";
 
 /** The operations of this section. */
