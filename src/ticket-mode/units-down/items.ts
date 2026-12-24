@@ -10,9 +10,9 @@ export const TERMINAL_UNIT = "atomaut-terminal.service";
 
 /**
  * A failed unit, as a board finds it and as it travels to another board. `port` is there when something holds the unit's port; then `holder` and `pid` say a service of this user (both), this user's process
- * outside any service (`pid`), a service no command of this user ends (`holder`), or a process that cannot be seen (neither).
+ * outside any service (`pid`), a service no command of this user ends (`holder`), or a process that cannot be seen (neither). `timer` says a timer runs the unit.
  */
-export type DownUnit = Readonly<{ unit: string; since: number | null; port?: number; holder?: string; pid?: number }>;
+export type DownUnit = Readonly<{ unit: string; since: number | null; timer?: true; port?: number; holder?: string; pid?: number }>;
 
 /** The newest line the unit's own process wrote, or why there is none to quote. */
 export type LastLine = Readonly<{ text: string }> | "secret" | "none" | "unread";
@@ -41,7 +41,8 @@ export type Found = Readonly<{ host: string; down: DownUnit; last: LastLine; sai
 export function downItem(found: Found): BoardSignal {
   const { host, down, last, saidAt } = found;
   const said = saidAt === undefined ? "" : ` (as ${host} last said at ${new Date(saidAt).toISOString().slice(11, 16)}Z)`;
-  const reason = `${down.unit} on ${host} is failed and nothing will start it again; ${lineWords(last)}${holderWords(down)}${said}`;
+  const next = down.timer === true ? "until its timer's next run" : "and nothing will start it again";
+  const reason = `${down.unit} on ${host} is failed ${next}; ${lineWords(last)}${holderWords(down)}${said}`;
   return { kind: "failure-repeats", key: null, since: down.since, target: `${downTarget(host)}${down.unit}`, reason, act: actWords(host, down) };
 }
 
@@ -64,9 +65,14 @@ function holderWords({ port, holder, pid }: DownUnit): string {
 function actWords(host: string, down: DownUnit): string {
   const found = handOver(down);
   if (found !== null) return `ask the person first, since this ends ${found.ends}: on ${host}: ${found.command}`;
-  const { unit } = down;
+  const { unit, timer } = down;
+  if (timer === true) return timedWords(host, unit);
   return `on ${host}: journalctl --user -u ${unit} -n 50, mend what it says, then systemctl --user reset-failed ${unit} && systemctl --user start ${unit}; or systemctl --user disable ${unit} if it is not wanted`;
 }
+
+/** What to do on `host` about the `unit` a timer runs: never to start it, since its timer picks when it may run (the drained reboot). */
+const timedWords = (host: string, unit: string): string =>
+  `on ${host}: journalctl --user -u ${unit} -n 50, mend what it says, then systemctl --user reset-failed ${unit} and leave its timer to run it; or systemctl --user disable --now ${unit.replace(/\.service$/, ".timer")} && systemctl --user reset-failed ${unit} if it is not wanted`;
 
 /** The command that hands the terminal's port over, and what it ends; null when `down` gives none. */
 function handOver(down: DownUnit): Readonly<{ ends: string; command: string }> | null {

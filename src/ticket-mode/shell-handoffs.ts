@@ -16,6 +16,21 @@ export const GIT = /^(?:\S*\/)?git$/;
 export const OPENERS: ReadonlySet<string> = new Set(["{", "!", "if", "then", "else", "elif", "do", "while", "until", "time"]);
 /** The programs that run the command their later words name: a program is run where only these, their options and assignments stand before it. */
 export const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "doas", "env", "timeout", "nice", "nohup", "setsid", "exec", "command", "builtin", "xargs", "stdbuf", "ionice", "flock"]);
+/** A wrapper's option whose value is the next word: one of the letters `short` at the end of its cluster, or one of the `long` names without a `=`. */
+const valueOption = (short: string, long: string): RegExp => new RegExp(`^(?:-[^-${short}]*[${short}]|--(?:${long}))$`);
+/** The options of each wrapper that take the next word; every other option of a wrapper leaves it to be read. */
+const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, RegExp>> = {
+  sudo: valueOption("ughpCDRTrtU", "user|group|host|prompt|close-from|chdir|chroot|role|type|other-user|command-timeout"),
+  doas: valueOption("aCu", ""),
+  env: valueOption("uCSP", "unset|chdir|split-string"),
+  timeout: valueOption("ks", "kill-after|signal"),
+  nice: valueOption("n", "adjustment"),
+  exec: valueOption("a", ""),
+  xargs: valueOption("adEILnPsJRS", "arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var"),
+  stdbuf: valueOption("ioe", "input|output|error"),
+  ionice: valueOption("cnpPu", "class|classdata|pid|pgid|uid"),
+  flock: valueOption("wE", "timeout|wait|conflict-exit-code"),
+};
 /** The programs besides a shell that run what their input holds. */
 const READS_INPUT = /^(?:ssh|su|runuser|source|\.|at|batch)$/;
 /** The options of `ssh` whose value is the next word. */
@@ -79,17 +94,21 @@ export function runPositions(words: readonly string[]): number[] {
 
 /** Where the program `words` run stands, after its openers, assignments and wrappers with their options, or -1 when none does. */
 export function programAt(words: readonly string[]): number {
-  const wrapper = words.findIndex((word) => WRAPPERS.has(baseName(word)));
-  const isWrapped = (at: number): boolean => wrapper >= 0 && wrapper < at;
-  return words.findIndex((word, at) => !leadsOn(word) && !(isWrapped(at) && isWrapperArgument(word, words[at - 1])));
+  return words.findIndex((word, at) => !leadsOn(word) && !isWrapperArgument(words, at));
 }
 
 /** Whether `word` is one a command may hold before the program it runs. */
 const leadsOn = (word: string): boolean => WRAPPERS.has(baseName(word)) || OPENERS.has(word) || /^\w+\+?=/.test(word);
 
-/** Whether `word`, after a wrapper and `previous`, is the wrapper's: an option, its value or a duration. */
-const isWrapperArgument = (word: string, previous: string): boolean =>
-  word.startsWith("-") || previous.startsWith("-") || baseName(previous) === "flock" || /^[\d.]+[smhd]?$/.test(word);
+/** Whether the word at `at` of `words` is the nearest wrapper's before it: an option, its value, a duration or the file `flock` locks. */
+function isWrapperArgument(words: readonly string[], at: number): boolean {
+  const wrapper = words.slice(0, at).findLastIndex((word) => WRAPPERS.has(baseName(word)));
+  if (wrapper < 0) return false;
+  const name = baseName(words[wrapper]);
+  const isValue = (previous: string): boolean => Object.hasOwn(WRAPPER_VALUE_OPTIONS, name) && WRAPPER_VALUE_OPTIONS[name].test(previous);
+  const isOptions = (between: readonly string[]): boolean => between.every((word, index) => word.startsWith("-") || isValue(between[index - 1] ?? ""));
+  return words[at].startsWith("-") || isValue(words[at - 1]) || /^[\d.]+[smhd]?$/.test(words[at]) || (name === "flock" && isOptions(words.slice(wrapper + 1, at)));
+}
 
 export const baseName = (word: string): string => word.slice(word.lastIndexOf("/") + 1);
 

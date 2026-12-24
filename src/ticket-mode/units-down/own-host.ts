@@ -1,5 +1,5 @@
 /**
- * The failed units of the board's own host (HEY-330), asked of systemd with no synchronous call: the enabled ones that are ours. "Disabled on purpose" is read from systemd, so nothing has to be recorded.
+ * The failed units of the board's own host (HEY-330), asked of systemd with no synchronous call: the enabled ones that are ours, and those an enabled timer runs (HEY-344). "Disabled on purpose" is read from systemd, so nothing has to be recorded.
  * @module
  */
 import { dirname } from "node:path";
@@ -33,11 +33,11 @@ const OURS = ["atomaut-", "monitoring-"];
 const ENABLED: readonly string[] = ["enabled", "enabled-runtime"];
 const PROPERTIES = "Id,ActiveState,UnitFileState,FragmentPath,InactiveEnterTimestamp";
 
-/** A failed unit, and the file systemd loaded it from. */
-export type OwnUnit = Readonly<{ unit: string; since: number | null; path: string }>;
+/** A failed unit, the file systemd loaded it from, and whether it is its timer that is enabled, not the unit. */
+export type OwnUnit = Readonly<{ unit: string; since: number | null; path: string; timer?: true }>;
 
 /**
- * The enabled failed units of ours. THROWS when systemd does not answer: an unanswered question must not read as "all units run".
+ * The failed units of ours that are enabled, or whose timer is. THROWS when systemd does not answer: an unanswered question must not read as "all units run".
  * @param seams the machine
  */
 export async function failedUnits(seams: UnitsDownSeams): Promise<OwnUnit[]> {
@@ -47,7 +47,21 @@ export async function failedUnits(seams: UnitsDownSeams): Promise<OwnUnit[]> {
   if (names.length === 0) return [];
   const shown = await answered(seams, ["show", "--timestamp=unix", `--property=${PROPERTIES}`, ...names]);
   const prefixes = [...OURS, seams.prefix].filter((prefix) => prefix !== "");
-  return shown.split(/\n\n+/).map(propertiesOf).filter((unit) => isListed(unit, prefixes, seams.installedDir)).map(ownUnitOf);
+  const ours = shown.split(/\n\n+/).map(propertiesOf).filter((unit) => isOurFailed(unit, prefixes, seams.installedDir));
+  const timed = await timedUnits(seams, ours);
+  return ours.filter((unit) => isEnabled(unit) || timed.has(unit.Id)).map((unit) => ({ ...ownUnitOf(unit), ...(timed.has(unit.Id) ? { timer: true as const } : {}) }));
+}
+
+const isEnabled = ({ UnitFileState = "" }: Shown): boolean => ENABLED.includes(UnitFileState);
+const timerOf = (service: string): string => service.replace(/\.service$/, ".timer");
+
+/** Those of `units` that are static services, which only something else starts, and whose timer is enabled, asked of `seams`. */
+async function timedUnits(seams: UnitsDownSeams, units: readonly Shown[]): Promise<ReadonlySet<string>> {
+  const services = units.filter(({ Id = "", UnitFileState }) => UnitFileState === "static" && Id.endsWith(".service")).map(({ Id = "" }) => Id);
+  if (services.length === 0) return new Set();
+  const shown = await answered(seams, ["show", "--property=Id,UnitFileState", ...services.map(timerOf)]);
+  const enabled = new Set(shown.split(/\n\n+/).map(propertiesOf).filter(isEnabled).map(({ Id }) => Id));
+  return new Set(services.filter((service) => enabled.has(timerOf(service))));
 }
 
 async function answered({ systemctl }: UnitsDownSeams, args: readonly string[]): Promise<string> {
@@ -59,9 +73,8 @@ async function answered({ systemctl }: UnitsDownSeams, args: readonly string[]):
 const propertiesOf = (block: string): Shown =>
   Object.fromEntries(block.split("\n").filter((line) => line.includes("=")).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
 
-function isListed({ Id = "", ActiveState, UnitFileState = "", FragmentPath = "" }: Shown, prefixes: readonly string[], installedDir: string): boolean {
-  const isFailedAndEnabled = ActiveState === "failed" && ENABLED.includes(UnitFileState);
-  return isFailedAndEnabled && dirname(FragmentPath) === installedDir && prefixes.some((prefix) => Id.startsWith(prefix));
+function isOurFailed({ Id = "", ActiveState, FragmentPath = "" }: Shown, prefixes: readonly string[], installedDir: string): boolean {
+  return ActiveState === "failed" && dirname(FragmentPath) === installedDir && prefixes.some((prefix) => Id.startsWith(prefix));
 }
 
 function ownUnitOf({ Id = "", FragmentPath = "", InactiveEnterTimestamp = "" }: Shown): OwnUnit {
