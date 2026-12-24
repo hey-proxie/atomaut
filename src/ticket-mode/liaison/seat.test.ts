@@ -21,7 +21,7 @@ import { boardSeat, createOf, logged, SESSION, startOf, VOICE, writesOf, type Ho
 import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 
 const BRIEF = fileURLToPath(new URL("./brief.md", import.meta.url));
-const INTERRUPT = fileURLToPath(new URL("../../interrupt-session.ts", import.meta.url));
+const INTERRUPT = fileURLToPath(new URL("../../sessions/interrupt-session.ts", import.meta.url));
 
 /**
  * Sweep a board whose liaison reads `status` and say what it wrote.

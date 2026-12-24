@@ -55,10 +55,10 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/work-gate.test.ts` | 47 / 416 | `<roster/order fields>`, `.github/workflows/ci.yml`, `<redOrder undefined>`, `.agent-org/project.json` | declaration + project content |
 | `src/packaging/public-claim.test.ts` | 12 / 27 | `README.md`, `docs/try-it.md`, `docs` | project content |
 | `src/packaging/primary-checkout-guard.test.ts` | 11 / 13 | `scripts/git-hooks/pre-commit`, `scripts/git-hooks/post-checkout` | project content |
-| `src/orchestrator-one-shot.test.ts` | 10 / 13 | not identified | unresolved (read the test body) |
+| `src/sessions/orchestrator-one-shot.test.ts` | 10 / 13 | not identified | unresolved (read the test body) |
 | `src/packaging/shared-stash-guard.test.ts` | 10 / 12 | `scripts/git-hooks/reference-transaction` | project content |
 | `src/work-gate-unlabelled-pr-owner.test.ts` | 10 / 10 | `<roster/order fields>` | declaration |
-| `src/ceo-one-shot.test.ts` | 9 / 15 | not identified | unresolved (read the test body) |
+| `src/sessions/ceo-one-shot.test.ts` | 9 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/auto-arm-token.test.ts` | 9 / 22 | `.github/workflows/auto-arm.yml`, `.github/workflows/trunk.yml` | project content |
 | `src/packaging/spec-block-refusal.test.ts` | 9 / 10 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance-commands.test.ts` | 8 / 307 | `<runtime>` | needs the real project/runtime |
@@ -373,8 +373,8 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | File | Reader | Class | Action |
 |---|---|---|---|
 | `src/packaging/row-file.test.ts` | `SKIP_NO_PACKAGES`, `SKIP_NO_RESOURCES` (1603); `declaredRegionFiles`; tool-source reads | tests-project, declaration, pure | Guarded (1603) |
-| `src/orchestrator-one-shot.test.ts` | `RESOURCES` hash pin | declaration | Not skipped; unverified on the fixture |
-| `src/ceo-one-shot.test.ts` | `RESOURCES` hash pin | declaration | Not skipped; unverified on the fixture |
+| `src/sessions/orchestrator-one-shot.test.ts` | `RESOURCES` hash pin | declaration | Not skipped; unverified on the fixture |
+| `src/sessions/ceo-one-shot.test.ts` | `RESOURCES` hash pin | declaration | Not skipped; unverified on the fixture |
 | `src/packaging/spec-block-refusal.test.ts` | `packages/lab/...` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | `packages/` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-claim-session-eligibility.test.ts` | `packages/` Region at 155, 467 (guarded), and `SPLIT_REGION_FILE` at 659 | tests-project (3), pure (rest) | 659 group not guarded; open |
@@ -438,8 +438,8 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 
 | File | Skipped | Why the fixture cannot pass it (reason in the file) |
 |---|---|---|
-| `src/ceo-one-shot.test.ts` | 9 | The fixture's `project.json` has one tracker key (`""`), so a spare named `worker-agent-org-914` names no spare; `vocabulary.resources` is `[]`, so `FLEET_LAB_PATTERNS` is empty. |
-| `src/orchestrator-one-shot.test.ts` | 10 | The same two declarations, for the same reason (agent-org#832). |
+| `src/sessions/ceo-one-shot.test.ts` | 9 | The fixture's `project.json` has one tracker key (`""`), so a spare named `worker-agent-org-914` names no spare; `vocabulary.resources` is `[]`, so `FLEET_LAB_PATTERNS` is empty. |
+| `src/sessions/orchestrator-one-shot.test.ts` | 10 | The same two declarations, for the same reason (agent-org#832). |
 | `src/ci/ci-health-liveness.test.ts` | 1 | The pin and the pipeline test run `scripts/ci-health.ts`, which the fixture does not ship. A meta test skips with them until `ATOMAUT_TEST_PROJECT_TREE` names a checkout, and then fails if they skipped; `project-tree-tests.yml` runs both (HEY-76). |
 | `src/event-tunnel.test.ts` | 1 | The #5197 test reads `events.tunnel` from the host `ATOMAUT_HOST` names. The fixture's `host.json` declares no `events`. It skips only when the named host declares no funnel; a host that does still runs it. |
 | `src/dora-release-commit.test.ts` | 5 | The fixture's `project.json` has `dora: []`, so there is no repository population to read. |

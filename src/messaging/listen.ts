@@ -39,7 +39,7 @@ import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.t
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
-import { interruptSession } from "../interrupt-session.ts";
+import { interruptSession } from "../sessions/interrupt-session.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
 import { converseFor, createConverse, heardFrom, inboundRef, RECIPIENT, type QueuePort } from "./converse.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";

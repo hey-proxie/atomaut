@@ -30,7 +30,7 @@ export async function main(argv: string[] = process.argv.slice(2), env: NodeJS.P
 }
 
 async function workspaceSession(env: NodeJS.ProcessEnv): Promise<string | null> {
-  const { resolveSender, defaultRun } = await import("../prompt-session.ts");
+  const { resolveSender, defaultRun } = await import("../sessions/prompt-session.ts");
   return resolveSender(defaultRun, env.HERDR_WORKSPACE_ID);
 }
 

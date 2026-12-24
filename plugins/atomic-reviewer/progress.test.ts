@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { paneProgress } from "./progress.ts";
 
 /**
- * NOT A CAPTURE: the incident's pane was closed and no raw capture exists (HEY-260). The error line is the text the ticket quotes, placed in the Codex frame `src/pane-dialog.test.ts` uses (status row, composer, footer).
+ * NOT A CAPTURE: the incident's pane was closed and no raw capture exists (HEY-260). The error line is the text the ticket quotes, placed in the Codex frame `src/sessions/pane-dialog.test.ts` uses (status row, composer, footer).
  */
 const CAPACITY = readFileSync(new URL("./fixtures/capacity-pane.txt", import.meta.url), "utf8");
 const LINE = "Reconnecting... 5/5 ... Selected model is at capacity. Please try a different model.";

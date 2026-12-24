@@ -62,7 +62,7 @@ const EXEMPT: Record<string, { lines: number; why: string }> = {
   "src/ticket-mode/reviewer-gate/reviewer-environment.ts": { lines: 1, why: "records: #2376, a reviewer's `npx` died writing `~/.npm`; the sentence is about what npx did" },
   "src/trace/check-kind.ts": { lines: 1, why: "recogniser (HEY-134): a stored command head may run its program through `npx`, which the check-time report reads and never runs" },
   "src/trace/command-head.ts": { lines: 2, why: "recogniser (HEY-134): `npx` is one of the runners whose next word names what a recorded command ran, which is read and never run" },
-  "src/haiku-brief.ts": { lines: 1, why: "records: Anthropic's published Haiku 5.5 text, copied verbatim and sha256-pinned (`wake-haiku-brief.test.ts`); its `e.g. npm install` is an example in their sentence, not a remedy the tool prints" },
+  "src/sessions/haiku-brief.ts": { lines: 1, why: "records: Anthropic's published Haiku 5.5 text, copied verbatim and sha256-pinned (`wake-haiku-brief.test.ts`); its `e.g. npm install` is an example in their sentence, not a remedy the tool prints" },
   "host/board-report.service.in": { lines: 2, why: "digest-pinned unit bytes (`host-project-paths.test.ts`): comment lines, see the header" },
   "host/work-tick.service.in": { lines: 1, why: "digest-pinned unit bytes (`host-project-paths.test.ts`): a comment line, see the header" },
 };

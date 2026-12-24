@@ -7,7 +7,7 @@
  * before it moved (the seat names, the herdr listing, the claim protocol, the verdict reader), as the modules' own. They are held to `ReviewerBoard`'s signatures where they are assigned below.
  */
 import { readAgents, readAgentsAsync, herdrRunAsync, ORG_SESSION, firstLine, herdrAgentName } from "../agents/herdr-agents.ts";
-import { readDialogLines } from "../pane-dialog-read.ts";
+import { readDialogLines } from "../sessions/pane-dialog-read.ts";
 import { cloneKeys } from "../derived-name.ts";
 import { reviewerInstance, reviewerSeat } from "../review/review-attribution.ts";
 import { headMatches, reviewVerdict } from "../review/review-verdict.ts";

@@ -3,8 +3,8 @@
  */
 import type { ServedRecord } from "../../serve-by-run.ts";
 import type { AccountLimit } from "../../accounts/account-limit.ts";
-import type { OrchestratorOneShot } from "../../orchestrator-one-shot.ts";
-import type { CeoOneShot } from "../../ceo-one-shot.ts";
+import type { OrchestratorOneShot } from "../../sessions/orchestrator-one-shot.ts";
+import type { CeoOneShot } from "../../sessions/ceo-one-shot.ts";
 import { armOf, tripsArmOf } from "../../worker-profile.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";

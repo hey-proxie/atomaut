@@ -3,27 +3,27 @@
 import { pathToFileURL } from "node:url";
 import { realpathSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { herdrRun, ORG_SESSION, readAgents, type SessionOption } from "./agents/herdr-agents.ts";
-import { orderClockIn } from "./ticket-mode/seat-prompt/order-clock.ts";
-import { CONTEXT_ACTION } from "./ticket-mode/seat-prompt/context-window.ts";
-import { homeSeatSession, SeatSessionRefusal } from "./seat/seat-session.ts";
-import { allowanceRefusal, pausedNow, unavailableReason } from "./ticket-mode/seat-prompt/seat-allowance.ts";
-import { promptable } from "./ticket-mode/seat-prompt/seat-delivery.ts";
-import { attempt } from "./lib/attempt.ts";
-import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "./ticket-mode/seat-prompt/handoff-queue.ts";
-import { repointedForReviewer } from "./reviewer/reviewer-gate-sync.ts";
-import { type LedgerIo, recordDirectDelivery, recordOrder } from "./prompt-session/order-records.ts";
-import { NOT_QUEUED_PREFIX, queueDepthNote, queueDepth, deepQueueRefusal } from "./prompt-session/queue-depth-refusals.ts";
-import { attributed, resolveSender } from "./prompt-session/sender-identity.ts";
-import { PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt, deliveredText } from "./prompt-session/terminal-prompt.ts";
-import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, type Stance, STANCE, stanceNote, parseStance } from "./prompt-session/stance-declaration.ts";
-export { promptable } from "./ticket-mode/seat-prompt/seat-delivery.ts";
-export { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, type Stance, parseStance, stanceNote } from "./prompt-session/stance-declaration.ts";
-export { DEEP_QUEUE, NOT_QUEUED_PREFIX, deepQueueRefusal, queueDepth, queueDepthNote } from "./prompt-session/queue-depth-refusals.ts";
-export { DIRECT_RECORD_FILE, directRecordPath, failureLedgerPath, orderClass, orderKeys, recordDirectDelivery } from "./prompt-session/order-records.ts";
-export { PROMPT_REFUSED_PREFIX, clearThenPrompt, deliveredText, promptWithContext } from "./prompt-session/terminal-prompt.ts";
-export { attributed, resolveSender, senderName } from "./prompt-session/sender-identity.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { herdrRun, ORG_SESSION, readAgents, type SessionOption } from "../agents/herdr-agents.ts";
+import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
+import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
+import { homeSeatSession, SeatSessionRefusal } from "../seat/seat-session.ts";
+import { allowanceRefusal, pausedNow, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
+import { attempt } from "../lib/attempt.ts";
+import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
+import { type LedgerIo, recordDirectDelivery, recordOrder } from "../prompt-session/order-records.ts";
+import { NOT_QUEUED_PREFIX, queueDepthNote, queueDepth, deepQueueRefusal } from "../prompt-session/queue-depth-refusals.ts";
+import { attributed, resolveSender } from "../prompt-session/sender-identity.ts";
+import { PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt, deliveredText } from "../prompt-session/terminal-prompt.ts";
+import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, type Stance, STANCE, stanceNote, parseStance } from "../prompt-session/stance-declaration.ts";
+export { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
+export { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, type Stance, parseStance, stanceNote } from "../prompt-session/stance-declaration.ts";
+export { DEEP_QUEUE, NOT_QUEUED_PREFIX, deepQueueRefusal, queueDepth, queueDepthNote } from "../prompt-session/queue-depth-refusals.ts";
+export { DIRECT_RECORD_FILE, directRecordPath, failureLedgerPath, orderClass, orderKeys, recordDirectDelivery } from "../prompt-session/order-records.ts";
+export { PROMPT_REFUSED_PREFIX, clearThenPrompt, deliveredText, promptWithContext } from "../prompt-session/terminal-prompt.ts";
+export { attributed, resolveSender, senderName } from "../prompt-session/sender-identity.ts";
 
 /**
  * `1` the order is LOST -- nothing holds it and nothing will retry it; `2` it was not delivered now and
@@ -64,14 +64,14 @@ const CONTEXT_WORDS = Object.freeze({
  *
  * @param {{run: (args: string[]) => string, label: string, text: string, agents: {label: string, status: string}[] | null,
  *          path: string, stance: Stance, sender: string | null, sleep?: (ms: number) => void,
- *          checkout?: import("./wake.ts").CheckoutDeps, contextRoot?: string, clock?: import("./wake.ts").OrderClock}} order
+ *          checkout?: import("../wake.ts").CheckoutDeps, contextRoot?: string, clock?: import("../wake.ts").OrderClock}} order
  *   `live` types it into a working seat of {@link LIVE_SEATS} (HEY-69), `clock` is the seat's last-order record, beside the queue by default (#3440), and `contextRoot` the transcript root it is read against; `sleep` is the clear's settle, passed to {@link clearThenPrompt} (#2546); `checkout` is {@link repointedForReviewer}'s seams
  * @returns {number}
  */
 type PromptOrder = {
         run: (args: string[]) => string; label: string; text: string; agents: { label: string; status: string; }[] | null;
         path: string; stance: Stance; sender: string | null; sleep?: (ms: number) => void;
-        checkout?: import("./ticket-mode/reviewer-gate/review-checkout.ts").CheckoutDeps; contextRoot?: string; clock?: import("./ticket-mode/seat-prompt/order-clock.ts").OrderClock;
+        checkout?: import("../ticket-mode/reviewer-gate/review-checkout.ts").CheckoutDeps; contextRoot?: string; clock?: import("../ticket-mode/seat-prompt/order-clock.ts").OrderClock;
         /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
         live?: boolean;
         /** The herdr session the seat lives in, `org` unless a caller that means this host's seats passes {@link homeSeatSession} (HEY-103): the tick's callers read an `org` roster. */
@@ -85,7 +85,7 @@ type PromptOrder = {
  */
 function main() {
   refuseUnknownFlags(["--ledger", DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG], {
-    entry: import.meta.url, command: "node packages/agent-org/src/prompt-session.ts" });
+    entry: import.meta.url, command: "node packages/agent-org/src/sessions/prompt-session.ts" });
   const { stance, label, text } = commandOrder(process.argv.slice(2));
   const queue = handoffQueuePath(ledgerPathFrom(process.argv));
   const session = homeSeatSessionOrExit();

@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import { readDialogLines } from "../../src/pane-dialog-read.ts";
+import { readDialogLines } from "../../src/sessions/pane-dialog-read.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";

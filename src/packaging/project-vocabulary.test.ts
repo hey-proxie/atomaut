@@ -196,7 +196,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
   ...nonVocabulary("wake/fyi-queue/start-readiness.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/exit-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
-  ...nonVocabulary("interrupt-session.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
+  ...nonVocabulary("sessions/interrupt-session.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
   ...nonVocabulary("wake/fyi-delivery-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/ci-class-and-spares/release-row-comments.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("ticket-mode/seat-prompt/delivered-text.ts", ['"answer:'], "prose that starts a string segment with the English word (`REFUSED_CLAIM_IS_AN_ANSWER`)"),

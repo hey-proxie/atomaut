@@ -194,10 +194,10 @@ test("#2417 done-when 4: the exempt set is ONE named constant and every entry ca
 /**
  * The Region as it stood when the refusal happened: the row's Region was amended later to add a fourth path, so this states the three it had.
  */
-const ROW_2167_WHEN_REFUSED = regionBody([".claude/rules/agent-practices.md", "packages/agent-org/src/prompt-session.ts",
+const ROW_2167_WHEN_REFUSED = regionBody([".claude/rules/agent-practices.md", "packages/agent-org/src/sessions/prompt-session.ts",
   "packages/lab/src/packaging/prompt-session.test.ts"]);
 const PR_2253_AT_A308B8B6 = [".claude/rules/agent-practices.md", "docs/operational-lessons.md",
-  "packages/agent-org/src/prompt-session.ts", "packages/lab/src/packaging/prompt-session.test.ts"];
+  "packages/agent-org/src/sessions/prompt-session.ts", "packages/lab/src/packaging/prompt-session.test.ts"];
 
 const WAKE_ENGINEER_ROW = regionBody(["packages/agent-org/docs/roles/engineer.md", "packages/agent-org/docs/roles/sessions.json",
   "packages/agent-org/src/wake.ts", "packages/lab/src/packaging/wake-engineer-brief.test.ts",

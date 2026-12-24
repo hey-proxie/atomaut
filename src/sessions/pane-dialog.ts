@@ -3,11 +3,11 @@
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { herdrAgentName } from "./agents/herdr-agents.ts";
+import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { dirname } from "node:path";
-import { TOOL_DRIFT_KIND } from "./agents/agent-tool-update.ts";
-import { DEFAULT_ANSWERER, isLimitMenu, isWorkerSession } from "./agents/worker-state.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
+import { TOOL_DRIFT_KIND } from "../agents/agent-tool-update.ts";
+import { DEFAULT_ANSWERER, isLimitMenu, isWorkerSession } from "../agents/worker-state.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { type Dialog, readDialog } from "./pane-dialog-read.ts";
 
 export { type Dialog, readDialog };

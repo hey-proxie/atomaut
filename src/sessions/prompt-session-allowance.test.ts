@@ -11,8 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { DEEP_QUEUE, EXIT, STANCE, directRecordPath, promptOrQueue, type Stance } from "./prompt-session.ts";
-import { limitedHome, withHome, writePause } from "./wake/allowance-fixture.ts";
-import { queueHandoff, readHandoffs } from "./wake/seat-reset.ts";
+import { limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
+import { queueHandoff, readHandoffs } from "../wake/seat-reset.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-allowance-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

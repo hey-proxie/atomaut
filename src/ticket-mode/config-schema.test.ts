@@ -13,9 +13,9 @@ const SCHEMA = defaultSchema();
 import { parseTicketSettings } from "./settings.ts";
 import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../host-config.ts";
 import { parseProjectDeclaration } from "../project/project-config.ts";
-import { haikuBriefEnabled } from "../haiku-brief.ts";
-import { ceoOneShotEnabled } from "../ceo-one-shot.ts";
-import { orchestratorOneShotEnabled } from "../orchestrator-one-shot.ts";
+import { haikuBriefEnabled } from "../sessions/haiku-brief.ts";
+import { ceoOneShotEnabled } from "../sessions/ceo-one-shot.ts";
+import { orchestratorOneShotEnabled } from "../sessions/orchestrator-one-shot.ts";
 import { parseEmergencyPriorityOption } from "../work-gate/causes/rows-offer.ts";
 
 /**

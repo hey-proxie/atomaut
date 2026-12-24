@@ -5,12 +5,12 @@ import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { TOOL_DRIFT_KIND } from "./agents/agent-tool-update.ts";
-import { parseFailureLedger, repeatsIn } from "./failures/failure-ledger.ts";
+import { TOOL_DRIFT_KIND } from "../agents/agent-tool-update.ts";
+import { parseFailureLedger, repeatsIn } from "../failures/failure-ledger.ts";
 import { dialogOrder, dialogOwner, dialogSignature, raisePaneDialogs, readDialog, readRaised, writeRaised, type Memory } from "./pane-dialog.ts";
 import { STANCE, EXIT, failureLedgerPath, orderClass, promptOrQueue } from "./prompt-session.ts";
-import { isLimitMenu } from "./agents/worker-state.ts";
-import { testEach } from "./lib/test-each.ts";
+import { isLimitMenu } from "../agents/worker-state.ts";
+import { testEach } from "../lib/test-each.ts";
 
 /** The chairman's quoted question and three choices (a11ign/a11ign#4437, comment 6078759093), drawn the way Codex draws a selection: `› 1.` on the selected line and its key hint under. */
 const REVIEWER_LAB_45 = [

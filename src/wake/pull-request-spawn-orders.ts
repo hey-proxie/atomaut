@@ -1,7 +1,7 @@
 import { flagValue } from "../lib/cli-flags.ts";
 import type { TierProfile } from "../worker-profile.ts";
-import { isOneShotOrder } from "../orchestrator-one-shot.ts";
-import { isCeoOneShotOrder } from "../ceo-one-shot.ts";
+import { isOneShotOrder } from "../sessions/orchestrator-one-shot.ts";
+import { isCeoOneShotOrder } from "../sessions/ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
 import { herdrReason, openPane, closedNote } from "../agents/herdr-agents.ts";
 import { SPAWN_CAUSES, spareForOtherRow } from "./exit-and-limits.ts";

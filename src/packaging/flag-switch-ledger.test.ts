@@ -201,7 +201,7 @@ test("(4) the merge date is the first-parent merge that added the key, with its 
 const FACTS = { now: Date.parse("2026-10-12T09:30:00Z"), lastMergedAt: Date.parse("2026-10-12T09:00:00Z"), work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
 const UNSET = { shipped: 8, unset: [
   { name: "AUTO_UNPARK_FLAG", key: "rows.autoUnpark", file: "src/unpark-satisfied.ts", mergedAt: "2026-10-12T08:01:58+00:00", pr: 1118 },
-  { name: "HAIKU_BRIEF_FLAG", key: "workers.haikuBrief", file: "src/haiku-brief.ts", mergedAt: null, pr: null },
+  { name: "HAIKU_BRIEF_FLAG", key: "workers.haikuBrief", file: "src/sessions/haiku-brief.ts", mergedAt: null, pr: null },
 ] };
 
 test("(5) the reading: unknown is never clear, a decided set is clear, and an undecided one is tripped with each key, its merge and its pull request", () => {
@@ -216,7 +216,7 @@ test("(5) the reading: unknown is never clear, a decided set is clear, and an un
   assert.equal(tripped.status, "tripped");
   assert.match(tripped.detail, /^2 of 8 flags the code ships are OFF because no declaration sets them:/);
   assert.match(tripped.detail, /`rows\.autoUnpark` \(AUTO_UNPARK_FLAG in src\/unpark-satisfied\.ts\), merged 2026-10-12 in #1118/);
-  assert.match(tripped.detail, /`workers\.haikuBrief` \(HAIKU_BRIEF_FLAG in src\/haiku-brief\.ts\), merged on a date git did not give\n?/, "a date git could not give is said, not invented");
+  assert.match(tripped.detail, /`workers\.haikuBrief` \(HAIKU_BRIEF_FLAG in src\/sessions\/haiku-brief\.ts\), merged on a date git did not give\n?/, "a date git could not give is said, not invented");
   assert.equal(tripped.discriminator, `${signal}@2026-10-12:rows.autoUnpark,workers.haikuBrief`);
 });
 

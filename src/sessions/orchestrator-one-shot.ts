@@ -2,7 +2,7 @@
 /**
  * It does not edit `ROUTED_TO`, `FLEET_LAB_PATTERNS` or `fleetOrLabAcceptance`.
  */
-import { fleetOrLabAcceptance } from "./acceptance-commands/command-classes-and-declarations.ts";
+import { fleetOrLabAcceptance } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { isPathRow, oneShotFactory, type OneShot, type OneShotRow } from "./ceo-one-shot.ts";
 
 const orchestrator = oneShotFactory({

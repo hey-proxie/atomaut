@@ -74,10 +74,10 @@ const REFUSAL_LINE_LIMIT = 200;
  * queue, which is how a refusal is told from an order that WENT and came back with a caution (a refused `/clear`). `delivery` is for a test: the seams `promptOrQueue` takes (`sleep`, `checkout`, `contextRoot`, `clock`).
  */
 export type QueuePort = {
-  promptOrQueue: typeof import("../prompt-session.ts").promptOrQueue; run: (args: string[]) => string; delivery?: Partial<Parameters<typeof import("../prompt-session.ts").promptOrQueue>[0]>;
+  promptOrQueue: typeof import("../sessions/prompt-session.ts").promptOrQueue; run: (args: string[]) => string; delivery?: Partial<Parameters<typeof import("../sessions/prompt-session.ts").promptOrQueue>[0]>;
   NOT_QUEUED_PREFIX: string; attributed: (text: string, sender: string | null) => string;
   handoffId: (session: string, prompt: string) => string; readHandoffs: (path: string) => { id: string; session: string; prompt: string }[];
-  EXIT: { OK: number; REFUSED: number; QUEUED: number }; STANCE: typeof import("../prompt-session.ts").STANCE; defaultQueuePath?: () => string;
+  EXIT: { OK: number; REFUSED: number; QUEUED: number }; STANCE: typeof import("../sessions/prompt-session.ts").STANCE; defaultQueuePath?: () => string;
   /** Deliver what `queuePath` holds for `recipient` as soon as its seat is free. It returns at once and reports on the listener's log; an aborted `until` ends the wait. */
   drainWhenFree?: (recipient: string, queuePath: string, until?: AbortSignal) => void;
 };
@@ -436,7 +436,7 @@ function unknownRoster(error: unknown): null {
  * The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
  */
 export async function realQueue(seatSession: () => string = homeSeatSession): Promise<QueuePort> {
-  const [session, wake, { drainWhenFree }] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
+  const [session, wake, { drainWhenFree }] = await Promise.all([import("../sessions/prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
   const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
   const promptInHostSession = inHostSession(promptOrQueue, { seatSession, liaisonRoot: liaisonTranscripts() });
   return { promptOrQueue: promptInHostSession, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };

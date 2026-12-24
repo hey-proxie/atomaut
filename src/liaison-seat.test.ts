@@ -17,7 +17,7 @@ import { DRAINED_SEEN, PERSISTENT_SEEN, engineerEligibility, route } from "./wak
 import { clearBeforeOrder } from "./wake/merge-queue-wait.ts";
 import { persistentRoles } from "./project/project-roles.ts";
 import { REPO } from "./project/project-identity.ts";
-import { clearThenPrompt } from "./prompt-session.ts";
+import { clearThenPrompt } from "./sessions/prompt-session.ts";
 import { claimRow, persistentReason } from "./row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";

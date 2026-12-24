@@ -14,7 +14,7 @@
  * REDACTED BEFORE IT LEAVES. What was typed, the screen after and the choices a refusal lists carry the instance's leak patterns' replacements, in the answer, the board's log and the run's log alike.
  */
 import { herdrReason, herdrRefusal } from "../agents/herdr-agents.ts";
-import { readDialogLines } from "../pane-dialog-read.ts";
+import { readDialogLines } from "../sessions/pane-dialog-read.ts";
 import { isParked } from "./board-view/pull-status-and-notes.ts";
 import type { PaneKey } from "./pane-input-limits.ts";
 import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";

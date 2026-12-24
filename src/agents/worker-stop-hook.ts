@@ -110,7 +110,7 @@ async function liveSeams(argv: string[], env: NodeJS.ProcessEnv): Promise<Seams>
 async function sessionOf(argv: string[], env: NodeJS.ProcessEnv): Promise<string | null> {
   let session = sessionFlag(argv);
   if (session === null) {
-    const { resolveSender, defaultRun } = await import("../prompt-session.ts");
+    const { resolveSender, defaultRun } = await import("../sessions/prompt-session.ts");
     session = resolveSender(defaultRun, env.HERDR_WORKSPACE_ID);
   }
   return session;

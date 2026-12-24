@@ -81,7 +81,7 @@
     "chairman:ask-ceo": "node src/messaging/asks/ask-ceo.ts",
     "chairman:watch": "node src/messaging/watch/watch-list.ts",
     "chairman:queue": "node src/messaging/session-queue.ts",
-    "interrupt:session": "node src/interrupt-session.ts"
+    "interrupt:session": "node src/sessions/interrupt-session.ts"
   },
   "files": [
     "src",
