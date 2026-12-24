@@ -195,7 +195,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
  * name. They are listed so a reviewer can decide, not hidden.
  */
 export const COMMAND_SUPPLIED_BY_OPERATOR: Record<string, string> = {
-  "src/board-document.ts": "the Chrome path is BOARD_DOCUMENT_CHROME when the operator sets it (checked only for existence), else a fixed candidate list; a git path there would run as the browser",
+  "src/board/board-document.ts": "the Chrome path is BOARD_DOCUMENT_CHROME when the operator sets it (checked only for existence), else a fixed candidate list; a git path there would run as the browser",
   "src/codex-drift.ts": "the daemon program is the path codex app-server daemon reports for its own managed binary, run as reported; it is codex's own output, not a git spawn",
   "src/ticket-mode/fleet-boxes/read.ts": "the fleet client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default), run with `status --json`; scrubbing GIT_* from it would change the client's own environment",
   "src/ticket-mode/wait-on/wait-read.ts": "the fleet job service's client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default); scrubbing GIT_* from it would change the client's own environment",

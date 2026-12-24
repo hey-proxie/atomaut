@@ -153,7 +153,7 @@ test("the constants every importer reads are the declaration's values, read at i
   withFixtureProject(SECOND_PROJECT, ({ hostPath }) => {
     const read = spawnSync(process.execPath, ["--input-type=module", "-e",
       `const { REPO } = await import(${JSON.stringify(new URL("../project-identity.ts", import.meta.url).href)});`
-      + `const { PROJECT_OWNER, PROJECT_NUMBER } = await import(${JSON.stringify(new URL("../board-snapshot-scope.ts", import.meta.url).href)});`
+      + `const { PROJECT_OWNER, PROJECT_NUMBER } = await import(${JSON.stringify(new URL("../board/board-snapshot-scope.ts", import.meta.url).href)});`
       + "console.log(JSON.stringify({ REPO, PROJECT_OWNER, PROJECT_NUMBER }));"],
     { encoding: "utf8", env: { ...process.env, [HOST_ENV]: hostPath } });
     assert.equal(read.status, 0, read.stderr);

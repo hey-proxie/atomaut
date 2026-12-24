@@ -1,13 +1,13 @@
 /**
  * This file must stay pure of `gh`: it imports nothing whose closure carries a token, so `moveStatus` is injected and the entry points supply it. RESTING_STATUS and `statusContradictions` come from board-status-health.ts, the one module that spells their rules, and that module is pure of `gh` too.
  */
-import { RESTING_STATUS, statusContradictions } from "./board-status-health.ts";
+import { RESTING_STATUS, statusContradictions } from "./board/board-status-health.ts";
 
 export const PROJECT_UNREADABLE = "project-unreadable";
 
 export type Refusal = { row: number, cause: "project-unreadable" | "other", message: string };
 export type SettleOutcome = { settled: boolean, refused: Refusal[] };
-export type BoardItem = import("./board-status-health.ts").BoardItem;
+export type BoardItem = import("./board/board-status-health.ts").BoardItem;
 export type SettleableRow = { number: number, status: string | null };
 
 /**

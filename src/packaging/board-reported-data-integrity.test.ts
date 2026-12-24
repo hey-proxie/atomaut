@@ -76,7 +76,7 @@ function addToIndex<Key>(index: Map<Key, string[]>, key: Key, file: string) {
 }
 
 test("every entry directory on disk is named in REPORTED_KINDS", async () => {
-  const { REPORTED_KINDS, reported } = await import("../board-data.ts");
+  const { REPORTED_KINDS, reported } = await import("../board/board-data.ts");
   const root = path.join(REPO, "docs/board/reported");
   const onDisk = readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory()).map((e) => e.name);

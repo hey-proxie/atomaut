@@ -45,7 +45,7 @@ test("#3468 (2): a reader that cannot answer says so with the cause, never a ver
 });
 
 test("#3468 (3): the line is the reader's, not package.json's, which names another version", () => {
-  const packaged = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
+  const packaged = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version as string;
   assert.notEqual(packaged, "0.8.5", "the fixture needs a package.json that disagrees with the reader");
   const out = render(FACTS, NOW, () => "atomaut v0.8.5");
   assert.ok(lines(out).includes("atomaut v0.8.5"));

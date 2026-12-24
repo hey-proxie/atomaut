@@ -4,8 +4,8 @@
  */
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project-vocabulary.ts";
-import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot-scope.ts";
-import { withBoardSnapshot } from "../board-snapshot.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts";
+import { withBoardSnapshot } from "../board/board-snapshot.ts";
 import type { TicketPort, TicketState } from "../ticket-port/port.ts";
 import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";

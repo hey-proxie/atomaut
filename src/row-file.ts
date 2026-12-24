@@ -16,7 +16,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { fetchLabels as fetchIssueLabels } from "./row-claim.ts";
-import { launchGate } from "./board-snapshot-scope.ts";
+import { launchGate } from "./board/board-snapshot-scope.ts";
 import { homeProjectDeclaration } from "./project-config.ts";
 import { loadLanes } from "./lane-ownership.ts";
 import { DISTINCT_FROM_FLAG, duplicateRowCheck, type DuplicateCheck } from "./duplicate-row.ts";

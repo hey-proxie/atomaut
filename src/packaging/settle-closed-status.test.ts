@@ -18,7 +18,7 @@ import {
 } from "../settle-closed-status.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { RESTING_STATUS } from "../board-status-health.ts";
+import { RESTING_STATUS } from "../board/board-status-health.ts";
 
 afterEach(() => forgetActivation());
 

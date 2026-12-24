@@ -18,8 +18,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   categoryIdFor, editionDay, editionFor, editionTitle, publishEdition, todaysEditionExists, EDITION_CATEGORY_SLUG,
-} from "../board-discussion.ts";
-import { REPO } from "../board-data.ts";
+} from "../board/board-discussion.ts";
+import { REPO } from "../board/board-data.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeDiscussion } from "../plugins/fakes/code-host-board.ts";
@@ -142,13 +142,13 @@ test("#1302: no edition script computes its own day -- each imports editionDay, 
   const LONDON_DAY = /timeZone:\s*"Europe\/London",\s*year:/;
   const UTC_DAY = /toISOString\(\)\.slice\(0,\s*10\)/;
   const MISSED_DAYS = /^export function missedDays\(.*\n(?:.*\n)*?\}\n/m;
-  const liveness = code("board-schedule-liveness.ts");
+  const liveness = code("board/board-schedule-liveness.ts");
   assert.match(liveness, MISSED_DAYS, "missedDays is where #1355 examined it -- if it moved, re-examine the exemption");
   const withoutMissedDays = liveness.replace(MISSED_DAYS, "");
   assert.doesNotMatch(withoutMissedDays, /\bfunction missedDays\(/, "the exemption removed missedDays and only it");
-  const edition = (file: string) => file === "board-schedule-liveness.ts" ? withoutMissedDays : code(file);
+  const edition = (file: string) => file === "board/board-schedule-liveness.ts" ? withoutMissedDays : code(file);
   const editionScripts = [
-    "board-document.ts", "board-summary-check.ts", "board-schedule-liveness.ts", "board-report.ts",
+    "board/board-document.ts", "board/board-summary-check.ts", "board/board-schedule-liveness.ts", "board/board-report.ts",
   ];
   const assertTakesDayFromEditionDay = (file: string) => {
     assert.doesNotMatch(edition(file), LONDON_DAY, `${file} computes a London day of its own instead of importing editionDay`);
@@ -156,14 +156,14 @@ test("#1302: no edition script computes its own day -- each imports editionDay, 
     assert.match(edition(file), /\beditionDay\(/, `${file} must take its day from editionDay`);
   };
   for (const file of editionScripts) assertTakesDayFromEditionDay(file);
-  const boardScripts = readdirSync(TOOL_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /^board-.*(?<!\.test|\.test\.support)\.ts$/.test(f) && f !== "board-discussion.ts");
-  assert.ok(["board-schedule-liveness.ts", "board-summary-check.ts", "board-report.ts"].every((f) => boardScripts.includes(f)),
+  const boardScripts = readdirSync(TOOL_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /^board\/board-.*(?<!\.test|\.test\.support)\.ts$/.test(f) && f !== "board/board-discussion.ts");
+  assert.ok(["board/board-schedule-liveness.ts", "board/board-summary-check.ts", "board/board-report.ts"].every((f) => boardScripts.includes(f)),
     `POSITIVE CONTROL: the glob reaches the files named above -- it found ${boardScripts.join(", ")}`);
   const assertComputesNoDay = (path: string) => {
     assert.doesNotMatch(edition(path), LONDON_DAY, `${path} computes a London day of its own`);
     assert.doesNotMatch(edition(path), UTC_DAY, `${path} computes a UTC day of its own`);
   };
   for (const file of boardScripts) assertComputesNoDay(`${file}`);
-  assert.match(code("board-discussion.ts"), LONDON_DAY);
+  assert.match(code("board/board-discussion.ts"), LONDON_DAY);
   assert.match("const day = new Date(t).toISOString().slice(0, 10);", UTC_DAY);
 });

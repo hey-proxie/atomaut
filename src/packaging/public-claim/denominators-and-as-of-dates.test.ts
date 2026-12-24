@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { reported } from "../../board-data.ts";
+import { reported } from "../../board/board-data.ts";
 import { REPO, CLAIM_FILES, claimBlockIn, figuresIn, SKIP_FIXTURE } from "./claim-fixture.ts";
 
 function claimText(): string {

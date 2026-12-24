@@ -4,7 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { ROOT, git } from "./board-data.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 
 /**
  * Two `git fetch`es can straddle a push, so two reads of "origin/main" could compare a summary from one commit with a record from another. A failed fetch is remembered as a failure and never retried, since a retry that succeeded would leave one answer inconclusive and the other confident about the same instant.

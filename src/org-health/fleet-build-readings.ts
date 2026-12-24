@@ -1,5 +1,5 @@
 import type { NodeStripFact } from "../node-strips-types.ts";
-import { boardTruthTable } from "../board-truth-audit.ts";
+import { boardTruthTable } from "../board/board-truth-audit.ts";
 import type { FlagLedger } from "../flag-switch-ledger.ts";
 import type { TickHealth, TickRecordState } from "../work-tick-health.ts";
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";

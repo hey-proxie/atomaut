@@ -8,22 +8,22 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import {
   REPO, MILESTONE, HOURS_MS, READ_SET,
   gh, git, issues, milestone, mergeState, misAuthored, reported, daysUntil, readSetIsNotMain, countable,
   conflictMetrics, readyRows} from "./board-data.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
-import { liveToolVersion } from "./lib/tool-version.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
-import { rows } from "./plugins/rows.ts";
-import { flow } from "./board-report/queue-flow-section.ts";
-import { lastGate, fleetHoursSection, conflictMetricsSection } from "./board-report/recorded-figure-sections.ts";
-import { readFlow } from "./board-report/queue-flow-readings.ts";
+import { liveToolVersion } from "../lib/tool-version.ts";
+import { homeProjectDeclaration } from "../project-config.ts";
+import { rows } from "../plugins/rows.ts";
+import { flow } from "../board-report/queue-flow-section.ts";
+import { lastGate, fleetHoursSection, conflictMetricsSection } from "../board-report/recorded-figure-sections.ts";
+import { readFlow } from "../board-report/queue-flow-readings.ts";
 
-export { FLOW_DAYS, FLOW_LIST_LIMIT, filedAndClosedPerDay, flowReadings, mergeFlowRows, openRowAges, readyToClaimWaits } from "./board-report/queue-flow-readings.ts";
-export { flow, flowAges, flowLatency, flowPerDay } from "./board-report/queue-flow-section.ts";
-export { lastGate, fleetHoursSection, conflictMetricsSection } from "./board-report/recorded-figure-sections.ts";
+export { FLOW_DAYS, FLOW_LIST_LIMIT, filedAndClosedPerDay, flowReadings, mergeFlowRows, openRowAges, readyToClaimWaits } from "../board-report/queue-flow-readings.ts";
+export { flow, flowAges, flowLatency, flowPerDay } from "../board-report/queue-flow-section.ts";
+export { lastGate, fleetHoursSection, conflictMetricsSection } from "../board-report/recorded-figure-sections.ts";
 
 const argv = process.argv.slice(2);
 const flag: (name: string) => string | undefined = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");

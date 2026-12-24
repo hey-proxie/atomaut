@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   mergeLifetimeMinutes, hotspotFiles, mergedPRNeededReconciliation, composeConflictMetrics, PR_WINDOW_LIMIT, REPO,
-} from "../board-data.ts";
+} from "../board/board-data.ts";
 import { readFileSync } from "node:fs";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import type { SinceRead } from "../plugins/contracts/code-host-rows.ts";
@@ -193,7 +193,7 @@ test("a window that needs more than PR_WINDOW_LIMIT rows is refused as possibly 
 });
 
 test("wiring: conflictMetrics is the live entry and hands in gh; the composition calls no gh of its own", () => {
-  const source = readFileSync(new URL("../board-data.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../board/board-data.ts", import.meta.url), "utf8");
   const body = (name: string) => {
     const start = source.indexOf(`export function ${name}(`);
     assert.ok(start >= 0, `${name} is exported from board-data.ts`);

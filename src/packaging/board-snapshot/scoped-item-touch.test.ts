@@ -2,7 +2,7 @@
 // no-token: none -- the fake code host's rows answer the board from a world held in memory (A11-160, step 8); the few cases that hand the snapshot a malformed answer do it through a `run` that returns a string, and nothing here calls or spawns gh (#1352, route (a))
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { forgetProcessSnapshot, PROJECT_NUMBER, PROJECT_OWNER, withBoardSnapshot } from "../../board-snapshot.ts";
+import { forgetProcessSnapshot, PROJECT_NUMBER, PROJECT_OWNER, withBoardSnapshot } from "../../board/board-snapshot.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { REPO } from "../../project-identity.ts";
 import { board, boardOfPages, sweepOnce } from "./board-snapshot-fixture.ts";

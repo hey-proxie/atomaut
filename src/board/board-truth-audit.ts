@@ -5,26 +5,26 @@
  * The questions, the reads and the shapes live in `board-truth-audit/`; this file keeps the audit's order, its readers table, and the day's table.
  */
 
-import { rowsBeingFiled } from "./claims/claim-labels.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
-import { rows } from "./plugins/rows.ts";
-import { CHILD_QUESTIONS, DAY_MS, QUESTIONS, type BoardFacts, type Finding, type OtherTracker } from "./board-truth-audit/board-truth-shapes.ts";
-import { epicsDone, outcomesClosedByNonBuild } from "./board-truth-audit/epic-outcome-questions.ts";
-import { closersMerged, mergedClosers } from "./board-truth-audit/merged-pr-questions.ts";
-import { noClaimants } from "./board-truth-audit/claim-questions.ts";
-import { blockersRead, parkedBare, parkedWithoutConditions, waitsTrue } from "./board-truth-audit/wait-questions.ts";
-import { duplicates } from "./board-truth-audit/duplicate-questions.ts";
-import { roadmapMismatches, roadmapsRead, stateLabels } from "./board-truth-audit/row-field-questions.ts";
-import { PROSE_READERS, proseAudit } from "./board-truth-audit/prose-questions.ts";
-import { gh, readProseFacts } from "./board-truth-audit/board-facts-reading.ts";
+import { rowsBeingFiled } from "../claims/claim-labels.ts";
+import { homeProjectDeclaration } from "../project-config.ts";
+import { rows } from "../plugins/rows.ts";
+import { CHILD_QUESTIONS, DAY_MS, QUESTIONS, type BoardFacts, type Finding, type OtherTracker } from "../board-truth-audit/board-truth-shapes.ts";
+import { epicsDone, outcomesClosedByNonBuild } from "../board-truth-audit/epic-outcome-questions.ts";
+import { closersMerged, mergedClosers } from "../board-truth-audit/merged-pr-questions.ts";
+import { noClaimants } from "../board-truth-audit/claim-questions.ts";
+import { blockersRead, parkedBare, parkedWithoutConditions, waitsTrue } from "../board-truth-audit/wait-questions.ts";
+import { duplicates } from "../board-truth-audit/duplicate-questions.ts";
+import { roadmapMismatches, roadmapsRead, stateLabels } from "../board-truth-audit/row-field-questions.ts";
+import { PROSE_READERS, proseAudit } from "../board-truth-audit/prose-questions.ts";
+import { gh, readProseFacts } from "../board-truth-audit/board-facts-reading.ts";
 
-export { CHILD_QUESTIONS, CLAIM_FRESH_MS, DUPLICATE_SIMILARITY, HANDOFF_GRACE_MS, MERGE_GRACE_MS, NO_CODE_LEFT_LABEL, PROSE_QUESTIONS, QUESTIONS } from "./board-truth-audit/board-truth-shapes.ts";
-export type { BoardFacts, BoardRow, DeclaredTracker, EpicChildren, Finding, MergedPr, OtherTracker, ProseEvidence, RoadmapItem, RoadmapNode, RowComment, RowRoadmaps } from "./board-truth-audit/board-truth-shapes.ts";
-export type { JudgedComment } from "./board-truth-audit/prose-questions.ts";
-export { closedRefsOf, closesOf, rulingUrlsOf } from "./board-truth-audit/row-readings.ts";
-export { namesDifferentRepos, similarity, wordsOf } from "./board-truth-audit/duplicate-questions.ts";
-export { readBoardFacts, readProseFacts } from "./board-truth-audit/board-facts-reading.ts";
-export { proseAudit } from "./board-truth-audit/prose-questions.ts";
+export { CHILD_QUESTIONS, CLAIM_FRESH_MS, DUPLICATE_SIMILARITY, HANDOFF_GRACE_MS, MERGE_GRACE_MS, NO_CODE_LEFT_LABEL, PROSE_QUESTIONS, QUESTIONS } from "../board-truth-audit/board-truth-shapes.ts";
+export type { BoardFacts, BoardRow, DeclaredTracker, EpicChildren, Finding, MergedPr, OtherTracker, ProseEvidence, RoadmapItem, RoadmapNode, RowComment, RowRoadmaps } from "../board-truth-audit/board-truth-shapes.ts";
+export type { JudgedComment } from "../board-truth-audit/prose-questions.ts";
+export { closedRefsOf, closesOf, rulingUrlsOf } from "../board-truth-audit/row-readings.ts";
+export { namesDifferentRepos, similarity, wordsOf } from "../board-truth-audit/duplicate-questions.ts";
+export { readBoardFacts, readProseFacts } from "../board-truth-audit/board-facts-reading.ts";
+export { proseAudit } from "../board-truth-audit/prose-questions.ts";
 
 /** The child question, asked only when the children were asked for (`epicChildren` not `undefined`, see `askAll`); its read is `null` when they could not be read. */
 const CHILD_READERS: [string, (f: BoardFacts) => Finding[], (f: BoardFacts) => boolean][] = [

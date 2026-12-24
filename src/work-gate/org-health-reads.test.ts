@@ -22,7 +22,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import { WAIT_MARKER, waitItemOf, staleWaits } from "../wait-condition.ts";
-import { postDaysTable } from "../board-truth-audit.ts";
+import { postDaysTable } from "../board/board-truth-audit.ts";
 import { applyHoldLifts, boardTruthNow, liftResolvedHolds, liftableWaits, postBoardTruth, readBoardTruthAudit } from "./org-health.ts";
 
 afterEach(() => forgetActivation());

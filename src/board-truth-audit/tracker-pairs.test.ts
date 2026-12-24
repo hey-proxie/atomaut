@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { QUESTIONS, TABLE_ROW, boardTruthAudit, boardTruthTable, postDaysTable, readBoardFacts } from "../board-truth-audit.ts";
+import { QUESTIONS, TABLE_ROW, boardTruthAudit, boardTruthTable, postDaysTable, readBoardFacts } from "../board/board-truth-audit.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { DAY, HOME_TRACKER, NOW, ORG_SEATS, type Tracker, facts, row, tracker } from "./board-truth.test.support.ts";

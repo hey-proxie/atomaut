@@ -3,7 +3,7 @@
  */
 import { flagValue } from "../../lib/cli-flags.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { PROJECT_NUMBER } from "../../board-snapshot.ts";
+import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
 import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
 import { BACKLOG_LABEL } from "../../project-vocabulary.ts";

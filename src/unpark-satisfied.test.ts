@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { boardTruthAudit, QUESTIONS } from "./board-truth-audit.ts";
+import { boardTruthAudit, QUESTIONS } from "./board/board-truth-audit.ts";
 import { PARKED_LABEL } from "./work-gate/vocabulary.ts";
 import { MUTEX_LABELS } from "./ready-label-audit.ts";
 import { COMMENT_MARKER, NOT_PICKABLE_BESIDE_READY, PARKED, commentFor, githubIo, ineligibility, mergedClosersOf, readSatisfaction, reportUnpark, unparkSatisfied, unparkingWaits } from "./unpark-satisfied.ts";

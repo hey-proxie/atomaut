@@ -1,8 +1,8 @@
 /**
  * The late edition's gate: the four conditions a late render must meet before anything is collected, and London's clock they are read against.
  */
-import { statedWritingTime } from "../board-summary-check.ts";
-import { editionDay, todaysEditionExists } from "../board-discussion.ts";
+import { statedWritingTime } from "../board/board-summary-check.ts";
+import { editionDay, todaysEditionExists } from "../board/board-discussion.ts";
 
 export const LATE_EDITION_EARLIEST = 7 * 60 + 30;
 export const LATE_EDITION_CUTOFF = 12 * 60;

@@ -15,7 +15,7 @@ import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.t
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
 import { classAndKeyOf as orgHealthClassAndKey } from "./org-health-suppression.ts";
-import { TABLE_ROW as STANDING_ROW } from "../board-truth-audit.ts";
+import { TABLE_ROW as STANDING_ROW } from "../board/board-truth-audit.ts";
 import { claimStallsNow, closedClaimsNow } from "./claim-stall-tick.ts";
 import { familyMember, undeclaredFamilyKey } from "../arm-pr.ts";
 import { defaultRun, holdTickBudget, isGateProcess, readWithFirstWaveTogether, repoNow, restReadsOfTick, runBatch } from "./reads/read-memo-and-exit.ts";

@@ -4,12 +4,12 @@
 // command: say whether today's board edition exists as a Discussion (exit 0 yes, 1 no, 2 could not ask)
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh, REPO } from "./board-data.ts";
-import { HOME_SETTINGS } from "./project-config.ts";
-import { rows } from "./plugins/rows.ts";
-import { decisionSwitchesPath, readSwitches } from "./decision-provider.ts";
-import { printDiagnostic, processState } from "./triage-provider.ts";
+import { HOME_SETTINGS } from "../project-config.ts";
+import { rows } from "../plugins/rows.ts";
+import { decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
+import { printDiagnostic, processState } from "../triage-provider.ts";
 
 export const EDITION_CATEGORY_SLUG = "board-editions";
 

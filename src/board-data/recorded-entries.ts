@@ -4,7 +4,7 @@
 import path from "node:path";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { HOME_CHECKOUT } from "../project-config.ts";
-import { latestVerdictGate } from "../board-gates.ts";
+import { latestVerdictGate } from "../board/board-gates.ts";
 
 export const HOURS_MS = 3600_000;
 

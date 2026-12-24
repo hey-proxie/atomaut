@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT } from "../project-config.ts";
-import { OUT_OF_RELEASE_LABEL } from "../board-data.ts";
+import { OUT_OF_RELEASE_LABEL } from "../board/board-data.ts";
 import { OUT_OF_RELEASE_MILESTONE } from "../project-vocabulary.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
 import { fetchClosedCompletedIssues, ghRun, issuePages, listUntilShort, readLabelledRows, trackerRepo } from "./tracker-walk.ts";

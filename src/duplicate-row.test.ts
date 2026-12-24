@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { DUPLICATE_SIMILARITY } from "./board-truth-audit.ts";
+import { DUPLICATE_SIMILARITY } from "./board/board-truth-audit.ts";
 import { parseHostConfig } from "./host-config.ts";
 import { freshState } from "./triage-provider.ts";
 import { appendDistinctFrom, candidatesFor, CANDIDATE_OVERLAP, distinctFromOf, DISTINCT_FROM_FLAG, duplicateRowCheck, MAX_CANDIDATES } from "./duplicate-row.ts";

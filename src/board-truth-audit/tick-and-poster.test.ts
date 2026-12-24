@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { QUESTIONS, TABLE_ROW, boardTruthAudit, postDaysTable } from "../board-truth-audit.ts";
+import { QUESTIONS, TABLE_ROW, boardTruthAudit, postDaysTable } from "../board/board-truth-audit.ts";
 import { orgHealthReadings } from "../org-health/fleet-build-readings.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { boardRowsOf, boardTruthFact, boardTruthNow, orgHealthNow } from "../work-gate/org-health.ts";

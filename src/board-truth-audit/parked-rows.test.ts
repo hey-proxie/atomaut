@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { QUESTIONS, boardTruthAudit, boardTruthTable, readBoardFacts } from "../board-truth-audit.ts";
+import { QUESTIONS, boardTruthAudit, boardTruthTable, readBoardFacts } from "../board/board-truth-audit.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { DAY, edged, facts, found, held, requestsOf, row, tracker } from "./board-truth.test.support.ts";
 

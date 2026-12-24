@@ -80,7 +80,7 @@ test("a code host with no rows refuses a row-mode program by name, and the real 
   forgetActivation();
 });
 
-const PROJECT_FILES = ["project-config.ts", "board-snapshot-scope.ts", "project-vocabulary.ts", "wait-condition.ts"];
+const PROJECT_FILES = ["project-config.ts", "board/board-snapshot-scope.ts", "project-vocabulary.ts", "wait-condition.ts"];
 
 /**
  * A module run as an ES module in a child with `ATOMAUT_HOST` set to `host`, after a preload that records the project's files it resolves.

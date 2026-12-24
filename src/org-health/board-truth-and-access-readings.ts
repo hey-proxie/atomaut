@@ -2,7 +2,7 @@ import { canStrip, describeBad, type NodeStripFact } from "../node-strips-types.
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
-import { boardTruthTable } from "../board-truth-audit.ts";
+import { boardTruthTable } from "../board/board-truth-audit.ts";
 import { PARKED_LABEL, isItemWait, namedDoneWhens, parseWaits } from "../wait-condition.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";

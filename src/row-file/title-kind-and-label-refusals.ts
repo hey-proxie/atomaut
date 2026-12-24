@@ -3,7 +3,7 @@
  */
 import { flagValue } from "../lib/cli-flags.ts";
 import { filedByLine } from "../row-claim.ts";
-import { PROJECT_NUMBER } from "../board-snapshot.ts";
+import { PROJECT_NUMBER } from "../board/board-snapshot.ts";
 import { REPO } from "../project-identity.ts";
 import { DEFECT_LABEL } from "../defect-class-line.ts";
 import { homeProjectDeclaration } from "../project-config.ts";

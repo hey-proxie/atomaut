@@ -64,7 +64,7 @@ test("POSITIVE CONTROL: the file is a loadable class, the role excerpt is under 
   assert.ok(Buffer.byteLength(ROLE_EXCERPT, "utf8") <= ROLE_EXCERPT_CAP_BYTES, "under the named cap");
   assert.match(ROLE_EXCERPT, /you never do/);
   assert.deepEqual(tierQuestion(), { text: tierQuestion().text, default: TIER_DEFAULT, allowed: [TIER_DEFAULT, TIER_LARGER] });
-  const tableRow = /export const TABLE_ROW = "(\d+)"/.exec(readFileSync(join(import.meta.dirname, "../../board-truth-audit.ts"), "utf8"))?.[1];
+  const tableRow = /export const TABLE_ROW = "(\d+)"/.exec(readFileSync(join(import.meta.dirname, "../../board/board-truth-audit.ts"), "utf8"))?.[1];
   assert.equal(String(RECORD_ID), tableRow, "the record issue is the one the gate posts its table on");
   assert.equal(RECORD_ITEM.id, RECORD_ID);
   assert.deepEqual(itemOf(ORDER), RECORD_ITEM);

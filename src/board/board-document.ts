@@ -10,22 +10,22 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { collect, ROOT, HOURS_MS, issues, achievementsWhoseWorldMoved } from "./board-data.ts";
 import { toHtml } from "./board-markdown.ts";
 import { editionDay, editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
-import { requirePublishedSummary, previewSummary } from "./board-document/summary-requirements.ts";
-import { requireBodyWithinCap } from "./board-document/body-word-cap.ts";
-import { requireLateEditionPermitted } from "./board-document/late-edition-gate.ts";
-import { document } from "./board-document/edition-document.ts";
-import { stampedForPublishing, publishDiscussion, publishToDraftRelease } from "./board-document/edition-publishing.ts";
+import { HOME_CHECKOUT } from "../project-config.ts";
+import { requirePublishedSummary, previewSummary } from "../board-document/summary-requirements.ts";
+import { requireBodyWithinCap } from "../board-document/body-word-cap.ts";
+import { requireLateEditionPermitted } from "../board-document/late-edition-gate.ts";
+import { document } from "../board-document/edition-document.ts";
+import { stampedForPublishing, publishDiscussion, publishToDraftRelease } from "../board-document/edition-publishing.ts";
 
-export { BODY_WORD_CAP, bodyCapRefusal, bodyOnly } from "./board-document/body-word-cap.ts";
-export { LATE_EDITION_EARLIEST, LATE_EDITION_CUTOFF, lateEditionRefusal, minutesOfDay, londonNowHHMM } from "./board-document/late-edition-gate.ts";
-export { requireSummaryIsFresh, summaryFor } from "./board-document/summary-requirements.ts";
-export { DECISIONS, STAGES, RISKS, numberWord } from "./board-document/edition-body-sections.ts";
-export { document } from "./board-document/edition-document.ts";
+export { BODY_WORD_CAP, bodyCapRefusal, bodyOnly } from "../board-document/body-word-cap.ts";
+export { LATE_EDITION_EARLIEST, LATE_EDITION_CUTOFF, lateEditionRefusal, minutesOfDay, londonNowHHMM } from "../board-document/late-edition-gate.ts";
+export { requireSummaryIsFresh, summaryFor } from "../board-document/summary-requirements.ts";
+export { DECISIONS, STAGES, RISKS, numberWord } from "../board-document/edition-body-sections.ts";
+export { document } from "../board-document/edition-document.ts";
 
 
 const PAGE_CSS = `

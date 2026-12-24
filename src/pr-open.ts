@@ -21,11 +21,11 @@ import { extractMutationSection } from "./acceptance-commands/acceptance-report-
 import { writeAcceptanceFile } from "./acceptance-file.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 import { REPO } from "./project-identity.ts";
-import { launchGate } from "./board-snapshot-scope.ts";
+import { launchGate } from "./board/board-snapshot-scope.ts";
 import { INTERACTIVE_SESSION } from "./worktree-owner.ts";
 import { declarationRefusal } from "./hand-fix-ledger.ts";
 import { openPullsOf } from "./ticket-port/open-pulls.ts";
-import { gh as ghRead } from "./board-data.ts";
+import { gh as ghRead } from "./board/board-data.ts";
 import { lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "./closes-mismatch-check.ts";
 import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "./ticket-mode/pr-open-ticket.ts";
 import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";

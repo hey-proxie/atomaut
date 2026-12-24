@@ -17,7 +17,7 @@ import { readClosedAnswerRows } from "../work-gate/causes/rows-answers.ts";
 import { readClosedClaimLabelRows } from "../work-gate/causes/rows-claims-closed.ts";
 import { readRecentlyClosed } from "../work-gate/causes/rows-blocker-cleared.ts";
 import { readTrackerLanes } from "../work-gate/tick.ts";
-import { fetchReadyIssueNumbers } from "../board-snapshot.ts";
+import { fetchReadyIssueNumbers } from "../board/board-snapshot.ts";
 import { ghReadyReader } from "../untiered-ready-rows.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
@@ -83,7 +83,7 @@ const COVERED = [
   "row-claim.ts", "sweep-window.ts", "ci-failure-class.ts",
   "work-gate.ts", "queue-table.ts", "work-tick.ts",
   "wake.ts", "row-file.ts",
-  "ready-label-audit.ts", "untiered-ready-rows.ts", "board-snapshot.ts", "board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts", "dora.ts",
+  "ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts", "dora.ts",
   "org-retro.ts", "provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts",
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
   ...readdirSync(join(SRC, "row-claim"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `row-claim/${f}`),
@@ -239,7 +239,7 @@ test("a label with MORE rows than one page of the connection is NOT answered fro
 /**
  * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
-const TWELVE = ["ready-label-audit.ts", "untiered-ready-rows.ts", "board-snapshot.ts", "board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts",
+const TWELVE = ["ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts",
   "dora.ts", "org-retro.ts", "provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts"];
 
 /**

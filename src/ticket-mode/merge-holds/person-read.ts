@@ -28,6 +28,6 @@ export async function readPersonHold(ctx: PoolContext, url: string): Promise<Per
  */
 async function ownAccounts(ctx: PoolContext): Promise<string[]> {
   const self = ctx.ownLogin.value;
-  const declared = await import("../../board-accounts.ts").then((accounts) => accounts.boardAccounts(), () => []);
+  const declared = await import("../../board/board-accounts.ts").then((accounts) => accounts.boardAccounts(), () => []);
   return self === null ? declared : [self, ...declared];
 }

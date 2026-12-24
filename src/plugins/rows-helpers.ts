@@ -1,5 +1,5 @@
 // @ts-check
-import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot-scope.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
 import { ANSWER_PREFIX, BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "../project-vocabulary.ts";

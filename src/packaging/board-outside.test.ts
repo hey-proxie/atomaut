@@ -20,10 +20,10 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { parse as parseYaml } from "yaml";
 import { HOME_CHECKOUT } from "../project-config.ts";
-import { editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone, OUTSIDE_BOARD_FLAG, editionTitle } from "../board-discussion.ts";
-import { editionPosted } from "../board-report.ts";
-import { postAbsence } from "../board-summary-check.ts";
-import { REPO } from "../board-data.ts";
+import { editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone, OUTSIDE_BOARD_FLAG, editionTitle } from "../board/board-discussion.ts";
+import { editionPosted } from "../board/board-report.ts";
+import { postAbsence } from "../board/board-summary-check.ts";
+import { REPO } from "../board/board-data.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -125,7 +125,7 @@ test("#1574: the summary check posts once however many actors run it, in either 
 });
 
 function assertLooksForSummary(name: string, run: Parameters<typeof runCommand>[2]) {
-  const done = runCommand("board-document.ts", ["--discussion"], run);
+  const done = runCommand("board/board-document.ts", ["--discussion"], run);
   assert.doesNotMatch(done.out, /nothing written/, name);
   assert.notEqual(done.status, 0, `${name}: with no committed summary for today the command refuses rather than skipping (${done.err.slice(0, 120)})`);
 }
@@ -177,7 +177,7 @@ else { process.stderr.write("fake gh: unrouted " + joined.slice(0, 80) + "\\n");
 const writes = (calls: string[]) => calls.filter((c) => /issue comment|createDiscussion|updateDiscussion/.test(c));
 
 test("#1574: board:report --post on a scheduled run with the flag on and the edition posted collects nothing and posts nothing", () => {
-  const done = runCommand("board-report.ts", ["--post", "--issue=20"], { flag: true, event: "schedule", posted: true, edition: false });
+  const done = runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: "schedule", posted: true, edition: false });
   assert.equal(done.status, 0, done.err);
   assert.match(done.out, /already on issue 20; nothing posted/);
   assert.equal(done.calls.length, 1, "the only call is the one comments read");
@@ -187,14 +187,14 @@ test("#1574: board:report --post on a scheduled run with the flag on and the edi
 
 test("#1574: the same command goes on when it should: the edition is not posted, the run is a dispatch, the flag is off, or there is no event", () => {
   const goesOn = (done: ReturnType<typeof runCommand>) => !/nothing posted/.test(done.out) && done.calls.some((c) => !/issues\/\d+\/comments/.test(c));
-  assert.ok(goesOn(runCommand("board-report.ts", ["--post", "--issue=20"], { flag: true, event: "schedule", posted: false, edition: false })), "not posted yet");
-  assert.ok(goesOn(runCommand("board-report.ts", ["--post", "--issue=20"], { flag: true, event: "workflow_dispatch", posted: true, edition: false })), "a dispatch");
-  assert.ok(goesOn(runCommand("board-report.ts", ["--post", "--issue=20"], { flag: false, event: "schedule", posted: true, edition: false })), "flag off");
-  assert.ok(goesOn(runCommand("board-report.ts", ["--post", "--issue=20"], { flag: true, event: undefined, posted: true, edition: false })), "no event");
+  assert.ok(goesOn(runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: "schedule", posted: false, edition: false })), "not posted yet");
+  assert.ok(goesOn(runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: "workflow_dispatch", posted: true, edition: false })), "a dispatch");
+  assert.ok(goesOn(runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: false, event: "schedule", posted: true, edition: false })), "flag off");
+  assert.ok(goesOn(runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: undefined, posted: true, edition: false })), "no event");
 });
 
 test("#1574: board:document --discussion on a scheduled run with the flag on and the edition published writes nothing; every other case goes on to look for the summary", () => {
-  const skipped = runCommand("board-document.ts", ["--discussion"], { flag: true, event: "schedule", posted: false, edition: true });
+  const skipped = runCommand("board/board-document.ts", ["--discussion"], { flag: true, event: "schedule", posted: false, edition: true });
   assert.equal(skipped.status, 0, skipped.err);
   assert.match(skipped.out, /already published; nothing written/);
   assert.deepEqual(writes(skipped.calls), []);
@@ -208,9 +208,9 @@ test("#1574: board:document --discussion on a scheduled run with the flag on and
 });
 
 test("#1574: board-discussion --outside-on answers by its exit code, and a flag it does not know is the refusal the workflow reads as off", () => {
-  assert.equal(runCommand("board-discussion.ts", ["--outside-on"], { flag: true, event: undefined, posted: false, edition: false }).status, 0);
-  assert.equal(runCommand("board-discussion.ts", ["--outside-on"], { flag: false, event: undefined, posted: false, edition: false }).status, 1);
-  assert.equal(runCommand("board-discussion.ts", ["--no-such-flag"], { flag: true, event: undefined, posted: false, edition: false }).status, 2, "an older tag's answer");
+  assert.equal(runCommand("board/board-discussion.ts", ["--outside-on"], { flag: true, event: undefined, posted: false, edition: false }).status, 0);
+  assert.equal(runCommand("board/board-discussion.ts", ["--outside-on"], { flag: false, event: undefined, posted: false, edition: false }).status, 1);
+  assert.equal(runCommand("board/board-discussion.ts", ["--no-such-flag"], { flag: true, event: undefined, posted: false, edition: false }).status, 2, "an older tag's answer");
 });
 
 type Step = { id?: string; name?: string; if?: string; uses?: string; env?: Record<string, string>; run?: string; with?: Record<string, string> };

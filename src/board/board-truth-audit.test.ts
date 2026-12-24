@@ -4,13 +4,13 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { CLAIM_FRESH_MS, DUPLICATE_SIMILARITY, QUESTIONS, boardTruthAudit, boardTruthTable, closesOf, readBoardFacts, similarity, wordsOf } from "./board-truth-audit.ts";
-import { declaredRowsFromBody } from "./close-rows-for-merged-pr.ts";
-import { boardTruthReading } from "./org-health/board-truth-and-access-readings.ts";
-import { orgHealthOrders, orgHealthReadings } from "./org-health/fleet-build-readings.ts";
-import { SIGNALS } from "./org-health/thresholds.ts";
-import { STALL_UNTOLD_RELEASE_MS } from "./claim-stall/stall-causes-and-claim-readings.ts";
-import { forgetActivation } from "./plugins/active.ts";
-import { BOARD, DAY, MINUTE, NOW, claimRecord, edged, facts, found, held, mergedPull, requestsOf, row, tracker } from "./board-truth-audit/board-truth.test.support.ts";
+import { declaredRowsFromBody } from "../close-rows-for-merged-pr.ts";
+import { boardTruthReading } from "../org-health/board-truth-and-access-readings.ts";
+import { orgHealthOrders, orgHealthReadings } from "../org-health/fleet-build-readings.ts";
+import { SIGNALS } from "../org-health/thresholds.ts";
+import { STALL_UNTOLD_RELEASE_MS } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { forgetActivation } from "../plugins/active.ts";
+import { BOARD, DAY, MINUTE, NOW, claimRecord, edged, facts, found, held, mergedPull, requestsOf, row, tracker } from "../board-truth-audit/board-truth.test.support.ts";
 
 afterEach(() => forgetActivation());
 

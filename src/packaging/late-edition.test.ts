@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {
   lateEditionRefusal, minutesOfDay, document,
   LATE_EDITION_EARLIEST, LATE_EDITION_CUTOFF,
-} from "../board-document.ts";
+} from "../board/board-document.ts";
 import { foundByChairman } from "../found-by-chairman.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 

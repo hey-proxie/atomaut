@@ -26,7 +26,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { forgetActivation } from "./plugins/active.ts";
-import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "./board/board-snapshot.ts";
 import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 import {
   NO_BOARD_DECLARED, claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, latestCheckFor,

@@ -1,7 +1,7 @@
 import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decision-provider.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 import { readFileSync } from "node:fs";
-import { DUPLICATE_SIMILARITY, namesDifferentRepos, similarity, wordsOf } from "./board-truth-audit.ts";
+import { DUPLICATE_SIMILARITY, namesDifferentRepos, similarity, wordsOf } from "./board/board-truth-audit.ts";
 import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { extractRegionSection, regionPathsFromBody } from "./region-paths.ts";

@@ -13,7 +13,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { issues } from "../board-data.ts";
+import { issues } from "../board/board-data.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

@@ -3,23 +3,23 @@
  * Every figure in the board report is read from GitHub or git, never copied from a message, because a report assembled from messages is a report of claims. REPO stays exported from this path because five other modules import it here. claim-labels.ts is a leaf module with no imports of its own, which keeps this file out of an import cycle. The gate predicates live in board-gates.ts, a module with no process in it, so a test of the selection runs without this file.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { changedFiles } from "./lib/changed-files.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { changedFiles } from "../lib/changed-files.ts";
 import { fileURLToPath } from "node:url";
-import { OUT_OF_RELEASE_LABEL } from "./project-vocabulary.ts";
+import { OUT_OF_RELEASE_LABEL } from "../project-vocabulary.ts";
 import path from "node:path";
-import { REPO } from "./project-identity.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
-import { READY_LABEL } from "./claims/claim-labels.ts";
-import { asListJson, readRowsSince, sincePageSize } from "./ticket-port/rows-since.ts";
-import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
-import { rows } from "./plugins/rows.ts";
-import { foundByChairman } from "./found-by-chairman.ts";
-import { HOURS_MS, reported } from "./board-data/recorded-entries.ts";
-import { issueRow, walkedTotalOf } from "./board-data/issue-listing.ts";
+import { REPO } from "../project-identity.ts";
+import { HOME_CHECKOUT } from "../project-config.ts";
+import { READY_LABEL } from "../claims/claim-labels.ts";
+import { asListJson, readRowsSince, sincePageSize } from "../ticket-port/rows-since.ts";
+import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
+import { rows } from "../plugins/rows.ts";
+import { foundByChairman } from "../found-by-chairman.ts";
+import { HOURS_MS, reported } from "../board-data/recorded-entries.ts";
+import { issueRow, walkedTotalOf } from "../board-data/issue-listing.ts";
 export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "./board-gates.ts";
-export { achievementsWhoseWorldMoved, HOURS_MS, REPORTED_KINDS, reported } from "./board-data/recorded-entries.ts";
-export { realPageCaptureAge } from "./board-data/capture-age-reading.ts";
+export { achievementsWhoseWorldMoved, HOURS_MS, REPORTED_KINDS, reported } from "../board-data/recorded-entries.ts";
+export { realPageCaptureAge } from "../board-data/capture-age-reading.ts";
 
 export { REPO };
 export const MILESTONE = "v0.1.0 — first publish";
@@ -33,7 +33,7 @@ export const P90 = 0.9;
  * Derived from import.meta.url rather than spelled, so it follows the files when they move. Installed beside
  * the project they are outside ROOT, so the list omits them: git refuses a pathspec outside the repository.
  */
-const REPORT_SOURCES = ["./board-report.ts", "./board-report"].map((source) => path.relative(ROOT, fileURLToPath(new URL(source, import.meta.url))));
+const REPORT_SOURCES = ["./board-report.ts", "../board-report"].map((source) => path.relative(ROOT, fileURLToPath(new URL(source, import.meta.url))));
 export const READ_SET = ["docs/board/reported", ...REPORT_SOURCES.filter((source) => !source.startsWith(".."))];
 
 /** A row that is not work: a container, or a process row. Left out of the count, and the document prints the exclusion.

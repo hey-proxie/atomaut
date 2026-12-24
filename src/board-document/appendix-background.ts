@@ -3,7 +3,7 @@
  */
 import path from "node:path";
 import { existsSync, readFileSync } from "node:fs";
-import { ROOT } from "../board-data.ts";
+import { ROOT } from "../board/board-data.ts";
 import { numberWord, STAGES } from "./edition-body-sections.ts";
 
 /**

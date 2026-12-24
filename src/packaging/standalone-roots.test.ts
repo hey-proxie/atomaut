@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT, HOST_ENV } from "../project-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
-import { snapshotDirFor } from "../board-snapshot-scope.ts";
+import { snapshotDirFor } from "../board/board-snapshot-scope.ts";
 
 /** The PROJECT's checkout, which the fixtures copy from. */
 const REPO = HOME_CHECKOUT;
@@ -154,7 +154,7 @@ const TREE_FACTS = join(REPO, "docs/owned-path-facts.json");
 const TREE_OWNED = existsSync(TREE_FACTS) ? JSON.parse(readFileSync(TREE_FACTS, "utf8")).owned : null;
 
 const MODULES: Module[] = [
-  { name: "board-data ROOT", file: "board-data.ts", answer: "m.ROOT",
+  { name: "board-data ROOT", file: "board/board-data.ts", answer: "m.ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
   { name: "lane-ownership loadLanes()", file: "lane-ownership.ts", answer: "m.loadLanes()?.lanes.map((l) => l.lane)",
     expectedInFixture: () => ["fixture-lane"], expectedInTree: JSON.parse(readFileSync(join(REPO, "docs/lane-ownership.json"), "utf8")).lanes.map((entry: { lane: string }) => entry.lane) },
@@ -166,7 +166,7 @@ const MODULES: Module[] = [
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
   { name: "work-gate REPO_CHECKOUT", file: "work-gate/reads.ts", answer: "m.REPO_CHECKOUT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
-  { name: "board-snapshot-scope SNAPSHOT_DIR", file: "board-snapshot-scope.ts", answer: "m.SNAPSHOT_DIR",
+  { name: "board-snapshot-scope SNAPSHOT_DIR", file: "board/board-snapshot-scope.ts", answer: "m.SNAPSHOT_DIR",
     expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: snapshotDirFor(REPO) },
   { name: "host-units REPO_ROOT", file: "host-units/shipped-unit-texts-and-declarations.ts", answer: "m.REPO_ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },

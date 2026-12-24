@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { settleClosedStatus, type Refusal } from "./settle-closed-status.ts";
 import { moveProjectStatus } from "./row-claim.ts";
-import { scopedStatus } from "./board-snapshot.ts";
+import { scopedStatus } from "./board/board-snapshot.ts";
 import { realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";

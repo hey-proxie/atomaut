@@ -10,7 +10,7 @@ import { chmodSync, mkdtempSync, mkdirSync as mkdirOnDisk, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { fileURLToPath as pathOf } from "node:url";
-import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board-snapshot-scope.ts";
+import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
 

@@ -203,7 +203,7 @@ const sweepCommits = ({ state, commits, window, deps }: { state: OutsideTrunkSta
   const runAndNote = runNoterOf(deps, outcomes);
   runAndNote({ name: "close-rows-sweep", script: "close-rows-sweep.ts", args: [`--window=${window}`] });
   for (const sha of asked) if (commitAnswered(sha, runAndNote)) checked[sha] = true;
-  runAndNote({ name: "board:liveness", script: "board-schedule-liveness.ts", args: ["--post"] });
+  runAndNote({ name: "board:liveness", script: "board/board-schedule-liveness.ts", args: ["--post"] });
   deps.writeState({ at: deps.now, checked, owed: [...owed.slice(asked.length), ...asked.filter((sha) => checked[sha] !== true)] });
   return { ran: true, outcomes, skipped: owed.length - asked.length };
 };

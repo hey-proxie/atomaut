@@ -9,18 +9,18 @@ import { statusContradictions, statusCensus, vocabularyDrift } from "./board-sta
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { REPO } from "./project-identity.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { rows } from "./plugins/rows.ts";
-import { READY_LABEL } from "./claims/claim-labels.ts";
-import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { REPO } from "../project-identity.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
+import { READY_LABEL } from "../claims/claim-labels.ts";
+import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp,
   graphqlErrorFromFailedRun, persistSnapshot, touchedIssues, snapshotRoute, withScopedSnapshot, forgetScopedSnapshots,
   scopedStatusOf, readUnlessProjectUnreadable,
   readTouchedItems }
   from "./board-snapshot-scope.ts";
-import { parsePage, type PageReading } from "./board-snapshot/item-page-parsing.ts";
+import { parsePage, type PageReading } from "../board-snapshot/item-page-parsing.ts";
 
 export { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp } from "./board-snapshot-scope.ts";
 
