@@ -336,6 +336,17 @@ test("(4) a read that fails refuses the filing as INCONCLUSIVE, never as clear",
   assert.equal(readSweepWindows({ repo: TRACKER, repos: [AGENT_ORG] }), null, "and so does a claim record that could not be read");
 });
 
+test("a report left on the row by an EARLIER claim does not count as this claim's", () => {
+  claimWorld({ sweeps: [sweepRow], comments: [{ body: `${OVERRUN_MARKER}\nold`, createdAt: new Date(Date.now() - 300 * MIN).toISOString() }, claimRecord(200)], prs: [sweepPr(61)] });
+  assert.equal(readSweepWindows({ repo: TRACKER, repos: [AGENT_ORG] })?.[0]?.reported.overrun, false);
+});
+
+test("a pull request older than the claim does not start the box before the window did", () => {
+  claimWorld({ sweeps: [sweepRow], comments: [claimRecord(10)], prs: [sweepPr(90)] });
+  const [sweep] = readSweepWindows({ repo: TRACKER, repos: [AGENT_ORG] }) ?? [];
+  assert.equal(sweep?.prOpenedAt, sweep?.claimedAt);
+});
+
 test("(5) the open pull requests are read as the REST listing of the code repository -- the pull request's opening time still starts the box", () => {
   const pr = sweepPr(30);
   const { world } = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(90)], prs: [pr] });

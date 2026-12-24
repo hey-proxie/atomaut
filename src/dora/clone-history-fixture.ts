@@ -3,6 +3,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
 /** A commit on `refs/heads/main`: its parents are the marks (1-based positions in the list) of earlier commits, the one before it when not named. */
@@ -18,7 +19,7 @@ const data = (text: string): string => `data ${Buffer.byteLength(text)}\n${text}
  */
 export function buildHistory(dir: string, commits: readonly FixtureCommit[]): string[] {
   const env = sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" });
-  execFileSync("git", ["init", "-q", "--initial-branch=main", dir], { env });
+  execFileSync("git", ["init", "-q", "--initial-branch=main", dir], { env, cwd: dirname(dir) });
   const marks = `${dir}/.git/fixture-marks`;
   const input = commits.map((commit, index) => `${commitText(commit, index)}${tagText(commit, index)}`).join("");
   execFileSync("git", ["-C", dir, "fast-import", "--quiet", `--export-marks=${marks}`], { env, input });

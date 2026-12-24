@@ -3,12 +3,12 @@
  */
 import { execFileSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
 /** `git clone --no-tags` of `from` into `to`. */
-export const cloneNoTags = (from: string, to: string): void => void execFileSync("git", ["clone", "-q", "--no-tags", from, to], { env: sandboxGitEnv(), stdio: ["ignore", "ignore", "pipe"] });
+export const cloneNoTags = (from: string, to: string): void => void execFileSync("git", ["clone", "-q", "--no-tags", from, to], { cwd: dirname(to), env: sandboxGitEnv(), stdio: ["ignore", "ignore", "pipe"] });
 
 /**
  * The directory can be removed while git writes it, so a clone that fails only that way is made again once; any other failure, or a second one, is thrown as it is.
