@@ -4,7 +4,7 @@
  * background command ends, so a hung one never wakes it. It is handed the looks the jobserver already takes: no timer of its own, and no signal to any process.
  *
  * A COMMAND STANDS STILL from a baseline: the time, the CPU ticks of its tree and the size and modification time of its output files. The clock starts again when those files change, when the tree used more CPU since the
- * baseline than {@link GuardOptions.idleTicks} and {@link GuardOptions.idleShare} allow, and at every look at which it waits on purpose (`commands.ts`), so the minutes a wait took are never counted against what runs after it.
+ * baseline than {@link GuardOptions.idleTicks} and {@link GuardOptions.idleShare} allow, and at every look at which it waits on purpose (`commands.ts`) or holds a process the board may not read, so those minutes are never counted against what comes after them.
  *
  * A FROZEN RUN IS FORGOTTEN while it is frozen: it uses no CPU because the board froze it. The guard keeps no file: a restarted instance starts the clocks again, and the run's log says what was already told.
  */
@@ -100,7 +100,7 @@ export class StalledCommands {
     return Promise.all(commands.map(async ({ unit, command }) => {
       const key = `${unit} ${command.root.pid}:${command.root.started}`;
       const now = { since: sample.at, ticks: ticksOf(command), files: await this.#filesOf(command) };
-      return { unit, command, key, baseline: waitsOnPurpose(command, purposes) ? now : this.#baselineOf(this.#baselines.get(key), now) };
+      return { unit, command, key, baseline: command.unknown || waitsOnPurpose(command, purposes) ? now : this.#baselineOf(this.#baselines.get(key), now) };
     }));
   }
 

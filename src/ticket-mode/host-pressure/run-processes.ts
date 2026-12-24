@@ -5,6 +5,7 @@
  *
  * THE DISK IS MEASURED PER PROCESS BECAUSE THE IO CONTROLLER IS NOT THERE: on a host whose user manager is not delegated `io` a scope has no `io.stat`, but `/proc/<pid>/io` is readable for the board user's own processes.
  * A PROCESS THAT ENDS WHILE IT IS READ IS LEFT OUT, never read as zero: a pid the kernel gave to another process after it ended is told apart by its start time.
+ * A PROCESS THE BOARD IS REFUSED is left out too, except by a reading that asks to keep it (`keepRefused`, HEY-367): there it is marked unread, since it is unknown and not absent.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -32,6 +33,8 @@ export type RunProcess = Readonly<{
   unit: string;
   /** Whether the scope is one of an `atomaut budget run` command's, which holds only a command. */
   budget: boolean;
+  /** Set when the board was refused the process's `io` or `stat` (HEY-367). Its disk figures are then 0 and were not read; with `stat` refused, `ppid` is 0, which says its parent is not known. */
+  unread?: true;
 }>;
 
 /** What the reading reads through: the directories below a cgroup directory, a file's text, and where `/proc` is. */
@@ -39,6 +42,8 @@ export type ProcSeams = Readonly<{
   children: (dir: string) => Promise<readonly string[]>;
   read: (path: string) => Promise<string>;
   procRoot: string;
+  /** Keep a process the board is refused, marked {@link RunProcess.unread}, in place of leaving it out. */
+  keepRefused?: boolean;
 }>;
 
 /** The scope of a heavy command that `atomaut budget run` names (`<unit>-cmd-<id>.scope`), and not the run's own (`<unit>-<time>.scope`). */
@@ -48,9 +53,10 @@ const BUDGET_SCOPE = /^agent-org-run-[^-]+-cmd-/;
  * The reads of the pressure watch on this machine: the processes of the scopes it names, in the slice `sliceDir` gives (none when the slice has no directory), a process's start time, and what the host's physical disks have moved.
  *
  * @param sliceDir where the runs' slice is, or null when it has no directory
+ * @param reading how the processes are read
  */
-export function liveProcessReads(sliceDir: () => Promise<string | null>): Readonly<{ processes: (scopes: readonly string[]) => Promise<RunProcess[]>; startOf: (pid: number) => Promise<number | null>; hostDisk: () => Promise<DiskBytes | null> }> {
-  const seams = liveProcSeams();
+export function liveProcessReads(sliceDir: () => Promise<string | null>, reading: Pick<ProcSeams, "keepRefused"> = {}): Readonly<{ processes: (scopes: readonly string[]) => Promise<RunProcess[]>; startOf: (pid: number) => Promise<number | null>; hostDisk: () => Promise<DiskBytes | null> }> {
+  const seams = { ...liveProcSeams(), ...reading };
   return {
     processes: async (scopes) => {
       const dir = await sliceDir().catch(() => null);
@@ -109,22 +115,59 @@ async function pidsUnder(seams: ProcSeams, dir: string): Promise<number[]> {
   return [...own.split("\n").filter((line) => /^\d+$/.test(line)).map(Number), ...nested.flat()];
 }
 
+/** Where a process was listed: its scope, and the run's unit. */
+type Where = Pick<RunProcess, "scope" | "unit" | "budget">;
+
+/** One `/proc` file of a process: its text, or that the board was refused it. Both are unset for a process that ended. */
+type ProcFile = Readonly<{ text?: string; refused?: true }>;
+
+const REFUSALS = new Set(["EACCES", "EPERM"]);
+
+/** The states of a `/proc/<pid>/stat` of a process that has ended and is not yet reaped. Its `io` is refused like another user's. */
+const ENDED_STATES = /\) [ZX] [^)]*$/;
+
+const procFile = (seams: ProcSeams, path: string): Promise<ProcFile> => seams.read(path).then(
+  (text) => ({ text }),
+  (error: NodeJS.ErrnoException) => (REFUSALS.has(error.code ?? "") ? { refused: true } : {}),
+);
+
 /**
- * The process `pid`, as `where` places it, or null when it ended or cannot be read.
+ * The process `pid`, as `where` places it, or null when it ended or cannot be read. `stat` is read after `io`, so that a process that ended meanwhile shows its end there.
  *
  * @param seams what is read through
  * @param pid the process
  * @param where the scope it was listed in, and the run's unit
  */
-async function processOf(seams: ProcSeams, pid: number, where: Pick<RunProcess, "scope" | "unit" | "budget">): Promise<RunProcess | null> {
+async function processOf(seams: ProcSeams, pid: number, where: Where): Promise<RunProcess | null> {
   const dir = join(seams.procRoot, String(pid));
-  const [stat, io, cmdline] = await Promise.all([seams.read(join(dir, "stat")), seams.read(join(dir, "io")), seams.read(join(dir, "cmdline")).catch(() => "")]).catch(() => [null, null, null]);
-  if (stat === null || io === null) return null;
-  const parsed = parseStat(stat);
-  const disk = ioBytesOf(io);
+  const [io, cmdline] = await Promise.all([procFile(seams, join(dir, "io")), seams.read(join(dir, "cmdline")).catch(() => "")]);
+  const stat = await procFile(seams, join(dir, "stat"));
+  if (stat.text !== undefined && ENDED_STATES.test(stat.text)) return null;
+  const process = knownProcess({ pid, ...where }, { stat: stat.text, io: io.text, cmdline });
+  if (process !== null || seams.keepRefused !== true || (io.refused ?? stat.refused) !== true) return process;
+  return unreadProcess({ pid, ...where }, { stat: stat.text, cmdline });
+}
+
+/** The process whose files were all read, or null. PURE. */
+function knownProcess(who: Where & Readonly<{ pid: number }>, files: Readonly<{ stat: string | undefined; io: string | undefined; cmdline: string }>): RunProcess | null {
+  const parsed = files.stat === undefined ? null : parseStat(files.stat);
+  const disk = files.io === undefined ? null : ioBytesOf(files.io);
   if (parsed === null || disk === null) return null;
-  const command = (cmdline ?? "").replace(/\0+$/, "").replaceAll("\0", " ").trim();
-  return { pid, ppid: parsed.ppid, started: parsed.started, command: command === "" ? parsed.comm : command, argv: argvOf(cmdline ?? ""), diskBytes: disk.read + disk.written, readBytes: disk.read, cpuTicks: parsed.cpuTicks, reapedTicks: parsed.reapedTicks, ...where };
+  const { comm, ...counted } = parsed;
+  return { ...who, ...counted, ...commandOf(files.cmdline, comm), diskBytes: disk.read + disk.written, readBytes: disk.read };
+}
+
+/** A refused process, with what its `stat` still says when that was read. PURE. */
+function unreadProcess(who: Where & Readonly<{ pid: number }>, files: Readonly<{ stat: string | undefined; cmdline: string }>): RunProcess {
+  const parsed = files.stat === undefined ? null : parseStat(files.stat);
+  const { comm, ...counted } = parsed ?? { comm: "", ppid: 0, cpuTicks: 0, reapedTicks: 0, started: 0 };
+  return { ...who, ...counted, ...commandOf(files.cmdline, comm), diskBytes: 0, readBytes: 0, unread: true };
+}
+
+/** The command line of a `/proc/<pid>/cmdline`, or `comm` for a process that has none, and its arguments. PURE. */
+function commandOf(cmdline: string, comm: string): Pick<RunProcess, "command" | "argv"> {
+  const line = cmdline.replace(/\0+$/, "").replaceAll("\0", " ").trim();
+  return { command: line === "" ? comm : line, argv: argvOf(cmdline) };
 }
 
 /**

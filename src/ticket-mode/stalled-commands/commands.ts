@@ -16,8 +16,8 @@ import type { RunProcess } from "../host-pressure/run-processes.ts";
 /** A process with what its stdout and stderr lead to: the targets of its fd 1 and fd 2 that could be read. */
 export type Linked = Readonly<{ process: RunProcess; links: readonly string[] }>;
 
-/** One command: the id of its background task, its first root and every process of its trees, that root first. */
-export type Command = Readonly<{ task: string; root: RunProcess; tree: readonly Linked[] }>;
+/** One command: the id of its background task, its first root, every process of its trees, that root first, and whether a process of it is unknown to the board. */
+export type Command = Readonly<{ task: string; root: RunProcess; tree: readonly Linked[]; unknown: boolean }>;
 
 /** What tells a wait that is meant from a hang: the client of the fleet, and whether a process waits for a suite slot. */
 export type Purposes = Readonly<{ fleetCommand: readonly string[]; waitsForSlot: (process: RunProcess) => boolean }>;
@@ -48,11 +48,16 @@ export function commandsOf(processes: readonly Linked[]): Command[] {
     const parent = byPid.get(each.process.ppid);
     return task === null || isSlotWatcher(each.process) || taskOf(parent?.links ?? []) === task ? [] : [{ task, root: each }];
   });
-  return [...groupBy(roots, ({ task }) => task)].map(([task, own]) => commandOf(task, own.map(({ root }) => root), children));
+  const unplaced = processes.some(({ process }) => process.unread === true && process.ppid === 0);
+  const hidden = ({ process }: Linked): boolean => process.unread === true || byPid.get(process.ppid)?.process.unread === true;
+  return [...groupBy(roots, ({ task }) => task)].map(([task, own]) => {
+    const command = commandOf(task, own.map(({ root }) => root), children);
+    return { ...command, unknown: unplaced || command.tree.some(hidden) };
+  });
 }
 
 /** The command of `task`, whose `roots` are followed through `children`: the root that started first is what it is named by. */
-function commandOf(task: string, roots: readonly Linked[], children: ReadonlyMap<number, readonly Linked[]>): Command {
+function commandOf(task: string, roots: readonly Linked[], children: ReadonlyMap<number, readonly Linked[]>): Omit<Command, "unknown"> {
   const ordered = [...roots].sort((one, other) => one.process.started - other.process.started);
   return { task, root: ordered[0]!.process, tree: ordered.flatMap((root) => treeOf(root, children)) };
 }
