@@ -49,7 +49,7 @@ async function afterLook(parts: LookedOn, sample: Sample, state: PressureState |
   parts.load.noteSetAside(setAside, sample.at);
   await parts.relief.onSample(sample, state);
   await parts.watch.onSample(sample, setAside);
-  await parts.stalled.onSample(sample);
+  parts.stalled.onSample(sample);
 }
 
 /**

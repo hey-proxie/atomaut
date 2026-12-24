@@ -34,10 +34,14 @@ async function toldOf(root: string, pids: readonly number[]): Promise<StalledNot
 
 /** Have `guard` look at the planted tree every half second for twice the stall time. */
 async function lookFor(guard: StalledCommands): Promise<void> {
-  for (const end = Date.now() + 2 * STALL_MS; Date.now() < end;) {
-    await guard.onSample(hostSample({ at: Date.now(), scopes: [scopeSample({ unit: UNIT, scope: SCOPE, bytes: 1 })] }));
-    await new Promise((done) => setTimeout(done, LOOK_MS));
-  }
+  for (const end = Date.now() + 2 * STALL_MS; Date.now() < end;) await lookOnce(guard);
+}
+
+/** One look of `guard` at the planted tree, then the pause to the next. */
+async function lookOnce(guard: StalledCommands): Promise<void> {
+  guard.onSample(hostSample({ at: Date.now(), scopes: [scopeSample({ unit: UNIT, scope: SCOPE, bytes: 1 })] }));
+  await guard.settled();
+  await new Promise((done) => setTimeout(done, LOOK_MS));
 }
 
 /** A guard on this machine's reads over the slice at `sliceDir`, which puts what it says into `told`. */

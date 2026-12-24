@@ -3,7 +3,8 @@
  * The background commands of the runs (HEY-367), as their processes show them: which tree is which command, whether it only waits on purpose, and what the worker is told of one that stands still. PURE.
  *
  * Claude Code starts a Bash command as a direct child of the agent, with stdout and stderr on `.../tasks/<id>.output`, and `<id>` is the background task the worker and the transcript know it by. So a command's ROOT is a process
- * whose fd 1 or fd 2 links to such a file and whose parent's does not, and its tree is every descendant by parent pid, whatever scope it is in.
+ * whose fd 1 or fd 2 links to such a file and whose parent's does not, and its tree is every descendant by parent pid, whatever scope it is in. A process that left that tree and still writes to the file is a second root of
+ * the same command, so it is never judged on its own beside what it helps.
  */
 import { basename } from "node:path";
 import { groupBy } from "../../lib/group-by.ts";
@@ -15,7 +16,7 @@ import type { RunProcess } from "../host-pressure/run-processes.ts";
 /** A process with what its stdout and stderr lead to: the targets of its fd 1 and fd 2 that could be read. */
 export type Linked = Readonly<{ process: RunProcess; links: readonly string[] }>;
 
-/** One command: the id of its background task, its root and every process of its tree, the root included. */
+/** One command: the id of its background task, its first root and every process of its trees, that root first. */
 export type Command = Readonly<{ task: string; root: RunProcess; tree: readonly Linked[] }>;
 
 /** What tells a wait that is meant from a hang: the client of the fleet, and whether a process waits for a suite slot. */
@@ -23,8 +24,10 @@ export type Purposes = Readonly<{ fleetCommand: readonly string[]; waitsForSlot:
 
 const OUTPUT_FILE = /\/tasks\/([\w-]+)\.output$/;
 const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
-/** Programs that only pass another's output on. */
-const FILTERS = new Set(["tail", "head", "cat", "tee", "grep"]);
+/** Programs that only pass another's output on. Claude Code's shell runs `grep` as `ugrep`. */
+const FILTERS = new Set(["tail", "head", "cat", "tee", "grep", "egrep", "fgrep", "ugrep", "rg", "sed", "awk", "gawk", "mawk", "cut", "tr", "sort", "uniq", "wc", "jq"]);
+/** What Claude Code's `bash -c` line holds of the command it was asked to run, between its preamble and the record of the directory. */
+const ASKED = /&& eval '(.*)'(?: \\?< \/dev\/null)? && pwd -P >\|/s;
 const WAITERS = new Set(["sleep", "flock"]);
 const FOLLOWS = /^(?:-[A-Za-z0-9]*[fF]|--follow)/;
 const BUDGET_VERBS = new Set(["run", "acquire"]);
@@ -40,12 +43,18 @@ const taskOf = (links: readonly string[]): string | null => links.map((link) => 
 export function commandsOf(processes: readonly Linked[]): Command[] {
   const byPid = new Map(processes.map((each) => [each.process.pid, each]));
   const children = groupBy(processes.filter((each) => !isSlotWatcher(each.process)), (each) => each.process.ppid);
-  return processes.flatMap((each) => {
+  const roots = processes.flatMap((each) => {
     const task = taskOf(each.links);
     const parent = byPid.get(each.process.ppid);
-    if (task === null || isSlotWatcher(each.process) || taskOf(parent?.links ?? []) === task) return [];
-    return [{ task, root: each.process, tree: treeOf(each, children) }];
+    return task === null || isSlotWatcher(each.process) || taskOf(parent?.links ?? []) === task ? [] : [{ task, root: each }];
   });
+  return [...groupBy(roots, ({ task }) => task)].map(([task, own]) => commandOf(task, own.map(({ root }) => root), children));
+}
+
+/** The command of `task`, whose `roots` are followed through `children`: the root that started first is what it is named by. */
+function commandOf(task: string, roots: readonly Linked[], children: ReadonlyMap<number, readonly Linked[]>): Command {
+  const ordered = [...roots].sort((one, other) => one.process.started - other.process.started);
+  return { task, root: ordered[0]!.process, tree: ordered.flatMap((root) => treeOf(root, children)) };
 }
 
 const isSlotWatcher = (process: RunProcess): boolean => process.argv.some((arg) => arg.includes(WATCH_SCRIPT));
@@ -105,11 +114,14 @@ export function messageFor(command: Command, { since, now }: Readonly<{ since: n
 /** `text` on one line, with no control character. */
 const oneLine = (text: string): string => text.replace(/[\s\p{Cc}]+/gu, " ").trim();
 
-/** What a command is called: the first process of its `tree` below its `root` that is not a shell, else the `root`, whose own command line begins with the preamble Claude Code writes. */
+/** What a command is called: the first process of its `tree` below its `root` that is not a shell, else what the `root` shell was asked to run, because its command line begins with the preamble Claude Code writes. */
 function nameOfCommand({ root, tree }: Command): string {
-  const named = tree.slice(1).find(({ process }) => !SHELLS.has(programOf(process)))?.process ?? root;
-  return clip(oneLine(named.command));
+  const named = tree.slice(1).find(({ process }) => !SHELLS.has(programOf(process)))?.process;
+  return clip(oneLine(named?.command ?? askedOf(root.command)));
 }
+
+/** What the shell whose command line is `line` was asked to run, with the quoting of its `eval` undone, else the whole `line`. */
+const askedOf = (line: string): string => ASKED.exec(line)?.[1]!.replaceAll(`'"'"'`, "'") ?? line;
 
 /** The open children of `command`, grouped by program. */
 function openChildren(command: Command): string {

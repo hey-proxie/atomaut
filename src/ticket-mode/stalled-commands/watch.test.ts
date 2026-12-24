@@ -40,7 +40,7 @@ function rig(processes: RunProcess[] = hungSuite()) {
   const table = new Map(processes.map((each) => [each.pid, each]));
   const told: (StalledNotice & { at: number })[] = [];
   const logged: string[] = [];
-  const state = { frozen: [] as string[], waiters: [] as { pid: number; startTime: string }[], answer: "told" as Told, files: new Map<string, FileState>([[OUTPUT, { size: 900, mtimeMs: START }]]), broken: false };
+  const state = { frozen: [] as string[], waiters: [] as { pid: number; startTime: string }[], answer: "told" as Told | "never ends", files: new Map<string, FileState>([[OUTPUT, { size: 900, mtimeMs: START }]]), broken: false };
   let at = START;
   const seams: GuardSeams = {
     processes: async (scopes) => {
@@ -54,12 +54,16 @@ function rig(processes: RunProcess[] = hungSuite()) {
     frozen: () => state.frozen,
     tell: async (_unit, notice) => {
       told.push({ ...notice, at });
-      return state.answer;
+      return state.answer === "never ends" ? new Promise<Told>(() => {}) : state.answer;
     },
     log: (line) => void logged.push(line),
   };
   const guard = new StalledCommands(seams);
-  const look = (): Promise<void> => guard.onSample(hostSample({ at, scopes: [scopeSample({ unit: UNIT, scope: SCOPE, bytes: 1 })] }));
+  const sample = () => hostSample({ at, scopes: [scopeSample({ unit: UNIT, scope: SCOPE, bytes: 1 })] });
+  const look = (): Promise<void> => {
+    guard.onSample(sample());
+    return guard.settled();
+  };
   const lookEveryFiveSecondsFor = async (ms: number, each: () => void = () => {}): Promise<void> => {
     for (const end = at + ms; at < end; at += LOOK_MS) {
       each();
@@ -67,7 +71,14 @@ function rig(processes: RunProcess[] = hungSuite()) {
     }
   };
   const change = (pid: number, over: Partial<RunProcess>): void => void table.set(pid, { ...table.get(pid)!, ...over });
-  return { table, told, logged, state, run: lookEveryFiveSecondsFor, change };
+  const runWithoutWaiting = async (ms: number): Promise<void> => {
+    for (const end = at + ms; at < end; at += LOOK_MS) await sampleAndTurn();
+  };
+  const sampleAndTurn = async (): Promise<void> => {
+    guard.onSample(sample());
+    await new Promise((done) => setImmediate(done));
+  };
+  return { table, told, logged, state, run: lookEveryFiveSecondsFor, runWithoutWaiting, change };
 }
 
 test("HEY-367: a hung test run beside a suite slot watcher and two browsers is told once, within 11 minutes", async () => {
@@ -188,4 +199,33 @@ test("HEY-367: a look that fails is said once in the board's log", async () => {
   made.state.broken = true;
   await made.run(MINUTE);
   assert.deepEqual(made.logged, ["stalled commands: could not look at the runs' commands: no /proc"]);
+});
+
+test("HEY-367: a telling that never ends holds up no later look, and nothing more is told while it does", async () => {
+  const made = rig();
+  made.state.answer = "never ends";
+  await made.run(9 * MINUTE);
+  await made.runWithoutWaiting(5 * MINUTE);
+  assert.equal(made.told.length, 1);
+});
+
+for (const filter of ["ugrep FAIL", "sed -n 1p", "awk {print}", "cut -c1-80", "sort", "jq .", "wc -l"]) {
+  test(`HEY-367: a budget wait piped through \`${filter}\` is not told`, async () => {
+    const made = rig(command(proc({ pid: 200, ppid: SHELL }, "node /tool/src/bin.ts budget run --name=suite -- npm test"), proc({ pid: 201, ppid: SHELL }, filter)));
+    await made.run(30 * MINUTE);
+    assert.deepEqual(made.told, []);
+  });
+}
+
+test("HEY-367: an idle process that left the command's shell is part of the command, so a busy command beside it is not told", async () => {
+  const made = rig(command(proc({ pid: 200, ppid: SHELL }, "node crunch.js"), proc({ pid: 500, ppid: 1 }, "node helper.js")));
+  await made.run(30 * MINUTE, () => made.change(200, { cpuTicks: made.table.get(200)!.cpuTicks + 10 }));
+  assert.deepEqual(made.told, []);
+});
+
+test("HEY-367: a command that is only its shell is named by what the shell was asked to run", async () => {
+  const preamble = "source /home/a/.claude/shell-snapshots/snapshot.sh 2>/dev/null || true && eval 'read -r line <'\"'\"'/tmp/a fifo'\"'\"'' < /dev/null && pwd -P >| /tmp/cwd";
+  const made = rig(command().map((each) => (each.pid === SHELL ? { ...each, command: `/bin/bash -c ${preamble}`, argv: ["/bin/bash", "-c", preamble] } : each)));
+  await made.run(11 * MINUTE);
+  assert.ok(made.told[0]!.text.startsWith("Your background command `read -r line <'/tmp/a fifo'` (background task"), made.told[0]!.text);
 });

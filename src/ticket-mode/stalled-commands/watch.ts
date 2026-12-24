@@ -57,6 +57,7 @@ export class StalledCommands {
   readonly #done = new Set<string>();
   readonly #retryAt = new Map<string, number>();
   readonly #said = new Set<string>();
+  #looking: Promise<void> | null = null;
 
   /** A guard that acts through `seams`, with `options` in place of the default marks. */
   constructor(seams: GuardSeams, options: Partial<GuardOptions> = {}) {
@@ -64,10 +65,24 @@ export class StalledCommands {
     this.#options = { ...DEFAULT_OPTIONS, ...options };
   }
 
-  /** Take one look at the host, `sample`. Never rejects: a look that fails is said once and costs nothing else. */
-  async onSample(sample: Sample): Promise<void> {
-    if ("unavailable" in sample || sample.at - this.#lookedAt < this.#options.lookEveryMs) return;
+  /**
+   * Take one look at the host, `sample`. Returns at once, so a slow `/proc`, mount or herdr holds up this guard alone and never the jobserver's look; a sample that comes while the guard still looks is left out.
+   */
+  onSample(sample: Sample): void {
+    if (this.#looking !== null || "unavailable" in sample || sample.at - this.#lookedAt < this.#options.lookEveryMs) return;
     this.#lookedAt = sample.at;
+    this.#looking = this.#guardedLook(sample).finally(() => {
+      this.#looking = null;
+    });
+  }
+
+  /** Settles when the look under way, if any, has ended. */
+  settled(): Promise<void> {
+    return this.#looking ?? Promise.resolve();
+  }
+
+  /** Look at `sample`. Never rejects: a look that fails is said once and costs nothing else. */
+  async #guardedLook(sample: HostSample): Promise<void> {
     const looked = await attemptAsync(() => this.#look(sample));
     if (!looked.ok) this.#sayOnce(`could not look at the runs' commands: ${messageOf(looked.error).split("\n")[0]}`);
   }
