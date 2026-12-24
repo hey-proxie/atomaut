@@ -9,7 +9,7 @@
  *
  * A PLUGIN IMPORTS CORE'S TYPES ONLY (ADR 0001). Every runtime helper reaches it through `create(settings, deps)`.
  */
-import type { Secret } from "../messaging/secret.ts";
+import type { Secret } from "../messaging/providers/secret.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema.ts";
 import type { CallOptions } from "../ticket-mode/outside-client.ts";
 import type { PickScope } from "../ticket-mode/settings.ts";
@@ -315,7 +315,7 @@ export type ReviewerHelpers = Readonly<{
   board(): ReviewerBoard;
 }>;
 
-/** `redactingFetch` of `src/messaging/secret.ts`: a fetch whose failures cannot carry the secret. */
+/** `redactingFetch` of `src/messaging/providers/secret.ts`: a fetch whose failures cannot carry the secret. */
 export type RedactingFetch = <F extends (...args: any[]) => Promise<any>>(fetchImpl: F, secret: Secret) => F;
 
 /**

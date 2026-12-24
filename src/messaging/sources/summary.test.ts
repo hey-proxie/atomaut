@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { createMessenger } from "../core.ts";
-import { createFakeProvider } from "../fake-provider.ts";
-import { createLedger } from "../ledger.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { createLedger } from "../ledger/ledger.ts";
 import { SUMMARY_LIST_LIMIT, localClock, observeSummary, summaryDue, summaryKey } from "./summary.ts";
 
 const REPO = "a11ign/a11ign";

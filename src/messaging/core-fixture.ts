@@ -9,10 +9,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 
-import { createLedger, readLedgerLines } from "./ledger.ts";
+import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { createMessenger, resolveConfig } from "./core.ts";
-import type { MessagingCapabilities } from "./provider-contract.ts";
-import { createFakeProvider } from "./fake-provider.ts";
+import type { MessagingCapabilities } from "./providers/provider-contract.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;

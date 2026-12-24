@@ -39,7 +39,7 @@ the step that talks to Telegram is the plugin's `pair`. A further provider is a 
 so there is nothing to pair. Its `identity` names the room and no person, and it needs no chairman file: `atomaut messaging:check`, run in the project, reads
 `chairman file: none (the provider voice declares its identity)`. A provider with an `identity` keeps its own offset file, `offset-<provider>.json` (here `offset-voice.json`), apart from Telegram's
 `offset.json`. Voice numbers its events from the clock, far above Telegram's update ids, so Telegram, asked from such an offset, would skip every update.
-[`plugins/voice/README.md`](../plugins/voice/README.md) has its settings, what it needs on the machine and how to talk to it. A message from a spoken provider (one whose capabilities say `spoken`) reaches the liaison with the spoken-persona lines (`SPOKEN_PERSONA` in `src/messaging/spoken.ts`) in its order, telling it the reply will be heard: short, with no tables, paths or time stamps; a Telegram message is unchanged. [Moving to the voice plugin](guide/voice-cut-over.md) is the order to switch a Mac over in.
+[`plugins/voice/README.md`](../plugins/voice/README.md) has its settings, what it needs on the machine and how to talk to it. A message from a spoken provider (one whose capabilities say `spoken`) reaches the liaison with the spoken-persona lines (`SPOKEN_PERSONA` in `src/messaging/answers/spoken.ts`) in its order, telling it the reply will be heard: short, with no tables, paths or time stamps; a Telegram message is unchanged. [Moving to the voice plugin](guide/voice-cut-over.md) is the order to switch a Mac over in.
 
 ## On a ticket-only host (HEY-102)
 
@@ -329,12 +329,12 @@ Nothing in this row sends a message to anyone.
 
 | File | What it is |
 |---|---|
-| `src/messaging/event.ts` | `normalizeEvent`: the one door an event comes in through; throws a `TypeError` naming the field. |
+| `src/messaging/watch/event.ts` | `normalizeEvent`: the one door an event comes in through; throws a `TypeError` naming the field. |
 | `src/messaging/core.ts` | `createMessenger({ provider, ledger, now, config }).tick(events)`; the pure `planNotification`; `composeText`, `composeDigest`. |
-| `src/messaging/ledger.ts` | The delivery log, `redact`, `describeError`, and `foldLedger`, which rebuilds the core's memory from the log. |
+| `src/messaging/ledger/ledger.ts` | The delivery log, `redact`, `describeError`, and `foldLedger`, which rebuilds the core's memory from the log. |
 | `src/messaging/rate-limit.ts` | The token bucket and the hourly cap, on an injected clock. |
-| `src/messaging/provider-contract.ts` | `runProviderConformance(provider)`. |
-| `src/messaging/fake-provider.ts` | The in-memory provider that passes it, and records what it was given. |
+| `src/messaging/providers/provider-contract.ts` | `runProviderConformance(provider)`. |
+| `src/messaging/providers/fake-provider.ts` | The in-memory provider that passes it, and records what it was given. |
 
 The clock, the ledger path and the provider are injected, so every test is hermetic and fast. The core takes no `fetch`: only a
 provider reaches a network. `node --test "src/messaging/**/*.test.ts"` runs in `gate`.

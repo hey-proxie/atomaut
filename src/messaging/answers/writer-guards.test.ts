@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { join } from "node:path";
 import { answerComment, buttonData, STEPS } from "../answers.ts";
 import { createInbound } from "../inbound.ts";
-import { createLedger, foldLedger } from "../ledger.ts";
+import { createLedger, foldLedger } from "../ledger/ledger.ts";
 import { acceptedOf, ANSWER_LABEL, answersFromJs, CHAIRMAN, KEY, fixtureGithub, harness, press, scratch, stepsDone } from "./answers-fixture.test.support.ts";
 
 describe("the writer refuses what the inbound did not mint (done-when 5)", () => {

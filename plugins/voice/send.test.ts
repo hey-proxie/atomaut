@@ -5,8 +5,8 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACKNOWLEDGEMENT } from "../../src/messaging/converse.ts";
-import { AUDIENCES } from "../../src/messaging/provider-contract.ts";
-import { speaking, writtenFormProblems } from "../../src/messaging/spoken.ts";
+import { AUDIENCES } from "../../src/messaging/providers/provider-contract.ts";
+import { speaking, writtenFormProblems } from "../../src/messaging/answers/spoken.ts";
 import * as copies from "./contract-constants.ts";
 import { type FakeOptions, FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";

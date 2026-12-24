@@ -1,16 +1,16 @@
-import { HALF, announcementAsks, excerptOf, refusalEventOf } from "./audit.ts";
-import { askFields, createAsks, firstLineOf, refusalFor } from "./asks.ts";
+import { HALF, announcementAsks, excerptOf, refusalEventOf } from "./ledger/audit.ts";
+import { askFields, createAsks, firstLineOf, refusalFor } from "./asks/asks.ts";
 import type { FailureEvent } from "../failure-ledger.ts";
-import { normalizeEvent, stateFingerprint } from "./event.ts";
-import type { MessagingEvent } from "./event.ts";
+import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
+import type { MessagingEvent } from "./watch/event.ts";
 import { RELEASE_GIVE_UP, giveUp, planAbandonment, type GiveUp, type GiveUpPlan } from "./give-up.ts";
-import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, applyLine } from "./ledger.ts";
-import type { KeyRecord, createLedger } from "./ledger.ts";
-import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
+import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, applyLine } from "./ledger/ledger.ts";
+import type { KeyRecord, createLedger } from "./ledger/ledger.ts";
+import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
-import { inFormFor, spokenForm } from "./spoken.ts";
-import { composeDigest, fit } from "./digest-text.ts";
-export { composeDigest } from "./digest-text.ts";
+import { inFormFor, spokenForm } from "./answers/spoken.ts";
+import { composeDigest, fit } from "./answers/digest-text.ts";
+export { composeDigest } from "./answers/digest-text.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;

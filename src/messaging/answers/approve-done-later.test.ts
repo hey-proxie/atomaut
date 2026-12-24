@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { SNOOZE_MS, snoozedUntil } from "../answers.ts";
 import { actionData } from "../inbound.ts";
-import { STATUS } from "../ledger.ts";
+import { STATUS } from "../ledger/ledger.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import { ASK_REF, KEY, REPO, harness, openRow, press, stepsDone } from "./answers-fixture.test.support.ts";
 

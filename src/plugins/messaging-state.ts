@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
 import { MessagingConfigRefusal, parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
-import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/plugin.ts";
+import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/providers/plugin.ts";
 import { isObject } from "../ticket-mode/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-read.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";

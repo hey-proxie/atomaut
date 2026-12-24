@@ -2,7 +2,7 @@
 // no-token: none -- the fake messaging provider keeps what it was sent in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ConformanceError } from "../../messaging/provider-contract.ts";
+import { ConformanceError } from "../../messaging/providers/provider-contract.ts";
 import { runMessagingConformance } from "../conformance/messaging.ts";
 import { createFakeMessaging } from "./messaging.ts";
 

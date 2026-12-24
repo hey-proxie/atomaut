@@ -11,7 +11,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import type { RunnerRequest } from "../plugins/contracts/code-host-rows-facts.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { createGithubWriter } from "./github-writer.ts";
+import { createGithubWriter } from "./replies/github-writer.ts";
 import { createGhReader } from "./watch.ts";
 
 afterEach(() => forgetActivation());

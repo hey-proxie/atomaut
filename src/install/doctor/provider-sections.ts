@@ -10,7 +10,7 @@ import type { DoctorDeps } from "./doctor-deps.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { enableReviewerCommand } from "../../ticket-mode/concern-states.ts";
 import { sourceWords, messagingPlaceWords, PROJECT_MESSAGING, type MessagingState } from "../../plugins/view.ts";
-import { messagingHelpers } from "../../messaging/plugin-helpers.ts";
+import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
 import { corePolicy, reviewClaimIdentities } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { coreRowsHelpers } from "../../plugins/active.ts";

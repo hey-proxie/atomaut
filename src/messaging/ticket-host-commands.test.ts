@@ -14,13 +14,13 @@ import { after, test } from "node:test";
 
 import { deliveryFromHost as confidenceDelivery } from "../decision-confidence-post.ts";
 import { deliveryFromHost as routeGuardDelivery } from "../route-guard.ts";
-import { runMessagingCheck } from "./check.ts";
+import { runMessagingCheck } from "./selftest/check.ts";
 import { messagingOffPlace, messagingSiteOf, TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } from "./config.ts";
-import { main as pair } from "./pair.ts";
-import { main as record } from "./record.ts";
-import { main as reply } from "./reply-cli.ts";
+import { main as pair } from "./providers/pair.ts";
+import { main as record } from "./ledger/record.ts";
+import { main as reply } from "./replies/reply-cli.ts";
 import { main as queue } from "./session-queue.ts";
-import { main as watch } from "./watch-list.ts";
+import { main as watch } from "./watch/watch-list.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-commands-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

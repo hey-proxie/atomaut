@@ -1,13 +1,13 @@
 // @ts-check
 /**
- * This file stays apart from `work-gate.ts`: the gate writes files, and `org-retro.test.ts` treats any source that names a state file and writes anything as that file's writer, so the gate must not name `hand-fix-ledger`. This module writes through `failure-ledger.ts` and `messaging/audit.ts` and names no file itself but the audit's cursor.
+ * This file stays apart from `work-gate.ts`: the gate writes files, and `org-retro.test.ts` treats any source that names a state file and writes anything as that file's writer, so the gate must not name `hand-fix-ledger`. This module writes through `failure-ledger.ts` and `messaging/ledger/audit.ts` and names no file itself but the audit's cursor.
  */
 import { homedir } from "node:os";
 
 import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, mainRedEpisodesPath, readMainRedReadings, recordFailures, type TrunkReading } from "./failure-ledger.ts";
 import { recordHandReroutes } from "./hand-fix-ledger.ts";
-import { auditMessaging } from "./messaging/audit.ts";
-import { defaultLedgerPath } from "./messaging/state.ts";
+import { auditMessaging } from "./messaging/ledger/audit.ts";
+import { defaultLedgerPath } from "./messaging/ledger/state.ts";
 import { unresolvedOwnerEvents } from "./pr-ownership.ts";
 
 /** Where the messaging audit's cursor (how many ledger lines it has read) lives, beside `failure-ledger`: each tick is a fresh process. */

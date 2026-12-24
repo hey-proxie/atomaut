@@ -22,15 +22,15 @@ import { fileURLToPath } from "node:url";
 import { isLeadSeat, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { isPersistentRole } from "../ticket-mode/seat-prompt/context-window.ts";
 import { hostMessagingConfig, messagingRootOf, readMessagingConfig, TICKET_ONLY_CHECKOUT } from "./config.ts";
-import { createFakeProvider } from "./fake-provider.ts";
-import { readLedgerLines } from "./ledger.ts";
-import { main as reply } from "./reply-cli.ts";
-import { SPOKEN_PERSONA } from "./spoken.ts";
-import { defaultLedgerPath } from "./state.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
+import { readLedgerLines } from "./ledger/ledger.ts";
+import { main as reply } from "./replies/reply-cli.ts";
+import { SPOKEN_PERSONA } from "./answers/spoken.ts";
+import { defaultLedgerPath } from "./ledger/state.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const CONVERSE = join(SRC, "messaging", "converse.ts");
-const REPLY_CLI = join(SRC, "messaging", "reply-cli.ts");
+const REPLY_CLI = join(SRC, "messaging", "replies/reply-cli.ts");
 const SESSION = "board-x";
 const LIAISON_REPLY = "The board is quiet. Nothing is waiting on you.";
 
@@ -93,7 +93,7 @@ function forwardScript(ledgerPath: string, queuePath: string): string {
   return `
 import { createConverse } from ${JSON.stringify(CONVERSE)};
 import { createInbound } from ${JSON.stringify(join(SRC, "messaging", "inbound.ts"))};
-import { createLedger } from ${JSON.stringify(join(SRC, "messaging", "ledger.ts"))};
+import { createLedger } from ${JSON.stringify(join(SRC, "messaging", "ledger/ledger.ts"))};
 const chairman = { userId: 7, chatId: 42 };
 const ledger = createLedger({ path: ${JSON.stringify(ledgerPath)}, now: Date.now });
 const inbound = createInbound({ ledger, chairman, identity: { from: "voice" } });

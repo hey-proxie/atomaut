@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { STATUS } from "../ledger.ts";
+import { STATUS } from "../ledger/ledger.ts";
 import { instant, observe } from "./stall.ts";
 
 export const MILESTONE_KIND = "milestone";

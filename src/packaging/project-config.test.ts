@@ -306,8 +306,8 @@ function namesTheRepository(text: string): boolean {
  */
 const DECLARED_CARRIERS: Declaration[] = [
   { name: "messaging/core-fixture.ts", reason: "a fixture the core tests share: the request key they expect is built from the repository's name" },
-  { name: "messaging/reply-cli-fixture.ts", reason: "a fixture the reply command's tests share: the host project it writes names its repository" },
-  { name: "messaging/reply-fixture.ts", reason: "a fixture the reply tests share: the stand-in answers name the repository they are about" },
+  { name: "messaging/replies/reply-cli-fixture.ts", reason: "a fixture the reply command's tests share: the host project it writes names its repository" },
+  { name: "messaging/replies/reply-fixture.ts", reason: "a fixture the reply tests share: the stand-in answers name the repository they are about" },
   { name: "messaging/sources/requests-fixture.ts", reason: "a fixture the request tests share: the stand-in rows are the repository's" },
   { name: "packaging/row-file/row-file-fixture.ts", reason: "a fixture the row-file tests share: the rows they file are the repository's" },
   { name: "trace/aggregate/aggregate-fixture.ts", reason: "a fixture the aggregate tests share: the pull requests they read are the repository's" },

@@ -6,7 +6,7 @@ import { randomInt, timingSafeEqual } from "node:crypto";
 import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { Secret } from "../../src/messaging/secret.ts";
+import type { Secret } from "../../src/messaging/providers/secret.ts";
 import type { RedactingFetch } from "../../src/plugins/manifest.ts";
 import { TELEGRAM_API } from "./send.ts";
 

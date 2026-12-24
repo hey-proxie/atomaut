@@ -4,7 +4,7 @@
 import { join } from "node:path";
 import { settingsOfBlock, type LoadResult } from "../../plugins/loader.ts";
 import { coreRowsHelpers, realMode, realPlace, realProbe } from "../../plugins/active.ts";
-import { messagingHelpers } from "../../messaging/plugin-helpers.ts";
+import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";

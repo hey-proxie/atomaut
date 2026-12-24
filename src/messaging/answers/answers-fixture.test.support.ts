@@ -10,7 +10,7 @@ import { after } from "node:test";
 
 import { type Answered, buttonData, createAnswers, type Orders, type RowRef, STEPS } from "../answers.ts";
 import { createInbound, type Handled } from "../inbound.ts";
-import { createLedger, deliveryLine, readLedgerLines, STATUS } from "../ledger.ts";
+import { createLedger, deliveryLine, readLedgerLines, STATUS } from "../ledger/ledger.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });

@@ -1,6 +1,6 @@
 // @ts-check
 /** A room for the listener's tests (`listen.test.ts`, `listen-voiceprint.test.ts`): frames are made here, and each utterance's loudness says which words Whisper "hears" in it. */
-import type { InboundEvent, ListenOptions } from "../../src/messaging/provider-contract.ts";
+import type { InboundEvent, ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
 import { type ListenerPorts, runListener } from "./listen.ts";
 import { DEFAULTS } from "./settings.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";

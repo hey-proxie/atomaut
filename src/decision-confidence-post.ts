@@ -4,8 +4,8 @@ import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { createMessenger } from "./messaging/core.ts";
 import type { MessagingOff, MessagingOn } from "./messaging/config.ts";
-import { createLedger } from "./messaging/ledger.ts";
-import { AUDIENCE } from "./messaging/provider-contract.ts";
+import { createLedger } from "./messaging/ledger/ledger.ts";
+import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
 import { confidenceReading, DEFAULT_WINDOW_MS, type ConfidenceReading } from "./provider-confidence.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
@@ -81,7 +81,7 @@ export async function deliveryFromHost(now: number, checkout?: string): Promise<
  */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
   const messagingConfig = await import("./messaging/config.ts");
-  const { trackerRepo } = await import("./messaging/state.ts");
+  const { trackerRepo } = await import("./messaging/ledger/state.ts");
   const config = readConfigOrRefuse(messagingConfig, checkout);
   if (!config.enabled) {
     return { via: "tracker", repo: trackerRepo(checkout), run: (args) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(args) };
@@ -111,14 +111,14 @@ function cannotPost(message: string): never {
  * @param options.now the time of the post
  */
 async function messengerDelivery({ config, now }: { config: MessagingOn; now: number }): Promise<Delivery> {
-  const secret = await import("./messaging/secret.ts");
-  const { defaultLedgerPath } = await import("./messaging/state.ts");
-  const plugin = await import("./messaging/plugin.ts");
+  const secret = await import("./messaging/providers/secret.ts");
+  const { defaultLedgerPath } = await import("./messaging/ledger/state.ts");
+  const plugin = await import("./messaging/providers/plugin.ts");
   const provider = await providerOrRefuse(plugin, secret, config);
   return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir()), now: () => now }) };
 }
 
-async function providerOrRefuse(plugin: typeof import("./messaging/plugin.ts"), secret: typeof import("./messaging/secret.ts"), config: MessagingOn) {
+async function providerOrRefuse(plugin: typeof import("./messaging/providers/plugin.ts"), secret: typeof import("./messaging/providers/secret.ts"), config: MessagingOn) {
   try {
     return await plugin.messagingProvider(config, { log: (line: string) => process.stderr.write(`${line}\n`) });
   } catch (error) {

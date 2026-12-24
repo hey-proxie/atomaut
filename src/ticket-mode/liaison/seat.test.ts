@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { RECIPIENT } from "../../messaging/converse.ts";
-import { SPOKEN_PERSONA } from "../../messaging/spoken.ts";
+import { SPOKEN_PERSONA } from "../../messaging/answers/spoken.ts";
 import { startRefusal } from "../../mcp/server.ts";
 import { MCP_SERVER_NAME, MCP_TOOL_NAMES } from "../../mcp/tool-names.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";

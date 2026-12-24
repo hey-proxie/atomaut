@@ -2,7 +2,7 @@
 // no-token: none -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 8): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE CHAIRMAN'S WATCH AND ANSWERS ASK (`messaging-rows.ts`), which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now
- * (core's tests run on the fake code host's rows: `src/messaging/github-writer.test.ts`, `placeholders.test.ts`, `reply.test.ts`, `reply-cli.test.ts`, `sources/requests.test.ts`, `sources/readers.test.ts`). What is held here can
+ * (core's tests run on the fake code host's rows: `src/messaging/replies/github-writer.test.ts`, `placeholders.test.ts`, `reply.test.ts`, `reply-cli.test.ts`, `sources/requests.test.ts`, `sources/readers.test.ts`). What is held here can
  * only be asserted against GitHub's own words: the argument lists, `--paginate`, the 404 that says `Label does not exist`, how a raw answer is read. The last cases run the real operations under core's read-only allowlists, since
  * those allowlists judge exactly the argument lists built here.
  */
@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../../src/plugins/active.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { createGhReaders } from "../../../src/messaging/placeholders.ts";
-import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/reply-cli.ts";
+import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/replies/reply-cli.ts";
 import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch.ts";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";

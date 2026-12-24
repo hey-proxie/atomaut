@@ -8,7 +8,7 @@ import { dirname, join, relative } from "node:path";
 import { describe, test, test as skippableTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CHAIRMAN_SENDER, createConverse, FALLBACK_RECIPIENT, inHostSession, RECIPIENT } from "./converse.ts";
-import { createLedger } from "./ledger.ts";
+import { createLedger } from "./ledger/ledger.ts";
 import { CHAIRMAN, fakeQueue, harness, chairmanUpdate, entries, ROSTER, scratch, skipReason, START, real, realModules } from "./converse/converse-fixture.test.support.ts";
 
 describe("the queue file, when the listener names none", () => {

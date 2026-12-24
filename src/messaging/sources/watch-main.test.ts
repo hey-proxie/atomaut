@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { createFakeProvider } from "../fake-provider.ts";
-import { readLedgerLines } from "../ledger.ts";
-import { defaultLedgerPath } from "../state.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { readLedgerLines } from "../ledger/ledger.ts";
+import { defaultLedgerPath } from "../ledger/state.ts";
 import { main } from "../watch.ts";
 import { REPO, goodReads, readOnlyFixture } from "./requests-fixture.ts";
 

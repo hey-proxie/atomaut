@@ -12,7 +12,7 @@
  */
 import { TurnAsk, isSameReading, type FinishedTurn } from "./turn-ask.ts";
 import type { FrontAnswer } from "./front.ts";
-import type { InboundEvent, Intent, ListenOptions } from "../../src/messaging/provider-contract.ts";
+import type { InboundEvent, Intent, ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
 import { createIntentMatcher, type IntentMatcher, type Match, soundsFinished } from "./intent.ts";
 import { Lane } from "./lane.ts";
 import type { SpeechQueue } from "./queue.ts";

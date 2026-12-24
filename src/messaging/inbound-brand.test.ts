@@ -2,13 +2,13 @@
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join, relative } from "node:path";
 import { after, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { withoutTestSupport } from "../lib/test-support-files.ts";
 import { acceptUpdate, createInbound, isAccepted } from "./inbound.ts";
-import { createLedger } from "./ledger.ts";
+import { createLedger } from "./ledger/ledger.ts";
 import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDir, STRANGER_ID, update } from "./inbound-fixture.ts";
 
 after(() => rmSync(scratchDir(), { recursive: true, force: true }));
@@ -20,8 +20,8 @@ function assertMintsNothing({ name, exportName, value }: { name: string; exportN
 }
 
 const here = new URL(".", import.meta.url);
-const modules = withoutTestSupport(readdirSync(here).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => join(here.pathname, name)))
-  .map((path) => basename(path));
+const modules = withoutTestSupport(readdirSync(here, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => join(here.pathname, name)))
+  .map((path) => relative(here.pathname, path));
 const accepted = mintedOf(harness().handle(update(130)));
 
 describe("no other module can produce the branded value (done-when 5)", () => {

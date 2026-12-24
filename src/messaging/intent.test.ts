@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { createIntentHandler } from "./intent.ts";
-import { INTENT_KINDS, type Intent } from "./provider-contract.ts";
+import { INTENT_KINDS, type Intent } from "./providers/provider-contract.ts";
 
 /** A stop over a provider whose `interrupt` is `interrupt` still asks the seat port once, and writes what it said. */
 async function assertSeatInterrupted(interrupt: (() => Promise<void>) | undefined): Promise<void> {

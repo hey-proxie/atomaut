@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "no
 import { dirname, join } from "node:path";
 
 import { readCompletion } from "../../lib/tick-completion.ts";
-import { readLedgerLines } from "../ledger.ts";
+import { readLedgerLines } from "../ledger/ledger.ts";
 import { ifTheProjectHasIt, ifTheRepositoryHasIt } from "./absent.ts";
 import { stillReading } from "./stall.ts";
 

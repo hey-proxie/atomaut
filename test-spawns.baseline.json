@@ -83,7 +83,7 @@
     "src/lib/tree-wide-guard.test.ts",
     "src/manager-spend-post.test.ts",
     "src/mcp/server.test.ts",
-    "src/messaging/selftest.test.ts",
+    "src/messaging/selftest/selftest.test.ts",
     "src/messaging/ticket-host-delivery.test.ts",
     "src/monitoring/log-store-memory.host.test.ts",
     "src/monitoring/tunnel.host.test.ts",

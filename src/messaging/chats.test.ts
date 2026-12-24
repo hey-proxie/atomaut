@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 
 import { EXIT, main, NONE_SEEN } from "./chats.ts";
 import { createInbound } from "./inbound.ts";
-import { createLedger } from "./ledger.ts";
-import { defaultLedgerPath } from "./state.ts";
+import { createLedger } from "./ledger/ledger.ts";
+import { defaultLedgerPath } from "./ledger/state.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const CHANNEL_ID = -1005678;
@@ -123,9 +123,9 @@ describe("it has no route to the secret", () => {
   const importsOf = (source: string): string[] => [...source.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gm)].map((match) => match[1]);
 
   test("the scan finds the imports it is looking for: the control for the absence below", () => {
-    assert.ok(importsOf(SOURCE).includes("./ledger.ts"));
+    assert.ok(importsOf(SOURCE).includes("./ledger/ledger.ts"));
     assert.ok(importsOf(SOURCE).includes("./inbound.ts"));
-    assert.deepEqual(importsOf('import { x } from "./secret.ts";\nimport y from "./config.ts";'), ["./secret.ts", "./config.ts"]);
+    assert.deepEqual(importsOf('import { x } from "./providers/secret.ts";\nimport y from "./config.ts";'), ["./providers/secret.ts", "./config.ts"]);
   });
 
   test("it imports neither the secret's module nor the configuration's", () => {

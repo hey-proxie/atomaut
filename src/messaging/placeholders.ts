@@ -1,5 +1,5 @@
 import { attempt } from "../lib/attempt.ts";
-import { describeError } from "./ledger.ts";
+import { describeError } from "./ledger/ledger.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
 import { readFleetRoster, readLastMerge, readLastTick, readWaitingRows } from "./sources/readers.ts";

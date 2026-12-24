@@ -3,8 +3,8 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { chatsSeen } from "./inbound.ts";
-import { describeError, readLedgerLines } from "./ledger.ts";
-import { defaultLedgerPath } from "./state.ts";
+import { describeError, readLedgerLines } from "./ledger/ledger.ts";
+import { defaultLedgerPath } from "./ledger/state.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 

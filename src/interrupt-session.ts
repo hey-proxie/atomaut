@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 import { herdrAgentName, herdrRun, readAgents } from "./herdr-agents.ts";
 import { attempt } from "./lib/attempt.ts";
 import { RECIPIENT } from "./messaging/converse.ts";
-import { describeError } from "./messaging/ledger.ts";
+import { describeError } from "./messaging/ledger/ledger.ts";
 import { homeSeatSession } from "./seat/seat-session.ts";
 
 export type InterruptOutcome = "interrupted" | "not-working" | "blocked" | "absent" | "refused" | "failed";

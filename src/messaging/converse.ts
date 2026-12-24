@@ -43,8 +43,8 @@
 import { readAgents } from "../herdr-agents.ts";
 import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat/seat-session.ts";
 import { isAccepted } from "./inbound.ts";
-import { describeError } from "./ledger.ts";
-import { spokenPersona } from "./spoken.ts";
+import { describeError } from "./ledger/ledger.ts";
+import { spokenPersona } from "./answers/spoken.ts";
 
 /** The session a chat message is queued for. Changing it is changing decision 2(b). */
 export const RECIPIENT = "liaison";

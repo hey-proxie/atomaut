@@ -8,7 +8,7 @@ import { after, describe, test } from "node:test";
 
 import { acceptUpdate, actionData, BUTTON_ACTIONS, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
 import { parseChairmanOptions } from "./sources/requests.ts";
-import { createLedger } from "./ledger.ts";
+import { createLedger } from "./ledger/ledger.ts";
 import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, PRIVATE_KEY_HEADER, press, scratchDir, STRANGER_ID, update } from "./inbound-fixture.ts";
 
 after(() => rmSync(scratchDir(), { recursive: true, force: true }));

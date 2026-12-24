@@ -2,7 +2,7 @@
  * The buttons a request message and a walk step carry, and the words each one says: the closed set of the chairman's point 5.
  */
 import { actionData, optionData } from "../inbound.ts";
-import { RETRY_BUTTONS, STEP_BUTTONS } from "../walk.ts";
+import { RETRY_BUTTONS, STEP_BUTTONS } from "../watch/walk.ts";
 
 /** The words a button may say, by the action it carries: the closed set of chairman point 5. */
 export const ACTION_LABELS = Object.freeze({

@@ -18,18 +18,18 @@ const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.j
 if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
 export const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE, ROOM_CHAIRMAN, roomChairman } = await import("../listen.ts");
-export const { RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE } = await import("../release-watch.ts");
+export const { RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE } = await import("../watch/release-watch.ts");
 export const { createConverse, notReached } = await import("../converse.ts");
 export const { createInbound } = await import("../inbound.ts");
 export const SOURCE = readFileSync(fileURLToPath(new URL("../listen.ts", import.meta.url)), "utf8");
-export const { createLedger, readLedgerLines } = await import("../ledger.ts");
-export const { defaultLedgerPath } = await import("../state.ts");
+export const { createLedger, readLedgerLines } = await import("../ledger/ledger.ts");
+export const { defaultLedgerPath } = await import("../ledger/state.ts");
 export const { createVoiceProvider } = await import("../../../plugins/voice/index.ts");
 export const { voiceSettings } = await import("../../../plugins/voice/settings.ts");
 export const { realProcesses } = await import("../../../plugins/voice/seams.ts");
-export const { createFakeProvider } = await import("../fake-provider.ts");
+export const { createFakeProvider } = await import("../providers/fake-provider.ts");
 export const { createIntentHandler } = await import("../intent.ts");
-export const { checkMessage } = await import("../record.ts");
+export const { checkMessage } = await import("../ledger/record.ts");
 export const { verifyApproval } = await import("../session-queue.ts");
 export const { TICKET_ONLY_CHECKOUT } = await import("../config.ts");
 

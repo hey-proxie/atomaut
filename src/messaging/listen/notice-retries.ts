@@ -4,7 +4,7 @@
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { notReached } from "../converse.ts";
-import { describeError } from "../ledger.ts";
+import { describeError } from "../ledger/ledger.ts";
 
 /** How often the listener looks for a notice it could not send (A11-502): about one poll, the "next tick" the chairman's message missed. */
 export const NOTICE_RETRY_EVERY_MS = 60_000;

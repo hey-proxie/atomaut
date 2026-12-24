@@ -11,9 +11,9 @@ import { join } from "node:path";
 import { after, test as skippableTest } from "node:test";
 
 import { type QueuePort, createConverse, RECIPIENT, FALLBACK_RECIPIENT } from "../converse.ts";
-import { createFakeProvider } from "../fake-provider.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createInbound, type Handled } from "../inbound.ts";
-import { createLedger, readLedgerLines } from "../ledger.ts";
+import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 
 /** The real queue reads the project's declaration at import, so ATOMAUT_HOST is set BEFORE the first import, once, for this process. */
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");

@@ -1,6 +1,6 @@
 import { requestActions, walkActions } from "./answers.ts";
 import { type RequestRow, requestEvent, requestKey } from "./sources/requests.ts";
-import { walkPosition } from "./walk.ts";
+import { walkPosition } from "./watch/walk.ts";
 import type { Source } from "./watch.ts";
 
 /**

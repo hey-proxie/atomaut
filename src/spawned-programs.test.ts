@@ -37,5 +37,5 @@ test("the gate's host read spawns `host-units.ts --json`", () => {
 
 test("the tick's chairman-path step spawns `messaging/selftest.ts --tick`", () => {
   const lines = checkChairmanPath({ ask: () => ({ spawn: true, line: null }), queueFile: join(scratch, "queue"), now: 0 });
-  assert.deepEqual(lines, [`${SRC}messaging/selftest.ts --tick`]);
+  assert.deepEqual(lines, [`${SRC}messaging/selftest/selftest.ts --tick`]);
 });

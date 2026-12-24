@@ -8,10 +8,10 @@ import { after, afterEach, describe, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { createMessenger } from "../core.ts";
-import { normalizeEvent } from "../event.ts";
-import { createFakeProvider } from "../fake-provider.ts";
+import { normalizeEvent } from "../watch/event.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import { githubOverWorld } from "../github-over-world.test.support.ts";
-import { createLedger } from "../ledger.ts";
+import { createLedger } from "../ledger/ledger.ts";
 import { MILESTONES, assertReadOnlyGh, runWatch } from "../watch.ts";
 import { BASELINE_KEY, MilestonesRefusal, milestoneKey, observeMilestones, parseMilestones, readMilestonesFile, seenMilestoneKeys } from "./milestones.ts";
 

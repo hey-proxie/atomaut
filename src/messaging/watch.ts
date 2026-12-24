@@ -5,11 +5,11 @@ import { pathToFileURL } from "node:url";
 
 import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig } from "./config.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
-import { createLedger, describeError, redact } from "./ledger.ts";
+import { createLedger, describeError, redact } from "./ledger/ledger.ts";
 import type { Readers } from "./placeholders.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
-import { SecretFileRefusal } from "./secret.ts";
-import { type ProviderFactory, pluginProviders } from "./plugin.ts";
+import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
+import { SecretFileRefusal } from "./providers/secret.ts";
+import { type ProviderFactory, pluginProviders } from "./providers/plugin.ts";
 import { observeEmergencyUses } from "./sources/emergency-priority.ts";
 import { observeIncidents } from "./sources/incidents.ts";
 import type { Observation } from "./sources/stall.ts";
@@ -17,7 +17,7 @@ import { observeMilestones, readMilestonesFile, seenMilestoneKeys } from "./sour
 import { observeReleases, seenKeys } from "./sources/releases.ts";
 import { observeWatched } from "./sources/watched.ts";
 import { observeSummary } from "./sources/summary.ts";
-import { createWatchReaders, hostFiles } from "./watch-list.ts";
+import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failure-ledger.ts";
 import { stateEntryPath } from "../host-config.ts";
 import { CANARY_STATE_FILE, machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
@@ -25,9 +25,9 @@ import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../
 import { settingsRootOf } from "../lib/settings-root.ts";
 import { hostReaders } from "./host-readers.ts";
 
-export { assertReadOnlyGh } from "./gh-read-only-guard.ts";
-import { createGhReader } from "./gh-reader.ts";
-export { createGhReader } from "./gh-reader.ts";
+export { assertReadOnlyGh } from "./replies/gh-read-only-guard.ts";
+import { createGhReader } from "./replies/gh-reader.ts";
+export { createGhReader } from "./replies/gh-reader.ts";
 
 const IDLE_ACTIONS = new Set(["duplicate", "held", "already-cleared", "resolved-before-sent", "abandoned"]);
 const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
