@@ -2,7 +2,7 @@
  * Delivering a tick's orders in turn: each order is routed past the caps and continuations, served by a run or placed on a seat, recorded and said.
  */
 import type { ServedRecord } from "../../serve-by-run.ts";
-import type { AccountLimit } from "../../account-limit.ts";
+import type { AccountLimit } from "../../accounts/account-limit.ts";
 import type { OrchestratorOneShot } from "../../orchestrator-one-shot.ts";
 import type { CeoOneShot } from "../../ceo-one-shot.ts";
 import { armOf, tripsArmOf } from "../../worker-profile.ts";

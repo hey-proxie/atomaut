@@ -26,7 +26,7 @@ import { PACING_FLAG } from "./work-gate/pacing.ts";
 import { OWNERLESS_ASK_FLAG } from "./work-gate/pr-orders.ts";
 import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG, SAME_HEAD_REFAIL_FLAG } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { SESSION_PR_OUTSIDE_FLAG } from "./work-gate/outside-session-pr.ts";
-import { ACCOUNT_LIMIT_FLAG } from "./account-limit.ts";
+import { ACCOUNT_LIMIT_FLAG } from "./accounts/account-limit.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "./gh/gh-author-fallback.ts";
 import { VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
 

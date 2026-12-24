@@ -22,11 +22,11 @@
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { REVIEWER_STATE_DIR } from "./ticket-mode/seat-prompt/reenqueue-state.ts";
+import { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/reenqueue-state.ts";
 import { ACCOUNT_LIMIT_FILE, UNREADABLE_PAUSE, readAccountLimits, type AccountLimit, type AccountLimits } from "./account-limit-record.ts";
 
 export { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, pausedAt, readAccountLimits, type AccountLimit, type AccountLimits } from "./account-limit-record.ts";
-export { pausedNow, accountLimitFlag, pauseRefusal } from "./ticket-mode/seat-prompt/seat-allowance.ts";
+export { pausedNow, accountLimitFlag, pauseRefusal } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 
 /** One line per entering or leaving: the record the chairman's line is written from. */
 export const ACCOUNT_LIMIT_LOG = "account-limit.ndjson";

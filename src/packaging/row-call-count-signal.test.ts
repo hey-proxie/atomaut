@@ -2,7 +2,7 @@
 // no-token: gh -- this file imports only `claimedRowSession`/`rowCallCountSignals`/`rowCallCountOrders`/formatter from `work-gate.ts`, three pure functions that never call or spawn `gh`; `claudeTurns` from `token-audit.ts` and `CLAIM_RECORD_MARKER` from `claim-labels.ts` are pure, leaf modules for the same reason. The token charge belongs to the rest of `work-gate.ts`'s exports, which this test never reaches.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeTurns } from "../token-audit.ts";
+import { claudeTurns } from "../accounts/token-audit.ts";
 import { claimedRowSession, rowCallCountSignals, rowCallCountOrders, ROW_CALL_COUNT_SPLIT_THRESHOLD, ROW_CALL_COUNT_ASSESSED_MARKER, formatRowCallCountAssessment, rowCallCountAssessedCalls } from "../work-gate/row-call-count-orders.ts";
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 

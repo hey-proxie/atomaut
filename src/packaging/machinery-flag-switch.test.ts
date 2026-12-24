@@ -35,7 +35,7 @@ import { RECHECK_FLAG } from "../work-gate/shared-file-orders.ts";
 import { AUTO_UNPARK_FLAG } from "../unpark-satisfied.ts";
 import { OPEN_PR_HOLD_FLAG } from "../prune-worktrees.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../messaging/core.ts";
-import { ACCOUNT_LIMIT_FLAG } from "../account-limit.ts";
+import { ACCOUNT_LIMIT_FLAG } from "../accounts/account-limit.ts";
 import { SAME_HEAD_REFAIL_FLAG } from "../work-gate/pr-orders/pr-gate-readings.ts";
 
 const SESSION = "worker-agent-org-1061";

@@ -12,7 +12,7 @@ import { holdersOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
 import { notBeforeDate, notBeforeIso, fleetHoldUntil, todayIso, ANSWER_PREFIX } from "../waiting-condition.ts";
 import { SESSION_PREFIX, BLOCKED_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { subjectMention } from "../review/review-attribution.ts";
-import { transcriptFiles, claudeTurns } from "../token-audit.ts";
+import { transcriptFiles, claudeTurns } from "../accounts/token-audit.ts";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ROW_CALL_COUNT_ASSESSED_MARKER, rowCallCountAssessedCalls, formatRowCallCountAssessment } from "./row-call-count-assessment.ts";
@@ -95,7 +95,7 @@ const notRead = () => 0;
  *   make every caller's test a live read of this tracker's issues (#3384), so the default counts from the claim.
  * @returns most calls first
  */
-export function rowCallCountSignals(openRows: any[], turns: import("../token-audit.ts").Turn[], { claimedComments = [], threshold = ROW_CALL_COUNT_SPLIT_THRESHOLD, now = Date.now(), waitClearedAt = notRead }: { claimedComments?: any[] | null; threshold?: number; now?: number; waitClearedAt?: (row: any) => number | null; } = {}): { row: number; session: string; calls: number; }[] {
+export function rowCallCountSignals(openRows: any[], turns: import("../accounts/token-audit.ts").Turn[], { claimedComments = [], threshold = ROW_CALL_COUNT_SPLIT_THRESHOLD, now = Date.now(), waitClearedAt = notRead }: { claimedComments?: any[] | null; threshold?: number; now?: number; waitClearedAt?: (row: any) => number | null; } = {}): { row: number; session: string; calls: number; }[] {
   const byRow = new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
   const anchors = claimedRowAnchors(openRows, byRow);
   const signals = [];
@@ -108,7 +108,7 @@ export function rowCallCountSignals(openRows: any[], turns: import("../token-aud
 
 type ClaimAnchor = ReturnType<typeof claimedRowAnchors>[number];
 
-type SignalContext = { anchors: ClaimAnchor[]; byRow: Parameters<typeof claimedRowAnchors>[1]; turns: import("../token-audit.ts").Turn[]; now: number; threshold: number; waitClearedAt: NonNullable<NonNullable<Parameters<typeof rowCallCountSignals>[2]>["waitClearedAt"]>; };
+type SignalContext = { anchors: ClaimAnchor[]; byRow: Parameters<typeof claimedRowAnchors>[1]; turns: import("../accounts/token-audit.ts").Turn[]; now: number; threshold: number; waitClearedAt: NonNullable<NonNullable<Parameters<typeof rowCallCountSignals>[2]>["waitClearedAt"]>; };
 
 function signalOfAnchor(anchor: ClaimAnchor, { anchors, byRow, turns, now, threshold, waitClearedAt }: SignalContext): { row: number; session: string; calls: number; } | null {
   if (rowDeclaresWait(anchor.record, now)) return null;

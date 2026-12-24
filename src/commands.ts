@@ -138,7 +138,7 @@ export const COMMANDS = {
   "reconstitution-drill": "reconstitution-drill.ts",
   "row-reachability": "row-reachability.ts",
   "shadow-window": "shadow-window.ts",
-  "token-audit": "token-audit.ts",
+  "token-audit": "accounts/token-audit.ts",
   "trunk-revert-guard": "trunk-revert-guard.ts",
   "trunk-sweep": "trunk-sweep.ts",
   "update-tool": "update-tool.ts",

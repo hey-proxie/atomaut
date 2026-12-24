@@ -17,7 +17,7 @@ import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type Brief } 
 import { DecisionClassError, loadClasses, type DecisionClass, type DecisionOrder } from "./decision-run/registry.ts";
 import { runDecision, type DecisionRunDeps, type DecisionRunResult, type ExecOptions, type ExecResult } from "./decision-run/run.ts";
 import { seatModeOf, seatsPath } from "./seat/seat-mode.ts";
-import type { AccountLimit } from "./account-limit.ts";
+import type { AccountLimit } from "./accounts/account-limit.ts";
 import { githubTicketAdapter } from "./ticket-port/github-adapter.ts";
 import type { ItemRef, TicketPort } from "./ticket-port/port.ts";
 import { tierFor } from "./serve-by-run-tier.ts";

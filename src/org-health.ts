@@ -69,7 +69,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { AUTHOR_FALLBACK_MS } from "./gh/gh-author-fallback.ts";
-import { ACCOUNT_LIMIT_FLAG, pauseRecorded } from "./account-limit-record.ts";
+import { ACCOUNT_LIMIT_FLAG, pauseRecorded } from "./accounts/account-limit-record.ts";
 import { MAX_REASON_CHARS, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, isoOf } from "./org-health/thresholds.ts";
 import type { CanaryOptions } from "./org-health/canary-options.ts";
 import { STANDARD_MACHINERY_SIGNALS, machineryFlagOn, parseCanaryState, type CanarySample, type CanaryState, type FlagRecord, type SignalReading } from "./org-health/fleet-build-readings.ts";

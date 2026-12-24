@@ -7,7 +7,7 @@ import { recordWrittenVerdicts } from "../pulls/verdict-delivery.ts";
 import { machineryFlagOn } from "../org-health/fleet-build-readings.ts";
 import { readReenqueueState } from "../work-gate/causes/pr-ejected.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
-import { pauseRefusal, type AccountLimit } from "../account-limit.ts";
+import { pauseRefusal, type AccountLimit } from "../accounts/account-limit.ts";
 import { isOneShotOrder, standInClaimer, type OrchestratorOneShot } from "../orchestrator-one-shot.ts";
 import { isCeoOneShotOrder, type CeoOneShot } from "../ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";

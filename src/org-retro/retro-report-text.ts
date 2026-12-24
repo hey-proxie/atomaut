@@ -2,7 +2,7 @@
  * The text of the daily retrospective: each number and each line the report prints, with its verdict against the previous reading.
  * It reads a built report and writes nothing, so the gate's offer and `org-retro`'s own print say the same words.
  */
-import { ACCOUNT_LIMIT_LOG } from "../account-limit.ts";
+import { ACCOUNT_LIMIT_LOG } from "../accounts/account-limit.ts";
 import { ledgerLine as handFixLine } from "../hand-fix-ledger.ts";
 import { correctionsLine } from "../found-by-chairman.ts";
 import { BLOCKING_FILE } from "../blocking-impact.ts";

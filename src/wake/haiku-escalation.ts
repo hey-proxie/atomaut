@@ -16,7 +16,7 @@ import { CONTEXT_ACTION, TRANSCRIPT_READER, newestTranscriptRead, type LaunchFac
 import { claimOrdersPath, instanceCounts } from "./merge-queue-wait.ts";
 import { type ClaimedRow, type SpawnClaimer, spawnEnvironment, spawnWorker } from "./pull-request-spawn-orders.ts";
 import { SPAWN_CAUSES } from "./exit-and-limits.ts";
-import type { AccountLimit } from "../account-limit.ts";
+import type { AccountLimit } from "../accounts/account-limit.ts";
 import { promptTarget, wakeIdOf } from "./fyi-queue.ts";
 import type { RouteKey } from "./release-line-and-seats.ts";
 /** The evidence a Haiku-default start moves up on beyond the caps: the flag, and whether a session's transcript ends in a refusal. */

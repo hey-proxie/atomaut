@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 
 /** `0` a report was produced; `2` nothing could be read, which is NOT an org that spent nothing. */
 export const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
@@ -25,7 +25,7 @@ export type Turn = { session: string, model: string, day: string, at: number, fr
  * Codex rollouts carry no org session name, since they are the reviewers and their prompt comes through herdr rather than `addressed()`, so they are named `codex-reviewers`.
  */
 function main() {
-  refuseUnknownFlags(["--claude-root", "--codex-root", "--since"], { entry: import.meta.url, command: "node packages/agent-org/src/token-audit.ts" });
+  refuseUnknownFlags(["--claude-root", "--codex-root", "--since"], { entry: import.meta.url, command: "node packages/agent-org/src/accounts/token-audit.ts" });
   const roots = rootsOf(process.argv);
   const since = flagValue(process.argv, "since");
   const turns = turnsOfRoots(roots);

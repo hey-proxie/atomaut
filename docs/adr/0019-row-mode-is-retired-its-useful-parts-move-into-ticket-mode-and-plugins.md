@@ -17,7 +17,7 @@ Three of row mode's parts are useful, and ticket mode is gaining its own version
 |---|---|
 | `src/org-retro.ts` and `src/org-retro/` (daily retro) | M3, A11-432, #2059: `src/ticket-mode/retro/` writes per-repository lessons |
 | `src/trace/` (cost tracing) | M1, A11-430, #2056: `src/ticket-mode/outcomes/` writes outcome records and rolls them up at configured prices |
-| `src/wake/exit-and-limits.ts` (account limits) | R2, A11-434, #2041: `src/account-limit-message.ts` and `src/ticket-mode/allowance.ts`, on R2's branch, make a run wait for the allowance to reset |
+| `src/wake/exit-and-limits.ts` (account limits) | R2, A11-434, #2041: `src/accounts/account-limit-message.ts` and `src/ticket-mode/allowance.ts`, on R2's branch, make a run wait for the allowance to reset |
 
 The maintainer reports that nobody runs row mode, and asks that whatever row mode did well come back through plugins, the way Linear is the tracker plugin.
 
@@ -107,7 +107,7 @@ Each step is one follow-up ticket, in this order.
    - Cut `codex-turns.ts`'s import of `trace/store.ts`.
    - Leave a re-export in `src/trace/` while row mode still imports them.
    - Add `trace` to the guard's list.
-4. **Account limits (keep R2's).** After R2 merges, keep `src/account-limit-message.ts`. `src/wake/exit-and-limits.ts` imports it too, so it stays where it is until step 6, then moves under `src/ticket-mode/`.
+4. **Account limits (keep R2's).** After R2 merges, keep `src/accounts/account-limit-message.ts`. `src/wake/exit-and-limits.ts` imports it too, so it stays where it is until step 6, then moves under `src/ticket-mode/`.
 5. **Workflows and host units (decide each).**
    - For each of `auto-arm.yml`, `org-reports.yml`, `outside-nightly.yml` and `outside-trunk.yml`, decide whether ticket mode still needs it. Check the arm bot that merges stacked pull requests first.
    - Do the same for each running unit under Evidence: the trace ingest, publish and publish-serve, the OTel receiver and the event receiver.
@@ -116,7 +116,7 @@ Each step is one follow-up ticket, in this order.
    - **The tick and its parts:** `src/work-gate.ts` and `src/work-gate/`, `src/wake.ts` and the rest of `src/wake/`, `src/row-claim.ts` and `src/row-claim/`, `src/row-file.ts` and `src/row-file/`, and `src/decision-run/`.
    - **The health readings and retro:** `src/org-health.ts` and `src/org-health/`, `src/org-retro.ts` and `src/org-retro/`.
    - **The rest of `src/trace/`.**
-   - **Row mode's own account limit, in `work-gate` and `wake`:** `src/account-limit.ts`, `src/account-limit-record.ts` and `src/wake/exit-and-limits.ts`.
+   - **Row mode's own account limit, in `work-gate` and `wake`:** `src/accounts/account-limit.ts`, `src/accounts/account-limit-record.ts` and `src/wake/exit-and-limits.ts`.
    - **Its programs:** `src/serve-by-run.ts`, `src/work-tick*.ts`, `src/wakes-per-row.ts`, the claim and close-rows programs, and `src/machinery-flag.ts` if step 5 kept nothing that uses it.
    - **The incident detectors that feed the retro:** `src/*-incident.ts`, `found-by-chairman.ts`, `spec-lint.ts`, `untiered-ready-rows.ts`, `unwaited-stock-rows.ts` and `blocking-impact.ts`.
    - **The tests of everything above.**

@@ -7,16 +7,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, accountLimitFlag, accountLimitLogPath, nextLimit, pauseRefusal, pausedNow, readAccountLimits, tickAccountLimit,
   writeAccountLimits, ACCOUNT_LIMIT_FILE, type AccountLimit } from "./account-limit.ts";
-import { claimStalledOrders } from "./claims/claim-stall.ts";
-import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
-import { freeLimitMenuSeats, limitMenuTick } from "./wake/exit-and-limits.ts";
-import { isLimitMenu, tellBlocked } from "./worker-state.ts";
-import { INSIDE } from "./review/review-trust.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
-import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState, type CanaryState } from "./org-health/fleet-build-readings.ts";
-import { withMachineryFlag } from "./org-health.ts";
-import { moduleSource } from "./lib/source-text-reads.ts";
+import { claimStalledOrders } from "../claims/claim-stall.ts";
+import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
+import { freeLimitMenuSeats, limitMenuTick } from "../wake/exit-and-limits.ts";
+import { isLimitMenu, tellBlocked } from "../worker-state.ts";
+import { INSIDE } from "../review/review-trust.ts";
+import { startedPanes } from "../packaging/started-pane.ts";
+import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
+import { emptyCanaryState, type CanaryState } from "../org-health/fleet-build-readings.ts";
+import { withMachineryFlag } from "../org-health.ts";
+import { moduleSource } from "../lib/source-text-reads.ts";
 
 /** A test that is not ABOUT the clear's five-second settle does not wait it. */
 const noSettle = () => {};
