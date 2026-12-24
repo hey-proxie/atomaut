@@ -171,6 +171,8 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/queue/queue-transitions.ts", ['"started"'], "logs a run's `started` event, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/run-timeline.ts", ['"started"'], "rebuilds a run's `started` event, not a board label"),
   ...nonVocabulary("ticket-mode/queue-view-fixture.ts", ['"started"'], "a test queue's ticket state type for work begun and its `started` log event, not a board label"),
+  ...nonVocabulary("packaging/prune-tmp/janitor-fixture.ts", ['"answer:', '"backlog"', '"blocked"', '"lane:', '"needs:chairman"', '"out-of-release"', '"session:', 'Out of release'], "the labels of the rows a packaging test plants, moved out of a test file"),
+  ...nonVocabulary("prune-worktrees-fixture.ts", ['"answer:', '"backlog"', '"blocked"', '"lane:', '"needs:chairman"', '"out-of-release"', '"session:', 'Out of release'], "the labels of the fixture project's own declaration, moved out of a test file"),
   ...nonVocabulary("plugins/fakes/tracker.ts", ['"started"'], "the fake tracker's state type for work begun, as Linear names it, not a board label"),
   ...nonVocabulary("plugins/fakes/tracker.ts", ['"backlog"'], "the fake tracker's state type for a ticket not yet planned, as Linear names it, not a board label"),
   ...nonVocabulary("decision-run/classes/ready-queue-empty.ts", ['"backlog"', '"ready"'], "TicketState values of the ticket port, not labels"),
