@@ -2,7 +2,7 @@
 /**
  * The status URL comes from its leaf module, never the gate's cause module, because this file is preloaded into every Node process a test starts and that module imports half the tool.
  */
-import { GITHUB_STATUS_URL } from "./work-gate/github-status-url.ts";
+import { GITHUB_STATUS_URL } from "../work-gate/github-status-url.ts";
 
 /** GitHub's status page on a quiet day: the three components the gate reads, operational, and no incident. */
 export const CALM_GITHUB_STATUS = Object.freeze({

@@ -1,5 +1,5 @@
 /**
- * The modules under test read the project's declaration at import, so run this file with the `--import ./src/test-host-setup.ts` preload.
+ * The modules under test read the project's declaration at import, so run this file with the `--import ./src/test-host/test-host-setup.ts` preload.
  * The project is found through its host file, never by counting directories up from `src`, which is the HOME directory in this repository.
  * The host default is set only when that file exists, since a CI runner has no primary checkout and a missing host path throws at import.
  * The project's CI copies only `src`, so the pull request template is absent there, and the template test skips with a message instead of passing silently.

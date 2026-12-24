@@ -10,17 +10,17 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, 
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hostFilePath } from "./install/paths.ts";
-import { browsersPath } from "./lib/playwright-browsers-path.ts";
-import { withEnv } from "./lib/env-fixture.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
-import { TEST_RUN_HOME_ENV } from "./lib/test-run-state.ts";
-import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { hostFilePath } from "../install/paths.ts";
+import { browsersPath } from "../lib/playwright-browsers-path.ts";
+import { withEnv } from "../lib/env-fixture.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { TEST_RUN_HOME_ENV } from "../lib/test-run-state.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 import { layFixtureProject, layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
-import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
+import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 
-const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
+const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const declarationIn = (root: string) => join(root, ".agent-org", "project.json");
 
@@ -155,11 +155,11 @@ test("HEY-96: the laid host declares a state directory of the run's own, which i
 
 test("HEY-96: under the preload the default reviewer state is the laid host's state directory, not the live one under HOME", () => {
   const home = tmpDir("test-host-state-home-");
-  const vocabulary = JSON.stringify(new URL("./work-gate/vocabulary.ts", import.meta.url).href);
+  const vocabulary = JSON.stringify(new URL("../work-gate/vocabulary.ts", import.meta.url).href);
   const reader = `const { REVIEWER_STATE_DIR } = await import(${vocabulary});
-    const { homeHostConfig } = await import(${JSON.stringify(new URL("./host-config.ts", import.meta.url).href)});
+    const { homeHostConfig } = await import(${JSON.stringify(new URL("../host-config.ts", import.meta.url).href)});
     process.stdout.write(JSON.stringify({ reviewerState: REVIEWER_STATE_DIR, declared: homeHostConfig().stateDir }));`;
-  const run = spawnSync(process.execPath, ["--import", "./src/test-host-setup.ts", "--input-type=module", "-e", reader], {
+  const run = spawnSync(process.execPath, ["--import", "./src/test-host/test-host-setup.ts", "--input-type=module", "-e", reader], {
     cwd: TOOL_ROOT, env: { ...process.env, HOME: home, [TEST_HOST_LAID_ENV]: undefined }, encoding: "utf8",
   });
   assert.equal(run.status, 0, run.stderr);
@@ -170,7 +170,7 @@ test("HEY-96: under the preload the default reviewer state is the laid host's st
 });
 
 test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's state directory on the run's HOME and to HOME on a made-up one", () => {
-  const vocabulary = JSON.stringify(new URL("./work-gate/vocabulary.ts", import.meta.url).href);
+  const vocabulary = JSON.stringify(new URL("../work-gate/vocabulary.ts", import.meta.url).href);
   const reader = `process.stdout.write((await import(${vocabulary})).REVIEWER_STATE_DIR);`;
   const ownHost = hostFileWithoutStateDir();
   const reviewerStateWith = (env: NodeJS.ProcessEnv): string => {

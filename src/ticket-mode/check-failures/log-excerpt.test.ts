@@ -28,7 +28,7 @@ test("rstest's FAIL lines give the file and test, with the lines that follow as 
 
 test("a run whose tests all passed, red for what a test file left behind, names that file before anything else", () => {
   const said = excerpt(stamped("private-tmp: 1 test file(s) left something in their private TMPDIR (removed with the run):", "  src/a.test.ts left 1 in its TMPDIR: made-aLgV23; made-aLgV23: directory of 1 entry",
-    "Error during global teardown: Error: private-tmp: 1 test file(s) left something in their private TMPDIR", "    at finishRun (src/private-tmp.ts:116:51)", "##[error]Process completed with exit code 1."));
+    "Error during global teardown: Error: private-tmp: 1 test file(s) left something in their private TMPDIR", "    at finishRun (src/test-host/private-tmp.ts:116:51)", "##[error]Process completed with exit code 1."));
   assert.match(said, /^private-tmp: 1 test file\(s\) left something.*\n {2}src\/a\.test\.ts left 1 in its TMPDIR: made-aLgV23/);
 });
 

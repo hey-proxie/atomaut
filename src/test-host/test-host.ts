@@ -29,10 +29,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { browsersPath, namedFolder } from "./lib/playwright-browsers-path.ts";
-import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "./lib/settings-root.ts";
-import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "./lib/test-run-state.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { browsersPath, namedFolder } from "../lib/playwright-browsers-path.ts";
+import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/settings-root.ts";
+import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 
 /** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
@@ -66,7 +66,7 @@ const KEPT_UNDER_MACHINE_HOME: ReadonlyArray<readonly [string, readonly string[]
   ["pnpm_config_store_dir", [".local", "share", "pnpm", "store"]],
   ["pnpm_config_cache_dir", [".cache", "pnpm"]],
 ];
-const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
+const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE_PROJECT = "src/packaging/fixtures/project-tree";
 
 /** What this file changes of a laid host file; every other field is carried as it is. */
@@ -137,7 +137,7 @@ function failOn(paths: readonly string[]): void {
  * must not load ahead of its test file.
  */
 export async function watchLiveHost(env: NodeJS.ProcessEnv, home: string = homedir()): Promise<() => string[]> {
-  const { hostFilePath } = await import("./install/paths.ts");
+  const { hostFilePath } = await import("../install/paths.ts");
   const hosts = [hostFilePath(env, home), env[TICKET_HOST_ENV]].filter((host): host is string => Boolean(host) && host !== env[TEST_HOST_LAID_ENV]);
   return watchFiles(new Set(hosts.flatMap((host) => [host, ...declarationsOf(host)])));
 }

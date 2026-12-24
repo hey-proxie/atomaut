@@ -14,8 +14,8 @@ import { homedir } from "node:os";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
-import { BASE_ENV } from "../../private-tmp.ts";
-import { runTmpDir } from "../../session-tmp.ts";
+import { BASE_ENV } from "../../test-host/private-tmp.ts";
+import { runTmpDir } from "../../test-host/session-tmp.ts";
 
 /**
  * The causes whose recipient is the pull request's reviewer, and so the only ones a reviewer INSTANCE is started for.

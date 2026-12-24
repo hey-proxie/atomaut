@@ -3,7 +3,7 @@
  */
 import { decide as decideOnHost } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { trackedTopLevelDirs } from "../../region-paths.ts";
-import { PROJECT_TREE_ENV } from "../../test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 
 /**
  * #1651: these subtests read a11ign's own checkout -- its roster, its cause plugins, its CI job names, its shipped host units and its role

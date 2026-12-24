@@ -7,16 +7,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG, type ChildRun } from "./lib/canary-run-fixture.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG, type ChildRun } from "../lib/canary-run-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, SPAWN_WAIT_MARGIN_PERCENT, spawnProblems, TEST_SPAWN_LIMIT, withMargin, type FileSpawns } from "./test-spawn-limit.ts";
 
 const CANARY = "canary.fixture.test.ts";
 const RUN_TIMEOUT_MS = 120_000;
-const ROOT = new URL("../", import.meta.url).pathname;
-const ENTRIES = { globalSetup: ["src/private-tmp.ts", "src/test-host.ts", "src/test-spawn-limit.ts"], setupFiles: ["src/test-spawn-count-setup.ts", "src/test-host-setup.ts", "src/private-tmp-setup.ts"] };
+const ROOT = new URL("../../", import.meta.url).pathname;
+const ENTRIES = { globalSetup: ["src/test-host/private-tmp.ts", "src/test-host/test-host.ts", "src/test-host/test-spawn-limit.ts"], setupFiles: ["src/test-host/test-spawn-count-setup.ts", "src/test-host/test-host-setup.ts", "src/test-host/private-tmp-setup.ts"] };
 
 const spawned = (programs: number, command = "git rev-parse"): FileSpawns => ({ file: "src/a.test.ts", programs, commands: [[command, programs]] });
 const LISTED = 100;

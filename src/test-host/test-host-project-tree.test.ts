@@ -8,10 +8,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { withEnv } from "./lib/env-fixture.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { fixtureGit } from "./lib/git-fixture.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { withEnv } from "../lib/env-fixture.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { fixtureGit } from "../lib/git-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import { layTestHost, watchNamedTree } from "./test-host.ts";
 

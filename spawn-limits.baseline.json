@@ -1,5 +1,5 @@
 {
-  "about": "The test files that start more than 50 programs, each at the number it was measured at on Linux. `src/test-spawn-limit.ts` holds every test file to 50 programs, or to its number here plus `SPAWN_MARGIN_PERCENT`. `waits` names the listed files that wait by asking a lock or a server again, which start more on a busier machine: they have `SPAWN_WAIT_MARGIN_PERCENT`. `files` ONLY SHRINKS: a number may go down and an entry may leave, and nothing may be added or raised (src/packaging/spawn-limits-ratchet.test.ts).",
+  "about": "The test files that start more than 50 programs, each at the number it was measured at on Linux. `src/test-host/test-spawn-limit.ts` holds every test file to 50 programs, or to its number here plus `SPAWN_MARGIN_PERCENT`. `waits` names the listed files that wait by asking a lock or a server again, which start more on a busier machine: they have `SPAWN_WAIT_MARGIN_PERCENT`. `files` ONLY SHRINKS: a number may go down and an entry may leave, and nothing may be added or raised (src/packaging/spawn-limits-ratchet.test.ts).",
   "waits": [
     "src/packaging/suite-slot-ceiling.test.ts",
     "src/packaging/suite-slot-hold.test.ts",
@@ -114,8 +114,8 @@
     "src/run-eval/sandbox.test.ts": 127,
     "src/sweep-window-overrun-kind.test.ts": 55,
     "src/sweep-window.test.ts": 167,
-    "src/test-host-project-tree.test.ts": 134,
-    "src/test-host.test.ts": 90,
+    "src/test-host/test-host-project-tree.test.ts": 134,
+    "src/test-host/test-host.test.ts": 90,
     "src/test-titles/ci-job-script.test.ts": 91,
     "src/test-titles/test-titles-cli.test.ts": 307,
     "src/ticket-mode/board-filing/other-board.test.ts": 72,

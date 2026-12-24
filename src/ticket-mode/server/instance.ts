@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { activatePlugins, realPluginDeps } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { reviewingBeforeActivation } from "../../plugins/reviewing-helpers.ts";
-import { privateBase } from "../../private-tmp.ts";
+import { privateBase } from "../../test-host/private-tmp.ts";
 import { liveAutoUpdateSeams } from "../auto-update-watch/reads.ts";
 import type { BoardLoad } from "../board-load/board-load.ts";
 import { boardKey, boardKeyPath } from "../board-key.ts";

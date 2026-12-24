@@ -10,7 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 
 /** The opt-in: a path to a checkout of a project. Unset or empty, the run serves the fixture project. */
 export const PROJECT_TREE_ENV = "ATOMAUT_TEST_PROJECT_TREE";

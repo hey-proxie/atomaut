@@ -124,7 +124,7 @@ test("under `node --test` with the preload, a run that changes the live host's f
 
 test("every project of the UI's runner starts with the two entries the root suite runs", { skip: skipUi }, () => {
   const named = (uiProjects ?? []).map(({ name, globalSetup, setupFiles }) => [name, resolve(UI, globalSetup?.[0] ?? ""), resolve(UI, setupFiles?.[0] ?? "")]);
-  const wanted = [join(REPO, "src", "test-host.ts"), join(REPO, "src", "test-host-setup.ts")];
+  const wanted = [join(REPO, "src", "test-host/test-host.ts"), join(REPO, "src", "test-host/test-host-setup.ts")];
   assert.deepEqual(named, ["components", "node", "pages"].map((name) => [name, ...wanted]));
 });
 

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { GH_CREDENTIAL_ENV, hasRunGh, layRunGh, type LaidGuard, preloadRunGh, readLedger, summaryLines, summaryOf, TEST_GH_GUARD_ENV } from "./test-run-gh.ts";
 
 const SYSTEM_PATH = "/usr/bin:/bin";

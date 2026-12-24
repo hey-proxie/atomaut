@@ -9,9 +9,9 @@ const root = fileURLToPath(new URL("./", import.meta.url));
 /** What the toolchain sets for every test and a project does not inherit. */
 const project ={ root, globals: true, testTimeout: 30_000, hookTimeout: 60_000 };
 
-const hostSetup = fileURLToPath(new URL("../src/test-host-setup.ts", import.meta.url));
+const hostSetup = fileURLToPath(new URL("../src/test-host/test-host-setup.ts", import.meta.url));
 /** No run sees the machine's live host, so every project gets both entries: the global setup and the setup file. */
-const hosted ={ ...project, globalSetup: [fileURLToPath(new URL("../src/test-host.ts", import.meta.url))], setupFiles: [hostSetup] };
+const hosted ={ ...project, globalSetup: [fileURLToPath(new URL("../src/test-host/test-host.ts", import.meta.url))], setupFiles: [hostSetup] };
 
 await holdSuiteSlot({ label: `rstest (${root})` });
 

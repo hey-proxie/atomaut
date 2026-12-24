@@ -9,10 +9,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { layTestHost } from "./test-host.ts";
 
-const TEMPLATE = readFileSync(new URL("../plugins/github/wrapper/gh", import.meta.url), "utf8");
+const TEMPLATE = readFileSync(new URL("../../plugins/github/wrapper/gh", import.meta.url), "utf8");
 /** The body `@@appDeclared@@` takes on a host that declares a workers App. Every other placeholder names a path that is not there. */
 const WORKERS_APP = `case "$1" in workers) app_id=1; app_key=/nonexistent/workers.pem; app_inst=2 ;; *) return 1 ;; esac`;
 const WRAPPER = TEMPLATE.replace(/@@([A-Za-z0-9]+)@@/g, (_, name: string) => (name === "appDeclared" ? WORKERS_APP : `/nonexistent/${name}`));

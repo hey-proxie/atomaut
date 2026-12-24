@@ -36,8 +36,8 @@ const SPELLING = /\.cache\/(?:a11ign|atomaut)|["']\.cache["'],\s*["'](?:a11ign|a
 /** The files that may spell it, each with why. An entry that no longer spells it fails below, so the list cannot outlive its reasons. */
 const ALLOWED: Record<string, string> = {
   "src/host-config.ts": "`UNDECLARED_STATE_DIR`, the one spelling of the default",
-  "src/private-tmp.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
-  "src/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
+  "src/test-host/private-tmp.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
+  "src/test-host/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
   "src/ticket-mode/config-schema.ts": "the text the settings page shows for `stateDir`",
   "src/install/migration/state-dir-migration.ts": "the state-dir migration, whose work is the move itself: it names the directory it moves out of and the one it moves into",
   "src/install/update/update-cut-short-fixture.ts": "the host of 2026-12-19 the update tests lay, whose state is under the old name",

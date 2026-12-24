@@ -146,7 +146,7 @@ A rule that Grafana cannot run, because the log store refuses its query, say, is
 To change a threshold or the list, edit the files of [`host/monitoring/`](../../host/monitoring/) and run the store's install again. The rules are proven by a replay of one bad day in a throwaway store, on a host with Docker (about 4 minutes), and "stays failed" by a test of its own (about 3):
 
 ```bash
-ATOMAUT_HOST_TESTS=1 node --import ./src/test-host-setup.ts --test src/monitoring/replay.host.test.ts src/monitoring/stays-failed.host.test.ts src/monitoring/silence-rule.test.ts
+ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src/monitoring/replay.host.test.ts src/monitoring/stays-failed.host.test.ts src/monitoring/silence-rule.test.ts
 ```
 
 ## On the board

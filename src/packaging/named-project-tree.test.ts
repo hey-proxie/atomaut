@@ -2,7 +2,7 @@
  * no-token: none -- runs rstest and `node --test` in temporary directories against a checkout made there; nothing here reaches `gh` or `herdr`
  *
  * HEY-76: A TEST RUN READS A CHECKOUT NAMED ON PURPOSE, AND CANNOT WRITE IT. `ATOMAUT_TEST_PROJECT_TREE` names one, and the run is given a clone
- * of it (`src/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
+ * of it (`src/test-host/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
  * `setupFiles` (or the `node --test` preload), and reads what the canary saw and what the run said of the checkout. The writer that goes round the
  * clone is the control: a sentinel that never fires would pass every other case. The last cases run the two real test files that need such a checkout.
  */
@@ -14,7 +14,7 @@ import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canaryUnderNodeTest, canaryUnderRootRunner, NO_ROOT_CONFIG, PRELOAD, runNode, type ChildRun } from "../lib/canary-run-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = join(REPO, "src", "packaging", "fixtures", "project-tree");

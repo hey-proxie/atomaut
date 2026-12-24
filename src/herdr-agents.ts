@@ -8,7 +8,7 @@ import { defaultRun, defaultRunAsync, herdrAnswer, herdrRun, herdrRunAsync, prog
 import { markPaneless, markPanelessAsync, sayPaneless, type ListedAgent } from "./herdr-agents/paneless-marking.ts";
 import { herdrReason } from "./herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "./lib/session-bus.ts";
-import { privateTmpEnv, TMPDIR_ENV } from "./session-tmp.ts";
+import { privateTmpEnv, TMPDIR_ENV } from "./test-host/session-tmp.ts";
 
 export { herdrAnswer, herdrRun, herdrRunAsync, programFailure, type ListedAgent };
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "./herdr-agents/herdr-refusals.ts";

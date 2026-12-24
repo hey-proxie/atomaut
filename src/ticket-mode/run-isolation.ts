@@ -3,9 +3,9 @@
 import { lstatSync, readdirSync, unlinkSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { readAgentsAsync } from "../herdr-agents.ts";
-import { requirePrivate } from "../private-tmp.ts";
+import { requirePrivate } from "../test-host/private-tmp.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import { makeRunTmp, RUN_TMP_PREFIX, runTmpName } from "../session-tmp.ts";
+import { makeRunTmp, RUN_TMP_PREFIX, runTmpName } from "../test-host/session-tmp.ts";
 import { Budget, removeWithin } from "./bounded-removal.ts";
 import { sweepLegacyTmp } from "./legacy-tmp.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -13,7 +13,7 @@ import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { log } from "./pool-state.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
 
-export { makeRunTmp, RUN_TMP_PREFIX, runTmpDir, runTmpName } from "../session-tmp.ts";
+export { makeRunTmp, RUN_TMP_PREFIX, runTmpDir, runTmpName } from "../test-host/session-tmp.ts";
 
 /**
  * The most entries one pass of the sweep removes. Removal is never one recursive `rm`, since a large directory operation is what took the host down, so a directory with thousands of entries goes over a few passes.

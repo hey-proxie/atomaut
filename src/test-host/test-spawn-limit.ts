@@ -6,7 +6,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describeSpawn } from "./lib/spawn-census.ts";
+import { describeSpawn } from "../lib/spawn-census.ts";
 import { RUN_ROOT_ENV, testFileOf } from "./private-tmp.ts";
 import { countsDir, SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 

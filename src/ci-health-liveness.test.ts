@@ -17,7 +17,7 @@ import { homeHostConfig } from "./host-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "./test-host/test-host-project-tree.ts";
 import { parseReadingText } from "./ticket-mode/readings/reading.ts";
 
 const MONDAY_SLOT = { minute: 43, hour: 6, weekday: 1 };

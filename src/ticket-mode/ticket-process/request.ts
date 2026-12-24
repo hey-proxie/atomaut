@@ -1,6 +1,6 @@
 // @ts-check
 /** What `atomaut process` was asked (HEY-261). PURE. */
-import { TMPDIR_ENV } from "../../session-tmp.ts";
+import { TMPDIR_ENV } from "../../test-host/session-tmp.ts";
 import { PROCESS_NAME } from "./record.ts";
 
 const MINUTE_MS = 60_000;
