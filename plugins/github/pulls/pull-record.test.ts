@@ -25,7 +25,7 @@ const rollup = (...contexts: Record<string, unknown>[]) => ({ nodes: [{ commit: 
 test("A11-477: every field of the record is mapped from the snapshot's node: the head, the merge state, the reviews and inline comments oldest first, a resolved thread, the newest run of each check", async () => {
   const pull = node(40, {
     title: "feat: x", body: "What it does\n\nWhy", isDraft: true, author: author("a-person"), reviewDecision: "CHANGES_REQUESTED", mergeable: "CONFLICTING", mergeStateStatus: "DIRTY",
-    autoMergeRequest: { enabledAt: "2026-12-04T10:00:00Z" }, mergeQueueEntry: { state: "QUEUED" }, files: files("src/a.ts", "src/b.ts"), labels: { nodes: [{ name: "hold:chairman" }, { name: "enhancement" }] },
+    autoMergeRequest: { enabledAt: "2026-12-04T10:00:00Z" }, mergeQueueEntry: { state: "QUEUED", position: 3 }, files: files("src/a.ts", "src/b.ts"), labels: { nodes: [{ name: "hold:chairman" }, { name: "enhancement" }] },
     reviews: { nodes: [
       { state: "CHANGES_REQUESTED", submittedAt: "2026-12-04T11:00:00Z", body: "Fix it", url: `${URL}#r2`, author: author("reviewer"), commit: { oid: HEAD } },
       { state: "COMMENTED", submittedAt: "2026-12-04T10:00:00Z", body: "Hmm", url: `${URL}#r1`, author: author("a-person"), commit: null },
@@ -43,7 +43,7 @@ test("A11-477: every field of the record is mapped from the snapshot's node: the
   const record = await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [pull] }), corePolicy());
   assert.deepEqual(record, {
     url: URL, repository: REPOSITORY, number: 40, title: "feat: x", body: "What it does\n\nWhy", author: "a-person", state: "open", draft: true, base: "main", branch: "branch-40", head: HEAD,
-    merge: { mergeable: "conflicting", mergeState: "DIRTY", reviewDecision: "changes-requested", armed: true, queued: true },
+    merge: { mergeable: "conflicting", mergeState: "DIRTY", reviewDecision: "changes-requested", armed: true, queued: true, queuePosition: 3 },
     reviews: [
       { author: "a-person", state: "COMMENTED", at: "2026-12-04T10:00:00Z", commit: null, body: "Hmm", url: `${URL}#r1` },
       { author: "reviewer", state: "CHANGES_REQUESTED", at: "2026-12-04T11:00:00Z", commit: HEAD, body: "Fix it", url: `${URL}#r2` },
@@ -75,7 +75,7 @@ test("A11-506: a label list GitHub cut short is no list, so a hold past its firs
 
 test("A11-477: a mergeability GitHub is still working out is unknown, and a node without auto-merge or a queue entry is neither armed nor queued", async () => {
   const record = await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { mergeable: "UNKNOWN", mergeStateStatus: null, reviewDecision: null })] }), corePolicy());
-  assert.deepEqual(record?.merge, { mergeable: "unknown", mergeState: null, reviewDecision: null, armed: false, queued: false });
+  assert.deepEqual(record?.merge, { mergeable: "unknown", mergeState: null, reviewDecision: null, armed: false, queued: false, queuePosition: null });
 });
 
 test("A11-477: a cut file list is read past its first page through the snapshots, and says it is in part past the cap", async () => {

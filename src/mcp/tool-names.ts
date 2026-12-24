@@ -12,7 +12,7 @@ export const MCP_TOOL_NAMES = [
   "check_in", "board_status", "needs_attention", "ticket", "search_tickets", "run_log", "board_log", "errors", "budget", "pane", "config", "doctor",
   "answer_session_ask", "queue", "retry", "respond", "approve", "stop", "remove", "dismiss", "close", "pause", "unpause", "add_decision", "start_anyway", "restart_board",
   "file_ticket", "comment", "set_state", "link", "unlink", "write_tickets",
-  "pr", "review", "close_pr", "arm", "repo_file", "pair_code", "follow_pr",
+  "pr", "review", "close_pr", "arm", "disarm", "repo_file", "pair_code", "follow_pr",
   "pane_input", "move_ticket", "rerun_checks", "ask_rebase", "release_repo",
   "filings", "filing_release", "filing_dismiss", "filing_merge",
 ] as const;

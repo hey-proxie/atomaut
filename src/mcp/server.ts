@@ -8,6 +8,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { runningToolVersion } from "../install/tool-copy/tool-versions.ts";
 import { actionTools } from "./action-tools.ts";
 import { armTools } from "./arm-tool.ts";
+import { disarmTools } from "./disarm-tool.ts";
 import { budgetTools } from "./budget-tool.ts";
 import { checkInTools } from "./check-in/check-in-tool.ts";
 import { type BoardClient, type BoardClients, readBoardClients } from "./board-client.ts";
@@ -46,7 +47,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  */
 export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE, services = hostServices() }: { now?: () => number; page?: BoardClient; services?: ServiceControl } = {}): Tool[] =>
   [...checkInTools({ board, now }), ...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
-    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board }), ...filingTools({ board, now })];
+    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board }), ...filingTools({ board, now })];
 
 /**
  * `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start.

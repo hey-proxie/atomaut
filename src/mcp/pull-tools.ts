@@ -202,7 +202,7 @@ function bodyLines(text: string): string[] {
  * The checks line: how many are green, red (named) and pending, and which required ones are red. PURE.
  * @param checks the checks on the pull request
  */
-function checksLine(checks: readonly PullRecordCheck[]): string {
+export function checksLine(checks: readonly PullRecordCheck[]): string {
   const red = checks.filter(isRed);
   const green = checks.filter((check) => !isPending(check) && !isRed(check)).length;
   const requiredRed = red.filter(({ required }) => required);

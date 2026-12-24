@@ -9,8 +9,12 @@ import { testEach } from "../lib/test-each.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost, type FakePull } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { holdDecisions, releaseDecisions } from "./decisions-lock.ts";
+import type { Hold } from "./merge-holds/decide.ts";
+import { readHolds, writeHolds } from "./merge-holds/store.ts";
 import { pullArmRoute } from "./pull-arm-route.ts";
+import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { PullRouteDeps } from "./pull-route.ts";
 import { REVIEWER_LOGIN } from "./reviewer-port.ts";
 
@@ -32,17 +36,6 @@ const ready = (over: Partial<PullRecord> = {}): Partial<PullRecord> => ({
   merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: false, queued: false },
   reviews: [review()], checks: [check(), check({ name: "lint", conclusion: "FAILURE", required: false })], labels: ["enhancement"], ...over,
 });
-
-/** A fake tracker holding A11-1, a fake code host holding pull request 7 of `a11ign/lab` with `record` over it and `pull` over its seed, and the route over them. */
-function board(record: Partial<PullRecord> | null = ready(), pull: Partial<FakePull> = {}) {
-  const tracker = createFakeTracker([fakeTicket("A11-1", { description: DESCRIPTION })]);
-  const host = createFakeCodeHost();
-  host.seedPull(REPOSITORY, 7, { head: HEAD, record, ...pull });
-  const deps: PullRouteDeps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
-  const held = async (): Promise<string> => (await tracker.read("A11-1"))?.description ?? "";
-  const arm = async (body: Record<string, unknown> = ARM) => (await pullArmRoute(deps, { method: "POST", path: ROUTE, body }))!;
-  return { tracker, host, deps, held, arm };
-}
 
 const ARM = { pull: "lab#7", key: "A11-1", confirm: true };
 
@@ -170,4 +163,89 @@ test("A11-506: any other request is not this route's", async () => {
   const { deps } = board();
   assert.equal(await pullArmRoute(deps, { method: "GET", path: ROUTE, body: {} }), undefined);
   assert.equal(await pullArmRoute(deps, { method: "POST", path: "/api/pulls/close", body: {} }), undefined);
+});
+
+const BY_HAND = { who: null, at: "2026-12-05T11:00:00.000Z" };
+const DISARMED: Hold = { key: "A11-2", since: NOW, forPerson: true, byHand: BY_HAND };
+const HELD_LABELS = ["hold:board"];
+const runOf = (phase: string, kind: string | null, over: Partial<Entry> = {}): Entry =>
+  ({ ticket: { key: "A11-2" }, phase, review: [{ repo: "lab", url: URL }], ...(kind === null ? {} : { outcome: { kind, prs: [{ repo: "lab", url: URL }], reason: "r" } }), ...over }) as unknown as Entry;
+
+/** {@link board} over `record`, with a state directory holding `hold` for pull request 7, and a queue of `entries`; the arm over them. */
+function disarmedBoard(hold: Hold = DISARMED, { record = ready({ labels: HELD_LABELS }), entries = [] as Entry[] } = {}) {
+  const made = board(record);
+  const stateDir = tmpDir("arm-hand-hold-");
+  writeHolds(stateDir, { [URL]: hold });
+  const deps = { ...made.deps, stateDir, queue: () => ({ entries }) as unknown as Queue };
+  const arm = async () => (await pullArmRoute(deps, { method: "POST", path: ROUTE, body: ARM }))!;
+  return { ...made, stateDir, arm, holds: () => readHolds(stateDir) };
+}
+
+/** A fake tracker holding A11-1, a fake code host holding pull request 7 of `a11ign/lab` with `record` over it and `pull` over its seed, and the route over them. */
+function board(record: Partial<PullRecord> | null = ready(), pull: Partial<FakePull> = {}) {
+  const tracker = createFakeTracker([fakeTicket("A11-1", { description: DESCRIPTION })]);
+  const host = createFakeCodeHost();
+  host.seedPull(REPOSITORY, 7, { head: HEAD, record, ...pull });
+  const deps: PullRouteDeps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
+  const held = async (): Promise<string> => (await tracker.read("A11-1"))?.description ?? "";
+  const arm = async (body: Record<string, unknown> = ARM) => (await pullArmRoute(deps, { method: "POST", path: ROUTE, body }))!;
+  return { tracker, host, deps, held, arm };
+}
+
+test("HEY-368: arm lifts a hand hold, after the decision and before the arm bot is asked", async () => {
+  const { host, held, arm, holds } = disarmedBoard();
+  const original = host.requestStackMerge!;
+  let atAsk: unknown[] = [];
+  host.requestStackMerge = async (request) => { atAsk = [[...host.queues.holds], holds()]; return original(request); };
+  assert.equal((await arm())[0], 200);
+  assert.deepEqual(atAsk, [[{ url: URL, on: false }], {}]);
+  assert.match(await held(), /no hold: label but the hold:board disarm placed, which is lifted\./);
+  assert.deepEqual(host.stackMerges.requests, [{ repo: REPOSITORY, number: 7 }]);
+});
+
+testEach("HEY-368: arm leaves a hand hold, and asks nothing, when a condition fails or something else holds it too", [
+  { name: "a required check red", hold: DISARMED, record: ready({ labels: HELD_LABELS, checks: [check({ conclusion: "FAILURE" })] }), entries: [], said: "required checks red: gate" },
+  { name: "another hold: label", hold: DISARMED, record: ready({ labels: ["hold:board", "hold:ceo"] }), entries: [], said: "it is held by hold:ceo" },
+  { name: "a round", hold: { key: "A11-2", since: NOW, byHand: BY_HAND }, record: ready({ labels: HELD_LABELS }), entries: [runOf("running", null)], said: "it is held by hold:board (a round of A11-2 has not answered)" },
+  { name: "a person", hold: { ...DISARMED, person: { by: "Dan", how: "draft" as const, at: "2026-12-05T10:00:00Z" } }, record: ready({ labels: HELD_LABELS }), entries: [],
+    said: "it is held by hold:board (held by Dan (made a draft at 2026-12-05T10:00:00Z))" },
+  { name: "the queue's three removals", hold: DISARMED, record: ready({ labels: HELD_LABELS }), entries: [runOf("finished", "ready-pr", { queueHeads: { [URL]: { head: HEAD, step: "held", removals: 3 } } } as Partial<Entry>)],
+    said: "it is held by hold:board (the merge queue removed it three times, which a new push lifts)" },
+], async ({ hold, record, entries, said }) => {
+  const { host, held, arm, holds } = disarmedBoard(hold, { record, entries });
+  assert.deepEqual(await arm(), [409, { error: `refused: a11ign/lab#7 is not armed, because ${said}: ${NOTHING}` }]);
+  assert.deepEqual([await held(), host.queues.holds, host.stackMerges.requests, holds()], [DESCRIPTION, [], [], { [URL]: hold }]);
+});
+
+test("HEY-368: a lift the host refuses is a 502 that says the decision was recorded and the pull request is still held", async () => {
+  const { host, arm, holds } = disarmedBoard();
+  host.queues.holdRefusal = "HTTP 403\nmore";
+  assert.deepEqual(await arm(), [502, { error: `the decision was recorded in A11-1's Decisions under "${HEADING}", but a11ign/lab#7 is still held: HTTP 403` }]);
+  assert.deepEqual([host.stackMerges.requests, holds()], [[], { [URL]: DISARMED }]);
+});
+
+test("HEY-368: arm on a pull request still queued under a hand hold ends the hold, so arm recovers a disarm the host refused", async () => {
+  const { host, held, arm, holds } = disarmedBoard(DISARMED, { record: ready({ merge: { ...ready().merge!, armed: true, queued: true }, labels: HELD_LABELS }) });
+  assert.deepEqual(await arm(), [200, { url: URL, key: "A11-1", already: "queued", handHoldEnded: true }]);
+  assert.deepEqual([host.queues.holds, holds(), await held()], [[{ url: URL, on: false }], {}, DESCRIPTION]);
+});
+
+test("HEY-368: a push since the queue's three removals has lifted that hold, though the card under the hand hold still says held", async () => {
+  const entries = [runOf("finished", "ready-pr", { queueHeads: { [URL]: { head: EARLIER, step: "held", removals: 3 } } } as Partial<Entry>)];
+  const { host, arm, holds } = disarmedBoard({ ...DISARMED, key: "A11-2" }, { entries });
+  assert.equal((await arm())[0], 200);
+  assert.deepEqual([host.queues.holds, holds()], [[{ url: URL, on: false }], {}]);
+});
+
+testEach("HEY-368: a hold that changes while arm writes the decision is not lifted", [
+  { name: "a person drafts it", change: { person: { by: "Dan", how: "draft" as const, at: "2026-12-05T11:30:00Z" } }, said: "held by Dan (made a draft at 2026-12-05T11:30:00Z)" },
+  { name: "it is disarmed again", change: { byHand: { who: null, at: "2026-12-05T11:45:00.000Z" } }, said: "its hold changed while the decision was written" },
+], async ({ change, said }) => {
+  const { host, deps, stateDir, holds } = disarmedBoard();
+  const write = deps.source.updateTicketText!.bind(deps.source);
+  const source = { ...deps.source, read: deps.source.read.bind(deps.source), updateTicketText: async (...args: Parameters<typeof write>) => { writeHolds(stateDir, { [URL]: { ...DISARMED, ...change } }); return write(...args); } };
+  const queue = () => ({ entries: [] }) as unknown as Queue;
+  const [status, answer] = (await pullArmRoute({ ...deps, source, stateDir, queue }, { method: "POST", path: ROUTE, body: ARM }))!;
+  assert.deepEqual([status, (answer as { error: string }).error.endsWith(`is still held: ${said}`)], [502, true]);
+  assert.deepEqual([host.queues.holds, host.stackMerges.requests, holds()], [[], [], { [URL]: { ...DISARMED, ...change } }]);
 });
