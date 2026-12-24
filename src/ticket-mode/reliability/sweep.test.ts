@@ -12,6 +12,7 @@ import { emptyQueue } from "../queue.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWatches, reliabilityWatchesPath } from "./store.ts";
 import { HAND_FIX_AFTER_MS, syncReliabilityWatches } from "./sweep.ts";
+import { TOOL_REPOSITORY, toolRelease } from "../after-merge/tool-release-fixture.ts";
 
 const DESCRIPTION = "## Done-when\n\n### After merge (who runs it)\n\n* Figure: synchronous holds under 10 an hour, for 7d\n";
 const LABELLED = { description: DESCRIPTION, labels: [{ name: "board-reliability", group: null }] };
@@ -287,6 +288,16 @@ test("the figure of the week before the fix is installed is no breach", async ()
   (harness.ctx as { store: { set: (q: Queue) => void } }).store.set(merged);
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.watch().began, harness.tracker.ticketOf("A11-900")?.status], ["watching", undefined, "Done"], "its pull request is in a repository whose release has had no time to install");
+});
+
+test("HEY-355: a fix whose acceptance file does not name its ticket is installed when the running version holds its merge commit", async () => {
+  const harness = world();
+  const { root, released } = await toolRelease();
+  (harness.ctx as { hook: { bin: string } }).hook = { bin: join(root, "src", "bin.ts") };
+  harness.store.set({ ...harness.queue(), runLog: { "A11-900": [{ kind: "merged", url: `https://github.com/${TOOL_REPOSITORY}/pull/2323`, commit: released, at: 1 }] } });
+  harness.tracker.completeAs("A11-900", "person");
+  await harness.sweep();
+  assert.deepEqual([harness.watch().state, harness.watch().began], ["watching", harness.now()]);
 });
 
 test("a ticket the person reopened is not reopened by the board, and is watched again at its next close", async () => {

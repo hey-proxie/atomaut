@@ -18,7 +18,7 @@ import { reviewOnHead } from "../wait-on/wait-read.ts";
 import { claimPost, closeComment, listedIds, markUnpostable, pruneChecks, releasePost, seedChecks, ticketsToSeed, unpostedChecks, type CheckRecord, type ChecksFile, type PlannedCheck } from "./checks.ts";
 import { hostDoctorLines } from "./host-doctor.ts";
 import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.ts";
-import { isInstalled, mergesIn, type InstalledReads } from "./installed.ts";
+import { heldBySweep, isInstalled, mergesIn, type InstalledReads } from "./installed.ts";
 import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchesSweep, watchWindows, withFiledBaselines, type DoctorLine, type ObserveFacts, type Sighting } from "./observe.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 import { stackSettlesSaid, type KeptSettles } from "./stack-settles-read.ts";
@@ -38,10 +38,10 @@ export async function syncAfterMergeChecks(ctx: PoolContext): Promise<void> {
   const { settings, now } = ctx;
   const path = afterMergeChecksPath(settings.stateDir);
   const swept = await attemptAsync(async () => {
-    seedListedChecks(ctx);
-    await closeWhatTheBoardSaw(ctx, path);
+    const installed = await installedReader(ctx, seedListedChecks(ctx));
+    await closeWhatTheBoardSaw(ctx, path, installed);
     changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
-    queueCheckRuns(ctx, installedReader(ctx));
+    queueCheckRuns(ctx, installed);
     fileFollowUps(ctx, followUpsSaid);
     fileCapabilityRequests(ctx, capabilitiesSaid);
     await postCloses(ctx, path, unpostedChecks(loadChecks(path)).map(({ id }) => id));
@@ -72,12 +72,15 @@ const followUpsSaid = new Set<string>();
 const capabilitiesSaid = new Set<string>();
 
 /**
- * Whether ticket's change is in a release installed on this host, as the sweep reads it from the run log and the tool folder this instance runs from.
+ * Whether a check's change is in a release installed on this host, as one sweep reads it from the run log, the tool folder this instance runs from and the running version's history, for the open checks of `file`.
  *
  * @param ctx the pool's context, whose run log and tool folder are read
+ * @param file the checks file, whose open checks the sweep asks about
  */
-function installedReader(ctx: PoolContext): (check: CheckRecord) => boolean {
-  const reads: InstalledReads = { toolRoot: toolPinOf(ctx).toolRoot, now: ctx.now, merges: (key) => mergesIn(ctx.store.get().runLog?.[key]) };
+async function installedReader(ctx: PoolContext, file: ChecksFile): Promise<(check: CheckRecord) => boolean> {
+  const sources = { toolRoot: toolPinOf(ctx).toolRoot, merges: (key: string) => mergesIn(ctx.store.get().runLog?.[key]) };
+  const open = Object.values(file.checks).filter(({ state }) => state === "open");
+  const reads: InstalledReads = { ...sources, now: ctx.now, held: await heldBySweep(sources, open.map(({ key }) => key)) };
   return (check) => isInstalled(reads, check.key);
 }
 
@@ -89,10 +92,11 @@ function installedReader(ctx: PoolContext): (check: CheckRecord) => boolean {
  *
  * @param ctx the pool's context
  * @param path the checks file
+ * @param installed says whether a check's change is installed on this host
  */
-async function closeWhatTheBoardSaw(ctx: PoolContext, path: string): Promise<void> {
+async function closeWhatTheBoardSaw(ctx: PoolContext, path: string, installed: (check: CheckRecord) => boolean): Promise<void> {
   const file = changeChecks(path, (before) => adoptChecks(before, ctx.now()));
-  const facts = await observeFacts(ctx, file);
+  const facts = await observeFacts(ctx, file, installed);
   const { dependencyTickets } = facts;
   const watched = dependencyTickets === null ? file : changeChecks(path, (before) => withFiledBaselines(before, filedKeys(dependencyTickets)));
   const passes = observedChecks(watched, facts);
@@ -163,8 +167,9 @@ const ciKey = (repository: string, workflow: string, branch: string | undefined)
  *
  * @param ctx the pool's context: its code host, settings, runs and clock
  * @param file the checks file as it is now
+ * @param installed says whether a check's change is installed on this host
  */
-async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<ObserveFacts> {
+async function observeFacts(ctx: PoolContext, file: ChecksFile, installed: (check: CheckRecord) => boolean): Promise<ObserveFacts> {
   const { codeHost, settings, store, now } = ctx;
   const sources = watchedSources(file);
   const doctor = sources.has("doctor") ? await hostDoctor(ctx) : null;
@@ -172,9 +177,9 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
   const loop = sources.has("loop-hour") ? loopReadings(settings.stateDir) : null;
   const reviews = new Map(await Promise.all(watchedReviewUrls(file).map(async (url) => [url, await reviewOn(codeHost, url)] as const)));
   const failures = new Map<string, readonly Sighting[] | null>();
-  for (const { repository, workflow, branch } of watchedCiHistories(file, installedReader(ctx))) failures.set(ciKey(repository, workflow, branch), await ciFailuresSaid(ctx, repository, workflow, branch));
+  for (const { repository, workflow, branch } of watchedCiHistories(file, installed)) failures.set(ciKey(repository, workflow, branch), await ciFailuresSaid(ctx, repository, workflow, branch));
   const stacks = new Map<string, readonly StackSettle[] | null>();
-  for (const { repository, since } of watchedStackMerges(file, now(), installedReader(ctx))) stacks.set(repository, await stackSettlesSaid({ codeHost, kept: memoryOf(ctx).stacks, now }, repository, since));
+  for (const { repository, since } of watchedStackMerges(file, now(), installed)) stacks.set(repository, await stackSettlesSaid({ codeHost, kept: memoryOf(ctx).stacks, now }, repository, since));
   return {
     dependencyTickets: watchesSweep(file) ? dependencyTickets(join(dirname(afterMergeChecksPath(settings.stateDir)), DEPENDENCY_TICKETS_FILE)) : null,
     queue: store.get(),
@@ -185,7 +190,7 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
     doctorReadAt: doctor?.at,
     ciLedger: () => ledger,
     loopReadings: () => loop,
-    installed: installedReader(ctx),
+    installed,
   };
 }
 
