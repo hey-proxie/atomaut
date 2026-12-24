@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
-import { worktreePath } from "../worktree-ready/worktree.ts";
+import { defaultGit, worktreePath } from "../worktree-ready/worktree.ts";
 import { createPool, herdrName, publishDir, ticketDir } from "./pool.ts";
 import { approve, queuePublish, pauseQueue } from "../queue/queue-transitions.ts";
 import { recordPullHeads } from "../queue/queue-pull-heads.ts";
@@ -43,11 +43,11 @@ export const FINISHED_WATCHED = { phase: "finished", outcome: { kind: "ready-pr"
 /**
  * NBF-2 stacked on NBF-1's branch `nbf-1-fit`, in a clone of `nbl-ui-netbox` on a bare origin. Its worktree is on its own branch, with its own commit
  * to `ticket.txt`, and its `stack-base.json` names the commit it was branched at. `setRun` sets the run's fields, and `moveBlocker` commits to the
- * blocker's branch and pushes it, returning the new head. `git` stands in for the pool's git.
+ * blocker's branch and pushes it, returning the new head. Its repositories are real, so the pool asks the real git unless `git` is given.
  * @param prefix the prefix of the folder the origin and clone are copied to
- * @param git the git the pool runs in place of the real one
+ * @param git the git the pool runs, the real one by default
  */
-export function stackedRun(prefix: string, git?: PoolDeps["git"]) {
+export function stackedRun(prefix: string, git: PoolDeps["git"] = defaultGit) {
   const { clone, branchedAt, worktreeRoot, worktree } = stackedRepository(prefix);
   const made = setup(3, ["NBF-2"], { tickets: { worktreeRoot }, clones: { "nbl-ui-netbox": clone }, git });
   writeStackBase(stackBaseFile(made.settings, "NBF-2"), { repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: branchedAt });

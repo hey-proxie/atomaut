@@ -33,6 +33,7 @@ import { stopDuringStart } from "./herdr-stand-in-fixture.test.support.ts";
 import { draftOfNbf1, writing, WRITER, leaveOutcome, writerSettled, endWith } from "./tracker-and-writer-fixture.test.support.ts";
 import { batchTracker } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 /**
  * Writes each file of a batch's plan folder, keyed by its path under the folder.
@@ -277,7 +278,7 @@ test("a batch whose start fails crashes every ticket of it, and a stop while it 
   const root = tmpDir("ticket-batch-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root, tickets: BATCH_PLANNER });
   const racing = stopDuringStart(resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(["NBF-1", "NBF-2"]), choice: { model: "opus", effort: "max" }, batch: true } })), "NBF-2", {
-    settings, source: batchTracker().tracker, codeHost: createFakeCodeHost(), hook: { node: "n", bin: "b" }, wait: async () => {}, load: () => ({ load: 0, cores: 1 }),
+    settings, source: batchTracker().tracker, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "n", bin: "b" }, wait: async () => {}, load: () => ({ load: 0, cores: 1 }),
     pluginRecord: join(root, "none.json"),
   });
   await racing.pool.tick();

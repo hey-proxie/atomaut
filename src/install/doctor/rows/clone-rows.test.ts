@@ -8,9 +8,26 @@ import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 import type { DoctorDeps } from "../doctor-deps.ts";
 
+/** The doctor's machine readings, with `tickets.cloneOrganisation` on in the host file. */
+const cloning = (): DoctorDeps["readFile"] => {
+  const read = deps().readFile;
+  return (path) => {
+    const text = read(path);
+    if (text !== HOST) return text;
+    const host = JSON.parse(HOST) as { tickets?: object };
+    return JSON.stringify({ ...host, tickets: { ...host.tickets, cloneOrganisation: true } });
+  };
+};
+
+test("with tickets.cloneOrganisation off, doctor's row is green and says how many repositories have no clone, that this is by choice, and the setting", async () => {
+  const row = byName(await diagnose(deps({ unclonedRepositories: () => ({ uncloned: ["acme/corpus", "acme/.github"] }) })))["organisation clones"];
+  assert.deepEqual([row.ok, row.warning, row.fix], [true, undefined, null]);
+  assert.equal(row.detail, "2 live repositories of the organisation have no clone, by choice: the board clones only the repositories a person picked (`tickets.cloneOrganisation` is off)");
+});
+
 test("A11-355: doctor lists every live organisation repository with no clone, as a warning that says the board clones them", async () => {
   const asked: string[][] = [];
-  const checks = byName(await diagnose(deps({ unclonedRepositories: (clones) => { asked.push(Object.keys(clones)); return { uncloned: ["acme/corpus", "acme/.github"] }; } })));
+  const checks = byName(await diagnose(deps({ readFile: cloning(), unclonedRepositories: (clones) => { asked.push(Object.keys(clones)); return { uncloned: ["acme/corpus", "acme/.github"] }; } })));
   const row = checks["organisation clones"];
   assert.deepEqual([row.ok, row.warning], [true, true], "a warning: the board clones each one, so an install is not stopped");
   assert.equal(row.detail, "2 live repositories of the organisation have no clone: acme/corpus, acme/.github");
@@ -19,7 +36,7 @@ test("A11-355: doctor lists every live organisation repository with no clone, as
 });
 
 test("A11-355: doctor says one repository in the singular, passes when none lacks a clone, and says when the organisation cannot be listed", async () => {
-  const row = async (reading: ReturnType<NonNullable<DoctorDeps["unclonedRepositories"]>> | Error) => byName(await diagnose(deps({ unclonedRepositories: () => { if (reading instanceof Error) throw reading; return reading; } })))["organisation clones"];
+  const row = async (reading: ReturnType<NonNullable<DoctorDeps["unclonedRepositories"]>> | Error) => byName(await diagnose(deps({ readFile: cloning(), unclonedRepositories: () => { if (reading instanceof Error) throw reading; return reading; } })))["organisation clones"];
   assert.equal((await row({ uncloned: ["acme/corpus"] })).detail, "1 live repository of the organisation has no clone: acme/corpus");
   const none = await row({ uncloned: [] });
   assert.deepEqual([none.ok, none.warning, none.detail], [true, undefined, "every live repository of the organisation has a clone"]);

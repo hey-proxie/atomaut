@@ -79,13 +79,16 @@ function keptBeside(target: string, readDir: typeof readdirSync): string[] {
   }
 }
 
+/** `line` as a log may say it: what follows a name like a secret's is left out. */
+export const withoutSecret = (line: string): string => line.replace(SECRET_ASSIGNMENT, "$1<not logged>");
+
 /**
  * The diff as the lines to say: the first {@link MAX_DIFF_LINES}, and a count of the rest.
  * @param previous the text the file held
  * @param next the text that replaces it
  */
 function describeChange(previous: string, next: string): string[] {
-  const lines = changedLines(previous, next).map((line) => line.replace(SECRET_ASSIGNMENT, "$1<not logged>"));
+  const lines = changedLines(previous, next).map(withoutSecret);
   return lines.length <= MAX_DIFF_LINES ? lines : [...lines.slice(0, MAX_DIFF_LINES), `(${lines.length - MAX_DIFF_LINES} more changed lines)`];
 }
 

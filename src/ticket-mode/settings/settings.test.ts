@@ -373,3 +373,9 @@ test("HEY-122: tickets.ciHoldPublic is true or false, off by default", () => {
   assert.equal(parseTicketSettings({ clones, tickets: { ciHoldPublic: true } }).ciHoldPublic, true);
   for (const refused of [1, "true", null]) assert.throws(() => parseTicketSettings({ clones, tickets: { ciHoldPublic: refused } }), /tickets\.ciHoldPublic.*must be true or false/, String(refused));
 });
+
+test("tickets.cloneOrganisation is true or false, off by default", () => {
+  assert.equal(parseTicketSettings({ clones }).cloneOrganisation ?? false, false);
+  assert.equal(parseTicketSettings({ clones, tickets: { cloneOrganisation: true } }).cloneOrganisation, true);
+  for (const refused of [1, "true", null]) assert.throws(() => parseTicketSettings({ clones, tickets: { cloneOrganisation: refused } }), /tickets\.cloneOrganisation.*must be true or false/, String(refused));
+});

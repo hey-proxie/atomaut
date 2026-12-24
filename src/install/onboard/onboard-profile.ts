@@ -30,6 +30,8 @@ export type Profile = Readonly<{
   /** The conventions plugin a worker's session loads, as `name@marketplace`, and the GitHub repository its marketplace is in. */
   conventions?: Readonly<{ plugin: string; marketplace: string; prReview?: boolean }>;
   repos: readonly ProfileRepo[];
+  /** The answer to whether the board may clone every other repository of the organisation by itself; absent, onboard asks at a terminal, and without one it is no. */
+  cloneOrganisation?: boolean;
   /** Markdown files copied to the house notes instead of the ones atomaut ships, so an organisation's own rules travel with the profile. */
   notes?: Readonly<{ worker?: string; review?: string }>;
 }>;
@@ -38,7 +40,7 @@ export type Profile = Readonly<{
 export class ProfileRefusal extends Error {}
 
 /** The keys a profile file may hold. Messaging is no profile key: it is configured in a project's `project.json`, which a ticket-only laptop has none of. */
-const TOP_KEYS = ["schema", "tracker", "codeHost", "publish", "reviewer", "exposure", "conventions", "repos", "notes"] as const;
+const TOP_KEYS = ["schema", "tracker", "codeHost", "publish", "reviewer", "exposure", "conventions", "repos", "cloneOrganisation", "notes"] as const;
 const PROFILE_NAME = /^[A-Za-z0-9._-]+$/;
 const PLUGIN = /^[\w.-]+@[\w.-]+$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
@@ -174,6 +176,7 @@ export function parseProfile(text: string, catalog: Catalog = defaultCatalog()):
     ...providerBlocksIn(parsed, catalog),
     ...(parsed.conventions === undefined ? {} : { conventions: conventionsOf(parsed.conventions) }),
     repos: parsed.repos.map(repoOf),
+    ...cloneAnswerOf(parsed.cloneOrganisation),
     ...(parsed.notes === undefined ? {} : { notes: notesOf(parsed.notes) }),
   };
 }
@@ -264,6 +267,12 @@ function conventionsOf(value: unknown): Profile["conventions"] {
   }
   if (value.prReview !== undefined && typeof value.prReview !== "boolean") throw new ProfileRefusal("conventions.prReview must be true or false");
   return { plugin: value.plugin, marketplace: value.marketplace, ...(value.prReview === undefined ? {} : { prReview: value.prReview }) };
+}
+
+function cloneAnswerOf(value: unknown): Pick<Profile, "cloneOrganisation"> {
+  if (value === undefined) return {};
+  if (typeof value !== "boolean") throw new ProfileRefusal("cloneOrganisation must be true or false");
+  return { cloneOrganisation: value };
 }
 
 function notesOf(value: unknown): Profile["notes"] {

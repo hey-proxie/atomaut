@@ -33,7 +33,8 @@ import { gateReviewJudge } from "../reviewer-port/reviewer-port.ts";
 import { liveProcessSeams, liveScopeSeams } from "../run-scope/live.ts";
 import { claimantOf, type TicketSettings } from "../settings/settings.ts";
 import { liveUnitsDownSeams } from "../units-down/live.ts";
-import type { BoardDeps } from "./board-types.ts";
+import type { BoardDeps, PoolDepsRest } from "./board-types.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 import { createBoard } from "./create-board.ts";
 import { pressureGuardOf } from "./pressure-guard.ts";
 
@@ -131,8 +132,9 @@ function guardedBy(settings: TicketSettings, { load, board }: Around): Readonly<
 
 type PoolInputs = Readonly<{ jobserver: Jobserver; around: Around; choicePath: string }>;
 
-function poolDepsOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): NonNullable<BoardDeps["poolDeps"]> {
+function poolDepsOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): PoolDepsRest {
   return {
+    git: defaultGit,
     ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen,
     paperwork: paperworkViaCommand, ...hostSeams(),
     ...hostReadings(inputs),

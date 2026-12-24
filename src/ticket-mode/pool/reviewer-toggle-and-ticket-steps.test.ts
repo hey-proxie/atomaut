@@ -30,6 +30,7 @@ import { SWEPT_REPO, setup, sweptPr, SWEPT_OTHER_PR, source, approvedPr, settled
 import { ghFor, feedbackPull, REVIEWING, readyRun, readRatherReady } from "./pull-and-reviewer-fixture.test.support.ts";
 import { finishedOn, stepsTracker, STEP_1_PR, STEP_2_PR, mergedWith } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 const SWEPT_STARTED_PR = `https://github.com/${SWEPT_REPO}/pull/3`;
 
@@ -87,7 +88,7 @@ test("A11-161: a reviewer that refuses to start on this host is off, and require
     const fake = createFakeReviewer("the gate's modules do not load");
     await fake.load();
     const made = setup(1, [], { tickets: tickets, gh: ghFor({ 1: feedbackPull() }), reviewerPort: fake });
-    const refusing = createSettledPool(made.store, { settings: made.settings, source, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: made.fakeHerdr.run, reviewer: fake, hostFile: "/work/.agent-org/host.json", now: () => 100,
+    const refusing = createSettledPool(made.store, { settings: made.settings, source, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: made.fakeHerdr.run, reviewer: fake, hostFile: "/work/.agent-org/host.json", now: () => 100,
       load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(made.root, "transcripts"), wait: async () => {}, pluginRecord: join(made.root, "no-plugin-record.json") });
     await refusing.reviewNewHeads();
     assert.deepEqual(fake.started, [], "nothing starts");
@@ -137,7 +138,7 @@ test("A11-161: a run Ready to merge waits through the publisher being off, and e
     tickets: { providers: { publish: { provider: "slack", run: "post {prs} into {dir}", connectors: ["^mcp__chat__send"] } } } });
   assert.notEqual(enabled.publish, null);
   off.fakeHerdr.calls.length = 0;
-  const board = createSettledPool(off.store, { settings: enabled, source, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: off.fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now: () => 400,
+  const board = createSettledPool(off.store, { settings: enabled, source, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: off.fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now: () => 400,
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(off.root, "transcripts"), wait: async () => {}, pluginRecord: join(off.root, "no-plugin-record.json"),
     publisher: createFakePublisher(["^mcp__chat__send"]) });
   await board.tick();

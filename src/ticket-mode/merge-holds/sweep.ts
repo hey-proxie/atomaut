@@ -11,6 +11,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
 import { holdChanges, type HoldChanges } from "./decide.ts";
 import { readPersonHold, type PersonHoldRead } from "./person-read.ts";
+import { tellIfMergedSentBack } from "./review-told.ts";
 import { amendHolds, recordedHolds, without } from "./store.ts";
 
 /** One of the two things the code host is asked of a hold: whether it is to be `on`, and `what` a refusal says could not be done. */
@@ -26,6 +27,12 @@ const SWEEPING = new WeakMap<object, Promise<void>>();
 
 /** The pull requests the code host has said are merged, by pool context, for the life of the process: a merge is not undone. */
 const MERGED = new WeakMap<object, Set<string>>();
+
+/** {@link sweepMergeHolds} of `ctx` after any sweep already under way, which was worked out before what the caller has just recorded. */
+export async function sweepAfterRunning(ctx: PoolContext): Promise<void> {
+  await SWEEPING.get(ctx);
+  await sweepMergeHolds(ctx);
+}
 
 /** Place and lift what the queue of `ctx` and its people ask, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
 export function sweepMergeHolds(ctx: PoolContext): Promise<void> | null {
@@ -49,15 +56,18 @@ async function apply(ctx: PoolContext, { place, lift, forget, claim }: HoldChang
 
 /** Place the hold on `url` for the ticket `key` through `ctx`, and record whether the host took it. A merged pull request gets none (HEY-365). */
 async function placed(ctx: PoolContext, { url, key }: { url: string; key: string }): Promise<void> {
-  if (await hasMerged(ctx, url)) {
-    amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
-    return;
-  }
+  if (await hasMerged(ctx, url)) return forgetMerged(ctx, url);
   if (await mayHaveLetGo(ctx, url)) return lifted(ctx, url);
   const why = await refusalOfAsk(ctx, url, HOLD);
   const refusal = why === null ? {} : { refused: true as const, why };
   amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...(holds[url] === undefined ? {} : withoutKeys(holds[url], "refused", "why")), key, since: ctx.now(), ...refusal } }));
   if (why === null) log(`${key}: ${url} is held from the merge queue`);
+}
+
+/** Drop the record of `ctx` on the merged pull request at `url`, telling a person first when a review's hold did not take. */
+async function forgetMerged(ctx: PoolContext, url: string): Promise<void> {
+  if (recordedHolds(ctx.settings.stateDir)?.[url]?.review !== undefined && !(await tellIfMergedSentBack(ctx, url))) return;
+  amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
 }
 
 /**
@@ -81,7 +91,7 @@ async function hasMerged(ctx: PoolContext, url: string): Promise<boolean> {
  */
 async function mayHaveLetGo(ctx: PoolContext, url: string): Promise<boolean> {
   const hold = recordedHolds(ctx.settings.stateDir)?.[url];
-  if (hold?.forPerson !== true || hold.byHand !== undefined) return false;
+  if (hold?.forPerson !== true || hold.byHand !== undefined || hold.review !== undefined) return false;
   ctx.codeHost.refreshPull?.(url);
   const read = await readPersonHold(ctx, url);
   return read === "unread" || (read !== "untold" && (read.state !== "open" || read.hold === null));
@@ -95,15 +105,21 @@ async function lifted(ctx: PoolContext, url: string): Promise<void> {
   ctx.codeHost.refreshPull?.(url);
   const read = await readPersonHold(ctx, url);
   if (read === "unread") return;
-  if (isHeldByHand(ctx, url, read)) return;
+  if (keepsItsLabel(ctx, url, read)) return;
   const hold = read === "untold" || read.state !== "open" ? null : read.hold;
   if (hold !== null) leftToPerson(ctx, url, hold);
   else await released(ctx, url, before);
 }
 
-/** Whether `disarm` recorded a hold on `url`, by the record of `ctx`, while the host was asked: then an open pull request, as `read` has it, keeps its label (HEY-368). */
-const isHeldByHand = (ctx: PoolContext, url: string, read: Exclude<PersonHoldRead, "unread">): boolean =>
-  recordedHolds(ctx.settings.stateDir)?.[url]?.byHand !== undefined && (read === "untold" || read.state === "open");
+/** Whether `disarm` or a review recorded a hold on `url`, by the record of `ctx`, while the host was asked: then an open pull request, as `read` has it, keeps its label (HEY-368). */
+const keepsItsLabel = (ctx: PoolContext, url: string, read: Exclude<PersonHoldRead, "unread">): boolean =>
+  isHeldBeyondRounds(ctx, url) && (read === "untold" || read.state === "open");
+
+/** Whether the record of `ctx` has a hold on `url` that no round ends: `disarm`'s or a review's. */
+function isHeldBeyondRounds(ctx: PoolContext, url: string): boolean {
+  const hold = recordedHolds(ctx.settings.stateDir)?.[url];
+  return hold?.byHand !== undefined || hold?.review !== undefined;
+}
 
 /** The person's hold `ctx` has on record for `url`, as text to compare. */
 const recordedPersonOf = (ctx: PoolContext, url: string): string => JSON.stringify(recordedHolds(ctx.settings.stateDir)?.[url]?.person ?? null);
@@ -119,8 +135,8 @@ async function released(ctx: PoolContext, url: string, before: string): Promise<
   if ((await refusalOfAsk(ctx, url, RELEASE)) !== null) return;
   log(`${key}: the hold on ${url} is lifted`);
   const since = recordedPersonOf(ctx, url);
-  const isDisarmedMeanwhile = recordedHolds(ctx.settings.stateDir)?.[url]?.byHand !== undefined && MERGED.get(ctx)?.has(url) !== true;
-  const isHeldAnew = isDisarmedMeanwhile || (since !== NOBODY && since !== before);
+  const isHeldMeanwhile = isHeldBeyondRounds(ctx, url) && MERGED.get(ctx)?.has(url) !== true;
+  const isHeldAnew = isHeldMeanwhile || (since !== NOBODY && since !== before);
   amendHolds(ctx.settings.stateDir, (holds) => (isHeldAnew ? { ...holds, [url]: { ...holds[url], refused: true, forPerson: true } } : without(holds, url)));
 }
 

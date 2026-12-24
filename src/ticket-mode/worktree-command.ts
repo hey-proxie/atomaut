@@ -9,7 +9,7 @@ import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settin
 import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
 import { installDependencies } from "./worktree-ready/install.ts";
 import { stepBranchOf } from "./board-view/plan-steps.ts";
-import { addWorktree, reuseWorktree, worktreePath, type Git, type Prepared } from "./worktree-ready/worktree.ts";
+import { addWorktree, defaultGit, reuseWorktree, worktreePath, type Git, type Prepared } from "./worktree-ready/worktree.ts";
 
 /**
  * The variables the pool starts a worker with: its ticket, the ticket's branch, and the host file. The host file has its own name rather than
@@ -127,13 +127,13 @@ const workBranchOf = (own: string, step: number | undefined): string => (step ==
  * @param options.key the ticket's key, which places the worktree
  * @param options.branch the branch the worktree works on
  * @param options.from the branch the worktree is made from, when given
- * @param options.git the git the worktree is made with, when a caller gives one
+ * @param options.git the git the worktree is made with; this machine's when a caller gives none
  */
-export async function makeWorktree(repo: string, { settings, key, branch, from, git }: { settings: TicketSettings; key: string; branch: string; from?: string; git?: Git }): Promise<Prepared> {
+export async function makeWorktree(repo: string, { settings, key, branch, from, git = defaultGit }: { settings: TicketSettings; key: string; branch: string; from?: string; git?: Git }): Promise<Prepared> {
   const clone = settings.clones[repo];
   if (clone === undefined) {
     throw new Error(`${repo} is not one of this machine's repositories (${Object.keys(settings.clones).join(", ")}). `
-      + "If the fix belongs in another repository, write a wrong-repo outcome naming it as owner/repo: the board clones a repository of the organisation and starts you again in it.");
+      + "If the fix belongs in another repository, write a wrong-repo outcome naming it as owner/repo: the board moves you to a repository it has, or may clone, and otherwise asks a person.");
   }
   const where = { repo, clone, path: worktreePath(settings.worktreeRoot, key, repo), branch };
   return existsSync(where.path) ? reuseWorktree({ ...where, ...(from ? { from } : {}) }, git) : addWorktree({ ...where, ...(from ? { from } : {}) }, git);
