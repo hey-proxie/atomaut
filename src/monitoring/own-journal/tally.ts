@@ -5,13 +5,18 @@
 import { ERRORS_SHOWN, type ErrorsAsk, type ErrorsRead, FAILED_UNITS_SHOWN, type FailedUnit, type RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
 import { secretPatterns, UNIT_FIELDS } from "../journal.ts";
 import { compiledPatterns, messageOf } from "../scan.ts";
-import { kindOf, shapeOf, type Shaped } from "./rules.ts";
+import { kindOf, shapeOf, terminalEventOf, type Shaped, type TerminalEvent } from "./rules.ts";
 
 /** The journal fields a line is read from. */
 export const JOURNAL_FIELDS = ["MESSAGE", "MESSAGE_ID", "PRIORITY", "_HOSTNAME", ...UNIT_FIELDS] as const;
 
 /** The most of one line that is kept, so that the answer stays small whatever a unit writes. */
 const KEPT_CHARS = 2_000;
+
+/** How long a terminal's failed episode has to recover before it counts as an error, as Vector's `terminal_episodes` waits. */
+const RECOVERY_MS = 60_000;
+/** What the error says of such a failure, before its own line, as `vector.yaml.in` writes it. */
+export const UNRECOVERED = "machine.local.failed with no recovery within a minute: ";
 
 type Counted<T> = { -readonly [K in keyof T]: T[K] };
 type Line = Readonly<{ host: string; message: string; atMs: number }> & Shaped;
@@ -23,10 +28,15 @@ export class JournalTally {
   private readonly units = new Map<string, Counted<FailedUnit>>();
   private readonly errors = new Map<string, Counted<RepeatedError>>();
 
-  /** A tally of what `ask` names, on the host called `host`. */
-  constructor(ask: ErrorsAsk, host: string) {
+  private readonly now: () => number;
+  /** The first failure of each terminal episode that may yet recover. */
+  private readonly episodes = new Map<string, Line>();
+
+  /** A tally of what `ask` names, on the host called `host`, at the time `now` says. */
+  constructor(ask: ErrorsAsk, host: string, now: () => number = Date.now) {
     this.ask = ask;
     this.host = host;
+    this.now = now;
   }
 
   /** Adds one `journalctl -o json` line, given as `json`. THROWS, without quoting it, for one that is not JSON. */
@@ -39,10 +49,11 @@ export class JournalTally {
     if (!this.isAsked(shaped.unit, host)) return;
     const line = { ...shaped, host, message, atMs: Number(entry.__REALTIME_TIMESTAMP) / 1000 };
     if (line.event === "failed" || line.event === "restart") this.countUnit(line);
-    if (line.level === "error") this.countError(line);
+    this.judge(line);
   }
 
   read(): ErrorsRead {
+    this.countUnrecovered((line) => this.now() - line.atMs >= RECOVERY_MS);
     const failedUnits = [...this.units.values()].sort((one, two) => two.failed - one.failed || two.restarts - one.restarts).slice(0, FAILED_UNITS_SHOWN);
     const errors = [...this.errors.values()].sort((one, two) => two.total - one.total).slice(0, ERRORS_SHOWN);
     return { since: this.ask.sinceMs, ownHost: this.host, failedUnits, errors };
@@ -51,6 +62,29 @@ export class JournalTally {
   /** Whether a line of `unit` on `host` is one the ask names, as the store's filter has it. */
   private isAsked(unit: string, host: string): boolean {
     return (this.ask.unit === undefined || unit === this.ask.unit) && (this.ask.host === undefined || host === this.ask.host);
+  }
+
+  /** Counts `line` when it is an error, or holds it when it is one event of a terminal's episode. */
+  private judge(line: Line): void {
+    if (line.level === "error") return this.countError(line);
+    const terminal = terminalEventOf(line.unit, line.message);
+    if (terminal !== null) this.addEpisode(line, terminal);
+  }
+
+  /** Keeps the failure `line` of `episode` until an event that says it `recovered` takes it away; one a minute old has had its chance, and is counted. */
+  private addEpisode(line: Line, { episode, recovered }: TerminalEvent): void {
+    const key = JSON.stringify([line.host, line.unit, episode]);
+    this.countUnrecovered((held) => line.atMs - held.atMs >= RECOVERY_MS);
+    if (recovered) this.episodes.delete(key);
+    else if (!this.episodes.has(key)) this.episodes.set(key, line);
+  }
+
+  /** Counts, and forgets, each held failure that `isDue`. */
+  private countUnrecovered(isDue: (line: Line) => boolean): void {
+    for (const [key, line] of [...this.episodes].filter(([, held]) => isDue(held))) {
+      this.episodes.delete(key);
+      this.countError({ ...line, message: `${UNRECOVERED}${line.message}` });
+    }
   }
 
   private countUnit({ host, unit, event, atMs }: Line): void {

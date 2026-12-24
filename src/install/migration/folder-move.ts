@@ -13,7 +13,9 @@
 import { lstatSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { nameStamp } from "../write-atomic.ts";
+import type { StandingFacts } from "./standing-facts.ts";
 
 /** Where a line for the person goes. */
 export type Warn = (line: string) => void;
@@ -35,16 +37,27 @@ export type MovableFolder = FolderPaths & Readonly<{
  * Move `folder` and leave a link at its old path, finishing first a move that was cut short. A folder that is not there, or has moved, is left as it is.
  * @param folder the folder to move
  * @param warn where a folder that was not moved is said
+ * @param standing keeps a pair that stands from being said at every update; without it, it is said each time
  * @returns one line when something moved; none otherwise
  */
-export function moveFolder(folder: MovableFolder, warn: Warn): string[] {
+export function moveFolder(folder: MovableFolder, warn: Warn, standing: StandingFacts = sayEachTime): string[] {
   finishMove(folder, warn);
+  standing(`pair:${folder.old}`, bothStandLine(folder), warn);
   if (hasMoved(folder)) return [];
   if (!standsAtNext(folder)) return moveWhole(folder, warn);
-  if (folder.isLeftover(folder.old)) return setAside(folder, warn);
-  if (!folder.isWrittenOutside(folder.old)) warn(`atomaut update: ${folder.old} and ${folder.next} are both there, so the ${folder.what} was not moved`);
-  return [];
+  return folder.isLeftover(folder.old) ? setAside(folder, warn) : [];
 }
+
+const sayEachTime: StandingFacts = (_key, line, say) => {
+  if (line !== null) say(line);
+};
+
+/** What is said of a `folder` that stands at both paths for a person to merge, or null when that is not so. */
+const bothStandLine = (folder: MovableFolder): string | null =>
+  isStandingPair(folder) ? levelLine(`atomaut update: ${folder.old} and ${folder.next} are both there, so the ${folder.what} was not moved`, "info") : null;
+
+/** Whether both paths of `folder` hold a folder of their own, which only a person can merge. */
+export const isStandingPair = (folder: MovableFolder): boolean => !hasMoved(folder) && standsAtNext(folder) && !folder.isLeftover(folder.old) && !folder.isWrittenOutside(folder.old);
 
 /**
  * Finish a move that was killed between the folder's rename and the link's. Nothing else moves, so it can be called before it is known whether the folder may.

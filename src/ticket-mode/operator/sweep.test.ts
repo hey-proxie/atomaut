@@ -244,7 +244,7 @@ test("cost is logged per run: the ledger's record carries the result's total_cos
   assert.equal(record.model, "haiku");
   assert.equal(record.state, "ok");
   assert.deepEqual(record.offered, [{ kind: "crashed", key: "A11-2" }]);
-  assert.equal(lines.at(-1), "operator: run ended: 1 actions, 0 routed, 0 refused, $0.0123 on haiku (ok)");
+  assert.equal(lines.at(-1), "operator: run ended: 1 actions, 0 routed, 0 refused, $0.0123 on haiku (ok) level=info");
 });
 
 /** The state of a run that `seen` shows sent nothing and took no action. */
@@ -368,3 +368,9 @@ function boardDir(prefix = "operator-"): string {
   QueueDatabase.make(join(stateDir, "tickets", "board.db"), emptyQueue(2), () => {}).close();
   return stateDir;
 }
+
+test("HEY-364: a run that ended in any state but ok says its end line is an error", async () => {
+  const { sweep, lines } = setup({ entries: [CRASHED], exec: { status: 1, stdout: "" } });
+  await sweep();
+  assert.match(lines.at(-1) ?? "", /^operator: run ended: 0 actions, .*\(exit-nonzero\) level=error$/);
+});

@@ -1,6 +1,7 @@
 /**
  * The seams a run of herdr's upkeep is given, and the record of the lines a run says: the types the upkeep modules share, with nothing that runs.
  */
+import type { StandingFacts } from "../migration/standing-facts.ts";
 import type { HerdrNewest, HerdrRun, PluginActionRun } from "../herdr/herdr-program.ts";
 import type { HerdrStatus, HerdrStatusFile } from "../herdr/herdr-status.ts";
 import type { HerdrIntegration } from "../herdr-upkeep.ts";
@@ -25,6 +26,8 @@ export type HerdrUpkeepDeps = Readonly<{
   realpath?: PluginFiles["realpath"];
   /** Run a plugin's own step in its folder: the repair of a plugin that has one. */
   pluginAction: PluginActionRun;
+  /** Says once what an update would else say every time. */
+  standing: StandingFacts;
   /** The status file the last run wrote: what keeps a failed step's retry quiet when it fails the same way, and what says a terminal restart is owed. */
   lastStatus: () => HerdrStatusFile;
   terminalState: () => ServiceState;
@@ -37,7 +40,7 @@ export type HerdrUpkeepDeps = Readonly<{
 }>;
 
 /** What reinstalling one plugin needs: upkeep's seams but those that read and write the status file. */
-export type PluginReinstallDeps = Omit<HerdrUpkeepDeps, "integrations" | "lastStatus" | "newestHerdr" | "writeStatus">;
+export type PluginReinstallDeps = Omit<HerdrUpkeepDeps, "integrations" | "lastStatus" | "newestHerdr" | "writeStatus" | "standing">;
 
 /** What a run says as it goes: `newlyFailed` holds the lines of `failed` that are plugin steps failing for the first time in this run. */
 export type Lines = { said: string[]; failed: string[]; newlyFailed: string[] };

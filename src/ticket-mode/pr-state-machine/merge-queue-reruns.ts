@@ -2,6 +2,7 @@
 /**
  * The rerun of a merge group's failed jobs (A11-371), and the answers to a removal that waits for it or starts a round. PURE: it reads no file, network or clock.
  */
+import { levelLine } from "../../lib/level-line.ts";
 import type { CiRun, QueueFailure } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
 import { failedTestOf } from "../failure-words.ts";
@@ -51,10 +52,10 @@ export function onRuns(pull: QueuePull, { known, runs, now }: On<"runs">): Queue
   const { retry } = known;
   const names = known.jobs ?? [];
   const verdict = rerunVerdict(retry.at, runs, now);
-  if (verdict === "failed") return sayingFirst([`${ejectedNote(names)}: the rerun did not pass (${pull.url})`], toTheRun(pull, known));
+  if (verdict === "failed") return sayingFirst([levelLine(`${ejectedNote(names)}: the rerun did not pass (${pull.url})`, "error")], toTheRun(pull, known));
   if (verdict === "waiting") {
     if (now - retry.at < RETRY_WAIT_MS) return answer(known);
-    return sayingFirst([`${ejectedNote(names)}: the rerun had not concluded ${RETRY_WAIT_MS / 60_000} minutes after it was made (${pull.url})`], toTheRun(pull, known));
+    return sayingFirst([levelLine(`${ejectedNote(names)}: the rerun had not concluded ${RETRY_WAIT_MS / 60_000} minutes after it was made (${pull.url})`, "error")], toTheRun(pull, known));
   }
   const rest = withoutKeys(known, "retry", "note");
   return { do: "record-flakes", head: known.head, candidates: retry.candidates, then: rearmStep(pull, { ...rest, step: "rearmed", rerunPassed: true }, `${names.join(", ")} passed on rerun`) };
@@ -83,13 +84,13 @@ function rerunVerdict(at: number, runs: readonly (CiRun | null)[] | null, now: n
  * @param event.now the caller's clock
  */
 export function onRerunJobs(pull: QueuePull, { seen, runs, refused, now }: On<"rerun-jobs">): QueueStep {
-  if (refused !== null) return sayingFirst([`the failed jobs of the merge group behind ${pull.url} could not be rerun (${refused}): a round is started`], roundStep(pull, seen));
+  if (refused !== null) return sayingFirst([levelLine(`the failed jobs of the merge group behind ${pull.url} could not be rerun (${refused}): a round is started`, "error")], roundStep(pull, seen));
   const { count, prior, jobs } = seen;
   const names = namesOf(seen);
   const candidates = jobs.filter(({ check }) => check.infrastructure === null).map(({ job, check }) => ({ test: failedTestOf(check), check: job.name, run: job.detailsUrl }));
   const note = `${ejectedNote(names)}, retrying`;
   const record: QueueHead = { head: headOf(pull), step: "retrying", removals: count, jobs: names, retried: true, ...carriedFrom(prior), retry: { at: now, runs, candidates }, note };
-  return answer(record, [`${note} (${pull.url}): the failed jobs of its merge group were rerun before a worker is asked`]);
+  return answer(record, [levelLine(`${note} (${pull.url}): the failed jobs of its merge group were rerun before a worker is asked`, "info")]);
 }
 
 /**
@@ -144,7 +145,7 @@ function retryOrRound(pull: QueuePull, seen: FailedRead): QueueStep {
   const { failure, count, prior } = seen;
   if (failure === null || !canRetry(pull, failure, count)) return roundStep(pull, seen);
   const blocked = noArmBecause(pull, { head: headOf(pull), step: "rearmed", removals: count, ...carriedFrom(prior) });
-  if (blocked !== null) return sayingFirst([`the failed jobs of the merge group behind ${pull.url} are not rerun: ${blocked}`], roundStep(pull, seen));
+  if (blocked !== null) return sayingFirst([levelLine(`the failed jobs of the merge group behind ${pull.url} are not rerun: ${blocked}`, "error")], roundStep(pull, seen));
   const addresses = failure.jobs.map(({ detailsUrl }) => detailsUrl);
   const runs = addresses.map(runIdOf).filter((id): id is number => id !== null);
   if (runs.length !== addresses.length) return roundStep(pull, seen);

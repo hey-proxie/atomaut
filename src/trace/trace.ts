@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: trace -- every model turn, wake and GitHub event of one row, in order (a11ign/a11ign#3494, first and second slices).
+import { levelLine } from "../lib/level-line.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { type IngestState, loadState, saveState, stateFileFor } from "./ingest-state.ts";
 import { type LedgerEntry, type PullRequest, measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
@@ -428,8 +429,9 @@ function ingestFailures(ingested: IngestReport): string[] {
 function ingestSummary(ingested: IngestReport): string[] {
   const added = ingested.added + (ingested.ghCalls?.added ?? 0) + (ingested.deferrals?.added ?? 0);
   const failures = ingestFailures(ingested);
-  return [`ingest: ${ingested.read} transcripts read, ${ingested.unchanged} unchanged, ${added} events added, ${failures.length} failed`
-    + `${ingested.heldBack > 0 ? `, ${ingested.heldBack} messages held back (written in the last 5 minutes)` : ""}`,
+  const counted = `ingest: ${ingested.read} transcripts read, ${ingested.unchanged} unchanged, ${added} events added, ${failures.length} failed`
+    + `${ingested.heldBack > 0 ? `, ${ingested.heldBack} messages held back (written in the last 5 minutes)` : ""}`;
+  return [levelLine(counted, failures.length === 0 ? "info" : "error"),
   ...failures.map((failure) => `  failed: ${failure}`), ...(ingested.coldStart ? [`  COLD START: ${ingested.coldStart}`] : [])];
 }
 
