@@ -33,23 +33,25 @@ let cached: Readonly<Vocabulary> | undefined;
  */
 export function homeVocabulary(): Readonly<Vocabulary> {
   if (HOME_SETTINGS === TICKET_ONLY_CHECKOUT) return ticketOnlyVocabulary();
-  if (cached === undefined) {
-    const path = `${HOME_SETTINGS}/${SOURCE}`;
-    let text: string;
-    try {
-      text = readFileSync(path, "utf8");
-    } catch (cause) {
-      throw new ProjectDeclarationRefusal("(file)", "the declaration cannot be read", path, { cause });
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch (cause) {
-      throw new ProjectDeclarationRefusal("(file)", "it is not valid JSON", path, { cause });
-    }
-    cached = parseVocabulary(parsed);
-  }
+  if (cached === undefined) cached = parseVocabulary(parsedDeclarationOf(`${HOME_SETTINGS}/${SOURCE}`));
   return cached;
+}
+
+function parsedDeclarationOf(path: string): unknown {
+  const text = declarationTextOf(path);
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause } });
+  }
+}
+
+function declarationTextOf(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (cause) {
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause } });
+  }
 }
 
 /**
@@ -59,36 +61,57 @@ export function homeVocabulary(): Readonly<Vocabulary> {
  * @param parsed the whole parsed JSON document
  */
 export function parseVocabulary(parsed: unknown): Readonly<Vocabulary> {
-  if (!isObject(parsed)) throw new ProjectDeclarationRefusal("(file)", `it must be a JSON object, not ${describe(parsed)}`, SOURCE);
+  const { vocabulary, labels, prefixes, milestones, templateFields } = sectionsOf(parsed);
+  return Object.freeze({
+    labels: labelsOf(labels),
+    prefixes: prefixesOf(prefixes),
+    milestones: milestonesOf(milestones),
+    lanesFile: requiredString(vocabulary, "lanesFile", "vocabulary."),
+    templateFields: templateFieldsOf(templateFields),
+    fleetQuestion: requiredString(vocabulary, "fleetQuestion", "vocabulary."),
+    resources: readResources(vocabulary),
+  });
+}
+
+function sectionsOf(parsed: unknown) {
+  if (!isObject(parsed)) throw new ProjectDeclarationRefusal({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: SOURCE });
   const vocabulary = requiredObject(parsed, "vocabulary", "");
   const labels = requiredObject(vocabulary, "labels", "vocabulary.");
   const prefixes = requiredObject(vocabulary, "prefixes", "vocabulary.");
   const milestones = requiredObject(vocabulary, "milestones", "vocabulary.");
   const templateFields = requiredObject(vocabulary, "templateFields", "vocabulary.");
+  return { vocabulary, labels, prefixes, milestones, templateFields };
+}
+
+function labelsOf(labels: Record<string, unknown>): Readonly<Labels> {
   return Object.freeze({
-    labels: Object.freeze({
-      backlog: requiredString(labels, "backlog", "vocabulary.labels."),
-      needsChairman: requiredString(labels, "needsChairman", "vocabulary.labels."),
-      outOfRelease: requiredString(labels, "outOfRelease", "vocabulary.labels."),
-      blocked: requiredString(labels, "blocked", "vocabulary.labels."),
-    }),
-    prefixes: Object.freeze({
-      lane: requiredString(prefixes, "lane", "vocabulary.prefixes."),
-      session: requiredString(prefixes, "session", "vocabulary.prefixes."),
-      answer: requiredString(prefixes, "answer", "vocabulary.prefixes."),
-    }),
-    milestones: Object.freeze({
-      roadToVersionOne: requiredString(milestones, "roadToVersionOne", "vocabulary.milestones."),
-      outOfRelease: requiredString(milestones, "outOfRelease", "vocabulary.milestones."),
-    }),
-    lanesFile: requiredString(vocabulary, "lanesFile", "vocabulary."),
-    templateFields: Object.freeze({
-      acceptance: requiredString(templateFields, "acceptance", "vocabulary.templateFields."),
-      closes: requiredString(templateFields, "closes", "vocabulary.templateFields."),
-      fleet: requiredString(templateFields, "fleet", "vocabulary.templateFields."),
-    }),
-    fleetQuestion: requiredString(vocabulary, "fleetQuestion", "vocabulary."),
-    resources: readResources(vocabulary),
+    backlog: requiredString(labels, "backlog", "vocabulary.labels."),
+    needsChairman: requiredString(labels, "needsChairman", "vocabulary.labels."),
+    outOfRelease: requiredString(labels, "outOfRelease", "vocabulary.labels."),
+    blocked: requiredString(labels, "blocked", "vocabulary.labels."),
+  });
+}
+
+function prefixesOf(prefixes: Record<string, unknown>): Readonly<Prefixes> {
+  return Object.freeze({
+    lane: requiredString(prefixes, "lane", "vocabulary.prefixes."),
+    session: requiredString(prefixes, "session", "vocabulary.prefixes."),
+    answer: requiredString(prefixes, "answer", "vocabulary.prefixes."),
+  });
+}
+
+function milestonesOf(milestones: Record<string, unknown>): Readonly<Milestones> {
+  return Object.freeze({
+    roadToVersionOne: requiredString(milestones, "roadToVersionOne", "vocabulary.milestones."),
+    outOfRelease: requiredString(milestones, "outOfRelease", "vocabulary.milestones."),
+  });
+}
+
+function templateFieldsOf(templateFields: Record<string, unknown>): Readonly<TemplateFields> {
+  return Object.freeze({
+    acceptance: requiredString(templateFields, "acceptance", "vocabulary.templateFields."),
+    closes: requiredString(templateFields, "closes", "vocabulary.templateFields."),
+    fleet: requiredString(templateFields, "fleet", "vocabulary.templateFields."),
   });
 }
 
@@ -98,10 +121,10 @@ export function parseVocabulary(parsed: unknown): Readonly<Vocabulary> {
  * @param path where the field sits, for the refusal's message
  */
 function requiredString(holder: Record<string, unknown>, name: string, path: string) {
-  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", SOURCE);
+  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: "it is missing", source: SOURCE });
   const value = holder[name];
   if (typeof value !== "string" || value === "") {
-    throw new ProjectDeclarationRefusal(`${path}${name}`, `it must be a non-empty string, not ${describe(value)}`, SOURCE);
+    throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: `it must be a non-empty string, not ${describe(value)}`, source: SOURCE });
   }
   return value;
 }
@@ -115,21 +138,27 @@ function readResources(vocabulary: Record<string, unknown>): ResourcePattern[] {
   if (!Object.hasOwn(vocabulary, "resources")) return [];
   const list = vocabulary.resources;
   if (!Array.isArray(list)) {
-    throw new ProjectDeclarationRefusal("vocabulary.resources", `it must be a list, not ${describe(list)}`, SOURCE);
+    throw new ProjectDeclarationRefusal({ field: "vocabulary.resources", reason: `it must be a list, not ${describe(list)}`, source: SOURCE });
   }
-  return list.map((entry, index) => {
-    const at = `vocabulary.resources[${index}]`;
-    if (!isObject(entry)) throw new ProjectDeclarationRefusal(at, `it must be an object, not ${describe(entry)}`, SOURCE);
-    const pattern = requiredString(entry, "pattern", `${at}.`);
-    const reason = requiredString(entry, "reason", `${at}.`);
-    const named = Object.hasOwn(entry, "named") ? entry.named : false;
-    if (typeof named !== "boolean") throw new ProjectDeclarationRefusal(`${at}.named`, `it must be a boolean, not ${describe(named)}`, SOURCE);
-    try {
-      return { pattern: new RegExp(pattern), reason, named };
-    } catch (cause) {
-      throw new ProjectDeclarationRefusal(`${at}.pattern`, "it is not a regular expression", SOURCE, { cause });
-    }
-  });
+  return list.map((entry, index) => resourceOf(entry, index));
+}
+
+function resourceOf(entry: unknown, index: number): ResourcePattern {
+  const at = `vocabulary.resources[${index}]`;
+  if (!isObject(entry)) throw new ProjectDeclarationRefusal({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: SOURCE });
+  const pattern = requiredString(entry, "pattern", `${at}.`);
+  const reason = requiredString(entry, "reason", `${at}.`);
+  const named = Object.hasOwn(entry, "named") ? entry.named : false;
+  if (typeof named !== "boolean") throw new ProjectDeclarationRefusal({ field: `${at}.named`, reason: `it must be a boolean, not ${describe(named)}`, source: SOURCE });
+  return { pattern: regexpOf(pattern, at), reason, named };
+}
+
+function regexpOf(pattern: string, at: string): RegExp {
+  try {
+    return new RegExp(pattern);
+  } catch (cause) {
+    throw new ProjectDeclarationRefusal({ field: `${at}.pattern`, reason: "it is not a regular expression", source: SOURCE, options: { cause } });
+  }
 }
 
 /**
@@ -138,9 +167,9 @@ function readResources(vocabulary: Record<string, unknown>): ResourcePattern[] {
  * @param path where the field sits, for the refusal's message
  */
 function requiredObject(holder: Record<string, unknown>, name: string, path: string) {
-  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", SOURCE);
+  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: "it is missing", source: SOURCE });
   const value = holder[name];
-  if (!isObject(value)) throw new ProjectDeclarationRefusal(`${path}${name}`, `it must be an object, not ${describe(value)}`, SOURCE);
+  if (!isObject(value)) throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: `it must be an object, not ${describe(value)}`, source: SOURCE });
   return value;
 }
 
