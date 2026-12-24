@@ -15,7 +15,7 @@ export type Verdict = Readonly<{ ok: boolean; lines: readonly string[] }>;
 const DECLARATION = "Tests-removed:";
 const WHY_PLACEHOLDER = "<why>";
 const DECLARED = /^Tests-removed:\s*(\d+)\s*(?:--|—|–)\s*(\S.*)$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 
 /**
  * The verdict on a change's titles and the pull request's body.
@@ -133,7 +133,7 @@ function scanProse(scan: Scan, line: string): Scan {
 function outsideComment(line: string): Shown {
   const opener = [...line.matchAll(/`[^`]*`|<!--/g)].find((match) => match[0] === "<!--");
   if (opener === undefined) return { text: line, inComment: false };
-  const rest = insideComment(line.slice(opener.index + 4));
+  const rest = insideComment(line.slice(opener.index + 2));
   return { text: line.slice(0, opener.index) + rest.text, inComment: rest.inComment };
 }
 

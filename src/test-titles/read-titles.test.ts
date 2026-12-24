@@ -18,6 +18,10 @@ const CASES = [
   { name: "a template with a substitution and a variable, by their source", source: "test(`row ${n}`, f); test(name,\n  f); test(\"x \" +\n  y, f);", titles: ["~`row ${n}`", "~name", "~\"x \" + y"] },
   { name: "nothing inside a string, a template or a comment", source: "const fixture = 'test(\"in a string\")'; const other = `it(\"in a template\")`; /* test(\"in a comment\") */", titles: [] },
   { name: "nothing for a property of something else, a hook or a call with no argument", source: `/x/.test(y); shape.it("a"); test.after(() => {}); test(); each("b"); it.each(cases);`, titles: [] },
+  { name: "the calls of the file's own wrapper, which hands its first parameter on as the title", source: `const hosted = (name, body) => test(name, { skip }, body); function inBoth(name, body) { for (const form of FORMS) test(\`\${form}: \${name}\`, body); } hosted("one", f); inBoth("two", f);`, titles: ["~name", "~`${form}: ${name}`", "one", "two"] },
+  { name: "nothing for a function whose test is not titled by its first parameter", source: `const setUp = (dir) => { test("fixed", () => read(dir)); }; setUp("not a title");`, titles: ["fixed"] },
+  { name: "the other modifiers, alone, chained and as a table", source: `test.skipIf(x)("a", f); it.runIf(x)("b", f); test.concurrent("c", f); it.fails("d", f); test.skip.each([1])("e", f); it.each\`t\`("g", f);`, titles: ["a", "b", "c", "d", "e", "g"] },
+  { name: "the default import of node:test", source: `import nodeTest from "node:test"; nodeTest("by default", f);`, titles: ["by default"] },
   { name: "an import alias of test or it", source: `import { test as nodeTest, it as spec } from "node:test"; nodeTest("aliased", f); spec.skip("aliased too", f);`, titles: ["aliased", "aliased too"] },
 ] as const;
 

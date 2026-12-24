@@ -100,6 +100,8 @@ const DECLARATIONS = [
   { name: "a line only inside a code fence", body: "```\nTests-removed: 2 -- quoted\n```", status: 1, says: /the body does not say why/ },
   { name: "a line only inside an HTML comment", body: "<!--\nTests-removed: 2 -- hidden\n-->", status: 1, says: /the body does not say why/ },
   { name: "a line after a comment opener quoted in backticks", body: "Comments start `<!--`.\nTests-removed: 2 -- dropped", status: 0, says: /green:/ },
+  { name: "a line after a line that opens with inline backticks", body: "```x``` is the flag\nTests-removed: 2 -- dropped", status: 0, says: /green:/ },
+  { name: "a line after an empty comment", body: "<!-->\nTests-removed: 2 -- dropped", status: 0, says: /green:/ },
   { name: "a line that does not start the line", body: "- Tests-removed: 2 -- dropped", status: 1, says: /the body does not say why/ },
 ] as const;
 
