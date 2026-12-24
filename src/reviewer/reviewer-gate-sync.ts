@@ -421,7 +421,7 @@ function openAndStart({ order, session, run, env, cwd, tmpBase, codexConfig }: {
   order: SpawnOrder; session: string; run: (args: string[]) => string; env?: Record<string, string>; cwd: string;
   tmpBase?: string; codexConfig?: () => string | null;
 }): SpawnOutcome {
-  const pane = openPane(run, session, { env: paneEnvironment(session, order.trust, { env, cwd }), cwd: cwd, tmpBase });
+  const pane = openPane(run, session, { env: paneEnvironment(session, order.trust, { env, cwd, tmpBase }), cwd: cwd, tmpBase });
   if ("refusal" in pane) return pane;
   return startInPane({ order, run, codexConfig, session, paneId: pane.pane, workspace: pane.workspace });
 }

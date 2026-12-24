@@ -14,6 +14,8 @@ import { homedir } from "node:os";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
+import { BASE_ENV } from "../../private-tmp.ts";
+import { runTmpDir } from "../../session-tmp.ts";
 
 /**
  * The causes whose recipient is the pull request's reviewer, and so the only ones a reviewer INSTANCE is started for.
@@ -40,9 +42,18 @@ export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
  * @param options the environment the inside reviewer is given, and the directory the pane opens in
  * @param options.env the environment the inside reviewer is given, if any
  * @param options.cwd the directory the pane opens in
+ * @param options.tmpBase the base of the reviewer's private `TMPDIR`, when the board gives it one
  */
-export const paneEnvironment = (session: string, trust: ReviewTrust | undefined, options: { env: Record<string, string> | undefined; cwd: string; }): Record<string, string> =>
-  (trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, options.env, options.cwd));
+export const paneEnvironment = (session: string, trust: ReviewTrust | undefined, options: { env: Record<string, string> | undefined; cwd: string; tmpBase?: string; }): Record<string, string> =>
+  ({ ...testRunsIn(options.tmpBase, session), ...(trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, options.env, options.cwd)) });
+
+/**
+ * Where a test run of the reviewer makes its own directories: in the reviewer's private `TMPDIR`. The run's own default is beside that directory, under `~/.cache`, which the reviewer's sandbox does not let it write,
+ * so an Acceptance command that runs the suite died before its first test. PURE.
+ * @param tmpBase the base of the reviewer's private `TMPDIR`; none for a reviewer without one, whose test runs keep their default
+ * @param session the session the reviewer's pane belongs to
+ */
+const testRunsIn = (tmpBase: string | undefined, session: string): Record<string, string> => (tmpBase === undefined ? {} : { [BASE_ENV]: runTmpDir(tmpBase, session) });
 
 /**
  * The refusal when herdr would not start the agent, with codex's trust note when that is the cause.
