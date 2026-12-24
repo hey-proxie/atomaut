@@ -128,9 +128,14 @@ async function endHandHold(codeHost: CodeHost, byHand: HandHeld, { url, head }: 
   return failure;
 }
 
-/** `holds` once the label of `url` is lifted: its record dropped, or, when it was disarmed again since `seen` while the host was asked, kept and marked `refused`, so the sweep puts the label back. PURE. */
+/**
+ * `holds` once the label of `url` is lifted: its record dropped, or, when it was disarmed again since `seen` while the host was asked, kept and marked `refused`, so the sweep puts the label back. A hand hold that ended meanwhile
+ * (the pull request merged or closed) leaves the record to the sweep. PURE.
+ */
 function lifted(holds: Holds, url: string, seen: Holds): Holds {
-  if (holds[url]?.byHand?.at === seen[url].byHand?.at) return without(holds, url);
+  const at = holds[url]?.byHand?.at;
+  if (at === undefined) return holds;
+  if (at === seen[url].byHand?.at) return without(holds, url);
   return { ...holds, [url]: { ...holds[url], refused: true } };
 }
 

@@ -258,3 +258,11 @@ test("HEY-368: a disarm made while arm lifts the label keeps its record, marked 
   await arm();
   assert.deepEqual(holds(), { [URL]: { ...again, refused: true } });
 });
+
+test("HEY-368: a record that goes while arm lifts the label is not written back", async () => {
+  const { host, arm, holds, stateDir } = disarmedBoard();
+  const original = host.holdFromQueue!;
+  host.holdFromQueue = async (url, on) => { writeHolds(stateDir, {}); return original(url, on); };
+  await arm();
+  assert.deepEqual(holds(), {});
+});
