@@ -7,7 +7,7 @@
 import { statSync } from "node:fs";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 import { OPEN_PR_HOLD_FLAG } from "./lib/open-pr-hold-flag.ts";
-import { cleanliness, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf, type WorktreeEntry } from "./lib/worktree-git.ts";
+import { cleanliness, detachedMergeStatus, ignoredByAuthority, isInRepository, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf, type WorktreeEntry } from "./lib/worktree-git.ts";
 import { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/worktree-records.ts";
 import { claimRefusal, recordRemoval, rowsClosed } from "./worktree-removal.ts";
 import type { TicketHold } from "./ticket-mode/worktree-hold.ts";
@@ -59,12 +59,19 @@ const VERDICT_BUCKET: Record<"dirty" | "cherry-picked" | "inconclusive" | "activ
 /**
  * The default is the listing: a dry run unless `--apply` is passed, because a command whose name reads as a report is one somebody runs to look.
  * The stranded-work report prints on every run, `--apply` included, because a refusal nobody reads protects nothing.
+ * Outside a repository it says so and ends well: the hourly unit's first pass starts in the installed tool's directory, which is a repository on some hosts only.
  */
 async function main() {
   refuseUnknownFlags(["--apply"],
     { entry: import.meta.url, command: "node packages/agent-org/src/prune-worktrees.ts" });
   const dryRun = !process.argv.includes("--apply");
   const root = rootOf(process.argv);
+  if (isInRepository(root)) return pruneAndReport(root, { dryRun });
+  process.stdout.write(`${root} is not a git repository: it has no worktrees to prune\n`);
+}
+
+/** Prunes the worktrees of the repository at `root`, or lists what would go in a `dryRun`, and prints both reports. */
+async function pruneAndReport(root: string, { dryRun }: Readonly<{ dryRun: boolean }>): Promise<void> {
   const tickets = await ticketHoldFrom();
   const report = pruneWorktrees(root, { dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
   process.stdout.write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
