@@ -287,6 +287,11 @@ async function ownPullSentBack() {
   return { run, own, entry, card };
 }
 
+async function endRoundSoItsTicketFilesGo(run: Run): Promise<void> {
+  finishRound(run);
+  await run.pool.watchFeedback();
+}
+
 /** Finishes the round that is queued for the first run of `run` again, as a worker that pushed nothing would. */
 function finishRound(run: Run): void {
   const queue = run.fixture.store.get();
@@ -299,8 +304,7 @@ test("HEY-371: while the round a block asks for is queued, the pull request's re
   const { run, entry } = await ownPullSentBack();
   assert.equal(entry().phase, "queued");
   assert.ok(run.pool.pullReviews()[run.ref.pr]?.endsWith(`; ${OWN_TAKEN_OUT}`), run.pool.pullReviews()[run.ref.pr]);
-  finishRound(run);
-  await run.pool.watchFeedback();
+  await endRoundSoItsTicketFilesGo(run);
 });
 
 test("HEY-371: the card of a finished run says why once, and the board's own removal is nobody's once it lifts", async () => {
