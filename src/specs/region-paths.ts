@@ -385,6 +385,18 @@ export function pathInProse() {
   return new RegExp(`(?:^|[\\s\`"'(])((?:${alts})\\/[A-Za-z0-9/_.-]+\\.[A-Za-z][A-Za-z0-9]+(?![A-Za-z0-9_]))`, "g");
 }
 
+const gitTrackedListing = (checkout: string): string => execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
+let trackedListing = gitTrackedListing;
+
+/**
+ * A test's stand-in for the one `git ls-files` behind {@link trackedTopLevelDirs}, so a unit test starts no program. What was read before is forgotten.
+ * @param list what `git ls-files` would print in `checkout`; it throws where git would fail
+ */
+export function standInTrackedListing(list: (checkout: string) => string): void {
+  trackedListing = list;
+  topLevelCache.clear();
+}
+
 /**
  * The repository's own top-level directories, from git rather than from a list.
  *
@@ -409,7 +421,7 @@ export function pathInProse() {
 export function trackedTopLevelDirs({ checkout = defaultTree() }: { checkout?: string; } = {}): string[] {
   const known = topLevelCache.get(checkout);
   if (known) return known;
-  const out = execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
+  const out = trackedListing(checkout);
   const sorted = topLevelDirectoriesOf(out);
   topLevelCache.set(checkout, sorted);
   return sorted;

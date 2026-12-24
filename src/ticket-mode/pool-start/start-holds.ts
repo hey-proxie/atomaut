@@ -14,6 +14,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { isRebootHeld } from "./pool-drain.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import type { Wait } from "../host-pressure/pool-fit.ts";
 
 /** Why a pass starts nothing on purpose (`holding` in the health figures): a restart does not mend either. */
@@ -110,6 +111,9 @@ export function holdForDrain(ctx: PoolContext, holding: string, said: string): v
   saidWhyIdle(ctx, said);
 }
 
+/** How {@link preflightHold} starts each reason: a fault of the host, so it states no level and is judged by its words. */
+const PREFLIGHT_SAYS = "the host's preflight ";
+
 /**
  * Say why `fill` starts nothing, when it is not what it said last (`ctx.idleSaid`). `null` is a pass that has no reason to give, and makes the next reason new.
  * @param ctx the pool being filled
@@ -118,7 +122,7 @@ export function holdForDrain(ctx: PoolContext, holding: string, said: string): v
 export function saidWhyIdle(ctx: PoolContext, reason: string | null): void {
   if (ctx.idleSaid.isRepeat(reason)) return;
   ctx.idleSaid.keep(reason);
-  if (reason !== null) log(`fill: ${reason}`);
+  if (reason !== null) log(reason.startsWith(PREFLIGHT_SAYS) ? `fill: ${reason}` : levelLine(`fill: ${reason}`, "info"));
 }
 
 /**
@@ -129,9 +133,9 @@ export function saidWhyIdle(ctx: PoolContext, reason: string | null): void {
 export async function preflightHold(ctx: PoolContext): Promise<string | null> {
   try {
     const result = await withinTime(ctx.readMs, "the host's preflight", ctx.gate.check());
-    return result.ok ? null : `the host's preflight ${result.name} does not pass (${result.reason})`;
+    return result.ok ? null : `${PREFLIGHT_SAYS}${result.name} does not pass (${result.reason})`;
   } catch (err) {
-    return `the host's preflight could not be asked (${messageOf(err)})`;
+    return `${PREFLIGHT_SAYS}could not be asked (${messageOf(err)})`;
   }
 }
 

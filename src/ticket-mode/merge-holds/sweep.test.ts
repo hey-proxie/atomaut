@@ -2,7 +2,7 @@
 // no-token: none -- the code host is the in-memory fake, and the state is a directory of the test's own
 /**
  * HEY-305: #2603 AND THE `decisions` ROUND QUEUED FOR IT AT 23:27:39. The board holds the pull request out of the merge queue from the next pass until the round has answered. What the hold does on GitHub (label, auto-merge off, dequeue) is the plugin's
- * `merge-queue.test.ts`.
+ * `plugins/github/merge-flow/merge-queue.test.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,6 +22,13 @@ const PR = { repo: "atomaut", url: URL };
 
 const round = (over: Partial<Entry> = {}): Entry => ({ ticket: { key: "HEY-299" }, phase: "queued", review: [PR], decisionsRound: true, ...over }) as unknown as Entry;
 const finished = (kind: string, over: Partial<Entry> = {}): Entry => round({ phase: "finished", outcome: { kind, prs: [PR], reason: "r" } as Entry["outcome"], ...over });
+
+/** A queued round over a host that reads states with `readPullState` still holds its pull request. */
+async function assertHeldUnread(readPullState: ReturnType<typeof createFakeCodeHost>["readPullState"]): Promise<void> {
+  const board = world();
+  board.host.readPullState = readPullState;
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+}
 
 function world(entry: Entry | null = round()) {
   const host = createFakeCodeHost();
@@ -135,4 +142,28 @@ test("HEY-305: a push lifts the label of a three-removals hold GitHub did not fu
   writeFileSync(mergeHoldsPath(board.stateDir), "not json");
   const answer = await answerQueue(board.ctx, finished("crashed", { queueHeads: { [URL]: notTaken } }), [pushed]);
   assert.deepEqual([board.host.queues.holds, answer.heads[URL]?.step], [[], "held"]);
+});
+
+test("HEY-365: a pull request the code host says has merged is never held, though the round has no record of its state", async () => {
+  const merged = `https://github.com/${REPO}/pull/17`;
+  const board = world(round({ review: [PR, { repo: "atomaut", url: merged }] }));
+  board.host.seedPull(REPO, 17, { state: "merged" });
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }], "only the open one");
+  assert.deepEqual(Object.keys(readHolds(board.stateDir)), [URL]);
+  assert.equal(sweepMergeHolds(board.ctx), null, "the merge is remembered, so the next pass makes no calls");
+});
+
+test("HEY-365: a refused hold on a pull request that has merged since is dropped from the record", async () => {
+  const board = world();
+  board.host.queues.holdRefusal = "HTTP 403";
+  await board.pass();
+  board.host.queues.holdRefusal = null;
+  board.host.seedPull(REPO, 2603, { state: "merged" });
+  assert.deepEqual(await board.pass(), []);
+  assert.deepEqual(readHolds(board.stateDir), {});
+});
+
+test("HEY-365: a pull request whose state cannot be read is held", async () => {
+  await assertHeldUnread(async () => null);
+  await assertHeldUnread(async () => { throw new Error("HTTP 502"); });
 });

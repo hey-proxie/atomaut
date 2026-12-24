@@ -25,6 +25,7 @@ import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.ts";
 import type { DeclaredRepository } from "../../project/declared-clone.ts";
 import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.ts";
+import type { FolderPaths } from "../migration/folder-move.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { EventTunnelReading } from "./doctor-event-tunnel.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
@@ -98,6 +99,8 @@ export type DoctorDeps = Readonly<{
   realpath?: PluginFiles["realpath"];
   /** The newest herdr version and plugin tags the last `atomaut update` saw: nothing yet, a status, or a file that cannot be read (A11-184). */
   herdrStatus: () => HerdrStatusFile;
+  /** The folders that took the tool's name and stand at both their old and their new path. */
+  standingFolders: () => readonly (FolderPaths & { what: string })[];
   /** The record of a breaking update that is draining: none, a drain, or a file that cannot be read (A11-169). */
   drain: () => Drain;
   /** Each live or parked run with the version of atomaut it started on, or null when the queue cannot be read (A11-169). */

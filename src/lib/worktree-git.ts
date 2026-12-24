@@ -31,7 +31,10 @@ export type WorktreeEntry = { path: string, branch: string | null, detached: boo
 /** Whether a tree is clean, and the untracked paths a removal must clear first. */
 type Cleanliness = { clean: boolean | "unknown"; ignorable: string[]; };
 
-type MergeStatus = "merged" | "not-merged" | "unknown";
+export type MergeStatus = "merged" | "not-merged" | "unknown";
+
+/** One entry of `git status`: its path, whether git does not track it, and whether it is only an intent to add (`git add -N`). */
+export type StatusEntry = { path: string; untracked: boolean; intentToAdd: boolean; };
 
 /**
  * The primary checkout of the repository `worktreePath` belongs to -- `git worktree list` always names it
@@ -116,39 +119,49 @@ export function isWorkingTreeClean(worktreePath: string, deps: { run?: typeof de
  * @param deps.ignoreAuthority the checkout asked about untracked paths, or null for none
  */
 export function cleanliness(worktreePath: string, { run = defaultRun, ignoreAuthority = null }: { run?: typeof defaultRun; ignoreAuthority?: string | null; } = {}): Cleanliness {
-  const entries = statusEntries(worktreePath, run);
-  if (entries === null) return { clean: "unknown", ignorable: [] };
-  if (entries.length === 0) return { clean: true, ignorable: [] };
-  const untracked = entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3));
-  if (untracked.length !== entries.length || ignoreAuthority === null) return { clean: false, ignorable: [] };
-  return askedOfAuthority(ignoreAuthority, untracked, run);
+  return cleanlinessFrom(statusEntries(worktreePath, run), ignoreAuthority === null ? null : (path) => ignoredByAuthority(ignoreAuthority, path, { run }));
 }
 
 /**
- * The entries of `git status` in the tree, or null when it could not be asked.
+ * `cleanliness` once git has answered: what the entries of a tree and the authority's ignore rules say about it.
+ *
+ * @param entries the entries of `git status` in the tree, or `"unknown"`
+ * @param ignored whether the authority ignores one untracked path, or null when there is no authority
+ */
+export function cleanlinessFrom(entries: StatusEntry[] | "unknown", ignored: ((path: string) => boolean | "unknown") | null): Cleanliness {
+  if (entries === "unknown") return { clean: "unknown", ignorable: [] };
+  if (entries.length === 0) return { clean: true, ignorable: [] };
+  const untracked = entries.filter((entry) => entry.untracked).map((entry) => entry.path);
+  if (untracked.length !== entries.length || ignored === null) return { clean: false, ignorable: [] };
+  return askedOfAuthority(ignored, untracked);
+}
+
+/**
+ * The entries of `git status` in the tree, or `"unknown"` when it could not be asked.
  *
  * @param worktreePath the tree
  * @param run runs one command
  */
-function statusEntries(worktreePath: string, run: typeof defaultRun): string[] | null {
+export function statusEntries(worktreePath: string, run: typeof defaultRun = defaultRun): StatusEntry[] | "unknown" {
   try {
-    return run("git", ["status", "--porcelain", "-z"], { cwd: worktreePath }).split("\0").filter((entry) => entry !== "");
+    return run("git", ["status", "--porcelain", "-z"], { cwd: worktreePath }).split("\0").filter((entry) => entry !== "").map(statusEntry);
   } catch {
-    return null;
+    return "unknown";
   }
 }
+
+const statusEntry = (line: string): StatusEntry => ({ path: line.slice(3), untracked: line.startsWith("?? "), intentToAdd: line.startsWith(" A ") });
 
 /**
  * A tree whose only entries are untracked is clean when the authority ignores every one of them.
  *
- * @param authorityPath the checkout whose ignore rules decide
+ * @param ignored whether the authority ignores one path
  * @param untracked the tree's untracked paths
- * @param run runs one command
  */
-function askedOfAuthority(authorityPath: string, untracked: string[], run: typeof defaultRun): Cleanliness {
+function askedOfAuthority(ignored: (path: string) => boolean | "unknown", untracked: string[]): Cleanliness {
   for (const path of untracked) {
-    const ignored = ignoredByAuthority(authorityPath, path, { run });
-    if (ignored !== true) return { clean: ignored === "unknown" ? "unknown" : false, ignorable: [] };
+    const answer = ignored(path);
+    if (answer !== true) return { clean: answer === "unknown" ? "unknown" : false, ignorable: [] };
   }
   return { clean: true, ignorable: untracked };
 }

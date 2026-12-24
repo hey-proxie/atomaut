@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsSeam } from "../plugin-settings/plugins-api.ts";
@@ -112,8 +112,8 @@ export function hostShapedQueue(): Queue {
   return { entries, max: 2, paused: false, runLog };
 }
 
-/** What serving a board takes: its queue, the time its tracker takes to list the tickets, and the plugins' seam. */
-export type ServeOptions = Readonly<{ queue: Queue; ticketsMs?: number; tickets?: number; plugins?: PluginsSeam }>;
+/** What serving a board takes: its queue, what its tracker waits for each time before it lists the tickets, and the plugins' seam. */
+export type ServeOptions = Readonly<{ queue: Queue; beforeTickets?: () => Promise<unknown>; tickets?: number; plugins?: PluginsSeam }>;
 
 /** The board's instance on a Unix socket, as an SSH tunnel's far end is: its socket, the `Host` it answers to, its key, and `close`. */
 export type Served = Readonly<{ board: ReturnType<typeof createBoard>; socket: string; host: string; key: string; dir: string; close: () => Promise<void> }>;
@@ -122,28 +122,28 @@ const KEY = "k".repeat(48);
 const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
 
 /**
- * Serve a board over `queue`, whose tracker takes `ticketsMs` to list `tickets` tickets (the host's `/api/tickets` took 0.6 s), over a stub pool and the plugins `plugins` names: no program runs and no network is reached.
+ * Serve a board over `queue`, whose tracker lists `tickets` tickets once what `beforeTickets` answers has settled, over a stub pool and the plugins `plugins` names: no program runs and no network is reached.
  * The socket is in a short directory, since a socket's path is cut near 104 bytes and the suite's own TMPDIR is longer than that.
- * @param options the queue, the tracker's delay and ticket count, and the plugins
+ * @param options the queue, what the tracker waits for and its ticket count, and the plugins
  * @param options.queue the queue the board serves
- * @param options.ticketsMs how long the tracker takes to list the tickets, in ms
+ * @param options.beforeTickets called each time the tracker is asked for the tickets, which it lists once the answer settles
  * @param options.tickets how many tickets the tracker lists
  * @param options.plugins the plugins seam, when the board has one
  */
-export async function serveBoard({ queue, ticketsMs = 0, tickets = 0, plugins }: ServeOptions): Promise<Served> {
-  const dir = tmpDir("queue-view-");
+export async function serveBoard({ queue, beforeTickets, tickets = 0, plugins }: ServeOptions): Promise<Served> {
+  const dir = tmpDirForFile("queue-view-");
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { providers: BLOCKS } }));
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { providers: BLOCKS } });
   const queuePath = join(dir, "tickets", "queue.json");
   saveQueue(queuePath, queue);
-  const board = createBoard({ settings, source: slowSource(tickets, ticketsMs), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(dir, "choice.json"), hostPath, pool: stubPool(), now: () => NOW, version: null, next: () => null, plugins });
+  const board = createBoard({ settings, source: heldSource(tickets, beforeTickets), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(dir, "choice.json"), hostPath, pool: stubPool(), now: () => NOW, version: null, next: () => null, plugins });
   return listenBoard(board, dir, settings.port);
 }
 
-function slowSource(tickets: number, ticketsMs: number): TicketSource {
+function heldSource(tickets: number, before: (() => Promise<unknown>) | undefined): TicketSource {
   const tracker = createFakeTracker(Array.from({ length: tickets }, (_, n) => ticketOf(n + 1, "Todo", "unstarted") as unknown as Ticket));
-  return { ...tracker, assigned: async () => { await new Promise((done) => setTimeout(done, ticketsMs)); return tracker.assigned(); } };
+  return { ...tracker, assigned: async () => { await before?.(); return tracker.assigned(); } };
 }
 
 function stubPool() {

@@ -2,6 +2,8 @@
  * The shapes of the data a DORA reading is built from: repositories, releases, merged pull requests, regression rows, the readers that fetch them, and the ranges they compare.
  */
 
+import type { CloneGit } from "./clone-git.ts";
+
 export type Repository = { repo: string, release: { kind: "npm", package: string } | { kind: "tag" }, releasablePaths: string[] };
 /**
  * `commit` is null when it could not be resolved, and for a release older than the window, which no change in it can be in
@@ -29,5 +31,5 @@ export type PromotionRecords = { latest: string | null, notes: Record<string, st
  */
 export type Range = { status: string, commits: string[] };
 
-/** `host.json`'s `clones`, by repository NAME (`agent-org`, not `a11ign/agent-org`). `unreadable` is why the declaration could not be read, so a missing clone is told from a missing declaration. */
-export type DeclaredClones = { clones: Readonly<Record<string, string>>; unreadable?: string };
+/** `host.json`'s `clones`, by repository NAME (`agent-org`, not `a11ign/agent-org`). `unreadable` is why the declaration could not be read, so a missing clone is told from a missing declaration. `open` reads a declared clone, through git by default; a test stands one in. */
+export type DeclaredClones = { clones: Readonly<Record<string, string>>; unreadable?: string; open?: (path: string) => CloneGit };

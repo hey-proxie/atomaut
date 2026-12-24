@@ -20,7 +20,7 @@ export const READ_EVERY_MS = 10 * 60 * 1000;
 /** How many of a repository's newest runs are read: one page, which covers several runs of every workflow in agent-org's busiest hour. */
 export const RUNS_READ = 100;
 
-/** What a signal says of the error: GitHub serves the text the run page shows through no API (`plugins/github/workflow-runs.ts`). */
+/** What a signal says of the error: GitHub serves the text the run page shows through no API (`plugins/github/workflow-runs/workflow-runs.ts`). */
 export const NO_ERROR_TEXT = "GitHub serves no error text for it; read it on the run page";
 /** What acts on a signal: nothing the board does. */
 export const ACT = "no board action: fix the workflow's trigger or the repository's Actions policy; see the run page";

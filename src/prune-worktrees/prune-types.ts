@@ -4,7 +4,7 @@
 import type { OpenPullHeads } from "../ticket-port/open-pull-heads.ts";
 import type { TicketHold } from "../ticket-mode/worktree-ready/worktree-hold.ts";
 import { claimRefusal, recordRemoval, rowsClosed } from "../worktree/worktree-removal.ts";
-import { defaultRun } from "../lib/worktree-git.ts";
+import type { WorktreeGit } from "./worktree-git.ts";
 
 export type WorktreeAssessment = { path: string, branch: string | null, merge: "merged" | "not-merged" | "unknown", workingTreeClean: boolean | "unknown", contentMerged: boolean, recentlyActive: boolean | "unknown", ignorable: string[], };
 
@@ -21,4 +21,4 @@ export type RecoveryVerdict = { into: "recoverable", recovery: Recovery } | { in
 /** `read: false` carries the reason; a failed listing is never an empty list, because "could not read" is not "nobody has a PR open". */
 export type OpenPulls = OpenPullHeads;
 
-export type PruneContext = { repoRoot: string, run: typeof defaultRun, now: number, dryRun: boolean, primaryPath: string | null, mainLine: Set<string> | null, report: PruneReport, hash?: (file: string) => string, rowsClosed: typeof rowsClosed, pause: () => void, remove: (path: string, deps: { run: typeof defaultRun }) => void, claim?: typeof claimRefusal, record?: typeof recordRemoval, removeByRef: boolean, openPulls: OpenPulls | null, ticketHold: TicketHold, };
+export type PruneContext = { git: WorktreeGit, now: number, dryRun: boolean, primaryPath: string | null, mainLine: Set<string> | null, report: PruneReport, hash?: (file: string) => string, rowsClosed: typeof rowsClosed, pause: () => void, remove: (path: string, deps: { git: WorktreeGit }) => void, claim?: typeof claimRefusal, record?: typeof recordRemoval, removeByRef: boolean, openPulls: OpenPulls | null, ticketHold: TicketHold, };

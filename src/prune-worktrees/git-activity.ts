@@ -3,8 +3,9 @@
  */
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { defaultRun } from "../lib/worktree-git.ts";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
+import { cliWorktreeGit } from "./worktree-git-cli.ts";
+import type { WorktreeGit } from "./worktree-git.ts";
 
 /**
  * Whether `worktreePath` shows GIT ACTIVITY within `windowMs` of `now` -- the mtime of its own PRIVATE
@@ -20,24 +21,16 @@ import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
  *
  * @param worktreePath the string
  * @param [deps]
- * @param deps.run the run
+ * @param deps.git what git says
  * @param deps.now the time the window is measured back from
  * @param deps.windowMs how recent counts as active, in milliseconds
  */
-export function recentGitActivity(worktreePath: string, { run = defaultRun, now = Date.now(), windowMs = ACTIVITY_WINDOW_MS }: { run?: typeof defaultRun; now?: number; windowMs?: number; } = {}): boolean | "unknown" {
-  const gitDir = gitDirOf(worktreePath, { run });
-  if (gitDir === null) return "unknown";
+export function recentGitActivity(worktreePath: string, { git = cliWorktreeGit(worktreePath), now = Date.now(), windowMs = ACTIVITY_WINDOW_MS }: { git?: WorktreeGit; now?: number; windowMs?: number; } = {}): boolean | "unknown" {
+  const gitDir = git.gitDirOf(worktreePath);
+  if (gitDir === "unknown") return "unknown";
   const newestMs = newestGitMtime(gitDir);
   if (newestMs === null) return "unknown";
   return now - newestMs < windowMs;
-}
-
-function gitDirOf(worktreePath: string, { run }: { run: typeof defaultRun; }): string | null {
-  try {
-    return run("git", ["rev-parse", "--absolute-git-dir"], { cwd: worktreePath }).trim();
-  } catch {
-    return null;
-  }
 }
 
 /**

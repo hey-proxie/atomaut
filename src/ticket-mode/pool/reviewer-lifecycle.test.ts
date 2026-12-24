@@ -16,7 +16,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { corePolicy } from "../../plugins/policy.ts";
-import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host.ts";
+import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { fakePluginDeps } from "../../plugins/fakes/deps.ts";
 import { settledGreenOf, unrequiredRedOf } from "../reviewer-gate/verdict-orders.ts";
 import { approvedPr, setup, sweptPr, endedOn, World, at, SWEPT_REPO, SWEPT_OTHER_PR, captureStderr } from "./run-setup-fixture.test.support.ts";

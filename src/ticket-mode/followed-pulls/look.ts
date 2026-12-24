@@ -9,6 +9,8 @@
  *
  * A BLOCKED HEAD WHOSE BODY CHANGED since its review is reviewed again (HEY-363), with `restart`, once for each changed body.
  *
+ * A HEAD THE MERGE QUEUE THROWS OUT is put back once and told (HEY-361, `queue-requeue.ts`).
+ *
  * It ends by itself when the pull request is merged or closed, and when a run of the board takes it. A read that failed changes nothing: the last look stands.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
@@ -25,13 +27,18 @@ import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
 import { reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { type FollowedRead, problemWords, stateLine } from "./problem.ts";
-import { dropFollowed, type FollowedLook, type FollowedPull, keepLook, loadFollowed } from "./store.ts";
+import type { Told } from "./queue-removal.ts";
+import { watchQueue } from "./queue-requeue.ts";
+import { dropFollowed, type FollowedLook, type FollowedProblem, type FollowedPull, keepLook, loadFollowed } from "./store.ts";
 
 /** How long after a refused start the same head is asked for again: 15 minutes. */
 export const RETRY_MS = 15 * 60_000;
 
 /** The feedback is read with no account of the board's own left out: only its checks, its base and its state are used. */
 const NO_ACCOUNT = "";
+
+/** What an item says to do when a review, a check or a conflict waits. */
+const REVIEW_ACT = "push a fix, or the answer to a decision, and the board reviews the new head once its checks are green; requested changes of the description alone are answered by editing it, with no commit";
 
 /** The looks under way, per board: each waits for the one before, since the sweep, a delivery and a person's call may ask at once. */
 const LOOKING = new WeakMap<PoolContext, Promise<void>>();
@@ -77,9 +84,17 @@ async function lookAt(ctx: PoolContext, pull: FollowedPull): Promise<void> {
 async function lookAtHead(ctx: PoolContext, pull: FollowedPull, read: FollowedRead): Promise<void> {
   const { head } = read.state;
   const asked = await askOwed(ctx, pull, read);
-  const words = problemWords(read);
-  const problem = words === null ? null : { words, since: sinceOf(pull, { head, words }) ?? ctx.now() };
-  keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words, ...asked }), problem, ...asked });
+  const queue = await watchQueue(ctx, pull.url, { read, kept: pull.look?.queue, retryMs: RETRY_MS });
+  const problem = problemOf(ctx, pull, { read, told: queue?.told });
+  keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words: problem?.words ?? null, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
+}
+
+/** What waits on a person about `pull` at the head of `read`, with what is `told` of the merge queue, or null; its time is `ctx`'s when the words are new. The removal's own words on what to do stand only when it is the one cause. */
+function problemOf(ctx: PoolContext, pull: FollowedPull, { read, told }: Readonly<{ read: FollowedRead; told: Told | undefined }>): FollowedProblem | null {
+  const words = problemWords(read, told?.words ?? null);
+  if (words === null) return null;
+  const act = told !== undefined && told.words === words ? { act: told.act } : {};
+  return { words, since: sinceOf(pull, { head: read.state.head, words }) ?? ctx.now(), ...act };
 }
 
 /**
@@ -183,7 +198,7 @@ export function writeFollowedSignals(ctx: PoolContext): void {
 /** The item of the followed pull request at `url`, as a list of one, or none when its last `look` found nothing that waits on a person. PURE. */
 function signalOf({ url, look }: FollowedPull): BoardSignal[] {
   if (look === null || look.problem === null) return [];
-  const { words, since } = look.problem;
-  const act = `push a fix, or the answer to a decision, and the board reviews the new head once its checks are green; requested changes of the description alone are answered by editing it, with no commit; or follow_pr(pull: "${url}", stop: true, confirm: true) ends the following`;
+  const { words, since, act: own = REVIEW_ACT } = look.problem;
+  const act = `${own}; or follow_pr(pull: "${url}", stop: true, confirm: true) ends the following`;
   return [{ kind: "followed-pull", key: null, target: url, since, reason: `${pullLabel(url)} at ${look.head.slice(0, 7)} ${words}`, act }];
 }

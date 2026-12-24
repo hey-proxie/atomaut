@@ -2,9 +2,9 @@
  * Removes one worktree the prune has decided to take: clears the ignored paths git would refuse, deletes the tree, and writes its removal-log lines before and after (#2782).
  */
 import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
-import { defaultRun } from "../lib/worktree-git.ts";
 import { discardPinnedEdits, salvageTracked } from "./salvage-pins.ts";
 import type { Recovery, ReportedWorktree } from "./prune-types.ts";
+import type { WorktreeGit } from "./worktree-git.ts";
 import type { RemovalRecord } from "../worktree/worktree-removal-log.ts";
 
 /** What the removal log names as the asker: this file's own CLI, run hourly by `a11ign-worktree-prune.service`. */
@@ -22,20 +22,19 @@ const CALLER = "prune-worktrees.ts";
  * @param deps `claim` and `record` default to the real ones
  * @param deps.claim `claim` and `record` default to the real ones
  * @param deps.dryRun the boolean
- * @param deps.run the run
+ * @param deps.git git
  * @param deps.record `claim` and `record` default to the real ones
  * @param deps.remove the function
  * @param deps.recovery the Recovery or literal
- * @param deps.repoRoot the string
  * @param deps.now the number
  * @returns (#4620: with `recovery`, a refusal says why)
  */
-export function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { claim = claimRefusal, dryRun, run, remove, record = recordRemoval, recovery = null, repoRoot = "", now = 0 }: RemovalDeps): { into: "removed"; salvaged?: string[]; } | { into: "dirty"; reason?: string; } | { into: "held"; reason: string; } {
+export function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { claim = claimRefusal, dryRun, git, remove, record = recordRemoval, recovery = null, now = 0 }: RemovalDeps): { into: "removed"; salvaged?: string[]; } | { into: "dirty"; reason?: string; } | { into: "held"; reason: string; } {
   const claimed = claim(reported);
   if (claimed.refused) return { into: "held", reason: claimed.reason };
   if (dryRun) return { into: "removed" };
-  if (recovery !== null) return removeByRecovery({ reported, ignorable, recovery }, { run, remove, record, repoRoot, now });
-  const removal = removeAndRecord(reported, ignorable, { run, remove, record });
+  if (recovery !== null) return removeByRecovery({ reported, ignorable, recovery }, { git, remove, record, now });
+  const removal = removeAndRecord(reported, ignorable, { git, remove, record });
   if (removal.done) return { into: "removed" };
   return removal.logged ? { into: "dirty" } : { into: "held", reason: "the removal log could not be written -- a delete nobody can see is refused (#2782)" };
 }
@@ -48,15 +47,15 @@ export function claimThenRemove(reported: ReportedWorktree, ignorable: string[],
  * @param reported the worktree being removed, as the report listed it
  * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
  * @param deps `reason` is the log's: "merged, clean ..." unless #4620 removed the tree by a ref
- * @param deps.run the run
+ * @param deps.git git
  * @param deps.remove the function
  * @param deps.record the record
  * @param deps.reason `reason` is the log's: "merged, clean ..." unless #4620 removed the tree by a ref
  */
-function removeAndRecord(reported: ReportedWorktree, ignorable: string[], { run, remove, record, reason = "merged, clean, inactive and not held" }: RemovalSeams & { reason?: string; }): { done: true; } | { done: false; logged: boolean; } {
+function removeAndRecord(reported: ReportedWorktree, ignorable: string[], { git, remove, record, reason = "merged, clean, inactive and not held" }: RemovalSeams & { reason?: string; }): { done: true; } | { done: false; logged: boolean; } {
   const line: RemovalLine = { path: reported.path, branch: reported.branch, caller: CALLER, reason };
   if (!logRemoving(line, record)) return { done: false, logged: false };
-  return removeLogged(reported, ignorable, { line, run, remove, record });
+  return removeLogged(reported, ignorable, { line, git, remove, record });
 }
 
 /**
@@ -72,23 +71,22 @@ function removeAndRecord(reported: ReportedWorktree, ignorable: string[], { run,
  * @param request.reported the worktree being removed, as the report listed it
  * @param request.ignorable the untracked paths `cleanliness` established today's `main` ignores
  * @param request.recovery what the dirty tree needs before removal, from the recovery read
- * @param deps the git runner, the removal, the record and the repository
- * @param deps.run the git runner
+ * @param deps git, the removal, the record and the clock
+ * @param deps.git git
  * @param deps.remove the function that removes the tree
  * @param deps.record the removal log
- * @param deps.repoRoot the repository the refs are written in
  * @param deps.now the time the refs are named with, in milliseconds
  */
-function removeByRecovery(request: RecoveryRequest, deps: RemovalSeams & { repoRoot: string; now: number; }): RemovalOutcome {
+function removeByRecovery(request: RecoveryRequest, deps: RemovalSeams & { now: number; }): RemovalOutcome {
   const pinned = pinBeforeRemoval(request.reported.path, request.recovery, deps);
   return "reason" in pinned ? { into: "dirty", reason: pinned.reason } : removePinned(request, pinned, deps);
 }
 
-type RemovalSeams = { run: typeof defaultRun; remove: (path: string, deps: { run: typeof defaultRun; }) => void; record: typeof recordRemoval; };
+type RemovalSeams = { git: WorktreeGit; remove: (path: string, deps: { git: WorktreeGit; }) => void; record: typeof recordRemoval; };
 
 type RemovalLine = Pick<RemovalRecord, "path" | "branch" | "caller" | "reason">;
 
-type RemovalDeps = Omit<RemovalSeams, "record"> & { record?: typeof recordRemoval; claim?: typeof claimRefusal; dryRun: boolean; recovery?: Recovery | null; repoRoot?: string; now?: number; };
+type RemovalDeps = Omit<RemovalSeams, "record"> & { record?: typeof recordRemoval; claim?: typeof claimRefusal; dryRun: boolean; recovery?: Recovery | null; now?: number; };
 
 type RemovalOutcome = { into: "removed"; salvaged?: string[]; } | { into: "dirty"; reason: string; } | { into: "held"; reason: string; };
 
@@ -101,17 +99,17 @@ function logRemoving(line: RemovalLine, record: typeof recordRemoval): boolean {
   }
 }
 
-function removeLogged(reported: ReportedWorktree, ignorable: string[], { line, run, remove, record }: RemovalSeams & { line: RemovalLine; }): { done: true; } | { done: false; logged: boolean; } {
+function removeLogged(reported: ReportedWorktree, ignorable: string[], { line, git, remove, record }: RemovalSeams & { line: RemovalLine; }): { done: true; } | { done: false; logged: boolean; } {
   try {
-    return removeThenLog(reported, ignorable, { line, run, remove, record });
+    return removeThenLog(reported, ignorable, { line, git, remove, record });
   } catch (cause) {
     record({ ...line, event: "failed", detail: (cause as Error).message });
     throw cause;
   }
 }
 
-function removeThenLog(reported: ReportedWorktree, ignorable: string[], { line, run, remove, record }: RemovalSeams & { line: RemovalLine; }): { done: true; } | { done: false; logged: boolean; } {
-  const cleared = removeWorktree(reported.path, ignorable, { run, remove });
+function removeThenLog(reported: ReportedWorktree, ignorable: string[], { line, git, remove, record }: RemovalSeams & { line: RemovalLine; }): { done: true; } | { done: false; logged: boolean; } {
+  const cleared = removeWorktree(reported.path, ignorable, { git, remove });
   record({ ...line, event: cleared ? "removed" : "refused", detail: cleared ? undefined : "could not clear the ignored entries" });
   return cleared ? { done: true } : { done: false, logged: true };
 }
@@ -123,15 +121,15 @@ function removeThenLog(reported: ReportedWorktree, ignorable: string[], { line, 
  *
  * @param worktreePath the tree to remove
  * @param ignorable the untracked paths to clear first
- * @param deps the git runner and the removal
- * @param deps.run the git runner
+ * @param deps git and the removal
+ * @param deps.git git
  * @param deps.remove the function that removes the tree
  *
  * The removal never passes --force, because git's own refusal of a modified tree is a guard of its own and catches a tree this file misclassified.
  */
-function removeWorktree(worktreePath: string, ignorable: string[], { run, remove }: { run: typeof defaultRun; remove: (path: string, deps: { run: typeof defaultRun; }) => void; }): boolean {
-  if (!clearIgnorable(worktreePath, ignorable, { run })) return false;
-  remove(worktreePath, { run });
+function removeWorktree(worktreePath: string, ignorable: string[], { git, remove }: Pick<RemovalSeams, "git" | "remove">): boolean {
+  if (!clearIgnorable(worktreePath, ignorable, git)) return false;
+  remove(worktreePath, { git });
   return true;
 }
 
@@ -152,18 +150,17 @@ function removeWorktree(worktreePath: string, ignorable: string[], { run, remove
  *
  * @param worktreePath the tree whose ignored paths are cleared
  * @param ignorable the untracked paths the primary checkout ignores
- * @param deps the git runner
- * @param deps.run the git runner
+ * @param git what removes, cleans and resets
  *
  * @returns whether the tree is now clear of them
  */
-function clearIgnorable(worktreePath: string, ignorable: string[], { run }: { run: typeof defaultRun; }): boolean {
-  return ignorable.length === 0 || cleanPaths(worktreePath, ignorable, { run });
+function clearIgnorable(worktreePath: string, ignorable: string[], git: WorktreeGit): boolean {
+  return ignorable.length === 0 || cleanPaths(worktreePath, ignorable, git);
 }
 
-function cleanPaths(worktreePath: string, ignorable: string[], { run }: { run: typeof defaultRun; }): boolean {
+function cleanPaths(worktreePath: string, ignorable: string[], git: WorktreeGit): boolean {
   try {
-    run("git", ["clean", "-fdx", "--", ...ignorable], { cwd: worktreePath });
+    git.cleanPaths(worktreePath, ignorable);
     return true;
   } catch {
     return false;
@@ -174,9 +171,9 @@ type RecoveryRequest = { reported: ReportedWorktree; ignorable: string[]; recove
 
 type PinnedEdits = { salvaged: string[] | undefined; edits: string | null; };
 
-function pinBeforeRemoval(path: string, recovery: Recovery, { run, now, repoRoot }: { run: typeof defaultRun; now: number; repoRoot: string; }): { reason: string; } | PinnedEdits {
+function pinBeforeRemoval(path: string, recovery: Recovery, { git, now }: { git: WorktreeGit; now: number; }): { reason: string; } | PinnedEdits {
   if (!recovery.salvage) return { salvaged: undefined, edits: null };
-  const made = salvageTracked(path, repoRoot, { recovery, run, now });
+  const made = salvageTracked(path, { recovery, git, now });
   if ("reason" in made) return { reason: made.reason };
   return { salvaged: made.refs, edits: made.edits };
 }
@@ -198,15 +195,15 @@ function removalReasonOf(salvaged: string[] | undefined, recovery: Recovery): st
 }
 
 function removeDiscardingEdits(request: { reported: ReportedWorktree; ignorable: string[]; salvaged: string[] | undefined; edits: string | null; reason: string; }, seams: RemovalSeams): RemovalOutcome {
-  const removal = removeAndRecord(request.reported, request.ignorable, { run: seams.run, remove: discardingEdits(request.edits, seams), record: seams.record, reason: request.reason });
+  const removal = removeAndRecord(request.reported, request.ignorable, { git: seams.git, remove: discardingEdits(request.edits, seams), record: seams.record, reason: request.reason });
   if (removal.done) return { into: "removed", salvaged: request.salvaged };
   return removal.logged ? { into: "dirty", reason: "the ignored entries could not be cleared" }
     : { into: "held", reason: "the removal log could not be written -- a delete nobody can see is refused (#2782)" };
 }
 
-function discardingEdits(edits: string | null, { run, remove }: RemovalSeams): RemovalSeams["remove"] {
+function discardingEdits(edits: string | null, { git, remove }: RemovalSeams): RemovalSeams["remove"] {
   return (path, deps) => {
-    if (edits !== null) discardPinnedEdits(path, edits, run);
+    if (edits !== null) discardPinnedEdits(path, edits, git);
     remove(path, deps);
   };
 }

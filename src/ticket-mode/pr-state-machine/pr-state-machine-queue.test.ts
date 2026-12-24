@@ -132,7 +132,7 @@ class QueueWorld {
       return;
     }
     const pull: QueuePull = {
-      url: URL, read: { head: this.#head, queue: { queued: this.#queued, removals: this.#removals }, approvedAtHead: this.#approved, conflicting: this.#conflicting }, canRearm: this.#canRearm, canReadRuns: this.#canReadRuns, roundOver: this.#roundOver,
+      url: URL, now: this.#now, read: { head: this.#head, queue: { queued: this.#queued, removals: this.#removals }, approvedAtHead: this.#approved, conflicting: this.#conflicting }, canRearm: this.#canRearm, canReadRuns: this.#canReadRuns, roundOver: this.#roundOver,
     };
     let step = queueStep(pull, { on: "watch", known: this.#record });
     for (let made = 0; step.do !== "answer"; made += 1) {

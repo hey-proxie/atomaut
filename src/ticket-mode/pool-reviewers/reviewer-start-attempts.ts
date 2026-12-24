@@ -16,6 +16,7 @@ import { ticketRunKeys } from "../host-pressure/run-keys.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decisions/ticket-decisions.ts";
+import { recordsLinksOnly } from "../decisions/decisions-change.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { asksNothingOfReviewer } from "../round-limits/standoff-words.ts";
 import type { StartHow } from "../../plugins/contracts/reviewer.ts";
@@ -361,13 +362,20 @@ export function rereviewBrief(brief: ReviewBrief, held: Entry | undefined, { rep
 
 /**
  * The lines of the ticket's decisions that changed since `look` (A11-250): for a pull request a run holds, the decisions its ticket states now, against the decisions the head's last start was briefed with. Empty when no run holds the pull request
- * (no ticket is known), or the look is older than decisions were kept and so does not know them: such a head is re-reviewed by a reply or the body only. The deciding agent's decision to uphold the review is no change the reviewer is asked about: the worker answers the review (A11-553).
+ * (no ticket is known), or the look is older than decisions were kept and so does not know them: such a head is re-reviewed by a reply or the body only. The deciding agent's decision to uphold the review is no change the reviewer is asked about: the worker answers the review (A11-553). Nor are the board's records of links alone (HEY-365): they answer no review.
  * @param look the head's last look, if any
  * @param held the run that holds the pull request, if one does
  */
 export function decisionsChangeSince(look: Look | undefined, held: Entry | undefined): ReviewBodyLine[] {
   if (look?.decisions === undefined || held === undefined) return [];
-  return changedLines(look.decisions, decisionsOf(held.ticket.description) ?? "").filter(({ text }) => !asksNothingOfReviewer(text));
+  const lines = changedLines(look.decisions, decisionsOf(held.ticket.description) ?? "").filter(({ text }) => !asksNothingOfReviewer(text));
+  return areLinksOnly(lines) ? [] : lines;
+}
+
+/** Whether the changed `lines` of the Decisions only record links. PURE. */
+function areLinksOnly(lines: readonly ReviewBodyLine[]): boolean {
+  const of = (kind: ReviewBodyLine["kind"]): string[] => lines.filter((line) => line.kind === kind).map(({ text }) => text);
+  return recordsLinksOnly({ added: of("added"), removed: of("removed") });
 }
 
 /**

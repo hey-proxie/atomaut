@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { asksForWork, DECISIONS_CHANGED, decisionsChange, linesToQuote, recordsStartAnywayOnly, saysWhy, unquotedLines } from "./decisions-change.ts";
+import { asksForWork, DECISIONS_CHANGED, decisionsChange, linesToQuote, recordsLinksOnly, recordsStartAnywayOnly, saysWhy, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "../hook.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -189,4 +189,18 @@ test("HEY-297: a change records only a Start anyway when every new line but the 
   assert.equal(recordsStartAnywayOnly(change(["## Decisions (Dana, 2026-12-22)"])), false);
   assert.equal(recordsStartAnywayOnly(change(["- Start anyway: idle"], ["- keep the flag"])), false);
   assert.equal(recordsStartAnywayOnly(null), false);
+});
+
+test("HEY-365: a change that only records links asks for no work, and one with a decision beside a link does", () => {
+  const change = (added: string[], removed: string[] = []) => ({ added, removed, diff: "" });
+  const heading = "## Decisions (Dana, 2026-12-24)";
+  const link = "* **Decision:** Linked: A11-933 blocks A11-939: it goes first";
+  const told = (added: string[], removed: string[] = []) => [recordsLinksOnly(change(added, removed)), asksForWork(change(added, removed))];
+  assert.deepEqual(told([heading, link]), [true, false], "a link alone");
+  assert.deepEqual(told([heading, "* **Decision:** Unlinked: A11-933 blocks A11-939: not needed"]), [true, false], "a removed link alone");
+  assert.deepEqual(told([link, "* **Decision:** drop step 2"]), [false, true], "a link with a decision");
+  assert.deepEqual(told(["* **Decision:** A11-933 blocks A11-939: do that first"]), [false, true], "a person's own words about a block");
+  assert.deepEqual(told([heading]), [false, true], "a heading alone");
+  assert.deepEqual(told([link], ["- keep the flag"]), [false, true], "a removed line");
+  assert.deepEqual([recordsLinksOnly(null), asksForWork(null)], [false, false]);
 });

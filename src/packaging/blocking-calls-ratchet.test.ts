@@ -25,7 +25,7 @@ type BlockingBaseline = { files: string[]; commands: Record<string, string> };
 
 /** The first baseline. The list may only lose files: a file not here is refused wherever no base can be read. */
 const FIRST_BASELINE: readonly string[] = [
-  "plugins/github/command-exec.ts",
+  "plugins/github/calls/command-exec.ts",
   "plugins/linear/key.ts",
   "src/ticket-mode/hook.ts",
   "src/ticket-mode/pair-command.ts",
@@ -79,7 +79,7 @@ function eslintFailureOnPoolStart(): { status: number; stdout: string } | undefi
   }
 }
 
-test("ACCEPTANCE: an execFileSync added to src/ticket-mode/pool-start.ts fails `eslint` and the output names the file", { timeout: ESLINT_TIMEOUT_MS }, () => {
+test("ACCEPTANCE: an execFileSync added to src/ticket-mode/pool-start/pool-start.ts fails `eslint` and the output names the file", { timeout: ESLINT_TIMEOUT_MS }, () => {
   const failed = eslintFailureOnPoolStart();
   assert.ok(failed !== undefined, "eslint passed a synchronous spawn in pool-start.ts");
   assert.equal(failed.status, 1, "a lint error, not a crash");

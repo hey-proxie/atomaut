@@ -15,7 +15,7 @@ const NEW_ASK: QueueHead = { head: HEAD, step: "asked", removals: 0 };
 const ASKED: QueueHead = { ...NEW_ASK, armAskedAt: NOW };
 
 const readWith = (queue: PullQueue): QueuePull["read"] => ({ head: HEAD, queue, approvedAtHead: true, conflicting: false });
-const pullWith = (over: Partial<QueuePull> = {}): QueuePull => ({ url: URL, read: readWith({ queued: false, removals: [] }), canRearm: true, canReadRuns: true, roundOver: true, unarmedSince: NOW - 16 * 60_000, ...over });
+const pullWith = (over: Partial<QueuePull> = {}): QueuePull => ({ url: URL, now: NOW, read: readWith({ queued: false, removals: [] }), canRearm: true, canReadRuns: true, roundOver: true, unarmedSince: NOW - 16 * 60_000, ...over });
 const removedFor = (removal: QueueRemoval): QueuePull => pullWith({ read: readWith({ queued: false, removals: [removal] }) });
 const watched = (pull: QueuePull, known?: QueueHead): QueueStep => queueStep(pull, { on: "watch", known });
 const answered = (refused: string | null, record: QueueHead = NEW_ASK): QueueStep => queueStep(pullWith(), { on: "armed", record, because: BECAUSE, refused, now: NOW });

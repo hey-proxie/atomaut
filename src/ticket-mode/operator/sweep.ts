@@ -11,6 +11,7 @@
  *
  * NEVER HOLDS THE BOARD'S LOOP: the model runs under `execFile`, every read is an async call to the board's own API, and a `SweepGate` keeps a second run from starting while one is under way.
  */
+import { levelLine } from "../../lib/level-line.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { type BoardClient, boardClientOf } from "../../mcp/board-client.ts";
 import { readAsks, readBoardSignals, readHealth, readQueue, type QueueRead } from "../../mcp/board-reads.ts";
@@ -186,7 +187,8 @@ async function runSession(deps: OperatorDeps, start: Start): Promise<void> {
   const record: RunRecord = { ...started, routed: [...routed, ...carried.left], actions: carried.actions, refused: carried.refused, state: reading.state, costUsd: reading.costUsd };
   recordRun(deps, record);
   carried.lines.forEach((line) => deps.log(line));
-  deps.log(`operator: run ended: ${record.actions.length} actions, ${record.routed.length} routed, ${record.refused.length} refused, $${record.costUsd.toFixed(4)} on ${record.model} (${record.state})`);
+  const ended = `operator: run ended: ${record.actions.length} actions, ${record.routed.length} routed, ${record.refused.length} refused, $${record.costUsd.toFixed(4)} on ${record.model} (${record.state})`;
+  deps.log(levelLine(ended, record.state === "ok" ? "info" : "error"));
 }
 
 /** What a run that carried nothing out did. */

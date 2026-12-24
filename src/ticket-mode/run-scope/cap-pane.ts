@@ -3,6 +3,7 @@
  * Put the run in one of the pool's panes in its scope, and raise the other panes' OOM scores (HEY-141): herdr names each pane's shell, and `scope.ts` moves or raises it. This never throws: a run that cannot
  * be put in a scope runs, and the log says so once. No scope has a memory cap (HEY-143); the names that say "cap" are older.
  */
+import { levelLine } from "../../lib/level-line.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -52,11 +53,22 @@ export async function raisePanes(ctx: PoolContext): Promise<void> {
 /** What was wrong with the scope of the run in the pane of `run`, in the pool `ctx`, over `seams`, in the words the log says, or null. */
 async function capProblem(ctx: PoolContext, seams: ScopeSeams, run: RunPane): Promise<string | null> {
   try {
-    return await scopeShell(seams, { unit: run.unit, at: ctx.now(), shellPid: await shellOf(ctx, run.pane) });
+    const problem = await scopeShell(seams, { unit: run.unit, at: ctx.now(), shellPid: await shellOf(ctx, run.pane) });
+    return problem === null ? null : levelLine(problem, "error");
   } catch (err) {
-    return `run scope not made (${messageOf(err)}); the run is not in a scope`;
+    return notMadeLine(err);
   }
 }
+
+/** What the log says when no scope was made because of `err`. A pane that closed first leaves nothing to put in a scope, so that is info, without herdr's own words (HEY-364). PURE. */
+function notMadeLine(err: unknown): string {
+  return isPaneGone(err)
+    ? levelLine("run scope not made (its pane closed first); there is nothing to put in a scope", "info")
+    : levelLine(`run scope not made (${messageOf(err)}); the run is not in a scope`, "error");
+}
+
+/** Whether `err` is herdr saying it has no such pane. PURE. */
+const isPaneGone = (err: unknown): boolean => `${(err as { stderr?: unknown } | null)?.stderr ?? ""}${messageOf(err)}`.includes("pane_not_found");
 
 /** The pid of the shell of `pane`, as the herdr of `ctx` names it. THROWS when it names none. */
 export async function shellOf(ctx: PoolContext, pane: string): Promise<number> {

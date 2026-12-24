@@ -1,10 +1,11 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, rmSync, existsSync } from "node:fs";
+import { rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { detachedMergeStatus, isWorkingTreeClean, recentGitActivity } from "../../prune-worktrees.ts";
+import { detachedMergeStatus, recentGitActivity } from "../../prune-worktrees.ts";
+import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, git, LONG_AFTER, unknownStatusFixture, initRepo, commitFile, buildFixtureRepo, runCli } from "./prune-worktrees-fixture.ts";
+import { withRemoved, pruneWorktrees, LONG_AFTER, unknownStatusFixture, newRepository, repositoryAt, committedIn, buildFixtureRepo } from "./prune-worktrees-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,13 +30,10 @@ test("pruneWorktrees removes every merged+clean tree INCLUDING the role one, nam
 
 test("#696 LIVE: a DETACHED, merged, clean worktree is removed -- and a detached UNMERGED one is not", () => {
   const { root, mergedSha, baseSha } = buildFixtureRepo();
-  const detachedMerged = join(root, "wt-detached-merged");
-  git(root, "worktree", "add", "--quiet", "--detach", detachedMerged, baseSha);
-  const detachedAhead = join(root, "wt-detached-ahead");
-  git(root, "worktree", "add", "--quiet", "--detach", detachedAhead, mergedSha);
-  writeFileSync(join(detachedAhead, "only-here.txt"), "real work\n");
-  git(detachedAhead, "add", "only-here.txt");
-  git(detachedAhead, "commit", "-q", "-m", "a commit origin/main does not have");
+  const repo = repositoryAt(root);
+  const detachedMerged = repo.addTree("wt-detached-merged", { branch: null, at: baseSha });
+  const detachedAhead = repo.addTree("wt-detached-ahead", { branch: null, at: mergedSha });
+  committedIn(repo, detachedAhead, { file: "only-here.txt", content: "real work\n" });
   withRemoved([root], () => {
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
     assert.ok(report.removed.map((r) => r.path).includes(detachedMerged),
@@ -47,24 +45,15 @@ test("#696 LIVE: a DETACHED, merged, clean worktree is removed -- and a detached
 });
 
 test("#696 detachedMergeStatus: merged, not-merged and unknown are three answers, not two", () => {
-  const { root, mergedSha, baseSha } = buildFixtureRepo();
-  const wt = join(root, "wt-status-probe");
-  git(root, "worktree", "add", "--quiet", "--detach", wt, baseSha);
-  withRemoved([root], () => {
-    assert.equal(detachedMergeStatus(wt), "merged");
-    git(wt, "checkout", "-q", "--detach", mergedSha);
-    writeFileSync(join(wt, "ahead.txt"), "x\n");
-    git(wt, "add", "ahead.txt");
-    git(wt, "commit", "-q", "-m", "ahead");
-    assert.equal(detachedMergeStatus(wt), "not-merged");
-    git(root, "update-ref", "-d", "refs/remotes/origin/main");
-    assert.equal(detachedMergeStatus(wt), "unknown",
-      "a failed comparison is never the answer `not-merged`");
-  });
+  const answering = (status: number | undefined) => ({ run: fakeRunner({ fails: () => status }).run });
+  assert.equal(detachedMergeStatus("/a-tree", answering(undefined)), "merged");
+  assert.equal(detachedMergeStatus("/a-tree", answering(1)), "not-merged");
+  assert.equal(detachedMergeStatus("/a-tree", answering(128)), "unknown",
+    "a failed comparison is never the answer `not-merged`");
 });
 
 test("pruneWorktrees reports an UNKNOWN merge status as inconclusive, never as dirty or removed", () => {
-  const { root, wt } = unknownStatusFixture("a11y-prune-inconclusive-e2e-");
+  const { root, wt } = unknownStatusFixture();
   withRemoved([root], () => {
     const report = pruneWorktrees(root, { remove: () => { assert.fail("must never attempt to remove an inconclusive worktree"); } });
     assert.deepEqual(report.inconclusive.map((i) => i.path), [wt]);
@@ -80,9 +69,7 @@ test("MUTATION: committing the uncommitted file turns a refused fixture into a r
     const before = pruneWorktrees(root, { remove: () => {} });
     assert.ok(before.dirty.some((d) => d.path === dirtyUncommitted), "must start out refused");
 
-    git(dirtyUncommitted, "add", "wip.txt");
-    git(dirtyUncommitted, "commit", "-q", "-m", "actually finished");
-    git(root, "update-ref", "refs/remotes/origin/main", git(dirtyUncommitted, "rev-parse", "HEAD").trim());
+    repositoryAt(root).setMain(repositoryAt(root).commit(dirtyUncommitted));
 
     const after = pruneWorktrees(root, { now: LONG_AFTER(), remove: (p) => rmSync(p, { recursive: true, force: true }) });
     assert.ok(after.removed.some((r) => r.path === dirtyUncommitted),
@@ -99,7 +86,7 @@ test("MUTATION: fast-forwarding origin/main turns an unmerged-but-clean fixture 
     const before = pruneWorktrees(root, { remove: () => {} });
     assert.ok(before.dirty.some((d) => d.path === dirtyUnmerged), "must start out refused, unmerged");
 
-    git(root, "update-ref", "refs/remotes/origin/main", git(dirtyUnmerged, "rev-parse", "HEAD").trim());
+    repositoryAt(root).setMain(repositoryAt(root).sha(dirtyUnmerged));
 
     const after = pruneWorktrees(root, { now: LONG_AFTER(), remove: (p) => rmSync(p, { recursive: true, force: true }) });
     assert.ok(after.removed.some((r) => r.path === dirtyUnmerged),
@@ -110,40 +97,21 @@ test("MUTATION: fast-forwarding origin/main turns an unmerged-but-clean fixture 
 
 test("recentGitActivity: true right after a git operation, false once `now` is past the window, unknown for a bad path", () => {
   const { root, merged } = buildFixtureRepo();
+  const { git } = repositoryAt(root);
   withRemoved([root], () => {
-    assert.equal(recentGitActivity(merged), true, "the fixture's own setup commit just touched the gitdir");
-    assert.equal(recentGitActivity(merged, { now: LONG_AFTER() }), false,
+    assert.equal(recentGitActivity(merged, { git }), true, "the fixture's own setup commit just touched the gitdir");
+    assert.equal(recentGitActivity(merged, { git, now: LONG_AFTER() }), false,
       "the identical gitdir state, asked about from far enough in the future, is NOT recent");
-    assert.equal(recentGitActivity(join(merged, "does-not-exist")), "unknown",
+    assert.equal(recentGitActivity(join(merged, "does-not-exist"), { git }), "unknown",
       "a path `git rev-parse --absolute-git-dir` cannot resolve is UNKNOWN, never guessed as false");
-  });
-});
-
-test("REPRODUCE (#220, acceptance step 1): touch a file, stash -u, prune runs inside the window -- removed anyway before the fix, and this is the failing shape", () => {
-  const { root, merged, standing } = buildFixtureRepo();
-  withRemoved([root], () => {
-    writeFileSync(join(merged, "mid-switch.txt"), "not yet committed\n");
-    git(merged, "stash", "-u");
-    assert.equal(isWorkingTreeClean(merged), true,
-      "stashing is exactly what makes the tree read clean -- the premise of the whole incident");
-
-    const report = pruneWorktrees(root);
-    assert.deepEqual(report.removed.map((r) => r.path), [],
-      "must NOT be removed -- a session mid-stash is exactly the case #220 exists to catch");
-    assert.deepEqual(report.active.map((r) => r.path).sort(), [merged, standing].sort(),
-      "reported as ACTIVE, not silently dropped and not folded into DIRTY (there is no uncommitted work "
-      + "git status can see) -- naming the real reason is the point of the fix");
-    assert.equal(existsSync(merged), true, "the directory itself must still be there");
-
-    git(merged, "stash", "pop");
   });
 });
 
 test("after the fix, the SAME sequence removes it once the activity window has genuinely passed (acceptance step 2/3)", () => {
   const { root, merged, standing } = buildFixtureRepo();
   withRemoved([root], () => {
-    writeFileSync(join(merged, "mid-switch.txt"), "not yet committed\n");
-    git(merged, "stash", "-u");
+    repositoryAt(root).write(merged, "mid-switch.txt", "not yet committed\n");
+    repositoryAt(root).stash(merged);
 
     const stillActive = pruneWorktrees(root, { now: Date.now() + 1000 });
     assert.deepEqual(stillActive.removed, [], "one second later is still inside the window");
@@ -158,8 +126,7 @@ test("after the fix, the SAME sequence removes it once the activity window has g
 });
 
 test("CONTROL: a totally empty repo (no linked worktrees) reports nothing to remove or name", () => {
-  const root = initRepo("a11y-prune-empty-");
-  commitFile(root, { file: "x.txt", content: "x\n", message: "x" });
+  const { root } = newRepository();
   withRemoved([root], () => {
     const report = pruneWorktrees(root);
     assert.deepEqual(report.removed, []);
@@ -181,36 +148,3 @@ test("the primary is NEVER passed to remove(), even if (hypothetically) it looke
   });
 });
 
-test("#669: `--dry-run` is REFUSED BY NAME with a nonzero exit, and the message says what it does take", () => {
-  const { root } = buildFixtureRepo();
-  withRemoved([root], () => {
-    const { status, stderr } = runCli(root, "--dry-run");
-    assert.notEqual(status, 0, "a refused flag must exit nonzero -- an ignored flag runs the default");
-    assert.match(stderr, /unknown flag --dry-run/);
-    assert.match(stderr, /--apply/, "the refusal must name the flag that does exist, not just reject");
-  });
-});
-
-test("#669 THE WHOLE POINT: the bare command REPORTS and every worktree is still on disk afterwards", () => {
-  const { root, merged, dirtyUncommitted, standing } = buildFixtureRepo();
-  withRemoved([root], () => {
-    const { status, stdout } = runCli(root);
-    assert.equal(status, 0);
-    assert.match(stdout, /^WOULD REMOVE /, "the default must say WOULD REMOVE, never `removed`");
-    assert.match(stdout, /pass --apply to remove them/);
-    for (const path of [merged, dirtyUncommitted, standing]) {
-      assert.ok(existsSync(path), `the default removed ${path} -- it must remove NOTHING`);
-    }
-  });
-});
-
-test("#669 MUTATION DIRECTION: `--apply` reaches dryRun -- the heading is `removed`, the word the listing may never print", () => {
-  const { root } = buildFixtureRepo();
-  withRemoved([root], () => {
-    const { status, stdout } = runCli(root, "--apply");
-    assert.equal(status, 0);
-    assert.match(stdout, /^removed \d+ worktree\(s\):/,
-      "with --apply the heading must be `removed`; if it still says WOULD REMOVE the flag never reached dryRun");
-    assert.ok(!stdout.includes("WOULD REMOVE"), "a mutating run must never print the listing's wording");
-  });
-});

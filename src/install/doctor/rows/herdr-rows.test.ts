@@ -212,10 +212,11 @@ test("A11-184: a herdr status file that cannot be read fails one row, with the c
   assert.deepEqual([row.ok, row.detail, row.fix], [false, "the herdr status file cannot be read: it is not valid JSON", "run `atomaut update`, which writes the file again, or check its permissions"]);
 });
 
-test("HEY-341: doctor has an opencode row only on a host that has opencode, and names no opencode install on one that has not", async () => {
+test("HEY-364: doctor says a host has no opencode in an ok row, and names no opencode install there", async () => {
   const without = { exists: (path: string) => !path.endsWith("/opencode") };
   const rows = await herdrRows(without);
-  assert.equal(rows["herdr opencode integration"], undefined);
+  const absent = rows["herdr opencode integration"];
+  assert.deepEqual([absent.ok, absent.detail, absent.fix ?? null], [true, "not installed: this host has no opencode", null]);
   assert.equal(rows["herdr claude integration"].ok, true);
   const unread = await herdrRows({ ...without, herdrIntegrations: () => ({ status: 1, stdout: "", stderr: "refused" }) });
   assert.equal(unread["herdr integrations"].fix, "run `herdr integration install claude` and `herdr integration install codex`");

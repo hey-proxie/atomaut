@@ -65,6 +65,13 @@ test("HEY-100: a needs-a-decision verdict, then a recorded decision, leads to a 
   assert.equal(run.reviewer.started.length, 2, "the same answer starts nothing more");
 });
 
+test("HEY-365: a link recorded after a needs-a-decision verdict answers nothing, so no re-review starts", async () => {
+  const run = await askedRun();
+  await run.decide(`${DESCRIPTION}\n\n## Decisions (Dana, 2026-12-24)\n\n* **Decision:** Linked: NBF-1 blocks NBF-2: NBF-2 needs the route\n`);
+  assert.equal(run.reviewer.started.length, 1);
+  assert.equal(isDecisionVerdictNote(run.entry().handedBack), true, "the person is still asked");
+});
+
 test("HEY-100: a session ask answered after the verdict starts a re-review that quotes the answer", async () => {
   const run = await askedRun();
   answerSession(run, { minute: 28 });

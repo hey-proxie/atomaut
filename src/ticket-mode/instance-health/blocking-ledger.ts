@@ -12,7 +12,7 @@ const CHECKOUT = join(dirname(HERE), "..", "..", "..");
  */
 export const HOLD_MS = 100;
 /** The modules that only pass a spawn on: a frame in one of them is not the call site. Paths from the checkout's root. */
-const SEAMS: readonly string[] = ["src/plugins/real-seams.ts", "plugins/github/gh.ts", "plugins/github/call-counter.ts", "src/agents/herdr-agents.ts", "src/ticket-mode/pool/pool-herdr.ts"];
+const SEAMS: readonly string[] = ["src/plugins/real-seams.ts", "plugins/github/gh.ts", "plugins/github/calls/call-counter.ts", "src/agents/herdr-agents.ts", "src/ticket-mode/pool/pool-herdr.ts"];
 const SYNC_SPAWNS = ["spawnSync", "execFileSync", "execSync"] as const;
 type SyncSpawn = (typeof SYNC_SPAWNS)[number];
 

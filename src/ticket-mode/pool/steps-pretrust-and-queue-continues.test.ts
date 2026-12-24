@@ -148,7 +148,7 @@ test("A11-175: a queued run's plan is read with the paths of each step section, 
 
 /**
  * A world whose pull request 1 the code host holds with the verdict of its checks: `settled` is what the plugin worked out from GitHub's rollup and its required checks (the plugin's own
- * tests, `plugins/github/code-host.test.ts`, and the judge's, `work-gate/pr-orders.test.ts`, hold that reading), and `unrequiredRed` names the red check that holds nothing. What this file
+ * tests, `plugins/github/code-host/code-host.test.ts`, and the judge's, `work-gate/pr-orders.test.ts`, hold that reading), and `unrequiredRed` names the red check that holds nothing. What this file
  * holds is what the board does with that verdict.
  */
 function checksWorld({ settled, unrequiredRed }: { settled: boolean; unrequiredRed?: string[] }) {

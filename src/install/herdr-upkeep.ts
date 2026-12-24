@@ -26,6 +26,7 @@ import { installedPlugin, pluginEntries, type InstalledPlugin, type PluginEntrie
 import { TERMINAL_PLUGIN } from "./terminal.ts";
 import { type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord, unknownToHerdr } from "./herdr/herdr-status.ts";
 import { describeInstalled, missingBuild, movePlugin, restartOwed, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
+import { levelLine } from "../lib/level-line.ts";
 import type { HerdrUpkeepDeps, Lines, PluginReinstallDeps } from "./herdr-upkeep/upkeep-seams.ts";
 
 /** The herdr integrations atomaut needs: the agents it runs (`opencode` since 2026-12-06, when a row could first name it; herdr 0.9.3 lists it `current (v13)`). */
@@ -119,7 +120,10 @@ function keepIntegrations(deps: HerdrUpkeepDeps, lines: Lines): void {
     lines.failed.push(`could not read \`herdr integration status\` (${read.why}), so herdr's integrations were not checked`);
     return;
   }
-  for (const before of read.states.filter((state) => deps.integrations().includes(state.name) && state.state !== "current" && !unknownToHerdr(state))) reinstallIntegration(deps, lines, before);
+  const wanted = deps.integrations();
+  const noOpencode = wanted.includes("opencode") ? null : levelLine("herdr's opencode integration is not installed: this host has no opencode", "info");
+  deps.standing("herdr:opencode", noOpencode, (line) => lines.said.push(line));
+  for (const before of read.states.filter((state) => wanted.includes(state.name) && state.state !== "current" && !unknownToHerdr(state))) reinstallIntegration(deps, lines, before);
 }
 
 /**

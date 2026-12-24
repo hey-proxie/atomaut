@@ -20,7 +20,7 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: "", br
 const LEARN_MEMORY_PULL = ["docs/guide/services.md", "src/ticket-mode/host-pressure/admission.test.ts", "src/ticket-mode/host-pressure/admission.ts", "src/ticket-mode/host-pressure/peaks.ts", "src/ticket-mode/jobserver/service.test.ts"];
 const OWN_RENAME_PLAN = inRepo("docs/adr/0025-a-moved-folder-leaves-a-link-at-its-old-path.md", "docs/guide/services.md", "src/install/doctor.test.ts", "src/install/doctor.ts", "src/install/service.ts", "src/mcp/attention/lanes.test.ts", "src/mcp/needs-attention.ts");
 const WRITER_FILING_PLAN = inRepo("docs/guide/ticket-mode.md", "src/mcp/attention/lanes.ts", "src/mcp/needs-attention.ts", "src/ticket-mode/hook.ts");
-const CI_LIMITS_PLAN = inRepo(".github/workflows/ci.yml", "src/install/doctor.test.ts", "plugins/github/code-host.ts");
+const CI_LIMITS_PLAN = inRepo(".github/workflows/ci.yml", "src/install/doctor.test.ts", "plugins/github/code-host/code-host.ts");
 
 /** A queue of `plans`' tickets (key to paths), each plan read, with room for all of them. */
 const queued = (plans: Record<string, string[]>) =>

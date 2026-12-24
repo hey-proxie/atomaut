@@ -24,6 +24,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { moveFolder, type MovableFolder, type Warn } from "./folder-move.ts";
+import { standingFacts, standingFactsPath } from "./standing-facts.ts";
 
 /** The entries older versions of the lab's playbook have left under the old cache directory after the move. */
 const WRITTEN_BY_THE_PLAYBOOK: readonly string[] = ["lab-jobs"];
@@ -37,7 +38,8 @@ const WRITTEN_BY_THE_PLAYBOOK: readonly string[] = ["lab-jobs"];
  * @returns one line per directory that moved or was set aside; none otherwise
  */
 export function migrateStateDirs({ home, hostPath, warn }: { home: string, hostPath: string, warn: Warn }): string[] {
-  return stateFolders({ home, hostPath }).flatMap((folder) => moveFolder(folder, warn));
+  const standing = standingFacts(standingFactsPath(home));
+  return stateFolders({ home, hostPath }).flatMap((folder) => moveFolder(folder, warn, standing));
 }
 
 /**

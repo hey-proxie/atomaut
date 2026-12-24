@@ -4,10 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { world } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 
-test("HEY-341: a host without opencode installs no opencode integration and logs nothing of it", () => {
+test("HEY-364: a host without opencode installs no opencode integration and says so at its first update only", () => {
   const host = world({ opencode: "not installed", opencodeOn: "nowhere", fail: ["integration install opencode"] });
-  const { said, failed } = host.run();
-  assert.deepEqual([said, failed], [[], []]);
+  const first = host.run();
+  assert.deepEqual([first.said, first.failed], [["herdr's opencode integration is not installed: this host has no opencode level=info"], []]);
+  assert.deepEqual(host.run().said, []);
   assert.ok(!host.calls.includes("integration install opencode"), host.calls.join(", "));
 });
 

@@ -3,6 +3,7 @@
  *
  * @module
  */
+import { attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { PersonHold } from "../../holds/person-hold.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -23,12 +24,16 @@ const NOBODY = JSON.stringify(null);
 
 const SWEEPING = new WeakMap<object, Promise<void>>();
 
+/** The pull requests the code host has said are merged, by pool context, for the life of the process: a merge is not undone. */
+const MERGED = new WeakMap<object, Set<string>>();
+
 /** Place and lift what the queue of `ctx` and its people ask, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
 export function sweepMergeHolds(ctx: PoolContext): Promise<void> | null {
   if (ctx.codeHost.holdFromQueue === undefined) return null;
   const held = recordedHolds(ctx.settings.stateDir);
   if (held === null) return null;
-  const changes = holdChanges(ctx.store.get(), held);
+  const wanted = holdChanges(ctx.store.get(), held);
+  const changes = { ...wanted, place: wanted.place.filter(({ url }) => MERGED.get(ctx)?.has(url) !== true) };
   const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length;
   return count === 0 ? null : joinRunning(SWEEPING, ctx, () => apply(ctx, changes).catch((err: unknown) => log(`the record of held pull requests could not be written: ${messageOf(err)}`)));
 }
@@ -42,13 +47,33 @@ async function apply(ctx: PoolContext, { place, lift, forget, claim }: HoldChang
   for (const url of lift) await lifted(ctx, url);
 }
 
-/** Place the hold on `url` for the ticket `key` through `ctx`, and record whether the host took it. */
+/** Place the hold on `url` for the ticket `key` through `ctx`, and record whether the host took it. A merged pull request gets none (HEY-365). */
 async function placed(ctx: PoolContext, { url, key }: { url: string; key: string }): Promise<void> {
+  if (await hasMerged(ctx, url)) {
+    amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
+    return;
+  }
   if (await mayHaveLetGo(ctx, url)) return lifted(ctx, url);
   const why = await refusalOfAsk(ctx, url, HOLD);
   const refusal = why === null ? {} : { refused: true as const, why };
   amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...(holds[url] === undefined ? {} : withoutKeys(holds[url], "refused", "why")), key, since: ctx.now(), ...refusal } }));
   if (why === null) log(`${key}: ${url} is held from the merge queue`);
+}
+
+/**
+ * Whether the code host of `ctx` says now that the pull request at `url` has merged; a merge is remembered in {@link MERGED}. The queue's own record can be behind it, as for a round that does not carry its pull requests' states. A state that cannot be read is not a merge,
+ * since a missed hold can merge work that is about to change and a needless one is lifted later.
+ */
+async function hasMerged(ctx: PoolContext, url: string): Promise<boolean> {
+  ctx.codeHost.refreshPull?.(url);
+  const read = await attemptAsync(() => ctx.codeHost.readPullState(url));
+  if (!read.ok) {
+    log(`the state of ${url} could not be read (${messageOf(read.error).split("\n")[0]}), so it is held as if open`);
+    return false;
+  }
+  if (read.value !== "MERGED") return false;
+  MERGED.set(ctx, (MERGED.get(ctx) ?? new Set()).add(url));
+  return true;
 }
 
 /**

@@ -120,10 +120,10 @@ function greenServices(): GreenPart<"mode" | "serviceState" | "answers" | "healt
   };
 }
 
-function greenInstalls(): GreenPart<"herdrPlace" | "updateStatus" | "updatesOff" | "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrStatus" | "uiBuild" | "instanceVersion" | "pluginCopies" | "releaseTags"> {
+function greenInstalls(): GreenPart<"herdrPlace" | "updateStatus" | "updatesOff" | "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrStatus" | "standingFolders" | "uiBuild" | "instanceVersion" | "pluginCopies" | "releaseTags"> {
   return {
     herdrPlace: () => ({ kind: "unit", where: "/user.slice/atomaut-herdr.service" }), updateStatus: () => ({ kind: "absent" }), updatesOff: () => false,
-    herdrIntegrations: () => ({ status: 0, stdout: "claude: current (v10)\ncodex: current (v8)\n", stderr: "" }), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, herdrStatus: () => ({ kind: "absent" }),
+    herdrIntegrations: () => ({ status: 0, stdout: "claude: current (v10)\ncodex: current (v8)\n", stderr: "" }), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, herdrStatus: () => ({ kind: "absent" }), standingFolders: () => [],
     uiBuild: () => ({ found: "/t/ui-build", declared: true, looked: "/t/ui-build", version: "v0.280.0" }),
     instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],
   };

@@ -19,7 +19,7 @@ test("HEY-287: a review delivery starts a round from a read of its repository, a
   assert.notEqual(board.entry(1).phase, "finished", "the hinted repository's run has its round");
   assert.equal(board.entry(2).phase, "finished");
   assert.equal(board.reads(2), 0, "and nothing of the other repository is read");
-  assert.equal(board.made("refreshPull"), 1);
+  assert.deepEqual([board.made(`refreshPull ${board.url(1)}`), board.made("refreshPull")], [2, 2], "the hint's, and the merged check before the round's hold, both of the hinted pull request");
   assert.equal(board.made(`readDefaultBranchRed ${OTHER}`), 0);
 });
 

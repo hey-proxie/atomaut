@@ -12,6 +12,19 @@ export const defaultTree = (): string => (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT
 export type RootFileReading = { files: Set<string>, source: "origin/main" | "HEAD" | null };
 let rootFilesReading: RootFileReading | null = null;
 
+const gitRootListing = (repo: string, ref: string): string =>
+  execFileSync("git", ["ls-tree", ref, "--"], { cwd: repo, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+let rootListing = gitRootListing;
+
+/**
+ * A test's stand-in for the one `git ls-tree` this file runs, so a unit test starts no program. What was read before is forgotten.
+ * @param list what `git ls-tree <ref> --` would print in `repo`; it throws where git would fail
+ */
+export function standInRootListing(list: (repo: string, ref: string) => string): void {
+  rootListing = list;
+  rootFilesReading = null;
+}
+
 /**
  * The files the repository has at its root, AND WHICH REF ANSWERED -- #995.
  *
@@ -72,8 +85,7 @@ export function rootFilesOnMain({ repoRoot }: { repoRoot?: string; } = {}): Root
  */
 function refReading(repo: string, ref: "origin/main" | "HEAD"): { files: Set<string>; source: "origin/main" | "HEAD"; } | null {
   try {
-    const listing = execFileSync("git", ["ls-tree", ref, "--"], { cwd: repo, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    return rootFilesFromListing(listing, ref);
+    return rootFilesFromListing(rootListing(repo, ref), ref);
   } catch (error) {
     void error;
     return null;

@@ -33,7 +33,7 @@ const { createBlockingLedger } = await import(${moduleOf("src/ticket-mode/instan
 const { loadReviewerGate } = await import(${moduleOf("src/ticket-mode/reviewer-port/reviewer-port.ts")});
 const { ensureReviewerTokenAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync } = await import(${moduleOf("src/ticket-mode/reviewer-gate/reviewer-start-async.ts")});
 const { defaultGit } = await import(${moduleOf("src/reviewer/reviewer-gate-sync.ts")});
-const { createCodeHost } = await import(${moduleOf("plugins/github/code-host.ts")});
+const { createCodeHost } = await import(${moduleOf("plugins/github/code-host/code-host.ts")});
 const { codexTrustSeam } = await import(${moduleOf("plugins/atomic-reviewer/codex-trust.ts")});
 const { atomicReviewerPort } = await import(${moduleOf("plugins/atomic-reviewer/port.ts")});
 

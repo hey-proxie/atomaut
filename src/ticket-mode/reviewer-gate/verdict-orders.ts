@@ -37,7 +37,7 @@ const checkNameOf = (check: any): string => String(check?.name ?? check?.context
  */
 const newestChecksOf = (pr: any): any[] => newestPerName(withoutSupersededRuns(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup : []));
 
-/** The checks `required` names, or every check when it names none: a null list was not read or could not be, and an empty one is a branch that requires nothing, which counts every check as `pull-feedback.ts` does (A11-175).
+/** The checks `required` names, or every check when it names none: a null list was not read or could not be, and an empty one is a branch that requires nothing, which counts every check as `plugins/github/pulls/pull-feedback.ts` does (A11-175).
  * @param required the names the branch requires, or null when they were not read
  */
 const requiredNames = (required: readonly string[] | null): string[] | null => (required === null || required.length === 0 ? null : [...required]);
@@ -69,7 +69,7 @@ export function settledGreenOf(pr: any, required: readonly string[] | null = nul
  * would wake the reviewer onto a moving head.
  * CALLERS MUST NARROW FIRST with newestPerName: GitHub unions superseded runs into statusCheckRollup, so a
  * raw read answers about every attempt ever made and one cancelled first try reads as a failure --
- * merge-queue.ts carried that defect until #634, and local/bounded-window-reads refuses it at the read.
+ * plugins/github/merge-flow/merge-queue.ts carried that defect until #634, and local/bounded-window-reads refuses it at the read.
  * @param rollup the checks, ALREADY narrowed to the newest run per name
  */
 export function checksSettledGreen(rollup: any[] | null | undefined): boolean | null {

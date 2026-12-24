@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
-import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host.ts";
+import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePluginDeps } from "../../plugins/fakes/deps.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";

@@ -4,6 +4,7 @@ import { WHO_CHARS, withDecision, wordsOf } from "../decisions/answer-decision.t
 import { coveredBy } from "../board-filing/covering.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
+import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
 import { badName, dateOf, nameOf } from "../pool/pool-answer.ts";
 import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "../repo-holds/owning-board.ts";
 import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ticket-source/source.ts";
@@ -85,7 +86,7 @@ export async function trackerWriteRoute(deps: TrackerWriteDeps, request: Readonl
 }
 
 /**
- * `POST /api/tracker/<KEY>/unlink` with `body` `{ other, kind, reason, who?, confirm }` (A11-507): `Removed the relation: <KEY> <relation> <OTHER>: <reason>` recorded in `key`'s Decisions through `deps`, then the
+ * `POST /api/tracker/<KEY>/unlink` with `body` `{ other, kind, reason, who?, confirm }` (A11-507): the removal recorded in `key`'s Decisions ({@link relationEntry}) through `deps`, then the
  * relation removed through its source. A relation the tracker does not have answers `removed: false`, with the decision still recorded.
  */
 async function unlinkTickets(deps: TrackerWriteDeps, key: string, body: Body): Promise<Answer> {
@@ -97,7 +98,7 @@ async function unlinkTickets(deps: TrackerWriteDeps, key: string, body: Body): P
   const unchecked = await relationOtherRefusal(source, { key, other }, "nothing was recorded or removed");
   if (unchecked !== null) return unchecked;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
-  return decidedThen({ deps, key, decision: { text: `Removed the relation: ${said}: ${(body.reason as string).trim()}`, ...whoOf(body) },
+  return decidedThen({ deps, key, decision: { text: relationEntry(kind, { marked: `${UNLINK_MARK} ${said}`, plain: `Removed the relation: ${said}` }, body), ...whoOf(body) },
     act: () => removeRelation(deps, { key, other, kind }), refused: `did not remove the relation: ${said}` });
 }
 
@@ -126,7 +127,7 @@ async function relationOtherRefusal(source: TicketSource, { key, other }: Readon
 }
 
 /**
- * `POST /api/tracker/<KEY>/link` with `{ other, kind, reason, who?, confirm }`: `<KEY> <relation> <OTHER>: <reason>` recorded in the Decisions, then the relation made.
+ * `POST /api/tracker/<KEY>/link` with `{ other, kind, reason, who?, confirm }`: the link recorded in the Decisions ({@link relationEntry}), then the relation made.
  * @param deps what the routes write through
  * @param key the ticket's key, from the path
  * @param body the request's checked body
@@ -140,7 +141,19 @@ async function linkTickets(deps: TrackerWriteDeps, key: string, body: Body): Pro
   const absent = await relationOtherRefusal(source, { key, other }, "nothing was recorded or linked");
   if (absent !== null) return absent;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
-  return decidedThen({ deps, key, decision: { text: `${said}: ${(body.reason as string).trim()}`, ...whoOf(body) }, act: async () => ({ other, kind, ...(await source.link!(key, other, kind)) }), refused: `did not record that ${said}` });
+  return decidedThen({ deps, key, decision: { text: relationEntry(kind, { marked: `${LINK_MARK} ${said}`, plain: said }, body), ...whoOf(body) }, act: async () => ({ other, kind, ...(await source.link!(key, other, kind)) }), refused: `did not record that ${said}` });
+}
+
+/**
+ * The Decisions entry of a link or of its removal. A `blocks` or `related` relation asks the ticket's worker for nothing, so its entry opens with the board's mark and is one line, since a later line would carry no mark
+ * (HEY-365). A `duplicate` says whether the ticket's own work is wanted, so it is recorded as a decision, with no mark. PURE.
+ * @param kind the relation
+ * @param said the entry's words before the reason, with the board's mark (`marked`) and without it (`plain`)
+ * @param body the request's checked body, whose `reason` says why
+ */
+function relationEntry(kind: LinkKind, said: Readonly<{ marked: string; plain: string }>, body: Body): string {
+  const reason = (body.reason as string).trim();
+  return kind === "duplicate" ? `${said.plain}: ${reason}` : `${said.marked}: ${reason.replace(/\s+/g, " ")}`;
 }
 
 /**

@@ -85,13 +85,13 @@ function linkTool(deps: TrackerToolDeps): Tool {
   return actionTool({ name: "link", title: "Link two tickets", annotations: WRITES_TRACKER,
     inputSchema: objectSchema({ key: KEY_SCHEMA, other: OTHER_SCHEMA, kind: KIND_SCHEMA, reason: REASON_SCHEMA, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "other", "kind", "reason", "confirm"]),
     description: "Relate two tickets through the board's tracker adapter: key blocks other, they are related, or key is a duplicate of other. Records the relation and the reason in key's Decisions first; "
-      + "a relation the tracker already has is not written again. Needs confirm: true." }, (args) => link(deps, args));
+      + "a blocks or related link asks key's worker for nothing, so an instruction belongs in add_decision. A relation the tracker already has is not written again. Needs confirm: true." }, (args) => link(deps, args));
 }
 
 function unlinkTool(deps: TrackerToolDeps): Tool {
   return actionTool({ name: "unlink", title: "Remove a relation between two tickets", annotations: DESTRUCTIVE_WRITE,
     inputSchema: objectSchema({ key: KEY_SCHEMA, other: OTHER_SCHEMA, kind: KIND_SCHEMA, reason: REASON_SCHEMA, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "other", "kind", "reason", "confirm"]),
-    description: "Remove a relation link made, through the board's tracker adapter, such as a stale blocker: kind means what it means to link (blocks: key blocks other). Records \"Removed the relation: ...\" and the reason "
+    description: "Remove a relation link made, through the board's tracker adapter, such as a stale blocker: kind means what it means to link (blocks: key blocks other). Records \"Unlinked: ...\" (a duplicate: \"Removed the relation: ...\") and the reason "
       + "in key's Decisions first; if that cannot be written, nothing is removed. Says so when the tracker had no such relation. Needs confirm: true." }, (args) => unlink(deps, args));
 }
 

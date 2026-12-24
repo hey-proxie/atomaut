@@ -21,6 +21,7 @@ import type { Generated } from "../generated-files/declared.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { timeOf } from "../../lib/time-of.ts";
 
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
 
@@ -46,12 +47,6 @@ export type QueueAnswer = Readonly<{
   /** The same without the answers that are a round: what is recorded when no round is queued, so a removal whose round did not start is answered again. */
   withoutRound: Readonly<Record<string, QueueHead>>;
 }>;
-
-/**
- * A time, as the brief and the card word it: `2026-10-25T12:21:00Z`.
- * @param at the time in milliseconds since the epoch
- */
-const timeOf = (at: number): string => new Date(at).toISOString().replace(/\.\d+Z$/, "Z");
 
 /** What the code host answers a hold or a release of a pull request: whether the label is now as asked. */
 type HoldCall = (holdFromQueue: NonNullable<PoolContext["codeHost"]["holdFromQueue"]>) => Promise<boolean>;
@@ -133,7 +128,7 @@ const roundIsOver = (entry: Entry): boolean => entry.handedBack === undefined &&
 const queuePullOf = (ctx: PoolContext, entry: Entry, pull: Pull): QueuePull => {
   const unarmedSince = unarmedSinceOf(ctx, entry, pull);
   const { url, read } = pull;
-  return { url, read, canRearm: canAskArmBot(ctx), canReadRuns: ctx.codeHost.readCiRun !== undefined, roundOver: roundIsOver(entry), ...(unarmedSince === undefined ? {} : { unarmedSince }) };
+  return { url, read, now: ctx.now(), canRearm: canAskArmBot(ctx), canReadRuns: ctx.codeHost.readCiRun !== undefined, roundOver: roundIsOver(entry), ...(unarmedSince === undefined ? {} : { unarmedSince }) };
 };
 
 /**
@@ -356,7 +351,7 @@ function jobsToAnswer(failure: QueueFailure): readonly QueueFailureJob[] {
  * @param step.count the removals for failed checks at the head
  * @param step.prior the record of the round the board made before, if any
  */
-async function readFailed(ctx: PoolContext, url: string, { removal, count, prior }: Extract<QueueStep, { do: "read-failure" }>): Promise<FailedRead> {
+export async function readFailed(ctx: PoolContext, url: string, { removal, count, prior }: Pick<Extract<QueueStep, { do: "read-failure" }>, "removal" | "count" | "prior">): Promise<FailedRead> {
   const failure = await readFailure(ctx, url, removal);
   const jobs: ReadJob[] = [];
   for (const job of failure === null ? [] : jobsToAnswer(failure)) jobs.push(await readJob(ctx, job));
@@ -380,7 +375,7 @@ async function readJob(ctx: PoolContext, job: QueueFailureJob): Promise<ReadJob>
  * @param ctx the pool's context, with its code host
  * @param url the address of the pull request
  */
-async function armBotRefusal(ctx: PoolContext, url: string): Promise<string | null> {
+export async function armBotRefusal(ctx: PoolContext, url: string): Promise<string | null> {
   const asked = await attemptAsync(() => requestArmBot(ctx, url));
   if (!asked.ok) return messageOf(asked.error);
   return asked.value;

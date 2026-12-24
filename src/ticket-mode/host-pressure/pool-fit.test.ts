@@ -17,6 +17,8 @@ import { nextStarts } from "../queue-store/queue.ts";
 import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { HostView } from "./admission.ts";
+import { saidWhyIdle } from "../pool-start/start-holds.ts";
+import { IdleReason } from "../background-work/idle-reason.ts";
 import { waitFor, waitKept } from "./pool-fit.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
 
@@ -39,7 +41,8 @@ function hostWith(free: number, { at = 0, state = "calm" }: Readonly<{ at?: numb
 
 test("HEY-143: a run that does not fit waits with its reason, and the pool says why it starts nothing", async () => {
   const run = watched(["NBF-1"], 1);
-  await run.pool.tick();
+  const log = await boardLogOf(() => run.pool.tick());
+  assert.match(log.join(""), /fill: 1 queued that the host cannot take now: NBF-1 \(needs 4\.0 GB\) level=info$/m);
   assert.equal(run.opened(), 0);
   assert.equal(run.entry("NBF-1").phase, "queued");
   const reason = "waits for memory: needs about 4.0 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work";
@@ -270,4 +273,11 @@ test("HEY-172: admission asks the key of the repository the board placed a run i
   await pool.tick();
   assert.equal(made.entry("A11-673").phase, "running");
   assert.equal(pool.figures().runs.holding, null);
+});
+
+test("HEY-364: a preflight that does not pass states no level, since it is a fault of the host and not the board working as meant", async () => {
+  const ctx = { idleSaid: new IdleReason() } as unknown as PoolContext;
+  const log = await boardLogOf(async () => saidWhyIdle(ctx, "the host's preflight disk does not pass (full), so no ticket run starts"));
+  assert.match(log.join(""), /so no ticket run starts$/m);
+  assert.doesNotMatch(log.join(""), /level=/);
 });

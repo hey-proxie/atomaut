@@ -1,6 +1,6 @@
 import type { ExecOptions, ExecResult, PluginDeps } from "../../src/plugins/manifest.ts";
 import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.ts";
-import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack-extension.ts";
+import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.ts";
 
 /** A read of GitHub that answers its text and throws when `gh` fails. */
 export type Gh = (args: string[]) => string;

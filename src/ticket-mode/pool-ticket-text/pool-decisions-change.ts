@@ -2,7 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { asksForWork, decisionsChange } from "../decisions/decisions-change.ts";
+import { asksForWork, decisionsChange, recordsLinksOnly } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { update } from "../pool/pool-state.ts";
@@ -30,7 +30,8 @@ export const holdsSessionDecisions = (entry: Entry): boolean =>
 
 /**
  * Hold a change of the Decisions of a run whose session is open ({@link holdsSessionDecisions}), so that a merge before the session ends is listed (HEY-348), and clear the hold when the change is taken back. A run that was told of a
- * change is briefed with the new text, so the same text read again says nothing; a talk session is told nothing, so there it means the change is gone.
+ * change is briefed with the new text, so the same text read again says nothing; a talk session is told nothing, so there it means the change is gone. A change that only records links ({@link recordsLinksOnly}) is read as no change, so a link
+ * added while a worker runs clears no held decision.
  * A merge is recorded only once the run is finished, ahead of the texts: one that finished with its pull request still open has the hold cleared, or gets a round, by {@link followDecisionsOf}.
  * @param ctx the pool's context, for the queue and the clock
  * @param entry the run and its ticket
@@ -39,7 +40,8 @@ export const holdsSessionDecisions = (entry: Entry): boolean =>
 export function holdSessionDecisionsOf(ctx: PoolContext, entry: Entry, read: TicketRead): void {
   if (entry.briefedAgainst === undefined || !holdsSessionDecisions(entry)) return;
   const change = decisionsChange(entry.briefedAgainst.description, read.description);
-  if (change === null && entry.talk !== true) return;
+  const isNothingToSay = change === null || recordsLinksOnly(change);
+  if (isNothingToSay && entry.talk !== true) return;
   if (asksForWork(change)) update(ctx, (queue) => holdSessionDecision(queue, entry.ticket.key, { added: change.added, now: ctx.now() }));
   else update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key, ctx.now()));
 }

@@ -4,6 +4,7 @@
  * @module
  */
 import type { RunResult, ServiceState } from "../service.ts";
+import type { StandingFacts } from "../migration/standing-facts.ts";
 import type { HerdrIntegration, HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "../herdr-upkeep.ts";
 import { herdrUpkeep } from "../herdr-upkeep.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
@@ -74,6 +75,16 @@ type State = { claude: string; codex: string; opencode: string; ref: string | nu
 
 const isWebUi = (plugin: object): boolean => (plugin as { source?: { repo?: string } }).source?.repo === "herdr-web-ui";
 
+/** What a host has been told once, kept in memory: a world writes no file. */
+function toldOnce(): StandingFacts {
+  const said = new Set<string>();
+  return (key, line, say) => {
+    if (line === null) return void said.delete(key);
+    if (!said.has(key)) say(line);
+    said.add(key);
+  };
+}
+
 /** A world: what it holds (`state`), and what it saw: herdr's calls, the env each ran with, the terminal's restarts and the status files written. */
 class HerdrWorld {
   readonly state: State;
@@ -83,6 +94,7 @@ class HerdrWorld {
   readonly statuses: HerdrStatus[] = [];
 
   private readonly start: Start;
+  private readonly standing = toldOnce();
 
   constructor(start: Start) {
     this.start = start;
@@ -95,7 +107,7 @@ class HerdrWorld {
   deps(): HerdrUpkeepDeps {
     const { start } = this;
     return {
-      herdr: (args, env) => this.herdr(args, env), pluginsJson: () => this.pluginsText(), integrations: () => wantedIntegrations({ env: { PATH: "/usr/bin:/bin" }, home: "/h", exists: (path) => this.exists(path) }),
+      herdr: (args, env) => this.herdr(args, env), pluginsJson: () => this.pluginsText(), standing: this.standing, integrations: () => wantedIntegrations({ env: { PATH: "/usr/bin:/bin" }, home: "/h", exists: (path) => this.exists(path) }),
       remoteTags: (repo) => { this.calls.push(`git ls-remote --tags ${repo}`); return start.remote ?? TAGS; },
       bunDir: () => (start.bun === undefined ? "/h/.bun/bin" : start.bun), path: "/usr/bin:/bin",
       exists: (path) => this.exists(path), realpath: releaseLink, pluginAction: (root, args, env) => this.pluginAction(root, args, env),
