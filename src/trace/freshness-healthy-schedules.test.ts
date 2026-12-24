@@ -22,6 +22,10 @@ const FIRST_TICK = START + 3 * TICK;
  */
 const SEEDS = Array.from({ length: 200 }, (_, index) => index + 1);
 const CYCLES = 6;
+/** The turns of the old rollout, and what pads each one's id: together past the mebibyte `oldRollout` owes the reader, which the assertion below holds. */
+const OLD_TURNS = 300;
+const OLD_ID_TAIL = "x".repeat(4000);
+assert.ok(OLD_TURNS * OLD_ID_TAIL.length > 1024 * 1024, "the old turns are more than the reader's first tail");
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const usage = (output: number) => ({ input_tokens: 2, output_tokens: output, cache_read_input_tokens: 6448, cache_creation_input_tokens: 100, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 100 } });
@@ -163,13 +167,14 @@ function world(seed: number) {
 
 /**
  * An old Codex reviewer rollout. The ingest reads the Claude sessions and then the Codex rollouts, so when the store is rebuilt from nothing its end holds these two-day-old turns, more than a mebibyte of them, because the reader looks at a one-mebibyte tail first.
+ * The mebibyte is in a few long response ids and not in thousands of short turns: every tick parses every stored line, so the count is what a schedule pays for, and a long string costs little.
  * @param codexRoot the Codex sessions directory
  */
 function oldRollout(codexRoot: string) {
   const dir = join(codexRoot, "2026", "10", "02");
   mkdirSync(dir, { recursive: true });
   const base = Date.parse("2026-10-02T00:00:00Z");
-  const lines = Array.from({ length: 4000 }, (_, k) => JSON.stringify({ type: "token_usage_record", timestamp: iso(base + k * 1000), payload: { response_id: `resp_old_${k}`, usage: { input_tokens: 2, cached_input_tokens: 0, output_tokens: 50 } } }));
+  const lines = Array.from({ length: OLD_TURNS }, (_, k) => JSON.stringify({ type: "token_usage_record", timestamp: iso(base + k * 1000), payload: { response_id: `resp_old_${k}_${OLD_ID_TAIL}`, usage: { input_tokens: 2, cached_input_tokens: 0, output_tokens: 50 } } }));
   appendFileSync(join(dir, "rollout-old.jsonl"), `${lines.join("\n")}\n`);
 }
 

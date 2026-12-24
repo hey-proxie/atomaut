@@ -27,6 +27,10 @@ const PARKED = { kind: "needs-human", reason: "which design?", escalation: "rese
 
 type Over = (fixture: ReturnType<typeof poolFixture>) => Partial<PoolDeps>;
 
+/** For a test whose claim holds no time: looks with next to no wait. The tests that say "within 2 s" run on the board's own timing. */
+const SHORT = { gatherMs: 10, betweenMs: 10 };
+const soon: Over = () => ({ lookTiming: SHORT });
+
 /** {@link listening} with {@link KEY} started, its dependencies changed by `over`, and seen working by a pass. */
 async function working(over?: Over) {
   const made = await listening([KEY], over);
@@ -96,7 +100,7 @@ test("HEY-281: a run that exits is read within 2 s, and a pass ends it only once
 });
 
 test("HEY-281: a quick look's miss after a pass's own keeps the next pass from ending the run for 10 s", async () => {
-  const made = await working();
+  const made = await working(soon);
   made.status.delete(NAME);
   await made.pool.tick();
   await made.looked(exitedLine(PANE));
@@ -108,7 +112,7 @@ test("HEY-281: a quick look's miss after a pass's own keeps the next pass from e
 });
 
 test("HEY-281: a parked run missing from two quick looks keeps its workspace", async () => {
-  const made = await working();
+  const made = await working(soon);
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
   await made.pool.tick();
@@ -142,7 +146,7 @@ test("HEY-281: a run is settled within 2 s while another is starting", async () 
 });
 
 test("HEY-281: a run that stops with no outcome is not ended by a quick look, and the next pass ends it as before", async () => {
-  const made = await working();
+  const made = await working(soon);
   made.status.set(NAME, "done");
   await made.looked(statusLine(PANE, "done"));
   assert.deepEqual([made.run().phase, made.run().fallbacks], ["running", undefined]);
@@ -151,7 +155,7 @@ test("HEY-281: a run that stops with no outcome is not ended by a quick look, an
 });
 
 test("HEY-281: a repeated or reordered event changes nothing", async () => {
-  const made = await working();
+  const made = await working(soon);
   const before = JSON.stringify(made.store.get());
   for (const status of ["idle", "idle", "blocked", "done"]) await made.looked(statusLine(PANE, status));
   assert.equal(JSON.stringify(made.store.get()), before, "the status comes from the listing, which says working");
@@ -161,6 +165,7 @@ test("HEY-281: a repeated or reordered event changes nothing", async () => {
 test("HEY-281: quick looks send no prompt for a wait, so a refused one uses up no wake try", async () => {
   const refusing = { on: false };
   const made = await working((fixture) => ({
+    lookTiming: SHORT,
     herdrAsync: async (args) => {
       if (refusing.on && args.includes("prompt")) throw new Error("agent_busy");
       return fixture.herdr.run(args);
@@ -178,7 +183,7 @@ test("HEY-281: quick looks send no prompt for a wait, so a refused one uses up n
 });
 
 test("HEY-281: a safety prompt still on screen a moment after a quick look declined it is not declined again", async () => {
-  const made = await working();
+  const made = await working(soon);
   made.status.set(NAME, "blocked");
   made.herdr.screens.set(PANE, DANGEROUS_RM);
   await made.looked(statusLine(PANE, "blocked"));
@@ -189,7 +194,7 @@ test("HEY-281: a safety prompt still on screen a moment after a quick look decli
 });
 
 test("HEY-281: a quick look does not decline again what a pass just declined, and does decline another command", async () => {
-  const made = await working();
+  const made = await working(soon);
   made.status.set(NAME, "blocked");
   made.herdr.screens.set(PANE, DANGEROUS_RM);
   await made.pool.tick();
@@ -203,6 +208,7 @@ test("HEY-281: a quick look does not decline again what a pass just declined, an
 test("HEY-281: a quick look does not tell a run of a declined prompt: the next pass does", async () => {
   const refusing = { on: true };
   const made = await working((fixture) => ({
+    lookTiming: SHORT,
     herdrAsync: async (args) => {
       if (refusing.on && args.includes("prompt")) throw new Error("agent_blocked");
       return fixture.herdr.run(args);
@@ -220,7 +226,7 @@ test("HEY-281: a quick look does not tell a run of a declined prompt: the next p
 });
 
 test("HEY-281: quick looks count no sighting of a dialog the board cannot classify, so a fresh agent still takes two passes", async () => {
-  const made = await working();
+  const made = await working(soon);
   made.status.set(NAME, "blocked");
   made.herdr.screens.set(PANE, ASK_USER);
   await made.looked(statusLine(PANE, "blocked"));
@@ -232,7 +238,7 @@ test("HEY-281: quick looks count no sighting of a dialog the board cannot classi
 });
 
 test("HEY-281: a quick look leaves a run not yet seen up to its start and the pass", async () => {
-  const made = await listening();
+  const made = await listening([KEY], soon);
   await made.pool.tick();
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
@@ -250,4 +256,12 @@ test("HEY-281: with the subscription dropped the timer's pass still finds the ch
   const before = made.listings();
   await made.socket.listen();
   await within(2_000, "the pass the new connection asks for", () => made.listings() > before);
+});
+
+test("a look waits for the timing the pool was given, and not for the board's own", async () => {
+  const made = await working(() => ({ lookTiming: { gatherMs: 60_000, betweenMs: 60_000 } }));
+  const before = made.listings();
+  made.socket.emit(statusLine(PANE, "idle"));
+  await new Promise((done) => setTimeout(done, 1_500));
+  assert.equal(made.listings(), before, "the board's own timing makes the look after 300 ms");
 });
