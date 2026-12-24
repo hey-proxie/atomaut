@@ -21,15 +21,20 @@ const CLEAN_CODE: Linter.Config[] = [
 const rulesToAdopt = JSON.parse(readFileSync(new URL("./lint-rules-to-adopt.json", import.meta.url), "utf8")) as string[];
 const NOT_YET_ADOPTED: Linter.Config = { rules: Object.fromEntries(rulesToAdopt.map((rule) => [rule, "off"])) };
 
-/** A11-188: an `.astro` file's frontmatter takes the same rules as a `.ts` file: every entry that applies to all source files also applies to `.astro`. */
+/**
+ * A11-188: an `.astro` file's frontmatter takes the same rules as a `.ts` file: every entry that applies to all source files also applies to `.astro`.
+ * @param entry the config entry to widen
+ */
 const withAstro = (entry: Linter.Config): Linter.Config =>
   entry.files?.some((pattern) => typeof pattern === "string" && pattern.includes("{js,")) ? { ...entry, files: [...entry.files, "**/*.astro"] } : entry;
 
-// A11-433: NO NEW SYNCHRONOUS SPAWN OR HERDR CALL IN THE BOARD. Such a call holds the board loop for as long as it takes, the most-fixed bug class since August (A11-282, A11-377, A11-395).
-// The files that still make one are `blocking-calls.baseline.json`'s `files`, which only shrinks, and its `commands`, the CLI entry points a person runs, by name; both are read here, so
-// the list has one home. src/packaging/blocking-calls-ratchet.test.ts holds the list to the tree and to its base. `scripts/lint-cache.ts` keys the cache on the JSON too.
+/**
+ * A11-433: NO NEW SYNCHRONOUS SPAWN OR HERDR CALL IN THE BOARD. Such a call holds the board loop for as long as it takes, the most-fixed bug class since August (A11-282, A11-377, A11-395).
+ * The files that still make one are `blocking-calls.baseline.json`'s `files`, which only shrinks, and its `commands`, the CLI entry points a person runs, by name; both are read here, so
+ * the list has one home. src/packaging/blocking-calls-ratchet.test.ts holds the list to the tree and to its base. `scripts/lint-cache.ts` keys the cache on the JSON too.
+ */
 const blockingCalls = JSON.parse(readFileSync(new URL("./blocking-calls.baseline.json", import.meta.url), "utf8")) as { files: string[]; commands: Record<string, string> };
-// A spawn reached by a computed name (`cp["execSync"]`) or through an alias (`const s = cp.spawnSync`) is not seen here; the run-time ledger (`blocking-ledger.ts`) still times it.
+/** A spawn reached by a computed name (`cp["execSync"]`) or through an alias (`const s = cp.spawnSync`) is not seen here; the run-time ledger (`blocking-ledger.ts`) still times it. */
 const SYNC_SPAWN = "/^(?:spawnSync|execFileSync|execSync)$/";
 const SYNC_HERDR = "/^(?:herdrRun|readAgents|readAgentSessions|openPane|closedNote)$/";
 const BLOCKING_CALL = "A11-433: a synchronous spawn or herdr call holds the board loop for as long as it takes. Use the asynchronous form (`realExecAsync`, `ctx.herdrCall`, the code host's promise "
@@ -51,15 +56,23 @@ const blockingCallBan = {
   },
 };
 
+/** Dependencies, vendored tarballs, and the UI package's build and generated types (A11-188). */
+const NOT_SOURCE: Linter.Config = { ignores: ["node_modules/**", "ui/dist/**", "ui/.astro/**", "vendor/**"] };
+
+/**
+ * A11-188: the UI package's `.astro` files, through eslint-plugin-astro's parser (its `recommended` config sets the parser and the Astro rules).
+ * The last entry of `recommended` names no `files`, so it is scoped here: the Astro rules judge `.astro` files and no `.ts` file.
+ */
+const ASTRO: Linter.Config[] = astro.configs["flat/recommended"].map((entry) => ({ ...entry, files: entry.files ?? ["**/*.astro"] }));
+
+/** A11-188: `.tsx` is the UI package's React islands; it takes the same parser as `.ts`. */
+const TYPESCRIPT_PARSER: Linter.Config = { files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser } };
+
 export default [
-  // The UI package's build and its generated types are not source (A11-188).
-  { ignores: ["node_modules/**", "ui/dist/**", "ui/.astro/**", "vendor/**"] },
-  // A11-188: the UI package's `.astro` files, through eslint-plugin-astro's parser (its `recommended` config sets the parser and the Astro rules).
-  // The last entry of `recommended` names no `files`, so it is scoped here: the Astro rules judge `.astro` files and no `.ts` file.
-  ...astro.configs["flat/recommended"].map((entry) => ({ ...entry, files: entry.files ?? ["**/*.astro"] })),
+  NOT_SOURCE,
+  ...ASTRO,
   ...CLEAN_CODE.map(withAstro),
   NOT_YET_ADOPTED,
-  // A11-188: `.tsx` is the UI package's React islands; it takes the same parser as `.ts`.
-  { files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser } },
+  TYPESCRIPT_PARSER,
   blockingCallBan,
 ];
