@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { fixRunning, pullOf, type Git } from "./running.ts";
+import { commitsHeld, fixRunning, pullOf, type Git } from "./running.ts";
 
 const GIT_ENV = sandboxGitEnv();
 const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...args], { cwd, env: GIT_ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -78,4 +78,37 @@ test("A11-516: an address names its repository and number, and anything else nam
   assert.deepEqual(pullOf("https://github.com/a11ign/agent-org/pull/2145/files#diff-1"), { repo: "a11ign/agent-org", number: 2145 }, "an address of one of its pages names it too");
   assert.equal(pullOf("https://github.com/a11ign/agent-org/issues/2145"), null);
   assert.equal(pullOf("https://github.com/a11ign/agent-org/pull/2145x"), null);
+});
+
+test("HEY-355: a release folder, a main folder and a checkout install each say which commits their history holds", async () => {
+  const { folder, merge, work } = install();
+  const later = git(work, "rev-parse", "HEAD");
+  const unknown = "0".repeat(40);
+  const heldIn = async (toolRoot: string) => commitsHeld([merge, later, unknown, "--all"], { toolRoot });
+  assert.deepEqual(await heldIn(folder("v0.372.3")), { held: new Set([merge, later]) });
+  assert.deepEqual(await heldIn(folder("v0.372.2")), { held: new Set() });
+  assert.deepEqual(await heldIn(folder(`main-${merge.slice(0, 7)}`)), { held: new Set([merge]) });
+  assert.deepEqual(await heldIn(work), { held: new Set([merge, later]) });
+  git(work, "checkout", "--quiet", "v0.372.2");
+  assert.deepEqual(await heldIn(work), { held: new Set() });
+});
+
+test("HEY-355: a history git cannot read is unknown, with its reason, and never an empty answer", async () => {
+  const { folder, merge } = install();
+  assert.deepEqual(await commitsHeld([merge], { toolRoot: folder("v9.9.9") }), { unknown: `git cannot read the history of v9.9.9 in ${join(folder("v9.9.9"), "..", "..", "repo.git")}` });
+  assert.deepEqual(await commitsHeld([merge], { toolRoot: folder("scratch") }), { unknown: `${folder("scratch")} is neither a release nor a main folder` });
+  const diesAt = (command: string): Git => async (_cwd, args) => ({ status: args[0] === command ? null : 0, stdout: "" });
+  for (const command of ["rev-parse", "cat-file", "merge-base"]) {
+    assert.equal("unknown" in (await commitsHeld([merge], { toolRoot: "/nowhere/versions/v0.372.3", git: diesAt(command) })), true, `${command} that did not run`);
+  }
+});
+
+test("HEY-355: after one git call that did not run, no further commit is asked about", async () => {
+  const asked: string[] = [];
+  const hung: Git = async (_cwd, args) => {
+    asked.push(args[0]!);
+    return { status: args[0] === "cat-file" ? null : 0, stdout: "" };
+  };
+  await commitsHeld(["a".repeat(40), "b".repeat(40)], { toolRoot: "/nowhere/versions/v0.372.3", git: hung });
+  assert.deepEqual(asked, ["rev-parse", "cat-file"]);
 });
