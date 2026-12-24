@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { main, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE, defaultBinDir, protectedPaths } from "../worker-files/worker-files.ts";
-import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../local-review-record.ts";
+import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../pull-opening/local-review-record.ts";
 import { bash, FAKE_READS } from "./tool-call-fixture.ts";
 
 test("a worker opens a draft and nothing past it: ready, merge, review, reviewers, workflows, force pushes and assumego are refused", () => {

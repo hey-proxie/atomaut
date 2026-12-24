@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/diff-base.ts";
+import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/diff-base.ts";
 
 /** The default branch of the tree `git` reads (`origin/HEAD`), else `main`, the only branch accepted when the default cannot be read. */
 export function defaultBranchOf(git: (args: string[]) => string): string {

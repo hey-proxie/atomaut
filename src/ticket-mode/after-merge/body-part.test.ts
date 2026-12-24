@@ -13,7 +13,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { main, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
 import { POST_MERGE_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
-import { readTicketContext, type TicketContext } from "../pr-open-ticket.ts";
+import { readTicketContext, type TicketContext } from "../pull-opening/pr-open-ticket.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { briefText } from "../worker-files/worker-files.ts";

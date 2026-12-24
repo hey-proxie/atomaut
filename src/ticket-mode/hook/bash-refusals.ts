@@ -14,7 +14,7 @@ import { CAP_PLANNER_FILE } from "../cap-files.ts";
 import { CYCLE_PLANNER_FILE } from "../cycle-files.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions-files.ts";
 import { IDLE_FILL_FILE } from "../idle-fill/ledger.ts";
-import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../local-review-record.ts";
+import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../pull-opening/local-review-record.ts";
 import { OPERATOR_LEDGER_FILE } from "../operator/ledger.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "../plan-claims/path-claims.ts";
 import { MOVED_TICKETS_FILE } from "../repo-holds/move-record.ts";

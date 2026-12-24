@@ -13,7 +13,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../review/review-eval.ts";
 import { codexReview } from "../run-eval/codex-reviewer.ts";
-import { runLocalReview } from "./local-review.ts";
+import { runLocalReview } from "./pull-opening/local-review.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 

@@ -6,7 +6,7 @@ import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../src/review/review-eval.ts";
 import { codexReviewCounted } from "../src/run-eval/codex-reviewer.ts";
 import { countingReview } from "../src/run-eval/local-review.ts";
-import { runLocalReview } from "../src/ticket-mode/local-review.ts";
+import { runLocalReview } from "../src/ticket-mode/pull-opening/local-review.ts";
 
 const BIG_BUFFER = 256 * 1024 * 1024;
 const runAsync = promisify(execFile);

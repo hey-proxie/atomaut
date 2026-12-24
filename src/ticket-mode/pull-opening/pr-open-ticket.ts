@@ -6,22 +6,22 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { CI_BODY_REPORTS, type BodyReport, type DiffReading } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pulls/pr-open-region.ts";
-import { declaredRegionFiles, splitRegionEntry } from "../specs/region-paths.ts";
-import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
-import { pathsAsRegion } from "./plan-claims/overlap.ts";
-import { refuse, ticketClosesReport } from "./ticket-source/ticket-references.ts";
-import type { TicketSettings } from "./settings/settings.ts";
-import { DEFAULT_KEYWORDS, type Keywords, type Ticket, type TicketSource } from "./ticket-source/source.ts";
-import { ticketDir, ticketFolder } from "./ticket-source/ticket-paths.ts";
-import { READY_FILE } from "./worker-files/worker-files.ts";
+import { CI_BODY_REPORTS, type BodyReport, type DiffReading } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
+import { declaredRegionFiles, splitRegionEntry } from "../../specs/region-paths.ts";
+import { activatePlugins, realPluginDeps } from "../../plugins/active.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { pathsAsRegion } from "../plan-claims/overlap.ts";
+import { refuse, ticketClosesReport } from "../ticket-source/ticket-references.ts";
+import type { TicketSettings } from "../settings/settings.ts";
+import { DEFAULT_KEYWORDS, type Keywords, type Ticket, type TicketSource } from "../ticket-source/source.ts";
+import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { READY_FILE } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews, type LocalReviewRecord } from "./local-review-record.ts";
-import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
+import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
-import { gateHelpers } from "../plugins/reviewing-gate.ts";
-import { afterMergeRunsOf, type AfterMergeRun } from "./after-merge/body-part.ts";
+import { gateHelpers } from "../../plugins/reviewing-gate.ts";
+import { afterMergeRunsOf, type AfterMergeRun } from "../after-merge/body-part.ts";
 
 /**
  * A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. Plain

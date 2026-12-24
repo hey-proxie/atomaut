@@ -22,7 +22,7 @@ import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
 import { LIVE_HOST_RULE } from "../brief-text/live-host-rule.ts";
-import { localReviewStep } from "../local-review-record.ts";
+import { localReviewStep } from "../pull-opening/local-review-record.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
 import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";

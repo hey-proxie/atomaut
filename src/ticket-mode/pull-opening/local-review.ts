@@ -1,8 +1,8 @@
 // @ts-check
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/diff-base.ts";
-import { BRIEF_FILE } from "./worker-files/worker-files.ts";
+import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/diff-base.ts";
+import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_RECORD_FILE, type LocalVerdict, short, writeLocalReview } from "./local-review-record.ts";
 
 /** Where the ticket's run keeps each review's diff and reply, beside its outcome file. */
