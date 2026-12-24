@@ -4,11 +4,11 @@
 import { basename, isAbsolute, resolve } from "node:path";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Profile, ProfileRepo } from "./onboard-profile.ts";
-import { pickRepositories, type PickedRepository } from "./onboard-repos.ts";
+import { offerOrganisation, pickRepositories, type PickedRepository, type PickerDeps } from "./onboard-repos.ts";
 import { PromptCancelled } from "../prompts.ts";
 import { repoCloneArgs } from "../../ticket-port/repo-args.ts";
 import { expandHome, inHome } from "./home-paths.ts";
-import { isObject } from "./host-file.ts";
+import { isObject, ticketsOf } from "./host-file.ts";
 import { firstLine } from "./program-lines.ts";
 import { type OnboardOptions, OnboardRefusal, type Session } from "./run-inputs.ts";
 
@@ -114,12 +114,37 @@ export async function pickedRepositories(held: Readonly<Record<string, string>>,
 }
 
 async function pickOrRefuse(held: Readonly<Record<string, string>>, repositories: NonNullable<CodeHost["repositories"]>, deps: Session): Promise<PickedRepository[] | null> {
+  return refusingCancel(() => pickRepositories(held, pickerDepsOf(repositories, deps)));
+}
+
+function pickerDepsOf(repositories: NonNullable<CodeHost["repositories"]>, deps: Session): PickerDeps {
+  return { cwd: deps.cwd, home: deps.home, repositories, prompts: deps.prompts, out: deps.say, isDirectory: deps.isDirectory, exists: deps.exists, readFile: deps.readFile, listDir: deps.listDir };
+}
+
+/** What `ask` answers; a prompt the person stopped is onboard's refusal. */
+async function refusingCancel<T>(ask: () => Promise<T>): Promise<T> {
   try {
-    return await pickRepositories(held, { cwd: deps.cwd, home: deps.home, repositories, prompts: deps.prompts, out: deps.say, isDirectory: deps.isDirectory, exists: deps.exists, readFile: deps.readFile, listDir: deps.listDir });
+    return await ask();
   } catch (error) {
     if (error instanceof PromptCancelled) throw new OnboardRefusal("onboard was stopped at the repositories, and its other steps did not run");
     throw error;
   }
+}
+
+/**
+ * What onboard writes as `tickets.cloneOrganisation`: true when the profile says so, or when a person at a terminal says yes to the one question; else undefined, and nothing is written. A host file or a profile that already answers is not asked about.
+ * @param input what the answer is read from
+ * @param input.clones the clone map onboard writes
+ * @param input.profile the profile being set up, or null without one
+ * @param input.host the host file as an object
+ * @param deps the session's dependencies
+ */
+export async function cloneOrganisationAnswer({ clones, profile, host }: Readonly<{ clones: Record<string, string>; profile: Profile | null; host: Record<string, unknown> }>, deps: Session): Promise<true | undefined> {
+  if (profile?.cloneOrganisation !== undefined) return profile.cloneOrganisation || undefined;
+  if (!deps.interactive || ticketsOf(host).cloneOrganisation !== undefined) return undefined;
+  const repositories = deps.codeHost().repositories;
+  if (repositories === undefined) return undefined;
+  return (await refusingCancel(() => offerOrganisation(clones, pickerDepsOf(repositories, deps)))) || undefined;
 }
 
 /**

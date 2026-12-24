@@ -1,5 +1,6 @@
 import { basename, isAbsolute, join, resolve } from "node:path";
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../plugins/contracts/code-host.ts";
+import { organisationsAmong } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
 import { surroundingsOf, type Checkout, type Surroundings } from "./onboard-surroundings.ts";
 import type { Choice, Prompts } from "../prompts.ts";
@@ -82,6 +83,32 @@ export async function pickRepositories(clones: Held, deps: PickerDeps): Promise<
   if (rows === null) return null;
   deps.out.note(`\n${summaryOf([...rows, ...keptRows(rows, held, surroundings)], surroundings)}\n`);
   return rows.filter(({ ok, picked, fullName }) => ok && picked && fullName !== null).map(({ name, path, fullName }) => ({ name, path, fullName: fullName! })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The organisations of the chosen repositories, and how many of their live repositories were not chosen. */
+type Others = Readonly<{ organisations: readonly string[]; count: number }>;
+
+/**
+ * Asks whether the board may clone every other repository of the chosen ones' organisations by itself, default no. Nothing is asked, and the answer is no, when they have no other live repository or a list cannot be read.
+ * @param clones the chosen repositories, each name with its path
+ * @param deps the picker's dependencies
+ * @throws PromptCancelled when the person stops the prompt
+ */
+export async function offerOrganisation(clones: Held, deps: PickerDeps): Promise<boolean> {
+  const others = othersOf(clones, deps);
+  if (others === null || others.count === 0) return false;
+  const message = `Let the board clone every other repository of ${others.organisations.join(", ")} by itself? ${others.count} now, and new ones as they are made`;
+  return deps.prompts.confirm({ message, initial: false });
+}
+
+/** What {@link offerOrganisation} asks about, for the repositories of `clones`, read through `deps`, or null when a list cannot be read. A clone of no repository of the code host's counts for nothing. */
+function othersOf(clones: Held, deps: PickerDeps): Others | null {
+  const surroundings = surroundingsOf(deps);
+  const chosen = Object.values(heldOf(clones, surroundings)).flatMap((path) => surroundings.repositoryOf(path)?.fullName ?? []);
+  const organisations = organisationsAmong(chosen);
+  const lists = organisations.map((login) => deps.repositories.readRepositories({ login, kind: "organisation" }));
+  if (lists.includes(null)) return null;
+  return { organisations, count: lists.flatMap((list) => list ?? []).filter(({ fullName }) => !chosen.some((name) => same(name, fullName))).length };
 }
 
 async function pickFromFolder({ found, folderRead, held, deps, surroundings }: Readonly<{ found: readonly Checkout[]; folderRead: boolean; held: Held; deps: PickerDeps; surroundings: Surroundings }>): Promise<Row[]> {

@@ -13,15 +13,15 @@ import { isAbsolute } from "node:path";
 import type { Repair } from "../../../plugins/manifest.ts";
 
 /**
- * The repair of a declared repository with no clone (A11-500): cloned beside the others and recorded in `clones`, as the board clones one a plan names. A clone the code host refuses is the account's to grant, so that
+ * The repair of a declared repository with no clone (A11-500): cloned beside the others and recorded in `clones`, as the board clones one a plan names when it may. A clone the code host refuses is the account's to grant, so that
  * failure says it is left for a person (`access`); any other failure (a timeout, a folder taken) is said as it is.
  */
 /** What git says when the code host refuses the account a clone: not found (a private repository it cannot see), denied, or an authentication failure. */
 const REFUSED_BY_HOST = /not found|denied|permission|authentication|could not read username|\b40[13]\b/i;
 
 /**
- * One row listing every live repository of the organisation this machine has no clone of (A11-355). It is a warning, not a failure: the board clones each one itself, on its own sweep and the moment a plan or a worker names it, so the
- * row says what is still to come and does not stop an install. A list the code host would not give is said too, and a row that finds none missing is green.
+ * One row for the live repositories of the organisation this machine has no clone of (A11-355). With `tickets.cloneOrganisation` off it is green and says how many, which is by choice. On, it is a warning, not a failure: the board clones each
+ * one itself, on its own sweep and the moment a plan or a worker names it. A list the code host would not give is said too, and a row that finds none missing is green.
  * @param settings The host file's ticket settings, or null when there are none.
  * @param deps The doctor's dependencies, with the listing of the organisation's repositories.
  */
@@ -32,8 +32,19 @@ export function organisationCloneCheck(settings: TicketSettings | null, deps: Do
   const reading = listingOf(() => list(settings.clones));
   if ("unreadable" in reading) return [unreadableListingRow(name, reading.unreadable)];
   if (reading.uncloned.length === 0) return [ok(name, "every live repository of the organisation has a clone")];
-  return [warned(name, `${reading.uncloned.length} live ${reading.uncloned.length === 1 ? "repository" : "repositories"} of the organisation ${reading.uncloned.length === 1 ? "has" : "have"} no clone: ${reading.uncloned.join(", ")}`,
-    "the board clones each one on its next sweep (every few minutes), and the moment a plan or a worker names it")];
+  return [settings.cloneOrganisation === true ? clonesToComeRow(name, reading.uncloned) : ok(name, `${countOf(reading.uncloned)} no clone, by choice: the board clones only the repositories a person picked (\`tickets.cloneOrganisation\` is off)`)];
+}
+
+/** "3 live repositories of the organisation have", for the repositories `uncloned`. */
+const countOf = (uncloned: readonly string[]): string => `${uncloned.length} live ${uncloned.length === 1 ? "repository" : "repositories"} of the organisation ${uncloned.length === 1 ? "has" : "have"}`;
+
+/**
+ * The warning row for repositories the board is still to clone.
+ * @param name the row's name
+ * @param uncloned the repositories with no clone
+ */
+function clonesToComeRow(name: string, uncloned: readonly string[]): Check {
+  return warned(name, `${countOf(uncloned)} no clone: ${uncloned.join(", ")}`, "the board clones each one on its next sweep (every few minutes), and the moment a plan or a worker names it");
 }
 
 /**

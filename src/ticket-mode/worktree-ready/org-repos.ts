@@ -78,13 +78,21 @@ function listingOf(clones: Clones, codeHost: CodeHost): Readonly<{ listing: Code
 }
 
 /**
- * The organisations the machine's clones belong to: the owners of their `origin` remotes, in the order the clones are listed. An owner of a single clone is one only when it is the only owner: a clone of a person's fork beside
- * the organisation's own does not make the person's account an organisation whose every repository the board would clone.
+ * The organisations the machine's clones belong to: {@link organisationsAmong} the repositories of their `origin` remotes, in the order the clones are listed.
  * @param clones the machine's clones, by the host file's key
  * @param codeHost the code host that names the repositories
  */
 export function ownersOf(clones: Clones, codeHost: CodeHost): readonly string[] {
-  const owners = [...originsOf(clones, codeHost).values()].map(({ fullName }) => fullName.split("/")[0]);
+  return organisationsAmong([...originsOf(clones, codeHost).values()].map(({ fullName }) => fullName));
+}
+
+/**
+ * The owners the repositories `fullNames` make an organisation of. An owner of a single one is one only when it is the only owner: a clone of a person's fork beside the organisation's own does not make the person's account an organisation whose every
+ * repository the board would clone.
+ * @param fullNames the `owner/name` of each clone, in the order the clones are listed
+ */
+export function organisationsAmong(fullNames: readonly string[]): readonly string[] {
+  const owners = fullNames.map((fullName) => fullName.split("/")[0]);
   const once = owners.filter((owner, at) => owners.findIndex((other) => same(other, owner)) === at);
   const clonesOf = (owner: string): number => owners.filter((other) => same(other, owner)).length;
   const several = once.filter((owner) => clonesOf(owner) > 1);

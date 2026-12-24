@@ -7,8 +7,8 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CI_BODY_REPORTS, type BodyReport, type DiffReading } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
-import { declaredRegionFiles, splitRegionEntry } from "../../specs/region-paths.ts";
+import { regionPassLine, regionRefusalText, regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { activatePlugins, realPluginDeps } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
@@ -22,6 +22,7 @@ import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { afterMergeRunsOf, type AfterMergeRun } from "../after-merge/body-part.ts";
+import type { TicketFacts } from "../paperwork/misses.ts";
 
 /**
  * A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. Plain
@@ -101,6 +102,20 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
 
 /** What the ticket and its plan say of a run's Region, and the After-merge lines they name. */
 type TicketRegion = Pick<TicketContext, "regionText" | "regionFrom" | "afterMerge">;
+
+/**
+ * What a run's pull request is read against, as `pr:open` reads it: the Region (the plans' `## Paths`, then the ticket's description, then each plan), the After-merge lines and the tracker's words. Throws when the ticket cannot be read.
+ * @param key the ticket's key
+ * @param host the host settings
+ * @param source the tracker, built from the settings
+ */
+export async function ticketPaperworkOf(key: string, host: TicketSettings, source: (settings: TicketSettings) => TicketSource | Promise<TicketSource> = trackerOf): Promise<TicketFacts> {
+  const tracker = await source(host);
+  const ticket = await tracker.read(key);
+  if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
+  const { regionText, afterMerge } = await regionOf(tracker, ticket, host.plan);
+  return { regionText, afterMerge: afterMerge ?? [], keywords: tracker.keywords ?? DEFAULT_KEYWORDS };
+}
 
 async function regionOf(tracker: TicketSource, ticket: Ticket, plan: string | null): Promise<TicketRegion> {
   const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-"));
@@ -331,23 +346,13 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
 function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles }: { git: (args: string[]) => string; base: string; rootFiles?: Set<string>; }): StepVerdict {
   const declared = declaredRegionFiles(ticket.regionText, rootFiles ? { rootFiles } : undefined);
   if (declared === null) return { refusal: null, note: "REGION: not checked -- the ticket has no Region section" };
-  const scope = regionScopeOf(ticket, declared, body);
+  const scope = regionScopeOf(ticket.treeKey ?? "", declared, body);
   const diff = readDiffNames(git, base);
   if (!diff.ok) return { refusal: `pr-open: REFUSED -- could not read the diff ${base}...HEAD (${diff.why}), so ${ticket.key}'s Region cannot be checked. `
       + "Nothing was sent to GitHub (A11-74).", note: null };
   return regionVerdict({ ticket, base, declared, scope, changed: diff.files });
 }
 
-function regionScopeOf(ticket: TicketContext, declared: string[], body: string) {
-  const tree = ticket.treeKey ?? "";
-  const region = declared.map((entry) => (splitRegionEntry(entry).key === "" ? `${tree}:${entry}` : entry));
-  const escapes = outsideRegionDeclarations(body);
-  const escaped = escapes.declared
-    .map(({ path }) => splitRegionEntry(path))
-    .filter(({ key }) => key === "" || key === tree)
-    .map(({ path }) => ({ path }));
-  return { tree, region, escaped, malformed: escapes.malformed };
-}
 
 function readDiffNames(git: (args: string[]) => string, base: string): { ok: true; files: string[] } | { ok: false; why: string } {
   try {

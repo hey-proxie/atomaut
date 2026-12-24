@@ -29,7 +29,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), changesPart(said), sendBacksPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
@@ -54,6 +54,16 @@ function changesPart({ record, reads }: Said): string[] {
   if (reads.changes.value === null) return unread("Changes", reads.changes);
   if (record.changes.length === 0) return [];
   return [fitLines(`Since ${clockOf(record.since)}:`, record.changes.map(changeLine), { limit: LIST_BYTES, fromEnd: true })];
+}
+
+/** The send-backs by kind and the heads held back by the `record`, or that they could not be read. PURE. */
+function sendBacksPart({ record }: Said): string[] {
+  const counts = record.sendBacks;
+  if (counts === null) return ["Sent back: could not be read"];
+  const { code, paperwork, unnamed, held } = counts;
+  const sent = code + paperwork === 0 ? "none" : `${code} for code, ${paperwork} for paperwork`;
+  const noted = unnamed === 0 ? "" : ` (${unnamed} with no Send-back: line, counted as code)`;
+  return [`Sent back: ${sent}${noted}.${held === 0 ? "" : ` Held back before a review: ${held}.`}`];
 }
 
 /** One `change` as a line. PURE. */
