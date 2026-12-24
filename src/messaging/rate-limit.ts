@@ -59,15 +59,14 @@ function refilled({ tokens, refilledAt }: Bucket, { now, ratePerSecond, burst }:
 
 function createHourlyWindow({ now, hourlyCap, windowMs }: { now: () => number; hourlyCap: number; windowMs: number; }) {
   let delivered: number[] = [];
-  const prune = () => { delivered = delivered.filter(isAfter(now() - windowMs)); };
-  const hasHourlyRoom = () => {
-    prune();
+  const roomLeft = () => {
+    delivered = delivered.filter(isAfter(now() - windowMs));
     return delivered.length < hourlyCap;
   };
   const noteDelivered = (at = now()) => {
     delivered.push(at);
   };
-  return { hasHourlyRoom, noteDelivered };
+  return { hasHourlyRoom: roomLeft, noteDelivered };
 }
 
 function isAfter(horizon: number): (at: number) => boolean {

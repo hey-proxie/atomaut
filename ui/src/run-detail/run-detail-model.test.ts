@@ -194,13 +194,13 @@ describe("the header", () => {
     const live = { ...runFor("running"), workspace: "ws-1", pane: "p-1" } as RunEntry;
     const template = "https://worker.example/{workspace}/{pane}";
     const stop = headerActionsOf(live, queueFor("running"));
-    expect(terminalHrefOf(live, stop, template, connection)).toBe(`/c/personal/terminal?link=${encodeURIComponent("https://worker.example/ws-1/p-1")}`);
-    expect(terminalHrefOf(live, stop, null, connection)).toBeNull();
-    expect(terminalHrefOf(live, stop, template, null)).toBeNull();
-    expect(terminalHrefOf({ ...live, workspace: undefined, pane: undefined } as RunEntry, stop, template, connection)).toBeNull();
-    expect(terminalHrefOf({ ...live, pane: undefined } as RunEntry, stop, template, connection)).toBeNull();
+    expect(terminalHrefOf(live, stop, { terminal: template, connection })).toBe(`/c/personal/terminal?link=${encodeURIComponent("https://worker.example/ws-1/p-1")}`);
+    expect(terminalHrefOf(live, stop, { terminal: null, connection })).toBeNull();
+    expect(terminalHrefOf(live, stop, { terminal: template, connection: null })).toBeNull();
+    expect(terminalHrefOf({ ...live, workspace: undefined, pane: undefined } as RunEntry, stop, { terminal: template, connection })).toBeNull();
+    expect(terminalHrefOf({ ...live, pane: undefined } as RunEntry, stop, { terminal: template, connection })).toBeNull();
     const talking = { ...live, talk: true } as RunEntry;
-    expect(terminalHrefOf(talking, headerActionsOf(talking, queueFor("running")), template, connection)).toBeNull();
+    expect(terminalHrefOf(talking, headerActionsOf(talking, queueFor("running")), { terminal: template, connection })).toBeNull();
   });
 });
 

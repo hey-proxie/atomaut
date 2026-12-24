@@ -1,0 +1,133 @@
+/**
+ * The fake tracker's reads: what the board lists, looks up and asks of the tracker, and the project picker's reads. The reads whose calls the board's own reads record add their name to `calls`.
+ */
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Assignee, type Blocker, type People, type ScopePage, type Ticket, type TicketComment, type TicketSource, type TicketText } from "../contracts/tracker.ts";
+import { EPOCH, heldOf, isOpen, type Tickets } from "./tracker-held.ts";
+import { changesReadOf } from "./tracker-changes.ts";
+
+const ME: Assignee = { id: "fake-me", name: "Fake Person" };
+
+/** What `texts` gives of `ticket`. PURE. */
+const textOf = (ticket: Ticket): TicketText => ({ description: ticket.description, updatedAt: ticket.updatedAt ?? EPOCH, priority: ticket.priority });
+
+/**
+ * The reads: what the board lists, looks up and asks of the tracker.
+ * @param held the tickets the fake holds
+ * @param calls the list the reads the board records are recorded in
+ * @param comments the comments the board posted
+ */
+export function readsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "changedSince" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
+  return {
+    ...assignedAndReadOf(held, calls),
+    ...viewerAndScopeReadsOf(held),
+    ...downloadReadOf(held, calls),
+    ...ticketFieldReadsOf(held),
+    ...changesReadOf(held, calls),
+    ...readCommentsOf(held, calls, comments),
+    ...blockersReadOf(held),
+  };
+}
+
+function assignedAndReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "assigned" | "read"> {
+  return {
+    async assigned() {
+      calls.push("assigned");
+      return [...held.values()].filter(isOpen).map(({ ticket }) => ({ ...ticket, assignee: ME }));
+    },
+    async read(key) {
+      calls.push(`read ${key}`);
+      return held.get(key)?.ticket ?? null;
+    },
+  };
+}
+
+function viewerAndScopeReadsOf(held: Tickets): Pick<TicketSource, "viewer" | "me" | "people" | "scoped"> {
+  return {
+    viewer: async () => ME.name,
+    me: async () => ME,
+    async people(): Promise<People> {
+      const open = [...held.values()].filter(isOpen).length;
+      return { people: [{ ...ME, count: open }], unassigned: 0, total: open };
+    },
+    scoped: async (_scope: string, after: string | null): Promise<ScopePage> => ({ tickets: after === null ? [...held.values()].map(({ ticket }) => ticket) : [], next: null }),
+  };
+}
+
+/**
+ * A ticket the fake was never seeded with has no files, as a core test that downloads for any ticket it queued expects. A file it holds is written into `dir`, as a download is.
+ * @param held the tickets the fake holds
+ * @param calls the list the call is recorded in
+ */
+function downloadReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "download"> {
+  return {
+    async download(ticket, dir) {
+      calls.push(`download ${ticket.key}`);
+      return (held.get(ticket.key)?.files ?? []).map(({ name, text }) => {
+        const path = join(dir, name);
+        writeFileSync(path, text);
+        return path;
+      });
+    },
+  };
+}
+
+/**
+ * `pullStates` answers a copy of each ticket's pulls: a pull request linked after a read must not change what the board recorded from it.
+ * @param held the tickets the fake holds
+ */
+function ticketFieldReadsOf(held: Tickets): Pick<TicketSource, "stateTypes" | "texts" | "pullStates" | "claims" | "projectSummaries"> {
+  return {
+    stateTypes: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, heldOf(held, key).statusType] as const] : []))),
+    texts: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, textOf(heldOf(held, key).ticket)] as const] : []))),
+    pullStates: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, { ...heldOf(held, key).pulls }] as const] : []))),
+    claims: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.claimant === undefined ? [] : [[key, held.get(key)!.claimant!] as const]))),
+    projectSummaries: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.ticket.projectSummary === undefined ? [] : [[key, held.get(key)!.ticket.projectSummary!] as const]))),
+  };
+}
+
+/**
+ * The people's comments, then the ones the board posted, written as the key's person at the fake's epoch, as a tracker lists every comment on the ticket.
+ * @param held the tickets the fake holds
+ * @param calls the list the call is recorded in
+ * @param comments the comments the board posted
+ */
+function readCommentsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "readComments"> {
+  return {
+    async readComments(key) {
+      calls.push(`readComments ${key}`);
+      const posted = comments.filter((comment) => comment.key === key).map(({ text }): TicketComment => ({ author: ME.name, createdAt: EPOCH, body: text }));
+      return { comments: [...heldOf(held, key).discussion, ...posted], complete: true };
+    },
+  };
+}
+
+function blockersReadOf(held: Tickets): Pick<TicketSource, "blockers"> {
+  return {
+    async blockers(keys) {
+      const blockerOf = (blocker: string): Blocker => {
+        const { statusType, ticket, pulls, titles } = heldOf(held, blocker);
+        return { key: blocker, state: statusType, status: ticket.status, pulls, ...(Object.keys(titles).length === 0 ? {} : { titles }) };
+      };
+      return new Map(keys.flatMap((key): [string, Blocker[]][] => (held.has(key) ? [[key, heldOf(held, key).blockedBy.map(blockerOf)]] : [])));
+    },
+  };
+}
+
+/**
+ * The project picker's reads (contract 1.9): the projects the open tickets are in, a project's open tickets as one page, and a search of the open tickets by key or by words of the title. A search with `closed: true` (contract 1.10) finds a completed, canceled or duplicate ticket too.
+ * @param held the tickets the fake holds
+ */
+export function projectReadsOf(held: Tickets): Pick<TicketSource, "projects" | "projectPage" | "search"> {
+  const open = (): Ticket[] => [...held.values()].filter(isOpen).map(({ ticket }) => ticket);
+  const every = (): Ticket[] => [...held.values()].map(({ ticket }) => ticket);
+  return {
+    projects: async () => [...new Set(open().flatMap(({ project }) => (project === null ? [] : [project])))].sort().map((name) => ({ id: `project-${name}`, name })),
+    projectPage: async (project, after) => ({ tickets: after === null ? open().filter((ticket) => ticket.project === project) : [], next: null }),
+    async search(text, options = {}) {
+      const term = text.trim().toLowerCase();
+      return term === "" ? [] : (options.closed === true ? every() : open()).filter(({ key, title }) => key.toLowerCase() === term || title.toLowerCase().includes(term));
+    },
+  };
+}

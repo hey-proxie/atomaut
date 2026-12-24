@@ -142,6 +142,9 @@ const nonVocabulary = (file: string, literals: string[], reason: string): Declar
  * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state.ts`, which reads the file system.
  */
 const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
+  ...nonVocabulary("messaging/reply-cli-fixture.ts", ['"lane:', '"ready"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),
+  ...nonVocabulary("messaging/reply-fixture.ts", ['"in-progress"', '"lane:', '"ready"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),
+  ...nonVocabulary("messaging/sources/requests-fixture.ts", ['"needs:chairman"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),
   ...nonVocabulary("messaging/sources/requests.ts", ['"needs:chairman"'], "a leaf module's own copy of a vocabulary label, pinned equal to it below"),
   ...nonVocabulary("messaging/sources/summary.ts", ['"ready"', '"in-progress"', '"needs:chairman"'], "a leaf module's own copy of vocabulary labels, pinned equal to them below"),
   ...nonVocabulary("monitoring/replay-fixture.ts", ['"started"'], "the event Vector gives systemd's started-or-finished line (HEY-289), not a label"),
@@ -188,7 +191,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("work-gate/orders.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, not the row `ready` label"),
   ...nonVocabulary("ticket-port/port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
   ...nonVocabulary("decision-run/classes/unclaimed-blocker-cleared.ts", ['"backlog"', '"ready"', "`ready`"], "the port's own state names (ADR 0046 decision 1) in a class's StateChange, and the word the run's excerpt uses for it"),
-  ...nonVocabulary("plugins/fakes/code-host-rows.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', '"answer:', "`answer:", '"lane:', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), as the labels of the fake's rows"),
+  ...nonVocabulary("plugins/fakes/code-host-rows-port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', '"answer:', "`answer:", '"lane:', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), as the labels of the fake's rows"),
   ...nonVocabulary("decision-run/classes/row-off-board.ts", ['"backlog"', '"ready"', '"lane:', "`backlog`", "`ready`"], "the port's own state and flag names as the class's answers and actions, and the prose that names them to a run"),
   ...nonVocabulary("worker-state.ts", ['"blocked"', "`blocked`"], "the declared-state name and the `herdr` pane status, never the `blocked` label"),
   ...nonVocabulary("work-gate/pr-orders/pr-gate-readings.ts", ['"ready"'], "the action kind for `gh pr ready`, GitHub's own verb"),

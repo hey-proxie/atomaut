@@ -1,0 +1,159 @@
+/**
+ * The checks of a pull request's head commit, as GitHub's rollup holds them: which are red, which have passed or still wait, which run is in progress
+ * and which were cancelled. Each takes the checks as the query answered them, and asks the core policy which of two runs is newer; none asks GitHub.
+ */
+import { jobOfDetails } from "./check-runs.ts";
+import type { FailingCheck, RunningCheck } from "../../src/plugins/contracts/code-host.ts";
+import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
+
+/** The conclusions of a check run that are neither a pass nor red (`red-pr.ts`'s `RED_CONCLUSIONS`): GitHub holds a merge on them, and the board does not read them as green. */
+const NOT_PASSED_CONCLUSIONS: ReadonlySet<string> = new Set(["CANCELLED", "STALE"]);
+
+/** The states of a commit status that have not concluded. */
+const UNCONCLUDED_STATUSES: ReadonlySet<string> = new Set(["PENDING", "EXPECTED"]);
+
+/** The states of a commit status that mean it failed, read as a check run's conclusion so `red-pr.ts` can decide on it. */
+const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILURE", "ERROR"]);
+
+export type Check = { __typename?: string; name?: string; context?: string; status?: string; conclusion?: string | null; state?: string; startedAt?: string | null;
+  completedAt?: string | null; createdAt?: string; detailsUrl?: string | null; isRequired?: boolean };
+
+export const time = (value: string | null | undefined): number | null => {
+  const at = Date.parse(value ?? "");
+  return Number.isNaN(at) ? null : at;
+};
+
+const nameOf = (check: Check): string => (check.__typename === "StatusContext" ? check.context : check.name) ?? "";
+
+/**
+ * Each context as a check run, which the red-check decider and the newest-run comparator read: a commit status is a run named for its context, failed by its state, completed when it was created.
+ * @param contexts the checks and commit statuses of a head commit
+ */
+const asCheckRuns = (contexts: readonly Check[]): Check[] => contexts.map((check) => (check.__typename === "StatusContext"
+  ? { name: check.context ?? "", conclusion: FAILED_STATUSES.has(check.state ?? "") ? "FAILURE" : check.state, state: check.state, completedAt: check.createdAt, isRequired: check.isRequired }
+  : check));
+
+/** The conclusions of a check run, and the states of a commit status, that are a pass: GitHub merges on them, and a skipped or neutral check does not hold a merge. */
+const PASSED_CONCLUSIONS: ReadonlySet<string> = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+
+/**
+ * The checks whose newest run is not red (`red`, as {@link failingChecks} reads the newest of each name), split into the ones that passed and the ones that have not (contract 1.15): `passing` is the newest run concluded
+ * green, `pending` is a run with no conclusion yet, a cancelled or stale one, and a commit status that is pending or expected. A name is in one of `red`, `passing` and `pending`, never two. A commit status is read as a check run, as it is there.
+ * @param contexts the checks and commit statuses of a head commit
+ * @param policy the core policy that says which of two runs is newer
+ * @param red the names of the checks that are red
+ */
+export function settledChecks(contexts: readonly Check[], policy: CodeHostPolicy, red: ReadonlySet<string>): { passing: string[]; pending: string[] } {
+  const newest = new Map<string, Check>();
+  for (const run of asCheckRuns(contexts)) {
+    const seen = newest.get(run.name ?? "");
+    if (seen === undefined || policy.isAtLeastAsNew(run, seen)) newest.set(run.name ?? "", run);
+  }
+  const passed = (run: Check): boolean => run.state !== undefined ? run.state === "SUCCESS" : PASSED_CONCLUSIONS.has(run.conclusion ?? "");
+  const notRed = [...newest.values()].filter((run) => !red.has(run.name ?? ""));
+  return { passing: notRed.filter(passed).map(({ name }) => name ?? ""), pending: notRed.filter((run) => !passed(run)).map(({ name }) => name ?? "") };
+}
+
+/**
+ * The cancelled runs of the required checks on the head commit (contract 1.28), when EVERY run of a required check there that did not pass is a cancelled one; empty otherwise. A concurrency group that cancels one of two runs of a head leaves a green `gate` beside the cancelled
+ * one, and GitHub keeps the pull request BLOCKED on the cancelled one: all the runs of a name are read, not the newest alone. A required run that failed, is still running or has no conclusion, and a required commit status that has not passed, mean the pull request waits on something else, and the answer is empty.
+ * @param contexts the checks and commit statuses of a head commit
+ */
+export function cancelledRequired(contexts: readonly Check[]): { name: string; detailsUrl: string | null }[] {
+  const unpassed = contexts.filter((check) => check.isRequired === true && !(check.__typename === "StatusContext" ? check.state === "SUCCESS" : PASSED_CONCLUSIONS.has(check.conclusion ?? "")));
+  const onlyCancelled = unpassed.every((check) => check.__typename !== "StatusContext" && check.conclusion === "CANCELLED");
+  return onlyCancelled ? unpassed.map((check) => ({ name: nameOf(check), detailsUrl: typeof check.detailsUrl === "string" ? check.detailsUrl : null })) : [];
+}
+
+/**
+ * Each check on the head commit, newest per name, that failed, as `red-pr.ts` decides it. `counted` says whether the board answers it: a pull request with required checks counts only
+ * those (in a merge-bot repository with none, `gate` alone), and one with none counts every check, because then nothing tells a gate from the rest, and the worker is told to leave every check passing. A check that is not counted
+ * is still listed, so a round can name the job behind a roll-up that failed. A commit status is read as a check run: its context is its name, its failure its conclusion, and
+ * its time its completion.
+ * Which checks are red is core's to decide, so this asks the policy it is given, since a plugin imports only core's types.
+ * @param contexts the checks and commit statuses of a head commit
+ * @param policy the core policy that decides which checks are red
+ * @param flowRequires the checks the repository's flow requires where GitHub names none
+ */
+export function failingChecks(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[] = []): { name: string; at: number | null; detailsUrl: string | null; counted: boolean }[] {
+  const required = requiredNames(contexts, flowRequires);
+  const asRuns = asCheckRuns(contexts);
+  return policy.redChecksOf({ rollup: asRuns, labels: [] }).map(({ name, failedAt }) =>
+    ({ name, at: Number.isNaN(failedAt) ? null : failedAt, detailsUrl: detailsUrlOf(asRuns, name, policy), counted: required === null || required.has(name) }));
+}
+
+/**
+ * The details address of the newest run of the check `name`, as the red-check decider reads the newest of each name, or null when it has none.
+ * @param runs the check runs to choose from
+ * @param name the check's name
+ * @param policy the core policy that says which of two runs is newer
+ */
+function detailsUrlOf(runs: readonly Check[], name: string, policy: CodeHostPolicy): string | null {
+  const newest = runs.filter((run) => run.name === name).reduce<Check | null>((latest, run) => (latest === null || policy.isAtLeastAsNew(run, latest) ? run : latest), null);
+  return typeof newest?.detailsUrl === "string" ? newest.detailsUrl : null;
+}
+
+/**
+ * The names of the checks the pull request waits on, or null when nothing tells a gate from the rest and every check counts. They are the checks GitHub says are required (`isRequired`, from the base branch's rulesets and
+ * protection). Where it says none is, the checks the repository's flow requires (`flowRequires`: the merge bot's own condition, `gate`, for a merge-bot repository) are the required ones: a private repository on GitHub Free has no ruleset to name it, and
+ * a red check that is not the merge condition holds nothing. A required `gate` that has no run on the head yet is named here and not in the rollup, as a required check of a ruleset is.
+ * @param contexts the checks and commit statuses of a head commit
+ * @param flowRequires the checks the repository's flow requires where GitHub names none
+ */
+function requiredNames(contexts: readonly Check[], flowRequires: readonly string[]): ReadonlySet<string> | null {
+  const required = new Set(contexts.filter((check) => check.isRequired === true).map(nameOf));
+  if (required.size > 0) return required;
+  return flowRequires.length > 0 ? new Set(flowRequires) : null;
+}
+
+/**
+ * The names of the checks the pull request waits on that have not passed, newest per name: a check run with no conclusion yet or that was cancelled (a cancelled gate blocks the merge, and no newer run
+ * replaced it) or went stale, and a commit status that is pending or expected. They are the required checks, or every check where none is required, as {@link requiredNames} says. A rerun that is
+ * under way replaces the failure it re-runs. A required check that has no run on the head yet is not in the rollup and is not named.
+ * @param contexts the checks and commit statuses of a head commit
+ * @param policy the core policy that says which of two runs is newer
+ * @param flowRequires the checks the repository's flow requires where GitHub names none
+ */
+export function pendingRequired(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[]): string[] {
+  const required = requiredNames(contexts, flowRequires);
+  const unpassed = (run: Check): boolean => (run.state !== undefined ? UNCONCLUDED_STATUSES.has(run.state) : run.conclusion === null || run.conclusion === undefined || NOT_PASSED_CONCLUSIONS.has(run.conclusion));
+  return newestRuns(contexts, policy).filter((run) => (required === null || required.has(run.name ?? "")) && unpassed(run)).map(({ name }) => name ?? "");
+}
+
+/**
+ * The checks of `contexts` in progress that hold the pull request (contract 4.17): the ones in `required`, and the jobs of a workflow run that holds one of them, a cancelled one of an earlier attempt included, since a rerun keeps the run's id. Every check in progress when a required check has no
+ * run on the head yet, because the jobs it waits for cannot be told from the rest, and when none is required. A check that has no start time yet is not listed.
+ */
+export function runningChecks(contexts: readonly Check[], required: ReadonlySet<string>): RunningCheck[] {
+  const holding = contexts.filter((check) => required.has(nameOf(check)));
+  const seen = new Set(holding.map(nameOf));
+  const watchesAll = required.size === 0 || [...required].some((name) => !seen.has(name));
+  const runs = new Set(holding.map(runOf).filter((run) => run !== null));
+  const isWatched = (check: Check): boolean => watchesAll || seen.has(nameOf(check)) || runs.has(runOf(check) ?? "");
+  return contexts.filter((check) => check.status === "IN_PROGRESS" && isWatched(check)).flatMap((check) => {
+    const startedAt = time(check.startedAt);
+    return startedAt === null ? [] : [{ name: nameOf(check), startedAt, detailsUrl: check.detailsUrl ?? null }];
+  });
+}
+
+/** The workflow run the details address of `check` names, as one text to compare, or null for an address that names none. PURE. */
+function runOf(check: Check): string | null {
+  const job = jobOfDetails(check.detailsUrl ?? "");
+  return job === null ? null : `${job.repo}#${job.runId}`;
+}
+
+/** The checks of `contexts` whose newest attempt in a workflow run was cancelled, one for each such run (contract 4.17), as `policy` says which of two is newer: a duplicate run's green or cancel says nothing of the other run. PURE. */
+export function cancelledChecks(contexts: readonly Check[], policy: CodeHostPolicy): FailingCheck[] {
+  const runs = new Set(contexts.map(runOf));
+  return [...runs].flatMap((run) => newestRuns(contexts.filter((check) => runOf(check) === run), policy)).filter(({ conclusion }) => conclusion === "CANCELLED").map((check) => ({ name: nameOf(check), detailsUrl: check.detailsUrl ?? null }));
+}
+
+/** The newest run of each check of `contexts`, a commit status read as a run, as `policy` says which of two is newer. PURE. */
+function newestRuns(contexts: readonly Check[], policy: CodeHostPolicy): Check[] {
+  const newest = new Map<string, Check>();
+  for (const run of asCheckRuns(contexts)) {
+    const seen = newest.get(run.name ?? "");
+    if (seen === undefined || policy.isAtLeastAsNew(run, seen)) newest.set(run.name ?? "", run);
+  }
+  return [...newest.values()];
+}

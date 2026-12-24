@@ -106,7 +106,7 @@ function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: 
   const notPublished = pressed === null ? (publisher.refusal ?? failedRun.shown) : null;
   const controlsOf = (): HeaderControls => ({
     actions: headerActions,
-    terminalHref: terminalHrefOf(entry, headerActions, config?.terminal ?? null, connection),
+    terminalHref: terminalHrefOf(entry, headerActions, { terminal: config?.terminal ?? null, connection }),
     followTerminal,
     busy: actions.busy.has(entry.ticket.key) || talk.busy || publisher.busy,
     disabled: unreachable !== null || read.cached,

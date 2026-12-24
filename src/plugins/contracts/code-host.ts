@@ -2,10 +2,16 @@
 import type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort } from "../../ticket-port/port.ts";
 import type { GithubCallCounts } from "./call-counts.ts";
 import type { CodeHostRows } from "./code-host-rows.ts";
-import type { CommentReview, ReviewCommentMatcher } from "./review-comments.ts";
+import type { ReviewCommentMatcher } from "./review-comments.ts";
 import type { EqualPatchApproval } from "./equal-patch.ts";
 import type { PullRecord } from "./code-host-pull-record.ts";
 import type { RepoPathRead } from "./code-host-repo-path.ts";
+import type { CodeHostWrapper } from "./code-host-wrapper.ts";
+import type { PullFeedback } from "./code-host-pull-feedback.ts";
+import type { CiRun, RunArtifact, BranchCiRun, WorkflowRunBrief } from "./code-host-ci-runs.ts";
+export type { RoleIdentity, HostPlace, WrapperInputs, WrapperFile, WrapperWrite, CodeHostWrapper } from "./code-host-wrapper.ts";
+export type { FailingCheck, RunningCheck, ReviewDecision, QueueRemoval, PullQueue, PullFeedback } from "./code-host-pull-feedback.ts";
+export type { CiRun, CiJob, RunArtifact, BranchCiRun, WorkflowRunBrief } from "./code-host-ci-runs.ts";
 
 export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort, CodeHostRows };
 
@@ -14,15 +20,6 @@ export const DEPENDENCY_PULL_AUTHOR = "dependabot[bot]";
 
 /** An open pull request the dependency bot opened (contract 1.19). `body` is OUTSIDE INPUT: the bot copies a package's release notes into it. */
 export type DependencyPull = Readonly<{ url: string; number: number; title: string; headRefName: string; headSha: string; author: typeof DEPENDENCY_PULL_AUTHOR; body: string }>;
-
-/** A check failing on a pull request's head: its name and the address of the page its run reports (an Actions job's, which names the log to read), or null. */
-export type FailingCheck = Readonly<{ name: string; detailsUrl: string | null }>;
-
-/** A check in progress on a pull request's head (contract 4.17): its name, when its run started (epoch milliseconds), and the address of the page its run reports, or null. */
-export type RunningCheck = Readonly<{ name: string; startedAt: number; detailsUrl: string | null }>;
-
-/** GitHub's decision on a pull request's reviews: null is a branch that requires none. */
-export type ReviewDecision = "approved" | "changes-requested" | "review-required" | null;
 
 /**
  * The checks failing on the head of a repository's default branch (contract 1.13): the branch, its head commit, and the names of the checks failing there, check runs and commit statuses both,
@@ -37,17 +34,6 @@ export type DefaultBranchRed = Readonly<{ branch: string; head: string; failing:
  * refused for another reason, in its own first line (`refused`), such as a head that moved since it was read.
  */
 export type UpdateBranchResult = Readonly<{ kind: "updated" }> | Readonly<{ kind: "conflict" }> | Readonly<{ kind: "up-to-date" }> | Readonly<{ kind: "refused"; reason: string }>;
-
-/**
- * One time the merge queue removed a pull request (contract 1.21): when (`at`, epoch milliseconds), the host's own `reason` (`failed_checks` for a failed `merge_group` run, and others such as a merge conflict or a manual removal), who removed it (`actor`, or null
- * when the host does not say) and the commit of the merge group it was removed from (`groupCommit`, or null), which is the `head_sha` of that group's `merge_group` run.
- */
-export type QueueRemoval = Readonly<{ at: number; reason: string; actor: string | null; groupCommit: string | null }>;
-
-/**
- * What the merge queue did to a pull request since its head last moved (contract 1.21): `queued` is whether it is in the queue now, and `removals` are the times the queue removed it after the newest commit or force-push the host read, oldest first. A pull request pushed to since has none.
- */
-export type PullQueue = Readonly<{ queued: boolean; removals: readonly QueueRemoval[] }>;
 
 /** One job of a failed `merge_group` run (contract 1.21): its name, its first failing step (null when the host names none) and the address of its page, which names the log to read as a check's does. */
 export type QueueFailureJob = Readonly<{ name: string; step: string | null; detailsUrl: string }>;
@@ -78,77 +64,6 @@ export const ARM_WORKFLOW_PATH = ".github/workflows/auto-arm.yml";
 
 /** The path of the merge bot a private repository's merge flow holds (contract 1.27), which a pull request adds when it installs the flow. */
 export const MERGE_BOT_WORKFLOW_PATH = ".github/workflows/merge-bot.yml";
-
-/** What the board reads of one pull request. Times are epoch milliseconds, or null when there is none. */
-export type PullFeedback = Readonly<{
-  state: "open" | "merged" | "closed";
-  /** The newest review (commented or changes requested), conversation comment or inline comment by someone other than the board's account. */
-  feedbackAt: number | null;
-  /** Who left feedback, each once, the author of the newest first. */
-  authors: readonly string[];
-  /** The checks failing on the head commit, by name: its required ones, or every one where none is required. */
-  failing: readonly string[];
-  /**
-   * Every check failing on the head commit, counted or not, with the address of its job's page (`detailsUrl`), or null for a check that has none, such as a commit status: where its
-   * log is read (A11-154). `failing` is the ones the board answers; this also lists a job behind a required roll-up that failed.
-   */
-  failures: readonly FailingCheck[];
-  /** When the newest of those failing checks finished. */
-  failedAt: number | null;
-  /** Whether it conflicts with its base: GitHub says `CONFLICTING` or `DIRTY`. `UNKNOWN` (still being computed) is not a conflict. */
-  conflicting: boolean;
-  /** Whether the host says the branch is behind its base and may not merge until it is brought up to date (contract 1.24): GitHub's `BEHIND`. Absent when the host does not say, which is not the same as false. */
-  behind?: boolean;
-  /** Whether the host says the pull request may not merge as it stands (contract 1.28): GitHub's `mergeStateStatus: BLOCKED`. Absent when the host does not say, which is not the same as false. */
-  blocked?: boolean;
-  /**
-   * The cancelled runs of the required checks on the head commit (contract 1.28), by name and the address of the run's job page, when EVERY run of a required check there that is not green is a cancelled one: a red or a still-running required run leaves it empty, since the
-   * pull request then waits on something else. Several runs of one name are all listed (a concurrency group cancels one of two runs of a head, and the check is green in the other). Empty when none; absent when the host does not say, which is not the same as empty.
-   */
-  cancelledRequired?: readonly FailingCheck[];
-  /** Whether auto-merge is on for the pull request (contract 1.25): GitHub's `autoMergeRequest` is set. Absent when the host does not say, which is not the same as false. */
-  armed?: boolean;
-  /** Whether GitHub says it merges cleanly: `MERGEABLE`. `UNKNOWN` (still being computed) is not mergeable, as it is not a conflict either. */
-  mergeable: boolean;
-  /** The commit its branch is at, or null when GitHub does not say. */
-  head: string | null;
-  /** Whether the newest approving or changes-requesting review on the head commit, by someone other than the board's account, approves. */
-  approvedAtHead: boolean;
-  /** The branch it merges into, or null when GitHub does not say. */
-  base: string | null;
-  /**
-   * GitHub's own review decision on the pull request (contract 1.13): `approved`, `changes-requested`, `review-required`, or null when its branch requires no review. Absent when the host does not say, which is
-   * not the same as null.
-   */
-  reviewDecision?: ReviewDecision;
-  /**
-   * What the newest review on the head commit that approves or requests changes says (contract 1.13), by every account but `self`, the reviewer's included (`approvedAtHead` leaves the accounts in `alsoIgnore` out):
-   * `approved`, `changes-requested`, or null when no review takes a side on the head. Absent when the host does not say.
-   */
-  verdictAtHead?: "approved" | "changes-requested" | null;
-  /**
-   * The newest conversation comment by an account one of the `reviewComments` given to {@link CodeHost.readPullFeedback} names, whose body starts with its text once trimmed, posted or last edited after the head arrived (contract 4.2), or null when there
-   * is none. Absent when the host does not say: no matchers were given, or it cannot tell when the head arrived. IT IS NEVER AN APPROVAL: what it names is shown, and nothing decides on it.
-   */
-  commentReviewAtHead?: CommentReview | null;
-  /** The required checks on the head commit that have not concluded, by name (contract 1.13). Empty when every required check has; absent when the host does not say. */
-  pendingRequired?: readonly string[];
-  /**
-   * The checks in progress on the head commit that hold the pull request (contract 4.17): the required ones, and the other jobs of a run that holds a required one, since a roll-up has no run of its own until the jobs before it end. Every check in progress when a required
-   * check has no run on the head yet, or none is required. A queued check has not started and is not listed. Empty when none runs; absent when the host does not say.
-   */
-  running?: readonly RunningCheck[];
-  /** The checks on the head commit that ended cancelled, required or not, each with the address of its job (contract 4.17). A check that several workflow runs hold is listed for each run in which its newest attempt was cancelled, whatever the other runs came to. Empty when none; absent when the host does not say. */
-  cancelled?: readonly FailingCheck[];
-  /** The pull request's body (contract 1.13), where a `Blocked-by:` line names the ticket that owns what it is waiting on. Absent when the host does not say. */
-  body?: string;
-  /** What the merge queue did to it since its head last moved (contract 1.21). Absent when the host does not say, which is not the same as no removals. */
-  queue?: PullQueue;
-  /** The files it changes, by path within its repository. */
-  files: readonly string[];
-  /** Whether `files` is all of them. Read a page of 100 at a time, up to {@link MAX_FILE_PAGES}: a list cut off there is not complete. */
-  filesComplete: boolean;
-}>;
 
 /** One commit of a closed pull request's unique work: its full SHA and the first line of its message. */
 export type ClosedCommit = Readonly<{ sha: string; subject: string }>;
@@ -226,37 +141,6 @@ export type StackMergeFacts = Readonly<{
  */
 export type StackSettle = Readonly<{ number: number; url: string; how: "queued" | "auto-merge" | "merged"; actor: string; bot: boolean; at: number }>;
 
-/**
- * A workflow run as the code host says it is (contract 1.17). `status` is where it is, and `conclusion` is how it ended, which is null until it has; GitHub's own words are kept (`success`, `failure`, `cancelled`, `skipped`, `neutral`, ...), because what
- * counts as a pass is the caller's. `url` is the run's page and `name` the workflow's. `jobs` counts the jobs that have completed of all the run lists, or is null when the run lists none yet.
- */
-export type CiRun = Readonly<{
-  status: "queued" | "in_progress" | "completed"; conclusion: string | null; url: string; name: string; jobs: Readonly<{ done: number; total: number }> | null;
-  /** The latest attempt's number and when it started (ISO time, null when the host does not say), and each job of it (contract 4.14). */
-  attempt?: number; startedAt?: string | null; jobList?: readonly CiJob[];
-}>;
-
-/** One job of a run's latest attempt (contract 4.14). `waiting` is a job held by something other than a want of a runner (an approval, a concurrency group). `queuedAt` (ISO time, null when the host does not say) is read only while the job is `queued`. */
-export type CiJob = Readonly<{ name: string; status: "queued" | "in_progress" | "completed" | "waiting"; conclusion: string | null; queuedAt: string | null }>;
-
-/** One artifact a run uploaded, of any attempt (contract 4.14): when it was created (ISO time) and whether it has expired. */
-export type RunArtifact = Readonly<{ createdAt: string; expired: boolean }>;
-
-/**
- * One workflow run on a branch, with its jobs' billable facts (contract 1.22): `headSha` is the commit it ran on and `createdAt` when the host created it (ISO time). Each job carries the labels of the runner it ran on and when it started
- * and completed (ISO times, null until it has), which is all a caller needs to bill it. A run read as settled comes back with `jobs: []`. `attempt` (contract 4.13) is the run's attempt number, 1 for a run never re-run; the jobs of a run answered with it are those of every attempt up to it. A host that does not report it is read as attempt 1.
- */
-export type BranchCiRun = Readonly<{
-  id: number; headSha: string; createdAt: string; status: "queued" | "in_progress" | "completed"; attempt?: number;
-  jobs: readonly Readonly<{ labels: readonly string[]; startedAt: string | null; completedAt: string | null }>[];
-}>;
-
-/**
- * One workflow run of a repository as the board reads it for a trigger that never starts (contract 4.7): `workflow` is its workflow's path (`.github/workflows/ci.yml`) and `name` its name, `runId` and `url` the run and its page, `event`
- * what started it (`pull_request_target`), `conclusion` how it ended (`startup_failure`), or null while it has not, and `createdAt` when the host created it (ms).
- */
-export type WorkflowRunBrief = Readonly<{ workflow: string; name: string; runId: number; url: string; event: string; conclusion: string | null; createdAt: number }>;
-
 /** A pull request that names a ticket's key (contract 1.18): where it is, its repository (`owner/name`), its state as the host says it, and its body, which is where a `Closes`, `Refs` or `Partial:` line says what it does for the ticket. */
 export type NamingPull = Readonly<{ url: string; repo: string; state: "open" | "merged" | "closed"; body: string }>;
 
@@ -268,75 +152,6 @@ export type PullMerge = Readonly<{ state: "open" | "merged" | "closed"; mergedAt
 
 /** The pull request to hand to the arm bot (contract 1.16): its repository, `owner/name`, and its number. */
 export type StackMergeRequest = Readonly<{ repo: string; number: number }>;
-
-/** How a role authenticates: as the person's account, or as an installation token of a GitHub App named by id, key file and, when it has several, the installation (`slug` is the login the App's writes carry, without `[bot]`). */
-export type RoleIdentity = Readonly<{ mode: "user-accounts" }> | Readonly<{ mode: "github-apps"; appId: string; keyPath: string; installationId?: string; slug?: string }>;
-
-/**
- * Where this machine keeps what a code host's routing is rendered from: the host file's own facts, which are not the plugin's settings and which a plugin cannot import the reader of. `stateEntry(name)` is
- * where the host keeps one named entry of its state directory.
- */
-export type HostPlace = Readonly<{
-  /** Where the host puts the programs it ships on PATH. */
-  binDir: string;
-  /** The installed tool's checkout, or undefined on a host that runs the primary project's own `packages/agent-org`. */
-  tool: string | undefined;
-  /** The primary project's checkout, where the tool's programs are found when `tool` is undefined. */
-  checkout: string;
-  stateEntry(name: string): string;
-}>;
-
-/** What the wrapper is rendered from: the place, the folders of the workers' and the leads' accounts, and each role's identity as the host file declares it (every role is present). */
-export type WrapperInputs = Readonly<{ place: HostPlace; accounts: Readonly<{ workers: string; leads: string }>; identity: Readonly<Record<string, RoleIdentity>> }>;
-
-/** The wrapper as an owned file: where it is installed, its mode and the text it must hold, which is null when the plugin's shipped copy cannot be read (never the empty string). */
-export type WrapperFile = Readonly<{ target: string; mode: number; expected: string | null }>;
-
-/**
- * One write of the wrapper that is about to happen: `text` over what `installed` holds at `target` (null: nothing there). `allowNoApps` is the host's say-so that it really dropped its Apps.
- * `under` and `realBin` are for a test run: `under` says the process is one, and `realBin` is the real home's bin directory, which a test run may never write.
- */
-export type WrapperWrite = Readonly<{ inputs: WrapperInputs; target: string; text: string; installed: string | null; allowNoApps: boolean; under?: boolean; realBin?: string }>;
-
-/**
- * The routing wrapper (contract 1.3). Every operation is synchronous and answers about the inputs it is given; none writes: core writes the file, after asking {@link CodeHostWrapper.refusal}.
- */
-export interface CodeHostWrapper {
-  /**
-   * The wrapper as an owned file. THROWS, naming it, when the shipped text cannot be rendered from the inputs.
-   * @param inputs the wrapper's inputs: the host's place, its accounts and each role's identity
-   */
-  file(inputs: WrapperInputs): WrapperFile;
-  /**
-   * The roles the inputs declare as Apps, in the order the wrapper lists them.
-   * @param inputs the wrapper's inputs
-   */
-  appRoles(inputs: WrapperInputs): readonly string[];
-  /**
-   * Why `write.text` must not be written, or null when it may be. A wrapper that names no App while the inputs declare one is refused, and so is one that would drop the Apps the installed copy names unless
-   * `allowNoApps`, one that runs its minter from a temporary directory, and, in a test run, any write into the real home's bin directory.
-   * @param write the write about to happen: its text, its target and what is installed there
-   */
-  refusal(write: WrapperWrite): string | null;
-  /**
-   * What is wrong with the wrapper installed at `target`, said as a reason, or null when it is the one the inputs declare. `installed` is null when there is no file there.
-   * @param inputs the wrapper's inputs
-   * @param current the wrapper installed at its target, or null where there is no file
-   */
-  divergence(inputs: WrapperInputs, current: Readonly<{ target: string; installed: string | null }>): string | null;
-  /**
-   * Whether the installed wrapper's identity block is not the one the inputs declare, which is the one drift a tick mends itself.
-   * @param inputs the wrapper's inputs
-   * @param installed the installed wrapper's text
-   */
-  identityStale(inputs: WrapperInputs, installed: string): boolean;
-  /**
-   * Why `role`'s token cannot be minted with the App the inputs declare for it, or null when it can mint or the role has no App.
-   * @param inputs the wrapper's inputs
-   * @param role the role whose token is minted
-   */
-  mintFailure(inputs: WrapperInputs, role: string): string | null;
-}
 
 /** An account or organisation whose repositories a person can pick (contract 1.14). The signed-in account is `kind: "account"`. */
 export type RepositoryOwner = Readonly<{ login: string; kind: "account" | "organisation" }>;
