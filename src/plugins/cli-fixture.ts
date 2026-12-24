@@ -3,7 +3,7 @@ import { after } from "node:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseTicketSettings } from "../ticket-mode/settings.ts";
+import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { type Outgoing, runPlugin } from "./cli.ts";
 import { buildCatalog } from "./registry.ts";
 import type { CatalogPlugin, PluginSettings } from "./manifest.ts";

@@ -2,7 +2,7 @@
  * The reading of one setting of a provider block: its value and the old key it is read from, and the report a block is read into.
  */
 import type { ProviderBlock } from "../../plugins/concerns.ts";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { DEFAULT_PROVIDER, isObject, type Named } from "./provider-naming.ts";
 
 /** Where a block's settings came from: the block itself, an alias, or no key at all, which is the provider's default. */

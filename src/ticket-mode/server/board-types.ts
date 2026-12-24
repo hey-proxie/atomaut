@@ -7,7 +7,7 @@ import { createPool, type PoolDeps } from "../pool.ts";
 import { type QueuedChoice } from "../queue/queue-rechoose.ts";
 import { type QueuedOrigin } from "../queue/run-log.ts";
 import { type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import { type TicketSettings } from "../settings.ts";
+import { type TicketSettings } from "../settings/settings.ts";
 import { type PluginsApi, type PluginsSeam } from "../plugins-api.ts";
 import type { Ticket, TicketSource } from "../source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";

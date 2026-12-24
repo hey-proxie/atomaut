@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { poolFixture } from "../pool-fixture.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 
 const clones = { "agent-org": "/repos/agent-org" };
 const read = (neverHold: unknown) => parseTicketSettings({ clones, tickets: { neverHold } }, { home: "/home/me" }).neverHold;

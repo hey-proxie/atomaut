@@ -6,7 +6,7 @@ The record decides how far atomaut goes into plugins, and for each of the ten ti
 
 ## 1. Status and scope
 
-The ten keys are `brief`, `review`, `deny`, `connectors`, `plugins`, `preflight`, `planner`, `writer`, `publish` and `prReview`. "Ticket mode" is the board's worker runs. The reader of each key is in `src/ticket-mode/settings.ts`, and the file is `host.json`'s `tickets` block.
+The ten keys are `brief`, `review`, `deny`, `connectors`, `plugins`, `preflight`, `planner`, `writer`, `publish` and `prReview`. "Ticket mode" is the board's worker runs. The reader of each key is in `src/ticket-mode/settings/settings.ts`, and the file is `host.json`'s `tickets` block.
 
 This record does not wait for A11-131. Where its Plugins section has not landed, the failures below are measured from the code the worker reads now, and the page rows in section 6 use A11-131's ticket text as the specification.
 

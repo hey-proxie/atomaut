@@ -3,7 +3,7 @@
  * A leaf: it imports the field readers of `declaration-fields.ts` and the provider blocks of `ticket-mode/`.
  */
 import { resolveProviders, type Setting } from "../ticket-mode/providers/providers.ts";
-import { TicketSettingsRefusal } from "../ticket-mode/settings-refusal.ts";
+import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
 import { HostConfigRefusal, describe, isObject, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
 
 export type LeadsWorkspace = { id: string, role: string };

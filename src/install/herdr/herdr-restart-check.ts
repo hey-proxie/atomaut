@@ -39,7 +39,7 @@ import { runPlace } from "../../ticket-mode/pool-state.ts";
 import { emptyQueue } from "../../ticket-mode/queue.ts";
 import { enqueue, replace, type Entry, type Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { livePaneEnv, runEnvOf } from "../../ticket-mode/run-env.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { Ticket } from "../../ticket-mode/source.ts";
 import { directoryOf, replaceFile } from "../shell-command/dir-command.ts";
 import {

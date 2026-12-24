@@ -12,7 +12,7 @@ import { fetchBaseArgs, LOCAL_REVIEW_DIR, localBaseOf, localReviewPrompt, runLoc
 import { poolFixture } from "./pool-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "./reviewer-port.ts";
-import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
+import { parseTicketSettings, TicketSettingsRefusal } from "./settings/settings.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { BRIEF_FILE } from "./worker-files.ts";
 import { SCHEMA } from "./config-schema/config-schema.ts";

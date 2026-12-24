@@ -11,7 +11,7 @@ import { hostExposure } from "./plugins/host-exposure.ts";
 import { hostFilePath } from "./install/paths.ts";
 import { REFUSED_EXIT } from "./install/refused-exit.ts";
 import { PluginActivationRefusal } from "./plugins/code-host-slot.ts";
-import { TicketSettingsRefusal } from "./ticket-mode/settings-refusal.ts";
+import { TicketSettingsRefusal } from "./ticket-mode/settings/settings-refusal.ts";
 
 /** The errors known by name that say a setting is wrong: this file's own, and the host declaration reader's, whose module is imported only once a command runs. */
 const SETTING_REFUSALS: ReadonlySet<string> = new Set(["EventTunnelRefusal", "HostConfigRefusal"]);

@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
-import { PUBLISH_RUN, clones } from "./settings-fixture.ts";
-import { buildCatalog } from "../plugins/registry.ts";
-import type { Catalog } from "../plugins/manifest.ts";
+import { PUBLISH_RUN, clones } from "../settings-fixture.ts";
+import { buildCatalog } from "../../plugins/registry.ts";
+import type { Catalog } from "../../plugins/manifest.ts";
 
 test("A11-158: disabling the publisher gives the board no publisher, and enabling gives back the one the file kept", () => {
   const settingsOf = (publish: Record<string, unknown>) => parseTicketSettings({ clones, tickets: { providers: { publish } } });

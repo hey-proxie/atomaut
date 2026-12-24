@@ -12,7 +12,7 @@ import { createPool, herdrName, type QueueStore } from "./pool.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 
 const RUNNING = "A11-499";
 const HOUR_MS = 3_600_000;

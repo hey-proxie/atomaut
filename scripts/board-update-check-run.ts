@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { toolDir } from "../src/install/tool-copy/tool-versions.ts";
-import { HOST_FILE_ENV } from "../src/ticket-mode/settings.ts";
+import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
 
 /**
  * Where everything of one run lives, from its folder alone, so the child that applies an update finds it again.

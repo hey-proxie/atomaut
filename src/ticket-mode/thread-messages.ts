@@ -9,7 +9,7 @@ import type { HealthFigures } from "./health-figures.ts";
 import type { LoopReading } from "./loop-delay.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { ReadPaths, UpdateView } from "./read-routes.ts";
-import type { TicketSettings } from "./settings.ts";
+import type { TicketSettings } from "./settings/settings.ts";
 import type { Ticket } from "./source.ts";
 import type { Pool } from "./pool.ts";
 

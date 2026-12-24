@@ -10,7 +10,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { enqueue, type Outcome } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, saveQueue } from "../ticket-mode/queue.ts";
 import { createBoard } from "../ticket-mode/server.ts";
-import { parseTicketSettings } from "../ticket-mode/settings.ts";
+import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import type { Ticket } from "../ticket-mode/source.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-read.ts";
 import { actionTools } from "./action-tools.ts";

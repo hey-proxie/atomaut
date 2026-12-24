@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { createBoard, type BoardDeps } from "../../ticket-mode/server.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";

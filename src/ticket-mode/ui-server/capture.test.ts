@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
-import { parseTicketSettings, readTicketSettings } from "../settings.ts";
+import { parseTicketSettings, readTicketSettings } from "../settings/settings.ts";
 import { readSettingsView } from "../settings-read.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 

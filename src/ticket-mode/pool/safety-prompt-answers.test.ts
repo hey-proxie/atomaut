@@ -26,7 +26,7 @@ import { herdrName, ticketDir } from "../pool.ts";
 import { finish, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { startedRun, agentIs, blockedOn, keysSent, promptsSent, spendNoOutcomeFallback, setup, BATCH_PLANNER, BATCH, ticket, source } from "./run-setup-fixture.test.support.ts";

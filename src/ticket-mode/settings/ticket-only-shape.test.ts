@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
-import { hostLevelRefusal, isTicketOnly } from "./settings-verdict.ts";
+import { hostLevelRefusal, isTicketOnly } from "../settings-verdict.ts";
 
 const ROW_MODE_NO_PRIMARY = { schema: 1, home: "/home/agent", projects: [{ id: "app", checkout: "/home/agent/projects/app" }], clones: {}, tickets: { port: 4899 } };
 const hostText = (host: object): string => JSON.stringify(host);

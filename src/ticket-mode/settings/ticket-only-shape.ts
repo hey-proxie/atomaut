@@ -3,7 +3,7 @@
  * It imports only `json-value.ts`, so the readers that avoid loading the project declaration (it resolves at import, and a ticket-only machine has none) can ask it.
  * @module
  */
-import { isObject } from "./json-value.ts";
+import { isObject } from "../json-value.ts";
 
 /** What `HOME_CHECKOUT` is for a ticket-only host (`isTicketOnlyHost`): there is no project checkout, so nothing may be read from one. Here, in a leaf, so a reader that must not load `project-config.ts` can name it. */
 export const TICKET_ONLY_CHECKOUT = "";

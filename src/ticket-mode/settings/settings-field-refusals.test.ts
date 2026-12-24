@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
-import { PUBLISH_RUN, clones } from "./settings-fixture.ts";
+import { PUBLISH_RUN, clones } from "../settings-fixture.ts";
 
 test("a planner is refused without the ticket and folder it is given, without a plan pattern, and with an empty state", () => {
   const plan = "-plan-[^/]*\\.md$";

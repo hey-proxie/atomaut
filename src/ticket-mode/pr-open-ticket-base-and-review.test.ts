@@ -4,7 +4,7 @@ import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { KEY, BRANCH, TREE, BODY, ticket, gitFor, open } from "./pr-open-ticket-fixture.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import { type TicketSource } from "./source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";

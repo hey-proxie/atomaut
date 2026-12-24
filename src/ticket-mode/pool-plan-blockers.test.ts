@@ -14,7 +14,7 @@ import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import type { TicketSource } from "./source.ts";
 import { ticketDir } from "./ticket-paths.ts";
 

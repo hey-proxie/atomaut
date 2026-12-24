@@ -4,7 +4,7 @@
 import type { Server } from "node:net";
 import { REFUSED_EXIT } from "../../install/refused-exit.ts";
 import { PluginActivationRefusal } from "../../plugins/code-host-slot.ts";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 
 const FAILED_EXIT = 1;
 

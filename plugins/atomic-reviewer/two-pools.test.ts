@@ -11,7 +11,7 @@ import { newPoolContext, type PoolContext } from "../../src/ticket-mode/pool-con
 import { claimWarningOf, reviewNewHeads } from "../../src/ticket-mode/pool-reviewers.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
 import { pullReviewText } from "../../src/ticket-mode/board-view/pull-review-state.ts";
-import { parseTicketSettings } from "../../src/ticket-mode/settings.ts";
+import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
 import { emptyQueue } from "../../src/ticket-mode/queue.ts";
 import type { TicketSource } from "../../src/ticket-mode/source.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";

@@ -100,7 +100,7 @@ test("a change to a program row mode spawns still selects the launch-guard pin, 
 });
 
 test("a change to ticket mode's settings does not reach the row-mode modules that read worktrees", () => {
-  const reached = filesReaching(importers, sources, { changed: ["src/ticket-mode/settings.ts"] });
+  const reached = filesReaching(importers, sources, { changed: ["src/ticket-mode/settings/settings.ts"] });
   assert.ok(reached.has("src/prune-worktrees.ts"), "the control: the prune does load them");
   assert.deepEqual(["src/row-claim.ts", "src/wake/ci-class-and-spares.ts", "src/work-gate.ts"].filter((path) => reached.has(path)), []);
 });

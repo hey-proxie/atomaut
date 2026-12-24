@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { after, test } from "node:test";
 import { PluginActivationRefusal } from "../../plugins/code-host-slot.ts";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { onListenFailure, startExitCode } from "./start-exit.ts";
 
 test("a host file the settings refuse exits 2, and any other error that stops a start exits 1", () => {

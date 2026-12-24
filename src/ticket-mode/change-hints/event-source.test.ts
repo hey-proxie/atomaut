@@ -9,7 +9,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { DELIVERY_FRESH_MS, eventSourceRow, eventSourcesLine, type EventSourceRow, type SourceFacts } from "./event-source.ts";
 import { line } from "./fixture.ts";
 import { sourceBook } from "./source-book.ts";

@@ -18,7 +18,7 @@ import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
 import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.ts";
 import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports/page-reports-file.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { layoutOf, liveRuns, portsOf, servicesEnv, startServices, stopServices, type Layout } from "./board-update-check-run.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");

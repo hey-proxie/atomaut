@@ -26,7 +26,7 @@ export async function ticketHoldFrom(env: Record<string, string | undefined> = p
 
 /** The ticket settings of the host file `env` names, or the first line of why they cannot be read. */
 async function ticketSettingsIn(env: Record<string, string | undefined>) {
-  const { readTicketSettings } = await import("../ticket-mode/settings.ts");
+  const { readTicketSettings } = await import("../ticket-mode/settings/settings.ts");
   try {
     return { settings: readTicketSettings(env) };
   } catch (error) {

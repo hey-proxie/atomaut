@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
 import { PRICED_AT, PRICES_KEY, pricesOf } from "./prices-config.ts";
-import { ticketsBlock } from "../settings.ts";
+import { ticketsBlock } from "../settings/settings.ts";
 import { type OutcomeWindow, rollupOf } from "./rollup.ts";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;

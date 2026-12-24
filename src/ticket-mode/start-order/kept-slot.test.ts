@@ -14,7 +14,7 @@ import { fakeHerdr } from "../pool-fixture.ts";
 import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "../queue/queue-transitions.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { startPlaces } from "./start-place.ts";
 

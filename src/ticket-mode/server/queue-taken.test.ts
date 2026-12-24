@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimantOf } from "../settings.ts";
+import { claimantOf } from "../settings/settings.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { dismiss as dismissRun } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../source.ts";

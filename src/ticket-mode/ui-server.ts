@@ -43,7 +43,7 @@ import { readJson, refusal, sameSecret, sendJson, type Json, type Served } from 
 import { createPairing, PAIR_MINUTES, type Pairing } from "./remote-access/pairing.ts";
 import { createLastKnown, lastKnownDir, type LastKnown } from "./remote-access/last-known.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
-import { readTicketSettings, type TicketSettings } from "./settings.ts";
+import { readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { refuseOnListenFailure, startExitCode } from "./server/start-exit.ts";
 import { isAssetPath, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
 import { startLoopMonitor, type LoopReading } from "./loop-delay.ts";

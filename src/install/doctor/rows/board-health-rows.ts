@@ -1,7 +1,7 @@
 // @ts-check
 
 import type { ServiceState } from "../../service.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import type { HealthFigures } from "../../../ticket-mode/health-figures.ts";
 import { type Check, ok, warned, withRepair, failed } from "./check-row.ts";

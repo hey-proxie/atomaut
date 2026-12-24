@@ -12,7 +12,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "./settings.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
 import { createBoard } from "./server.ts";
 import { herdrName } from "./pool.ts";
 import { TICKET_ENV } from "./worktree-command.ts";

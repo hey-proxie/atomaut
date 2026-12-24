@@ -15,7 +15,7 @@ import type { HealthView } from "./health-route.ts";
 import type { LoopReading } from "./loop-delay.ts";
 import { passedOn } from "./remote-access/remote-proxy.ts";
 import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import { createUi } from "./ui-server.ts";
 
 const PAGE: LoopReading = { p50Ms: 0, p99Ms: 1.2, maxMs: 3, windowMs: 60_000, sinceStartMaxMs: 9, at: 1_761_400_000_000 };

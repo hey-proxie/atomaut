@@ -10,7 +10,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { memoryDrain, poolFixture } from "./pool-fixture.ts";
 import { updateNoteOf } from "./pool-drain.ts";
 import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import { updateBanner } from "./board-view/update-banner.ts";
 import { reasonOf, updateLines } from "./board-view/run-reason.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";

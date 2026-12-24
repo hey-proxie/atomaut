@@ -1,5 +1,5 @@
 /** The `tickets` keys that each hold one switch, one name or the pick scope, each read with its default and refused by name when it has the wrong kind. */
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { DEFAULT_AUTO_ANSWER, DEFAULT_AUTO_ANSWER_THRESHOLD, DEFAULT_READINESS } from "./setting-defaults.ts";
 import type { AutoAnswerSettings, PickScope } from "./settings-types.ts";
 import { isObject } from "./value-readers.ts";

@@ -2,7 +2,7 @@
 import { boardKeyPath, readBoardKey } from "../src/ticket-mode/remote-access/board-key.ts";
 import type { BlockingSite } from "../src/ticket-mode/blocking-ledger.ts";
 import type { LoopReading } from "../src/ticket-mode/loop-delay.ts";
-import { readTicketSettings } from "../src/ticket-mode/settings.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 
 /** The after-merge target: the p99 the board shows stays under this, in ms. */
 export const SHOWN_LIMIT_MS = 100;

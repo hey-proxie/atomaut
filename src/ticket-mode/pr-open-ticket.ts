@@ -13,7 +13,7 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { pathsAsRegion } from "./overlap.ts";
 import { refuse, ticketClosesReport } from "./ticket-references.ts";
-import type { TicketSettings } from "./settings.ts";
+import type { TicketSettings } from "./settings/settings.ts";
 import { DEFAULT_KEYWORDS, type Keywords, type Ticket, type TicketSource } from "./source.ts";
 import { ticketDir, ticketFolder } from "./ticket-paths.ts";
 import { READY_FILE } from "./worker-files.ts";

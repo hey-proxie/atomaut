@@ -24,7 +24,7 @@ import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { markQueuedBy } from "../queue/run-log.ts";
 import { enqueue, find, type PlanFirst } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
-import { claimantOf, hostFilePath, plansInBatches, type TicketSettings } from "../settings.ts";
+import { claimantOf, hostFilePath, plansInBatches, type TicketSettings } from "../settings/settings.ts";
 import { pluginsApi } from "../plugins-api.ts";
 import type { Json } from "../local-http.ts";
 import type { Ticket } from "../source.ts";

@@ -12,7 +12,7 @@ import { type LegacyTmp } from "../legacy-tmp.ts";
 import { type PaneClaudeStart } from "../claude-process-start.ts";
 import { type PaneEnv } from "../run-env.ts";
 import { type PreflightExec } from "../preflight.ts";
-import { type TicketSettings } from "../settings.ts";
+import { type TicketSettings } from "../settings/settings.ts";
 import { type TicketSource } from "../source.ts";
 import type { Answerer } from "../auto-answer.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.ts";

@@ -10,7 +10,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { folderOf, projectRootOrRefuse } from "../lib/settings-root.ts";
-import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/ticket-only-shape.ts";
+import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { ProjectDeclarationRefusal, checkRepo, describe, isObject, requiredField, requiredString } from "../project-config/declaration-field-reads.ts";
 import { readDora } from "../project-config/dora-reading.ts";
 import type { DoraRepository } from "../project-config/dora-reading.ts";

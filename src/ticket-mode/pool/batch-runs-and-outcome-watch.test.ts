@@ -23,7 +23,7 @@ import { batchDir, batchFolder, herdrName, ticketDir } from "../pool.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { STALE_OUTCOME_FILE, STOP_ACTIVE_FILE } from "../worker-files.ts";

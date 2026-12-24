@@ -29,7 +29,7 @@ import { STACK_BASE_FILE } from "./stack-rebase.ts";
 import { pluginProblems } from "./plugins.ts";
 import { hostFactsOf } from "./plugin-contract.ts";
 import { type RunPlace } from "./pool-paths.ts";
-import { type DenyRule } from "./settings.ts";
+import { type DenyRule } from "./settings/settings.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { openedPullsOf } from "./opened-pulls.ts";
 import { pluginCopiesOf } from "./pool-pin.ts";

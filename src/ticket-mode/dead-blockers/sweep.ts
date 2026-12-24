@@ -12,7 +12,7 @@ import { firstLine } from "../dependency-updates/context.ts";
 import { takenState } from "../pick-taken.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
-import { claimantOf } from "../settings.ts";
+import { claimantOf } from "../settings/settings.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";
 import { DEAD_BLOCKER_TARGET, walkWaits, type Root, type TicketFacts, type Walk } from "./detect.ts";
 import { load, save, type FirstSeen } from "./store.ts";

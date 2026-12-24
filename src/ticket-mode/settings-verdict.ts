@@ -1,7 +1,7 @@
 // @ts-check
 import { dirname } from "node:path";
-import { parseTicketSettings } from "./settings.ts";
-import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
+import { hasTicketOnlyShape } from "./settings/ticket-only-shape.ts";
 
 export type Json = Record<string, unknown>;
 

@@ -8,7 +8,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { saveQueue } from "../queue.ts";
 import { createBoard, type BoardDeps } from "../server.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { queueOf, ticketOf, withFields } from "./queue-fixture.ts";
 import { flushAtExit } from "./store.ts";
 

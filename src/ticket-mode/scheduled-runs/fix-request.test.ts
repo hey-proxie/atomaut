@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardDependencySweep } from "../dependency-updates/board.ts";
 import { emptyQueue, writerEnded } from "../queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings.ts";
+import type { TicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../source.ts";
 import { scheduledFixRequest, scheduledFixRequestsOf } from "./fix-request.ts";
 import { type RedWorkflow, saveScheduledRuns, scheduledRunsPath } from "./state.ts";

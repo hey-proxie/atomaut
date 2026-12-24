@@ -11,7 +11,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { memoryDrain } from "../pool-fixture.ts";
 import { nextVersion, toolFolderReads, type UpdateReads } from "./update-next.ts";
 

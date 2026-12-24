@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { messageOf } from "../../lib/attempt.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
-import { hostFilePath } from "../settings.ts";
+import { hostFilePath } from "../settings/settings.ts";
 import { log } from "../pool-state.ts";
 import { defaultGit, parseDefaultBranch, type Git } from "../worktree.ts";
 import { aheadOf, behindOf, isDetached } from "./behind.ts";

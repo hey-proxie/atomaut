@@ -12,7 +12,7 @@
 import type { Secret } from "../messaging/providers/secret.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import type { CallOptions } from "../ticket-mode/outside-client.ts";
-import type { PickScope } from "../ticket-mode/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/settings.ts";
 import type { Concern } from "./concerns.ts";
 import type { CodeHost, HostPlace, ReviewTrust } from "./contracts/code-host.ts";
 import type { RowsHelpers } from "./contracts/code-host-rows.ts";

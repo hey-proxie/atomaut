@@ -22,7 +22,7 @@
  * PURE: the caller passes the parsed host file, and nothing is read here. Each setting comes back as its RAW value and the key it was read from, so
  * the validators in `settings.ts` check it under the name the person wrote, and so a refusal names where the bad value is.
  */
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import { blockSettings, defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";

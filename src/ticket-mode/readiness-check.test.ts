@@ -7,7 +7,7 @@ import type { OutcomeRecord } from "./outcomes/outcome-record.ts";
 import type { RunEvent } from "./queue/run-log.ts";
 import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf, type CheckedTicket, type CheckResult, type PublicResult } from "./readiness-check.ts";
 import { SCHEMA } from "./config-schema/config-schema.ts";
-import { DEFAULT_READINESS, parseTicketSettings } from "./settings.ts";
+import { DEFAULT_READINESS, parseTicketSettings } from "./settings/settings.ts";
 
 /**
  * A run's latest record, its run started at `since`: `rounds` rounds, `needsYou` of them handed to a person, written at `at`.

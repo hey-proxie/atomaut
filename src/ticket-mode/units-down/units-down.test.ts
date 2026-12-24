@@ -12,7 +12,7 @@ import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { createCallLedger } from "../call-outcomes.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
-import type { MonitoringSettings } from "../monitoring-settings.ts";
+import type { MonitoringSettings } from "../settings/monitoring-settings.ts";
 import { AGAIN_MS, type UnitsDownSeams } from "./sync.ts";
 
 const servers: { close: () => void }[] = [];

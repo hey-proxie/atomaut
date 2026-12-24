@@ -14,7 +14,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { main, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
 import { POST_MERGE_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { readTicketContext, type TicketContext } from "../pr-open-ticket.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../source.ts";
 import { briefText } from "../worker-files.ts";
 import { AFTER_MERGE_BRIEF_RULE } from "./body-part.ts";

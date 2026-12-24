@@ -6,7 +6,7 @@ import { MessagingConfigRefusal, parseTicketHostMessaging, readMessagingConfig }
 import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/providers/plugin.ts";
 import { isObject } from "../ticket-mode/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-read.ts";
-import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
+import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import type { PluginCheck } from "./manifest.ts";
 import { HOST_MESSAGING, type MessagingState } from "./view.ts";
 

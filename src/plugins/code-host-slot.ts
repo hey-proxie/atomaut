@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
-import type { PickScope } from "../ticket-mode/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/settings.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import type { CodeHost } from "./contracts/code-host.ts";
 import type { RowsHelpers, RowsProjectHelpers, RowsReadHelpers } from "./contracts/code-host-rows.ts";

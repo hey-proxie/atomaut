@@ -2,7 +2,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { TicketSettings } from "./settings.ts";
+import type { TicketSettings } from "./settings/settings.ts";
 
 /** The permission bits of a file's mode. */
 const PERMISSION_BITS = 0o777;

@@ -23,7 +23,7 @@ import { parseOutcome, ticketDir } from "../pool.ts";
 import { approve, completableRuns, finish } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { completing, MERGED_PR, ticket, setup, source, blocks } from "./run-setup-fixture.test.support.ts";

@@ -4,7 +4,7 @@ import { liveRunCount } from "../ticket-mode/queue/live-runs.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { startingRunCount } from "../ticket-mode/queue/queue-readopt.ts";
 import { readQueueAt } from "../ticket-mode/queue-store/read.ts";
-import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "../ticket-mode/settings.ts";
+import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "../ticket-mode/settings/settings.ts";
 import { hostFilePath } from "./paths.ts";
 
 /**

@@ -17,7 +17,7 @@ import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes
 import { planDone } from "../queue/queue-transitions.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../source.ts";
 import { moveRoute, type MoveRouteDeps } from "./move-route.ts";
 

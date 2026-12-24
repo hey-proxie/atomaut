@@ -20,7 +20,7 @@ import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecor
 import { HEALTH_SITES, healthView, memoOver, type HealthView, requestHealthView, startRequestHealth } from "./health-route.ts";
 import type { LoopReading } from "./loop-delay.ts";
 import { createBoard, intervalMs } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 
 const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 6_680, at: 1_761_400_000_000 };
 const SITES: BlockingSite[] = Array.from({ length: 12 }, (_, made) => ({ site: `plugins/github/pull-feedback.ts:${made + 1}`, program: "gh", count: 1, totalMs: 100 - made, maxMs: 100 - made }));

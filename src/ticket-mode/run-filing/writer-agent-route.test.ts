@@ -14,7 +14,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
 import { queueWriter } from "../queue.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { loadUpkeep, saveUpkeep } from "../tracker-upkeep/state.ts";
 
 const KEY = "a".repeat(48);

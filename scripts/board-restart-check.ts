@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BOARD_KEY = "0123456789abcdef".repeat(3);

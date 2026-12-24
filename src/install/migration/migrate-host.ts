@@ -1,10 +1,10 @@
 import { resolveProviders, type AliasRead, type ProviderBlock } from "../../ticket-mode/providers/providers.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import { defaultCatalog, isTrackerConnector } from "../../plugins/registry.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { hasTicketOnlyShape } from "../../ticket-mode/ticket-only-shape.ts";
+import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 
 type Host = Record<string, unknown>;
 

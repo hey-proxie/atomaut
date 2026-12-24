@@ -2,7 +2,7 @@
 // no-token: gh -- `fetch` and `security` are injected; nothing reaches Linear or the Keychain
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PickScope } from "../../src/ticket-mode/settings.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import { labelledQuery, linearSource, pickQuery, scopedQuery, searchQuery } from "./linear.ts";
 import { node, queried, linear } from "./linear/linear-fixture.ts";
 

@@ -11,7 +11,7 @@ import { withAnswer, withDecision } from "./answer-decision.ts";
 import { decisionRoute } from "./decision-route.ts";
 import { answerFixture } from "./pool-answer-fixture.ts";
 import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./source.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 

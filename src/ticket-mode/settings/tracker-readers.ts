@@ -1,5 +1,5 @@
 /** The tracker's readings of the `tickets` block: its connector patterns, the states taken in Pick, and the keys of a dependency epic and a tool repository. */
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { refuseUnlessRegularExpression } from "./value-readers.ts";
 
 const CONNECTOR_SHAPE = "a regular expression anchored at the tool's name, such as \"^mcp__server__(get|list|search)_\"";

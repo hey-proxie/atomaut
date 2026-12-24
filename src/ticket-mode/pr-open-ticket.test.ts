@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { KEY, BRANCH, FOLDER, TREE, CHANGED, ACCEPTANCE_FILE, ACCEPTANCE, BODY, ticket, gitFor, open } from "./pr-open-ticket-fixture.ts";
 import { QUEUED_EXIT as EXIT_QUEUED } from "../gh-ledger/retry-queue.ts";
 import { REPO } from "../project/project-identity.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import { DEFAULT_KEYWORDS, type TicketSource } from "./source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";

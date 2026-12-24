@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { cloneKeyForRepository, type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port.ts";
-import type { TicketSettings } from "../settings.ts";
+import type { TicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../source.ts";
 import { dependencyUpdateSweep, type DependencySweepDeps } from "./sweep.ts";
 import { defectRequests } from "../watchdog-defect.ts";

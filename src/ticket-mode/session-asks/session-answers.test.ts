@@ -14,7 +14,7 @@ import { emptyQueue, saveQueue } from "../queue.ts";
 import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 import { MAX_RESULT_CHARS, loadAnswers, resultOf, sessionAnswersPath } from "./session-answers.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../source.ts";
 
 const KEY = "a".repeat(48);

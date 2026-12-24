@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { herdrName, ticketDir } from "../pool.ts";
-import { claimantOf, parseTicketSettings } from "../settings.ts";
+import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
 import { loadReviewerGate, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port.ts";
 import type { TicketSource } from "../source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

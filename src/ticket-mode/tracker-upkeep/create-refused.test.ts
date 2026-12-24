@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { type BoardSignal, boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../source.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");

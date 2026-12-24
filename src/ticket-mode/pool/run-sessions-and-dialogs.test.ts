@@ -22,7 +22,7 @@ import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isSta
 import { emptyQueue } from "../queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { replacedLine } from "../fallback-once.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { setup, source, TRUST, approvedPr, promptsSent } from "./run-setup-fixture.test.support.ts";
 

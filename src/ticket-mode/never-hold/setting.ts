@@ -1,6 +1,6 @@
 // @ts-check
 /** module: `tickets.neverHold`, the paths that never hold a run (HEY-319), read from the host file and refused by name. PURE. */
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 
 const FIELD = "tickets.neverHold";
 const SHAPE = "a path, or \"<folder>/**\" for a folder and everything under it, either with a \"<repo>:\" prefix naming one of `clones`";

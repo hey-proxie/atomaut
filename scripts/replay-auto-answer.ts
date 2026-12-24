@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ANSWER_TIMEOUT_MS, resultOf } from "../src/ticket-mode/auto-answer.ts";
 import { judgementOf, judgePrompt, publicResultOf, replay, scoreOf, verdictOf, type ReplayCase, type ReplayResult } from "../src/ticket-mode/auto-answer-replay.ts";
-import { readTicketSettings } from "../src/ticket-mode/settings.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { tokensOfResult } from "../src/run-eval/worker.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));

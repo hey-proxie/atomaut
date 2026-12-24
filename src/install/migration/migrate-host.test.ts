@@ -10,8 +10,8 @@ import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate
 import { parseHostConfig } from "../../host/host-config.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings.ts";
-import { TicketSettingsRefusal } from "../../ticket-mode/settings-refusal.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import { TicketSettingsRefusal } from "../../ticket-mode/settings/settings-refusal.ts";
 
 const LINEAR = "^mcp__linear__(get|list|search|extract)_";
 const SAVE = "^mcp__linear__save_comment$";

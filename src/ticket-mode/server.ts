@@ -9,7 +9,7 @@ import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { startsReviewers } from "./pool.ts";
 import { loadReviewerGate, warmOrigins } from "./reviewer-port.ts";
-import { claimantOf, readTicketSettings, type TicketSettings } from "./settings.ts";
+import { claimantOf, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { readChoice } from "./read-routes.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";

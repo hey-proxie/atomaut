@@ -12,7 +12,7 @@ import { readOutcomes, outcomesPath } from "../src/ticket-mode/outcomes/outcome-
 import { readQueueAt } from "../src/ticket-mode/queue-store/read.ts";
 import { answerOf, READINESS_BOUNDS, readinessPrompt } from "../src/ticket-mode/readiness.ts";
 import { checkPaths, historiesOf, linkOf, pickSet, publicResultOf, verdictOf, type CheckedResult, type CheckResult } from "../src/ticket-mode/readiness-check.ts";
-import { readTicketSettings } from "../src/ticket-mode/settings.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { realExecAsync } from "../src/plugins/real-seams.ts";
 import { tokensOfResult } from "../src/run-eval/worker.ts";
 

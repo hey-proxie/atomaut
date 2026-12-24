@@ -18,7 +18,7 @@ import type { ExecResult } from "../../plugins/manifest.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { askHeadless, type ClaudeBounds } from "../headless-claude.ts";
-import type { OperatorSettings } from "../settings.ts";
+import type { OperatorSettings } from "../settings/settings.ts";
 import { SweepGate } from "./sweep-gate.ts";
 import { type Carried, carryOut, toolsOver } from "./carry-out.ts";
 import { filedUnqueued } from "./filed.ts";

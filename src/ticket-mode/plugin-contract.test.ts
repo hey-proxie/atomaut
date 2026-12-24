@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Contract, type HostFacts, contractRows, hostFactsOf, readPluginContract, skillRefs } from "./plugin-contract.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 
 const INSTALL = "/cache/a11ign/1.0.0";
 /** The contract the a11ign plugin declares, as the record's worked example gives it, with the planner's real skill. */

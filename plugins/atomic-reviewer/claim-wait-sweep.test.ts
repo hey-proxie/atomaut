@@ -14,7 +14,7 @@ import { newPoolContext } from "../../src/ticket-mode/pool-context.ts";
 import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers.ts";
 import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../../src/ticket-mode/claim-retry.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
-import { parseTicketSettings } from "../../src/ticket-mode/settings.ts";
+import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
 import { emptyQueue } from "../../src/ticket-mode/queue.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";

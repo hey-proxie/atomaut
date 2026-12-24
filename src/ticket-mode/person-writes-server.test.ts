@@ -6,7 +6,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { boardWrites } from "./person-writes.ts";
 import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 
 test("HEY-272: the board's own queue route runs as a person's write, so the tracker calls it makes go ahead", async () => {
   const dir = tmpDir("person-writes-server-");

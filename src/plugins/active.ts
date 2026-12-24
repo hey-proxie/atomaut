@@ -1,7 +1,7 @@
 // @ts-check
 import { PROVIDER_BLOCKS, type ProviderBlock } from "./concerns.ts";
 import { isActive, type Providers } from "../ticket-mode/providers/providers.ts";
-import type { PickScope } from "../ticket-mode/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/settings.ts";
 import type { CodeHost } from "./contracts/code-host.ts";
 import type { Exposure } from "./contracts/exposure.ts";
 import type { Publisher } from "./contracts/publisher.ts";

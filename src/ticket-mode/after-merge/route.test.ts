@@ -10,7 +10,7 @@ import { createBoard, type QueueEntryView, type QueueView } from "../server.ts";
 import { emptyQueue } from "../queue.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketOf } from "../kept-pulls-fixture.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { seedChecks, emptyChecks } from "./checks.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";

@@ -30,7 +30,7 @@ import { readChoice } from "../read-routes.ts";
 import { servedFigures } from "../reliability/served.ts";
 import { gateReviewJudge } from "../reviewer-port.ts";
 import { liveProcessSeams, liveScopeSeams } from "../run-scope/live.ts";
-import { claimantOf, type TicketSettings } from "../settings.ts";
+import { claimantOf, type TicketSettings } from "../settings/settings.ts";
 import { liveUnitsDownSeams } from "../units-down/live.ts";
 import type { BoardDeps } from "./board-types.ts";
 import { createBoard } from "./create-board.ts";

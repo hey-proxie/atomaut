@@ -24,7 +24,7 @@ import { pluginProblems, type PluginProblems, type ProblemOptions } from "./plug
 import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "./providers/providers.ts";
 import { baseOf, type EditFile } from "./settings-edit.ts";
 import type { Json } from "./local-http.ts";
-import { parseTicketSettings, type TicketSettings } from "./settings.ts";
+import { parseTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { ticketFolder } from "./ticket-paths.ts";
 import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "./secrets.ts";
 

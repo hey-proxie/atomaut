@@ -7,7 +7,7 @@ import type { PluginDeps } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { resolveProviders } from "../../ticket-mode/providers/providers.ts";
-import { uiPortOf } from "../../ticket-mode/settings.ts";
+import { uiPortOf } from "../../ticket-mode/settings/settings.ts";
 import { hostFilePath } from "../paths.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { terminalTarget } from "../terminal.ts";

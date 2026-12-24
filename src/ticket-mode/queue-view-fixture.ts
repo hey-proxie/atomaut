@@ -10,7 +10,7 @@ import { saveQueue } from "./queue.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "./queue/run-log.ts";
 import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./source.ts";
 
 const DESCRIPTION = "Given the agents host under load, when the plugins are read, then it answers within 300 ms and says how old its checks are. ".repeat(18);

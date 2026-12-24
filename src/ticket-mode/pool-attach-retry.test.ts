@@ -16,7 +16,7 @@ import { messageOf } from "./pool-state.ts";
 import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./source.ts";
 import { ticketDir } from "./ticket-paths.ts";
 

@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { type HookCommand } from "./worker-files.ts";
 import { type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { type TicketSettings, HOST_FILE_ENV, plansInBatches } from "./settings.ts";
+import { type TicketSettings, HOST_FILE_ENV, plansInBatches } from "./settings/settings.ts";
 import { type TicketSource } from "./source.ts";
 import type { CodeHost, MergeFlow } from "../plugins/contracts/code-host.ts";
 import { OwnLogin } from "./own-login.ts";

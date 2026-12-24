@@ -9,7 +9,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import { readSettingsView } from "./settings-read.ts";
 import { type KeySet, type KeysRead, settingsKeyRoute, type SettingsKeyDeps } from "./settings-key-route.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 import type { TicketSource } from "./source.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 

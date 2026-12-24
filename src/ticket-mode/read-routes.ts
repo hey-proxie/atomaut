@@ -28,7 +28,7 @@ import { outcomesAnswer } from "./outcomes/route.ts";
 import { type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter, type TicketWriterRun } from "./queue/writer-modes.ts";
 import { EFFORTS, MODELS, readSettingsView } from "./settings-read.ts";
-import { hostFilePath, type TicketSettings } from "./settings.ts";
+import { hostFilePath, type TicketSettings } from "./settings/settings.ts";
 import type { ScopePage, Ticket, TicketSource, TrackerProject } from "./source.ts";
 import { suggestionView } from "./suggest-model.ts";
 import { type Readiness, readinessRoute } from "./readiness.ts";

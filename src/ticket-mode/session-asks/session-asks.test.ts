@@ -12,7 +12,7 @@ import { emptyQueue, saveQueue } from "../queue.ts";
 import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { sessionAnswersPath } from "./session-answers.ts";
 import type { Ticket } from "../source.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { BOARD_LINES_2026_10_25 } from "../after-merge/board-lines-fixture.ts";
 import { emptyChecks, seedChecks, type CheckRecord, type ChecksFile, type ListedRun } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { NODE_FS, PROJECT_NOTE, type EditOptions, type FileSystem, previewEdit, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import { readSettingsView } from "./settings-read.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 
 /**
  * A host file with no `primary`, so it is a ticket-only one and no project is read against it; its prose keys sit between its keys.

@@ -1,5 +1,5 @@
 /** The board's own settings read from the `tickets` block: the filing of detector items, the idle fill and the operator run, each with its defaults. */
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { DEFAULT_FILING_AFTER_HOURS, DEFAULT_FILING_DAILY_CAP, DEFAULT_IDLE_FILL, DEFAULT_OPERATOR } from "./setting-defaults.ts";
 import type { FilingSettings, IdleFillSettings, OperatorSettings } from "./settings-types.ts";
 import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.ts";

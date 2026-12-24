@@ -5,7 +5,7 @@ import { mcpRoutes } from "../mcp-routes.ts";
 import { repoHoldRoute } from "../repo-holds/release-route.ts";
 import { moveRoute, type MoveRequest } from "../repo-holds/move-route.ts";
 import { warmOrigins } from "../reviewer-port.ts";
-import { hostFilePath } from "../settings.ts";
+import { hostFilePath } from "../settings/settings.ts";
 import { type Change, type EditFile, previewEdit, restoreBackup, saveEdit } from "../settings-edit.ts";
 import { PluginCommandRefusal } from "../../plugins/manage.ts";
 import { SecretRefusal } from "../secrets.ts";

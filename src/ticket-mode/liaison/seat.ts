@@ -28,7 +28,7 @@ import { parseTicketHostMessaging } from "../../messaging/config.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { paneShellNotReady } from "../pool-start.ts";
 import { log, messageOf } from "../pool-state.ts";
-import { hasTicketOnlyShape } from "../ticket-only-shape.ts";
+import { hasTicketOnlyShape } from "../settings/ticket-only-shape.ts";
 import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
 import { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 export { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";

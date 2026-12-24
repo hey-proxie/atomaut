@@ -10,7 +10,7 @@ import { finish, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolDeps } from "../pool-context.ts";
 import { emptyQueue } from "../queue.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { type ReviewerPort } from "../reviewer-port.ts";
 import type { PullState, Ticket, TicketSource } from "../source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";

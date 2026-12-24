@@ -3,7 +3,7 @@
  * CHECK THE CLAUDE CODE PLUGINS AGAINST THE HOST'S KEYS (A11-140).
  */
 
-import type { TicketSettings } from "../../../ticket-mode/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import type { PluginProblems } from "../../../ticket-mode/plugins.ts";
 import { ticketFolder } from "../../../ticket-mode/ticket-paths.ts";
