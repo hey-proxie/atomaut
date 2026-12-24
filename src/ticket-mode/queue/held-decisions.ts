@@ -6,7 +6,7 @@
 import type { RoundCause, RunEvent } from "./run-log.ts";
 
 /** A pull request that merged, and when the log saw it. */
-export type SeenMerge = Readonly<{ url: string; at: number }>;
+type SeenMerge = Readonly<{ url: string; at: number }>;
 
 /** A held decision: the first line of what was added, why no round started, and the merges since. */
 export type HeldDecision = Readonly<{ reason: string | null; why: string; merges: readonly SeenMerge[] }>;
