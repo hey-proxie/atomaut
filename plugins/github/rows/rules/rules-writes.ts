@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * Creates the label `name` in `repo`, or leaves it (`--force`, so a second claim's create is harmless). A refused write throws, since a write that failed is never a write that was done.

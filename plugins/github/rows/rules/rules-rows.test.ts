@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 import { rulesRows } from "./rules-rows.ts";
 
 const REPO = "a11ign/a11ign";

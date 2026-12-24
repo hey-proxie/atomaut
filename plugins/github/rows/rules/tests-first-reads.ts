@@ -1,4 +1,4 @@
-import type { RowsRun as Run, TestsFirstFacts } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun as Run, TestsFirstFacts } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE FACTS for PR `number` of `repo` closing `rows` (each read in its own repository), or `undefined` when no row names a test file -- never an

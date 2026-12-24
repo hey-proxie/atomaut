@@ -33,13 +33,13 @@ import { closeIncident, closedIncidentsOf, createIncident, jobLogOf } from "./re
 import { forgetRefusedReads, isRowsByLabelRead, readClaimedRows, readRowsByLabel, readUnlessRefused } from "./row-lifecycle/rows-by-label.ts";
 import { asListJson, foldPage, isSinceRead, parsePage, readMergedPullRequests, readRowsSince, readRowsSinceAsync, SINCE_PAGE_SIZE, sincePageArgs } from "./row-lifecycle/rows-since.ts";
 import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArgs, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
-import { testsFirstReadsOf } from "./tests-first-reads.ts";
+import { testsFirstReadsOf } from "./rules/tests-first-reads.ts";
 import { claimRows } from "./row-lifecycle/claim-rows.ts";
 import { filingRows } from "./row-lifecycle/filing-rows.ts";
 import { wakeRows, wakeRunnersOf } from "./wake-rows.ts";
 import { miscRowsOf } from "./misc-rows.ts";
 import { withOwnRun } from "./with-own-run.ts";
-import { rulesRows } from "./rules-rows.ts";
+import { rulesRows } from "./rules/rules-rows.ts";
 import { messagingRows } from "./messaging-rows.ts";
 import { boardRows } from "./board-rows.ts";
 import { doraRows } from "./dora-rows.ts";
