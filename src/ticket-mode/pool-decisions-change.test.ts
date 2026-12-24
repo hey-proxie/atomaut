@@ -61,7 +61,7 @@ function finishedRun({ over = {}, description = AFTER }: { over?: Partial<Entry>
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 1, { head: HEAD, body: BODY, settled: true, trust: "inside" });
   endRun(fixture, { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome, { rounds: 1, ...over });
-  const pool = fixture.restart({ codeHost: host });
+  const pool = fixture.restart({ codeHost: host, git: async () => "" });
   const entry = () => fixture.store.get().entries[0];
   return { fixture, host, pool, entry, url, text, asked, dir: ticketDir(fixture.settings, "NBF-1") };
 }
