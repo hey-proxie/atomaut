@@ -4166,7 +4166,7 @@
   },
   "src/ticket-mode/capture-command.ts": {
     "clean-code-book/error-handling-is-one-thing": {
-      "count": 3
+      "count": 2
     },
     "clean-code-book/max-block-statements": {
       "count": 4
