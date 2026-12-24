@@ -22,6 +22,7 @@ import { defaultGitAsync, prepareReviewCheckoutAsync } from "../reviewer-gate/re
 import { remoteWithoutPullRef } from "../reviewer-gate/review-head.test.support.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { CHECKOUT_REFUSED_MS, syncReviewCheckouts } from "./sweep.ts";
+import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "a".repeat(40);
@@ -92,7 +93,7 @@ async function contextOf(over: Readonly<{ reviewer?: ReturnType<typeof createFak
   const clock = { ms: 0 };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const tracker = createFakeTracker();
-  const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: tracker, hook: { node: "/node", bin: "/bin.ts" }, herdr: fixture.herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.ms,
+  const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: tracker, git: gitStandIn(), hook: { node: "/node", bin: "/bin.ts" }, herdr: fixture.herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.ms,
     codeHost: over.codeHost ?? createFakeCodeHost(), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, ...(over.reviewer === undefined ? {} : { reviewer: over.reviewer }) });
   return { ctx, clock, fixture };
 }

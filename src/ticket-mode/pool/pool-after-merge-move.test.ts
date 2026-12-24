@@ -23,6 +23,7 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 const KEY = "NBF-1";
 const RELEASE_LINE = "A real macOS `atomaut update` installing the UI build is quoted.";
@@ -61,7 +62,7 @@ async function planned(plan: string, { batch = false, ...tracking }: Tracking & 
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
   const clock = { now: START };
-  const pool = createSettledPool(store, { settings, source, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
+  const pool = createSettledPool(store, { settings, source, git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));

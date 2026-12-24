@@ -19,6 +19,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { reviewerOver } from "../../plugins/fakes/reviewer.ts";
 import { herdr } from "./herdr-stand-in-fixture.test.support.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 export const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 /**
@@ -82,7 +83,7 @@ export async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "stat
 type SetupGiven = { tickets?: Record<string, unknown>; source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; now?: () => number; clones?: Record<string, string>; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDeps["queueWritten"]; trustDirs?: PoolDeps["trustDirs"]; git?: PoolDeps["git"] }
 
 /**
- * `parents` gives a ticket its parent's key. A ticket without one is shaped as a run queued before tickets carried a parent. `git` stands in for the pool's git.
+ * `parents` gives a ticket its parent's key. A ticket without one is shaped as a run queued before tickets carried a parent. `git` is the pool's git.
  * The real `~/.claude.json` is never written, so each pre-trust of a run's folders is recorded in `trusted` instead.
  * @param max the most runs the pool starts at once
  * @param keys the ticket keys queued, one run each
@@ -102,7 +103,7 @@ type SetupGiven = { tickets?: Record<string, unknown>; source?: TicketSource; pa
  * @param given.wait the pause the pool takes between passes
  * @param given.queueWritten the callback run once the queue is written
  * @param given.trustDirs the function that pre-trusts a run's folders
- * @param given.git the git the pool runs in place of the real one
+ * @param given.git the git the pool asks, by default the stand-in outside any repository
  */
 
 export function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], given: SetupGiven = {}) {
@@ -148,7 +149,7 @@ function extrasOf(given: { root: string; settings: ReturnType<typeof parseTicket
     pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(),
     ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
     ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }),
-    ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...(git ? { git } : {}),
+    ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), git: git ?? gitStandIn(),
   };
 }
 
@@ -200,7 +201,7 @@ export function completing(outcome: Outcome, given: CompletingOptions = {}) {
   const reads: string[][] = [];
   const tracker = completingTracker({ state, pull, pulls, keywords, note, refuse, comments, refuseComments, without, reads, calls });
   const store = queueStoreOf(finish(enqueue(emptyQueue(2), [{ ...ticket("NBF-1"), description }], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome, now: 5 }));
-  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
+  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   return { pool, calls, reads, entry: () => store.get().entries[0], checksPath: afterMergeChecksPath(settings.stateDir) };
 }
 

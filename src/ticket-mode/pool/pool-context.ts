@@ -19,7 +19,7 @@ import { type FitState, newFitState } from "../host-pressure/pool-fit.ts";
 import { newHostAlertState, type HostAlertState } from "../run-environment/host-alerts.ts";
 import { newClaudeLoginState, type ClaudeLoginState } from "../claude-account/claude-login-hold.ts";
 import { newLegacySweepState, type LegacySweepState } from "../run-environment/legacy-tmp.ts";
-import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
+import { type Git } from "../worktree-ready/worktree.ts";
 import { codexSessionsDir } from "../outcomes/reviewer-tokens.ts";
 import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { moveReviewerFile, moveReviewerMemory } from "../repo-moves/rewrite.ts";
@@ -299,7 +299,7 @@ function boardStateOf(deps: PoolDeps, store: QueueStore, seams: ReturnType<typeo
 
 /**
  * The pool's file and command paths: where the host file, the Claude transcripts, the Codex sessions, git and the
- * trusted directories come from. Each is the caller's when it names one, and the machine's default otherwise.
+ * trusted directories come from. Each is the caller's when it names one, and the machine's default otherwise. git has none: the caller always names it.
  * @param deps the pool's injected dependencies
  * @param settings the project's settings, which name the trusted-directory roots
  * @returns the host file, the transcripts and Codex roots, git, and the trusted directories
@@ -308,7 +308,7 @@ function poolPathsOf(deps: PoolDeps, settings: TicketSettings) {
   const hostFile = deps.hostFile ?? (process.env[HOST_FILE_ENV] || undefined);
   const transcripts = deps.transcriptsRoot ?? join(homedir(), ".claude", "projects");
   const codexSessions = deps.codexSessionsRoot ?? codexSessionsDir();
-  const git = deps.git ?? defaultGit;
+  const { git } = deps;
   const trustDirs = deps.trustDirs ?? defaultTrustDirs(process.env, trustRoots(settings));
   return { hostFile, transcripts, codexSessions, git, trustDirs };
 }

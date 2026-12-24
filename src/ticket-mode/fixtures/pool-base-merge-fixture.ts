@@ -11,7 +11,7 @@ import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
 import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { KEY, NOW } from "../pool-base-merge/pool-base-merge-unheld-fixture.ts";
@@ -111,7 +111,7 @@ export async function until(check: () => boolean, what: string): Promise<void> {
 
 /**
  * The pool over a world with pull request #7 (`pull` is what the host says of it), the queue `queue`, and the real repository when `listable`; sweeps wait for the kept pull requests' sweep.
- * `listing` is the git the pool lists herdr's panes with, and `listingMs` how long a listing takes, when either is given.
+ * `listing` is the git the pool lists herdr's panes with (the real git by default, since the repository is real), and `listingMs` how long a listing takes, when either is given.
  */
 export function world({ queue = nextStepQueue(), pull = { conflicting: true }, listable = true, git: listing, listingMs }: { queue?: Queue | ((head: string, base: string) => Queue); pull?: FakePull["feedback"]; listable?: boolean; git?: Git; listingMs?: number } = {}) {
   const repository = conflictingRepository();
@@ -120,7 +120,7 @@ export function world({ queue = nextStepQueue(), pull = { conflicting: true }, l
   const clock = { at: NOW };
   const fixture = poolFixture({ keys: [KEY], now: () => clock.at, ...(listable ? { clones: { "agent-org": repository.clone } } : {}) });
   fixture.store.set(typeof queue === "function" ? queue(repository.head, repository.base) : queue);
-  const pool = fixture.restart({ codeHost: host, ...(listing === undefined ? {} : { git: listing }), ...(listingMs === undefined ? {} : { listingMs }) });
+  const pool = fixture.restart({ codeHost: host, git: listing ?? defaultGit, ...(listingMs === undefined ? {} : { listingMs }) });
   return { host, fixture, pool, ...watchesOf(host, fixture, pool), clock, head: repository.head, base: repository.base };
 }
 

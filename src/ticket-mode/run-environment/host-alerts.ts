@@ -12,6 +12,7 @@ import { log } from "../pool/pool-state.ts";
 import { TmpHistory } from "./tmp-entry-readings.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
 import { projectCheckoutAlerts, type CheckoutAlert } from "../project-checkout/reading.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */
 export const HOST_ALERTS_EVERY_MS = 60_000;
@@ -61,7 +62,7 @@ export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { t
 
 /** The machine's reads, `hostPath` being the host file that names the project: `/tmp`'s entries (one `readdir`, as `prune-tmp.ts` counts them) and, while it is over its limit, the prefixes of the entries of the last hour; this boot's kernel log, and the hang settings against the text hang-settings.ts holds. */
 export function liveHostAlertReads(hostPath: string = hostFilePath()): HostAlertReads {
-  return { unitPrefix: declaredUnitPrefix(hostPath), tmpEntries: async () => (await readdir(LEGACY_TMP_ROOT)).length, tmpWriters: (since) => tmpWritersIn(LEGACY_TMP_ROOT, since), softLockupAt: () => softLockupInJournal(), hangSettings: hangDifference, projectCheckouts: () => projectCheckoutAlerts({ hostPath }) };
+  return { unitPrefix: declaredUnitPrefix(hostPath), tmpEntries: async () => (await readdir(LEGACY_TMP_ROOT)).length, tmpWriters: (since) => tmpWritersIn(LEGACY_TMP_ROOT, since), softLockupAt: () => softLockupInJournal(), hangSettings: hangDifference, projectCheckouts: () => projectCheckoutAlerts({ hostPath, git: defaultGit }) };
 }
 
 /** The pruning job's prefix for the board: what the files say, or none, said in the log, when they cannot be read, since the board must still start. `hostPath` is the host file. */

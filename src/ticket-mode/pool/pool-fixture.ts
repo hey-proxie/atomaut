@@ -14,6 +14,7 @@ import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { DrainStore } from "../pool-start/pool-drain.ts";
 import { createCallLedger, type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { fakeHerdr } from "../herdr-events/fake-herdr.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 export { fakeHerdr };
 
@@ -80,7 +81,7 @@ export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node",
   const settings = parseTicketSettings({ clones, stateDir: join(root, "state"), tickets });
   const store = storeOf(queuedWith({ keys, max, descriptions, planFirst }));
   const { status, herdr, claudeStarts } = herdrFakes();
-  const deps = (over: Partial<PoolDeps>): PoolDeps => ({ settings, source: tracker, hook, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }),
+  const deps = (over: Partial<PoolDeps>): PoolDeps => ({ settings, source: tracker, git: gitStandIn(), hook, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), codexSessionsRoot: join(root, "codex-sessions"), wait: async () => {}, pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, paneClaudeStart: (pane) => claudeStarts.get(pane) ?? null,
     ...optionalDepsOf({ privateTmpBase, drain, startUpdate }), ...over });
   const pool = createSettledPool(store, deps({}));

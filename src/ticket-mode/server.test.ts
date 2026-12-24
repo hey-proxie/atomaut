@@ -353,7 +353,7 @@ test("A11-255: the board's dependency sweep asks the writer for a major, records
   served.store.set({ ...served.store.get(), paused: false });
   const tracker = creating();
   const epicInA11: TicketSource = { ...tracker, read: async (key) => (key === "A11-251" ? { ...ticket(key), team: "A11" } as Ticket : tracker.read(key)) };
-  const sweep = dependencyUpdatesOf(served, { settings: { ...served.settings, dependencyEpic: "A11-251" }, source: epicInA11, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), now: () => 7, ...deps });
+  const sweep = dependencyUpdatesOf(served, { settings: { ...served.settings, dependencyEpic: "A11-251" }, source: epicInA11, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), now: () => 7, pool: served.pool, ...deps });
   await sweep();
   await sweep();
   const [, writing] = await served.api("GET", "/api/writer", { body: {} }) as [number, any];
