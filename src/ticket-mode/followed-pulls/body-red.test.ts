@@ -73,3 +73,23 @@ test("HEY-369: another cause keeps a waiting item in needs you, with the usual a
   assert.ok(item.reason.includes("conflicts with") && item.reason.includes("its checks rerun when the run ends"), item.reason);
   assert.ok(item.act.startsWith("push a fix"), item.act);
 });
+
+test("HEY-369: edited with another red check needs you, with the usual words and act", async () => {
+  const run = await redOn(checks[1]!, EDITED);
+  run.pull.feedback = redFeedback(run.repo, ["test-titles", "lint", "gate"], EDITED);
+  await run.sweep();
+  const item = only(run.items());
+  assert.equal(laneOf(item), "needs-you");
+  assert.ok(item.reason.endsWith("is red: test-titles, lint, gate"), item.reason);
+  assert.ok(item.act.startsWith("push a fix"), item.act);
+});
+
+test("HEY-369: a repository with no list of body checks is handled as before", async () => {
+  const run = await followBoard({ settled: false });
+  run.pull.feedback = redFeedback(run.repo, ["test-titles", "gate"], EDITED);
+  await run.follow();
+  await run.sweep();
+  const item = only(run.items());
+  assert.equal(laneOf(item), "needs-you");
+  assert.ok(item.reason.endsWith("is red: test-titles, gate"), item.reason);
+});

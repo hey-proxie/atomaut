@@ -14,7 +14,7 @@
  * It ends by itself when the pull request is merged or closed, and when a run of the board takes it. A read that failed changes nothing: the last look stands.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { setSignals, loadSignals, type BoardSignal } from "../board-signals/store.ts";
+import { setSignals, loadSignals, type BoardSignal, type BoardSignalKind } from "../board-signals/store.ts";
 import { OTHER_RED } from "../body-checks/body-rerun.ts";
 import { readBodyRed } from "../body-checks/read.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -42,6 +42,9 @@ const NO_ACCOUNT = "";
 
 /** What an item says to do when a review, a check or a conflict waits. */
 const REVIEW_ACT = "push a fix, or the answer to a decision, and the board reviews the new head once its checks are green; requested changes of the description alone are answered by editing it, with no commit";
+
+/** The kinds of item a followed pull request is listed as: one a person acts on, and one that is only watched. */
+const KINDS = { acted: "followed-pull", watched: "followed-pull-waiting" } as const satisfies Record<string, BoardSignalKind>;
 
 /** The looks under way, per board: each waits for the one before, since the sweep, a delivery and a person's call may ask at once. */
 const LOOKING = new WeakMap<PoolContext, Promise<void>>();
@@ -203,7 +206,7 @@ function endFollowing(ctx: PoolContext, url: string, why: string): void {
 export function writeFollowedSignals(ctx: PoolContext): void {
   const { stateDir } = ctx.settings;
   const signals = loadFollowed(stateDir).flatMap(signalOf);
-  const last = loadSignals(stateDir).filter(({ kind }) => kind === "followed-pull" || kind === "followed-pull-waiting");
+  const last = loadSignals(stateDir).filter(({ kind }) => Object.values<BoardSignalKind>(KINDS).includes(kind));
   if (JSON.stringify(signals) !== JSON.stringify(last)) setSignals(stateDir, "followed-pulls", signals);
 }
 
@@ -212,5 +215,5 @@ function signalOf({ url, look }: FollowedPull): BoardSignal[] {
   if (look === null || look.problem === null) return [];
   const { words, since, act: own = REVIEW_ACT, isWaiting } = look.problem;
   const act = `${own}; or follow_pr(pull: "${url}", stop: true, confirm: true) ends the following`;
-  return [{ kind: isWaiting === true ? "followed-pull-waiting" : "followed-pull", key: null, target: url, since, reason: `${pullLabel(url)} at ${look.head.slice(0, 7)} ${words}`, act }];
+  return [{ kind: isWaiting === true ? KINDS.watched : KINDS.acted, key: null, target: url, since, reason: `${pullLabel(url)} at ${look.head.slice(0, 7)} ${words}`, act }];
 }
