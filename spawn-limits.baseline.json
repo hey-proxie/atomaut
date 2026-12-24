@@ -440,7 +440,6 @@
     "src/packaging/standalone-roots.test.ts": 44,
     "src/packaging/state-dir-spelled.test.ts": 8,
     "src/packaging/suite-slot-refused.test.ts": 45,
-    "src/packaging/suite-slot-signal.test.ts": 20,
     "src/packaging/suite-slot-waiting.test.ts": 8,
     "src/packaging/survey-helper.test.ts": 16,
     "src/packaging/test-entry-refuses-in-clone.test.ts": 7,

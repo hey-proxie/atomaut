@@ -19,7 +19,7 @@ type Limits = Record<string, number>;
 /** The size of the first list, in files and in programs: the most it may hold wherever no base can be read. Lower both when the list has shrunk a long way. */
 const FIRST = { files: 149, programs: 23_968, waits: 5 };
 /** The same for both keys together, as they were when `light` came in: a heavy file that gets lighter moves its entry from `files` to `light`, so only their sum is held. */
-const FIRST_BOTH = { files: 717, programs: 27_275 };
+const FIRST_BOTH = { files: 716, programs: 27_255 };
 
 const limitsIn = (text: string): Limits => (JSON.parse(text) as { files: Limits }).files;
 const committed = (): SpawnList => JSON.parse(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8")) as SpawnList;
