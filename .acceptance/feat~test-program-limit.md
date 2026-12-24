@@ -1,4 +1,7 @@
-Two guards keep the tests from getting heavier again. Lint refuses a test file that starts a program or makes a git repository itself. GitHub's `suite` counts the programs each test file starts and fails a file over 50, or over its number in a list that only shrinks. The product does not change.
+Two guards keep the tests from getting heavier again. The product does not change.
+
+- Lint refuses a test file that imports a `child_process` starter, or that makes a git repository with `git init` or `git clone` through a function with `git` in its name. Another wrapper is not seen.
+- GitHub's `suite` counts the programs that each test file's own node processes start, and fails a file over 50, or over its number in a list that only shrinks. What a shell script or another program starts is not counted, and neither is what a child without the run's `NODE_OPTIONS` starts.
 
 Acceptance:
 ```bash
