@@ -3,7 +3,7 @@
  * `node src/test-titles/test-titles-cli.ts --base <rev> --head <rev> [--checkout <dir>]`. It compares the MERGE BASE of the two with `--head`, reading git blobs only.
  * The pull request's body comes from the `PR_BODY` environment variable and never an argument; unset means no `Tests-removed:` line.
  *
- * ONLY THE FILES WHOSE BLOB DIFFERS ARE READ: an unchanged file adds the same titles to both sides, so the answer is that of a whole-tree comparison.
+ * ONLY THE FILES WHOSE BLOB DIFFERS HAVE THEIR TITLES READ: an unchanged file adds the same titles to both sides, so the answer is that of a whole-tree comparison. The files they import from are read for wrappers.
  * Every `.ts`, `.tsx`, `.mts`, `.mjs` and `.js` file is read, not only `*.test.*`: a helper in a fixture registers tests too.
  *
  * EXIT 0 green, 1 red, 2 could not compare (git failed, no merge base), 64 wrong arguments.
@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { readTitles, type Title } from "./read-titles.ts";
+import { readTitles, relativeImportsOf, wrappersOf, type Title } from "./read-titles.ts";
 import { verdictOf } from "./test-titles.ts";
 
 const USAGE = "usage: test-titles-cli.ts --base <rev> --head <rev> [--checkout <dir>]";
@@ -24,6 +24,9 @@ const MAX_OUTPUT = 512 * 1024 * 1024;
 type Args = Readonly<{ base: string; head: string; checkout: string }>;
 
 type Git = (argv: readonly string[], input?: string) => Buffer;
+
+/** The source files of one revision: each file's blob, by path. */
+type Tree = ReadonlyMap<string, string>;
 
 /** The titles of the files that differ, on each side. */
 export type Sides = Readonly<{ base: readonly Title[]; head: readonly Title[] }>;
@@ -85,11 +88,35 @@ export function readSides({ base, head, checkout }: Args): Sides {
   const mergeBase = git(["merge-base", base, head]).toString().trim();
   const before = sourceBlobsOf(git(["ls-tree", "-r", "-z", "--full-tree", mergeBase]));
   const after = sourceBlobsOf(git(["ls-tree", "-r", "-z", "--full-tree", head]));
-  const gone = [...before].filter(([path, sha]) => after.get(path) !== sha);
-  const added = [...after].filter(([path, sha]) => before.get(path) !== sha);
-  const texts = blobTexts(git, [...new Set([...gone, ...added].map(([, sha]) => sha))]);
-  const titlesOf = (files: readonly (readonly [string, string])[]): Title[] => files.flatMap(([path, sha]) => readTitles(path, texts.get(sha) ?? ""));
-  return { base: titlesOf(gone), head: titlesOf(added) };
+  const differing = (tree: Tree, other: Tree): string[] => [...tree].filter(([path, sha]) => other.get(path) !== sha).map(([path]) => path);
+  return { base: titlesOfFiles(git, before, differing(before, after)), head: titlesOfFiles(git, after, differing(after, before)) };
+}
+
+/**
+ * The titles of some files of one revision. The files they import from are read too, for the wrappers they declare.
+ * @param git runs git in the checkout
+ * @param tree the revision's source files
+ * @param paths the files whose titles are wanted
+ * @returns their titles
+ */
+function titlesOfFiles(git: Git, tree: Tree, paths: readonly string[]): Title[] {
+  const sources = [...textsOf(git, tree, paths)].map(([path, source]) => ({ path, source, imports: relativeImportsOf(path, source) }));
+  const targets = sources.flatMap(({ imports }) => imports.map(({ target }) => target)).filter((target) => tree.has(target));
+  const wrappers = new Map([...textsOf(git, tree, targets)].map(([path, source]) => [path, new Set(wrappersOf(path, source))]));
+  return sources.flatMap(({ path, source, imports }) => readTitles(path, source, imports.filter(({ target, name }) => wrappers.get(target)?.has(name)).map(({ local }) => local)));
+}
+
+/**
+ * The text of some files of one revision.
+ * @param git runs git in the checkout
+ * @param tree the revision's source files
+ * @param paths the files wanted, each in `tree`; a path may repeat
+ * @returns each file's text, by path
+ */
+function textsOf(git: Git, tree: Tree, paths: readonly string[]): Map<string, string> {
+  const wanted = [...new Set(paths)].map((path) => [path, tree.get(path) ?? ""] as const);
+  const texts = blobTexts(git, [...new Set(wanted.map(([, sha]) => sha))]);
+  return new Map(wanted.map(([path, sha]) => [path, texts.get(sha) ?? ""]));
 }
 
 /**

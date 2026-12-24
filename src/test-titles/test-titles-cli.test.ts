@@ -65,6 +65,33 @@ test("HEY-356: moving plain, templated and helper-registered tests between files
   assert.match(out, /note: src\/big\.test\.ts: titles that are not plain strings fell from 2 to 0/, "a file whose count falls is said, and does not fail the check");
 });
 
+const HOSTED = `(name, body) => test(name, { skip }, body);\n`;
+
+test("HEY-356: moving a file's own wrapper into a fixture that the split files import is green", () => {
+  const dir = repository(
+    { "src/big.test.ts": `const hosted = ${HOSTED}hosted("one", f);\nhosted("two", f);\n` },
+    {
+      "src/big.test.ts": null,
+      "src/fixtures/hosted.ts": `export const hosted = ${HOSTED}`,
+      "src/a.test.ts": `import { hosted } from "./fixtures/hosted.ts";\nhosted("one", f);\n`,
+      "src/b.test.ts": `import { hosted as onHost } from "./fixtures/hosted.ts";\nonHost("two", f);\n`,
+    },
+  );
+  const { status, out } = check(dir);
+  assert.equal(status, 0, out);
+});
+
+test("HEY-356: a test removed from a file that imports its wrapper is gone, though the wrapper's file did not change", () => {
+  const imports = `import { hosted } from "./fixtures/hosted.ts";\n`;
+  const dir = repository(
+    { "src/fixtures/hosted.ts": `export const hosted = ${HOSTED}`, "src/a.test.ts": `${imports}hosted("one", f);\nhosted("two", f);\n` },
+    { "src/a.test.ts": `${imports}hosted("one", f);\n` },
+  );
+  const { status, out } = check(dir);
+  assert.equal(status, 1, out);
+  assert.match(out, /^gone: src\/a\.test\.ts: two$/m);
+});
+
 test("HEY-356: a title that is gone is printed with its file, and the output ends with the exact line to add", () => {
   const { status, out } = check(repository(THREE, ONE_LEFT));
   assert.equal(status, 1);

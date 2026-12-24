@@ -1,7 +1,8 @@
 /**
  * The test titles one source file holds (HEY-356), read with the TypeScript parser, so a `test("…")` inside a string or a comment is not one.
- * A test is a call of a name of `TITLE_CALLS`, of an import alias of `test` or `it`, or of a wrapper the same file declares: a function that titles a test with its first parameter. `describe` is only a container: the whole file is walked, and its own title is not counted.
+ * A test is a call of a name of `TITLE_CALLS`, of an import alias of `test` or `it`, or of a wrapper: a function that titles a test with its first parameter, declared in the file or imported by name from a relative path. `describe` is only a container: the whole file is walked, and its own title is not counted.
  */
+import { posix } from "node:path";
 import ts from "typescript";
 
 /** The names whose call registers a test. */
@@ -17,23 +18,58 @@ export type Title = Readonly<{ path: string; text: string; plain: boolean }>;
 /** The names of one file: every name that registers a test, and those of them that take a modifier such as `.skip`. */
 type Names = Readonly<{ calls: ReadonlySet<string>; modifiable: ReadonlySet<string> }>;
 
+/** A name a file imports from a relative path: the file it names (`target`), the name it has there, and the name it takes here. */
+export type Import = Readonly<{ target: string; name: string; local: string }>;
+
 /**
  * Every test title of a file, in the order the file writes them. PURE.
  * @param path the file's path, whose extension says how it is parsed
  * @param source the file's text
+ * @param importedWrappers the names under which the file imports another file's wrappers
  * @returns one entry for each registering call
  */
-export function readTitles(path: string, source: string): Title[] {
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+export function readTitles(path: string, source: string, importedWrappers: readonly string[] = []): Title[] {
+  const file = parse(path, source);
   const imported = importedNamesOf(file);
   const nodes = nodesOf(file);
-  const wrappers = nodes.flatMap((node) => wrapperNameOf(node, imported) ?? []);
-  const names = { ...imported, calls: new Set([...imported.calls, ...wrappers]) };
+  const names = { ...imported, calls: new Set([...imported.calls, ...importedWrappers, ...wrappersAmong(nodes, imported)]) };
   return nodes.flatMap((node) => {
     const argument = titleArgumentOf(node, names);
     return argument === undefined ? [] : [titleOf(path, argument, file)];
   });
 }
+
+/**
+ * The wrappers a file declares. PURE.
+ * @param path the file's path
+ * @param source the file's text
+ * @returns their names
+ */
+export function wrappersOf(path: string, source: string): string[] {
+  const file = parse(path, source);
+  return wrappersAmong(nodesOf(file), importedNamesOf(file));
+}
+
+/**
+ * The names a file imports by `{ … }` from a relative path. PURE.
+ * @param path the file's path, which the specifiers are relative to
+ * @param source the file's text
+ * @returns one entry for each name
+ */
+export function relativeImportsOf(path: string, source: string): Import[] {
+  return parse(path, source).statements.filter(ts.isImportDeclaration).flatMap((declaration) => {
+    const specifier = specifierOf(declaration);
+    if (!specifier.startsWith(".")) return [];
+    const target = posix.join(posix.dirname(path), specifier);
+    return importedElementsOf(declaration).map((element) => ({ target, name: (element.propertyName ?? element.name).text, local: element.name.text }));
+  });
+}
+
+const parse = (path: string, source: string): ts.SourceFile => ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
+const specifierOf = (declaration: ts.ImportDeclaration): string => (declaration.moduleSpecifier as ts.StringLiteral).text;
+
+const wrappersAmong = (nodes: readonly ts.Node[], names: Names): string[] => nodes.flatMap((node) => wrapperNameOf(node, names) ?? []);
 
 /**
  * A node and everything under it, in the order the file writes them.
@@ -58,7 +94,7 @@ function nodesOf(root: ts.Node): ts.Node[] {
 function importedNamesOf(file: ts.SourceFile): Names {
   const imports = file.statements.filter(ts.isImportDeclaration);
   const named = imports.flatMap(importedElementsOf).filter((element) => element.propertyName !== undefined && MODIFIABLE.includes(element.propertyName.text));
-  const defaults = imports.filter((declaration) => (declaration.moduleSpecifier as ts.StringLiteral).text === "node:test").flatMap((declaration) => declaration.importClause?.name ?? []);
+  const defaults = imports.filter((declaration) => specifierOf(declaration) === "node:test").flatMap((declaration) => declaration.importClause?.name ?? []);
   const aliases = [...named.map((element) => element.name), ...defaults].map((name) => name.text);
   return { calls: new Set([...TITLE_CALLS, ...aliases]), modifiable: new Set([...MODIFIABLE, ...aliases]) };
 }
