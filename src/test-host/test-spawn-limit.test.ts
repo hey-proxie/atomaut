@@ -126,6 +126,18 @@ test("ACCEPTANCE: a run fails where a file starts more than the limit, naming it
   assert.equal(listed.status, 0, listed.output);
 });
 
+test("ACCEPTANCE: a unit test cannot hide a program in a shell script, or in a child without the run's NODE_OPTIONS: starting the shell or the child is counted", options, () => {
+  assertRefusedForOne(`"sh", ["-c", "/usr/bin/env true; /usr/bin/env true"]`);
+  assertRefusedForOne(`process.execPath, ["-e", "require('node:child_process').execFileSync('true')"], { env: {} }`);
+});
+
+/** A canary that calls `execFileSync` with `argv`, a source text, is refused for one program. */
+function assertRefusedForOne(argv: string): void {
+  const run = counted(`process.getBuiltinModule("node:child_process").execFileSync(${argv});`);
+  assert.notEqual(run.status, 0, run.output);
+  assert.match(run.output, /canary\.fixture\.test\.ts started 1 programs, and a unit test starts none/);
+}
+
 test("CONTROL: a run that does not ask for the count makes none, so it fails on no number", options, () => {
   const run = counted(starts(TEST_SPAWN_LIMIT + 1), { asked: "" });
   assert.equal(run.status, 0, run.output);
