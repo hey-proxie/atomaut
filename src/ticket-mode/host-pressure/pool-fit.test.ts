@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { boardLogOf } from "../board-log-capture.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";

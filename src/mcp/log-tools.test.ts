@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import type { BoardLogLine, BoardLogRead, LogDeps } from "../ticket-mode/board-log.ts";
-import { readBoardLog } from "../ticket-mode/board-log.ts";
+import type { BoardLogLine, BoardLogRead, LogDeps } from "../ticket-mode/board-log/board-log.ts";
+import { readBoardLog } from "../ticket-mode/board-log/board-log.ts";
 import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
 import { boardClientOf } from "./board-client.ts";
 import { CONCISE_BYTES } from "./cap.ts";

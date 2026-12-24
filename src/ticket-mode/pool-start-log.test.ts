@@ -2,7 +2,7 @@
 // no-token: gh -- herdr, the tracker, the code host and the clock are the pool fixture's fakes; nothing is spawned
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { kindsOf } from "./board-log-kinds.ts";
+import { kindsOf } from "./board-log/board-log-kinds.ts";
 import { poolFixture } from "./pool-fixture.ts";
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { boardLogOf } from "./board-log-capture.ts";
+import { boardLogOf } from "./board-log/board-log-capture.ts";
 import { PRIVATE_ADDRESS } from "./fixtures/pane/pane-fixtures.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";

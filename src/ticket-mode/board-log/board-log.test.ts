@@ -3,12 +3,12 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { kindsOf, type LogKind, type LogUnit } from "./board-log-kinds.ts";
 import { defaultLogDeps, JOURNAL_LINES, journalArgs, type LogDeps, LogReadFailure, readBoardLog } from "./board-log.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 
-const fixture = (name: string): string => readFileSync(new URL(`./fixtures/board-log/${name}`, import.meta.url), "utf8");
+const fixture = (name: string): string => readFileSync(new URL(`../fixtures/board-log/${name}`, import.meta.url), "utf8");
 /**
  * The recorded journal of the agents host, with only the fields the reader asks for kept, `/home/agent/` written `/home/user/` and the repository `a11ign/a11ign` written `a11ign/web`.
  * Two lines the host never logged are added, each in the exact form its code writes, and the message of #2112 is stored as bytes, as journald stores a message it does not keep as text.

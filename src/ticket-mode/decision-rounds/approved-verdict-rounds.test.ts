@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { boardLogOf } from "../board-log-capture.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { blockedAt50, EDITED, holdSlots, KEY, queuedBoard, rules, watch } from "../body-change-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

@@ -27,7 +27,7 @@ testEach("a repository's own api/host or api/board-log file is let through: only
   { name: "an api/hosts folder", command: "ls web/api/hosts/" },
   { name: "an api/host folder's route", command: "vim app/api/host/route.ts" },
   { name: "api/board-log.ts", command: "git add src/api/board-log.ts" },
-  { name: "this repository's own route module", command: "git add src/ticket-mode/board-log-route.ts src/ticket-mode/host-route.ts" },
+  { name: "this repository's own route module", command: "git add src/ticket-mode/board-log/board-log-route.ts src/ticket-mode/host-route.ts" },
   { name: "a commit message that names the route", command: "git commit -m \"feat: add /api/host route\"" },
   { name: "a grep for the route", command: "rg '\"/api/board-log\"' src" },
   { name: "a folder named for it", command: "mkdir -p src/app/api/host" },

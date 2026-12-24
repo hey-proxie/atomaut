@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { boardLogOf } from "../board-log-capture.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
 import { changesAt, followBoard } from "./fixture.ts";
 import { RETRY_MS } from "./look.ts";

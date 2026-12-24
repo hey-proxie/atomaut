@@ -3,7 +3,7 @@
 /** module: HEY-325 -- a Decisions round that a review has already settled ends with no worker: on HEY-309 the reviewer approved the unchanged head after the decision, and the pull request stayed held while the round waited for a slot */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boardLogOf } from "../board-log-capture.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { listEntry } from "../queue-view.ts";
 import { cardNoteLines } from "../board-view/card-note.ts";
 import { newPoolContext } from "../pool-context.ts";

@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentOrgHome, type Env } from "../install/paths.ts";
+import { agentOrgHome, type Env } from "../../install/paths.ts";
 import { kindsOf, type LogKind, type LogUnit } from "./board-log-kinds.ts";
 
 /** One line of the board's log: when (null when its log does not say), whose, its kinds, and its text with the unit's own prefix and time taken off. */

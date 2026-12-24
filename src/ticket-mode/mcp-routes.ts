@@ -1,7 +1,7 @@
 // @ts-check
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
-import type { BoardLogAsk, BoardLogRead } from "./board-log.ts";
-import { boardLogRoute } from "./board-log-route.ts";
+import type { BoardLogAsk, BoardLogRead } from "./board-log/board-log.ts";
+import { boardLogRoute } from "./board-log/board-log-route.ts";
 import { defaultDoctor, type DoctorRead, doctorRoute } from "./doctor-route.ts";
 import { errorsRoute } from "./errors-route.ts";
 import { type FollowRouteDeps, followRoute } from "./followed-pulls/route.ts";

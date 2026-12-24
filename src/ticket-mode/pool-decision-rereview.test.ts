@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { boardLogOf } from "./board-log-capture.ts";
+import { boardLogOf } from "./board-log/board-log-capture.ts";
 import { isDecisionVerdictNote } from "./decision-verdict.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";

@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardLogOf } from "./board-log-capture.ts";
+import { boardLogOf } from "./board-log/board-log-capture.ts";
 import { PRIVATE_ADDRESS, paneFixture } from "./fixtures/pane/pane-fixtures.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
