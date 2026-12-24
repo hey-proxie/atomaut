@@ -651,7 +651,6 @@
     "src/ticket-mode/run-version.test.ts": 13,
     "src/ticket-mode/search-ignore.test.ts": 1,
     "src/ticket-mode/seat-prompt/prompt-session-ticket-host.test.ts": 2,
-    "src/ticket-mode/server-host-file.test.ts": 37,
     "src/ticket-mode/server/start-up-check.test.ts": 2,
     "src/ticket-mode/settings-read.test.ts": 2,
     "src/ticket-mode/short-run-turn/fill.test.ts": 43,
