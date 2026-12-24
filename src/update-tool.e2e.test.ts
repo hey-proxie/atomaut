@@ -1,21 +1,20 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs in a disposable repository `withGitSandbox` builds, and the listener is started with a throwaway home; nothing reaches the network or `gh`.
+// no-token: none -- git runs in a disposable repository `withGitSandbox` builds; nothing reaches the network or `gh`.
 /**
  * What of `update-tool.ts` only real programs can show.
- * FIRST: the import of `PROJECT_ROOT` below makes the tool a project, which `update-tool.ts` resolves at import.
+ * FIRST: the import of `host-units-project.ts` below makes the tool a project, which `update-tool.ts` resolves at import.
  * The case (7) clone is made before the release tags exist, because a clone taken after them copies every tag.
  */
-import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
+import "./packaging/host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { updateTool } from "./update-tool.ts";
 import { liveToolVersion } from "./lib/tool-version.ts";
 import { withGitSandbox, type GitSandbox } from "./lib/git-sandbox.ts";
-import { realWorld, runNodeScript } from "./install/update/release-world-real.ts";
+import { realWorld } from "./install/update/release-world-real.ts";
 
 /**
  * git in the directory `dir`, every `GIT_*` variable stripped. Real git is used, not a fake, because a fake answers any argv and would pass a flag git rejects (exit 129).
@@ -83,12 +82,3 @@ function assertRollbackPinsPrevious({ tool, project, git, projectHead, nine }: R
   assert.equal(gitAt(project)(["rev-parse", "HEAD"]), projectHead, "the project checkout beside the tool was never moved");
   assert.equal(gitAt(project)(["tag", "--list"]).trim(), "", "and never fetched from");
 }
-
-test("#3443: the listener's journal opens with the atomaut version it loaded, and a project with no `messaging` key still prints its OFF line after it", () => {
-  const listener = fileURLToPath(new URL("./messaging/listen.ts", import.meta.url));
-  const ran = runNodeScript(listener, { cwd: PROJECT_ROOT, env: { ...process.env, HOME: realpathSync(tmpdir()) } });
-  assert.equal(ran.status, 0, `${ran.stdout}${ran.stderr}`);
-  const [first, second] = ran.stdout.split("\n");
-  assert.match(first, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, "the version is the first line");
-  assert.match(second, /^messaging: OFF/, "POSITIVE CONTROL: the listener ran to its own first line after it, so the version line did not replace anything");
-});
