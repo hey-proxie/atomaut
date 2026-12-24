@@ -195,13 +195,21 @@ test("#3850: THE CLI is the run -- `--apply` removes MAX_REMOVALS_PER_RUN, pause
   const trees = names.map((name) => heldTree(primary, name, { stamped: false }));
   for (const tree of trees) ageTreeOutOfActivity(primary, tree);
   const written: string[] = [];
-  const started = Date.now();
-  await pruneAndReport(primary.root, { dryRun: false, git: primary.git, write: (text) => { written.push(text); } });
-  const elapsed = Date.now() - started;
+  const waits: number[] = [];
+  await pruneAndReport(primary.root, { dryRun: false, git: primary.git, write: (text) => { written.push(text); }, pause: (ms) => { waits.push(ms); } });
   const stdout = written.join("");
   assert.match(stdout, new RegExp(`^removed ${MAX_REMOVALS_PER_RUN} worktree\\(s\\):`));
   assert.match(stdout, /1 worktree\(s\) not examined/);
   assert.equal(trees.filter(existsSync).length, 1, "exactly one tree is left for the next run");
-  assert.ok(elapsed >= (MAX_REMOVALS_PER_RUN - 1) * PAUSE_BETWEEN_REMOVALS_MS,
-    `${MAX_REMOVALS_PER_RUN} removals have ${MAX_REMOVALS_PER_RUN - 1} pauses; the run took ${elapsed} ms`);
+  assert.deepEqual(waits, Array.from({ length: MAX_REMOVALS_PER_RUN - 1 }, () => PAUSE_BETWEEN_REMOVALS_MS), "a full pause between every two removals, and none before the first");
+});
+
+test("the pause between two removals is a real wait when nobody replaces it", () => {
+  const primary = buildPrimary();
+  const trees = letterNames(2).map((name) => heldTree(primary, name, { stamped: false }));
+  for (const tree of trees) ageTreeOutOfActivity(primary, tree);
+  const started = performance.now();
+  const report = pruneWorktrees(primary, { claim: NOBODY_CLAIMS, pauseMs: 30 });
+  assert.equal(report.removed.length, 2);
+  assert.ok(performance.now() - started >= 29, "two removals wait once");
 });

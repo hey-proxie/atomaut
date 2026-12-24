@@ -81,10 +81,11 @@ async function main() {
  * @param run.dryRun whether nothing is removed
  * @param run.git git, on the repository at `root`
  * @param run.write takes each piece of the output
+ * @param run.pause waits between two removals, for real unless a test counts the waits
  */
-export async function pruneAndReport(root: string, { dryRun, git = cliWorktreeGit(root), write = (text) => { process.stdout.write(text); } }: Readonly<{ dryRun: boolean; git?: WorktreeGit; write?: (text: string) => void }>): Promise<void> {
+export async function pruneAndReport(root: string, { dryRun, git = cliWorktreeGit(root), write = (text) => { process.stdout.write(text); }, pause = sleep }: Readonly<{ dryRun: boolean; git?: WorktreeGit; write?: (text: string) => void; pause?: (ms: number) => void }>): Promise<void> {
   const tickets = await ticketHoldFrom();
-  const report = pruneWorktrees(root, { git, dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
+  const report = pruneWorktrees(root, { git, dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, pause, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
   write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
   if (tickets.notice !== null) write(`${tickets.notice}\n`);
   write(`\n${formatStranded(strandedWork(root, { git }))}\n`);
