@@ -2,7 +2,7 @@
 /** What waits on a person about a followed pull request, in words, and the one line that says how it stands. PURE. */
 import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { checkVerdict } from "../check-verdict.ts";
-import { reviewVerdict, reviewWordAt } from "../reviewer-port.ts";
+import { decisionVerdict, reviewWordAt } from "../reviewer-port.ts";
 import { reviewBody, verdictAtHead } from "../ticketless-pulls/detect.ts";
 import type { FollowedLook } from "./store.ts";
 
@@ -19,11 +19,11 @@ const TITLE_LINE = /^(?:#|\W*(?:re-)?(?:review|read) of\b)/i;
 const LINE_MARKS = /^(?:[-*+>]\s+|\d+[.)]\s+)*[*_]*/;
 
 /**
- * The causes that wait on a person at the head of `read`, joined, or null when there is none: a conflict, red checks by name, and a review that asks for changes, with its first sentence.
+ * The causes that wait on a person at the head of `read`, joined, or null when there is none: a conflict, red checks by name, a review that asks for changes, with its first sentence, and one that asks for a decision.
  * @param read the look's reads
  */
 export function problemWords(read: FollowedRead): string | null {
-  const causes = [conflictWords(read), redWords(read), changesWords(read.state)].filter((words): words is string => words !== null);
+  const causes = [conflictWords(read), redWords(read), changesWords(read.state), decisionWords(read.state)].filter((words): words is string => words !== null);
   return causes.length === 0 ? null : causes.join("; ");
 }
 
@@ -36,8 +36,19 @@ const redWords = ({ feedback, isApprovalRed }: FollowedRead): string | null =>
 function changesWords(state: ReviewState): string | null {
   const verdict = verdictAtHead(state);
   if (verdict?.state !== "CHANGES_REQUESTED") return null;
-  const sentence = firstSentence(reviewBody(state, verdict.commit, verdict.at) ?? verdict.body ?? "");
-  return `${verdict.author} asks for changes${sentence === "" ? "" : `: "${sentence}"`}`;
+  return `${verdict.author} asks for changes${quoted(reviewBody(state, verdict.commit, verdict.at) ?? verdict.body ?? "")}`;
+}
+
+/** The words for the reviewer's standing question among `reviews` at `head`, with its first sentence; null when it asks none. */
+function decisionWords({ reviews, head }: ReviewState): string | null {
+  const asking = decisionVerdict(reviews, head);
+  return asking === null ? null : `${asking.author} asks for a decision${quoted(asking.body ?? "")}`;
+}
+
+/** The first sentence of a review's `body`, quoted to follow what the review asks for; empty when it says none. PURE. */
+function quoted(body: string): string {
+  const sentence = firstSentence(body);
+  return sentence === "" ? "" : `: "${sentence}"`;
 }
 
 /**
@@ -59,7 +70,6 @@ export function firstSentence(body: string): string {
 export function stateLine(read: FollowedRead, found: Readonly<{ words: string | null }> & Pick<FollowedLook, "asked" | "refused">): string {
   const { state } = read;
   if (found.words !== null) return found.words;
-  if (reviewVerdict(state.reviews, state.head) === "needs-decision") return "the reviewer asks for a decision";
   return reviewWordAt(state.reviews, state.head) ?? unreviewedWords(read, found);
 }
 

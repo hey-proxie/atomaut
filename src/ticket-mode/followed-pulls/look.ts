@@ -127,6 +127,6 @@ export function writeFollowedSignals(ctx: PoolContext): void {
 function signalOf({ url, look }: FollowedPull): BoardSignal[] {
   if (look === null || look.problem === null) return [];
   const { words, since } = look.problem;
-  const act = `push a fix, and the board reviews the new head once its checks are green; or follow_pr(pull: "${url}", stop: true, confirm: true) ends the following`;
+  const act = `push a fix, or the answer to a decision, and the board reviews the new head once its checks are green; or follow_pr(pull: "${url}", stop: true, confirm: true) ends the following`;
   return [{ kind: "followed-pull", key: null, target: url, since, reason: `${pullLabel(url)} at ${look.head.slice(0, 7)} ${words}`, act }];
 }

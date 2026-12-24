@@ -74,6 +74,7 @@ testEach("what waits on a person is one item under needs you, and goes when its 
   { name: "red checks, by name", over: { feedback: FAILED }, mended: { feedback: {} }, words: "is red: gate, lint" },
   { name: "a conflict", over: { base: "main", feedback: { conflicting: true } }, mended: { feedback: {} }, words: "conflicts with main" },
   { name: "changes requested, with the first sentence", over: { reviews: [changesAt("h1", "**Review of #12 at `h1`, by reviewer-1: not convinced**\n\n1. **The cache is never cleared.** It grows.\n")] }, mended: { head: "h2" }, words: "asks for changes: \"The cache is never cleared.\"" },
+  { name: "a decision asked for, with the first sentence", over: { reviews: [{ ...changesAt("h1", "**Review of #12 at `h1`, by reviewer-1: needs a decision (CI run 41)**\n\nKeep the flag or drop it? Both readings hold.\n"), state: "COMMENTED" }] }, mended: { head: "h2" }, words: 'asks for a decision: "Keep the flag or drop it?"' },
 ], async ({ over, mended, words }) => {
   const run = await followBoard(over);
   await run.follow();
