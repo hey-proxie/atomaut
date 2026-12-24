@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import type { StatusFile } from "../../install/update-safety.ts";
+import type { StatusFile } from "../../install/update/update-safety.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";

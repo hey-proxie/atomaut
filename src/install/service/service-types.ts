@@ -3,7 +3,7 @@
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import type { PortHost } from "../terminal-holder/holder.ts";
 import type { Env } from "../paths.ts";
-import type { PluginRelease } from "../terminal-release.ts";
+import type { PluginRelease } from "../terminal-holder/terminal-release.ts";
 
 export const SERVICE_NAMES = Object.freeze(["herdr", "instance", "ui", "terminal", "auto-update", "watchdog", "listener"] as const);
 export type ServiceName = (typeof SERVICE_NAMES)[number];

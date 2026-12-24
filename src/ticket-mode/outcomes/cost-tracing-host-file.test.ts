@@ -28,7 +28,7 @@ const ENTRY_POINTS = [
   "ticket-mode/pool-context.ts",
   "ticket-mode/pool.ts",
   "install/doctor.ts",
-  "install/doctor-repair.ts",
+  "install/doctor/doctor-repair.ts",
 ] as const;
 
 interface ChildRun { code: number | null; stdout: string; stderr: string; loadedRowMode: boolean }

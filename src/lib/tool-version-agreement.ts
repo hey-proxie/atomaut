@@ -25,7 +25,7 @@ import { sandboxGitEnv } from "./git-env.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
 import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE, type RunnerFact } from "./runner-comparison.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
-import { installedToolLink, toolDir, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-versions.ts";
+import { installedToolLink, toolDir, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-copy/tool-versions.ts";
 
 export { agreement, agreementReport, type Agreement, type RunnerFact, type RunnerReading } from "./runner-comparison.ts";
 

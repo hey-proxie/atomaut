@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type OnboardDeps } from "../onboard.ts";
-import { type Check } from "../doctor/check-row.ts";
+import { type Check } from "../doctor/rows/check-row.ts";
 import { diagnose } from "../doctor/diagnose.ts";
 import { type DoctorDeps } from "../doctor/doctor-deps.ts";
-import { type ShellReading } from "../shell-command.ts";
+import { type ShellReading } from "../shell-command/shell-command.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import { editHostFile, type RepairSeams } from "../doctor-repair.ts";
+import { editHostFile, type RepairSeams } from "../doctor/doctor-repair.ts";
 import { parseProjectDeclaration } from "../../project-config.ts";
 import { editProjectDeclaration } from "../../ticket-mode/settings-edit.ts";
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";

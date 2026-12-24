@@ -27,11 +27,11 @@
 set -euo pipefail
 
 MIN_NODE_MAJOR=24
-# The pnpm the release's dependencies are installed with, run by version, never the pnpm on PATH. The first of these that exists runs it, and `src/install/pnpm.ts`
+# The pnpm the release's dependencies are installed with, run by version, never the pnpm on PATH. The first of these that exists runs it, and `src/install/programs/pnpm.ts`
 # holds the same value and the same order: the corepack beside node, then a corepack on PATH, then `npm exec`, which every npm has (A11-185). A test holds the
 # version, release.yml and CI to one value.
 PNPM_VERSION=10.34.5
-# The herdr that `atomaut onboard` installs when the machine has none (A11-223): the version the agents host runs, the same on every machine of this release. `src/install/herdr-install.ts`
+# The herdr that `atomaut onboard` installs when the machine has none (A11-223): the version the agents host runs, the same on every machine of this release. `src/install/herdr/herdr-install.ts`
 # holds the same value, and a test holds the two to one. herdr is not needed to install atomaut, so install.sh only says onboard installs it.
 HERDR_VERSION=0.9.3
 REPO_URL="${ATOMAUT_REPO:-https://github.com/hey-proxie/atomaut.git}"
@@ -437,7 +437,7 @@ declares_ui_build() {
 }
 
 # Where releases are downloaded from: ATOMAUT_RELEASES_URL, else the GitHub releases of the repository (https://github.com/<owner>/<repo>[.git], git@github.com:<owner>/<repo>.git
-# or ssh://git@github.com/<owner>/<repo>.git). Returns 1 for any other repository. src/install/ui-asset.ts holds the same rule.
+# or ssh://git@github.com/<owner>/<repo>.git). Returns 1 for any other repository. src/install/update/ui-asset.ts holds the same rule.
 releases_url() {
   local rest
   if [ -n "$RELEASES_OVERRIDE" ]; then

@@ -12,7 +12,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { dirname, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { TOOL_ROOT } from "../install/paths.ts";
-import { toolVersionAt, versionNameOf } from "../install/tool-versions.ts";
+import { toolVersionAt, versionNameOf } from "../install/tool-copy/tool-versions.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBuild, locate, movedFromNext, servedCandidates } from "./ui-build.ts";
 import { noBuildOf } from "./ui-server.ts";

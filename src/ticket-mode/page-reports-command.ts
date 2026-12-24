@@ -11,7 +11,7 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { TOOL_ROOT } from "../install/paths.ts";
-import { toolVersionAt } from "../install/tool-versions.ts";
+import { toolVersionAt } from "../install/tool-copy/tool-versions.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { PageReport, ReportedUpdate } from "./page-reports.ts";
 import { pageReportsPath, readPageReports } from "./page-reports-file.ts";

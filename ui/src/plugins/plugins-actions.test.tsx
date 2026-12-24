@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { a11ign, answerOf, standOf as pluginsOf, type PluginsStand } from "../../test/plugins/plugins-stand.ts";
 import type { MessagingState } from "../../../src/plugins/view.ts";
-import { card, head, pageOn, posts } from "./plugins-harness.tsx";
+import { card, head, pageOn, posts, pressOnceOffered } from "./plugins-harness.tsx";
 
 const WITH_SLACK = { tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", enabled: true }, publish: { provider: "slack", enabled: true } } } };
 const SLACK_OFF = { tickets: { providers: { ...WITH_SLACK.tickets.providers, publish: { provider: "slack", enabled: false } } } };
@@ -256,13 +256,13 @@ describe("a change that does not go through", () => {
     const banner = await screen.findByText("Nothing was changed.");
     expect(banner.parentElement!.textContent).toBe("Nothing was changed. The file changed since you looked: read it again.");
     await waitFor(() => expect(reads(fetchWith)).toBe(2));
-    fireEvent.click(screen.getByRole("button", { name: "Read the plugins again" }));
+    await pressOnceOffered("Read the plugins again");
     await waitFor(() => expect(reads(fetchWith)).toBe(3));
     expect(checkedAgain(fetchWith)).toBe(2);
     expect(screen.queryByRole("button", { name: "Read the plugins again" })).toBeNull();
     opened("Publisher");
     opened("Publisher");
-    fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
+    await pressOnceOffered("Disable slack", "Publisher");
     await screen.findByText(/Disabled slack/);
   });
 
@@ -274,7 +274,7 @@ describe("a change that does not go through", () => {
     fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
     await screen.findByText("Nothing was changed.");
     opened("Reviewer");
-    fireEvent.click(within(card("Reviewer")).getByRole("button", { name: "Install atomic" }));
+    await pressOnceOffered("Install atomic", "Reviewer");
     await screen.findByText(/Installed atomic/);
     expect(screen.queryByText("Nothing was changed.")).toBeNull();
   });
@@ -304,7 +304,7 @@ describe("a change that follows another", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Review changes" })).getByRole("button", { name: "Save to host.json" }));
     await screen.findByText("Saved to host.json.");
-    fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
+    await pressOnceOffered("Disable slack", "Publisher");
     await screen.findByText(/Disabled slack/);
     expect(screen.queryByText("Saved to host.json.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Restore previous" })).toBeNull();

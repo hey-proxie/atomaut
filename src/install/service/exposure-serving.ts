@@ -9,7 +9,7 @@ import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { resolveProviders } from "../../ticket-mode/providers.ts";
 import { uiPortOf } from "../../ticket-mode/settings.ts";
 import { hostFilePath } from "../paths.ts";
-import { ServiceRefusal } from "../service-refusal.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
 import { terminalTarget } from "../terminal.ts";
 import { hostObject } from "./host-file-reads.ts";
 import { serviceState } from "./service-state.ts";

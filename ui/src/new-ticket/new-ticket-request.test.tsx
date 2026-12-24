@@ -98,7 +98,7 @@ describe("sending a request", () => {
     opener.focus();
     sendRequest();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(document.activeElement).toBe(opener);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
 });

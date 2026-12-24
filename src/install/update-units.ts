@@ -17,10 +17,10 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { hostSettings } from "./instance-queue.ts";
 import { hostFilePath } from "./paths.ts";
-import { runProgram, type Run } from "./plugin-install.ts";
+import { runProgram, type Run } from "./programs/plugin-install.ts";
 import { defaultServiceDeps } from "./service.ts";
-import { migrateInstall } from "./tool-migrate.ts";
-import { currentLink, toolDir } from "./tool-versions.ts";
+import { migrateInstall } from "./tool-copy/tool-migrate.ts";
+import { currentLink, toolDir } from "./tool-copy/tool-versions.ts";
 
 const PROGRAM = join("src", "install", "update-units.ts");
 

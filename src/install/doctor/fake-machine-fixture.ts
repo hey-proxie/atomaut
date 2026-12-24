@@ -4,7 +4,7 @@
  * THE FAKE MACHINE the doctor's tests read: every dependency of `diagnose` answered in memory, as a working install answers it.
  */
 
-import type { HerdrPlace } from "../herdr-place.ts";
+import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { ReviewerHelpers } from "../../plugins/manifest.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
@@ -12,16 +12,16 @@ import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { diagnose } from "./diagnose.ts";
-import type { ChromiumReport } from "../chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { PluginState } from "../../ticket-mode/plugins.ts";
 import type { ContractRow } from "../../ticket-mode/plugin-contract.ts";
-import type { Check } from "./check-row.ts";
+import type { Check } from "./rows/check-row.ts";
 import assert from "node:assert/strict";
 import { report } from "./report.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
-import type { ShellReading } from "../shell-command.ts";
-import type { RepairSeams } from "../doctor-repair.ts";
+import type { ShellReading } from "../shell-command/shell-command.ts";
+import type { RepairSeams } from "./doctor-repair.ts";
 
 export const NOW = Date.parse("2026-10-18T10:00:00.000Z");
 /** Where a herdr server runs on a host that has moved it (A11-169): its own service. */

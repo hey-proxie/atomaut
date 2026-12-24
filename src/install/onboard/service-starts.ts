@@ -2,7 +2,7 @@
  * Starts the services onboard sets up, in order, and says what became of each: the services onboard requires, and the lines of what started and what did not.
  */
 import { type ServiceName, type Started, ServiceRefusal, TailnetRefusal } from "../service.ts";
-import type { OnboardOutput } from "../onboard-output.ts";
+import type { OnboardOutput } from "./onboard-output.ts";
 
 /** The services onboard REQUIRES: one of these refusing to start fails onboard, and any other is said and passed over. */
 const REQUIRED: readonly ServiceName[] = ["instance", "ui"];

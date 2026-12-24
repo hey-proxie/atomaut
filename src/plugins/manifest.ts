@@ -36,7 +36,7 @@ export type PersonItem = Extract<EscalationId, "access" | "frozen">;
 export type RepairRuns = "update" | "install" | "restart" | "start";
 
 /**
- * What a failing or warning row's fix does when no person runs it (A11-500): `doctor --fix` and the update service run it through `repairAll` (`install/doctor-repair.ts`). `says` is the one line printed before it
+ * What a failing or warning row's fix does when no person runs it (A11-500): `doctor --fix` and the update service run it through `repairAll` (`install/doctor/doctor-repair.ts`). `says` is the one line printed before it
  * runs. A repair whose fix only a person may make names the escalation item instead, and has nothing to run. `runs` marks a repair the runner holds back in some places: one that runs `atomaut update` is not
  * run by the update itself, one that restarts what live runs use (the herdr move, a running instance) is not run while a run is live, and one that starts a service that is not running (`start`) is not run
  * by the update, since a stopped or unregistered service may be a person's choice. `preview` is what `--dry-run` prints in place of `says`, for a repair that can say exactly what it would change.
@@ -73,7 +73,7 @@ export type DeclaredProject = Readonly<{
 
 /**
  * One doctor row a plugin reports: its name, whether it passed, what it found and, when it failed, the one thing to do, and the repair that does it (A11-500). A row that passes and `warning`s is worth a
- * person's attention and does not fail the install (HEY-8). The same shape as `Check` in `install/doctor/check-row.ts`, which a
+ * person's attention and does not fail the install (HEY-8). The same shape as `Check` in `install/doctor/rows/check-row.ts`, which a
  * plugin may not import.
  */
 export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; warning?: true; repair?: Repair }>;

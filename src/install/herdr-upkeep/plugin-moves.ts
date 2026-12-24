@@ -2,12 +2,12 @@
  * Moves one installed plugin to its release tag, and settles what the move leaves: the terminal restarted onto the copy it runs, the stale copies removed, and each step that failed recorded for the next run.
  */
 import { isReleaseTag } from "../../lib/release-tag.ts";
-import { installStep, installTried, PLUGIN_INSTALL_ACTION, type InstallStep } from "../herdr-plugin-step.ts";
-import { pluginEntries, type InstalledPlugin, type PluginEntries } from "../herdr-plugins.ts";
-import type { PluginFailure } from "../herdr-status.ts";
+import { installStep, installTried, PLUGIN_INSTALL_ACTION, type InstallStep } from "../herdr/herdr-plugin-step.ts";
+import { pluginEntries, type InstalledPlugin, type PluginEntries } from "../herdr/herdr-plugins.ts";
+import type { PluginFailure } from "../herdr/herdr-status.ts";
 import type { RunResult } from "../service.ts";
 import { TERMINAL_PLUGIN } from "../terminal.ts";
-import { missingPluginBuild, type PluginFiles } from "../terminal-release.ts";
+import { missingPluginBuild, type PluginFiles } from "../terminal-holder/terminal-release.ts";
 import type { HerdrUpkeepDeps, Lines, PluginReinstallDeps } from "./upkeep-seams.ts";
 
 /** The command a terminal that did not restart onto a moved plugin is recorded with: what a person would run, and what the next upkeep run does again. */

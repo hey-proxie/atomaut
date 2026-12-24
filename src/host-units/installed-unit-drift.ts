@@ -8,7 +8,7 @@ import { missingUnitNodes, missingUnitPrograms } from "./missing-program-finding
 import { modelEffortDrift, permissionModeDrift } from "./host-settings-drift.ts";
 import { readdirSync } from "node:fs";
 import { LATEST } from "../lib/release-tag.ts";
-import { installedToolLink, toolDir } from "../install/tool-versions.ts";
+import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
 import { installPendingFindings } from "../update-tool.ts";
 import { pnpmDrift } from "../host-pnpm.ts";
 import { codexClientDaemonDrift } from "../codex-drift.ts";

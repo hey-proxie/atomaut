@@ -7,7 +7,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { HERDR_UNIT } from "../../install/herdr-place.ts";
+import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { OwnResource } from "../board-load/share.ts";
 import type { BudgetView } from "../budget-route.ts";

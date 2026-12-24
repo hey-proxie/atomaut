@@ -14,7 +14,7 @@ The `atomaut` command is a **shim**: a small script that runs `<atomaut home>/to
 | `atomaut onboard` | `binDir` (the host file's, else `~/.local/bin`), when there is none, on a host that declares no project. |
 | `atomaut host:install` | `binDir`, on an org host (one that declares a `primary` project): the shipped `host/atomaut`, rendered to run `current` when the machine has one, else host.json's `tool`. A host file with no `tool` is given none, and only a launcher known to run another copy is brought onto `current`. |
 
-`install.sh` and `onboard` write the same bytes: a test holds `install.sh`'s text and `src/install/launcher.ts` to each other. An org host's launcher is `host/atomaut`, which runs the same `current` in different words.
+`install.sh` and `onboard` write the same bytes: a test holds `install.sh`'s text and `src/install/shell-command/launcher.ts` to each other. An org host's launcher is `host/atomaut`, which runs the same `current` in different words.
 
 On an org host, `atomaut update` runs `host:install --unattended` after it, so a launcher that differs from the one the release ships is rewritten, and the copy it replaced is kept beside it as `agent-org.bak-<stamp>`. When that launcher is known to have run something other than `current` (a checkout, say), the update also says `pointed <binDir>/agent-org at <atomaut home>/tool/current`. A launcher already equal to the shipped one is not written. This needs a systemd user manager, which an org host has.
 

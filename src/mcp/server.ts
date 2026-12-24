@@ -5,7 +5,7 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { runningToolVersion } from "../install/tool-versions.ts";
+import { runningToolVersion } from "../install/tool-copy/tool-versions.ts";
 import { actionTools } from "./action-tools.ts";
 import { armTools } from "./arm-tool.ts";
 import { budgetTools } from "./budget-tool.ts";
