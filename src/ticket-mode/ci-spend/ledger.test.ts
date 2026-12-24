@@ -91,6 +91,18 @@ test("a ledger whose attempts are not what the board writes is refused", () => i
   }
 }));
 
+test("a job of the next attempt read while still running is counted when that attempt settles", () => {
+  const running = { ...later(1, 7), completedAt: null };
+  const first = recordSettled(begun(), [{ ...macAndLinux, jobs: [...macAndLinux.jobs, running] }], NOW);
+  assert.equal(recordSettled(first, [secondAttempt], NOW).days["2026-10-28"]!.minutes, 22);
+});
+
+test("a job whose start cannot be read leaves a ledger that loads", () => inState(async (path) => {
+  const ledger = recordSettled(begun(), [{ ...macAndLinux, jobs: [{ ...later(0, 1), startedAt: "" }] }], NOW);
+  saveLedger(path, ledger);
+  assert.deepEqual(loadLedger(path), ledger);
+}));
+
 test("a run that has not completed, or whose time cannot be read, is not added", () => {
   const unsettled = begun();
   assert.equal(recordSettled(unsettled, [{ ...run(2, "2026-10-28T10:00:00Z", [job("ubuntu-latest", 5)]), status: "in_progress" }, run(3, "yesterday", [job("ubuntu-latest", 5)])], NOW), unsettled);

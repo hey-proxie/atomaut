@@ -49,7 +49,14 @@ const byId = (runs: readonly BranchCiRun[]): Record<string, BranchCiRun> => Obje
 
 /** `run` as a count knows it, `before` being what it knew of it. PURE. */
 export const countedRun = (run: BranchCiRun, before: CountedRun | undefined): CountedRun =>
-  ({ attempt: run.attempt ?? 1, through: Math.max(before?.through ?? 0, ...run.jobs.map(({ startedAt }) => (startedAt === null ? 0 : Date.parse(startedAt)))) });
+  ({ attempt: run.attempt ?? 1, through: Math.max(before?.through ?? 0, ...run.jobs.map(finishedStart)) });
+
+/** When `job` started, if it has completed and that time can be read, else 0: a job read while still running has cost nothing yet, so it must stay newer than what is counted. PURE. */
+function finishedStart(job: BranchCiRun["jobs"][number]): number {
+  const { startedAt, completedAt } = job;
+  const started = Date.parse(startedAt ?? "");
+  return completedAt !== null && Number.isFinite(started) ? started : 0;
+}
 
 /** The time after which a job of the ticket of `record` is new to its next hold: its last hold, or else its first full read. PURE. */
 export const holdBaseOf = (record: Pick<TicketCi, "historyReadAt" | "heldAt">): number => Math.max(record.historyReadAt ?? 0, record.heldAt ?? 0);
