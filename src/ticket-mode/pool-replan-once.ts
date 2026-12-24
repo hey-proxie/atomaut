@@ -9,7 +9,7 @@
  */
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import { PREVIOUS_PLAN_DIR } from "./brief-ticket-text.ts";
+import { PREVIOUS_PLAN_DIR } from "./brief-text/brief-ticket-text.ts";
 import { fallbackLeft, withFallback } from "./outside-calls/fallback-once.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { answeredByPerson, boardsOwnRun, closeReplaced, replaceable } from "./pool-fresh-agent.ts";

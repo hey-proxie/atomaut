@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { forgetRun, isPlanning, log, messageOf, runPlace, update } from "../pool-state.ts";
 import { OUTCOME_FILE, PLAN_DIR } from "../worker-files.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { closedWorkOf } from "../closed-work-account.ts";
+import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { type Move } from "../after-merge-move.ts";
 import { sendBacksLeft } from "../pool-plan-send-back.ts";
 import { unpark } from "../queue/queue-transitions.ts";

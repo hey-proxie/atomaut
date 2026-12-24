@@ -3,8 +3,8 @@
  * The brief of a new-ticket run whose tickets the board files (HEY-285): the request, choices, mode and repositories of the writer's brief, and in place of the tracker's filing tools the shape of the tickets it writes. PURE.
  */
 import { PRIORITIES, type TrackerWriting } from "../../plugins/contracts/tracker.ts";
-import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
-import { instructionText } from "../instruction-text.ts";
+import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
+import { instructionText } from "../brief-text/instruction-text.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.ts";
 import type { Placement } from "./writer-placement.ts";

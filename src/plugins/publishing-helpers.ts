@@ -1,5 +1,5 @@
 // @ts-check
-import { publishBriefText, publishResult } from "../ticket-mode/publish-protocol.ts";
+import { publishBriefText, publishResult } from "../ticket-mode/brief-text/publish-protocol.ts";
 import type { PublishingHelpers } from "./manifest.ts";
 
 /**

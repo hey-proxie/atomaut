@@ -7,7 +7,7 @@ import type { TicketComment, TicketSource } from "./source.ts";
 import { doneComment } from "../pool-outcome.ts";
 import { afterMergeComment } from "../after-merge/list-comment.ts";
 import { closeCheck, emptyChecks, seedChecks } from "../after-merge/checks.ts";
-import { commentOf } from "../closed-work.ts";
+import { commentOf } from "../brief-text/closed-work.ts";
 import { earlyCompletionComment } from "../queue/queue-next-step.ts";
 import { cycleSentence } from "../board-view/wait-cycles.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

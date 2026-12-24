@@ -4,7 +4,7 @@
  * The review rounds of a review brief: the round the board picks from its flags, each round's steps, and the conflict lines a feedback names.
  */
 
-import { quoted } from "../brief-common.ts";
+import { quoted } from "../brief-text/brief-common.ts";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { DISPUTED_REVIEW, REVIEWED_DISPUTED } from "./review-brief-rules.ts";
 

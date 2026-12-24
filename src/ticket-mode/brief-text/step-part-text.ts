@@ -2,7 +2,7 @@
 /**
  * The brief's section for a further part of a plan step that the board queued (HEY-353) -- PURE
  */
-import type { PlanStep } from "./board-view/plan-steps.ts";
+import type { PlanStep } from "../board-view/plan-steps.ts";
 
 /** The ticket's key and the word that completes it. */
 type TicketWords = Readonly<{ key: string; closing: string }>;

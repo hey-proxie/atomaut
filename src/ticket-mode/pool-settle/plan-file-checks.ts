@@ -7,7 +7,7 @@ import { messageOf } from "../pool-state.ts";
 import { FINDINGS_RETRIED_FILE } from "../worker-files.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { findingsMiss, findingsRefusal, retriedUrls } from "../blocker-findings-check.ts";
-import { accountRefusal, type KeptClosedWork } from "../closed-work-account.ts";
+import { accountRefusal, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths } from "../path-claims.ts";
 import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Move, plannedMoves } from "../after-merge-move.ts";

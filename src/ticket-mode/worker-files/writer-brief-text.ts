@@ -10,11 +10,11 @@ import type { Ticket } from "../ticket-source/source.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.ts";
 import type { Placement } from "../run-filing/writer-placement.ts";
-import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
+import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import { MAX_CREATED, PRIORITIES, type Priority } from "../run-filing/writer.ts";
 import { reposText } from "./brief-sections.ts";
-import { instructionText } from "../instruction-text.ts";
+import { instructionText } from "../brief-text/instruction-text.ts";
 
 /**
  * The tracker tools a new-ticket run may call to file its ticket and attach its plan, which the board grants by name in the writer's mark beside the

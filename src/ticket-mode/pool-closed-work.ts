@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { log, messageOf } from "./pool-state.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf, type ClosedWorkRecord } from "./closed-work.ts";
+import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf, type ClosedWorkRecord } from "./brief-text/closed-work.ts";
 import type { ClosedWork } from "../plugins/contracts/code-host.ts";
 import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";

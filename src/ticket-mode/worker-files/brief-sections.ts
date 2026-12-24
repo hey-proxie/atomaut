@@ -4,7 +4,7 @@
  * The sections every worker brief shares: the files a ticket was given, its parent and its comments, the repositories on this machine, and the text of a replaced agent and of an ended wait.
  */
 
-import { quoted } from "../brief-common.ts";
+import { quoted } from "../brief-text/brief-common.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
 import type { Ticket } from "../ticket-source/source.ts";

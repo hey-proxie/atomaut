@@ -1,7 +1,7 @@
 // @ts-check
 /** Every function here is pure. */
 import type { HealthFigures } from "../instance-health/health-figures.ts";
-import { doneWhenOf } from "../done-when.ts";
+import { doneWhenOf } from "../brief-text/done-when.ts";
 import { parseWindow } from "../after-merge/observe.ts";
 
 /** The figures a ticket may name. */

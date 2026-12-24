@@ -10,7 +10,7 @@ import { poolFixture } from "../pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { afterMergeLines } from "../done-when.ts";
+import { afterMergeLines } from "../brief-text/done-when.ts";
 import { withMoves } from "../after-merge-move.ts";
 import { namesLine, seedChecks } from "./checks.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING, AFTER_MERGE_CHECKS_RULE, afterMergeChecksRefusal, plannedChecks, plannedChecksLeniently } from "./plan-section.ts";

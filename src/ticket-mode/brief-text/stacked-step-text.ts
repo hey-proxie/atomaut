@@ -1,5 +1,5 @@
 // @ts-check
-import type { MergedStep, StepBase } from "./board-view/plan-steps.ts";
+import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
 
 /** What the brief of a step stacked on the step before it says (A11-557): the steps done, the open pull request it is built on, the command that makes its worktree, and how it opens its pull request on that base. */
 export type StackedStepBrief = Readonly<{ steps: readonly MergedStep[]; base: StepBase; worktreeCommand: string; opening: string }>;

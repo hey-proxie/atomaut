@@ -5,10 +5,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WORKER_NOTES } from "../install/host/house-notes.ts";
+import { WORKER_NOTES } from "../../install/host/house-notes.ts";
 import { LIVE_HOST_RULE } from "./live-host-rule.ts";
-import { TICKET_ENV } from "./worktree-command.ts";
-import { briefText } from "./worker-files.ts";
+import { TICKET_ENV } from "../worktree-command.ts";
+import { briefText } from "../worker-files.ts";
 
 const brief = () => briefText({
   ticket: { key: "ENG-1", title: "t", url: "https://linear.app/x/ENG-1", branch: "me/eng-1", description: "d" } as Parameters<typeof briefText>[0]["ticket"],

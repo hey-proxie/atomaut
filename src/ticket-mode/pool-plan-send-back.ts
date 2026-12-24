@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterMergeLines } from "./done-when.ts";
+import { afterMergeLines } from "./brief-text/done-when.ts";
 import type { Move } from "./after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "./after-merge/plan-section.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";

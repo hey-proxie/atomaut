@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { afterMergeLines, contractOf, doneWhenOf, ownerOf } from "./done-when.ts";
-import { BOARD_LINES_2026_10_25 } from "./after-merge/board-lines-fixture.ts";
+import { BOARD_LINES_2026_10_25 } from "../after-merge/board-lines-fixture.ts";
 
 const TICKET = [
   "Fix it.", "", "## Acceptance", "", "- one", "", "## Done-when", "", "### Before merge", "", "- the test passes", "",

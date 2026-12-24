@@ -9,7 +9,7 @@ import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import type { BaseMergeStep } from "./queue/run-log.ts";
 
 /** How a publish run ended. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */
-export { publishResult } from "./publish-protocol.ts";
+export { publishResult } from "./brief-text/publish-protocol.ts";
 
 /** The largest file a planning run's plan may hold. A plan is prose; anything bigger is not one. */
 export const PLAN_FILE_BYTES = 1_000_000;

@@ -1,5 +1,5 @@
 // @ts-check
-import { quoted } from "../brief-common.ts";
+import { quoted } from "../brief-text/brief-common.ts";
 import type { TicketComment, TicketSource } from "./source.ts";
 
 /** The most comments a brief carries; a thread with more keeps its newest. */

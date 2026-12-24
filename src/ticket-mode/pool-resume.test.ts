@@ -17,7 +17,7 @@ import { reasonOf, resumeLine } from "./board-view/run-reason.ts";
 import { clockOf } from "./board-view/update-banner.ts";
 import { agentTargetAsync, IDLE_RESUME_MS, readRestart, RESUME_PROMPT, resumePrompt, sendToAgentAsync, type RestartReads } from "./pool-resume.ts";
 import { newPoolContext } from "./pool-context.ts";
-import { lostText } from "./brief-ticket-text.ts";
+import { lostText } from "./brief-text/brief-ticket-text.ts";
 import { replacedLine } from "./outside-calls/fallback-once.ts";
 import { logOf } from "./queue/run-log.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";

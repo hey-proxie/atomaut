@@ -11,7 +11,7 @@ export { OUTCOME_FILE };
 /** What a publish run writes beside its outcome file: the messages it posted, as `{ "links": ["<message url>", ...] }`. The publisher contract names it (A11-158). */
 export { PUBLISHED_FILE };
 /** A publish run's brief. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */
-export { publishBriefText } from "./publish-protocol.ts";
+export { publishBriefText } from "./brief-text/publish-protocol.ts";
 export { PLAN_DIR, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, BRIEF_FILE, STOP_COUNT_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, WORKING_STOP_FILE, DENY_FILE, CONNECTORS_FILE, PROTECTED_FILE, REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, TALK_FILE, WAITING_FILE, ASKED_FILE, READY_FILE, OPENED_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, QUESTION_FILE, ORDER_FILE } from "./worker-files/run-file-names.ts";
 export { PROTECTED_PROGRAMS, defaultBinDir, protectedPaths, workerSettings, workerFlags } from "./worker-files/worker-settings.ts";
 export type { HookCommand } from "./worker-files/worker-settings.ts";

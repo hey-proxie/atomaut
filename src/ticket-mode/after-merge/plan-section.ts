@@ -1,5 +1,5 @@
 // @ts-check
-import { afterMergeLines } from "../done-when.ts";
+import { afterMergeLines } from "../brief-text/done-when.ts";
 import { ESCALATION_IDS } from "../escalation.ts";
 import { isBoardMoved, type Move } from "../after-merge-move.ts";
 import { linesOf, sectionEnd, type Line } from "../ticket-decisions.ts";

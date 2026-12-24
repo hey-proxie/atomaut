@@ -1,7 +1,7 @@
 /**
  * Nothing here, and nothing in ticket mode, deletes a branch: a closed pull request's branch is kept, and `refs/pull/<n>/head` keeps its commits fetchable even when a person deletes it.
  */
-import type { ClosedCommit, ClosedWork } from "../plugins/contracts/code-host.ts";
+import type { ClosedCommit, ClosedWork } from "../../plugins/contracts/code-host.ts";
 
 /** The folder under a ticket's own, `closed-pulls`, that holds one `.md` (the list a person and the brief read) and one `.json` (the record) for each closed pull request. */
 export const CLOSED_PULLS_DIR = "closed-pulls";

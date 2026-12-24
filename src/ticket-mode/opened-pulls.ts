@@ -1,6 +1,6 @@
 // @ts-check
 import { earlierPullsOf } from "./board-view/plan-steps.ts";
-import { type OpenedPull } from "./brief-ticket-text.ts";
+import { type OpenedPull } from "./brief-text/brief-ticket-text.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 import { log, messageOf } from "./pool-state.ts";

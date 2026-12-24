@@ -1,6 +1,6 @@
 // @ts-check
 import type { Ticket } from "./ticket-source/source.ts";
-import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "./brief-common.ts";
+import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "./brief-text/brief-common.ts";
 import { relationsWords } from "./cycle-decision.ts";
 import { CYCLE_DECISION_FILE } from "./cycle-files.ts";
 import { ESCALATION_RULE } from "./escalation.ts";

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { forgetRun, log, messageOf, runMembers, runPlace, sameRun, updateEach } from "../pool-state.ts";
 import { ORDER_FILE, PLAN_DIR, QUESTION_FILE } from "../worker-files.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { closedWorkOf } from "../closed-work-account.ts";
+import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { type FormatRefusal, sendBack, toSendBack } from "../pool-plan-send-back.ts";
 import { batchPlanDone, finish, park } from "../queue/queue-transitions.ts";
 import type { RunRecord } from "../queue/queue-transitions/run-endings.ts";

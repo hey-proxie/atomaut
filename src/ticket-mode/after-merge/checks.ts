@@ -1,5 +1,5 @@
 // @ts-check
-import { ownerOf, RUNNER_PREFIX } from "../done-when.ts";
+import { ownerOf, RUNNER_PREFIX } from "../brief-text/done-when.ts";
 import { escalationItem } from "../escalation.ts";
 import { isBoardMoved, isMovedLine } from "../after-merge-move.ts";
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MOVE_RULE, MOVED_HEADING, plannedMoves, withMoves } from "./after-merge-move.ts";
 import { WHO_CHARS } from "./answer-decision.ts";
-import { afterMergeLines, doneWhenOf } from "./done-when.ts";
+import { afterMergeLines, doneWhenOf } from "./brief-text/done-when.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 
 const RELEASE_LINE = "A real macOS `atomaut update` installing the UI build is quoted.";

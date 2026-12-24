@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import type { WriterForm } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "./queue/writer-modes.ts";
 import { workerSettings, writerBriefText, writerPrompt } from "./worker-files.ts";
-import { connectorsText } from "./brief-common.ts";
+import { connectorsText } from "./brief-text/brief-common.ts";
 import { FAKE_TRACKER_WRITING } from "../plugins/fakes/tracker.ts";
 import { ticket } from "./worker-files/brief-fixture.ts";
 

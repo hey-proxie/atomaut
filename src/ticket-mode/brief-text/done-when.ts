@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { AfterMergeLine } from "./board-view/view-types-and-filters.ts";
+import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
 
 /** A level-2 heading, which ends a section; the `###` headings under it do not. */
 const LEVEL_TWO = /^##(?!#)\s/;

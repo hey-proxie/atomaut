@@ -2,7 +2,7 @@
 // no-token: none -- pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stepNamed } from "./board-view/plan-steps.ts";
+import { stepNamed } from "../board-view/plan-steps.ts";
 import { closingWordOf } from "./closing-word.ts";
 
 const PULL_IN_A = "https://github.com/a11ign/a/pull/1";

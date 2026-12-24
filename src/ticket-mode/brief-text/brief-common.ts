@@ -1,7 +1,7 @@
 // @ts-check
 
-import { defaultCatalog, trackerRenamedTools } from "../plugins/registry.ts";
-import type { RenamedTools } from "../plugins/renamed-tools.ts";
+import { defaultCatalog, trackerRenamedTools } from "../../plugins/registry.ts";
+import type { RenamedTools } from "../../plugins/renamed-tools.ts";
 
 /** What a worker does when a skill its brief names is missing: a copy of the skill's files, read by hand, is not the skill and its helpers. */
 export const MISSING_SKILL = "If a skill this brief names is not available in this session, write a `needs-human` outcome naming it, rather than following a copy of its files.";

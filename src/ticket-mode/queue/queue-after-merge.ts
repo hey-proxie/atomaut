@@ -2,7 +2,7 @@
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { settledByPulls } from "../board-view/pull-settled.ts";
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
-import { afterMergeLines } from "../done-when.ts";
+import { afterMergeLines } from "../brief-text/done-when.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 
 /**

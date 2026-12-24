@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { recordedInputs } from "../../src/review/review-eval.ts";
-import { contractOf } from "../../src/ticket-mode/done-when.ts";
+import { contractOf } from "../../src/ticket-mode/brief-text/done-when.ts";
 import { DECLARED_GAP_FINDING, DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
 import { NO_TICKET_LINE, PLAN_DECISION_RULE, rereviewWords, reviewWords } from "./prompt.ts";
 

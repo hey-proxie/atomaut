@@ -97,7 +97,7 @@ test("the command table reaches no file: its plugin programs are named by `plugi
 });
 
 test("the code host slot and the plugin fake reach neither the publish protocol, the outcome file nor the messaging files", () => {
-  const isHelperSource = (path: string): boolean => path === "src/ticket-mode/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/messaging/");
+  const isHelperSource = (path: string): boolean => path === "src/ticket-mode/brief-text/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/messaging/");
   const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/deps.ts"], isHelperSource);
   assert.deepEqual(chains, [], `these chains bring the helpers' modules into every plugin's test:\n${chains.join("\n")}`);
 });

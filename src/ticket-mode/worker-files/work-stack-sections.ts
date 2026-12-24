@@ -9,12 +9,12 @@ import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
 import { passOfRun, type MergedStep, type StepBase } from "../board-view/plan-steps.ts";
 import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
-import { stackedStepText } from "../stacked-step-text.ts";
+import { stackedStepText } from "../brief-text/stacked-step-text.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { Blocker } from "../ticket-source/source.ts";
-import type { Finding } from "../brief-ticket-text.ts";
-import { repeatingPassText } from "../repeating-pass-text.ts";
-import { stepPartText } from "../step-part-text.ts";
+import type { Finding } from "../brief-text/brief-ticket-text.ts";
+import { repeatingPassText } from "../brief-text/repeating-pass-text.ts";
+import { stepPartText } from "../brief-text/step-part-text.ts";
 
 /** How a run recorded as stacked opens its pull request, on a machine that keeps drafts and on one that does not (A11-116): with no `--base`, since a pull request is based on the default branch (HEY-184). */
 export const STACK_OPENED_AS_DRAFT = "`gh pr create --draft`";

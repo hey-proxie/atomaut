@@ -7,7 +7,7 @@ import { openPulls } from "./board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "./board-view/listed-pulls.ts";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { closedWorkOf } from "./closed-work-account.ts";
+import { closedWorkOf } from "./brief-text/closed-work-account.ts";
 import { findingsOf } from "./pool-ticket-text.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "./cap-files.ts";
 import { isCapPlanner } from "./queue/queue-cap.ts";
