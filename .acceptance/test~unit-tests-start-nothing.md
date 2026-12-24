@@ -1,4 +1,4 @@
-A unit test file starts no program, and a `*.e2e.test.ts` at most 50. What started more when this came in is listed in `spawn-limits.baseline.json`, which only shrinks.
+A unit test file that is not in `spawn-limits.baseline.json` starts no program, and a `*.e2e.test.ts` that is not in it at most 50. The 716 files that started more when this came in are in that list. Each keeps the number it is listed at, plus its room, until it is made lighter: they are exempt from the zero on purpose, and the list only shrinks.
 
 - `files` holds the files over 50, as before. `light` holds the unit test files under it, each at the larger number counted in full runs on GitHub.
 - A number in `light` has 10% of room, or 2 programs where that is more.
