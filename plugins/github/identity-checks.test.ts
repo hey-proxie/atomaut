@@ -108,14 +108,18 @@ const REVIEW_CLAIM: CodeHostPolicy["claimIdentities"] = [
  */
 const grantOf = (permissions: Record<string, string>, slug: string) => ({ status: 0, stdout: JSON.stringify({ permissions, appSlug: slug, htmlUrl: `https://github.com/organizations/a11ign/settings/installations/${slug}` }), stderr: "" });
 
+/** What {@link claimDeps} is asked besides the place and the installed wrapper: the permissions reader and the identities the claim uses. */
+type ClaimDepsAsk = { permissions: (role: string) => { status: number | null; stdout: string; stderr: string }; claim?: CodeHostPolicy["claimIdentities"] };
+
 /**
  * Deps whose minter mints for every role and whose `permissions` mode answers `permissions(role)`; the policy names the review claim's identities unless `claim` says otherwise.
  * @param place the host's place reading
  * @param installed the text of the installed wrapper, or `null` when none is installed
- * @param permissions answers the permissions of a role's installation
- * @param claim the identities the review claim uses
+ * @param options the permissions reader and the identities the review claim uses, each named below
+ * @param options.permissions answers the permissions of a role's installation
+ * @param options.claim the identities the review claim uses
  */
-function claimDeps(place: HostPlaceReading, installed: string | null, permissions: (role: string) => { status: number | null; stdout: string; stderr: string }, claim: CodeHostPolicy["claimIdentities"] = REVIEW_CLAIM) {
+function claimDeps(place: HostPlaceReading, installed: string | null, { permissions, claim = REVIEW_CLAIM }: ClaimDepsAsk) {
   const ran: string[][] = [];
   const base = deps(place, installed, () => ({ status: 0, stdout: "ghs_token\n", stderr: "" }));
   const fake = fakePluginDeps({ ...base, policy: { ...base.policy, claimIdentities: claim }, exec: (file, args) => {
@@ -142,18 +146,19 @@ function deps(place: HostPlaceReading, installed: string | null, mint: (role: st
 }
 
 test("A11-172: the reviewer App's installation without Commit statuses write fails `commit statuses reviewer`, naming the App and the exact permission to grant", async () => {
-  const { deps: pluginDeps } = claimDeps(PLACED, renderedFor("scheduler", "reviewer"), (role) => grantOf(role === "reviewer" ? { contents: "read", statuses: "read" } : { statuses: "read" }, `a11ign-${role}`));
+  const { deps: pluginDeps } = claimDeps(PLACED, renderedFor("scheduler", "reviewer"), { permissions: (role) => grantOf(role === "reviewer" ? { contents: "read", statuses: "read" } : { statuses: "read" }, `a11ign-${role}`) });
   const rows = await byName(settingsOf("scheduler", "reviewer"), pluginDeps);
   assert.equal(rows["commit statuses reviewer"].ok, false);
   assert.equal(rows["commit statuses reviewer"].detail, `the a11ign-reviewer App's installation has no "Commit statuses" write permission (it has: read)`);
   assert.equal(rows["commit statuses reviewer"].fix, `grant the a11ign-reviewer App "Commit statuses: Read and write" (Repository permissions) and accept the change on its installation (https://github.com/organizations/a11ign/settings/installations/a11ign-reviewer), then run \`atomaut doctor\``);
-  const none = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), (role) => grantOf({ contents: "read" }, `a11ign-${role}`)).deps);
+  const none = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), { permissions: (role) => grantOf({ contents: "read" }, `a11ign-${role}`) }).deps);
   assert.match(none["commit statuses reviewer"].detail, /\(it has: none\)$/, "an installation with no statuses permission at all has: none");
 });
 
 test("A11-172: the scheduler App, which only lists the claim, needs Commit statuses read: none fails with the read permission to grant, read passes, and write passes", async () => {
-  const outcome = async (granted: Record<string, string>) => (await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"),
-    (role) => grantOf(role === "scheduler" ? granted : { statuses: "write" }, `a11ign-${role}`)).deps))["commit statuses scheduler"];
+  const outcome = async (granted: Record<string, string>) => (await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), {
+    permissions: (role) => grantOf(role === "scheduler" ? granted : { statuses: "write" }, `a11ign-${role}`),
+  }).deps))["commit statuses scheduler"];
   const missing = await outcome({ contents: "read" });
   assert.equal(missing.ok, false);
   assert.equal(missing.detail, `the a11ign-scheduler App's installation has no "Commit statuses" read permission (it has: none)`);
@@ -163,14 +168,14 @@ test("A11-172: the scheduler App, which only lists the claim, needs Commit statu
 });
 
 test("A11-172: each identity passes with the write permission, and the row says the App and the access it has", async () => {
-  const rows = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), (role) => grantOf({ statuses: "write" }, `a11ign-${role}`)).deps);
+  const rows = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), { permissions: (role) => grantOf({ statuses: "write" }, `a11ign-${role}`) }).deps);
   assert.deepEqual([rows["commit statuses reviewer"].ok, rows["commit statuses scheduler"].ok], [true, true]);
   assert.equal(rows["commit statuses reviewer"].detail, `the a11ign-reviewer App's installation has the "Commit statuses" write permission the review claim needs (write)`);
   assert.equal(rows["commit statuses scheduler"].fix, null);
 });
 
 test("A11-172: the permission is read from the installation and never tried: no token is minted for it, and the minter is asked for `permissions` once per identity", async () => {
-  const { deps: pluginDeps, ran } = claimDeps(PLACED, renderedFor("scheduler", "reviewer"), (role) => grantOf({ statuses: "write" }, `a11ign-${role}`));
+  const { deps: pluginDeps, ran } = claimDeps(PLACED, renderedFor("scheduler", "reviewer"), { permissions: (role) => grantOf({ statuses: "write" }, `a11ign-${role}`) });
   await wrapperChecks(settingsOf("scheduler", "reviewer"), pluginDeps);
   const permissionCalls = ran.filter((call) => call[2] === "permissions");
   assert.deepEqual(permissionCalls.map((call) => call[3]), ["reviewer", "scheduler"], "one dry read per identity the claim uses, in core's order");
@@ -178,21 +183,21 @@ test("A11-172: the permission is read from the installation and never tried: no 
 });
 
 test("A11-172: a machine that starts no reviewer has no claim, so no commit status row is shown", async () => {
-  const rows = await wrapperChecks(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), () => grantOf({}, "x"), []).deps);
+  const rows = await wrapperChecks(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), { permissions: () => grantOf({}, "x"), claim: [] }).deps);
   assert.deepEqual(rows.map(({ name }) => name), ["gh wrapper", "wrapper roles", "app token scheduler", "app token reviewer"]);
 });
 
 test("A11-172: an installation that cannot be read fails its row with the reason, pointing at the mint row, and never passes", async () => {
-  const rows = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), () => ({ status: 1, stdout: "", stderr: "app token: installation: GET /app/installations/42 answered 401: Bad credentials\nmore" })).deps);
+  const rows = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), { permissions: () => ({ status: 1, stdout: "", stderr: "app token: installation: GET /app/installations/42 answered 401: Bad credentials\nmore" }) }).deps);
   assert.equal(rows["commit statuses reviewer"].ok, false);
   assert.equal(rows["commit statuses reviewer"].detail, "the reviewer App's installation permissions could not be read: app token: installation: GET /app/installations/42 answered 401: Bad credentials");
   assert.match(rows["commit statuses reviewer"].fix ?? "", /see the app token reviewer row/);
-  const garbled = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), () => ({ status: 0, stdout: "not json", stderr: "" })).deps);
+  const garbled = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), { permissions: () => ({ status: 0, stdout: "not json", stderr: "" }) }).deps);
   assert.equal(garbled["commit statuses reviewer"].detail, "the reviewer App's installation permissions could not be read: the minter printed something that is not JSON");
 });
 
 test("A11-172: a ticket-only host, which loads no gate and so starts no reviewer, has no claim and no commit status row, though its Apps are still asked to mint", async () => {
-  const { deps: pluginDeps, ran } = claimDeps({ kind: "no-project" }, null, () => grantOf({ statuses: "read" }, "a11ign-x"));
+  const { deps: pluginDeps, ran } = claimDeps({ kind: "no-project" }, null, { permissions: () => grantOf({ statuses: "read" }, "a11ign-x") });
   const rows = await wrapperChecks(settingsOf("scheduler", "reviewer"), pluginDeps);
   assert.deepEqual(rows.map(({ name }) => name), ["gh wrapper", "app token scheduler", "app token reviewer"]);
   assert.equal(ran.some((call) => call[2] === "permissions"), false, "and no installation is read");

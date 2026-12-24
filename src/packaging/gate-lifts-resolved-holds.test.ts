@@ -213,7 +213,7 @@ function tick(prRaw: Record<string, unknown>, release: (n: number, s: string) =>
   host.rowsWorld.rows.set(3220, { number: 3220, title: "the blocker", body: "", state: "CLOSED", labels: [], createdAt: ISO(NOW - 2 * HOUR_MS), closedAt: ISO(NOW - HOUR_MS), comments: [], blockedBy: [], onBoard: false, boardStatus: null });
   substituteCodeHost(host);
   const rows = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
-  const prs = withPrOwners([prRaw] as never, rows as never, () => null);
+  const prs = withPrOwners([prRaw] as never, rows as never, { stampOf: () => null });
   const decideArgs = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs, readyRows: [], openRows: rows } as never);
   const orders = orgHealthNow({ prsRead: [prRaw], readyRead: [], openRowsRead: [], decideArgs, decided } as never,

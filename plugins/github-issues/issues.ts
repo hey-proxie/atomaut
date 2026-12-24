@@ -185,7 +185,7 @@ async function collectIssues(at: Repository, batch: readonly (readonly [string, 
  */
 export async function fetchIssue(at: Repository, number: number): Promise<IssueJson | null> {
   try {
-    const issue = await callGitHub<IssueJson>(at.client, "GET", `${repoPath(at)}/issues/${number}`);
+    const issue = await callGitHub<IssueJson>(at.client, "GET", { path: `${repoPath(at)}/issues/${number}` });
     return issue.pull_request === undefined ? issue : null;
   } catch (err) {
     if (isStatus(err, NOT_FOUND) || isStatus(err, GONE)) return null;

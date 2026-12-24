@@ -34,12 +34,15 @@ export function rulingTick({ stateDir, world, now, comment, log = () => {} }: { 
     log(unreadableLine(stateDir));
     return [];
   }
-  return settleRulings(record.rulings, world, now).flatMap(({ ruling, action, reading }) => {
-    if (action === "took-effect") append(stateDir, { id: ruling.id, event: "took-effect", at: new Date(now).toISOString() });
-    if (action !== "offer") return [];
-    if (ruling.offeredAt === null) postFirstLine({ stateDir, ruling, reading, now, comment, log });
-    return [rulingOrder(ruling, reading, now)];
-  });
+  return settleRulings(record.rulings, world, now).flatMap((settled) => tickOneRuling({ stateDir, settled, now, comment, log }));
+}
+
+function tickOneRuling({ stateDir, settled, now, comment, log }: { stateDir: string; settled: ReturnType<typeof settleRulings>[number]; now: number; comment: (issue: number, line: string) => void; log: (line: string) => void; }) {
+  const { ruling, action, reading } = settled;
+  if (action === "took-effect") append(stateDir, { id: ruling.id, event: "took-effect", at: new Date(now).toISOString() });
+  if (action !== "offer") return [];
+  if (ruling.offeredAt === null) postFirstLine({ stateDir, ruling, reading, now, comment, log });
+  return [rulingOrder(ruling, reading, now)];
 }
 
 /**
@@ -48,19 +51,28 @@ export function rulingTick({ stateDir, world, now, comment, log = () => {} }: { 
  * @param stateDir the host's state directory, where the record file is
  */
 export function readRulings(stateDir: string): { status: "none" | "read" | "unreadable"; rulings: import("./ruling-check.ts").Ruling[]; } {
-  let text;
-  try {
-    text = readFileSync(join(stateDir, RULINGS_FILE), "utf8");
-  } catch (cause) {
-    return { status: (cause as any)?.code === "ENOENT" ? "none" : "unreadable", rulings: [] };
-  }
+  const file = readRecordText(stateDir);
+  if (file.status !== "read") return { status: file.status, rulings: [] };
   const byId: Map<string, import("./ruling-check.ts").Ruling> = new Map();
-  for (const line of text.split("\n").filter(Boolean)) {
-    const entry = parseLine(line);
-    if (entry === null) return { status: "unreadable", rulings: [] };
-    foldInto(byId, entry);
+  for (const line of file.text.split("\n").filter(Boolean)) {
+    if (!foldLine(byId, line)) return { status: "unreadable", rulings: [] };
   }
   return { status: "read", rulings: [...byId.values()] };
+}
+
+function readRecordText(stateDir: string): { status: "none" | "unreadable" } | { status: "read"; text: string } {
+  try {
+    return { status: "read", text: readFileSync(join(stateDir, RULINGS_FILE), "utf8") };
+  } catch (cause) {
+    return { status: (cause as any)?.code === "ENOENT" ? "none" : "unreadable" };
+  }
+}
+
+function foldLine(byId: Map<string, any>, line: string): boolean {
+  const entry = parseLine(line);
+  if (entry === null) return false;
+  foldInto(byId, entry);
+  return true;
 }
 
 /**
@@ -143,19 +155,25 @@ function valuesOf(argv: string[], name: string): string[] {
  * @param input.grace minutes a failing check is given before the tick offers the ruling
  */
 export function recordRuling({ stateDir, by, on, checks, at, grace = DEFAULT_GRACE_MINUTES }: { stateDir: string; by: string | undefined; on: number; checks: string[]; at: string; grace?: number; }): { ok: true; id: string; fresh: boolean; } | { ok: false; why: string; } {
-  if (!by) return { ok: false, why: "--session=<name> is required: the tick offers a ruling that has not taken effect to the session that recorded it" };
-  if (!Number.isInteger(on) || on <= 0) return { ok: false, why: "--on=<issue number> is required: the ruling's own issue, where the tick posts" };
-  if (checks.length === 0) return { ok: false, why: "a ruling is a claim about state; name the state: --check=\"<predicate>\" is required" };
-  for (const text of checks) {
-    const parsed = parseCheck(text);
-    if (!parsed.ok) return { ok: false, why: parsed.why };
-  }
-  if (!Number.isFinite(Date.parse(at))) return { ok: false, why: `--at=${at} is not a time` };
-  if (!Number.isFinite(grace) || grace < 0) return { ok: false, why: `--grace=${grace} is not a number of minutes` };
+  const why = refusalOf({ by, on, checks, at, grace });
+  if (why !== null) return { ok: false, why };
   const id = `r${on}-${Date.parse(at)}`;
   if (readRulings(stateDir).rulings.some((r) => r.id === id)) return { ok: true, id, fresh: false };
   append(stateDir, { id, on, by, at, check: checks, grace });
   return { ok: true, id, fresh: true };
+}
+
+function refusalOf({ by, on, checks, at, grace }: { by: string | undefined; on: number; checks: string[]; at: string; grace: number; }): string | null {
+  if (!by) return "--session=<name> is required: the tick offers a ruling that has not taken effect to the session that recorded it";
+  if (!Number.isInteger(on) || on <= 0) return "--on=<issue number> is required: the ruling's own issue, where the tick posts";
+  if (checks.length === 0) return "a ruling is a claim about state; name the state: --check=\"<predicate>\" is required";
+  for (const text of checks) {
+    const parsed = parseCheck(text);
+    if (!parsed.ok) return parsed.why;
+  }
+  if (!Number.isFinite(Date.parse(at))) return `--at=${at} is not a time`;
+  if (!Number.isFinite(grace) || grace < 0) return `--grace=${grace} is not a number of minutes`;
+  return null;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

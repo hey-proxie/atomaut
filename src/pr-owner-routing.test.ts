@@ -157,5 +157,5 @@ test("withholdOutsideFollowUps is PURE and keeps every order that is not a withh
     { cause: "pr-checks-failing", subject: "pr-agent-org#1013" },
     { cause: "ready-queue-empty", subject: "queue" },
   ];
-  assert.deepEqual(withholdOutsideFollowUps(orders, prs, IDENTITIES), [orders[1], orders[2], orders[3]]);
+  assert.deepEqual(withholdOutsideFollowUps(orders, prs, { declared: IDENTITIES }), [orders[1], orders[2], orders[3]]);
 });

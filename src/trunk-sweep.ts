@@ -42,31 +42,50 @@ function main() {
  * @param say where the sweep's lines go
  */
 export function sweepTrunk(repo: string, say: SweepSay): number {
-  let sha, count;
-  try {
-    sha = rows().mainShaOf({ repo, run });
-    count = rows().checkRunTotalOf({ repo, sha, run });
-  } catch (cause) {
-    say.err(`CANNOT ASK: reading main's tip or its check runs failed -- `
-      + `${cause instanceof Error ? cause.message : cause}`);
+  const tip = readMainTip(repo);
+  if ("failure" in tip) {
+    say.err(tip.failure);
     return EXIT.CANNOT_ASK;
   }
 
-  if (!needsGateSweep(count)) {
-    say.out(`TRUNK-SWEEP: main's tip (${sha}) already carries ${count} check run(s) -- nothing to do.`);
+  if (!needsGateSweep(tip.count)) {
+    say.out(`TRUNK-SWEEP: main's tip (${tip.sha}) already carries ${tip.count} check run(s) -- nothing to do.`);
     return EXIT.DONE;
   }
+  return triggerTrunk(repo, say, tip.sha);
+}
 
-  say.out(`TRUNK-SWEEP: main's tip (${sha}) carries ZERO check runs -- triggering trunk.yml.`);
+type MainTip = { sha: string; count: number } | { failure: string };
+
+function readMainTip(repo: string): MainTip {
   try {
-    rows().dispatchWorkflow({ repo, workflow: "trunk.yml", run });
+    const sha = rows().mainShaOf({ repo, run });
+    return { sha, count: rows().checkRunTotalOf({ repo, sha, run }) };
   } catch (cause) {
-    say.err(`TRUNK-SWEEP: could not trigger trunk.yml -- `
-      + `${cause instanceof Error ? cause.message : cause}`);
+    return { failure: `CANNOT ASK: reading main's tip or its check runs failed -- `
+      + `${cause instanceof Error ? cause.message : cause}` };
+  }
+}
+
+function triggerTrunk(repo: string, say: SweepSay, sha: string): number {
+  say.out(`TRUNK-SWEEP: main's tip (${sha}) carries ZERO check runs -- triggering trunk.yml.`);
+  const failure = dispatchTrunkOrFailure(repo);
+  if (failure !== undefined) {
+    say.err(failure);
     return EXIT.COULD_NOT_TRIGGER;
   }
   say.out("TRUNK-SWEEP: triggered.");
   return EXIT.DONE;
+}
+
+function dispatchTrunkOrFailure(repo: string): string | undefined {
+  try {
+    rows().dispatchWorkflow({ repo, workflow: "trunk.yml", run });
+    return undefined;
+  } catch (cause) {
+    return `TRUNK-SWEEP: could not trigger trunk.yml -- `
+      + `${cause instanceof Error ? cause.message : cause}`;
+  }
 }
 
 /**

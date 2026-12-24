@@ -1,6 +1,6 @@
 /**
  * HEY-296: EVERY UNIT TEMPLATE THAT ATOMAUT SHIPS AND THAT RESTARTS HAS A LIMIT IT CAN REACH, or says why it never stops trying. The units `service.ts` writes are held to the same check in
- * `src/install/service.test.ts`.
+ * `src/install/service/unit-text.test.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

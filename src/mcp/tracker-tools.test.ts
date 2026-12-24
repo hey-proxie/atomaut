@@ -122,7 +122,7 @@ test("A11-507: unlink goes MCP to HTTP to the board's route to the tracker: the 
   const tracker = createFakeTracker([fakeTicket("A11-457", { team: "A11" }), fakeTicket("A11-425", { team: "A11" })]);
   await tracker.link!("A11-425", "A11-457", "blocks");
   const deps = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
-  const routes: Routes = { "POST /api/tracker/A11-425/unlink": async (body) => (await mcpRoutes(deps, "POST", "/api/tracker/A11-425/unlink", body)) ?? [404, { error: "no route" }] };
+  const routes: Routes = { "POST /api/tracker/A11-425/unlink": async (body) => (await mcpRoutes(deps, { method: "POST", path: "/api/tracker/A11-425/unlink", body })) ?? [404, { error: "no route" }] };
   const args = { key: "A11-425", other: "A11-457", kind: "blocks", reason: "A11-425 was canceled", confirm: true };
   const [first, second] = await whileServed(routes, async (port) => {
     const tool = boardTools(boardClientOf(port, KEY)).find(({ name }) => name === "unlink")!;
@@ -138,7 +138,7 @@ test("file_ticket goes MCP to HTTP to the board's route to the tracker: the tick
   const tracker = createFakeTracker([fakeTicket("A11-475", { team: "A11" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const deps = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
-  const routes: Routes = { "POST /api/tracker/tickets": async (body) => (await mcpRoutes(deps, "POST", "/api/tracker/tickets", body)) ?? [404, { error: "no route" }] };
+  const routes: Routes = { "POST /api/tracker/tickets": async (body) => (await mcpRoutes(deps, { method: "POST", path: "/api/tracker/tickets", body })) ?? [404, { error: "no route" }] };
   const answer = await whileServed(routes, async (port) => {
     const tool = boardTools(boardClientOf(port, KEY)).find(({ name }) => name === "file_ticket");
     assert.ok(tool);

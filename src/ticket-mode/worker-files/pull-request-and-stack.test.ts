@@ -1,0 +1,163 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- pure builders
+/** The pull request a worker opens: draft or ready, its closing keyword, its pre-PR review and lint, the version of the ticket it was worked against, and the stack it builds on. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { outcomeExamples } from "../outcome.ts";
+import { briefText, reviewBriefText } from "../worker-files.ts";
+import type { Blocker } from "../source.ts";
+import { ticketReadOf } from "../ticket-read.ts";
+import { ticket, clones, reviewed, PR_REVIEW, briefWith, READ } from "./brief-fixture.ts";
+
+test("a run stacked on its blockers is told to branch from one, link its pull request onto it, and say which, and they leave the waited-on list", () => {
+  const draft = "https://github.com/o/nbl-ui-netbox/pull/12";
+  const blockers: Blocker[] = [{ key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" as const } },
+    { key: "NBF-5", state: "completed", status: "Done", pulls: {} }];
+  const text = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
+    stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }] });
+  for (const part of ["## Stack on the work you wait for", "Each has its branch pushed to `nbl-ui-netbox`", `- NBF-1: ${draft}, on branch \`nbf-1-fit\``,
+    "`node bin.ts ticket:worktree nbl-ui-netbox --from <branch>`", "`gh pr view <its pull request url> --json headRefName`", "or on the last one listed when the plan does not say",
+    "Run no `gh stack` command: the hook refuses them all.", "which branch, and which pull request if there is one, yours builds on"]) {
+    assert.ok(text.includes(part), part);
+  }
+  assert.match(text, /This ticket waited until each of these was done:\n\n- NBF-5, Done: no pull request linked\n/, "only the blockers it waited for");
+  assert.equal(briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" }).includes("## Stack on"), false);
+});
+
+test("A11-106: the stack section says pull request, not draft pull request, and tells a stacked worker to expect a stale base", () => {
+  const draft = "https://github.com/o/nbl-ui-netbox/pull/12";
+  const blockers: Blocker[] = [{ key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" as const } }];
+  const text = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
+    stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }] });
+  assert.ok(text.includes("2. Open your pull request in place of the pull request step below: `gh pr create --draft`, with no `--base`."), "the step names no base, as a draft on a machine that keeps drafts (HEY-184)");
+  const ready = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
+    stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }], drafts: false });
+  assert.ok(ready.includes("below: `gh pr create`, ready, with no `--base`."), "and ready on one that does not");
+  assert.equal(text.includes("draft pull request"), false, "no draft in the stack section");
+  assert.ok(text.includes("6. Once the pull request yours is stacked on has merged, atomaut retargets yours to the default branch itself."), "the worker is told atomaut moves a stale base");
+  assert.ok(text.includes("That is expected, not a failure: do not retarget, rebase, push or merge to fix it."), "and that a stale base is not a failure");
+});
+
+test("A11-248: a stacked worker is told atomaut merges the default branch into its pull request after the one below merged, and what a conflict round asks of it", () => {
+  const draft = "https://github.com/o/nbl-ui-netbox/pull/12";
+  const blockers: Blocker[] = [{ key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" as const } }];
+  const text = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
+    stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }] });
+  assert.ok(text.includes("It then merges the default branch into yours. If that conflicts, you get a conflict round that names the pull request that merged: merge the default branch in, keep both changes, re-run the checks and push."));
+});
+
+test("A11-238: a stacked worker is told a stacked step needs no person to merge, that the arm bot merges it up to its own pull request, and never to unstack", () => {
+  const draft = "https://github.com/o/nbl-ui-netbox/pull/12";
+  const blockers: Blocker[] = [{ key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" as const } }];
+  const options = { ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
+    stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }] };
+  const text = briefText(options);
+  assert.ok(text.includes("7. A stacked step needs no person to merge: once your pull request is approved, its required checks are green and the ones below it have merged, the arm bot merges it with GitHub's stack merge, up to yours and no further, and the board hands it back to the arm bot when needed."),
+    "no person merges a stacked step, and the stack merge stops at the worker's own pull request");
+  assert.ok(text.includes("Never unstack a stack, since another ticket builds on it: `gh stack unstack` is the person's, and the hook refuses it."), "a worker never unstacks");
+  assert.ok(text.includes("3. Run no `gh stack` command: the hook refuses them all."), "item 3's rule stays, and now covers the link too");
+  assert.equal(briefText({ ...options, stackedOn: undefined }).includes("A stacked step needs no person to merge"), false, "a worker with nothing stacked under it is told nothing of the stack merge");
+});
+
+test("A11-116: a stacked run whose blocker has no pull request yet is told its branch is pushed, branches from it, and never rebases it", () => {
+  const head = "c".repeat(40);
+  const blockers: Blocker[] = [{ key: "NBF-1", state: "started", status: "In Progress", branch: "nbf-1-fit", head, pulls: {} }];
+  const text = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
+    stackedOn: [{ key: "NBF-1", url: null, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head }] });
+  assert.ok(text.includes("- NBF-1: its branch `nbf-1-fit` is pushed in `nbl-ui-netbox`; there is no pull request yet"), "the base is named by its pushed branch");
+  assert.ok(text.includes("`node bin.ts ticket:worktree nbl-ui-netbox --from <branch>`"), "the worktree is made from the branch");
+  assert.ok(text.includes("`git ls-remote origin <branch>`"), "the branch is checked on the remote when there is no pull request");
+  assert.ok(text.includes("`gh pr create --draft`, with no `--base`"), "the pull request is based on the default branch (HEY-184)");
+  const named = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p", repo: "agent-org" });
+  assert.ok(named.includes("The ticket's plan, project or an earlier run names `agent-org`, so its work lands there unless it belongs in another of these repositories"), "the repository the ticket is placed in is the default the worker is told");
+  assert.equal(briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p" }).includes("an earlier run names"), false, "no repository, no line");
+  assert.equal(text.includes("has an open pull request"), false, "it never says the base has an open pull request");
+  assert.equal(text.includes("gh stack link"), false, "no link is asked for: the hook refuses it (HEY-184)");
+  assert.ok(text.includes("Never rebase it, merge it in, or force-push"), "the worker never rebases the branch it builds on");
+  assert.ok(text.includes("atomaut merges that branch into yours for you after you stop"), "atomaut does the merge");
+  assert.ok(text.includes("that round merges the branch in by hand"), "a conflict is the worker's to merge by hand");
+});
+
+test("a drafts-on brief opens a draft: step 6 runs pr:open with --draft, names the ticket's keys, and its outcome example is draft-pr", () => {
+  const brief = briefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", attachments: [], clones, worktreeCommand: "/node /tool/src/bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+  assert.ok(brief.includes(`6. Push the branch and open ONE DRAFT pull request per repository you changed: write its body to a file, then run \`/node /tool/src/bin.ts pr:open create --draft --title "<type>(<scope>): <what changed>" --body-file <file>\`. The body links ${ticket.url}, and names the ticket \`Closes NBF-1270\` when this pull request completes it (its done-when is fully met), so the tracker closes the ticket when it merges.`), "A11-92: the closing keyword is asked for a completing pull request");
+  assert.ok(brief.includes("`Outside-Region: <path> — <reason>`"), "a path outside the plan's Region is declared in the body");
+  assert.equal(brief.includes("gh pr create"), false, "the brief no longer tells a worker to open its pull request with gh");
+  assert.equal(brief, briefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", attachments: [], clones, worktreeCommand: "/node /tool/src/bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", drafts: true }), "an absent flag is the same as true");
+  assert.ok(brief.includes(outcomeExamples(["draft-pr"])), "the outcome example is a concrete draft-pr");
+  assert.equal(brief.includes("<pull request url>"), false, "no placeholder is left in the outcome example");
+  assert.equal(brief.includes("ready-pr"), false);
+});
+
+test("A11-92: a brief asks for the tracker's closing keyword on a completing pull request, and the non-closing one with a Partial line only for a partial one", () => {
+  const brief = briefWith();
+  assert.ok(brief.includes("names the ticket `Closes NBF-1270` when this pull request completes it"), "a completing pull request is written with the closing keyword");
+  assert.ok(brief.includes("When the pull request is partial and leaves part of the ticket to do, it names the ticket `Refs NBF-1270` instead, with a `Partial: <what remains>` line, and the ticket stays open"),
+    "a partial pull request is written with the non-closing keyword and a Partial line");
+  assert.ok(brief.includes("a pull request that completes the ticket is never written with `Refs`"), "the non-closing keyword is not for a completing pull request");
+  assert.ok(brief.includes(outcomeExamples(["draft-pr"])), "the outcome example is the draft-pr one, concrete");
+  assert.ok(brief.includes(`A partial pull request adds \`"partial": "<what remains>"\` to its \`draft-pr\` line`), "a partial pull request declares it in the outcome file");
+});
+
+test("A11-178: a brief tells a worker the tracker reads closing words anywhere in a body, so a partial body never quotes one next to its ticket's key, and names the words", () => {
+  const brief = briefWith();
+  assert.ok(brief.includes("The tracker also completes the ticket on merge when it reads any of `closes`, `close`, `closed`"), "the closing words are named, starting with the closing keyword");
+  assert.ok(brief.includes("followed by a ticket key ANYWHERE in the body, code spans and quoted examples included, whatever else the body says: a partial body never writes one next to the ticket's key, even to quote it, "
+    + "and describes the example in words instead (\"the closing keyword followed by the key\")."));
+  const custom = briefWith({ keywords: { closing: "Resolves", nonClosing: "Relates" } });
+  assert.ok(custom.includes("reads any of `resolves` followed by a ticket key ANYWHERE"), "a tracker that names no other closing word is briefed with its closing keyword alone");
+});
+
+test("A11-92: a source with its own keywords is briefed with them, and not with Closes and Refs", () => {
+  const brief = briefWith({ keywords: { closing: "Resolves", nonClosing: "Relates" } });
+  assert.ok(brief.includes("names the ticket `Resolves NBF-1270` when this pull request completes it"), "the source's closing word");
+  assert.ok(brief.includes("it names the ticket `Relates NBF-1270` instead, with a `Partial: <what remains>` line"), "the source's non-closing word");
+  assert.equal(brief.replaceAll("Closes: none", "").includes("Closes"), false, "not the default closing word, but for the code host's own `Closes: none` line (HEY-185)");
+  assert.equal(brief.includes("Refs"), false, "not the default non-closing word");
+  assert.equal(briefWith().includes("Resolves"), false, "and the default brief names neither");
+});
+
+test("a drafts-off brief opens a ready pull request: its command has no --draft, and its outcome example is ready-pr", () => {
+  const brief = briefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", attachments: [], clones, worktreeCommand: "/node /tool/src/bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", drafts: false });
+  assert.ok(brief.includes("6. Push the branch and open ONE READY pull request per repository you changed: write its body to a file, then run `/node /tool/src/bin.ts pr:open create --title \"<type>(<scope>): <what changed>\" --body-file <file>`."));
+  assert.equal(brief.includes("--draft"), false, "no draft anywhere in the brief");
+  assert.ok(brief.includes(outcomeExamples(["ready-pr"])), "the outcome example is a concrete ready-pr");
+  assert.equal(brief.includes("draft-pr"), false);
+});
+
+test("A11-86: with tickets.prReview named, the brief runs that skill on the whole diff after the last commit and before any push or pull request, and the body records it", () => {
+  const brief = briefWith({ prReview: PR_REVIEW });
+  const commit = brief.indexOf("5. Commit with a conventional commit message. Then, BEFORE you push or open a pull request, review your whole diff");
+  assert.ok(commit > 0, "step 5 carries the review");
+  assert.ok(brief.includes(`call the Skill tool with \`${PR_REVIEW}\` on \`git diff <the repository's default branch>...HEAD\` and anything uncommitted.`), "the skill, on the whole diff");
+  assert.ok(brief.includes("Fix every finding, re-run the repository's tests, typecheck and lint, and commit the fixes."), "the tests, typecheck and lint are re-run after a fix");
+  assert.ok(brief.includes("The hook refuses a push or a pull request until the skill has run since your last commit, so after you commit fixes run it again."), "the gate is named");
+  assert.ok(brief.indexOf("6. Push the branch and open ONE DRAFT") > commit, "the pull request comes after the review");
+  assert.ok(brief.includes(`carries the line \`Pre-PR review: ${PR_REVIEW} ran on the whole diff; it changed: <what, or nothing>\`, and, when the change is visible`), "the body records that the review ran");
+  assert.equal(brief.includes("Then run the clean-code-review skill on your diff"), false, "step 2 no longer carries the old sentence: step 5 does");
+});
+
+test("A11-95: the brief asks for lint beside the install, test and typecheck, and a fix is re-linted before it is pushed (the pre-PR step and a round's push)", () => {
+  const brief = briefWith({ prReview: PR_REVIEW });
+  assert.ok(brief.includes("use the install, test, typecheck and lint commands they give"), "the install line names lint");
+  assert.ok(brief.includes("re-run the repository's tests, typecheck and lint, and commit the fixes."), "step 5 re-runs lint after a fix");
+  const round = reviewBriefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", prs: reviewed, resumed: true, prReview: PR_REVIEW });
+  assert.ok(round.includes("fix every finding, re-run the repository's tests, typecheck and lint, and commit the fixes."), "a round re-runs lint after a fix");
+  assert.equal(briefWith({ prReview: null }).includes("re-run the repository's tests, typecheck and lint"), false, "the step 5 sentence is the review's; with no review named, step 5 is the bare commit");
+});
+
+test("A11-86: with no pre-PR review named, the brief is today's, byte for byte, whether the argument is null or not passed", () => {
+  const today = briefWith();
+  assert.equal(briefWith({ prReview: null }), today);
+  assert.equal(briefWith({ prReview: undefined }), today);
+  assert.ok(today.includes("Then run the clean-code-review skill on your diff and fix what it finds."), "POSITIVE CONTROL: today's step 2 sentence stays");
+  assert.ok(today.includes("\n5. Commit with a conventional commit message.\n6. Push the branch"), "today's step 5 stays");
+  assert.equal(today.includes("Pre-PR review:"), false);
+});
+
+test("the worker brief asks for the pull request body to say which version of the ticket the work was done against, so a reviewer who reads only the pull request can tell", () => {
+  const work = (read?: typeof READ) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", read });
+  assert.ok(work(READ).includes("`Worked against the ticket as updated 2026-10-21T09:30:00.000Z`"));
+  assert.equal(work().includes("Worked against the ticket"), false, "no updatedAt, no line to copy");
+  assert.equal(work(ticketReadOf({ description: "x" }, 1)).includes("Worked against the ticket"), false);
+});

@@ -68,7 +68,7 @@ test("A11-201: attention is 0 when every plugin is whole, and counts a Claude pl
 test("A11-201: attention counts an atomaut plugin whose doctor check fails together with the Claude plugins, from the one read", async () => {
   const linear = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
   const failing = { plugin: linear, module: { doctorChecks: () => [{ name: "token", ok: false, detail: "no token", fix: "set one" }] } as unknown as PluginModule };
-  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, { load: async () => ({ loaded: [], unbuilt: [failing], refusals: [] }) });
+  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, { seam: { load: async () => ({ loaded: [], unbuilt: [failing], refusals: [] }) } });
   write({ plugins: ["a11ign@m", "absent@m"] });
   await api.check();
   const answer = await api.read();
@@ -80,7 +80,7 @@ test("A11-274: the board says a failing plugin row once on its log, though the c
   let detail = "1 of 17 repositories have no merge flow: a11ign/.github: auto-merge is not allowed";
   const module = { doctorChecks: () => [{ name: "merge flow", ok: false, detail, fix: "turn on auto-merge" }] } as unknown as PluginModule;
   const said: string[] = [];
-  const { api } = apiOver({}, {}, { load: async () => ({ loaded: [], unbuilt: [{ plugin: github, module }], refusals: [] }), log: (line) => { said.push(line); } });
+  const { api } = apiOver({}, {}, { seam: { load: async () => ({ loaded: [], unbuilt: [{ plugin: github, module }], refusals: [] }), log: (line) => { said.push(line); } } });
   await api.check();
   await api.check();
   assert.deepEqual(said, [`plugin github: merge flow fails: ${detail} (fix: turn on auto-merge)`]);
@@ -140,7 +140,7 @@ async function finish(gate: Gate): Promise<void> {
 test("A11-270: a read never waits on the checks: a cold read answers at once with checkedAt null, no check rows and checking true", async () => {
   const clock = { at: Date.parse("2026-10-25T14:00:00Z") };
   const { seam, gate } = gatedSeam(clock);
-  const { api } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, seam);
+  const { api } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, { seam });
   const started = Date.now();
   const cold = await api.read();
   assert.ok(Date.now() - started < 300, `answered in ${Date.now() - started} ms while the checks run`);
@@ -152,7 +152,7 @@ test("A11-270: a read never waits on the checks: a cold read answers at once wit
 
 test("A11-270: an API made warm, as the board makes it at its start, starts the checks before any read, so the first read finds them", async () => {
   const { seam, gate } = gatedSeam({ at: Date.parse("2026-10-25T14:00:00Z") });
-  const { api } = apiOver({}, {}, seam, { warm: true });
+  const { api } = apiOver({}, {}, { seam, options: { warm: true } });
   const first = await readAfterTheFirstRun(api, gate, "started with no read");
   assert.deepEqual([first.checkedAt, first.checking, linearChecks(first).map(({ name }) => name)], ["2026-10-25T14:00:00.000Z", false, ["token"]]);
   assert.equal(gate.runs, 1, "the first read answers the checks already run");
@@ -160,7 +160,7 @@ test("A11-270: an API made warm, as the board makes it at its start, starts the 
 
 test("A11-270: only one run of the checks at a time: reads while they run share it", async () => {
   const { seam, gate } = gatedSeam({ at: 0 });
-  const { api } = apiOver({}, {}, seam);
+  const { api } = apiOver({}, {}, { seam });
   await Promise.all([api.read(), api.read(), api.read()]);
   await settle();
   assert.equal(gate.runs, 1);
@@ -170,7 +170,7 @@ test("A11-270: only one run of the checks at a time: reads while they run share 
 test("A11-270: the checks run again behind the page when they are older than FRESH_MS, and the read meanwhile answers the last ones with their age", async () => {
   const clock = { at: Date.parse("2026-10-25T14:00:00Z") };
   const { seam, gate } = gatedSeam(clock);
-  const { api } = apiOver({}, {}, seam);
+  const { api } = apiOver({}, {}, { seam });
   await api.read();
   await finish(gate);
   clock.at += FRESH_MS - 1;
@@ -185,7 +185,7 @@ test("A11-270: the checks run again behind the page when they are older than FRE
 
 test("A11-270: a change to the host file runs the checks again, and the plugins themselves are read from the file as it is now", async () => {
   const { seam, gate } = gatedSeam({ at: 0 });
-  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, seam);
+  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, { seam });
   await api.read();
   await finish(gate);
   write({ plugins: ["a11ign@m"] });
@@ -197,7 +197,7 @@ test("A11-270: a change to the host file runs the checks again, and the plugins 
 
 test("A11-270: an action runs the checks again once it is done, and its answer is unchanged", async () => {
   const { seam, gate } = gatedSeam({ at: 0 });
-  const { api, hostPath, released } = apiOver({}, {}, seam);
+  const { api, hostPath, released } = apiOver({}, {}, { seam });
   const before = await api.read();
   await finish(gate);
   const done = await api.act({ action: "disable", name: "tailscale", base: before.bases["host.json"] });
@@ -214,7 +214,7 @@ test("A11-270: an action runs the checks again once it is done, and its answer i
 
 test("A11-270: a read that asks for fresh checks runs them again though the last are fresh, and again after a run that started before it asked", async () => {
   const { seam, gate } = gatedSeam({ at: 0 });
-  const { api } = apiOver({}, {}, seam);
+  const { api } = apiOver({}, {}, { seam });
   await api.read();
   await finish(gate);
   assert.equal((await api.read()).checking, false, "fresh checks are answered from memory");
@@ -231,7 +231,7 @@ test("A11-270: a read that asks for fresh checks runs them again though the last
 
 test("A11-270: checks that never finish are one failing row after the time limit, and the read answers at once all the while", async () => {
   const module = { doctorChecks: () => new Promise(() => undefined) } as unknown as PluginModule;
-  const { api } = apiOver({}, {}, { load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] }), limitMs: 100 });
+  const { api } = apiOver({}, {}, { seam: { load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] }), limitMs: 100 } });
   assert.equal((await api.read()).checkedAt, null);
   await api.check();
   const answer = await api.read();
@@ -258,10 +258,10 @@ function secretApi() {
     }
   };
   const module = { doctorChecks } as unknown as PluginModule;
-  const { api, hostPath } = apiOver({ providers: { ...BLOCKS, tracker: { provider: "linear", enabled: true, key: { path: keyFile } } } }, {}, {
+  const { api, hostPath } = apiOver({ providers: { ...BLOCKS, tracker: { provider: "linear", enabled: true, key: { path: keyFile } } } }, {}, { seam: {
     load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] }), log: (line) => { logged.push(line); },
     secrets: { home, agentOrgHome, platform: "linux", security: async () => ({ status: 0, stdout: "", stderr: "" }) },
-  });
+  } });
   return { api, hostPath, keyFile, logged };
 }
 /**
@@ -269,10 +269,12 @@ function secretApi() {
  * serve (disabling the exposure) is released by a stand-in, which notes it in `released`: no test reaches the machine's own `tailscale`.
  * @param host the tickets settings written to the scratch host file, over the default ones
  * @param claude the Claude Code install record, the plugin's manifest, and whether its command is on the path
- * @param seam the injected parts of the API, over the stand-ins
- * @param options whether the API starts warm, and the dependency epic it is given
+ * @param parts the injected parts of the API and the options it starts with
+ * @param parts.seam the injected parts of the API, over the stand-ins
+ * @param parts.options whether the API starts warm, and the dependency epic it is given
  */
-function apiOver(host: Record<string, unknown>, claude: Readonly<{ record?: unknown; manifest?: string; onPath?: boolean }> = {}, seam: PluginsSeam = {}, options: Readonly<{ warm?: boolean; dependencyEpic?: string }> = {}) {
+function apiOver(host: Record<string, unknown>, claude: Readonly<{ record?: unknown; manifest?: string; onPath?: boolean }> = {}, parts: Readonly<{ seam?: PluginsSeam; options?: Readonly<{ warm?: boolean; dependencyEpic?: string }> }> = {}) {
+  const { seam = {}, options = {} } = parts;
   const dir = tmpDir("plugins-api-");
   const hostPath = join(dir, "host.json");
   const write = (over: Record<string, unknown>) => writeFileSync(hostPath, JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: BLOCKS, ...over } }));
@@ -308,7 +310,7 @@ test("A11-445: a saved secret is stored where the plugin reads it, its check run
 test("A11-445: a refusal from storing is said without the secret, even when what refused it quoted it", async () => {
   const { api } = secretApi();
   await assert.rejects(api.secret({ name: "linear", setting: "key.path", value: "has space" }), /one line with no space/);
-  const echoing = apiOver({}, {}, { secrets: { platform: "darwin", security: async (input) => ({ status: 1, stdout: "", stderr: `bad item ${input}` }) } });
+  const echoing = apiOver({}, {}, { seam: { secrets: { platform: "darwin", security: async (input) => ({ status: 1, stdout: "", stderr: `bad item ${input}` }) } } });
   const base = (await echoing.api.read()).bases["host.json"];
   await assert.rejects(echoing.api.secret({ name: "linear", setting: "key.keychain", value: SECRET_TOKEN, base }), (error: Error) => {
     assert.match(error.message, /the macOS Keychain did not take it/);
@@ -319,7 +321,7 @@ test("A11-445: a refusal from storing is said without the secret, even when what
 
 test("HEY-8: the board's plugin checks are handed the dependency epic it started with, so the page does not report a set one as unset", async () => {
   const handed: unknown[] = [];
-  const { api } = apiOver({}, {}, { load: async (_providers, _catalog, deps) => { handed.push(deps.dependencyEpic); return { loaded: [], unbuilt: [], refusals: [] }; } }, { dependencyEpic: "ENG-7" });
+  const { api } = apiOver({}, {}, { seam: { load: async (_providers, _catalog, deps) => { handed.push(deps.dependencyEpic); return { loaded: [], unbuilt: [], refusals: [] }; } }, options: { dependencyEpic: "ENG-7" } });
   await api.read();
   assert.equal(handed[0], "ENG-7");
 });

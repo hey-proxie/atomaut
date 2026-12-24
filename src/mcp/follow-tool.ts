@@ -54,5 +54,5 @@ async function followPull(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
 async function listFollowed(deps: ActionDeps): Promise<ToolAnswer> {
   const { pulls } = (await deps.board.read("/api/pulls/followed")) as { pulls: readonly FollowedLine[] };
   if (pulls.length === 0) return { text: "no pull request is followed" };
-  return { text: fitLines(`${pulls.length} followed:`, pulls.map((pull) => oneLine(followedWords(pull))), CONCISE_BYTES) };
+  return { text: fitLines(`${pulls.length} followed:`, pulls.map((pull) => oneLine(followedWords(pull))), { limit: CONCISE_BYTES }) };
 }

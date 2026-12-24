@@ -120,7 +120,7 @@ test("recordClosedRow: with the provider absent the log is left as it is, and a 
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, { ...none.deps, logPath: undefined }), null);
   const other = await rig();
   mkdirSync(other.dir, { recursive: true });
-  recordOutcome("wake-triage", "ready-row-unclaimed/4999", "followed", other.deps);
+  recordOutcome("wake-triage", "ready-row-unclaimed/4999", { outcome: "followed", deps: other.deps });
   const before = other.text();
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, other.deps), null);
   assert.equal(other.text(), before);
@@ -159,11 +159,11 @@ const REJECTED_TWICE: RouteOutcomeFacts = { ...MERGED_CLEAN, rejectedReviews: 2 
  * A `read` that runs `rival` at the `nth` read of the log, the way a second process's whole close-out lands between this one's steps. `stale` hands back what the log said BEFORE it.
  * @param logPath the log the read is of
  * @param nth which read of the log the rival runs at
- * @param rival what the other close-out does
- * @param options how the read behaves
+ * @param options how the read behaves, and what the other close-out does
+ * @param options.rival what the other close-out does
  * @param options.stale whether the rival's read returns what the log said before it
  */
-function readWithRival(logPath: string, nth: number, rival: () => void, { stale }: { stale: boolean }) {
+function readWithRival(logPath: string, nth: number, { rival, stale }: { rival: () => void; stale: boolean }) {
   let calls = 0;
   return ((path: string, encoding: "utf8") => {
     calls += 1;
@@ -176,7 +176,7 @@ function readWithRival(logPath: string, nth: number, rival: () => void, { stale 
 test("recordClosedRow: a rival close-out that arrives while this one holds the row writes nothing, so the row has one outcome (control: this one's)", async () => {
   const rigged = await rig([31]);
   let rivalSaid: RouteOutcome | null | undefined;
-  const read = readWithRival(rigged.logPath, 2, () => { rivalSaid = recordClosedRow(31, REJECTED_TWICE, rigged.deps); }, { stale: false });
+  const read = readWithRival(rigged.logPath, 2, { rival: () => { rivalSaid = recordClosedRow(31, REJECTED_TWICE, rigged.deps); }, stale: false });
   assert.equal(recordClosedRow(31, MERGED_CLEAN, { ...rigged.deps, read }), "merged-first-pass");
   assert.equal(rivalSaid, null, "the rival found the row held");
   assert.deepEqual(rigged.outcomesOf(31), ["merged-first-pass"], "one outcome, and it is the holder's: the report is not left to whichever append landed second");
@@ -187,7 +187,7 @@ test("recordClosedRow: a rival close-out that arrives while this one holds the r
 test("recordClosedRow: a rival that landed between the first read and the lock is found by the read inside it (control: without it the row would take two)", async () => {
   const rigged = await rig([32]);
   let rivalSaid: RouteOutcome | null | undefined;
-  const read = readWithRival(rigged.logPath, 1, () => { rivalSaid = recordClosedRow(32, REJECTED_TWICE, rigged.deps); }, { stale: true });
+  const read = readWithRival(rigged.logPath, 1, { rival: () => { rivalSaid = recordClosedRow(32, REJECTED_TWICE, rigged.deps); }, stale: true });
   assert.equal(recordClosedRow(32, MERGED_CLEAN, { ...rigged.deps, read }), null, "the row already had its outcome by the time this one held it");
   assert.equal(rivalSaid, "not-first-pass");
   assert.deepEqual(rigged.outcomesOf(32), ["not-first-pass"]);

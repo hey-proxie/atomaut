@@ -25,26 +25,27 @@ const SONNET = "claude-sonnet-5-5";
 const near = (actual: number | null | undefined, expected: number): void => assert.ok(actual !== null && actual !== undefined && Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
 
 let serial = 0;
-const base = (kind: TraceEvent["kind"], when: string, source: TraceEvent["source"], extra: Partial<TraceEvent>): TraceEvent => ({ id: `${kind}:${(serial += 1)}`, kind, source, at: at(when), session: source === "github" ? "github" : "worker", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...extra });
-const github = (kind: TraceEvent["kind"], when: string, extra: Partial<TraceEvent>): TraceEvent => base(kind, when, "github", extra);
-const turn = (when: string, session: string, cost: number | null, extra: Partial<TraceEvent> = {}): TraceEvent => base("turn", when, "transcript", {
+const base = (kind: TraceEvent["kind"], when: string, { source, extra }: { source: TraceEvent["source"]; extra: Partial<TraceEvent> }): TraceEvent => ({ id: `${kind}:${(serial += 1)}`, kind, source, at: at(when), session: source === "github" ? "github" : "worker", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...extra });
+const github = (kind: TraceEvent["kind"], when: string, extra: Partial<TraceEvent>): TraceEvent => base(kind, when, { source: "github", extra });
+const turn = (when: string, session: string, { cost, extra = {} }: { cost: number | null; extra?: Partial<TraceEvent> }): TraceEvent => base("turn", when, { source: "transcript", extra: {
   session, costUsd: cost, model: SONNET, tokens: { input: 1, output: 1, cacheRead: 1, cacheWrite5m: 0, cacheWrite1h: 0 }, wallClockMs: 1000, ...extra,
-});
-const wake = (when: string, row: number, cause: string): TraceEvent => base("wake", when, "wake-ledger", { session: `worker-${row}`, row, cause, causeKey: `worker-${row}/${cause}/row-${row}`, wakeId: `wake:${serial}` });
-const pull = (repo: string, number: number, row: number, mergedIso: string): PullRequest => ({ repo, number, createdAt: "2026-09-20T00:00:00Z", mergedAt: mergedIso, body: `Closes ${repo === ROW_REPO ? "" : `${ROW_REPO}`}#${row}` });
+} });
+const wake = (when: string, row: number, cause: string): TraceEvent => base("wake", when, { source: "wake-ledger", extra: { session: `worker-${row}`, row, cause, causeKey: `worker-${row}/${cause}/row-${row}`, wakeId: `wake:${serial}` } });
+const pull = (repo: string, number: number, { row, mergedIso }: { row: number; mergedIso: string }): PullRequest => ({ repo, number, createdAt: "2026-09-20T00:00:00Z", mergedAt: mergedIso, body: `Closes ${repo === ROW_REPO ? "" : `${ROW_REPO}`}#${row}` });
 /**
  * The events of one pull request. `repo` is how the store keeps it: null for the primary, the short name for another.
  * @param kind the event's kind
  * @param when the event's time, as an ISO string
- * @param number the pull request's number
- * @param repo the repository, as the store keeps it
- * @param extra the event's other fields
+ * @param options the pull request and the event's other fields
+ * @param options.number the pull request's number
+ * @param options.repo the repository, as the store keeps it
+ * @param options.extra the event's other fields
  */
-const prEvent = (kind: TraceEvent["kind"], when: string, number: number, repo: string | null, extra: Partial<TraceEvent> = {}): TraceEvent => github(kind, when, { pr: number, repo, ...extra });
+const prEvent = (kind: TraceEvent["kind"], when: string, { number, repo, extra = {} }: { number: number; repo: string | null; extra?: Partial<TraceEvent> }): TraceEvent => github(kind, when, { pr: number, repo, ...extra });
 
 const PULLS: PullRequest[] = [
-  pull(ROW_REPO, 1101, 101, "2026-09-23T10:00:00Z"), pull(ROW_REPO, 1102, 102, "2026-09-21T15:00:00Z"),
-  pull("a11ign/agent-org", 9201, 201, "2026-09-29T10:00:00Z"), pull(ROW_REPO, 1202, 202, "2026-09-30T10:00:00Z"), pull(ROW_REPO, 1203, 203, "2026-09-30T11:00:00Z"),
+  pull(ROW_REPO, 1101, { row: 101, mergedIso: "2026-09-23T10:00:00Z" }), pull(ROW_REPO, 1102, { row: 102, mergedIso: "2026-09-21T15:00:00Z" }),
+  pull("a11ign/agent-org", 9201, { row: 201, mergedIso: "2026-09-29T10:00:00Z" }), pull(ROW_REPO, 1202, { row: 202, mergedIso: "2026-09-30T10:00:00Z" }), pull(ROW_REPO, 1203, { row: 203, mergedIso: "2026-09-30T11:00:00Z" }),
 ];
 
 /**
@@ -53,38 +54,38 @@ const PULLS: PullRequest[] = [
  */
 const REWORKED_ROW: TraceEvent[] = [
   github("filed", "2026-09-21T08:00:00Z", { row: 101 }), github("claimed", "2026-09-22T08:00:00Z", { row: 101, claimant: "worker-101" }),
-  prEvent("head_moved", "2026-09-22T09:00:00Z", 1101, null), prEvent("head_moved", "2026-09-22T10:00:00Z", 1101, null), prEvent("opened", "2026-09-22T10:30:00Z", 1101, null),
-  prEvent("ci_run", "2026-09-22T10:31:00Z", 1101, null, { startedAt: at("2026-09-22T10:31:00Z"), completedAt: at("2026-09-22T10:40:00Z") }),
-  prEvent("reviewed", "2026-09-22T12:00:00Z", 1101, null, { state: "CHANGES_REQUESTED" }), prEvent("head_moved", "2026-09-22T13:00:00Z", 1101, null),
-  prEvent("reviewed", "2026-09-22T14:00:00Z", 1101, null, { state: "APPROVED" }),
-  prEvent("added_to_merge_queue", "2026-09-22T14:30:00Z", 1101, null), prEvent("removed_from_merge_queue", "2026-09-22T15:00:00Z", 1101, null, { outcome: "unmerged" }),
-  prEvent("added_to_merge_queue", "2026-09-22T16:00:00Z", 1101, null), prEvent("removed_from_merge_queue", "2026-09-23T10:00:00Z", 1101, null, { outcome: "merged" }),
-  prEvent("merged", "2026-09-23T10:00:00Z", 1101, null),
-  base("compaction", "2026-09-22T11:00:00Z", "transcript", { session: "worker-101", row: 101 }),
+  prEvent("head_moved", "2026-09-22T09:00:00Z", { number: 1101, repo: null }), prEvent("head_moved", "2026-09-22T10:00:00Z", { number: 1101, repo: null }), prEvent("opened", "2026-09-22T10:30:00Z", { number: 1101, repo: null }),
+  prEvent("ci_run", "2026-09-22T10:31:00Z", { number: 1101, repo: null, extra: { startedAt: at("2026-09-22T10:31:00Z"), completedAt: at("2026-09-22T10:40:00Z") } }),
+  prEvent("reviewed", "2026-09-22T12:00:00Z", { number: 1101, repo: null, extra: { state: "CHANGES_REQUESTED" } }), prEvent("head_moved", "2026-09-22T13:00:00Z", { number: 1101, repo: null }),
+  prEvent("reviewed", "2026-09-22T14:00:00Z", { number: 1101, repo: null, extra: { state: "APPROVED" } }),
+  prEvent("added_to_merge_queue", "2026-09-22T14:30:00Z", { number: 1101, repo: null }), prEvent("removed_from_merge_queue", "2026-09-22T15:00:00Z", { number: 1101, repo: null, extra: { outcome: "unmerged" } }),
+  prEvent("added_to_merge_queue", "2026-09-22T16:00:00Z", { number: 1101, repo: null }), prEvent("removed_from_merge_queue", "2026-09-23T10:00:00Z", { number: 1101, repo: null, extra: { outcome: "merged" } }),
+  prEvent("merged", "2026-09-23T10:00:00Z", { number: 1101, repo: null }),
+  base("compaction", "2026-09-22T11:00:00Z", { source: "transcript", extra: { session: "worker-101", row: 101 } }),
   wake("2026-09-22T08:00:00Z", 101, "ready-row-unclaimed"), wake("2026-09-22T12:00:00Z", 101, "pr-review-blocked"),
-  turn("2026-09-21T07:00:00Z", "worker-101", 9, { row: 101 }),
-  turn("2026-09-22T08:30:00Z", "worker-101", 1, { row: 101 }), turn("2026-09-22T09:30:00Z", "worker-101", 2, { row: 101 }), turn("2026-09-22T10:15:00Z", "worker-101", 0.5, { row: 101 }),
-  turn("2026-09-22T12:30:00Z", "worker-101", 4, { row: 101, tokens: { input: 1000, output: 500, cacheRead: 100000, cacheWrite5m: 0, cacheWrite1h: 0 } }),
-  turn("2026-09-22T13:30:00Z", "reviewer-1101", 0.75, { pr: 1101 }),
-  turn("2026-09-22T15:30:00Z", "worker-101", null, { row: 101, model: "<synthetic>" }), turn("2026-09-22T15:45:00Z", "worker-101", 0.25, { row: 101 }),
+  turn("2026-09-21T07:00:00Z", "worker-101", { cost: 9, extra: { row: 101 } }),
+  turn("2026-09-22T08:30:00Z", "worker-101", { cost: 1, extra: { row: 101 } }), turn("2026-09-22T09:30:00Z", "worker-101", { cost: 2, extra: { row: 101 } }), turn("2026-09-22T10:15:00Z", "worker-101", { cost: 0.5, extra: { row: 101 } }),
+  turn("2026-09-22T12:30:00Z", "worker-101", { cost: 4, extra: { row: 101, tokens: { input: 1000, output: 500, cacheRead: 100000, cacheWrite5m: 0, cacheWrite1h: 0 } } }),
+  turn("2026-09-22T13:30:00Z", "reviewer-1101", { cost: 0.75, extra: { pr: 1101 } }),
+  turn("2026-09-22T15:30:00Z", "worker-101", { cost: null, extra: { row: 101, model: "<synthetic>" } }), turn("2026-09-22T15:45:00Z", "worker-101", { cost: 0.25, extra: { row: 101 } }),
 ];
 const ONE_COMMIT_ROW: TraceEvent[] = [
   github("filed", "2026-09-21T09:00:00Z", { row: 102 }), github("claimed", "2026-09-21T10:00:00Z", { row: 102, claimant: "worker-102" }),
-  prEvent("head_moved", "2026-09-21T11:00:00Z", 1102, null), prEvent("opened", "2026-09-21T11:30:00Z", 1102, null),
-  prEvent("ci_run", "2026-09-21T11:31:00Z", 1102, null, { startedAt: at("2026-09-21T11:31:00Z"), completedAt: at("2026-09-21T11:40:00Z") }),
-  prEvent("reviewed", "2026-09-21T13:00:00Z", 1102, null, { state: "APPROVED" }), prEvent("added_to_merge_queue", "2026-09-21T13:30:00Z", 1102, null), prEvent("merged", "2026-09-21T15:00:00Z", 1102, null),
+  prEvent("head_moved", "2026-09-21T11:00:00Z", { number: 1102, repo: null }), prEvent("opened", "2026-09-21T11:30:00Z", { number: 1102, repo: null }),
+  prEvent("ci_run", "2026-09-21T11:31:00Z", { number: 1102, repo: null, extra: { startedAt: at("2026-09-21T11:31:00Z"), completedAt: at("2026-09-21T11:40:00Z") } }),
+  prEvent("reviewed", "2026-09-21T13:00:00Z", { number: 1102, repo: null, extra: { state: "APPROVED" } }), prEvent("added_to_merge_queue", "2026-09-21T13:30:00Z", { number: 1102, repo: null }), prEvent("merged", "2026-09-21T15:00:00Z", { number: 1102, repo: null }),
   wake("2026-09-21T10:00:00Z", 102, "ready-row-unclaimed"),
-  turn("2026-09-21T10:30:00Z", "worker-102", 3, { row: 102 }), turn("2026-09-21T11:15:00Z", "worker-102", 1, { row: 102 }), turn("2026-09-21T13:10:00Z", "worker-102", 2, { row: 102 }),
+  turn("2026-09-21T10:30:00Z", "worker-102", { cost: 3, extra: { row: 102 } }), turn("2026-09-21T11:15:00Z", "worker-102", { cost: 1, extra: { row: 102 } }), turn("2026-09-21T13:10:00Z", "worker-102", { cost: 2, extra: { row: 102 } }),
 ];
 /**
  * The fixture for row 201, whose pull request is in the other repository. It has no queue entry, so its review goes to merged.
  */
 const OTHER_REPO_ROW: TraceEvent[] = [
   github("filed", "2026-09-28T08:00:00Z", { row: 201 }), github("claimed", "2026-09-28T09:00:00Z", { row: 201, claimant: "worker-201" }),
-  prEvent("head_moved", "2026-09-28T10:00:00Z", 9201, "agent-org"), prEvent("opened", "2026-09-28T10:30:00Z", 9201, "agent-org"),
-  prEvent("ci_run", "2026-09-28T10:31:00Z", 9201, "agent-org", { startedAt: at("2026-09-28T10:31:00Z"), completedAt: at("2026-09-28T10:40:00Z") }),
-  prEvent("reviewed", "2026-09-28T12:00:00Z", 9201, "agent-org", { state: "APPROVED" }), prEvent("merged", "2026-09-29T10:00:00Z", 9201, "agent-org"),
-  wake("2026-09-28T09:00:00Z", 201, "ready-row-unclaimed"), turn("2026-09-28T09:30:00Z", "worker-201", 6, { row: 201 }),
+  prEvent("head_moved", "2026-09-28T10:00:00Z", { number: 9201, repo: "agent-org" }), prEvent("opened", "2026-09-28T10:30:00Z", { number: 9201, repo: "agent-org" }),
+  prEvent("ci_run", "2026-09-28T10:31:00Z", { number: 9201, repo: "agent-org", extra: { startedAt: at("2026-09-28T10:31:00Z"), completedAt: at("2026-09-28T10:40:00Z") } }),
+  prEvent("reviewed", "2026-09-28T12:00:00Z", { number: 9201, repo: "agent-org", extra: { state: "APPROVED" } }), prEvent("merged", "2026-09-29T10:00:00Z", { number: 9201, repo: "agent-org" }),
+  wake("2026-09-28T09:00:00Z", 201, "ready-row-unclaimed"), turn("2026-09-28T09:30:00Z", "worker-201", { cost: 6, extra: { row: 201 } }),
 ];
 const FILED_ONLY_ROW: TraceEvent[] = [github("filed", "2026-09-29T08:00:00Z", { row: 202 })];
 const EVENTS: TraceEvent[] = [...REWORKED_ROW, ...ONE_COMMIT_ROW, ...OTHER_REPO_ROW, ...FILED_ONLY_ROW];
@@ -213,7 +214,7 @@ testEach("LOOPS: review -> rework -> review, queue -> eject -> queue and wake ->
 });
 
 test("LOOPS: a compaction is priced at the session's own next turn, never a subagent's (sidechain) turn between", () => {
-  const subagent = turn("2026-09-22T11:30:00Z", "worker-101", 1, { row: 101, sidechain: true, tokens: { input: 1000000, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } });
+  const subagent = turn("2026-09-22T11:30:00Z", "worker-101", { cost: 1, extra: { row: 101, sidechain: true, tokens: { input: 1000000, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } } });
   const mapModel = model({}, [...EVENTS, subagent]);
   assert.equal(loop(mapModel, "compaction").count, 1);
   near(loop(mapModel, "compaction").dollars, 0.012);
@@ -296,7 +297,7 @@ test("SELF-CONTAINED: no external URL and no `<script src>`; and the check sees 
 });
 
 test("CAUSES: a wake with no cause is not offered as a cause to filter by, and a row woken twice by one cause counts once", () => {
-  const events = [...EVENTS, base("wake", "2026-09-22T09:00:00Z", "wake-ledger", { session: "worker-102", row: 102, cause: null, wakeId: "w-null" }), wake("2026-09-21T12:00:00Z", 102, "ready-row-unclaimed")];
+  const events = [...EVENTS, base("wake", "2026-09-22T09:00:00Z", { source: "wake-ledger", extra: { session: "worker-102", row: 102, cause: null, wakeId: "w-null" } }), wake("2026-09-21T12:00:00Z", 102, "ready-row-unclaimed")];
   const causes = model({}, events).population.causes;
   assert.deepEqual(causes, [{ value: "pr-review-blocked", rows: 1 }, { value: "ready-row-unclaimed", rows: 3 }]);
   assert.doesNotMatch(page({}, events), /null \(/);

@@ -25,16 +25,16 @@ const at = (time: string): number => Date.parse(`2026-12-22T${time}Z`);
 const QUEUED = at("23:27:00");
 const DROPPED = at("23:40:04");
 
-const roundFor = (cause: RoundCause): Queue => logEvent(waitingRound(), KEY, QUEUED, { kind: "round", cause, reason: DECISION });
+const roundFor = (cause: RoundCause): Queue => logEvent(waitingRound(), KEY, { at: QUEUED, body: { kind: "round", cause, reason: DECISION } });
 
 /** HEY-299 finished on #2603 and queued again as a review round, with no `round` event yet. */
 function waitingRound(): Queue {
   const prs = [{ repo: "atomaut", url: PULL }];
-  const finished = finishedWith(KEY, { kind: "ready-pr", prs }, QUEUED - 1000);
+  const finished = finishedWith(KEY, { kind: "ready-pr", prs }, { at: QUEUED - 1000 });
   return replace(finished, KEY, (entry) => ({ ...reviewRound(entry, prs, QUEUED), feedback: "the gate is red" }));
 }
 
-const dropped = (queue: Queue, state: "merged" | "closed" = "merged"): Queue => settleRoundPulls(queue, KEY, { [PULL]: state }, DROPPED);
+const dropped = (queue: Queue, state: "merged" | "closed" = "merged"): Queue => settleRoundPulls(queue, KEY, { states: { [PULL]: state }, now: DROPPED });
 const signalsOf = (queue: Queue, now = DROPPED) => droppedRoundSignals(queue.runLog ?? {}, now);
 
 test("HEY-305: the decisions round dropped at 23:40 is one item that names the decision, the pull request and where the text is", () => {
@@ -58,32 +58,32 @@ test("HEY-305: a checks round, a conflict round and a round dropped by a close g
 });
 
 test("HEY-305: a round `feedbackRound` queues for checks or a conflict alone gives none, and one for a review gives an item", () => {
-  const finished = finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "atomaut", url: PULL }] }, QUEUED - 1000);
+  const finished = finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "atomaut", url: PULL }] }, { at: QUEUED - 1000 });
   const queuedBy = (options: Readonly<{ stateOnly: boolean }>): Queue => feedbackRound({ ...finished, entries: finished.entries.map((entry) => ({ ...entry, watched: true })) }, KEY, { feedback: "the gate is red", now: QUEUED, heads: undefined, options });
   assert.equal(signalsOf(dropped(queuedBy({ stateOnly: true }))).length, 0);
   assert.equal(signalsOf(dropped(queuedBy({ stateOnly: false }))).length, 1);
 });
 
 test("HEY-305: an older unanswered Respond is not reported when a later checks round is dropped", () => {
-  const stopped = logEvent(roundFor("asked"), KEY, QUEUED + 1, { kind: "finished", outcome: "needs-human" });
-  assert.deepEqual(signalsOf(dropped(logEvent(stopped, KEY, QUEUED + 2, { kind: "round", cause: "checks", reason: "red" }))), []);
+  const stopped = logEvent(roundFor("asked"), KEY, { at: QUEUED + 1, body: { kind: "finished", outcome: "needs-human" } });
+  assert.deepEqual(signalsOf(dropped(logEvent(stopped, KEY, { at: QUEUED + 2, body: { kind: "round", cause: "checks", reason: "red" } }))), []);
 });
 
 test("HEY-305: a decision added to a round already queued for red checks is named, though no `round` event names it", () => {
-  const [item] = signalsOf(dropped(decisionsRound(roundFor("checks"), KEY, [DECISION], QUEUED + 1)));
+  const [item] = signalsOf(dropped(decisionsRound(roundFor("checks"), KEY, { added: [DECISION], now: QUEUED + 1 })));
   assert.match(item.reason, new RegExp(`the decisions round was dropped .*"${DECISION}"`));
 });
 
 test("HEY-305: a decisions round that started, crashed and was queued again is still an item when its drop names no cause", () => {
-  const started = logEvent(roundFor("decisions"), KEY, QUEUED + 1, { kind: "started", model: "m", effort: "e", instance: null });
-  const crashed = logEvent(started, KEY, QUEUED + 2, { kind: "finished", outcome: "crashed" });
+  const started = logEvent(roundFor("decisions"), KEY, { at: QUEUED + 1, body: { kind: "started", model: "m", effort: "e", instance: null } });
+  const crashed = logEvent(started, KEY, { at: QUEUED + 2, body: { kind: "finished", outcome: "crashed" } });
   assert.match(signalsOf(dropped(crashed))[0].reason, /the decisions round was dropped/);
-  const answered = logEvent(started, KEY, QUEUED + 2, { kind: "finished", outcome: "reviewed" });
+  const answered = logEvent(started, KEY, { at: QUEUED + 2, body: { kind: "finished", outcome: "reviewed" } });
   assert.deepEqual(signalsOf(dropped(answered)), [], "a round that answered it left nothing undone");
 });
 
 test("HEY-305: a merge the log saw before the drop is still the round's, and a drop older than 7 days is not listed", () => {
-  const seen = logEvent(roundFor("decisions"), KEY, QUEUED + 1, { kind: "merged", url: PULL });
+  const seen = logEvent(roundFor("decisions"), KEY, { at: QUEUED + 1, body: { kind: "merged", url: PULL } });
   assert.equal(signalsOf(dropped(seen)).length, 1);
   assert.equal(signalsOf(dropped(seen), DROPPED + 7 * 24 * 60 * 60 * 1000).length, 0);
 });
@@ -110,13 +110,13 @@ test("HEY-305: the board's sources list it under watching until the filing pass 
 });
 
 test("HEY-325: a round the reviewer's approval settled is no item, though another pull request of it merged before", () => {
-  const merged = logEvent(roundFor("decisions"), KEY, QUEUED + 1, { kind: "merged", url: `${PULL}0` });
-  const approved = logEvent(merged, KEY, DROPPED, { kind: "round-dropped", cause: "decisions", reason: DECISION, approved: [{ url: PULL, head: "h1" }] });
+  const merged = logEvent(roundFor("decisions"), KEY, { at: QUEUED + 1, body: { kind: "merged", url: `${PULL}0` } });
+  const approved = logEvent(merged, KEY, { at: DROPPED, body: { kind: "round-dropped", cause: "decisions", reason: DECISION, approved: [{ url: PULL, head: "h1" }] } });
   assert.deepEqual(signalsOf(approved), []);
 });
 
 test("HEY-325: a re-review logged after a decisions round was queued does not rename what the dropped round was to do", () => {
-  const rereviewed = logEvent(roundFor("decisions"), KEY, QUEUED + 1, { kind: "round", cause: "rereview", reason: "asked again" });
+  const rereviewed = logEvent(roundFor("decisions"), KEY, { at: QUEUED + 1, body: { kind: "round", cause: "rereview", reason: "asked again" } });
   const [item] = signalsOf(dropped(rereviewed));
   assert.match(item.reason, /the decisions round was dropped because/);
 });

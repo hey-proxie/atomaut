@@ -57,7 +57,7 @@ const job = (name: string, conclusion: string) => ({ id: 1, name, status: "compl
  * @param own the conclusion of the own job
  */
 const jobsOf = (leg: string, gate = "success", own = "success") => [job("checks (own)", own), job(LEG, leg), job("changeset", "skipped"), job("gate", gate)];
-const runOf = (id: number, event: string, conclusion: string, createdAt: string) =>
+const runOf = ({ id, event, conclusion, createdAt }: { id: number; event: string; conclusion: string; createdAt: string }) =>
   ({ id, head_sha: `${id}`.padEnd(40, "0"), status: "completed", conclusion, html_url: `https://github.com/a11ign/lab/actions/runs/${id}`, created_at: createdAt, event });
 
 afterEach(() => forgetActivation());
@@ -100,7 +100,7 @@ function fakeGh(state: { push: unknown[], schedule?: unknown[], jobs: Record<num
 }
 
 test("a red cross-repo leg with a green gate is red main, and the order names the leg and says gate read green", () => {
-  const push = [runOf(10, "push", "success", "2026-10-10T10:15:38Z")];
+  const push = [runOf({ id: 10, event: "push", conclusion: "success", createdAt: "2026-10-10T10:15:38Z" })];
   const red = fakeGh({ push, jobs: { 10: jobsOf("failure") } }).read(LAB);
   assert.ok(red, "the leg's own conclusion is where the red is");
   assert.deepEqual([red.failedJobs, red.leg, red.runId, red.repoKey], [[LEG], LEG, 10, "lab"]);
@@ -115,7 +115,7 @@ test("a red cross-repo leg with a green gate is red main, and the order names th
 });
 
 test("a leg that is red beside a red gate is read as the red run it always was, with no `leg` fact", () => {
-  const push = [runOf(11, "push", "failure", "2026-10-10T10:15:38Z")];
+  const push = [runOf({ id: 11, event: "push", conclusion: "failure", createdAt: "2026-10-10T10:15:38Z" })];
   const red = fakeGh({ push, jobs: { 11: jobsOf("failure", "failure", "failure") } }).read(LAB);
   assert.ok(red);
   assert.deepEqual(red.failedJobs, ["checks (own)", LEG, "gate"], "the run page already names every failed job");
@@ -124,8 +124,8 @@ test("a leg that is red beside a red gate is read as the red run it always was, 
 });
 
 test("a red nightly is red main and goes to the router, not to the merger of the newest commit; a push-only read never saw it", () => {
-  const push = [runOf(20, "push", "success", "2026-10-10T04:30:38Z")];
-  const nightly = [runOf(21, "schedule", "success", "2026-10-10T10:38:20Z")];
+  const push = [runOf({ id: 20, event: "push", conclusion: "success", createdAt: "2026-10-10T04:30:38Z" })];
+  const nightly = [runOf({ id: 21, event: "schedule", conclusion: "success", createdAt: "2026-10-10T10:38:20Z" })];
   const gh = fakeGh({ push, schedule: nightly, jobs: { 20: jobsOf("success"), 21: jobsOf("failure") } });
   const red = gh.read(LAB);
   assert.ok(red);
@@ -135,61 +135,61 @@ test("a red nightly is red main and goes to the router, not to the merger of the
   assert.match(order.prompt, /SCHEDULED \(NIGHTLY\) RUN, NOT A MERGE/);
   assert.match(order.prompt, /The newest merge is #7/);
   assert.ok(gh.calls.some((c) => c.includes("event=schedule")) && gh.calls.some((c) => c.includes("event=push")), "both events were asked for");
-  const failed = fakeGh({ push, schedule: [runOf(22, "schedule", "failure", "2026-10-10T10:38:20Z")], jobs: { 20: jobsOf("success"), 22: jobsOf("success", "failure", "failure") } });
+  const failed = fakeGh({ push, schedule: [runOf({ id: 22, event: "schedule", conclusion: "failure", createdAt: "2026-10-10T10:38:20Z" })], jobs: { 20: jobsOf("success"), 22: jobsOf("success", "failure", "failure") } });
   assert.equal(failed.read(LAB)?.event, "schedule");
   assert.equal(gh.read({ ...LAB, eventFilters: ["event=push"] }), null, "the schedule read is what finds it");
 });
 
 test("the newest run of either event decides: a green nightly clears a red push, and a green push clears a red nightly", () => {
-  const redPush = [runOf(30, "push", "failure", "2026-10-10T02:00:00Z")];
+  const redPush = [runOf({ id: 30, event: "push", conclusion: "failure", createdAt: "2026-10-10T02:00:00Z" })];
   const jobs = { 30: jobsOf("success", "failure", "failure"), 31: jobsOf("success"), 32: jobsOf("failure") };
   assert.ok(fakeGh({ push: redPush, schedule: [], jobs }).read(LAB), "POSITIVE CONTROL: with no nightly after it the push is red");
-  assert.equal(fakeGh({ push: redPush, schedule: [runOf(31, "schedule", "success", "2026-10-10T04:17:00Z")], jobs }).read(LAB), null, "a green nightly after it clears it");
-  const redNightly = [runOf(32, "schedule", "success", "2026-10-10T04:17:00Z")];
+  assert.equal(fakeGh({ push: redPush, schedule: [runOf({ id: 31, event: "schedule", conclusion: "success", createdAt: "2026-10-10T04:17:00Z" })], jobs }).read(LAB), null, "a green nightly after it clears it");
+  const redNightly = [runOf({ id: 32, event: "schedule", conclusion: "success", createdAt: "2026-10-10T04:17:00Z" })];
   assert.ok(fakeGh({ push: [], schedule: redNightly, jobs }).read(LAB), "POSITIVE CONTROL: a red leg in the nightly with no push after it");
-  assert.equal(fakeGh({ push: [runOf(31, "push", "success", "2026-10-10T09:00:00Z")], schedule: redNightly, jobs }).read(LAB), null, "a green push after it clears it");
+  assert.equal(fakeGh({ push: [runOf({ id: 31, event: "push", conclusion: "success", createdAt: "2026-10-10T09:00:00Z" })], schedule: redNightly, jobs }).read(LAB), null, "a green push after it clears it");
 });
 
 test("a refused runs read refuses the read: a nightly is not reported red without the push that came after it", () => {
-  const gh = fakeGh({ push: [runOf(41, "push", "success", "2026-10-10T09:00:00Z")], schedule: [runOf(40, "schedule", "success", "2026-10-10T04:17:00Z")],
+  const gh = fakeGh({ push: [runOf({ id: 41, event: "push", conclusion: "success", createdAt: "2026-10-10T09:00:00Z" })], schedule: [runOf({ id: 40, event: "schedule", conclusion: "success", createdAt: "2026-10-10T04:17:00Z" })],
     jobs: { 40: jobsOf("failure"), 41: jobsOf("success") }, refuse: "push" });
   assert.equal(gh.read(LAB), undefined, "NOT READ, which is not the `null` of a green (agent-org#674)");
-  assert.ok(fakeGh({ push: [], schedule: [runOf(40, "schedule", "success", "2026-10-10T04:17:00Z")], jobs: { 40: jobsOf("failure") } }).read(LAB),
+  assert.ok(fakeGh({ push: [], schedule: [runOf({ id: 40, event: "schedule", conclusion: "success", createdAt: "2026-10-10T04:17:00Z" })], jobs: { 40: jobsOf("failure") } }).read(LAB),
     "POSITIVE CONTROL: unrefused, and with no push after it, the same nightly is red");
 });
 
 test("a read that could not be made is undefined, and only a read that found main not red is null", () => {
-  const push = [runOf(70, "push", "success", "2026-10-10T10:15:38Z")];
+  const push = [runOf({ id: 70, event: "push", conclusion: "success", createdAt: "2026-10-10T10:15:38Z" })];
   const green = fakeGh({ push, jobs: { 70: jobsOf("success") } });
   assert.equal(green.read(LAB), null, "POSITIVE CONTROL: read, and green");
   assert.equal(fakeGh({ push, jobs: { 70: jobsOf("success") }, refuse: "runs" }).read(LAB), undefined, "the runs read refused");
   assert.equal(fakeGh({ push: [], jobs: {} }).read(LAB), undefined, "no completed verdict run says nothing about main");
-  const inFlight = [{ ...runOf(71, "push", "failure", "2026-10-10T10:15:38Z"), status: "in_progress", conclusion: null }];
+  const inFlight = [{ ...runOf({ id: 71, event: "push", conclusion: "failure", createdAt: "2026-10-10T10:15:38Z" }), status: "in_progress", conclusion: null }];
   assert.equal(fakeGh({ push: inFlight, jobs: {} }).read(LAB), undefined, "a run still in flight is not a verdict");
 });
 
 test("a green run whose jobs could not be read is not read as green: the red leg is visible only there", () => {
-  const push = [runOf(72, "push", "success", "2026-10-10T10:15:38Z")];
+  const push = [runOf({ id: 72, event: "push", conclusion: "success", createdAt: "2026-10-10T10:15:38Z" })];
   assert.equal(fakeGh({ push, jobs: { 72: jobsOf("failure") } }).read(LAB)?.leg, LEG, "POSITIVE CONTROL: the jobs read, the leg is red");
   assert.equal(fakeGh({ push, jobs: { 72: jobsOf("failure") }, refuse: "jobs" }).read(LAB), undefined, "the jobs read refused: unknown, not green");
-  const redRun = [runOf(73, "push", "failure", "2026-10-10T10:15:38Z")];
+  const redRun = [runOf({ id: 73, event: "push", conclusion: "failure", createdAt: "2026-10-10T10:15:38Z" })];
   const red = fakeGh({ push: redRun, jobs: { 73: jobsOf("failure") }, refuse: "jobs" }).read(LAB);
   assert.deepEqual([red?.runId, red?.failedJobs], [73, []], "a red run whose jobs were not read is still red, with no job named");
 });
 
 test("the primary is read exactly as before: one call, no event, no jobs read for a green run, and a red carries no new fact", () => {
-  const green = fakeGh({ push: [runOf(50, "push", "success", "2026-10-10T09:00:00Z")], jobs: { 50: jobsOf("failure") } });
+  const green = fakeGh({ push: [runOf({ id: 50, event: "push", conclusion: "success", createdAt: "2026-10-10T09:00:00Z" })], jobs: { 50: jobsOf("failure") } });
   assert.equal(green.read(), null, "a red `cross-repo` job is not read for the primary, whose runs name no such leg");
   assert.equal(green.read(PRIMARY_TRUNK), null, "omitted and explicit are one source");
   assert.deepEqual(green.calls, [`trunkRunsOf ${PRIMARY_TRUNK.repo} trunk.yml`, `trunkRunsOf ${PRIMARY_TRUNK.repo} trunk.yml`], "one runs read each for the two reads above, with no event filter");
   assert.deepEqual(green.jobsAsked, [], "and nothing else: no job list is read for a green run of the primary");
-  const red = fakeGh({ push: [runOf(51, "push", "failure", "2026-10-10T09:00:00Z")], jobs: { 51: [job("trunkBuildTest / run", "failure")] } }).read();
+  const red = fakeGh({ push: [runOf({ id: 51, event: "push", conclusion: "failure", createdAt: "2026-10-10T09:00:00Z" })], jobs: { 51: [job("trunkBuildTest / run", "failure")] } }).read();
   assert.ok(red);
   assert.deepEqual(Object.keys(red), ["runId", "url", "sha", "failedJobs", "failingTests", "recheck", "parentFailingTests", "originPr"]);
 });
 
 test("a repository whose ci.yml has no cross-repo job is read as before, and a job that only contains the words is not the leg", () => {
-  const push = [runOf(60, "push", "success", "2026-10-10T09:00:00Z")];
+  const push = [runOf({ id: 60, event: "push", conclusion: "success", createdAt: "2026-10-10T09:00:00Z" })];
   const only = [job("gate", "success")];
   assert.equal(fakeGh({ push, jobs: { 60: only } }).read(LAB), null, "green gate, no leg");
   for (const name of ["cross-repo-copies", "not-cross-repo-at-all", "cross-repository"]) {
@@ -198,7 +198,7 @@ test("a repository whose ci.yml has no cross-repo job is read as before, and a j
   for (const name of ["cross-repo", LEG, "ci / checks (cross-repo)", "ci / cross-repo"]) {
     assert.equal(fakeGh({ push, jobs: { 60: [...only, job(name, "failure")] } }).read(LAB)?.leg, name, `${name} is the leg`);
   }
-  const red = fakeGh({ push: [runOf(61, "push", "failure", "2026-10-10T09:00:00Z")], jobs: { 61: [job("gate", "failure")] } }).read(LAB);
+  const red = fakeGh({ push: [runOf({ id: 61, event: "push", conclusion: "failure", createdAt: "2026-10-10T09:00:00Z" })], jobs: { 61: [job("gate", "failure")] } }).read(LAB);
   assert.ok(red);
   assert.deepEqual(Object.keys(red), ["runId", "url", "sha", "failedJobs", "failingTests", "recheck", "parentFailingTests", "originPr", "repo", "repoKey"]);
 });
@@ -238,6 +238,12 @@ const freshState = () => {
   return dir;
 };
 
+const assertRefusalSaysNothing = (name: string, error: Error) => {
+  const quiet = told();
+  assert.equal(refusing(error).read(DOT_GITHUB, { stateDir: freshState(), now: NOW, report: quiet.report }), undefined, `${name}: refused, not "no workflow"`);
+  assert.deepEqual(quiet.lines, [], `${name}: this file says nothing of it either, as before`);
+};
+
 test("no trunk workflow: a 404 on the runs read of a repository that never had runs is null and said once, and any other refusal is still undefined", () => {
   const said = told();
   const gh = refusing(NOT_FOUND());
@@ -250,11 +256,7 @@ test("no trunk workflow: a 404 on the runs read of a repository that never had r
     ["timeout", Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" })],
     ["a bare message", new Error("HTTP 403")],
   ];
-  for (const [name, error] of refusals) {
-    const quiet = told();
-    assert.equal(refusing(error).read(DOT_GITHUB, { stateDir: freshState(), now: NOW, report: quiet.report }), undefined, `${name}: refused, not "no workflow"`);
-    assert.deepEqual(quiet.lines, [], `${name}: this file says nothing of it either, as before`);
-  }
+  for (const [name, error] of refusals) assertRefusalSaysNothing(name, error);
 });
 
 test("no trunk workflow: the second read inside a day makes no call and prints no line, and a read a day later asks and says it again", () => {
@@ -273,19 +275,21 @@ test("no trunk workflow: the second read inside a day makes no call and prints n
   assert.deepEqual([gh.calls.length, nextDay.lines], [2, [NO_WORKFLOW_LINE]]);
 });
 
+const assertUnreadTickSaysAgain = (gh: ReturnType<typeof refusing>, stateDir: string, minutes: number) => {
+  const said = told();
+  assert.equal(gh.read(DOT_GITHUB, { stateDir, now: NOW + minutes * 60_000, report: said.report }), undefined,
+    "unread, not green: the failure ledger must not end a standing red on a workflow that went missing");
+  assert.deepEqual(said.lines, ["a11ign/.github: ci.yml on main answered 404 though it had runs before, so its trunk is not read"], `tick +${minutes}m says it again`);
+};
+
 test("no trunk workflow: a repository the marker knows had the workflow, now 404, is unread and says so every tick", () => {
   const stateDir = freshState();
-  const push = [runOf(80, "push", "success", "2026-10-10T09:00:00Z")];
+  const push = [runOf({ id: 80, event: "push", conclusion: "success", createdAt: "2026-10-10T09:00:00Z" })];
   const had = told();
   assert.equal(fakeGh({ push, jobs: { 80: jobsOf("success") } }).read(DOT_GITHUB, { stateDir, now: NOW, report: had.report }), null, "POSITIVE CONTROL: it answered 200 and was green");
   assert.deepEqual(had.lines, []);
   const gh = refusing(NOT_FOUND());
-  for (const minutes of [2, 4, 6]) {
-    const said = told();
-    assert.equal(gh.read(DOT_GITHUB, { stateDir, now: NOW + minutes * 60_000, report: said.report }), undefined,
-      "unread, not green: the failure ledger must not end a standing red on a workflow that went missing");
-    assert.deepEqual(said.lines, ["a11ign/.github: ci.yml on main answered 404 though it had runs before, so its trunk is not read"], `tick +${minutes}m says it again`);
-  }
+  for (const minutes of [2, 4, 6]) assertUnreadTickSaysAgain(gh, stateDir, minutes);
   assert.equal(gh.calls.length, 3, "and asks again every tick: it is not the quiet case");
   const never = told();
   const neverAsked = refusing(NOT_FOUND());
@@ -300,7 +304,7 @@ test("no trunk workflow: a repository the marker knows had the workflow, now 404
 test("no trunk workflow: a workflow that appears after a 404 is read again, and a 404 after that is the loud case", () => {
   const stateDir = freshState();
   assert.equal(refusing(NOT_FOUND()).read(DOT_GITHUB, { stateDir, now: NOW, report: told().report }), null);
-  const push = [runOf(81, "push", "failure", "2026-10-10T09:00:00Z")];
+  const push = [runOf({ id: 81, event: "push", conclusion: "failure", createdAt: "2026-10-10T09:00:00Z" })];
   const red = fakeGh({ push, jobs: { 81: jobsOf("success", "failure", "failure") } }).read(DOT_GITHUB, { stateDir, now: NOW + NO_WORKFLOW_RECHECK_EVERY_MS, report: told().report });
   assert.equal(red?.runId, 81, "a day later the workflow exists, and its red is read");
   const said = told();

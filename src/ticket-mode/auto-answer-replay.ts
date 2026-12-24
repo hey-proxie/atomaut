@@ -127,11 +127,16 @@ export async function replayCase(each: ReplayCase, { ask, model, judge, threshol
   const decided = await answered(question, sources, { ask, model, threshold });
   if ("parked" in decided) return { ticket, askedAt, result: "parked", why: decided.parked };
   const { answer, confidence } = decided.answered;
+  const { agrees, why } = await judgeOrDisagree({ question, personAnswer, answer, judge });
+  return { ticket, askedAt, result: "answered", answer, confidence, agrees, why };
+}
+
+async function judgeOrDisagree({ question, personAnswer, answer, judge }: Readonly<{ question: string; personAnswer: string; answer: string; judge: Judge }>): Promise<Judgement> {
   try {
     const { agrees, why } = await judge(question, personAnswer, answer);
-    return { ticket, askedAt, result: "answered", answer, confidence, agrees, why };
+    return { agrees, why };
   } catch (err) {
-    return { ticket, askedAt, result: "answered", answer, confidence, agrees: false, why: `the judge could not be asked, so it counts as not agreeing (${firstLine(err)})` };
+    return { agrees: false, why: `the judge could not be asked, so it counts as not agreeing (${firstLine(err)})` };
   }
 }
 

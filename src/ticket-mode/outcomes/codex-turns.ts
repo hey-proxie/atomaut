@@ -2,7 +2,7 @@
  * This module opens no file and reads no home directory; the Codex session files are read, never written.
  */
 import { basename } from "node:path";
-import { readRecords } from "./jsonl-records.ts";
+import { type Rec, readRecords } from "./jsonl-records.ts";
 import { costOf } from "./prices.ts";
 import { subjectOfSession } from "./session-subject.ts";
 import type { TraceEvent } from "../../trace/store.ts";
@@ -29,15 +29,27 @@ export const rolloutId = (file: string) => basename(file).match(/([0-9a-f]{8}(?:
  */
 export function eventsOfCodexSession({ text, file, rowRepo, carry = null }: { text: string; file: string; rowRepo: string; carry?: CodexCarry | null; }): { session: string; events: TraceEvent[]; unreadable: number; consumed: number; carry: CodexCarry; } {
   const { records, unreadable, end } = readRecords(text);
+  const { carried, requests } = requestsOf(records, carry, { file, rowRepo });
+  const named = carried.session ?? `unnamed:${basename(file)}`;
+  const subject = subjectOfSession(named, rowRepo);
+  const events = turnEventsOf(requests, { file, named, subject });
+  return { session: named, events, unreadable: unreadable.length, consumed: end, carry: carried };
+}
+
+type CodexRequest = { at: number; response: string; usage: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number }; model: string | null; since: number | null; };
+
+function requestsOf(records: Rec[], carry: CodexCarry | null, { file, rowRepo }: { file: string; rowRepo: string }): { carried: CodexCarry; requests: CodexRequest[] } {
   let carried: CodexCarry = { session: carry?.session ?? null, model: carry?.model ?? null, inputAt: carry?.inputAt ?? null };
-  const requests: { at: number; response: string; usage: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number }; model: string | null; since: number | null; }[] = [];
+  const requests: CodexRequest[] = [];
   for (const { record, at } of records) {
     carried = carriedPast(carried, { record, at }, { file, rowRepo });
     if (isTokenUsage(record, at)) requests.push({ at, response: record.payload.response_id, usage: record.payload.usage, model: carried.model, since: carried.inputAt });
   }
-  const named = carried.session ?? `unnamed:${basename(file)}`;
-  const subject = subjectOfSession(named, rowRepo);
-  const events = requests.map(({ at, response, usage, model: used, since }) => {
+  return { carried, requests };
+}
+
+function turnEventsOf(requests: CodexRequest[], { file, named, subject }: { file: string; named: string; subject: ReturnType<typeof subjectOfSession> }): TraceEvent[] {
+  return requests.map(({ at, response, usage, model: used, since }) => {
     const cached = usage.cached_input_tokens ?? 0;
     const tokens = { input: Math.max(0, (usage.input_tokens ?? 0) - cached), output: usage.output_tokens ?? 0, cacheRead: cached, cacheWrite5m: 0, cacheWrite1h: 0 };
     return {
@@ -46,7 +58,6 @@ export function eventsOfCodexSession({ text, file, rowRepo, carry = null }: { te
       harness: "codex" as const,
     };
   });
-  return { session: named, events, unreadable: unreadable.length, consumed: end, carry: carried };
 }
 
 function carriedPast({ session, model, inputAt }: CodexCarry, { record, at }: { record: any; at: number }, { file, rowRepo }: { file: string; rowRepo: string }): CodexCarry {

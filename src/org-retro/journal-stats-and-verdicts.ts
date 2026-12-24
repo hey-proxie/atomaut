@@ -17,7 +17,7 @@ import { homeProjectDeclaration } from "../project-config.ts";
 import { unwaitedStockRows, ghTrackerReader } from "../unwaited-stock-rows.ts";
 import { untieredReadyRows, ghReadyReader } from "../untiered-ready-rows.ts";
 import type { UnderspecifiedReading } from "../spec-lint.ts";
-import { IDLE_OFFER, JOURNAL_LINE, MS_PER_MINUTE, RELEASE, TICK_MINUTES, TICK_START, WINDOW_MS, attemptDora, freshRetroReads, ghJson, median, mergedStats, pauseOf, readAccountLimitLog, readClosedSharedRows, readDeclaredDora, readIdleClaimedHours, readIdleClaims, readInertOptions, readJournal, readMerged, readMergedRowOpen, readSafetyCheckDenials, readText, readTurns, readUnderspecified, recordedRefs, type IdleClaimedHours, type PausedInterval, type RetroReads, utcDate } from "./retro-window-and-journal-patterns.ts";
+import { MS_PER_MINUTE, WINDOW_MS, attemptDora, freshRetroReads, ghJson, median, mergedStats, pauseOf, readAccountLimitLog, readClosedSharedRows, readDeclaredDora, readIdleClaimedHours, readIdleClaims, readInertOptions, readJournal, readMerged, readMergedRowOpen, readSafetyCheckDenials, readText, readTurns, readUnderspecified, recordedRefs, type IdleClaimedHours, type RetroReads, utcDate } from "./retro-window-and-journal-patterns.ts";
 import { READINGS_FILE, previousReading, readReadings, type Readings } from "./readings-file.ts";
 export { PAUSED_SHARE, READINGS_FILE, parseReadings, previousReading, readReadings, verdictFor } from "./readings-file.ts";
 export type { Readings, Verdict } from "./readings-file.ts";
@@ -26,16 +26,8 @@ export { SHARED_FAILURE_HELD_KIND, SHARED_FAILURE_NOT_SAME_KIND, notSameFailureC
 export type { NotSameFailureClosure, SharedFailureWake, SharedFailures } from "./shared-failure-reading.ts";
 import { emergencyPriorityOf, parsedFailureLedger, specLintRefusalsOf } from "./failure-ledger-counts.ts";
 export { emergencyPriorityLines, specLintRefusedLines } from "./failure-ledger-counts.ts";
-
-/**
- * What a `RELEASED #N (session, reason)` line's reason means for the retro (#4689). Keyed by `ReleaseRequest["why"]` in `claim-stall.ts`,
- * whose union `org-retro-release-reasons.test.ts` parses, so a reason added there without a classification here fails.
- * `voiding` is a claim that stopped moving (the holder went quiet, or its session vanished); the rest are releases that are not stalls:
- * a row finishing (`merged`), a row closed under the holder (`closed`), and a holder who declared a native edge or a date (`blocked`, `wait`).
- */
-export const RELEASE_REASON_KINDS: Record<string, "voiding" | "released"> = {
-  stalled: "voiding", gone: "voiding", merged: "released", closed: "released", blocked: "released", wait: "released",
-};
+import { idleStats, journalLines, ledgerEntries, ledgerStats, releaseStats } from "./journal-and-ledger-readings.ts";
+export { RELEASE_REASON_KINDS, idleStats, journalLines, ledgerEntries, ledgerStats, releaseStats } from "./journal-and-ledger-readings.ts";
 
 /** @param n @returns {number | null} whole units, `null` staying `null` */
 const wholeOrNull = (n: number | null | undefined): number | null => (n === null || n === undefined ? null : Math.round(n));
@@ -82,6 +74,15 @@ export function readAll(where: Parameters<typeof retroClasses>[0]): Parameters<t
   return Object.assign({}, ...retroClasses(where).map((cls) => cls.read())) as Parameters<typeof buildReport>[0];
 }
 
+/** The clock, the state folder and each read the retro report makes, each read defaulting to the real one. */
+type RetroClassesWhere = {
+  now: number; stateDir: string; unit?: string; memory?: RetroReads; readHandFixes?: (now: number) => ReturnType<typeof readHandFixLedger>;
+  readDoraReport?: (now: number) => ReturnType<typeof readDora> | null; readUnwaited?: (now: number) => ReturnType<typeof unwaitedStockRows>; readUntiered?: () => ReturnType<typeof untieredReadyRows>; readMergedRepositories?: (now: number) => ReturnType<typeof readMerged>;
+  readAgentListing?: () => Agent[] | null; readIdleHours?: (now: number) => IdleClaimedHours | null; readOpenRowIncidents?: (now: number) => MergedRowOpenIncident[] | null;
+  readInertOptionReading?: (now: number, recorded: string[]) => InertOptionReading | null; readDenials?: (now: number) => SafetyCheckDenialReading | null;
+  readUnderspecifiedStops?: (now: number) => UnderspecifiedReading | null; readSharedRows?: () => any[] | null; readOpenPrs?: () => any[] | null;
+};
+
 /**
  * Every read the report wants, once. `stateDir` holds the wake ledger. THE HAND-FIX COUNT IS NOT A FILE IN IT: `hand-fix-ledger.ts` derives
  * it from git and gh (#2939), and this line read a path nothing wrote for as long as the report existed (#2954). `readHandFixes` is the seam.
@@ -110,55 +111,140 @@ export function readAll(where: Parameters<typeof retroClasses>[0]): Parameters<t
  * @param where.readSharedRows reads the closed shared-failure rows
  * @param where.readOpenPrs reads the open pull requests
  */
-export function retroClasses({ now, stateDir, unit = "a11ign-work-tick.service", memory = freshRetroReads(),
-  readMergedRepositories = (at) => readMerged({ declaration: homeProjectDeclaration(), since: at - WINDOW_MS }),
-  readHandFixes = (at) => readHandFixLedger({ read: gatherChanges(), now: new Date(at) }),
-  readUnwaited = (at) => unwaitedStockRows({ reader: ghTrackerReader(homeProjectDeclaration().repo), now: at }),
-  readUntiered = () => untieredReadyRows({ trackers: homeProjectDeclaration().tracker.map((tracker) => ghReadyReader(tracker)) }),
-  readDoraReport, readAgentListing = () => readAgents(), readIdleHours = (at) => attemptDora(() => readIdleClaimedHours({ now: at, stateDir, memory })), readOpenRowIncidents = (at) => attemptDora(() => readMergedRowOpen({ now: at, memory })),
-  readInertOptionReading = (at, recorded) => attemptDora(() => readInertOptions({ now: at, recorded, memory })),
-  readDenials = (at) => readSafetyCheckDenials({ since: at - WINDOW_MS }),
-  readUnderspecifiedStops = (at) => attemptDora(() => readUnderspecified({ now: at })),
-  readSharedRows,
-  readOpenPrs = () => ghJson(rows().openPullListArgs(100, "number,labels,statusCheckRollup,reviewDecision")) }: {
-        now: number; stateDir: string; unit?: string; memory?: RetroReads; readHandFixes?: (now: number) => ReturnType<typeof readHandFixLedger>;
-        readDoraReport?: (now: number) => ReturnType<typeof readDora> | null; readUnwaited?: (now: number) => ReturnType<typeof unwaitedStockRows>; readUntiered?: () => ReturnType<typeof untieredReadyRows>; readMergedRepositories?: (now: number) => ReturnType<typeof readMerged>;
-        readAgentListing?: () => Agent[] | null; readIdleHours?: (now: number) => IdleClaimedHours | null; readOpenRowIncidents?: (now: number) => MergedRowOpenIncident[] | null;
-        readInertOptionReading?: (now: number, recorded: string[]) => InertOptionReading | null; readDenials?: (now: number) => SafetyCheckDenialReading | null;
-        readUnderspecifiedStops?: (now: number) => UnderspecifiedReading | null; readSharedRows?: () => any[] | null; readOpenPrs?: () => any[] | null;
-    }) {
-  const since = now - WINDOW_MS;
-  return [
-    { name: "merged lists", read: () => {
+export function retroClasses(where: RetroClassesWhere) {
+  const memory = where.memory === undefined ? freshRetroReads() : where.memory;
+  return [...pullClasses(where), ...incidentClasses(where, memory), ...journalAndStateClasses(where)];
+}
+
+function pullClasses(where: RetroClassesWhere) {
+  return [mergedListsClass(where), openPullsClass(where)];
+}
+
+function incidentClasses(where: RetroClassesWhere, memory: RetroReads) {
+  return [idleHoursClass(memory, where), rowsLeftOpenClass(memory, where), inertOptionsClass(memory, where), safetyDenialsClass(where), sharedRowsClass(where), underspecifiedClass(where)];
+}
+
+function journalAndStateClasses(where: RetroClassesWhere) {
+  return [journalClass(where), transcriptsClass(where), stateFilesClass(where), handFixesClass(where), unwaitedClass(where), untieredClass(where), doraClass(where)];
+}
+
+function mergedListsClass({ now, readMergedRepositories = (at) => readMerged({ declaration: homeProjectDeclaration(), since: at - WINDOW_MS }) }: RetroClassesWhere) {
+  return {
+    name: "merged lists",
+    read: () => {
       const mergedRepositories = attemptDora(() => readMergedRepositories(now));
       return { merged: mergedRepositories?.[0]?.prs ?? null, mergedRepositories };
-    } },
-    { name: "open pull requests", read: () => {
+    },
+  };
+}
+
+function openPullsClass({ now, stateDir, readOpenPrs = () => ghJson(rows().openPullListArgs(100, "number,labels,statusCheckRollup,reviewDecision")), readAgentListing = () => readAgents() }: RetroClassesWhere) {
+  return {
+    name: "open pull requests",
+    read: () => {
       const openPrs = readOpenPrs();
       return { openPrs, idleClaims: readIdleClaims({ now, stateDir, openPrs, agents: readAgentListing() }) };
-    } },
-    { name: "idle claimed hours", read: () => ({ idleClaimedHours: readIdleHours(now) }) },
-    { name: "rows left open", read: () => ({ mergedRowOpen: readOpenRowIncidents(now) }) },
-    { name: "inert options", read: () => {
+    },
+  };
+}
+
+function idleHoursClass(memory: RetroReads, { now, stateDir, readIdleHours = (at) => attemptDora(() => readIdleClaimedHours({ now: at, stateDir, memory })) }: RetroClassesWhere) {
+  return {
+    name: "idle claimed hours",
+    read: () => ({ idleClaimedHours: readIdleHours(now) }),
+  };
+}
+
+function rowsLeftOpenClass(memory: RetroReads, { now, readOpenRowIncidents = (at) => attemptDora(() => readMergedRowOpen({ now: at, memory })) }: RetroClassesWhere) {
+  return {
+    name: "rows left open",
+    read: () => ({ mergedRowOpen: readOpenRowIncidents(now) }),
+  };
+}
+
+function inertOptionsClass(memory: RetroReads, { now, stateDir, readInertOptionReading = (at, recorded) => attemptDora(() => readInertOptions({ now: at, recorded, memory })) }: RetroClassesWhere) {
+  return {
+    name: "inert options",
+    read: () => {
       const failureLedger = readText(`${stateDir}/${FAILURE_LEDGER_FILE}`);
       return { failureLedger, inertOptions: readInertOptionReading(now, recordedRefs(failureLedger, CLOSED_ON_MERGE_NOT_OUTCOME)) };
-    } },
-    { name: "safety denials", read: () => ({ safetyDenials: readDenials(now) }) },
-    { name: "closed shared-failure rows", read: () => ({ closedSharedRows: (readSharedRows ?? readClosedSharedRows)() }) },
-    { name: "underspecified stops", read: () => ({ underspecified: readUnderspecifiedStops(now) }) },
-    { name: "journal", read: () => ({ journal: readJournal(unit) }) },
-    { name: "transcripts", read: () => ({ turns: readTurns(since) }) },
-    { name: "state files", read: () => ({
+    },
+  };
+}
+
+function safetyDenialsClass({ now, readDenials = (at) => readSafetyCheckDenials({ since: at - WINDOW_MS }) }: RetroClassesWhere) {
+  return {
+    name: "safety denials",
+    read: () => ({ safetyDenials: readDenials(now) }),
+  };
+}
+
+function sharedRowsClass({ readSharedRows }: RetroClassesWhere) {
+  return {
+    name: "closed shared-failure rows",
+    read: () => ({ closedSharedRows: (readSharedRows ?? readClosedSharedRows)() }),
+  };
+}
+
+function underspecifiedClass({ now, readUnderspecifiedStops = (at) => attemptDora(() => readUnderspecified({ now: at })) }: RetroClassesWhere) {
+  return {
+    name: "underspecified stops",
+    read: () => ({ underspecified: readUnderspecifiedStops(now) }),
+  };
+}
+
+function journalClass({ unit = "a11ign-work-tick.service" }: RetroClassesWhere) {
+  return {
+    name: "journal",
+    read: () => ({ journal: readJournal(unit) }),
+  };
+}
+
+function transcriptsClass({ now }: RetroClassesWhere) {
+  return {
+    name: "transcripts",
+    read: () => ({ turns: readTurns(now - WINDOW_MS) }),
+  };
+}
+
+function stateFilesClass({ stateDir }: RetroClassesWhere) {
+  return {
+    name: "state files",
+    read: () => ({
       ledger: readText(`${stateDir}/wake-ledger`),
       blockingRecord: readText(`${stateDir}/${BLOCKING_FILE}`),
       readings: readReadings(join(stateDir, READINGS_FILE)),
       accountLimitLog: readAccountLimitLog(stateDir),
-    }) },
-    { name: "hand fixes", read: () => ({ handFixes: readHandFixes(now) }) },
-    { name: "unwaited", read: () => ({ unwaited: attemptDora(() => readUnwaited(now)) }) },
-    { name: "untiered", read: () => ({ untiered: attemptDora(() => readUntiered()) }) },
-    { name: "dora", read: () => ({ dora: attemptDora(() => (readDoraReport ?? readDeclaredDora)(now)) }) },
-  ];
+    }),
+  };
+}
+
+function handFixesClass({ now, readHandFixes = (at) => readHandFixLedger({ read: gatherChanges(), now: new Date(at) }) }: RetroClassesWhere) {
+  return {
+    name: "hand fixes",
+    read: () => ({ handFixes: readHandFixes(now) }),
+  };
+}
+
+function unwaitedClass({ now, readUnwaited = (at) => unwaitedStockRows({ reader: ghTrackerReader(homeProjectDeclaration().repo), now: at }) }: RetroClassesWhere) {
+  return {
+    name: "unwaited",
+    read: () => ({ unwaited: attemptDora(() => readUnwaited(now)) }),
+  };
+}
+
+function untieredClass({ readUntiered = () => untieredReadyRows({ trackers: homeProjectDeclaration().tracker.map((tracker) => ghReadyReader(tracker)) }) }: RetroClassesWhere) {
+  return {
+    name: "untiered",
+    read: () => ({ untiered: attemptDora(() => readUntiered()) }),
+  };
+}
+
+function doraClass({ now, readDoraReport }: RetroClassesWhere) {
+  return {
+    name: "dora",
+    read: () => ({ dora: attemptDora(() => (readDoraReport ?? readDeclaredDora)(now)) }),
+  };
 }
 
 type ReportReads = {
@@ -308,114 +394,6 @@ export function mergedAcross(repositories: ReturnType<typeof readMerged>, window
   };
 }
 
-/**
- * The tick journal's lines inside the window, as `{at, message}`. A line that is not in `-o short-iso` shape is dropped, and
- * so is one that falls outside the window.
- * @param text the tick journal's text
- * @param window the window the lines must fall in
- * @param window.since the window's start, in epoch ms
- * @param window.until the window's end, in epoch ms
- */
-export function journalLines(text: string, { since, until }: { since: number; until: number; }): { at: number; message: string; }[] {
-  return text.split("\n").flatMap((line) => {
-    const match = JOURNAL_LINE.exec(line);
-    if (match === null) return [];
-    const at = Date.parse(match[1]);
-    return at >= since && at <= until ? [{ at, message: match[2] }] : [];
-  });
-}
-
-/**
- * IDLE MINUTES WHILE A CLAIMABLE ROW EXISTED, and what that means precisely: the ticks in which a `ready-row-unclaimed` offer
- * went `UNDELIVERED` or `DEFERRED` (the gate offered a Ready row, and no engineer was idle and allowed to take it; `DEFERRED` is the
- * wait for a seat that is merely busy, which `wake.ts` stopped counting as a fault in a11ign/a11ign#3266 and which is still idle
- * capacity beside claimable work), each counted as `TICK_MINUTES`. INFERRED FROM THE JOURNAL, NOT MEASURED PER SESSION: it says a claimable row waited through a tick, not how
- * many sessions sat idle in it -- so it is a floor on lost time, and the number to read it against is the day before.
- * A TICK STARTED INSIDE A PAUSE (`paused`, from `pausedIntervals`) is not a tick the org could have filled: the Claude allowance held the work, so
- * it is neither counted in `ticks` nor in `idleMinutes`, and its idle offers are counted apart as `pausedIdleMinutes` (excluded, and said so).
- * @param lines the journal's lines in the window
- * @param paused the Claude pauses, whose ticks are not counted
- */
-export function idleStats(lines: { at: number; message: string; }[], paused: PausedInterval[] = []): { ticksWithIdleOffer: number; idleMinutes: number; ticks: number; pausedIdleMinutes: number; } {
-  const ticks = tickOffers(lines, paused);
-  const open = ticks.filter((tick) => !tick.inPause);
-  const idle = open.filter((tick) => tick.offeredIdle).length;
-  const pausedIdle = ticks.filter((tick) => tick.inPause && tick.offeredIdle).length;
-  return { ticksWithIdleOffer: idle, idleMinutes: idle * TICK_MINUTES, ticks: open.length, pausedIdleMinutes: pausedIdle * TICK_MINUTES };
-}
-
-/** Every tick `lines` start, with whether it began inside one of `paused` and whether an idle offer followed it. An offer before the first tick belongs to none. */
-function tickOffers(lines: { at: number; message: string; }[], paused: PausedInterval[]): { inPause: boolean; offeredIdle: boolean; }[] {
-  const ticks: { inPause: boolean; offeredIdle: boolean; }[] = [];
-  for (const { at, message } of lines) {
-    if (TICK_START.test(message)) ticks.push({ inPause: paused.some(({ from, to }) => at >= from && at < to), offeredIdle: false });
-    else if (IDLE_OFFER.test(message) && ticks.length > 0) ticks[ticks.length - 1].offeredIdle = true;
-  }
-  return ticks;
-}
-
-/**
- * Claims taken back from their holder, by reason, from the journal's `RELEASED #N (session, reason)` lines. Only the reasons
- * {@link RELEASE_REASON_KINDS} calls `voiding` are `voided` (and listed in `byReason`); every other reason except `merged`, which is a row
- * finishing and is not reported, is counted beside them in `otherReleases` so a declared wait does not move the headline number.
- * An unclassified reason is a voiding: a release nobody has explained is worth a reader's attention.
- * Maps, not plain objects: a journal reason is data, and `constructor` or `__proto__` must count as a reason, not as an inherited property.
- * @param lines the journal's lines in the window, each with its time and message
- */
-export function releaseStats(lines: { at: number; message: string; }[]): { voided: number; byReason: Record<string, number>; otherReleases: Record<string, number>; } {
-  const byReason = new Map<string, number>();
-  const otherReleases = new Map<string, number>();
-  for (const { message } of lines) {
-    const reason = RELEASE.exec(message)?.[3];
-    if (reason !== undefined && reason !== "merged") countRelease({ byReason, otherReleases }, reason);
-  }
-  const voided = [...byReason.values()].reduce((sum, n) => sum + n, 0);
-  return { voided, byReason: Object.fromEntries(byReason), otherReleases: Object.fromEntries(otherReleases) };
-}
-
-function countRelease({ byReason, otherReleases }: { byReason: Map<string, number>; otherReleases: Map<string, number>; }, reason: string): void {
-  const known = Object.hasOwn(RELEASE_REASON_KINDS, reason);
-  const into = !known || RELEASE_REASON_KINDS[reason] === "voiding" ? byReason : otherReleases;
-  into.set(reason, (into.get(reason) ?? 0) + 1);
-}
-
-/**
- * What the wake ledger says was DELIVERED in the window: `<epochMs>\t<causeKey>[\t...]`, with the three marker lines
- * (`RESET`, `ESCALATED`, `VOIDED`) carrying their key second. THE LEDGER'S FORMAT IS `wake.ts`'s, which this leaf cannot
- * import (`wake` imports the gate), so the shape is read here and `org-retro.test.ts` pins it with a fixture.
- * @param text the wake ledger's text
- * @param window the window the entries must fall in
- * @param window.since the window's start, in epoch ms
- * @param window.until the window's end, in epoch ms
- */
-export function ledgerEntries(text: string, { since, until }: { since: number; until: number; }): { at: number; key: string; marker: string | null; }[] {
-  const markers = new Set(["RESET", "ESCALATED", "VOIDED"]);
-  return text.split("\n").flatMap((line) => {
-    const [stamp, first, second] = line.trim().split("\t");
-    const at = Number(stamp);
-    const isOutsideWindow = !Number.isFinite(at) || first === undefined || at < since || at > until;
-    if (isOutsideWindow) return [];
-    return [markers.has(first) ? { at, key: second ?? "", marker: first } : { at, key: first, marker: null }];
-  });
-}
-
-/**
- * Stalls and `org-health` offers, from the ledger: `org-stalled` and `claim-stalled` deliveries, and each `org-health` signal
- * (its causeKey is `ceo/org-health/<signal...>`, so the third segment up to its first `:` names the signal).
- * @param entries the ledger's entries in the window
- */
-export function ledgerStats(entries: { at: number; key: string; marker: string | null; }[]): { orgStalled: number; claimStalled: number; healthBySignal: Record<string, number>; } {
-  let orgStalled = 0;
-  let claimStalled = 0;
-  const healthBySignal: Record<string, number> = {};
-  for (const { key } of entries.filter((entry) => entry.marker === null)) {
-    const [, cause, subject = ""] = key.split("/");
-    if (cause === "org-stalled") orgStalled += 1;
-    else if (cause === "claim-stalled") claimStalled += 1;
-    else if (cause === "org-health") healthBySignal[subject.split(":")[0]] = (healthBySignal[subject.split(":")[0]] ?? 0) + 1;
-  }
-  return { orgStalled, claimStalled, healthBySignal };
-}
 
 /**
  * How long each BROKEN open PR has been red, as of `now`, from the EARLIEST completion among the red checks that make it broken (`red-pr.ts`:

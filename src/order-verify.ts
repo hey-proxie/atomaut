@@ -57,18 +57,22 @@ export function repeatedOrdersNow({ ledgerPath, switches, now, read = (path) => 
 }): GateOrder[] {
   if (switches[ORDERS_VERIFIABLE_USE] !== true) return [];
   const logPath = join(dirname(ledgerPath), FAILURE_LEDGER_FILE);
-  return repeatedOrdersIn(read(ledgerPath)).flatMap(({ session, causeKey, deliveredAt }) => {
-    const { skipped, refused } = record({ logPath, events: [{ classKey: ORDER_REPEATED_CLASS, ref: `${session}/${causeKey}` }], now });
+  return repeatedOrdersIn(read(ledgerPath)).flatMap((repeat) => {
+    const { skipped, refused } = record({ logPath, events: [{ classKey: ORDER_REPEATED_CLASS, ref: `${repeat.session}/${repeat.causeKey}` }], now });
     if (skipped > 0 || refused !== null) return [];
-    return [{
-      session: "orchestrator",
-      causeKey: `orchestrator/${ORDER_REPEATED_CLASS}/${session}/${causeKey}`,
-      cause: ORDER_REPEATED_CLASS,
-      subject: session,
-      prompt: `${session} was delivered the same order (${causeKey}) ${deliveredAt.length} times and its head did not move, so it ignored it. `
-        + "Read its row and the order, then wake it or record why it is not acting on it (`atomaut worker:state blocked <row> <reason>`).",
-    }];
+    return [repeatWakeOrder(repeat)];
   });
+}
+
+function repeatWakeOrder({ session, causeKey, deliveredAt }: RepeatedOrder): GateOrder {
+  return {
+    session: "orchestrator",
+    causeKey: `orchestrator/${ORDER_REPEATED_CLASS}/${session}/${causeKey}`,
+    cause: ORDER_REPEATED_CLASS,
+    subject: session,
+    prompt: `${session} was delivered the same order (${causeKey}) ${deliveredAt.length} times and its head did not move, so it ignored it. `
+      + "Read its row and the order, then wake it or record why it is not acting on it (`atomaut worker:state blocked <row> <reason>`).",
+  };
 }
 
 /**
@@ -81,11 +85,15 @@ export function repeatedOrdersIn(raw: string): RepeatedOrder[] {
   const groups = new Map<string, RepeatedOrder>();
   for (const { at, key, session } of deliveriesIn(raw)) {
     if (session === undefined) continue;
-    const group = groups.get(`${session}\t${key}`) ?? { session, causeKey: key, deliveredAt: [] };
-    group.deliveredAt.push(at);
-    groups.set(`${session}\t${key}`, group);
+    addDeliveryToGroup(groups, { at, key, session });
   }
   return [...groups.values()].filter((group) => group.deliveredAt.length >= 2);
+}
+
+function addDeliveryToGroup(groups: Map<string, RepeatedOrder>, { at, key, session }: { at: number, key: string, session: string }): void {
+  const group = groups.get(`${session}\t${key}`) ?? { session, causeKey: key, deliveredAt: [] };
+  group.deliveredAt.push(at);
+  groups.set(`${session}\t${key}`, group);
 }
 
 /**
@@ -113,6 +121,10 @@ export function main(argv: string[] = process.argv.slice(2), read: (path: string
     return 1;
   }
   const verdict = verifyOrder(read(stateEntryPath("wake-ledger")), id);
+  return reportVerdict(id, verdict);
+}
+
+function reportVerdict(id: string, verdict: Verdict): number {
   if (!verdict.verified) {
     process.stdout.write(`NOT VERIFIED ${id}: ${verdict.reason}\n`);
     return 1;

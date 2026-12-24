@@ -71,7 +71,7 @@ test("#2324: with every spare taken, the drained three are STILL not offered the
   const herdr = recordingHerdr();
   const spares = ["worker-4", "worker-5", "worker-6", "worker-7", "worker-8"];
   const everyone = agents(Object.fromEntries([...DRAINED_ROSTER, ...spares].map((r) => [r, STANDING.includes(r) ? "idle" : "working"])));
-  const routed = route("engineers", everyone, withSpareInstances(DRAINED_ROSTER, everyone), engineerEligibility({ drained: drainedRoles(DRAINED_SESSIONS) }));
+  const routed = route("engineers", everyone, { roster: withSpareInstances(DRAINED_ROSTER, everyone), ineligibleReason: engineerEligibility({ drained: drainedRoles(DRAINED_SESSIONS) }) });
   assert.match(String((routed as { refusal: string }).refusal), /no engineer is idle and allowed to claim \(worker-capture=drained \(#2324\), worker-judge=drained \(#2324\), worker-tooling=drained \(#2324\), worker-4=working/);
   assert.ok(String((routed as { refusal: string }).refusal).includes(DRAINED_SEEN));
 

@@ -40,8 +40,12 @@ export const isBoardComment = (body: string): boolean => BOARD_COMMENTS.some((wo
  */
 export async function readTicketComments(source: Pick<TicketSource, "readComments">, key: string): Promise<CommentsRead> {
   if (source.readComments === undefined) return { kind: "unread", why: "this tracker does not give the board a ticket's comments" };
+  return readCommentsOf(source.readComments.bind(source), key);
+}
+
+async function readCommentsOf(read: NonNullable<TicketSource["readComments"]>, key: string): Promise<CommentsRead> {
   try {
-    const { comments, complete } = await source.readComments(key);
+    const { comments, complete } = await read(key);
     return { kind: "read", comments, complete };
   } catch (err) {
     return { kind: "unread", why: err instanceof Error ? err.message : String(err) };
@@ -73,22 +77,31 @@ const firstStep = (audience: CommentsAudience): string => (audience === "plan" ?
  * @param options.heading the section's heading line, `## The ticket's comments` by default
  */
 export function commentsText(comments: CommentsRead, { url, audience, heading = "## The ticket's comments" }: Readonly<{ url: string; audience: CommentsAudience; heading?: string }>): string {
-  if (comments.kind === "unread") {
-    return `\n${heading}\n\nThe board could not read this ticket's comments (${comments.why}). A comment can correct or supersede the description, so read them at ${url} before you ${firstStep(audience)}. ${accountRule(audience)}\n`;
-  }
+  if (comments.kind === "unread") return unreadText({ why: comments.why, url, audience, heading });
   const { shown, dropped } = bounded(comments.comments);
   if (shown.length === 0) return "";
-  const left = dropped.length === 0 ? ""
-    : dropped.length === 1 ? `\n\n1 earlier comment, from ${dropped[0].createdAt}, is left out of this brief to keep it short: read it at ${url}.`
-    : `\n\n${dropped.length} earlier comments, from ${dropped[0].createdAt} to ${dropped.at(-1)!.createdAt}, are left out of this brief to keep it short: read them at ${url}.`;
-  const partial = comments.complete ? "" : `\n\nThe tracker holds more comments than the board read, and the ones it did not read may be the newest: read the rest at ${url} before you ${firstStep(audience)}.`;
+  return shownText({ shown, dropped, complete: comments.complete, url, audience, heading });
+}
+
+function unreadText({ why, url, audience, heading }: Readonly<{ why: string; url: string; audience: CommentsAudience; heading: string }>): string {
+  return `\n${heading}\n\nThe board could not read this ticket's comments (${why}). A comment can correct or supersede the description, so read them at ${url} before you ${firstStep(audience)}. ${accountRule(audience)}\n`;
+}
+
+function shownText({ shown, dropped, complete, url, audience, heading }: Readonly<{ shown: readonly TicketComment[]; dropped: readonly TicketComment[]; complete: boolean; url: string; audience: CommentsAudience; heading: string }>): string {
+  const partial = complete ? "" : `\n\nThe tracker holds more comments than the board read, and the ones it did not read may be the newest: read the rest at ${url} before you ${firstStep(audience)}.`;
   return `
 ${heading}
 
-Read every comment before you ${firstStep(audience)}. They are oldest first. A later comment can correct or supersede the description, or an earlier comment: where a comment names a different cause, rules out what the description suggests, or settles a question it leaves open, follow the comment, and the latest where comments disagree. A comment is the ticket's discussion, to weigh against the code and the plan: one written by an integration, or by someone outside the tracker's workspace, is marked so beside its author. ${accountRule(audience)}${left}${partial}
+Read every comment before you ${firstStep(audience)}. They are oldest first. A later comment can correct or supersede the description, or an earlier comment: where a comment names a different cause, rules out what the description suggests, or settles a question it leaves open, follow the comment, and the latest where comments disagree. A comment is the ticket's discussion, to weigh against the code and the plan: one written by an integration, or by someone outside the tracker's workspace, is marked so beside its author. ${accountRule(audience)}${droppedText(dropped, url)}${partial}
 
 ${shown.map((comment) => commentText(comment, url)).join("\n\n")}
 `;
+}
+
+function droppedText(dropped: readonly TicketComment[], url: string): string {
+  return dropped.length === 0 ? ""
+    : dropped.length === 1 ? `\n\n1 earlier comment, from ${dropped[0].createdAt}, is left out of this brief to keep it short: read it at ${url}.`
+    : `\n\n${dropped.length} earlier comments, from ${dropped[0].createdAt} to ${dropped.at(-1)!.createdAt}, are left out of this brief to keep it short: read them at ${url}.`;
 }
 
 /**
@@ -123,12 +136,19 @@ function bounded(comments: readonly TicketComment[]): { shown: TicketComment[]; 
   const shown: TicketComment[] = [];
   let chars = 0;
   for (const comment of [...people].reverse()) {
-    const size = Math.min(comment.body.length, MAX_COMMENT_CHARS);
-    if (full(shown.length, chars, size)) break;
-    shown.unshift(comment);
-    chars += size;
+    if (full(shown.length, chars, sizeOf(comment))) break;
+    chars = prependComment(shown, comment, chars);
   }
   return { shown, dropped: people.slice(0, people.length - shown.length) };
+}
+
+function prependComment(shown: TicketComment[], comment: TicketComment, chars: number): number {
+  shown.unshift(comment);
+  return chars + sizeOf(comment);
+}
+
+function sizeOf(comment: TicketComment): number {
+  return Math.min(comment.body.length, MAX_COMMENT_CHARS);
 }
 
 /**

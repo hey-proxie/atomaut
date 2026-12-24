@@ -88,11 +88,18 @@ export function removeUntilSettled(dir: string, {
   report = (line: string) => console.error(line),
 }: RemovalPlan = {}): void {
   const refusals: string[] = [];
+  if (removedInRounds(dir, { remove, attempts, pauseMs, settleMs, refusals })) return;
+  if (existsSync(dir)) report(`git-sandbox: ${describeSurvivor(dir)} (pid ${process.pid}, ${attempts} removals ${pauseMs}ms apart, last refusal: ${refusals.at(-1) ?? "none"})`);
+}
+
+type Rounds = { remove: (dir: string) => void; attempts: number; pauseMs: number; settleMs: number; refusals: string[] };
+
+function removedInRounds(dir: string, { remove, attempts, pauseMs, settleMs, refusals }: Rounds): boolean {
   for (let round = 1; round <= attempts; round++) {
     if (round > 1) pause(pauseMs);
-    if (removeAndSettle(dir, { remove, settleMs, refusals })) return;
+    if (removeAndSettle(dir, { remove, settleMs, refusals })) return true;
   }
-  if (existsSync(dir)) report(`git-sandbox: ${describeSurvivor(dir)} (pid ${process.pid}, ${attempts} removals ${pauseMs}ms apart, last refusal: ${refusals.at(-1) ?? "none"})`);
+  return false;
 }
 
 /** Removes `dir` once with `remove`, noting in `refusals` the code of a transient refusal, and says whether it then stays gone for `settleMs`. */

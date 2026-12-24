@@ -54,17 +54,21 @@ export function readOwnLogin(run: (args: string[]) => string): string | null {
  * request, a repository `snapshots` cannot read, and an answer without the pull request. Null is never "no feedback". The pull request is the repository's snapshot's, shared with every other reader.
  * @param url the pull request's web address
  * @param self the account whose own feedback is left out
- * @param snapshots the snapshots of the repositories the pull request is read from
- * @param policy the core policy that decides which checks are red and which are settled
- * @param alsoIgnore further accounts whose feedback is left out
- * @param reviewComments the matchers that name a review comment at the head
+ * @param options the snapshots, the policy and the further accounts and matchers, each named below
+ * @param options.snapshots the snapshots of the repositories the pull request is read from
+ * @param options.policy the core policy that decides which checks are red and which are settled
+ * @param options.alsoIgnore further accounts whose feedback is left out
+ * @param options.reviewComments the matchers that name a review comment at the head
  */
-export async function readPullFeedback(url: string, self: string, snapshots: PullSnapshots, policy: CodeHostPolicy, alsoIgnore: readonly string[] = [], reviewComments: readonly ReviewCommentMatcher[] = []):
+export async function readPullFeedback(url: string, self: string, { snapshots, policy, alsoIgnore = [], reviewComments = [] }: PullFeedbackAsk):
   Promise<PullFeedback | null> {
   const pull = pullOf(url);
   if (pull === null) return null;
   return feedbackOrNull(pull, snapshots, { self, policy, alsoIgnore, reviewComments });
 }
+
+/** What {@link readPullFeedback} is asked besides the address and the account: the snapshots it is answered from, the policy, and the accounts and matchers it takes. */
+type PullFeedbackAsk = { snapshots: PullSnapshots; policy: CodeHostPolicy; alsoIgnore?: readonly string[]; reviewComments?: readonly ReviewCommentMatcher[] };
 
 /** What {@link readPullFeedback} is asked besides the pull request and its snapshots: the account to leave out, the accounts to ignore too, the policy and the review-comment matchers. */
 type FeedbackAsk = { self: string; policy: CodeHostPolicy; alsoIgnore: readonly string[]; reviewComments: readonly ReviewCommentMatcher[] };

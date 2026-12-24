@@ -9,7 +9,8 @@ import { recordHandedBackNote } from "./queue-pull-heads.ts";
  * its own reason, one that failed or concluded, and one that is over keep their own words. PURE.
  * @param queue the queue holding the run
  * @param key the ticket key of the run the note is for
- * @param note the reviewer-dialog note, or null when the next look found no dialog
- * @param now the time the note is recorded at, when given
+ * @param options the reviewer-dialog note, and the time the note is recorded at, when given
+ * @param options.note the reviewer-dialog note, or null when the next look found no dialog
+ * @param options.now the time the note is recorded at, when given
  */
-export const recordReviewerDialog = (queue: Queue, key: string, note: string | null, now?: number): Queue => recordHandedBackNote(queue, key, note, isReviewerDialogNote, now);
+export const recordReviewerDialog = (queue: Queue, key: string, { note, now }: { note: string | null; now?: number }): Queue => recordHandedBackNote(queue, key, { note, isOwn: isReviewerDialogNote, now });

@@ -158,9 +158,7 @@ export function shownWriter<Run extends WriterRun>(run: Run): Omit<Run, "started
  * @param ci the run's CI, when the board has it
  */
 export function listEntry(entry: Entry, ci?: CiView): QueueListEntry {
-  const unread = unreadFields(entry);
-  const fields = LIST_FIELDS.filter((field) => entry[field] !== undefined && !unread.includes(field));
-  const { ticket: { key, title, url, branch }, ticketChanges, talkFrom, stepPaths, cycleRound, ...kept } = Object.fromEntries(fields.map((field) => [field, entry[field]])) as unknown as Entry;
+  const { ticket: { key, title, url, branch }, ticketChanges, talkFrom, stepPaths, cycleRound, ...kept } = listedFieldsOf(entry);
   return {
     ...kept, ticket: { key, title, url, branch },
     ...(cycleRound ? { cycleRound: { id: cycleRound.id } } : {}),
@@ -169,6 +167,12 @@ export function listEntry(entry: Entry, ci?: CiView): QueueListEntry {
     ...(talkFrom ? { talkFrom: listEntry(talkFrom as Entry) } : {}),
     ...(ci === undefined ? {} : { ci }),
   };
+}
+
+function listedFieldsOf(entry: Entry): Entry {
+  const unread = unreadFields(entry);
+  const fields = LIST_FIELDS.filter((field) => entry[field] !== undefined && !unread.includes(field));
+  return Object.fromEntries(fields.map((field) => [field, entry[field]])) as unknown as Entry;
 }
 
 /**

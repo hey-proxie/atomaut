@@ -25,7 +25,7 @@ test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and d
   inTempDir("a11y-primary-build-", (root) => {
     buildablePrimary(root);
     const built: string[] = [];
-    updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; }, (cwd) => built.push(cwd));
+    updatePrimary(root, { run: (args) => { calls.push(args); return "abc123\n"; }, runAt: (cwd) => built.push(cwd) });
     assert.deepEqual(built, [root], "the build runs, once, in the primary");
     const order = calls.map((c) => c[0]);
     assert.deepEqual(order, [...UPDATE_PRIMARY_VERBS],
@@ -38,8 +38,7 @@ test("#749 a FAILED build throws, naming what it means, and does NOT roll the ch
     buildablePrimary(root);
     const calls: string[][] = [];
     assert.throws(
-      () => updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; },
-        () => { throw Object.assign(new Error("boom"), { status: 2 }); }),
+      () => updatePrimary(root, { run: (args) => { calls.push(args); return "abc123\n"; }, runAt: () => { throw Object.assign(new Error("boom"), { status: 2 }); } }),
       /worktree resolves THIS checkout's dist/,
       "the message must say what a stale dist DOES, not merely that a build failed");
     assert.ok(calls.some((c) => c[0] === "checkout"),
@@ -54,7 +53,7 @@ test("#749 MUTATION TARGET: without the build call the source moves and dist doe
   inTempDir("a11y-primary-mutation-", (root) => {
     buildablePrimary(root);
     const built: string[] = [];
-    updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; }, (cwd) => built.push(cwd));
+    updatePrimary(root, { run: (args) => { calls.push(args); return "abc123\n"; }, runAt: (cwd) => built.push(cwd) });
     assert.notDeepEqual(built, [], "if this passes with an empty list, the build is no longer wired");
   });
 });
@@ -69,7 +68,7 @@ function driveUpdate(reply: (args: string[]) => string) {
   const calls: string[][] = [];
   inTempDir("a11y-primary-main-", (root) => {
     buildablePrimary(root);
-    updatePrimary(root, (args) => { calls.push(args); return reply(args); }, () => {});
+    updatePrimary(root, { run: (args) => { calls.push(args); return reply(args); }, runAt: () => {} });
   });
   return calls;
 }
@@ -151,7 +150,7 @@ function driveMove(changedAnswer: string[], npm: (args: string[]) => void = () =
     const changed = (range: string[], pathspec: string[]) => { asked.push({ range, pathspec }); return changedAnswer; };
     const attempt = () => {
       try {
-        updatePrimary(root, run, (_cwd, args) => { npmCalls.push(args); npm(args); }, changed);
+        updatePrimary(root, { run: run, runAt: (_cwd, args) => { npmCalls.push(args); npm(args); }, changed: changed });
       } catch (error) {
         thrown = error;
       }
@@ -194,8 +193,7 @@ test("#1384 a HEAD that did not move asks no lockfile question at all", () => {
   const asked: Asked[] = [];
   inTempDir("a11y-primary-unmoved-", (root) => {
     buildablePrimary(root);
-    updatePrimary(root, () => "same333\n", (_cwd, args) => npmCalls.push(args),
-      (range, pathspec) => { asked.push({ range, pathspec }); return ["pnpm-lock.yaml"]; });
+    updatePrimary(root, { run: () => "same333\n", runAt: (_cwd, args) => npmCalls.push(args), changed: (range, pathspec) => { asked.push({ range, pathspec }); return ["pnpm-lock.yaml"]; } });
   });
   assert.deepEqual(asked, [], "a range from a commit to itself is empty by construction, so it is not asked");
   assert.deepEqual(npmCalls, [["pnpm", "run", "build"]]);
@@ -293,7 +291,7 @@ test("#2781 ACCEPTANCE: a tracked edit that CONFLICTS with a newer origin/main m
   inPrimaryAndOrigin(({ primary, advance }) => {
     writeFileSync(join(primary, "a.txt"), "an interactive session's edit\n");
     advance();
-    assert.throws(() => updatePrimary(primary, undefined, () => {}), /would be overwritten|local changes/i,
+    assert.throws(() => updatePrimary(primary, { run: undefined, runAt: () => {} }), /would be overwritten|local changes/i,
       "the failure the journal recorded 2,652 times is reproduced, not assumed");
     const drift = readPrimaryDrift(primary)!;
     assert.deepEqual({ behind: drift.behind, dirty: drift.dirty }, { behind: 1, dirty: ["a.txt"] });
@@ -367,7 +365,7 @@ test("HEY-224 a checkout whose package.json declares no build script is moved an
   inTempDir("a11y-primary-nobuild-", (root) => {
     mkdirSync(join(root, ".git"));
     const built: string[][] = [];
-    const move = () => updatePrimary(root, () => "abc123\n", (_cwd, argv) => built.push(argv), () => []);
+    const move = () => updatePrimary(root, { run: () => "abc123\n", runAt: (_cwd, argv) => built.push(argv), changed: () => [] });
     assert.equal(move(), "abc123", "the move itself succeeds with no package.json");
     writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "true" } }));
     move();

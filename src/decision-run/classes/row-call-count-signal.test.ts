@@ -114,7 +114,7 @@ async function tierOf(order: ServeOrder, decide?: NonNullable<Parameters<typeof 
     ledgerPath: join(fresh(), "wake-ledger"), projectDir, gh: () => "", scopeOf: () => ROW_SCOPE, roleBrief: () => "# product-manager",
     classesDir: CLASSES_DIR, port: () => port, now: () => Date.parse("2026-10-12T10:00:00.000Z"), decisionDeps: { host: {} },
     exec: async () => ({ exitCode: 0, stdout: reply, timedOut: false }),
-    decide: decide === undefined ? undefined : async (...args) => { asked.push(JSON.stringify(Object.keys(args[2]))); return decide(...args); },
+    decide: decide === undefined ? undefined : async (...args) => { asked.push(JSON.stringify(Object.keys(args[1].questions))); return decide(...args); },
   });
   return { tier: served.get(order.causeKey)?.tier, asked };
 }

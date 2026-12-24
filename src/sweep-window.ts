@@ -140,16 +140,18 @@ function attempt(what: string, write: () => void, report: (line: string) => void
  * @param reads.repos the code repositories whose pull requests are read
  */
 export function readSweepWindows({ run = gh, repo = REPO, repos = homeProjectDeclaration().code }: SweepReads = {}): SweepRow[] | null {
-  return lookup(() => {
-    const sweeps = listClaimedRows({ run, repo }).filter((row) => declaresSweep(String(row.body ?? "")));
-    if (sweeps.length === 0) return [];
-    const regions = new Map((claimedRegionsOf(sweeps) ?? []).map((region) => [region.number, region.files]));
-    const opened = prOpenTimes({ run, repo, repos });
-    return sweeps.filter((row) => regions.has(row.number)).map((row) => {
-      const { claimedAt, reported } = claimOf(row.number, { run, repo });
-      const prAt = opened.get(row.number);
-      return { number: row.number, session: sessionOf(row), files: regions.get(row.number) as string[], claimedAt, prOpenedAt: prAt === undefined ? null : Math.max(prAt, claimedAt), reported };
-    });
+  return lookup(() => claimedSweepRows({ run, repo, repos }));
+}
+
+function claimedSweepRows({ run, repo, repos }: Required<SweepReads>): SweepRow[] {
+  const sweeps = listClaimedRows({ run, repo }).filter((row) => declaresSweep(String(row.body ?? "")));
+  if (sweeps.length === 0) return [];
+  const regions = new Map((claimedRegionsOf(sweeps) ?? []).map((region) => [region.number, region.files]));
+  const opened = prOpenTimes({ run, repo, repos });
+  return sweeps.filter((row) => regions.has(row.number)).map((row) => {
+    const { claimedAt, reported } = claimOf(row.number, { run, repo });
+    const prAt = opened.get(row.number);
+    return { number: row.number, session: sessionOf(row), files: regions.get(row.number) as string[], claimedAt, prOpenedAt: prAt === undefined ? null : Math.max(prAt, claimedAt), reported };
   });
 }
 
@@ -225,13 +227,16 @@ export function sweepFreezeAtClaim({ myFiles, issueNumber, reads = {}, now = Dat
 export function reportSweepWindows(sweeps: SweepRow[], { now, repo = REPO, run = gh, io = {} }: { now: number; repo?: string; run?: (args: string[]) => string; io?: ReportIo }): void {
   const { comment = (row, body) => void rows().commentOnIssue({ repo, issue: row, body, run }), record = recordFailures,
     logPath = () => stateEntryPath(FAILURE_LEDGER_FILE), report = (line) => process.stderr.write(`${line}\n`) } = io;
-  for (const sweep of sweeps) {
-    const state = stateOf(sweep, now);
-    if (state === "stalled" && !sweep.reported.stalled) attempt(`report #${sweep.number} stalled`, () => comment(sweep.number, stalledText(sweep)), report);
-    if (state === "overrun" && !sweep.reported.overrun) {
-      attempt(`record #${sweep.number}'s overrun`, () => record({ logPath: logPath(), events: [{ classKey: SWEEP_WINDOW_RELEASED_KIND, ref: `${repo}#${sweep.number}` }], now }), report);
-      attempt(`tell #${sweep.number}'s holder it overran`, () => comment(sweep.number, overrunText(sweep)), report);
-    }
+  for (const sweep of sweeps) reportOneSweep(sweep, { now, repo, writes: { comment, record, logPath, report } });
+}
+
+function reportOneSweep(sweep: SweepRow, { now, repo, writes }: { now: number; repo: string; writes: Required<ReportIo> }): void {
+  const { comment, record, logPath, report } = writes;
+  const state = stateOf(sweep, now);
+  if (state === "stalled" && !sweep.reported.stalled) attempt(`report #${sweep.number} stalled`, () => comment(sweep.number, stalledText(sweep)), report);
+  if (state === "overrun" && !sweep.reported.overrun) {
+    attempt(`record #${sweep.number}'s overrun`, () => record({ logPath: logPath(), events: [{ classKey: SWEEP_WINDOW_RELEASED_KIND, ref: `${repo}#${sweep.number}` }], now }), report);
+    attempt(`tell #${sweep.number}'s holder it overran`, () => comment(sweep.number, overrunText(sweep)), report);
   }
 }
 

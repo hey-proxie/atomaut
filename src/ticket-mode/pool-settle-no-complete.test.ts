@@ -46,14 +46,23 @@ async function doneRun(source: TicketSource) {
  */
 async function logged(act: () => Promise<void>): Promise<string> {
   const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await runWhileRecording(lines, act);
+  return lines.join("");
+}
+
+async function runWhileRecording(lines: string[], act: () => Promise<void>): Promise<void> {
+  const restore = recordStderr(lines);
   try {
     await act();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return lines.join("");
+}
+
+function recordStderr(lines: string[]): () => void {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 /**

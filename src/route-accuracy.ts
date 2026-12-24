@@ -99,33 +99,52 @@ const EXIT = { REPORTED: 0, CANNOT_READ: 2 };
 
 async function main(): Promise<void> {
   refuseUnknownFlags(["--log=", "--repos=", "--ref="], { entry: import.meta.url, command: "node src/route-accuracy.ts" });
-  const logPath = flagValue(process.argv, "log") ?? await (async () => {
-    try {
-      const { stateEntryPath } = await import("./host-config.ts");
-      const { decisionLogPathFrom } = await import("./decision-provider.ts");
-      return decisionLogPathFrom(stateEntryPath("wake-ledger"));
-    } catch (err) {
-      return cannotRead(`the decision log's place could not be worked out (${(err as Error)?.name ?? "unknown error"}); pass --log=<path>.`);
-    }
-  })();
+  const logPath = flagValue(process.argv, "log") ?? await decisionLogPathOrExit();
   const repos = (flagValue(process.argv, "repos") ?? "").split(",").filter((repo) => repo !== "");
   const { decisions, unreadable } = routingDecisionsIn(readLog(logPath));
-  if (decisions.length > 0 && repos.length === 0) cannotRead("--repos=<path>,<path> names the checkouts whose merged pull requests the rows are joined to; without it every row would read as unmerged.");
-  const nothing: Criteria = { scoreExamples: [], exampleRows: new Set() };
-  if (decisions.length === 0) {
-    process.stdout.write(`${formatRouteAccuracy(routeAccuracy([], new Map(), nothing, unreadable))}\n`);
-    process.exit(EXIT.REPORTED);
-  }
-  const route = await import("./engineer-route.ts");
-  const criteria = criteriaOf({ score: route.SCORE_LEVEL_DATA, others: [route.MECHANICAL_DATA.yes, route.MECHANICAL_DATA.no, route.SUBSYSTEMS_DATA.yes, route.SUBSYSTEMS_DATA.no, route.DEBUGGING_DATA.yes, route.DEBUGGING_DATA.no] });
-  let merges: Map<number, MergedDiff>;
+  requireReposFor({ decisions, repos });
+  if (decisions.length === 0) reportNoDecisions(unreadable);
+  const criteria = await criteriaFromEngineerRoute();
+  const merges = mergesOrExit({ decisions, repos });
+  process.stdout.write(`${formatRouteAccuracy(routeAccuracy(decisions, merges, { criteria: criteria, unreadable: unreadable }))}\n`);
+  process.exit(EXIT.REPORTED);
+}
+
+async function decisionLogPathOrExit(): Promise<string> {
   try {
-    merges = mergesOf(new Set(decisions.map(({ row }) => row)), repos, { ref: flagValue(process.argv, "ref") });
+    return await decisionLogPathOfHost();
+  } catch (err) {
+    return cannotRead(`the decision log's place could not be worked out (${(err as Error)?.name ?? "unknown error"}); pass --log=<path>.`);
+  }
+}
+
+async function decisionLogPathOfHost(): Promise<string> {
+  const { stateEntryPath } = await import("./host-config.ts");
+  const { decisionLogPathFrom } = await import("./decision-provider.ts");
+  return decisionLogPathFrom(stateEntryPath("wake-ledger"));
+}
+
+function requireReposFor({ decisions, repos }: { decisions: RoutingDecision[]; repos: string[]; }): void {
+  if (decisions.length > 0 && repos.length === 0) cannotRead("--repos=<path>,<path> names the checkouts whose merged pull requests the rows are joined to; without it every row would read as unmerged.");
+}
+
+function reportNoDecisions(unreadable: number): void {
+  const nothing: Criteria = { scoreExamples: [], exampleRows: new Set() };
+  process.stdout.write(`${formatRouteAccuracy(routeAccuracy([], new Map(), { criteria: nothing, unreadable: unreadable }))}\n`);
+  process.exit(EXIT.REPORTED);
+}
+
+async function criteriaFromEngineerRoute(): Promise<Criteria> {
+  const route = await import("./engineer-route.ts");
+  return criteriaOf({ score: route.SCORE_LEVEL_DATA, others: [route.MECHANICAL_DATA.yes, route.MECHANICAL_DATA.no, route.SUBSYSTEMS_DATA.yes, route.SUBSYSTEMS_DATA.no, route.DEBUGGING_DATA.yes, route.DEBUGGING_DATA.no] });
+}
+
+function mergesOrExit({ decisions, repos }: { decisions: RoutingDecision[]; repos: string[]; }): Map<number, MergedDiff> {
+  try {
+    return mergesOf(new Set(decisions.map(({ row }) => row)), repos, { ref: flagValue(process.argv, "ref") });
   } catch (err) {
     return cannotRead(`git could not read a repository's merges (${(err as Error)?.message?.split("\n")[0] ?? "unknown error"}).`);
   }
-  process.stdout.write(`${formatRouteAccuracy(routeAccuracy(decisions, merges, criteria, unreadable))}\n`);
-  process.exit(EXIT.REPORTED);
 }
 
 function cannotRead(message: string): never {
@@ -260,64 +279,100 @@ function unmeasuredRows(reading: AccuracyReading): string[] {
  * A merged diff is the ground truth that already exists, since the criteria were themselves written from the merge that settled each answer.
  * @param decisions the provider's routing decisions, one per ask
  * @param merges the merged diff of each row that has one
- * @param criteria the criteria's view from {@link criteriaOf}
- * @param unreadable the count of log lines that could not be read
+ * @param options the criteria's view from {@link criteriaOf}, and the count of log lines that could not be read
+ * @param options.criteria the criteria's view from {@link criteriaOf}
+ * @param options.unreadable the count of log lines that could not be read
  */
-export function routeAccuracy(decisions: readonly RoutingDecision[], merges: ReadonlyMap<number, MergedDiff>, criteria: Criteria, unreadable = 0): AccuracyReading {
+export function routeAccuracy(decisions: readonly RoutingDecision[], merges: ReadonlyMap<number, MergedDiff>, options: { criteria: Criteria; unreadable?: number; }): AccuracyReading {
+  const { criteria, unreadable = 0 } = options;
+  const { latest, asks } = latestOf(decisions);
+  const joined = joinRows({ latest, merges, criteria });
+  const questions = SCORED.map((question): QuestionReading => readQuestion({ question, measured: joined.measured, latest, merges, criteria }));
+  return {
+    ...summaryOf({ decisions, asks, joined }),
+    questions,
+    notMeasured: notMeasuredRows(),
+    unreadable,
+  };
+}
+
+function latestOf(decisions: readonly RoutingDecision[]): { latest: Map<number, RoutingDecision>; asks: Map<number, number>; } {
   const latest = new Map<number, RoutingDecision>();
   const asks = new Map<number, number>();
-  for (const decision of decisions) {
-    asks.set(decision.row, (asks.get(decision.row) ?? 0) + 1);
-    const had = latest.get(decision.row);
-    if (had === undefined || decision.at >= had.at) latest.set(decision.row, decision);
-  }
-  const named = (rows: number[]): { row: number; asks: number }[] => rows.sort((a, b) => a - b).map((row) => ({ row, asks: asks.get(row) ?? 0 }));
+  for (const decision of decisions) noteDecision(decision, latest, asks);
+  return { latest, asks };
+}
+
+function noteDecision(decision: RoutingDecision, latest: Map<number, RoutingDecision>, asks: Map<number, number>): void {
+  asks.set(decision.row, (asks.get(decision.row) ?? 0) + 1);
+  const had = latest.get(decision.row);
+  if (had === undefined || decision.at >= had.at) latest.set(decision.row, decision);
+}
+
+function joinRows({ latest, merges, criteria }: { latest: ReadonlyMap<number, RoutingDecision>; merges: ReadonlyMap<number, MergedDiff>; criteria: Criteria; }): { rows: number[]; heldOut: number[]; unjoined: number[]; measured: number[]; } {
   const rows = [...latest.keys()];
   const heldOut = rows.filter((row) => criteria.exampleRows.has(row));
   const unjoined = rows.filter((row) => !criteria.exampleRows.has(row) && !merges.has(row));
   const measured = rows.filter((row) => !criteria.exampleRows.has(row) && merges.has(row));
+  return { rows, heldOut, unjoined, measured };
+}
 
-  const questions = SCORED.map((question): QuestionReading => {
-    const tallies = BUCKET_LABELS.map((): Tally => ({ n: 0, agreed: 0, near: 0 }));
-    const noAnswer: number[] = [];
-    for (const row of measured) {
-      const given = latest.get(row)?.answers[question];
-      const diff = merges.get(row);
-      if (given === undefined || diff === undefined) {
-        noAnswer.push(row);
-        continue;
-      }
-      const tally = tallies[bucketOf(given.confidence)];
-      tally.n += 1;
-      if (question === "score") {
-        const scored = scoreAnswer(given, diff, criteria);
-        tally.agreed += scored.agreed;
-        tally.near += scored.near;
-      } else if ((given.value === "yes") === truthMechanical(diff)) tally.agreed += 1;
-    }
-    const withNear = question === "score";
-    const sum = (list: Tally[]): Tally => list.reduce((a, t) => ({ n: a.n + t.n, agreed: a.agreed + t.agreed, near: a.near + t.near }), { n: 0, agreed: 0, near: 0 });
-    const floorAt = BUCKET_EDGES.length - 1;
-    return {
-      question,
-      buckets: tallies.map((tally, i) => bucketFrom(BUCKET_LABELS[i], tally, { withNear })),
-      underFloor: bucketFrom(`under ${edgeLabel(FLOOR)}`, sum(tallies.slice(0, floorAt + 1)), { withNear }),
-      atOrOver: bucketFrom(`${edgeLabel(FLOOR)} and over`, sum(tallies.slice(floorAt + 1)), { withNear }),
-      noAnswer: noAnswer.sort((a, b) => a - b),
-    };
-  });
-
+function summaryOf({ decisions, asks, joined }: { decisions: readonly RoutingDecision[]; asks: ReadonlyMap<number, number>; joined: { rows: number[]; heldOut: number[]; unjoined: number[]; measured: number[]; }; }) {
   return {
     decisions: decisions.length,
-    rows: rows.length,
-    repeated: named(rows.filter((row) => (asks.get(row) ?? 0) > 1)),
-    heldOut: named(heldOut),
-    unjoined: named(unjoined),
-    measured: measured.length,
-    questions,
-    notMeasured: (Object.entries(NOT_MEASURED) as [keyof typeof NOT_MEASURED, string][]).map(([question, why]) => ({ question, why })),
-    unreadable,
+    rows: joined.rows.length,
+    repeated: namedRows(joined.rows.filter((row) => (asks.get(row) ?? 0) > 1), asks),
+    heldOut: namedRows(joined.heldOut, asks),
+    unjoined: namedRows(joined.unjoined, asks),
+    measured: joined.measured.length,
   };
+}
+
+function namedRows(rows: number[], asks: ReadonlyMap<number, number>): { row: number; asks: number }[] {
+  return rows.sort((a, b) => a - b).map((row) => ({ row, asks: asks.get(row) ?? 0 }));
+}
+
+function readQuestion({ question, measured, latest, merges, criteria }: { question: Scored; measured: number[]; latest: ReadonlyMap<number, RoutingDecision>; merges: ReadonlyMap<number, MergedDiff>; criteria: Criteria; }): QuestionReading {
+  const tallies = BUCKET_LABELS.map((): Tally => ({ n: 0, agreed: 0, near: 0 }));
+  const noAnswer: number[] = [];
+  for (const row of measured) {
+    const outcome = outcomeOf({ row, question, latest, merges, criteria });
+    if (outcome === undefined) noAnswer.push(row);
+    else tallies[outcome.bucket] = addOutcome(tallies[outcome.bucket], outcome);
+  }
+  return questionReadingOf({ question, tallies, noAnswer });
+}
+
+type Outcome = { bucket: number; agreed: number; near: number };
+
+function outcomeOf({ row, question, latest, merges, criteria }: { row: number; question: Scored; latest: ReadonlyMap<number, RoutingDecision>; merges: ReadonlyMap<number, MergedDiff>; criteria: Criteria; }): Outcome | undefined {
+  const given = latest.get(row)?.answers[question];
+  const diff = merges.get(row);
+  if (given === undefined || diff === undefined) return undefined;
+  const bucket = bucketOf(given.confidence);
+  if (question === "score") return { bucket, ...scoreAnswer(given, diff, criteria) };
+  return { bucket, agreed: (given.value === "yes") === truthMechanical(diff) ? 1 : 0, near: 0 };
+}
+
+function addOutcome(tally: Tally, outcome: Outcome): Tally {
+  return { n: tally.n + 1, agreed: tally.agreed + outcome.agreed, near: tally.near + outcome.near };
+}
+
+function questionReadingOf({ question, tallies, noAnswer }: { question: Scored; tallies: Tally[]; noAnswer: number[]; }): QuestionReading {
+  const withNear = question === "score";
+  const sum = (list: Tally[]): Tally => list.reduce((a, t) => ({ n: a.n + t.n, agreed: a.agreed + t.agreed, near: a.near + t.near }), { n: 0, agreed: 0, near: 0 });
+  const floorAt = BUCKET_EDGES.length - 1;
+  return {
+    question,
+    buckets: tallies.map((tally, i) => bucketFrom(BUCKET_LABELS[i], tally, { withNear })),
+    underFloor: bucketFrom(`under ${edgeLabel(FLOOR)}`, sum(tallies.slice(0, floorAt + 1)), { withNear }),
+    atOrOver: bucketFrom(`${edgeLabel(FLOOR)} and over`, sum(tallies.slice(floorAt + 1)), { withNear }),
+    noAnswer: noAnswer.sort((a, b) => a - b),
+  };
+}
+
+function notMeasuredRows(): AccuracyReading["notMeasured"] {
+  return (Object.entries(NOT_MEASURED) as [keyof typeof NOT_MEASURED, string][]).map(([question, why]) => ({ question, why }));
 }
 
 function scoreAnswer(given: Given, diff: MergedDiff, criteria: Criteria): { agreed: number; near: number } {
@@ -370,19 +425,34 @@ export function routingDecisionsIn(lines: readonly unknown[]): { decisions: Rout
   const decisions: RoutingDecision[] = [];
   let unreadable = 0;
   for (const raw of lines) {
-    if (typeof raw === "string" && raw.trim() === "") continue;
-    const parsed = typeof raw === "string" ? parseDecision(raw) : { ok: true, line: raw };
-    if (!parsed.ok) { unreadable += 1; continue; }
-    const line = parsed.line;
-    if (!isRecord(line) || line.use !== "model-routing" || !isRecord(line.answers)) continue;
-    if (line.via !== "jev") continue;
-    const row = typeof line.id === "string" ? Number(ROW_ID.exec(line.id)?.[1]) : Number.NaN;
-    if (!Number.isInteger(row) || typeof line.at !== "number") { unreadable += 1; continue; }
-    const answers: RoutingDecision["answers"] = {};
-    SCORED.forEach((question) => { const given = givenOf((line.answers as Record<string, unknown>)[question]); if (given !== undefined) answers[question] = given; });
-    decisions.push({ row, at: line.at, answers });
+    const reading = readLogLine(raw);
+    if (reading.kind === "unreadable") unreadable += 1;
+    else if (reading.kind === "decision") decisions.push(reading.decision);
   }
   return { decisions, unreadable };
+}
+
+type LogLineReading = { kind: "skip" } | { kind: "unreadable" } | { kind: "decision"; decision: RoutingDecision };
+
+function readLogLine(raw: unknown): LogLineReading {
+  if (typeof raw === "string" && raw.trim() === "") return { kind: "skip" };
+  const parsed = typeof raw === "string" ? parseDecision(raw) : { ok: true, line: raw };
+  if (!parsed.ok) return { kind: "unreadable" };
+  const line = parsed.line;
+  if (!isRecord(line) || line.use !== "model-routing" || !isRecord(line.answers)) return { kind: "skip" };
+  if (line.via !== "jev") return { kind: "skip" };
+  const row = typeof line.id === "string" ? Number(ROW_ID.exec(line.id)?.[1]) : Number.NaN;
+  if (!Number.isInteger(row) || typeof line.at !== "number") return { kind: "unreadable" };
+  return { kind: "decision", decision: { row, at: line.at, answers: answersOf(line.answers) } };
+}
+
+function answersOf(raw: Record<string, unknown>): RoutingDecision["answers"] {
+  const answers: RoutingDecision["answers"] = {};
+  SCORED.forEach((question) => {
+    const given = givenOf(raw[question]);
+    if (given !== undefined) answers[question] = given;
+  });
+  return answers;
 }
 
 function parseDecision(raw: string): { ok: true; line: unknown } | { ok: false } {

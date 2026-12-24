@@ -37,7 +37,7 @@ async function planning(text: string, over: (tracker: ReturnType<typeof createFa
   const tracker = createFakeTracker([fakeTicket(PLANNED), fakeTicket(BLOCKER)]);
   const source = over(tracker);
   const tickets = [PLANNED, BLOCKER].map((key) => fakeTicket(key));
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(1), tickets, { model: "sonnet", effort: "high" }, 0, { keys: new Set([PLANNED]), choice: { model: "opus", effort: "max" }, batch: false }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(1), tickets, { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set([PLANNED]), choice: { model: "opus", effort: "max" }, batch: false } }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);

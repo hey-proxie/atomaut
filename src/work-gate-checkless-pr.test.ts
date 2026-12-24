@@ -28,7 +28,7 @@ const prOf = (over: Record<string, unknown> = {}) => ({
   number: 58, headRefOid: "0123abcd00000000", isDraft: true, statusCheckRollup: [], updatedAt: quietFor(CHECKLESS_QUIET_MINUTES + 1),
   headRefName: "agent/some-slug-3076", labels: [{ name: "session:worker-3076" }], closingIssuesReferences: [], comments: [], reviews: [], ...over,
 });
-const ordersOf = (pr: unknown): Order[] => perPullRequestOrders([pr as object], null, null, NOW) as Order[];
+const ordersOf = (pr: unknown): Order[] => perPullRequestOrders([pr as object], null, { baseTip: null, now: NOW }) as Order[];
 const checkless = (pr: unknown): Order[] => ordersOf(pr).filter((o) => o.causeKey.includes("/checkless/"));
 
 test("an open PR with an EMPTY rollup, quiet past the threshold, yields an order naming it, its head and its remedy", () => {

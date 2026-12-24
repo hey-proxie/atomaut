@@ -125,26 +125,26 @@ test("MERGED SESSION GONE -> an idle engineer, through wake's own router", () =>
   const [order] = trunkRedOrders(red({ originPr: { number: 9, title: "t", session: "worker-5" } }));
   const roster = ["worker-capture", "worker-judge", "worker-tooling"];
   const routed = routeWithFallback(order, [{ label: "worker-capture", status: "working" },
-    { label: "worker-judge", status: "idle" }, { label: "worker-tooling", status: "working" }], roster);
+    { label: "worker-judge", status: "idle" }, { label: "worker-tooling", status: "working" }], { roster });
   assert.deepEqual(routed, { label: "worker-judge" });
 });
 
 test("a session that CAN be woken is never bypassed for the pool", () => {
   const [order] = trunkRedOrders(red());
   const routed = routeWithFallback(order, [{ label: "worker-tooling", status: "idle" },
-    { label: "worker-judge", status: "idle" }], ["worker-judge", "worker-tooling"]);
+    { label: "worker-judge", status: "idle" }], { roster: ["worker-judge", "worker-tooling"] });
   assert.deepEqual(routed, { label: "worker-tooling" });
 });
 
 test("nobody at all: the refusal names BOTH the session and the fallback, and nothing is delivered", () => {
   const [order] = trunkRedOrders(red());
-  const routed = routeWithFallback(order, [{ label: "worker-tooling", status: "working" }], ["worker-tooling"]);
+  const routed = routeWithFallback(order, [{ label: "worker-tooling", status: "working" }], { roster: ["worker-tooling"] });
   assert.ok("refusal" in routed);
   assert.match(String((routed as { refusal: string }).refusal), /worker-tooling.*fallback "engineers"/s);
 });
 
 test("an order with NO fallback behaves exactly as `route` always did", () => {
-  const routed = routeWithFallback({ session: "ceo" }, [], ["worker-judge"]);
+  const routed = routeWithFallback({ session: "ceo" }, [], { roster: ["worker-judge"] });
   assert.ok("refusal" in routed);
   assert.doesNotMatch(String((routed as { refusal: string }).refusal), /fallback/);
 });

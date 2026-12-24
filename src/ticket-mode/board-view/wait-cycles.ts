@@ -66,15 +66,17 @@ export function waitCycles(entries: readonly ViewEntry[]): readonly WaitCycle[] 
   const known = cyclesOf.get(entries);
   if (known !== undefined) return known;
   const edges = edgesOf(entries);
-  const cycles = componentsOf(edges).map((members): WaitCycle => {
-    const keys = [...members].sort();
-    const inside = new Set(keys);
-    const between = edges.filter(({ from, to }) => inside.has(from) && inside.has(to));
-    const loop = loopThrough(keys[0], between);
-    return { id: keys.join(","), keys, loop, edges: between.sort((a, b) => along(loop, a.from) - along(loop, b.from) || (a.from + a.to + a.kind < b.from + b.to + b.kind ? -1 : 1)) };
-  }).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const cycles = componentsOf(edges).map((members) => cycleOf(members, edges)).sort((a, b) => (a.id < b.id ? -1 : 1));
   cyclesOf.set(entries, cycles);
   return cycles;
+}
+
+function cycleOf(members: readonly string[], edges: readonly WaitEdge[]): WaitCycle {
+  const keys = [...members].sort();
+  const inside = new Set(keys);
+  const between = edges.filter(({ from, to }) => inside.has(from) && inside.has(to));
+  const loop = loopThrough(keys[0], between);
+  return { id: keys.join(","), keys, loop, edges: between.sort((a, b) => along(loop, a.from) - along(loop, b.from) || (a.from + a.to + a.kind < b.from + b.to + b.kind ? -1 : 1)) };
 }
 
 /**
@@ -88,15 +90,26 @@ function edgesOf(entries: readonly ViewEntry[]): WaitEdge[] {
   const add = (from: string, to: string, kind: WaitEdgeKind): void => {
     if (from !== to && onBoard.has(to)) found.set(`${from}\0${to}\0${kind}`, { from, to, kind });
   };
-  for (const entry of entries) {
-    const from = entry.ticket.key;
-    if (entry.phase !== "queued") continue;
-    for (const { key } of waitsOn(entry, entries)) add(from, key, "blocked-by");
-    for (const key of overlapHolders(entry, entries)) add(from, key, "files");
-  }
+  for (const entry of entries) addWaitsOf(entry, entries, add);
   for (const [from, keys] of declaredWaits(entries)) for (const key of keys) add(from, key, "waits-on");
   return [...found.values()];
 }
+
+function addWaitsOf(entry: ViewEntry, entries: readonly ViewEntry[], add: (from: string, to: string, kind: WaitEdgeKind) => void): void {
+  const from = entry.ticket.key;
+  if (entry.phase !== "queued") return;
+  for (const { key } of waitsOn(entry, entries)) add(from, key, "blocked-by");
+  for (const key of overlapHolders(entry, entries)) add(from, key, "files");
+}
+
+type TarjanState = {
+  next: ReadonlyMap<string, readonly string[]>;
+  index: Map<string, number>;
+  low: Map<string, number>;
+  open: string[];
+  onOpen: Set<string>;
+  found: string[][];
+};
 
 /**
  * The strongly connected components of the graph that hold two tickets or more, by Tarjan's walk.
@@ -105,35 +118,41 @@ function edgesOf(entries: readonly ViewEntry[]): WaitEdge[] {
 function componentsOf(edges: readonly WaitEdge[]): string[][] {
   const next = new Map<string, string[]>();
   for (const { from, to } of edges) next.set(from, [...(next.get(from) ?? []), to]);
-  const index = new Map<string, number>();
-  const low = new Map<string, number>();
-  const open: string[] = [];
-  const onOpen = new Set<string>();
-  const found: string[][] = [];
-  const visit = (node: string): void => {
-    index.set(node, index.size);
-    low.set(node, index.get(node) ?? 0);
-    open.push(node);
-    onOpen.add(node);
-    for (const to of next.get(node) ?? []) {
-      if (!index.has(to)) {
-        visit(to);
-        low.set(node, Math.min(low.get(node) ?? 0, low.get(to) ?? 0));
-      } else if (onOpen.has(to)) {
-        low.set(node, Math.min(low.get(node) ?? 0, index.get(to) ?? 0));
-      }
+  const state: TarjanState = { next, index: new Map<string, number>(), low: new Map<string, number>(), open: [], onOpen: new Set<string>(), found: [] };
+  for (const node of next.keys()) if (!state.index.has(node)) visit(node, state);
+  return state.found;
+}
+
+function visit(node: string, state: TarjanState): void {
+  state.index.set(node, state.index.size);
+  state.low.set(node, state.index.get(node) ?? 0);
+  state.open.push(node);
+  state.onOpen.add(node);
+  followEdges(node, state);
+  if (state.low.get(node) !== state.index.get(node)) return;
+  const members = popComponent(node, state);
+  if (members.length > 1) state.found.push(members);
+}
+
+function followEdges(node: string, state: TarjanState): void {
+  for (const to of state.next.get(node) ?? []) {
+    if (!state.index.has(to)) {
+      visit(to, state);
+      state.low.set(node, Math.min(state.low.get(node) ?? 0, state.low.get(to) ?? 0));
+    } else if (state.onOpen.has(to)) {
+      state.low.set(node, Math.min(state.low.get(node) ?? 0, state.index.get(to) ?? 0));
     }
-    if (low.get(node) !== index.get(node)) return;
-    const members: string[] = [];
-    for (let member = open.pop(); member !== undefined; member = open.pop()) {
-      onOpen.delete(member);
-      members.push(member);
-      if (member === node) break;
-    }
-    if (members.length > 1) found.push(members);
-  };
-  for (const node of next.keys()) if (!index.has(node)) visit(node);
-  return found;
+  }
+}
+
+function popComponent(node: string, state: TarjanState): string[] {
+  const members: string[] = [];
+  for (let member = state.open.pop(); member !== undefined; member = state.open.pop()) {
+    members.push(member);
+    if (member === node) break;
+  }
+  for (const member of members) state.onOpen.delete(member);
+  return members;
 }
 
 /**

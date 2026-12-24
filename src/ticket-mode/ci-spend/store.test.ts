@@ -14,10 +14,10 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 const job = { labels: ["ubuntu-latest"], startedAt: "2026-10-25T10:00:00Z", completedAt: "2026-10-25T10:01:00Z" };
 const run = (id: number, status: BranchCiRun["status"], jobs: BranchCiRun["jobs"] = [job]): BranchCiRun => ({ id, headSha: `sha-${id}`, createdAt: "2026-10-25T10:00:00Z", status, jobs });
 const attempt = (of: BranchCiRun, number: number): BranchCiRun => ({ ...of, attempt: number });
-const queued = (...keys: string[]) => enqueue(emptyQueue(3), keys.map(ticket), { model: "sonnet", effort: "high" }, 0, null);
+const queued = (...keys: string[]) => enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
 
 test("A11-261: runs read are recorded by ticket, and only a completed run is settled", () => {
-  const queue = recordRuns(queued("NBF-1"), "NBF-1", [run(2, "in_progress"), run(1, "completed")], 10);
+  const queue = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(2, "in_progress"), run(1, "completed")], now: 10 });
   assert.deepEqual(runsOf(queue, "NBF-1").map(({ id }) => id).sort(), [1, 2]);
   assert.deepEqual([...settledAttempts(queue, "NBF-1")], [[1, 1]], "a completed run with no attempt is held at attempt 1");
   assert.deepEqual([...settledAttempts(queue, "NBF-2")], [], "a ticket nothing was read for has none");
@@ -32,33 +32,33 @@ test("A11-261: a run read as settled (no jobs) keeps the jobs the board holds; o
 });
 
 test("A11-261: a settled run that is running again (a re-run) keeps its old jobs but is no longer settled, so its new attempt is read next time", () => {
-  const queue = recordRuns(recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 10), "NBF-1", [run(1, "in_progress", [])], 20);
+  const queue = recordRuns(recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 }), "NBF-1", { read: [run(1, "in_progress", [])], now: 20 });
   assert.equal(runsOf(queue, "NBF-1")[0]!.jobs.length, 1);
   assert.equal(runsOf(queue, "NBF-1")[0]!.status, "in_progress");
   assert.deepEqual([...settledAttempts(queue, "NBF-1")], []);
 });
 
 test("HEY-198: a completed run is settled at the attempt held, and a newer attempt read with its jobs replaces what was held", () => {
-  const first = recordRuns(queued("NBF-1"), "NBF-1", [attempt(run(1, "completed"), 1)], 10);
+  const first = recordRuns(queued("NBF-1"), "NBF-1", { read: [attempt(run(1, "completed"), 1)], now: 10 });
   assert.deepEqual([...settledAttempts(first, "NBF-1")], [[1, 1]]);
-  const again = recordRuns(first, "NBF-1", [attempt(run(1, "completed", [job, job]), 2)], 20);
+  const again = recordRuns(first, "NBF-1", { read: [attempt(run(1, "completed", [job, job]), 2)], now: 20 });
   assert.deepEqual([runsOf(again, "NBF-1")[0]!.jobs.length, runsOf(again, "NBF-1")[0]!.attempt], [2, 2], "replaced whole, not added to");
   assert.deepEqual([...settledAttempts(again, "NBF-1")], [[1, 2]]);
 });
 
 test("HEY-198: a newer attempt that lists no jobs is recorded, so it is not read again at every sweep", () => {
-  const first = recordRuns(queued("NBF-1"), "NBF-1", [attempt(run(1, "completed", []), 1)], 10);
-  const again = recordRuns(first, "NBF-1", [attempt(run(1, "completed", []), 2)], 20);
+  const first = recordRuns(queued("NBF-1"), "NBF-1", { read: [attempt(run(1, "completed", []), 1)], now: 10 });
+  const again = recordRuns(first, "NBF-1", { read: [attempt(run(1, "completed", []), 2)], now: 20 });
   assert.deepEqual([...settledAttempts(again, "NBF-1")], [[1, 2]]);
 });
 
 test("A11-261: a run the read no longer lists stays: the ticket's total never falls because the host's list was cut", () => {
-  const queue = recordRuns(recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed"), run(2, "completed")], 10), "NBF-1", [run(2, "completed", [])], 20);
+  const queue = recordRuns(recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed"), run(2, "completed")], now: 10 }), "NBF-1", { read: [run(2, "completed", [])], now: 20 });
   assert.deepEqual(runsOf(queue, "NBF-1").map(({ id }) => id).sort(), [1, 2]);
 });
 
 test("A11-261: the warning and the hold are recorded on the ticket; the warning is kept when the hold is recorded after it", () => {
-  const read = recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 10);
+  const read = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 });
   const warned = recordBudgetStep(read, "NBF-1", { warned: 310 });
   assert.deepEqual([warned.ciSpend!["NBF-1"]!.warned, warned.ciSpend!["NBF-1"]!.held], [310, undefined]);
   const held = recordBudgetStep(warned, "NBF-1", { warned: 640, held: 2 });
@@ -68,32 +68,32 @@ test("A11-261: the warning and the hold are recorded on the ticket; the warning 
 
 test("A11-261: a ticket's record outlives its entry, and the records of tickets no longer on the queue are cut to the most recently read", () => {
   let queue = queued("NBF-1");
-  queue = recordRuns(queue, "NBF-1", [run(1, "completed")], 1);
+  queue = recordRuns(queue, "NBF-1", { read: [run(1, "completed")], now: 1 });
   const dismissed: Queue = { ...queue, entries: [] };
   assert.equal(runsOf(dismissed, "NBF-1").length, 1, "dismissing the entry keeps the ticket's CI");
   let gone: Queue = dismissed;
-  for (let n = 0; n < GONE_TICKETS_MAX + 5; n++) gone = recordRuns(gone, `OLD-${n}`, [run(n, "completed")], 100 + n);
+  for (let n = 0; n < GONE_TICKETS_MAX + 5; n++) gone = recordRuns(gone, `OLD-${n}`, { read: [run(n, "completed")], now: 100 + n });
   assert.equal(Object.keys(gone.ciSpend!).length, GONE_TICKETS_MAX);
   assert.ok(!("NBF-1" in gone.ciSpend!), "the least recently read is dropped");
   assert.ok(`OLD-${GONE_TICKETS_MAX + 4}` in gone.ciSpend!, "the most recent is kept");
-  const onQueue = recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 1);
-  const still = Object.keys(recordRuns({ ...onQueue, ciSpend: Object.fromEntries(Array.from({ length: GONE_TICKETS_MAX + 5 }, (_, n) => [`OLD-${n}`, { runs: {}, readAt: n }])) }, "NBF-1", [], 2).ciSpend!);
+  const onQueue = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 1 });
+  const still = Object.keys(recordRuns({ ...onQueue, ciSpend: Object.fromEntries(Array.from({ length: GONE_TICKETS_MAX + 5 }, (_, n) => [`OLD-${n}`, { runs: {}, readAt: n }])) }, "NBF-1", { read: [], now: 2 }).ciSpend!);
   assert.ok(still.includes("NBF-1"), "a ticket still on the queue is never cut");
 });
 
 test("A11-261: the record is saved with the queue and read back from it", () => {
   const path = join(tmpDir("ci-store-"), "queue.json");
-  saveQueue(path, recordBudgetStep(recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 10), "NBF-1", { warned: 5, held: 2 }));
+  saveQueue(path, recordBudgetStep(recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 }), "NBF-1", { warned: 5, held: 2 }));
   const loaded = loadQueue(path, 3);
   assert.deepEqual(runsOf(loaded, "NBF-1").map(({ id }) => id), [1]);
   assert.deepEqual([loaded.ciSpend!["NBF-1"]!.warned, loaded.ciSpend!["NBF-1"]!.held], [5, 2]);
 });
 
 test("HEY-122: the first full read is kept, and it, the last hold and the budget applied survive a save", () => {
-  const partial = recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 10);
+  const partial = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 });
   assert.equal(partial.ciSpend!["NBF-1"]!.historyReadAt, undefined);
-  const full = recordRuns(partial, "NBF-1", [], 20, 15);
-  const again = recordRuns(full, "NBF-1", [], 30, 25);
+  const full = recordRuns(partial, "NBF-1", { read: [], now: 20, fullSince: 15 });
+  const again = recordRuns(full, "NBF-1", { read: [], now: 30, fullSince: 25 });
   assert.equal(again.ciSpend!["NBF-1"]!.historyReadAt, 15, "the first one stands");
   const path = join(tmpDir("ci-store-"), "queue.json");
   saveQueue(path, { ...recordBudgetStep(again, "NBF-1", { held: 2, heldBudget: 300, heldAt: 40 }), ciBudget: 0 });
@@ -103,14 +103,14 @@ test("HEY-122: the first full read is kept, and it, the last hold and the budget
 });
 
 test("HEY-122: a gone ticket that ran nothing is dropped before an older one that holds runs", () => {
-  let queue: Queue = { ...recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 1), entries: [] };
-  for (let n = 0; n < GONE_TICKETS_MAX; n++) queue = recordRuns(queue, `EMPTY-${n}`, [], 100 + n, 100 + n);
+  let queue: Queue = { ...recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 1 }), entries: [] };
+  for (let n = 0; n < GONE_TICKETS_MAX; n++) queue = recordRuns(queue, `EMPTY-${n}`, { read: [], now: 100 + n, fullSince: 100 + n });
   assert.ok("NBF-1" in queue.ciSpend!, "the ticket with a total is kept");
   assert.equal(Object.keys(queue.ciSpend!).length, GONE_TICKETS_MAX);
 });
 
 test("HEY-201: the closing read is recorded once, and only on a ticket the board holds", () => {
-  const held = recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 10);
+  const held = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 });
   const closed = recordClosedRead(held, "NBF-1", 20);
   assert.equal(closed.ciSpend!["NBF-1"]!.closedReadAt, 20);
   assert.equal(recordClosedRead(closed, "NBF-1", 30), closed, "the first one stands");

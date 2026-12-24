@@ -17,6 +17,7 @@ import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
 import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained,
   type DrainDeps, type RebootHost, type StillStopped } from "./install/reboot-drain.ts";
 import { readBack } from "./install/reboot-read-back.ts";
+import { kernelReading, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./hang-settings.ts";
@@ -24,10 +25,10 @@ import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHost
 export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./hang-settings.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/reboot-drain.ts";
 export { readBack, type ReadBackDeps } from "./install/reboot-read-back.ts";
+export { kernelReading, parseRelease, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
 
 export type RebootRecord = { at: number, from: string, to: string, row?: number, readBackAt?: number };
 export type RecordStore = { read: () => RebootRecord | null, write: (record: RebootRecord | null) => void };
-export type KernelReading = { state: "newer" | "current" | "not-read", running?: string, installed?: string, why?: string };
 
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);
@@ -56,12 +57,20 @@ const realBootEntries = () => readdirSync("/boot");
  */
 export function kernelFindings({ uname = realUname, bootEntries = realBootEntries, store = recordStore, now = Date.now, bootedAt = realBootedAt, reads = realHostReads, crashSettings = true }: { uname?: () => string; bootEntries?: () => string[]; store?: () => RecordStore; now?: () => number; bootedAt?: () => number; reads?: HostReads; crashSettings?: boolean; } = {}): Finding[] {
   const preparedness = crashSettings ? [...hangConfFindings(reads), ...kdumpFindings(reads), ...crashRecordsFindings(reads)] : [];
-  let record;
-  try { record = store().read(); } catch (cause) {
-    return [{ unit: "kernel", problem: "NOT READ", detail: `the record of the last reboot could not be read (${describe(cause)}), so the 24 h loop guard is blind.` }, ...preparedness];
+  const last = lastRecordOf(store);
+  if ("unread" in last) {
+    return [{ unit: "kernel", problem: "NOT READ", detail: `the record of the last reboot could not be read (${last.unread}), so the 24 h loop guard is blind.` }, ...preparedness];
   }
-  const older = stillOlderFinding(record, kernelReading(uname, bootEntries), now());
-  return [...readBackFindings(record, bootedAt), ...older === null ? [] : [older], ...preparedness];
+  const older = stillOlderFinding(last.record, kernelReading(uname, bootEntries), now());
+  return [...readBackFindings(last.record, bootedAt), ...older === null ? [] : [older], ...preparedness];
+}
+
+function lastRecordOf(store: () => RecordStore): { record: RebootRecord | null } | { unread: string } {
+  try {
+    return { record: store().read() };
+  } catch (cause) {
+    return { unread: describe(cause) };
+  }
 }
 
 /**
@@ -70,16 +79,25 @@ export function kernelFindings({ uname = realUname, bootEntries = realBootEntrie
  * @param reads the host reads
  */
 export function crashRecordsFindings(reads: HostReads): Finding[] {
+  const refused = firstUnreadCrashRecord(reads);
+  if (refused === null) return [];
+  const { at, cause } = refused;
+  if (codeOf(cause) === "ENOENT" && at === PSTORE_ROOT) return [];
+  if (codeOf(cause) !== "EACCES" && codeOf(cause) !== "EPERM") return [standing("crash records", "NOT READ", `the crash records under ${PSTORE_ROOT} could not be checked (${describe(cause)}).`)];
+  return [asRoot(standing("crash records", "CRASH RECORDS NOT READABLE", `${at} is refused to this user, so the next crash needs root to diagnose. As root: \`${PSTORE_APPLY}\`.`), PSTORE_APPLY)];
+}
+
+function firstUnreadCrashRecord(reads: HostReads): { at: string; cause: unknown } | null {
   let at = PSTORE_ROOT;
   try {
-    for (const record of newestPstoreRecords(reads)) { at = record; reads.readFile(record); }
+    for (const record of newestPstoreRecords(reads)) {
+      at = record;
+      reads.readFile(record);
+    }
+    return null;
   } catch (cause) {
-    at = pathOf(cause) ?? at;
-    if (codeOf(cause) === "ENOENT" && at === PSTORE_ROOT) return [];
-    if (codeOf(cause) !== "EACCES" && codeOf(cause) !== "EPERM") return [standing("crash records", "NOT READ", `the crash records under ${PSTORE_ROOT} could not be checked (${describe(cause)}).`)];
-    return [asRoot(standing("crash records", "CRASH RECORDS NOT READABLE", `${at} is refused to this user, so the next crash needs root to diagnose. As root: \`${PSTORE_APPLY}\`.`), PSTORE_APPLY)];
+    return { at: pathOf(cause) ?? at, cause };
   }
-  return [];
 }
 
 /**
@@ -90,7 +108,6 @@ export function crashRecordsFindings(reads: HostReads): Finding[] {
  * @param root the archive folder to search
  */
 export function newestPstoreRecords({ listDir }: HostReads, root: string = PSTORE_ROOT): string[] {
-  const newestFirst = (names: string[]) => [...names].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   const walk = (dir: string, depth: number): string[] => {
     const names = newestFirst(listDir(dir));
     if (depth === 0) return names.map((name) => join(dir, name));
@@ -101,6 +118,10 @@ export function newestPstoreRecords({ listDir }: HostReads, root: string = PSTOR
     return [];
   };
   return walk(root, 2);
+}
+
+function newestFirst(names: string[]): string[] {
+  return [...names].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 }
 
 function walkDeeper({ dir, name, depth, walk }: { dir: string; name: string; depth: number; walk: (dir: string, depth: number) => string[]; }): string[] | null {
@@ -119,13 +140,22 @@ function walkDeeper({ dir, name, depth, walk }: { dir: string; name: string; dep
  * @param reads.readFile reads a file as text
  */
 export function kdumpFindings({ readFile }: HostReads): Finding[] {
-  let loaded;
-  try { loaded = readFile(KDUMP_LOADED_PATH).trim(); } catch (cause) {
-    return [standing("kdump", "NOT READ", `${KDUMP_LOADED_PATH} could not be read (${describe(cause)}), so whether kdump is loaded is unknown, not "yes".`)];
+  const read = kdumpLoadedText(readFile);
+  if ("unread" in read) {
+    return [standing("kdump", "NOT READ", `${KDUMP_LOADED_PATH} could not be read (${read.unread}), so whether kdump is loaded is unknown, not "yes".`)];
   }
+  const loaded = read.text;
   if (loaded === "1") return [];
   return [asRoot(standing("kdump", "KDUMP NOT LOADED",
     `${KDUMP_LOADED_PATH} reads ${loaded}: the next crash leaves the pstore excerpt and no full dump. As root: \`${KDUMP_APPLY}\`; then \`cat ${KDUMP_LOADED_PATH}\` reads 1.`), KDUMP_APPLY)];
+}
+
+function kdumpLoadedText(readFile: HostReads["readFile"]): { text: string } | { unread: string } {
+  try {
+    return { text: readFile(KDUMP_LOADED_PATH).trim() };
+  } catch (cause) {
+    return { unread: describe(cause) };
+  }
 }
 
 /**
@@ -151,71 +181,39 @@ export function stillOlderFinding(record: RebootRecord | null, reading: KernelRe
 export function recordStore(path: string = stateEntryPath("kernel-reboot.json")): RecordStore {
   return {
     read() {
-      let text;
-      try { text = readFileSync(path, "utf8"); } catch (cause) {
-        if ((cause as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw new Error(`${path} could not be read`, { cause });
-      }
-      try { return JSON.parse(text); } catch (cause) { throw new Error(`${path} is not JSON`, { cause }); }
+      const text = readRecordText(path);
+      return text === null ? null : parseRecord(path, text);
     },
     write(record) {
-      if (record === null) { rmSync(path, { force: true }); return; }
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, `${JSON.stringify(record)}\n`);
+      writeRecordFile(path, record);
     },
   };
 }
 
-/**
- * A read that was refused is `not-read`, never up to date: an unlisted `/boot` and an equal pair of kernels would otherwise look the same.
- * @param uname reads the running release
- * @param bootEntries lists the names in `/boot`
- */
-export function kernelReading(uname: () => string, bootEntries: () => string[]): KernelReading {
-  let running;
-  let entries;
-  try { running = uname().trim(); } catch (cause) { return { state: "not-read", why: `the running kernel (uname -r) could not be read: ${describe(cause)}` }; }
-  try { entries = bootEntries(); } catch (cause) { return { state: "not-read", running, why: `/boot could not be listed: ${describe(cause)}` }; }
-  const parsed = parseRelease(running);
-  if (parsed === null) return { state: "not-read", running, why: `\`${running}\` is not a kernel release this reader knows how to order` };
-  const installed = newestInstalled(entries, parsed.flavour);
-  if (installed === null) return { state: "not-read", running, why: `/boot lists no \`vmlinuz-*-${parsed.flavour}\`, so what is installed is unknown rather than equal` };
-  const order = compareNums(parseRelease(installed)?.nums ?? [], parsed.nums);
-  return { state: order > 0 ? "newer" : "current", running, installed };
+function readRecordText(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw new Error(`${path} could not be read`, { cause });
+  }
 }
 
-/**
- * Splits a release such as `7.0.0-38-generic` into its numbers and flavour.
- * @param release the kernel's release name
- * @returns the numbers and flavour, or null for a name that is not a kernel release
- */
-export function parseRelease(release: string): { nums: number[]; flavour: string; } | null {
-  const match = /^(\d+)\.(\d+)\.(\d+)-(\d+)-([a-z][\w.+]*)$/.exec(release);
-  return match === null ? null : { nums: match.slice(1, 5).map(Number), flavour: match[5] };
+function parseRecord(path: string, text: string): RebootRecord {
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    throw new Error(`${path} is not JSON`, { cause });
+  }
 }
 
-/**
- * VERSION ORDER, never string order: `7.0.0-100` is newer than `7.0.0-38`.
- * @param left the numbers of one release
- * @param right the numbers of the other
- */
-function compareNums(left: number[], right: number[]): number {
-  const at = left.findIndex((n, i) => n !== right[i]);
-  return at === -1 ? 0 : left[at] - right[at];
-}
-
-/**
- * The newest installed kernel OF THE RUNNING FLAVOUR, from the names in `/boot`. `vmlinuz`, `vmlinuz.old` and anything that is not
- * `vmlinuz-<release>` are not kernels here.
- * @param bootEntries the names in `/boot`
- * @param flavour the flavour of the running kernel
- */
-function newestInstalled(bootEntries: string[], flavour: string): string | null {
-  const releases = bootEntries.filter((n) => n.startsWith("vmlinuz-")).map((n) => n.slice("vmlinuz-".length))
-    .map((release) => ({ release, parsed: parseRelease(release) }))
-    .filter(({ parsed }) => parsed !== null && parsed.flavour === flavour);
-  if (releases.length === 0) return null;
-  return releases.reduce((best, next) => (compareNums(next.parsed?.nums ?? [], best.parsed?.nums ?? []) > 0 ? next : best)).release;
+function writeRecordFile(path: string, record: RebootRecord | null) {
+  if (record === null) {
+    rmSync(path, { force: true });
+    return;
+  }
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(record)}\n`);
 }
 
 /**
@@ -226,13 +224,21 @@ function newestInstalled(bootEntries: string[], flavour: string): string | null 
  */
 function readBackFindings(record: RebootRecord | null, bootedAt: () => number): Finding[] {
   if (record === null || record.readBackAt !== undefined) return [];
-  let booted;
-  try { booted = bootedAt(); } catch (cause) {
-    return [{ unit: "kernel", problem: "NOT READ", detail: `the boot time could not be read (${describe(cause)}), so whether the reboot recorded at ${new Date(record.at).toISOString()} has been read back is not known.` }];
+  const booted = bootTimeOf(bootedAt);
+  if ("unread" in booted) {
+    return [{ unit: "kernel", problem: "NOT READ", detail: `the boot time could not be read (${booted.unread}), so whether the reboot recorded at ${new Date(record.at).toISOString()} has been read back is not known.` }];
   }
-  if (!readBackOwed(record, booted)) return [];
+  if (!readBackOwed(record, booted.at)) return [];
   return [{ unit: "kernel", problem: "REBOOT NOT READ BACK",
     detail: `the host rebooted at ${new Date(record.at).toISOString()} (${record.from} to ${record.to}) and nothing has posted the reading yet: \`node src/host-kernel.ts --read-back\`.` }];
+}
+
+function bootTimeOf(bootedAt: () => number): { at: number } | { unread: string } {
+  try {
+    return { at: bootedAt() };
+  } catch (cause) {
+    return { unread: describe(cause) };
+  }
 }
 
 /** @returns when this boot happened, in ms */
@@ -253,19 +259,30 @@ export function readBackOwed(record: RebootRecord | null, bootedAt: number): boo
 async function main() {
   refuseUnknownFlags(["--reboot", "--read-back", "--hang-conf", "--row", "--self"], { entry: import.meta.url, command: "node src/host-kernel.ts" });
   const flags = process.argv.slice(2);
+  if (flags.includes("--hang-conf")) return printHangConf(flags);
+  if (flags.includes("--read-back")) return readBackMain();
+  if (!flags.includes("--reboot")) return printKernelNotes();
+  return rebootMain(flags);
+}
+
+function printHangConf(flags: string[]) {
+  if (flags.some((f) => f !== "--hang-conf")) return refuseHangConf();
+  process.stdout.write(HANG_CONF);
+}
+
+function refuseHangConf() {
+  process.stderr.write("node src/host-kernel.ts: --hang-conf only prints the file text; run it alone.\n");
+  process.exitCode = 1;
+}
+
+function printKernelNotes() {
+  const notes = kernelNotes();
+  process.stdout.write(notes.length === 0 ? "kernel: the running kernel is the newest installed.\n" : notes.map((n) => `kernel: ${n.problem}\n`).join(""));
+}
+
+async function rebootMain(flags: string[]) {
   const row = valueOf(flags, "--row");
   const self = valueOf(flags, "--self");
-  if (flags.includes("--hang-conf")) {
-    if (flags.some((f) => f !== "--hang-conf")) { process.stderr.write("node src/host-kernel.ts: --hang-conf only prints the file text; run it alone.\n"); process.exitCode = 1; return undefined; }
-    process.stdout.write(HANG_CONF);
-    return undefined;
-  }
-  if (flags.includes("--read-back")) return readBackMain();
-  if (!flags.includes("--reboot")) {
-    const notes = kernelNotes();
-    process.stdout.write(notes.length === 0 ? "kernel: the running kernel is the newest installed.\n" : notes.map((n) => `kernel: ${n.problem}\n`).join(""));
-    return undefined;
-  }
   const result = await drainedReboot({ run: realRun, uname: realUname, bootEntries: realBootEntries, agents: () => readAgents(), store: recordStore(),
     now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), ignoreSeats: self === undefined ? [] : [self],
     host: liveRebootHost, ticketHolds: (ignored) => ticketHolds(LIVE_TICKET_READS, ignored),
@@ -298,17 +315,20 @@ function realRun(argv: string[]): string {
  * @returns what the caller says aloud, including a deferral
  */
 export function rebootReport(result: RebootResult): string {
-  const reading = result.reading;
   switch (result.outcome) {
-    case "not-needed": return `kernel: ${reading?.running} is the newest installed; no reboot.`;
-    case "not-read": return `kernel: NOT READ -- ${reading?.why ?? result.error}; no reboot.`;
+    case "not-needed": return `kernel: ${result.reading?.running} is the newest installed; no reboot.`;
+    case "not-read": return `kernel: NOT READ -- ${result.reading?.why ?? result.error}; no reboot.`;
     case "refused-loop": return `kernel: reboot REFUSED. ${result.finding?.detail}`;
     case "timer-not-stopped": return `kernel: no reboot; the tick timer could not be stopped (${result.error}), so nothing was drained.`;
     case "starts-not-held": return `kernel: no reboot; the board's starts could not be held (${result.error}), so nothing was drained.${notPutBack(result)}`;
-    case "deferred": return `kernel: reboot DEFERRED${putBackWords(result)}. Held by: ${result.held?.join("; ")}.${notPutBack(result)}`;
+    case "deferred": return deferredReport(result);
     case "reboot-failed": return `kernel: \`${REBOOT_ARGV.join(" ")}\` failed (${result.error}); the record is put back${putBackWords(result)}.${notPutBack(result)}`;
-    default: return `kernel: rebooting from ${reading?.running} to ${reading?.installed}${untilBoot(result.host)}.`;
+    default: return `kernel: rebooting from ${result.reading?.running} to ${result.reading?.installed}${untilBoot(result.host)}.`;
   }
+}
+
+function deferredReport(result: RebootResult): string {
+  return `kernel: reboot DEFERRED${putBackWords(result)}. Held by: ${result.held?.join("; ")}.${notPutBack(result)}`;
 }
 
 /**

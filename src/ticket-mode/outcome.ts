@@ -201,13 +201,20 @@ export function checkOutcome(text: string): Checked {
  * @param text the outcome file's text
  */
 export function rereadOutcome(text: string): Checked {
-  let value: unknown;
+  const parsed = parsedFileOf(text);
+  return "refusal" in parsed ? parsed.refusal : kindOutcome(parsed.value);
+}
+
+/**
+ * The parsed file `text`, or the refusal of a text that is not JSON. PURE.
+ * @param text the outcome file's text
+ */
+function parsedFileOf(text: string): { value: unknown } | { refusal: Checked } {
   try {
-    value = JSON.parse(text);
+    return { value: JSON.parse(text) };
   } catch (err) {
-    return refuse(`the file is not JSON: ${String((err as Error)?.message ?? err).split("\n")[0]}`);
+    return { refusal: refuse(`the file is not JSON: ${String((err as Error)?.message ?? err).split("\n")[0]}`) };
   }
-  return kindOutcome(value);
 }
 
 /**
@@ -376,25 +383,54 @@ function withReason(kind: OutcomeKind, object: Record<string, unknown>, outcome:
 function pullRequests(kind: "ready-pr" | "draft-pr", object: Record<string, unknown>): Checked {
   const want = `${kind} needs prs: [{repo, url}]`;
   const { prs } = object;
-  if (prs === undefined) {
-    if (typeof object.pr !== "string") return refuse(`${want}, ${wroteInstead(object, "prs", PULL_KEYS)}`);
-    const problem = `${want}, you wrote pr`;
-    const match = PULL_URL.exec(object.pr);
-    if (match === null) return refuse(`${problem}, which is not a GitHub pull request address`);
-    return { ok: true, exact: false, outcome: pullOutcome(kind, [{ repo: match[1] ?? "", url: object.pr }], object), problem };
-  }
+  if (prs === undefined) return prFieldOutcome(kind, object, want);
   if (!Array.isArray(prs)) return refuse(`${want}, you wrote ${wrote(prs)}`);
   if (prs.length === 0) return refuse(`${want}, you wrote an empty list`);
+  return pullsOfList(kind, object, prs);
+}
+
+/**
+ * The outcome of a file that gives one `pr` address in place of `prs`: accepted as one pull request when it is a GitHub address, refused otherwise. PURE.
+ * @param kind the kind the file named
+ * @param object the fields the file wrote
+ * @param want what the contract wants, to start a refusal with
+ */
+function prFieldOutcome(kind: "ready-pr" | "draft-pr", object: Record<string, unknown>, want: string): Checked {
+  if (typeof object.pr !== "string") return refuse(`${want}, ${wroteInstead(object, "prs", PULL_KEYS)}`);
+  const problem = `${want}, you wrote pr`;
+  const match = PULL_URL.exec(object.pr);
+  if (match === null) return refuse(`${problem}, which is not a GitHub pull request address`);
+  return { ok: true, exact: false, outcome: pullOutcome(kind, [{ repo: match[1] ?? "", url: object.pr }], object), problem };
+}
+
+/**
+ * The outcome of a file whose `prs` is a non-empty list: each item read in turn, the first one that is not `{repo, url}` refused. PURE.
+ * @param kind the kind the file named
+ * @param object the fields the file wrote
+ * @param prs the list the file wrote as `prs`
+ */
+function pullsOfList(kind: "ready-pr" | "draft-pr", object: Record<string, unknown>, prs: readonly unknown[]): Checked {
   const pulls: PullRequest[] = [];
   for (const [index, item] of prs.entries()) {
-    const at = `${kind} prs[${index}]`;
-    if (!isObject(item)) return refuse(`${at} needs {repo, url}, you wrote ${wrote(item)}`);
-    const { repo, url } = item;
-    if (!nonEmpty(repo)) return refuse(`${at} needs repo: a string, ${wroteInstead(item, "repo", ["repo", "url"])}`);
-    if (!nonEmpty(url)) return refuse(`${at} needs url: a string, ${wroteInstead(item, "url", ["repo", "url"])}`);
-    pulls.push({ repo, url });
+    const refusal = pullInto(pulls, `${kind} prs[${index}]`, item);
+    if (refusal !== undefined) return refuse(refusal);
   }
   return accept(pullOutcome(kind, pulls, object));
+}
+
+/**
+ * Adds the pull request `item` of `prs` to `pulls`, or returns the words its refusal starts with: `at` names the item. PURE over `pulls`, which it fills.
+ * @param pulls the pull requests read so far, which the item is added to
+ * @param at the item's place in the file, for a refusal
+ * @param item the item the file wrote
+ */
+function pullInto(pulls: PullRequest[], at: string, item: unknown): string | undefined {
+  if (!isObject(item)) return `${at} needs {repo, url}, you wrote ${wrote(item)}`;
+  const { repo, url } = item;
+  if (!nonEmpty(repo)) return `${at} needs repo: a string, ${wroteInstead(item, "repo", ["repo", "url"])}`;
+  if (!nonEmpty(url)) return `${at} needs url: a string, ${wroteInstead(item, "url", ["repo", "url"])}`;
+  pulls.push({ repo, url });
+  return undefined;
 }
 
 /**
@@ -406,7 +442,18 @@ export function readEdit(edit: unknown): ProposedEdit | string {
   if (!isObject(edit)) return "is not an object";
   const { title, description, why } = edit;
   if (typeof why !== "string" || why.trim() === "") return "has no why";
-  const proposed: { title?: string; description?: string; why: string } = { why };
+  const text = proposedTextOf(title, description);
+  if (typeof text === "string") return text;
+  return text.title === undefined && text.description === undefined ? "proposes neither a title nor a description" : { why, ...text };
+}
+
+/**
+ * The title and description an edit proposes, each only when it is given, or why one of them is not one the board can apply. PURE.
+ * @param title the title the edit wrote, or undefined
+ * @param description the description the edit wrote, or undefined
+ */
+function proposedTextOf(title: unknown, description: unknown): { title?: string; description?: string } | string {
+  const proposed: { title?: string; description?: string } = {};
   if (title !== undefined) {
     if (!fitsTitle(title)) return `proposes a title that is not one line of 1 to ${TITLE_CHARS} characters`;
     proposed.title = title;
@@ -415,7 +462,7 @@ export function readEdit(edit: unknown): ProposedEdit | string {
     if (!fitsDescription(description)) return `proposes a description of more than ${DESCRIPTION_CHARS.toLocaleString("en-US")} characters`;
     proposed.description = description;
   }
-  return proposed.title === undefined && proposed.description === undefined ? "proposes neither a title nor a description" : proposed;
+  return proposed;
 }
 
 /**

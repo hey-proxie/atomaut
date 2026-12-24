@@ -57,13 +57,17 @@ export function personHoldVerdict(ask: Ask): { kind: "clear" } | Refusal {
  * @param ask.run the caller's own executor for the read, or none
  */
 function readEjectionOr({ number, repo, run }: Ask): { ejection: QueueEjection } | Refusal {
-  let ejection;
+  const read = readQueueEjectionOrRefusal({ number, repo, run });
+  if (read === null) return { kind: "cannot-ask", why: `the API did not return #${number}'s merge-queue history` };
+  return "kind" in read ? read : { ejection: read };
+}
+
+function readQueueEjectionOrRefusal({ number, repo, run }: Ask): QueueEjection | null | Refusal {
   try {
-    ejection = readQueueEjection({ number, repo, run });
+    return readQueueEjection({ number, repo, run });
   } catch (cause) {
     return { kind: "cannot-ask", why: `could not read #${number}'s merge-queue history: ${(cause as Error).message}` };
   }
-  return ejection === null ? { kind: "cannot-ask", why: `the API did not return #${number}'s merge-queue history` } : { ejection };
 }
 
 function heldVerdict(number: string | number, { holdEvents }: QueueEjection): { kind: "clear" } | Refusal {

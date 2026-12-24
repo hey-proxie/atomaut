@@ -43,7 +43,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  * Every tool, read tools first (the board's log, a run's pane, a host setting, the doctor and the host's budget among them), then the board's actions with its restart, the tracker's writes, the pull request tools, the ask to the arm bot (A11-506), a repository's file (A11-505) and the pairing code,
  * over `board`, with `now` as the clock. `page` is the client of the board's page, which only `pair_code` calls (A11-480), then the following of a pull request no run opened, typing into a run's pane (HEY-5), and last a pull request's checks rerun and a dependency bot asked to rebase (A11-555). `services` are the host's services, which only `restart_board` restarts (A11-504).
  */
-export const boardTools = (board: BoardClient, now: () => number = Date.now, page: BoardClient = NO_PAGE, services: ServiceControl = hostServices()): Tool[] =>
+export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE, services = hostServices() }: { now?: () => number; page?: BoardClient; services?: ServiceControl } = {}): Tool[] =>
   [...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
     ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board }), ...filingTools({ board, now })];
 
@@ -56,7 +56,7 @@ async function serveFromCommandLine(): Promise<void> {
   const refusal = startRefusal(process.env);
   if (refusal !== null) exitSaying(refusal);
   const clients = boardClientsOrExit();
-  await serveStdio({ input: process.stdin, output: process.stdout, tools: boardTools(clients.board, Date.now, clients.page), info: { name: MCP_SERVER_NAME, version: versionWords() } });
+  await serveStdio({ input: process.stdin, output: process.stdout, tools: boardTools(clients.board, { now: Date.now, page: clients.page }), info: { name: MCP_SERVER_NAME, version: versionWords() } });
 }
 
 /**

@@ -38,11 +38,12 @@ export type SessionAsksBoard = Readonly<{ stateDir: string; now: () => number; q
  * The board cannot message a session, so it lists what it asks and the session reads the list. The session runs no after-merge check: the org verifies its own work.
  *
  * @param board where the board keeps its state, its clock and its queue
- * @param method the request's HTTP method
- * @param path the request's path, without its query
- * @param query the request's query string, whose `since` is checked
+ * @param request the request, with its HTTP method, path and query string
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path, without its query
+ * @param request.query the request's query string, whose `since` is checked
  */
-export function sessionAsksRoute(board: SessionAsksBoard, method: string, path: string, query: URLSearchParams): [number, SessionAsksView] | undefined {
+export function sessionAsksRoute(board: SessionAsksBoard, { method, path, query }: Readonly<{ method: string; path: string; query: URLSearchParams }>): [number, SessionAsksView] | undefined {
   if (method !== "GET" || path !== "/api/session-asks") return undefined;
   sinceOf(query);
   const at = board.now();

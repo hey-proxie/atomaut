@@ -87,25 +87,43 @@ export type ClaimRecord = { model: string | null; session: string | null; ciFail
  * @param row the row whose facts are wanted
  */
 export function claimFacts(recordText: string, row: number): ClaimRecord {
-  const failedHeads = new Set<string>();
-  const found: ClaimRecord = { model: null, session: null, ciFailures: 0, escalated: false };
+  let scan: ClaimScan = { found: { model: null, session: null, ciFailures: 0, escalated: false }, failedHeads: new Set<string>() };
   for (const line of recordText.split("\n").filter(Boolean)) {
-    let entry: Record<string, unknown>;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (entry.kind === "arm" && entry.row === row) {
-      found.model = typeof entry.model === "string" ? entry.model : null;
-      found.session = typeof entry.session === "string" ? entry.session : null;
-      failedHeads.clear();
-    }
-    const isCiFailingContinuation = entry.kind === "continuation" && entry.claim === `row-${row}` && entry.cause === CI_FAILING_CAUSE;
-    if (isCiFailingContinuation && typeof entry.causeKey === "string") failedHeads.add(entry.causeKey);
-    if (entry.kind === ESCALATION_KIND && entry.row === row) found.escalated = true;
+    const entry = parseClaimLine(line);
+    if (entry !== undefined) scan = noteClaimLine(entry, row, scan);
   }
-  return { ...found, ciFailures: failedHeads.size };
+  return { ...scan.found, ciFailures: scan.failedHeads.size };
+}
+
+/** What {@link claimFacts} has read so far: the row's facts, and the distinct cause keys of its CI failures since the newest start. */
+type ClaimScan = { found: ClaimRecord; failedHeads: Set<string> };
+
+/**
+ * `undefined` when the line is not JSON; the parsed value otherwise.
+ * @param line one line of the claim-orders record
+ */
+function parseClaimLine(line: string): Record<string, unknown> | undefined {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+}
+
+function noteClaimLine(entry: Record<string, unknown>, row: number, scan: ClaimScan): ClaimScan {
+  if (entry.kind === "arm" && entry.row === row) return startClaim(entry, scan);
+  if (isCiFailingContinuation(entry, row) && typeof entry.causeKey === "string") scan.failedHeads.add(entry.causeKey);
+  if (entry.kind === ESCALATION_KIND && entry.row === row) return { ...scan, found: { ...scan.found, escalated: true } };
+  return scan;
+}
+
+function startClaim(arm: Record<string, unknown>, scan: ClaimScan): ClaimScan {
+  const found = { ...scan.found, model: typeof arm.model === "string" ? arm.model : null, session: typeof arm.session === "string" ? arm.session : null };
+  return { found, failedHeads: new Set<string>() };
+}
+
+function isCiFailingContinuation(entry: Record<string, unknown>, row: number): boolean {
+  return entry.kind === "continuation" && entry.claim === `row-${row}` && entry.cause === CI_FAILING_CAUSE;
 }
 
 /**

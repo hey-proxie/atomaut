@@ -48,8 +48,7 @@ const hostWith = (events?: unknown) => {
   return parseHostConfig(JSON.stringify(events === undefined ? rest : { ...rest, events }), "event-tunnel test host.json");
 };
 const refusalField = (events: unknown) => {
-  try { hostWith(events); } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
-  return "not refused";
+  try { hostWith(events); return "not refused"; } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
 };
 /** The fixture host files name no exposure, which is `local` and ships no tunnel: these hosts reach the internet. */
 const exposureProvider = () => "tailscale";
@@ -86,15 +85,19 @@ test("#5197: a `publicUrl` that is not exactly `https://<host>/<path>` is refuse
   assert.equal(refusalField({ ...FUNNEL, publicUrl: "https://agents.example.ts.net/github/events" }), "not refused", "a nested path is read");
 });
 
+function assertTunnelNotShipped(name: string, events: unknown, funnel: string[]): void {
+  const without = listed(events);
+  assert.equal(without.includes(UNIT), false, `NEGATIVE CONTROL: ${name} is not shipped the tunnel`);
+  assert.equal(without.includes(RECEIVER_UNIT), false, `${name} runs no receiver`);
+  assert.deepEqual(funnel.filter((unit) => unit !== UNIT && unit !== RECEIVER_UNIT), without, `${name}: the declaration adds the two services and changes nothing else`);
+}
+
 test("#5197: the funnel unit ships for `tailscale-funnel` and for nothing else, and brings the receiver it exposes even on a `poll` host", () => {
   const funnel = listed(FUNNEL);
   assert.ok(funnel.includes(UNIT), "POSITIVE CONTROL: a funnel host IS shipped the tunnel, so the absences below are the declaration's doing");
   assert.ok(funnel.includes(RECEIVER_UNIT), "the receiver is shipped with it, so the feed is live while the gate still polls");
   for (const [name, events] of [["no events block", undefined], ["poll", { source: "poll" }], ["tunnel none", { source: "poll", tunnel: "none", publicUrl: PUBLIC_URL }]] as const) {
-    const without = listed(events);
-    assert.equal(without.includes(UNIT), false, `NEGATIVE CONTROL: ${name} is not shipped the tunnel`);
-    assert.equal(without.includes(RECEIVER_UNIT), false, `${name} runs no receiver`);
-    assert.deepEqual(funnel.filter((unit) => unit !== UNIT && unit !== RECEIVER_UNIT), without, `${name}: the declaration adds the two services and changes nothing else`);
+    assertTunnelNotShipped(name, events, funnel);
   }
   assert.ok(listed({ source: "webhook", receiver: RECEIVER }).includes(RECEIVER_UNIT), "a webhook host with no funnel still gets the receiver it always did");
   assert.equal(listed({ source: "webhook", receiver: RECEIVER }).includes(UNIT), false);

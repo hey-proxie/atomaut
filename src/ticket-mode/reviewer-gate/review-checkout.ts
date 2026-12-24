@@ -63,11 +63,15 @@ export function reviewRepoRootOf(session: string): { repoRoot: string; } | { ref
   const cloned = reviewCloneOf(instance.key);
   if (declared === null || "refusal" in cloned) {
     const why = declared === null ? `the project declares no code repository for key \`${instance.key}\`` : String((cloned as any).refusal);
-    return { refusal: `no review checkout for "${session}": ${why}. The tick's checkout serves repository \`${REPO}\` only, and where `
-      + `\`${instance.key}\`'s clone lives is a host path (ADR 0040, decision 3 -- child 3f); nothing is fetched and the order is not sent, `
-      + "because a tree of the WRONG repository's pull request would be reviewed as this one" };
+    return noReviewCheckoutFor(session, instance.key, why);
   }
   return { repoRoot: cloned.clone };
+}
+
+function noReviewCheckoutFor(session: string, key: string, why: string): { refusal: string; } {
+  return { refusal: `no review checkout for "${session}": ${why}. The tick's checkout serves repository \`${REPO}\` only, and where `
+    + `\`${key}\`'s clone lives is a host path (ADR 0040, decision 3 -- child 3f); nothing is fetched and the order is not sent, `
+    + "because a tree of the WRONG repository's pull request would be reviewed as this one" };
 }
 
 /**

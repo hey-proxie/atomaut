@@ -58,7 +58,7 @@ function primaryWithDist({ dist = true } = {}) {
 function tick(root: string, { before = SHA, failBuild = false } = {}) {
   let builds = 0;
   const attempt = () => {
-    updatePrimary(root, gitAnswering(before), () => { builds += 1; if (failBuild) throw new Error("boom"); }, () => []);
+    updatePrimary(root, { run: gitAnswering(before), runAt: () => { builds += 1; if (failBuild) throw new Error("boom"); }, changed: () => [] });
   };
   if (failBuild) assert.throws(attempt, /primary moved, but `pnpm run build` failed/);
   else attempt();

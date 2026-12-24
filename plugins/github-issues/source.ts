@@ -100,7 +100,7 @@ async function addBlockersTo(scope: Scope, key: string, blockerKeys: readonly st
  */
 function stateOperations(scope: Scope): Pick<TicketSource, "moveToWorkingState" | "restoreState" | "complete" | "undoAutomaticCompletion"> {
   return {
-    moveToWorkingState: async (key, state) => moveIssueFrom(scope.at, await scope.issueOf(key), state, BEFORE_WORK),
+    moveToWorkingState: async (key, state) => moveIssueFrom(scope.at, await scope.issueOf(key), { name: state, from: BEFORE_WORK }),
     restoreState: async (key, move) => restoreIssueState(scope.at, await scope.issueOf(key), move),
     complete: completeOperation(scope),
     undoAutomaticCompletion: undoAutomaticCompletionOperation(scope),
@@ -157,7 +157,7 @@ function attachPlanOperation(scope: Scope): TicketSource["attachPlan"] {
     const issue = await scope.issueOf(key);
     const attached = new Set((await fetchComments(scope.at, issue.number)).flatMap((comment) => attachmentIn(comment)?.name ?? []));
     for (const file of files.filter((path) => !attached.has(basename(path)))) await postPlanFile(scope, { key, number: issue.number }, file);
-    return state === null ? null : (await moveIssueFrom(scope.at, issue, state, BEFORE_PLANNING)).note;
+    return state === null ? null : (await moveIssueFrom(scope.at, issue, { name: state, from: BEFORE_PLANNING })).note;
   };
 }
 
@@ -311,7 +311,7 @@ function scopeOf(options: IssuesSourceOptions) {
   const at: Repository = { client: options.client, owner: options.owner, repo: options.repo, prefix: options.prefix };
   const base = repoPath(at);
   const numberFor = (key: string): number | null => numberOf(at.prefix, key);
-  const call: Call = <T>(method: string, path: string, body?: unknown): Promise<T> => callGitHub<T>(at.client, method, path, body);
+  const call: Call = <T>(method: string, path: string, body?: unknown): Promise<T> => callGitHub<T>(at.client, method, { path, body });
   return {
     at, base, options, numberFor, call,
     ...lookupsOf({ at, base, numberFor, call }),

@@ -94,10 +94,14 @@ test("A11-270: a run that holds and contests no path sends none of the files it 
   assert.equal(currentStepOf(sent), currentStepOf(settled), "the step it was on is told by stepPaths' keys, which stay");
   for (const phase of ["finished", "queued", "running"] as const) {
     const holder = queue.entries.find((entry) => entry.phase === phase && entry.trackerState !== "completed") as Entry;
-    const kept = listEntry(holder);
-    assert.deepEqual([kept.paths, kept.pullFiles, kept.stepPaths], [holder.paths, holder.pullFiles, holder.stepPaths], `a ${phase} run on an open ticket keeps its files`);
+    assert.deepEqual(filesSent(holder), [holder.paths, holder.pullFiles, holder.stepPaths], `a ${phase} run on an open ticket keeps its files`);
   }
 });
+
+function filesSent(entry: Entry): unknown[] {
+  const kept = listEntry(entry);
+  return [kept.paths, kept.pullFiles, kept.stepPaths];
+}
 
 test("A11-270: what a queued run learns from is sent for a queued run alone, and what a blocker's pull requests declared for a run with a blocker not completed", () => {
   const queued = queue.entries.find((entry) => entry.phase === "queued") as Entry;

@@ -142,12 +142,16 @@ test("(a)-(d) the command: rows --json writes one JSON object to stdout and exit
   assert.match(missing.stderr, /no snapshot \(missing: no kept reads\)/);
 });
 
+function assertJsonFlagRefused(args: string[]): void {
+  const refused = spawnSync(process.execPath, [READER, ...args], { encoding: "utf8" });
+  assert.equal(refused.status, 2, args.join(" "));
+  assert.equal(refused.stdout, "");
+  assert.match(refused.stderr, /^gate-snapshot-read \w+: --json is for rows only\nusage: atomaut gate-snapshot-read /);
+}
+
 test("(f) prs and board take no --json: the flag is refused with the usage line and exit 2, never ignored", () => {
   const state = gateState();
   for (const args of [["prs", "--repo", REPO, "--state", state, "--json"], ["board", "--json"]]) {
-    const refused = spawnSync(process.execPath, [READER, ...args], { encoding: "utf8" });
-    assert.equal(refused.status, 2, args.join(" "));
-    assert.equal(refused.stdout, "");
-    assert.match(refused.stderr, /^gate-snapshot-read \w+: --json is for rows only\nusage: atomaut gate-snapshot-read /);
+    assertJsonFlagRefused(args);
   }
 });

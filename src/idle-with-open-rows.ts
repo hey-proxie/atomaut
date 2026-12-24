@@ -53,10 +53,12 @@ export function idleWithOpenRowsReading({ now, engineers, openRows, shelved = ne
   if (open.some((row) => heldByEngineer(row, seats))) return null;
   const stock = open.filter((row) => !names(row).includes(CLAIM_LABEL));
   const dateHeld = stock.filter((row) => isDateHeld(row, now));
-  const findings = stock.filter((row) => !dateHeld.includes(row))
-    .map((row) => ({ number: row.number, ...reasonOf(row, { now, engineers: seats, shelved }) }))
-    .sort((a, b) => a.number - b.number);
+  const findings = findingsOf(stock.filter((row) => !dateHeld.includes(row)), { now, engineers: seats, shelved });
   return { kind: "idle", findings, dateHeld: dateHeld.length };
+}
+
+function findingsOf(rows: readonly OpenRow[], ctx: { now: number; engineers: ReadonlySet<string>; shelved: ReadonlyMap<number, string>; }): IdleFinding[] {
+  return rows.map((row) => ({ number: row.number, ...reasonOf(row, ctx) })).sort((a, b) => a.number - b.number);
 }
 
 /**
@@ -96,13 +98,17 @@ function declaredReasonOf(row: OpenRow, { now, engineers, shelved, labels }: { n
   if (waiting?.kind === "answer") return { kind: IDLE_REASONS.ANSWER_OWED, reason: `${IDLE_REASONS.ANSWER_OWED} ${waiting.session}` };
   const [wait] = parseWaits(row.body);
   if (wait !== undefined) return { kind: IDLE_REASONS.WAITING_FOR, reason: `${IDLE_REASONS.WAITING_FOR} ${wait.text}` };
-  const owner = labels.filter((label) => label.startsWith(LANE_PREFIX)).map((label) => label.slice(LANE_PREFIX.length))
-    .find((o) => o !== "any" && !engineers.has(o));
+  const owner = laneOwnerOf(labels, engineers);
   if (owner !== undefined) return { kind: IDLE_REASONS.LANE, reason: `${IDLE_REASONS.LANE} ${owner}` };
   const gate = shelved.get(row.number);
   if (gate !== undefined) return gateReasonOf(gate);
   return { kind: IDLE_REASONS.READY_UNOFFERED, reason: IDLE_REASONS.READY_UNOFFERED };
 }
+function laneOwnerOf(labels: readonly string[], engineers: ReadonlySet<string>): string | undefined {
+  return labels.filter((label) => label.startsWith(LANE_PREFIX)).map((label) => label.slice(LANE_PREFIX.length))
+    .find((o) => o !== "any" && !engineers.has(o));
+}
+
 /**
  * The gate's own shelving text, said by kind. A B4 overlap names the pull request or row it overlaps (`overlaps #3920, which ...`); any other shelving
  * (a template gap, a branch on `origin`) is `SHELVED` with its text cut to one clause.

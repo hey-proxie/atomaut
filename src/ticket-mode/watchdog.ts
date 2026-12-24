@@ -10,7 +10,7 @@ import { NO_START_MS, noStartForMs } from "./no-start.ts";
 import { attempt } from "../lib/attempt.ts";
 import { reportPressure } from "./host-memory/report.ts";
 import { liveSampleSeams, type Sample, takeSample } from "./host-pressure/sample.ts";
-import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, type WatchdogRestart, emptyRecord } from "./watchdog-record.ts";
+import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, emptyRecord } from "./watchdog-record.ts";
 
 /** Queued runs could start and nothing has started for this long, in ms. Defined with the stall (`no-start.ts`), and still exported from here. */
 export { NO_START_MS };
@@ -82,14 +82,22 @@ export async function main(argv: string[]): Promise<number> {
     process.stderr.write("usage: atomaut ticket:watchdog\n");
     return 2;
   }
+  return runCommand();
+}
+
+async function runCommand(): Promise<number> {
   const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings.ts"), import("../install/service.ts"), import("./board-key.ts")]);
   const settings = readTicketSettings();
   const deps = service.defaultServiceDeps();
   const log = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
   const key = keyOf(() => readBoardKey(boardKeyPath(settings.stateDir)), log);
+  return exitCodeOf(() => runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key }), activeForMs: () => service.activeForMs("instance", deps, uptime() * 1000), restart: () => service.restartService("instance", deps),
+    recordPath: watchdogPath(settings.stateDir), log, sample: () => takeSample(liveSampleSeams()) }));
+}
+
+async function exitCodeOf(run: () => Promise<Verdict>): Promise<number> {
   try {
-    await runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key }), activeForMs: () => service.activeForMs("instance", deps, uptime() * 1000), restart: () => service.restartService("instance", deps),
-      recordPath: watchdogPath(settings.stateDir), log, sample: () => takeSample(liveSampleSeams()) });
+    await run();
     return 0;
   } catch {
     return 1;
@@ -123,12 +131,16 @@ function keyOf(read: () => string, log: (line: string) => void): string | null {
 export async function probeHealth(port: number, timeoutMs: number = PROBE_MS, { fetchImpl = fetch, key = null }: Readonly<{ fetchImpl?: typeof fetch; key?: string | null }> = {}): Promise<Probe> {
   try {
     const response = await fetchImpl(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs), ...(key === null ? {} : { headers: { "x-ticket-token": key } }) });
-    if (REFUSALS.has(response.status)) return { kind: "refused", why: `it answered ${response.status}` };
-    if (!response.ok) return { kind: "unanswered", why: `it answered ${response.status}` };
-    return answerOf(await response.json() as { boardSnapshotAgeMs?: unknown; figures?: unknown } | null);
+    return await probeOfResponse(response);
   } catch (err) {
     return { kind: "unanswered", why: whyOf(err, timeoutMs) };
   }
+}
+
+async function probeOfResponse(response: Response): Promise<Probe> {
+  if (REFUSALS.has(response.status)) return { kind: "refused", why: `it answered ${response.status}` };
+  if (!response.ok) return { kind: "unanswered", why: `it answered ${response.status}` };
+  return answerOf(await response.json() as { boardSnapshotAgeMs?: unknown; figures?: unknown } | null);
 }
 
 /**
@@ -179,30 +191,39 @@ function hasReadableOptionalRuns(runs: Record<string, unknown>): boolean {
  * @param deps the clock, the probe, the unit's age, the restart, the record's path and the log
  */
 export async function runWatchdog(deps: WatchdogDeps): Promise<Verdict> {
-  const { now, recordPath, log } = deps;
+  const { now } = deps;
   await reportPressure(deps);
   const record = recordOf(deps);
   const probedAt = now();
   const probe = await deps.probe();
   const verdict = decide({ probe, probedAt, now: now(), unansweredSince: record.unansweredSince, activeForMs: deps.activeForMs() });
-  if (verdict.act === "none") {
-    if (verdict.unansweredSince !== record.unansweredSince) writeRecord(recordPath, { ...record, unansweredSince: verdict.unansweredSince });
-    if (verdict.note !== "healthy") log(`watchdog: no restart: ${verdict.note}`);
-    return verdict;
-  }
+  if (verdict.act === "none") noteLeft(deps, record, verdict);
+  else restartFor(deps, record, verdict);
+  return verdict;
+}
+
+function noteLeft(deps: WatchdogDeps, record: WatchdogRecord, verdict: Extract<Verdict, { act: "none" }>): void {
+  if (verdict.unansweredSince !== record.unansweredSince) writeRecord(deps.recordPath, { ...record, unansweredSince: verdict.unansweredSince });
+  if (verdict.note !== "healthy") deps.log(`watchdog: no restart: ${verdict.note}`);
+}
+
+function restartFor(deps: WatchdogDeps, record: WatchdogRecord, verdict: Extract<Verdict, { act: "restart" }>): void {
+  const { now, recordPath, log } = deps;
   const at = now();
-  const restart: WatchdogRestart = { at, reason: verdict.reason, detail: verdict.detail };
-  const next = withRestart(record, restart);
+  const next = withRestart(record, { at, reason: verdict.reason, detail: verdict.detail });
   const thisHour = restartsThisHour(next, at);
   log(`watchdog: restarting the instance (${verdict.reason}): ${verdict.detail}. Restart ${next.count} in all, ${thisHour} this hour`);
+  restartOrThrow(deps, log);
+  writeRecord(recordPath, next);
+  if (thisHour > DEFECT_RESTARTS) log(`watchdog: ${thisHour} restarts this hour, so the board asks for a defect ticket for the hour`);
+}
+
+function restartOrThrow(deps: WatchdogDeps, log: WatchdogDeps["log"]): void {
   const restarted = attempt(() => deps.restart());
   if (!restarted.ok) {
     log(`ERROR watchdog: the restart was refused: ${String((restarted.error as Error)?.message ?? restarted.error)}`);
     throw restarted.error;
   }
-  writeRecord(recordPath, next);
-  if (thisHour > DEFECT_RESTARTS) log(`watchdog: ${thisHour} restarts this hour, so the board asks for a defect ticket for the hour`);
-  return verdict;
 }
 
 /**
@@ -218,14 +239,16 @@ export async function runWatchdog(deps: WatchdogDeps): Promise<Verdict> {
 export function decide({ probe, probedAt, now, unansweredSince, activeForMs }: Observation): Verdict {
   if (activeForMs === null) return leave("the instance is not running, so there is nothing to restart");
   if (probe.kind === "refused") return leave(`the instance answered but refused the watchdog (${probe.why}), so it is alive and is not restarted; its figures cannot be read until the watchdog is let in`);
-  if (probe.kind === "unanswered") {
-    if (activeForMs < ACTIVE_GRACE_MS) return leave(`the instance became active ${seconds(activeForMs)} ago and is still starting (${probe.why})`);
-    const since = unansweredSince ?? probedAt;
-    if (now - since < NO_ANSWER_MS) return leave(`/api/health did not answer (${probe.why}); asked again next time`, since);
-    return { act: "restart", reason: "no-answer", detail: `/api/health has not answered for ${seconds(now - since)} (${probe.why})` };
-  }
+  if (probe.kind === "unanswered") return unansweredVerdict(probe, { probedAt, now, unansweredSince, activeForMs });
   if (probe.health.figures === null) return leave("the instance answers and has posted no figures yet");
   return judgeFigures({ ...probe.health, figures: probe.health.figures });
+}
+
+function unansweredVerdict(probe: Extract<Probe, { kind: "unanswered" }>, { probedAt, now, unansweredSince, activeForMs }: Pick<Observation, "probedAt" | "now" | "unansweredSince"> & { activeForMs: number }): Verdict {
+  if (activeForMs < ACTIVE_GRACE_MS) return leave(`the instance became active ${seconds(activeForMs)} ago and is still starting (${probe.why})`);
+  const since = unansweredSince ?? probedAt;
+  if (now - since < NO_ANSWER_MS) return leave(`/api/health did not answer (${probe.why}); asked again next time`, since);
+  return { act: "restart", reason: "no-answer", detail: `/api/health has not answered for ${seconds(now - since)} (${probe.why})` };
 }
 
 /**
@@ -235,18 +258,30 @@ export function decide({ probe, probedAt, now, unansweredSince, activeForMs }: O
  */
 function judgeFigures(health: HealthAnswer & { figures: HealthFigures }): Verdict {
   const { figures, boardSnapshotAgeMs: age } = health;
-  const fillAge = (figures.fill.sinceLastCompletedMs ?? figures.uptimeMs) + age;
+  const fillAge = fillAgeOf(figures, age);
   const stalled = noStartForMs(figures.runs, figures.uptimeMs);
   const startAge = stalled === null ? null : stalled + age;
   const reason = fillAge > NO_FILL_MS ? "no-fill" as const : startAge !== null && startAge > NO_START_MS ? "no-start" as const : null;
   if (reason === null) return leave(waitingNote(figures, age) ?? "healthy");
+  return holdVerdictOf(figures, age, reason) ?? restartVerdict(figures, age, reason);
+}
+
+function fillAgeOf(figures: HealthFigures, age: number): number {
+  return (figures.fill.sinceLastCompletedMs ?? figures.uptimeMs) + age;
+}
+
+function holdVerdictOf(figures: HealthFigures, age: number, reason: "no-fill" | "no-start"): Verdict | null {
   const holding = startingHold(figures, age);
   if (holding !== null) return leave(`would restart (${reason}), but ${holding}`);
   const onPurpose = boardHold(figures);
   if (reason === "no-start" && onPurpose !== null) return leave(`would restart (no-start), but the board holds starts on purpose: ${onPurpose}`);
+  return null;
+}
+
+function restartVerdict(figures: HealthFigures, age: number, reason: "no-fill" | "no-start"): Verdict {
   if (reason === "no-fill") {
     const early = figures.fill.lastEarlyReturn;
-    return { act: "restart", reason, detail: `no fill() pass has completed for ${minutes(fillAge)}${early === null ? "" : `; the last returned early: ${early.reason}`}` };
+    return { act: "restart", reason, detail: `no fill() pass has completed for ${minutes(fillAgeOf(figures, age))}${early === null ? "" : `; the last returned early: ${early.reason}`}` };
   }
   return { act: "restart", reason, detail: stallDetail(figures.runs, sinceStartMs(figures, age), age) };
 }
@@ -314,10 +349,14 @@ function recordOf({ recordPath, now, log }: Pick<WatchdogDeps, "recordPath" | "n
   try {
     return readRecord(recordPath);
   } catch (err) {
-    const aside = setUnreadableAside(recordPath, now());
-    log(`ERROR watchdog: ${String((err as Error)?.message ?? err).split("\n")[0]}; ${aside === null ? "it could not be moved aside either" : `it is kept as ${aside}`}, and restarts are counted from none`);
+    reportUnreadableRecord(err, { recordPath, now, log });
     return emptyRecord();
   }
+}
+
+function reportUnreadableRecord(err: unknown, { recordPath, now, log }: Pick<WatchdogDeps, "recordPath" | "now" | "log">): void {
+  const aside = setUnreadableAside(recordPath, now());
+  log(`ERROR watchdog: ${String((err as Error)?.message ?? err).split("\n")[0]}; ${aside === null ? "it could not be moved aside either" : `it is kept as ${aside}`}, and restarts are counted from none`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

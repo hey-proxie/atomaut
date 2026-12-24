@@ -32,7 +32,7 @@ async function assertStaleSaveSaysConflict(dir: string): Promise<void> {
   const changes = [{ key: "tickets.drafts", value: false }];
   const preview = await previewEdit(options, "host.json", changes);
   writeFileSync(hostPath, HOST.replace("STATE", join(dir, "state")).replace("4747", "4749"), { mode: 0o600 });
-  const refusal = await saveEdit(options, "host.json", changes, { base: preview.base, confirmed: ["tickets.drafts"] }).catch((error: unknown) => error);
+  const refusal = await saveEdit(options, "host.json", { changes, answer: { base: preview.base, confirmed: ["tickets.drafts"] } }).catch((error: unknown) => error);
   expect(refusal).toBeInstanceOf(SettingsEditRefusal);
   expect((refusal as Error).message).toBe(CONFLICT_SENTENCE);
   expect(isConflict((refusal as Error).message)).toBe(true);

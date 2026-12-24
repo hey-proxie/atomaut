@@ -26,7 +26,7 @@ const MILLION = 1_000_000;
  */
 const spent = (model: string, input: number, output: number) => ({ [model]: { input: input * MILLION, output: output * MILLION, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } });
 const round = (at: number, outcome: string, tokens?: ReturnType<typeof spent>): OutcomeRound => ({ startedAt: at - 1, endedAt: at, outcome, ...(tokens === undefined ? { unread: "missing" } : { tokens }) });
-const review = (pr: string, verdict: string, at: number, tokens?: ReturnType<typeof spent>): OutcomeReview => ({ pr, head: `h${at}`, verdict, posted: at, at, ...(tokens === undefined ? { unread: "missing" } : { tokens }) });
+const review = (pr: string, verdict: string, { at, tokens }: { at: number; tokens?: ReturnType<typeof spent> }): OutcomeReview => ({ pr, head: `h${at}`, verdict, posted: at, at, ...(tokens === undefined ? { unread: "missing" } : { tokens }) });
 
 type Run = Readonly<{ ticket: string; model: string; effort: string; labels: readonly string[]; prs: readonly string[]; rounds: readonly OutcomeRound[]; reviews?: readonly OutcomeReview[] }>;
 const record = ({ ticket, model, effort, labels, prs, rounds, reviews }: Run): OutcomeRecord =>
@@ -35,13 +35,13 @@ const record = ({ ticket, model, effort, labels, prs, rounds, reviews }: Run): O
 /** Three runs on opus/high and one on sonnet/medium in atomaut this week, and one opus run of three weeks ago. */
 const WEEK: readonly OutcomeRecord[] = [
   record({ ticket: "A11-1", model: "opus", effort: "high", labels: ["Feature"], prs: ["pr/1"], rounds: [round(NOW - DAY, "ready-pr", spent(OPUS, 1, 1))],
-    reviews: [review("pr/1", "convinced", NOW - DAY + 1, spent("gpt-5.6-luna", 0.1, 0.1))] }),
+    reviews: [review("pr/1", "convinced", { at: NOW - DAY + 1, tokens: spent("gpt-5.6-luna", 0.1, 0.1) })] }),
   record({ ticket: "A11-2", model: "opus", effort: "high", labels: ["Bug"], prs: ["pr/2"],
     rounds: [round(NOW - 3 * DAY, "needs-human", spent(OPUS, 1, 0)), round(NOW - 2 * DAY, "ready-pr", spent(OPUS, 1, 0)), round(NOW - DAY, "ready-pr", spent(OPUS, 1, 0))],
-    reviews: [review("pr/2", "not-convinced", NOW - 2 * DAY + 1, spent("gpt-5.6-luna", 0.1, 0)), review("pr/2", "convinced", NOW - DAY + 1, spent("gpt-5.6-luna", 0.1, 0))] }),
+    reviews: [review("pr/2", "not-convinced", { at: NOW - 2 * DAY + 1, tokens: spent("gpt-5.6-luna", 0.1, 0) }), review("pr/2", "convinced", { at: NOW - DAY + 1, tokens: spent("gpt-5.6-luna", 0.1, 0) })] }),
   record({ ticket: "A11-3", model: "opus", effort: "high", labels: [], prs: [], rounds: [round(NOW - 4 * DAY, "planned", spent(OPUS, 1, 0))] }),
   record({ ticket: "A11-4", model: "sonnet", effort: "medium", labels: ["Bug"], prs: ["pr/4a", "pr/4b"], rounds: [round(NOW - 5 * DAY, "ready-pr", spent(SONNET, 1, 0)), round(NOW - 4 * DAY, "ready-pr")],
-    reviews: [review("pr/4a", "convinced", NOW - 4 * DAY + 1, spent("gpt-5.6-luna", 0.1, 0))] }),
+    reviews: [review("pr/4a", "convinced", { at: NOW - 4 * DAY + 1, tokens: spent("gpt-5.6-luna", 0.1, 0) })] }),
   record({ ticket: "A11-5", model: "opus", effort: "high", labels: ["Bug"], prs: ["pr/5"], rounds: [round(NOW - 21 * DAY, "ready-pr", spent(OPUS, 9, 9))] }),
 ];
 
@@ -54,7 +54,7 @@ const cents = (usd: number): number => Math.round(usd * 100);
 const LAST_WEEK = { from: NOW - 7 * DAY, to: NOW };
 
 test("A11-430: the week's runs add up by model and effort: cost, rounds per pull request, first-pass approval and Needs-you rates, each with the runs behind it", () => {
-  const view = rollupOf(WEEK, LAST_WEEK, pricesOf(undefined), PRICED_AT);
+  const view = rollupOf(WEEK, LAST_WEEK, { prices: pricesOf(undefined), pricedAt: PRICED_AT });
   const byModel = Object.fromEntries(view.byModel.map((group) => [group.key, group]));
   assert.deepEqual(Object.keys(byModel), ["opus/high", "sonnet/medium"], "the run of three weeks ago is outside the window");
   const opus = byModel["opus/high"];
@@ -71,14 +71,14 @@ test("A11-430: the week's runs add up by model and effort: cost, rounds per pull
 });
 
 test("A11-430: a run is in each of its labels' groups and its repositories', and one with no label is in the none group", () => {
-  const view = rollupOf(WEEK, LAST_WEEK, pricesOf(undefined), PRICED_AT);
+  const view = rollupOf(WEEK, LAST_WEEK, { prices: pricesOf(undefined), pricedAt: PRICED_AT });
   assert.deepEqual(view.byLabel.map(({ key, runs }) => [key, runs.length]), [["Feature", 1], ["Bug", 2], ["(none)", 1]]);
   assert.deepEqual(view.byRepo.map(({ key, runs }) => [key, runs.length]), [["agent-org", 4]]);
 });
 
 test("A11-430: a model the configured prices leave out has no price, so the dollars are a floor, never a neighbour's rate", () => {
   const onlySonnet = pricesOf([{ prefix: "claude-sonnet", input: 2, output: 10, cacheRead: 0.1 }]);
-  const opus = rollupOf(WEEK, LAST_WEEK, onlySonnet, PRICED_AT).byModel[0];
+  const opus = rollupOf(WEEK, LAST_WEEK, { prices: onlySonnet, pricedAt: PRICED_AT }).byModel[0];
   assert.deepEqual([opus.key, opus.cost.usd, opus.cost.floor], ["opus/high", 0, true]);
 });
 

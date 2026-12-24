@@ -74,6 +74,19 @@ export async function fromTop(page: Page, within = "body"): Promise<void> {
   }, within);
 }
 
+const unreachedIn = (within: string): string[] => {
+  const controls = [...(document.querySelector(within) ?? document.body).querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]")];
+  const shown = (element: HTMLElement): boolean => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden" && element.closest("[inert], [hidden], [aria-hidden='true']") === null;
+  const radios = controls.filter((element): element is HTMLInputElement => element instanceof HTMLInputElement && element.type === "radio");
+  const groupOf = (radio: HTMLInputElement): HTMLInputElement[] => radios.filter((other) => other.name === radio.name && other.form === radio.form);
+  const stopOfGroup = (radio: HTMLInputElement): boolean => radio === (groupOf(radio).find((other) => other.checked) ?? groupOf(radio)[0]);
+  return controls
+    .filter((element) => !(element instanceof HTMLInputElement && element.type === "hidden") && !(element as HTMLButtonElement).disabled && element.tabIndex >= 0 && shown(element))
+    .filter((element) => !(element instanceof HTMLInputElement && element.type === "radio") || stopOfGroup(element as HTMLInputElement))
+    .filter((element) => element.dataset.kbSeen === undefined)
+    .map((element) => (element.getAttribute("aria-label") ?? element.textContent ?? element.tagName).trim().replace(/\s+/g, " ").slice(0, 60));
+};
+
 /**
  * The controls inside `scope` (a selector; the whole page by default) that the walk never stopped on, by name.
  * A radio group is one stop, as a browser tabs it.
@@ -81,24 +94,7 @@ export async function fromTop(page: Page, within = "body"): Promise<void> {
  * @param scope the selector the controls are looked for in, or `body` for the whole page
  */
 export async function unreached(page: Page, scope = "body"): Promise<string[]> {
-  return page.evaluate((within) => {
-    const root = document.querySelector(within) ?? document.body;
-    const controls = [...root.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]")];
-    const shown = (element: HTMLElement): boolean => {
-      const style = getComputedStyle(element);
-      return element.getClientRects().length > 0 && style.visibility !== "hidden" && element.closest("[inert], [hidden], [aria-hidden='true']") === null;
-    };
-    const radios = controls.filter((element): element is HTMLInputElement => element instanceof HTMLInputElement && element.type === "radio");
-    const stopOfGroup = (radio: HTMLInputElement): boolean => {
-      const group = radios.filter((other) => other.name === radio.name && other.form === radio.form);
-      return radio === (group.find((other) => other.checked) ?? group[0]);
-    };
-    return controls
-      .filter((element) => !(element instanceof HTMLInputElement && element.type === "hidden") && !(element as HTMLButtonElement).disabled && element.tabIndex >= 0 && shown(element))
-      .filter((element) => !(element instanceof HTMLInputElement && element.type === "radio") || stopOfGroup(element as HTMLInputElement))
-      .filter((element) => element.dataset.kbSeen === undefined)
-      .map((element) => (element.getAttribute("aria-label") ?? element.textContent ?? element.tagName).trim().replace(/\s+/g, " ").slice(0, 60));
-  }, scope);
+  return page.evaluate(unreachedIn, scope);
 }
 
 /**

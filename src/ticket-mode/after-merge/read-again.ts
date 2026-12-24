@@ -20,7 +20,7 @@ export function readAgain(file: ChecksFile, { id, readAgainAt, evidence }: ReadA
   if (check === undefined || check.state !== "open") return file;
   const times = check.readAgain?.times ?? 0;
   if (times >= MAX_READS_AGAIN) {
-    const closed = closeCheck(file, id, { result: "failed", evidence: `still not enough to decide after ${MAX_READS_AGAIN} reads again: ${evidence}`.slice(0, EVIDENCE_CHARS), by: "board" }, now);
+    const closed = closeCheck(file, id, { request: { result: "failed", evidence: `still not enough to decide after ${MAX_READS_AGAIN} reads again: ${evidence}`.slice(0, EVIDENCE_CHARS), by: "board" }, now });
     return closed.ok ? closed.file : file;
   }
   const dueAt = Math.min(Math.max(readAgainAt, now + READ_AGAIN_MIN_MS), now + READ_AGAIN_MAX_MS);

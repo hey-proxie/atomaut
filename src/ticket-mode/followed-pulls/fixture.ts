@@ -29,7 +29,7 @@ export async function followBoard(over: Partial<FakePull> = {}) {
 function drivenBy(run: Awaited<ReturnType<typeof board>>, url: string, now: () => number) {
   const pool = { current: run.pool };
   const routes = { source: {} as never, now, codeHost: run.host, repositories: async () => [run.repo] };
-  const send = async (method: string, path: string, body = {}) => (await mcpRoutes({ ...routes, following: pool.current.following }, method, path, body)) as [number, Said];
+  const send = async (method: string, path: string, body = {}) => (await mcpRoutes({ ...routes, following: pool.current.following }, { method, path, body })) as [number, Said];
   return {
     follow: (body = {}) => send("POST", "/api/pulls/follow", { pull: url, confirm: true, ...body }),
     list: async () => (await send("GET", "/api/pulls/followed"))[1].pulls ?? [],

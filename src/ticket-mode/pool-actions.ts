@@ -1,6 +1,6 @@
 // @ts-check
 
-import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued, type Entry, type ProposedEdit, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { close, end, restoreWorkingState } from "./pool-settle.ts";
 import { stopWriter, writerOf } from "./queue.ts";
 import { filedOf } from "./pool-board-runs.ts";
@@ -11,6 +11,7 @@ import { respond as respondQueued, unpark } from "./queue/queue-transitions.ts";
 import { retryRefusal } from "./queue/queue-retry-refusal.ts";
 import { cloneOnDemand, organisationRepoNamed } from "./pool-org-repos.ts";
 import type { HostRepository } from "../plugins/contracts/code-host.ts";
+import type { Ticket } from "./source.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { syncRepoMoves } from "./repo-holds/moved-signals.ts";
@@ -42,9 +43,9 @@ export async function respond(ctx: PoolContext, key: string): Promise<void> {
   const found = looked?.phase === "finished" && openPulls(looked).length === 0 ? await openPullsFound(ctx, looked) : [];
   const entry = store.get().entries.find((e) => e.ticket.key === key);
   const parked = entry !== undefined && isParked(entry);
-  respondQueued(parked ? unpark(store.get(), key) : store.get(), key, now(), found);
+  respondQueued(parked ? unpark(store.get(), key) : store.get(), key, { now: now(), foundOnHost: found });
   if (parked) await close(ctx, key);
-  update(ctx, (queue) => respondQueued(queue, key, now(), found));
+  update(ctx, (queue) => respondQueued(queue, key, { now: now(), foundOnHost: found }));
 }
 
 /**
@@ -60,17 +61,30 @@ export async function retryRun(ctx: PoolContext, key: string): Promise<void> {
   const entry = store.get().entries.find((e) => e.ticket.key === key);
   if (entry === undefined) throw new Error(`${key} is not on the board`);
   const parked = isParked(entry);
-  const answerable = parked && entry.outcome?.kind !== "wrong-repo";
+  refuseUnretryable(entry);
+  const repo = await repoToRetryIn(ctx, entry, key);
+  if (!stillFinishedAsBefore(ctx, key, entry)) return;
+  if (parked) await close(ctx, key);
+  update(ctx, (queue) => (repo === null ? retryQueued(queue, key, { now: now() }) : placedIn(retryQueued(queue, key, { now: now() }), key, repo)));
+}
+
+function refuseUnretryable(entry: Entry): void {
+  const answerable = isParked(entry) && entry.outcome?.kind !== "wrong-repo";
   const refusal = retryRefusal(answerable ? entry : { ...entry, workspace: undefined });
   if (refusal !== null) throw new Error(`${refusal}, so it was not retried`);
+}
+
+async function repoToRetryIn(ctx: PoolContext, entry: Entry, key: string): Promise<string | null> {
   const named = entry.outcome?.kind === "wrong-repo" ? await organisationRepoNamed(ctx, entry.outcome.where) : null;
-  const repo = named === null ? null : await cloneForRetry(ctx, named, key);
-  const current = store.get().entries.find((e) => e.ticket.key === key);
+  return named === null ? null : await cloneForRetry(ctx, named, key);
+}
+
+function stillFinishedAsBefore(ctx: PoolContext, key: string, entry: Entry): boolean {
+  const current = ctx.store.get().entries.find((e) => e.ticket.key === key);
   if (current === undefined) throw new Error(`${key} left the board while its repository was cloned, so it was not retried`);
-  if (current.phase !== "finished") return;
+  if (current.phase !== "finished") return false;
   if (JSON.stringify(current.outcome) !== JSON.stringify(entry.outcome)) throw new Error(`${key} ended differently while its repository was cloned, so it was not retried`);
-  if (parked) await close(ctx, key);
-  update(ctx, (queue) => (repo === null ? retryQueued(queue, key, now()) : placedIn(retryQueued(queue, key, now()), key, repo)));
+  return true;
 }
 
 /**
@@ -104,7 +118,7 @@ export function stopWriterRun(ctx: PoolContext, id: string): void {
   if (run.workspace) closeWorkspaceLater(ctx, run.workspace);
   forgetRun(ctx, name);
   const filed = filedOf(ctx, run);
-  update(ctx, (queue) => stopWriter(queue, id, now(), { tickets: filed.tickets, problem: filed.problem }));
+  update(ctx, (queue) => stopWriter(queue, id, { now: now(), stopped: { tickets: filed.tickets, problem: filed.problem } }));
 }
 
 /**
@@ -122,11 +136,15 @@ export async function applyEdit(ctx: PoolContext, key: string): Promise<void> {
   if (source.updateTicketText === undefined) throw new Error(`this tracker cannot edit ${key}'s text`);
   const fresh = await source.read(key);
   if (fresh === null) throw new Error(`the tracker has no ticket ${key}`);
+  refuseIfTicketChanged(edit, fresh, key);
+  await source.updateTicketText(key, { ...(edit.title === undefined ? {} : { title: edit.title }), ...(edit.description === undefined ? {} : { description: edit.description }) });
+  update(ctx, (queue) => clearEdit(queue, key));
+}
+
+function refuseIfTicketChanged(edit: ProposedEdit, fresh: Ticket, key: string): void {
   if (edit.base === undefined || fresh.title !== edit.base.title || fresh.description !== edit.base.description) {
     throw new Error(`the ticket changed since the worker proposed this: ${key} is not written, and the proposal stays`);
   }
-  await source.updateTicketText(key, { ...(edit.title === undefined ? {} : { title: edit.title }), ...(edit.description === undefined ? {} : { description: edit.description }) });
-  update(ctx, (queue) => clearEdit(queue, key));
 }
 
 /**

@@ -22,24 +22,36 @@ export type GroupPull = Readonly<{ repository: string; pull: DependencyPull; gro
  * @param target.self the account the board acts as, whose feedback is not read
  */
 export async function watchGroup(ctx: SweepContext, ask: (request: TicketRequest) => Promise<void>, { repository, pull, group, self }: GroupPull): Promise<void> {
-  const { deps, state } = ctx;
-  const read = await deps.codeHost.readPullFeedback(pull.url, self);
-  if (read === null) {
-    sayOnce(ctx, `dependency updates: ${pull.url}'s checks could not be read, so the next sweep asks again`);
-    return;
-  }
-  const pending = (read.pendingRequired ?? []).length > 0;
+  const read = await readGroupFeedback(ctx, pull, self);
+  if (read === null) return;
   const recorded = `${repository}#${pull.number}`;
+  const pending = (read.pendingRequired ?? []).length > 0;
   if (read.failing.length === 0) {
-    if (!pending && state.reruns[recorded] !== undefined) ctx.forgetReruns([recorded]);
+    if (!pending) forgetRerunOf(ctx, recorded);
     return;
   }
   if (pending) return;
-  const head = read.head ?? pull.headSha;
+  await actOnRedGroup(ctx, ask, { repository, pull, group, recorded, head: read.head ?? pull.headSha, failures: read.failures });
+}
+
+async function readGroupFeedback(ctx: SweepContext, pull: DependencyPull, self: string) {
+  const read = await ctx.deps.codeHost.readPullFeedback(pull.url, self);
+  if (read === null) sayOnce(ctx, `dependency updates: ${pull.url}'s checks could not be read, so the next sweep asks again`);
+  return read;
+}
+
+function forgetRerunOf(ctx: SweepContext, recorded: string): void {
+  if (ctx.state.reruns[recorded] !== undefined) ctx.forgetReruns([recorded]);
+}
+
+type RedGroup = Readonly<{ repository: string; pull: DependencyPull; group: string; recorded: string; head: string; failures: readonly Readonly<{ name: string; detailsUrl: string | null }>[] }>;
+
+async function actOnRedGroup(ctx: SweepContext, ask: (request: TicketRequest) => Promise<void>, { repository, pull, group, recorded, head, failures }: RedGroup): Promise<void> {
+  const { deps, state } = ctx;
   const key = redGroupKey(repository, pull.number, head);
   if (!due(state.tickets[key], deps.now(), releaseOf(deps))) return;
-  if (state.reruns[recorded] !== head) return rerunOnce(ctx, { recorded, head, url: pull.url, failures: read.failures });
-  await ask({ key, repository, request: async (team, epic) => redGroupRequest({ team, epic, repository, url: pull.url, headRefName: pull.headRefName, group, head, jobs: await failingJobsOf(ctx, read.failures) }) });
+  if (state.reruns[recorded] !== head) return rerunOnce(ctx, { recorded, head, url: pull.url, failures });
+  await ask({ key, repository, request: async (team, epic) => redGroupRequest({ team, epic, repository, url: pull.url, headRefName: pull.headRefName, group, head, jobs: await failingJobsOf(ctx, failures) }) });
 }
 
 /**

@@ -22,14 +22,14 @@ import { ROW_LABELS, aimOf, labelledRows, labelsOf, scopesOf } from "../vocabula
  * @param numbers the rows of the listed per-row instances
  * #948: A REFUSAL SAYS WHY. `null` used to come back with the failure thrown away, so the tick printed UNREAD for 31 ticks and nothing said what refused. The
  * refusal is named on `log` first: `gh`'s own first stderr line (captured, `capturingStderr`), else its exit status or signal, else the error's message.
- * @param run how commands run, `defaultRun` by default
- * @param [tracker] the declared tracker the numbers are rows of, `undefined` being the home tracker
- * @param tracker.key the tracker's key, tagged onto each row the read returns
- * @param tracker.repo the tracker's repository, which the read is aimed at
- * @param [log] where a refusal is said, one line naming the repository
+ * @param options how commands run, the declared tracker the numbers are rows of, and where a refusal is said
+ * @param [options.run] how commands run, `defaultRun` by default
+ * @param [options.tracker] the declared tracker the numbers are rows of, `undefined` being the home tracker
+ * @param options.tracker.key the tracker's key, tagged onto each row the read returns
+ * @param options.tracker.repo the tracker's repository, which the read is aimed at
+ * @param [options.log] where a refusal is said, one line naming the repository
  */
-export function readClosedClaimedRows(numbers: number[], run: (args: string[], repo?: string) => string = defaultRun, tracker?: { key: string; repo: string; },
-  log: (line: string) => void = (line) => process.stderr.write(line)): KeyedClosedClaimedRow[] | null {
+export function readClosedClaimedRows(numbers: number[], { run = defaultRun, tracker, log = (line) => process.stderr.write(line) }: { run?: (args: string[], repo?: string) => string; tracker?: { key: string; repo: string; }; log?: (line: string) => void; } = {}): KeyedClosedClaimedRow[] | null {
   const repo = tracker?.repo ?? repoNow();
   try {
     const found = rows().closedClaimedRowsOf({ repo, aim: tracker?.repo, numbers, claimLabel: CLAIM_LABEL, run: capturingStderr(run) });

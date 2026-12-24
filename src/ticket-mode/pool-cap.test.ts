@@ -189,7 +189,7 @@ test("A11-343: the planner is bounded: past MAX_CAP_PLANS a `round` decision is 
 });
 
 test("A11-343: uncounted rounds are bounded too: after MAX_FEEDBACK_ROUNDS of them, the next round counts and a run at its cap goes to the planner", () => {
-  const queue = finish(enqueue(emptyQueue(2), [{ key: "A", title: "A", description: "", url: "u", branch: "a", status: "Todo", statusOrder: 0, team: "T", project: null, priority: 0 } as never], { model: "opus", effort: "high" }, 1), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "r", url: "https://github.com/a11ign/r/pull/1" }] }, now: 3 });
+  const queue = finish(enqueue(emptyQueue(2), [{ key: "A", title: "A", description: "", url: "u", branch: "a", status: "Todo", statusOrder: 0, team: "T", project: null, priority: 0 } as never], { choice: { model: "opus", effort: "high" }, now: 1 }), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "r", url: "https://github.com/a11ign/r/pull/1" }] }, now: 3 });
   const spent = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, rounds: MAX_FEEDBACK_ROUNDS, freeRounds: MAX_FEEDBACK_ROUNDS, pullStates: { "https://github.com/a11ign/r/pull/1": "open" as const } })) };
   const routed = feedbackRound(spent, "A", { feedback: "capture is red", now: 9, heads: undefined, options: { uncounted: true } });
   assert.equal(routed.entries[0].capRound !== undefined, true);

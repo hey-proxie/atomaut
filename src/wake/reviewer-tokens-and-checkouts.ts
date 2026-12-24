@@ -20,15 +20,16 @@ export { spawnableReviewer, hasNoAgent, isReviewerOrder, REVIEWER_DEAD_AFTER_TIC
  * ({@link ensureReviewerToken}). An OUTSIDE reviewer has no app and is skipped, as is a label whose checkout is not there yet.
  * @param agents the agents on the board, each with its label
  * @param registry the reviewer entries, by label
- * @param mint mints a token for the checkout at a tree, and returns why it failed, or null
- * @param seams the checkout's tree for a label, and whether a path exists
- * @param seams.tree the checkout's path for a label
- * @param seams.exists whether a path exists
+ * @param options the minter, and the seams the checkouts are read through
+ * @param options.mint mints a token for the checkout at a tree, and returns why it failed, or null
+ * @param options.seams the checkout's tree for a label, and whether a path exists
+ * @param options.seams.tree the checkout's path for a label
+ * @param options.seams.exists whether a path exists
  * @returns one line per failed refresh, labelled, for the caller to say; empty when every token is good.
  */
 export function refreshLiveReviewerTokens(
-  agents: { label: string; }[], registry: Record<string, ReviewerEntry>, mint: (tree: string) => string | null,
-  { tree = reviewCheckoutPath, exists = existsSync }: { tree?: (label: string) => string, exists?: (path: string) => boolean } = {},
+  agents: { label: string; }[], registry: Record<string, ReviewerEntry>,
+  { mint, seams: { tree = reviewCheckoutPath, exists = existsSync } = {} }: { mint: (tree: string) => string | null; seams?: { tree?: (label: string) => string, exists?: (path: string) => boolean }; },
 ): string[] {
   const failures: string[] = [];
   for (const label of liveReviewers(agents)) {
@@ -114,7 +115,7 @@ export function reviewerTarget(order: { session: string; cause?: string; causeKe
 } | { refusal: string; } {
   const early = reviewerRefusalBeforeRoute(order);
   if (early !== null) return { refusal: early };
-  const routed = route(order.session, live, []);
+  const routed = route(order.session, live, { roster: [] });
   const refusal = routeRefusal({ order, live, routed, deps });
   if (refusal !== null) return { refusal };
   return placeReviewer({ order, live, routed, deps });
@@ -318,10 +319,11 @@ export function reviewerPathsFrom(ledgerPath: string): { registry: string; endin
  * @param paths the reviewer files, whose registry is written
  * @param paths.registry the path of the registry file
  * @param session the session the reviewer instance was started for
- * @param now when the instance started, in milliseconds
- * @param trust the trust the instance was started with
+ * @param options when the instance started, and the trust it was started with
+ * @param options.now when the instance started, in milliseconds
+ * @param options.trust the trust the instance was started with
  */
-export function registerReviewer(paths: { registry: string; }, session: string, now: number = Date.now(), trust: ReviewTrust = INSIDE) {
+export function registerReviewer(paths: { registry: string; }, session: string, { now = Date.now(), trust = INSIDE }: { now?: number; trust?: ReviewTrust; } = {}) {
   const registry: Record<string, ReviewerEntry> = readReviewerRegistry(paths.registry);
   registry[session] = trust === OUTSIDE ? { spawnedAt: now, trust } : { spawnedAt: now };
   writeFileSync(paths.registry, `${JSON.stringify(registry)}\n`);

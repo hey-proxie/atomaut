@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, type Dispatch, type ReactNode, type SetStateAction, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { People } from "../api/types.ts";
 import { chosenConnection } from "../../../src/ticket-mode/board-view.ts";
 import { ANYONE, YOU } from "../../../src/ticket-mode/assignee-filter.ts";
@@ -6,6 +6,7 @@ import { chosenProject, projectCounts } from "../../../src/ticket-mode/board-vie
 import { queueIsEmpty } from "../api/emptiness.ts";
 import { createClient, type Client } from "../api/client.ts";
 import type { Fetch } from "../api/request.ts";
+import type { Answer } from "../api/answer.ts";
 import { readCached, writeCached } from "../api/session-cache.ts";
 import type { ConfigView, ConnectionsView, QueueView, TicketView, ViewConnection } from "../api/types.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
@@ -132,25 +133,38 @@ type Chosen = Readonly<{
  */
 export function ShellProvider({ fetchWith, reload, children }: Readonly<{ fetchWith?: Fetch; reload?: () => void; children: ReactNode }>) {
   const { listing, retry } = useListing(fetchWith);
-  const storage = browserStorage();
-  const [name, setName] = useState<string | null>(() => nameToOpenOn(storage));
-  const chosen = listing === null ? null : chosenConnection(listing.connections, name);
-  const connection = useMemo(() => chosen, [chosen?.kind, chosen?.name]);
-  useEffect(() => {
-    const linked = new URLSearchParams(globalThis.location?.search ?? "").get("connection");
-    if (listing !== null && linked !== null && listing.connections.some((candidate) => candidate.name === linked)) remembered(storage, CONNECTION_MEMORY, linked);
-  }, [listing, storage]);
+  const { connection, setName, storage } = useChosenConnection(listing);
+  useRememberLinked(listing, storage);
   if (listing === null) return <ShellContext.Provider value={LOADING_SHELL}>{children}</ShellContext.Provider>;
-  const switchConnection = (next: string) => {
-    if (!listing.connections.some((candidate) => candidate.name === next)) return;
-    setName(next);
-    remembered(storage, CONNECTION_MEMORY, next);
-  };
+  const switchConnection = connectionSwitcher(listing, setName, storage);
   return (
     <ConnectionReads key={connection?.name ?? ""} listing={listing} connection={connection} switchConnection={switchConnection} retryConnections={retry} fetchWith={fetchWith} {...(reload === undefined ? {} : { reload })}>
       {children}
     </ConnectionReads>
   );
+}
+
+function useChosenConnection(listing: Listing | null) {
+  const storage = browserStorage();
+  const [name, setName] = useState<string | null>(() => nameToOpenOn(storage));
+  const chosen = listing === null ? null : chosenConnection(listing.connections, name);
+  const connection = useMemo(() => chosen, [chosen?.kind, chosen?.name]);
+  return { connection, setName, storage };
+}
+
+function useRememberLinked(listing: Listing | null, storage: Storage | null): void {
+  useEffect(() => {
+    const linked = new URLSearchParams(globalThis.location?.search ?? "").get("connection");
+    if (listing !== null && linked !== null && listing.connections.some((candidate) => candidate.name === linked)) remembered(storage, CONNECTION_MEMORY, linked);
+  }, [listing, storage]);
+}
+
+function connectionSwitcher(listing: Listing, setName: Dispatch<SetStateAction<string | null>>, storage: Storage | null): (name: string) => void {
+  return (next) => {
+    if (!listing.connections.some((candidate) => candidate.name === next)) return;
+    setName(next);
+    remembered(storage, CONNECTION_MEMORY, next);
+  };
 }
 
 /**
@@ -165,8 +179,28 @@ export function ShellProvider({ fetchWith, reload, children }: Readonly<{ fetchW
  * @param props.reload a test's stand-in for the page reload, or undefined to reload the page.
  * @param props.children the page or pages inside the shell.
  */
-function ConnectionReads({ listing, connection, switchConnection, retryConnections, fetchWith, reload, children }: Chosen) {
+function ConnectionReads({ children, ...inputs }: Chosen) {
+  const state = useConnectionState(inputs);
+  const value: ShellValue = { ...connectionValue(inputs, state), ...readsValue(state), ...scopesValue(state), ...projectsValue(state) };
+  return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
+}
+
+function useConnectionState({ connection, fetchWith, reload }: Omit<Chosen, "children">) {
   const client = useMemo(() => createClient(connection, fetchWith === undefined ? {} : { fetch: fetchWith }), [connection, fetchWith]);
+  const polls = useConnectionPolls({ client, connection, reload });
+  const choices = useChoices({ client, config: polls.config, ticketsRead: polls.ticketsRead });
+  const tickets = ticketsOf({ polls, reads: choices.reads, scope: choices.picks.scope, refusalSentence: choices.picks.refusalSentence });
+  const derived = derivedOf({ ticketsData: tickets.data, ticketsReadData: polls.ticketsRead.data, extra: choices.reads.extra, configData: polls.config.data, picked: choices.picks.picked, projectNames: choices.reads.projectNames, read: choices.reads.read, rememberedProject: choices.rememberedProject });
+  const unreachable = unreachableOf(connection, [polls.queue, polls.ticketsRead, polls.config]);
+  const { reconnected } = useReachability(unreachable, tickets.refresh);
+  const checkNow = checkNowOf(polls);
+  const writers = useWriterRuns({ client, connection, tickets, enabled: polls.config.data?.writer === true });
+  return { client, polls, choices, tickets, derived, unreachable, reconnected, checkNow, writers };
+}
+
+type ConnectionState = ReturnType<typeof useConnectionState>;
+
+function useConnectionPolls({ client, connection, reload }: Readonly<{ client: Client; connection: ViewConnection | null; reload?: () => void }>) {
   const config = usePoll<ConfigView>(client.config, { connection, repeat: false, isEmpty: () => false });
   const updating = useRef(false);
   const queue = usePoll<QueueView>(client.queue, { connection, isEmpty: queueIsEmpty, maxWaitMs: () => (updating.current ? POLL_MS : Infinity) });
@@ -175,20 +209,35 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
     updating.current = update.kind === "updating";
   }, [update.kind]);
   const ticketsRead = usePoll<TicketView[]>(client.tickets, { connection, repeat: false });
+  return { config, queue, update, ticketsRead };
+}
+
+type Polls = ReturnType<typeof useConnectionPolls>;
+
+function useChoices({ client, config, ticketsRead }: Readonly<{ client: Client; config: Polls["config"]; ticketsRead: Polls["ticketsRead"] }>) {
   const storage = browserStorage();
   const [rememberedProject, setRememberedProject] = useState(() => recalled(storage, PROJECT_MEMORY));
   const [goalChoice, setGoalChoice] = useState(ALL_GOALS_ID);
-
   const fresh = (read: PollView<unknown>): boolean => isLive(read.state) && !read.cached;
   const projectsOn = config.data?.projects === true;
   const reads = useScopeReads(client, { listed: fresh(ticketsRead), onDemand: fresh(config) && config.data?.scopes === true, projects: fresh(config) && projectsOn });
   const [scopeChoice, setScopeChoice] = useState<string | null>(null);
-  const { picked, inAProject, scope, refusalSentence } = picksOf({ projectsOn, projectNames: reads.projectNames, rememberedProject, configData: config.data, scopeChoice, refusal: reads.refusal });
-  const { readProject } = reads;
+  const picks = picksOf({ projectsOn, projectNames: reads.projectNames, rememberedProject, configData: config.data, scopeChoice, refusal: reads.refusal });
+  useReadPicked(picks.inAProject && picks.picked !== null ? picks.picked : null, reads.readProject);
+  return { storage, rememberedProject, setRememberedProject, goalChoice, setGoalChoice, setScopeChoice, projectsOn, reads, picks };
+}
+
+type Choices = ReturnType<typeof useChoices>;
+
+function useReadPicked(target: string | null, readProject: ScopeReads["readProject"]): void {
   useEffect(() => {
-    if (inAProject && picked !== null) readProject(picked);
-  }, [inAProject, picked, readProject]);
-  const tickets = {
+    if (target !== null) readProject(target);
+  }, [target, readProject]);
+}
+
+function ticketsOf({ polls, reads, scope, refusalSentence }: Readonly<{ polls: Polls; reads: ScopeReads; scope: string; refusalSentence: string | null }>) {
+  const { ticketsRead, config } = polls;
+  return {
     ...ticketsView(ticketsRead, config, { scope, extra: reads.extra, reading: reads.reading, refusal: refusalSentence }),
     refresh: () => {
       ticketsRead.refresh();
@@ -196,31 +245,58 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
       reads.readScope(scope);
     },
   };
-  const unreachable = unreachableOf(connection, [queue, ticketsRead, config]);
-  const { reconnected } = useReachability(unreachable, tickets.refresh);
-  const checkNow = () => {
+}
+
+function checkNowOf({ queue, config, ticketsRead }: Polls): () => void {
+  return () => {
     queue.refresh();
-    for (const read of [config, ticketsRead]) if (!isLive(read.state)) read.refresh();
+    for (const read of [config, ticketsRead]) {
+      if (!isLive(read.state)) read.refresh();
+    }
   };
-  const { allTickets, projects, project, projectTickets, goals } = derivedOf({ ticketsData: tickets.data, ticketsReadData: ticketsRead.data, extra: reads.extra, configData: config.data, picked, projectNames: reads.projectNames, read: reads.read, rememberedProject });
-  const writers = useWriterRuns({ client, connection, tickets, enabled: config.data?.writer === true });
-  const value: ShellValue = {
+}
+
+function connectionValue({ listing, connection, switchConnection, retryConnections, fetchWith }: Omit<Chosen, "children">, { client }: ConnectionState) {
+  return {
     connectionsReady: true, client, fetch: fetchWith ?? browserFetch, connections: listing.connections, connection, connectionsRefusal: listing.refusal, switchConnection, retryConnections,
-    queue, update, unreachable, reconnected, checkNow, config: config.data, tickets, scope, held: reads.held, allTickets, readingScope: reads.reading, scopesRead: reads.read,
-    chooseScope: (next) => {
-      setScopeChoice(next);
-      reads.readScope(next);
-    },
-    contextParents: contextParentsOf(allTickets, reads.parents, { config: config.data, scope }), runningRuns: queue.data === null ? null : runningCount(queue.data), ticketCount: tickets.data === null ? null : projectTickets.length,
-    projects, project,
-    chooseProject: (name) => {
-      setRememberedProject(name);
-      remembered(storage, PROJECT_MEMORY, name);
-      if (projectsOn) setScopeChoice(null);
-    },
-    goals, goal: goalShown(goals, goalChoice), chooseGoal: setGoalChoice, projectTickets, writers,
   };
-  return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
+}
+
+function readsValue({ polls, tickets, unreachable, reconnected, checkNow, writers }: ConnectionState) {
+  return { queue: polls.queue, update: polls.update, unreachable, reconnected, checkNow, config: polls.config.data, tickets, writers };
+}
+
+function scopesValue({ choices, polls, tickets, derived }: ConnectionState) {
+  const { reads, picks: { scope } } = choices;
+  return {
+    scope, held: reads.held, allTickets: derived.allTickets, readingScope: reads.reading, scopesRead: reads.read,
+    chooseScope: scopeChooser(choices),
+    contextParents: contextParentsOf(derived.allTickets, reads.parents, { config: polls.config.data, scope }),
+    runningRuns: polls.queue.data === null ? null : runningCount(polls.queue.data),
+    ticketCount: tickets.data === null ? null : derived.projectTickets.length,
+  };
+}
+
+function scopeChooser({ setScopeChoice, reads }: Choices): (next: string) => void {
+  return (next) => {
+    setScopeChoice(next);
+    reads.readScope(next);
+  };
+}
+
+function projectsValue({ choices, derived }: ConnectionState) {
+  return {
+    projects: derived.projects, project: derived.project, chooseProject: projectChooser(choices),
+    goals: derived.goals, goal: goalShown(derived.goals, choices.goalChoice), chooseGoal: choices.setGoalChoice, projectTickets: derived.projectTickets,
+  };
+}
+
+function projectChooser({ setRememberedProject, storage, projectsOn, setScopeChoice }: Choices): (name: string) => void {
+  return (name) => {
+    setRememberedProject(name);
+    remembered(storage, PROJECT_MEMORY, name);
+    if (projectsOn) setScopeChoice(null);
+  };
 }
 
 /**
@@ -250,6 +326,8 @@ function derivedOf({ ticketsData, ticketsReadData, extra, configData, picked, pr
   return { allTickets, projects, project, projectTickets, goals: goalEntries(projectTickets) };
 }
 
+type ListingSetter = Dispatch<SetStateAction<Listing | null>>;
+
 /**
  * `/api/connections`, read once (and again on `retry`). It starts from the list the tab kept (A11-270), so a page after the first has its connection at once and its reads need not wait for
  * this one. A first read that fails leaves an empty list, as `ui.html` does: this is the only case under `pnpm ui:dev`. A read that fails after a list is held keeps that list, so the
@@ -262,22 +340,38 @@ function derivedOf({ ticketsData, ticketsReadData, extra, configData, picked, pr
 function useListing(fetchWith: Fetch | undefined): Readonly<{ listing: Listing | null; retry: () => void }> {
   const client = useMemo(() => createClient(null, fetchWith === undefined ? {} : { fetch: fetchWith }), [fetchWith]);
   const [listing, setListing] = useState<Listing | null>(null);
+  useKeptListing(client, setListing);
+  useDropKeptMark(listing);
+  const retry = useConnectionsRead(client, setListing);
+  return { listing, retry };
+}
+
+function useKeptListing(client: Client, setListing: ListingSetter): void {
   useLayoutEffect(() => {
     const kept = readCached<ConnectionsView>(null, client.connections.path);
     if (kept !== null) setListing((before) => before ?? listingOf(kept.data));
   }, [client]);
+}
+
+function useDropKeptMark(listing: Listing | null): void {
   useLayoutEffect(() => {
     if (listing !== null) delete document.documentElement.dataset.kept;
   }, [listing]);
+}
+
+function useConnectionsRead(client: Client, setListing: ListingSetter): () => void {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const reading = new AbortController();
     void client.connections(reading.signal).then((answer) => {
-      if (reading.signal.aborted) return;
-      if (answer.ok) writeCached(null, client.connections.path, answer.data);
-      setListing((before) => (answer.ok ? listingOf(answer.data) : (before ?? NO_CONNECTIONS)));
+      if (!reading.signal.aborted) receiveListing(client, answer, setListing);
     });
     return () => reading.abort();
   }, [client, attempt]);
-  return { listing, retry: () => setAttempt((count) => count + 1) };
+  return () => setAttempt((count) => count + 1);
+}
+
+function receiveListing(client: Client, answer: Answer<ConnectionsView>, setListing: ListingSetter): void {
+  if (answer.ok) writeCached(null, client.connections.path, answer.data);
+  setListing((before) => (answer.ok ? listingOf(answer.data) : (before ?? NO_CONNECTIONS)));
 }

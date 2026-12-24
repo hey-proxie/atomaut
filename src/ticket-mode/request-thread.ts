@@ -98,7 +98,7 @@ function serverOf(data: RequestThreadData, routes: Routes, recorder: LoopRecorde
 function answerFailed(request: IncomingMessage, response: ServerResponse, err: unknown): void {
   process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?")[0]}: ${String((err as Error)?.message ?? err)}\n`);
   if (response.headersSent) response.destroy();
-  else sendJson(response, 500, { error: "the instance failed to answer" });
+  else sendJson(response, 500, { value: { error: "the instance failed to answer" } });
 }
 
 function listenAndAnnounce({ server, boardPort, portNumber, listening }: { server: Server; boardPort: BoardPort; portNumber: number; listening: () => void }): void {
@@ -197,9 +197,9 @@ async function forwardedCall(board: ReadBoard, send: Sender, call: Parameters<Ap
 export async function localRoute(board: ReadBoard, ...call: Parameters<Api>): Promise<[number, unknown] | undefined> {
   const [method, path, { body, query = new URLSearchParams() }] = call;
   if (method === "POST" && path === "/api/terminal-run") return [200, await terminalRunFor(board, body)];
-  const readiness = readinessAnswer(board, method, path, body);
+  const readiness = readinessAnswer(board, { method, path, body });
   if (readiness !== undefined) return readiness;
-  return method === "GET" ? readRoute(board, method, path, query) : undefined;
+  return method === "GET" ? readRoute(board, { method, path, query }) : undefined;
 }
 
 /**

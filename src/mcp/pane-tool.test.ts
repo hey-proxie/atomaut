@@ -55,7 +55,7 @@ async function call(args: Record<string, unknown>, fixture: PaneFixture | null =
  */
 async function paneAnswer(path: string, tail: (key: string, lines: number) => Promise<PaneTail | null>): Promise<readonly [number, unknown]> {
   const [bare, query = ""] = path.split("?");
-  return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: tail }, "GET", bare, {}, new URLSearchParams(query)))
+  return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: tail }, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) }))
     ?? [404, { error: "no route" }];
 }
 
@@ -120,7 +120,7 @@ test("pane is read-only", () => {
 
 /** `pane {key: "A11-467"}` over `served` answers the run's status, its pane, the trust prompt and the newest lines. */
 async function assertTrustPromptAnswered(served: Awaited<ReturnType<typeof serveFakeBoard>>): Promise<void> {
-  const tool = boardTools(boardClientOf(served.port, KEY), () => NOW).find(({ name }) => name === "pane")!;
+  const tool = boardTools(boardClientOf(served.port, KEY), { now: () => NOW }).find(({ name }) => name === "pane")!;
   const { text } = await tool.call({ key: "A11-467" });
   const lines = text.split("\n");
   assert.equal(lines[0], "A11-467: needs-you, pane w7-1 in workspace w7; last 19 lines, newest last, read at 21:01:10Z:");

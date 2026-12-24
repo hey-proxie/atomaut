@@ -61,26 +61,43 @@ export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest?: 
  */
 function main() {
   refuseUnknownFlags(["--outside-switches="], { entry: import.meta.url, command: "node packages/agent-org/src/queue-stalled.ts" });
-  const switchesPath = flagValue(process.argv, "outside-switches");
+  exitUnlessOutsideArmed(flagValue(process.argv, "outside-switches"));
+  const repo = repositoryFromEnvOrExit();
+  const prs = listOpenPullsOrExit(repo);
+  fetchBranchTipsOrExit();
+  const now = Date.now();
+  const sinks = { stalled: [], superseded: [], neverScheduled: [] };
+  for (const pr of prs) reportExaminedPr(examinePr(pr, now), sinks);
+  printSummary(sinks);
+  process.exit(EXIT.EXAMINED);
+}
+
+function exitUnlessOutsideArmed(switchesPath: string | undefined) {
   if (switchesPath !== undefined && !outsideArmOn(switchesPath)) {
     console.log(`QUEUE: outside.arm is off (${switchesPath}), so the outside home examines nothing. The project's own report is unaffected.`);
     process.exit(EXIT.EXAMINED);
   }
+}
 
+function repositoryFromEnvOrExit(): string {
   const repo = process.env.GITHUB_REPOSITORY;
   if (!repo) {
     console.error("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to examine.");
     process.exit(EXIT.CANNOT_ASK);
   }
+  return repo;
+}
 
-  let prs;
+function listOpenPullsOrExit(repo: string) {
   try {
-    prs = rows().openMainPullRollupsOf({ repo, run: gh });
+    return rows().openMainPullRollupsOf({ repo, run: gh });
   } catch (cause) {
     console.error(`CANNOT ASK: listing open PRs failed -- ${cause instanceof Error ? cause.message : cause}`);
     process.exit(EXIT.CANNOT_ASK);
   }
+}
 
+function fetchBranchTipsOrExit() {
   try {
     execFileSync("git", ["fetch", "origin", "--quiet", "+refs/heads/*:refs/remotes/origin/*"],
       { stdio: "pipe", env: sandboxGitEnv() });
@@ -88,11 +105,9 @@ function main() {
     console.error(`CANNOT ASK: fetching branch tips failed -- ${cause instanceof Error ? cause.message : cause}`);
     process.exit(EXIT.CANNOT_ASK);
   }
+}
 
-  const now = Date.now();
-  const sinks = { stalled: [], superseded: [], neverScheduled: [] };
-  for (const pr of prs) reportExaminedPr(examinePr(pr, now), sinks);
-
+function printSummary(sinks: { stalled: number[]; superseded: number[]; neverScheduled: number[]; }) {
   if (sinks.stalled.length === 0) {
     console.log("QUEUE: nothing stalled -- every armed, green PR merges cleanly against origin/main.");
   } else {
@@ -100,7 +115,6 @@ function main() {
   }
   console.log(supersededLine(sinks.superseded));
   console.log(neverScheduledLine(sinks.neverScheduled));
-  process.exit(EXIT.EXAMINED);
 }
 
 /**
@@ -121,25 +135,35 @@ export function examinePr(pr: QueuedPr, now: number, runGit: (args: string[]) =>
     neverScheduled?: { number: number; reason: string; }; examined: boolean;
 } {
   const armed = pr.autoMergeRequest !== null && pr.autoMergeRequest !== undefined;
-  const gateConclusion = newestConclusion(pr.statusCheckRollup, "gate");
-  const ageMs = armed && pr.autoMergeRequest ? now - Date.parse(pr.autoMergeRequest.enabledAt) : 0;
-  const green = armed && normaliseConclusion(gateConclusion) === SUCCESS;
-  const blocking = supersedingGateVerdict({ armed, runs: pr.statusCheckRollup });
-  const superseded = blocking.code === "SUPERSEDED" ? { number: pr.number, reason: blocking.reason } : undefined;
+  const superseded = supersededOf({ pr, armed });
+  const neverScheduled = neverScheduledOf({ pr, now, runGit });
+  if (!isGreen({ pr, armed })) return { superseded, neverScheduled, examined: false };
+  const conflicting = conflictingOf({ pr, armed, now, runGit });
+  return { conflicting, neverScheduled, examined: true };
+}
 
+function supersededOf({ pr, armed }: { pr: QueuedPr; armed: boolean; }) {
+  const blocking = supersedingGateVerdict({ armed, runs: pr.statusCheckRollup });
+  return blocking.code === "SUPERSEDED" ? { number: pr.number, reason: blocking.reason } : undefined;
+}
+
+function isGreen({ pr, armed }: { pr: QueuedPr; armed: boolean; }): boolean {
+  return armed && normaliseConclusion(newestConclusion(pr.statusCheckRollup, "gate")) === SUCCESS;
+}
+
+function neverScheduledOf({ pr, now, runGit }: { pr: QueuedPr; now: number; runGit: (args: string[]) => { status: number; stdout: string; }; }) {
   const headCommitAt = headCommittedAt(pr.headRefOid, runGit);
   const prAgeMs = headCommitAt ? now - Date.parse(headCommitAt) : 0;
   const checkRunCount = (pr.statusCheckRollup ?? []).length;
   const scheduleVerdict = neverScheduledVerdict({ isDraft: Boolean(pr.isDraft), ageMs: prAgeMs, checkRunCount });
-  const neverScheduled = scheduleVerdict.stalled ? { number: pr.number, reason: scheduleVerdict.reason } : undefined;
+  return scheduleVerdict.stalled ? { number: pr.number, reason: scheduleVerdict.reason } : undefined;
+}
 
-  if (!green) return { superseded, neverScheduled, examined: false };
-
+function conflictingOf({ pr, armed, now, runGit }: { pr: QueuedPr; armed: boolean; now: number; runGit: (args: string[]) => { status: number; stdout: string; }; }) {
+  const ageMs = armed && pr.autoMergeRequest ? now - Date.parse(pr.autoMergeRequest.enabledAt) : 0;
   const { conflict, files } = mergeTreeConflict("origin/main", pr.headRefOid, runGit);
-  const verdict = stalledVerdict({ armed, gateConclusion, conflict, ageMs });
-  const conflicting = verdict.stalled ? { number: pr.number, reason: verdict.reason, files } : undefined;
-
-  return { conflicting, neverScheduled, examined: true };
+  const verdict = stalledVerdict({ armed, gateConclusion: newestConclusion(pr.statusCheckRollup, "gate"), conflict, ageMs });
+  return verdict.stalled ? { number: pr.number, reason: verdict.reason, files } : undefined;
 }
 
 /**
@@ -174,19 +198,27 @@ export function neverScheduledVerdict({
   if (isDraft) {
     return { stalled: false, code: "DRAFT", reason: "draft -- not yet asking for a run" };
   }
-  if (checkRunCount > 0) {
-    return {
-      stalled: false, code: "HAS_RUNS",
-      reason: `${checkRunCount} check run(s) on this head -- GitHub scheduled something, whatever it concluded`,
-    };
-  }
-  if (ageMs < thresholdMs) {
-    return {
-      stalled: false, code: "TOO_RECENT",
-      reason: `no check runs yet, but only ${Math.round(ageMs / 1000)}s old -- below the `
-        + `${Math.round(thresholdMs / 60000)}m floor for ordinary Actions scheduling latency`,
-    };
-  }
+  if (checkRunCount > 0) return hasRunsVerdict(checkRunCount);
+  if (ageMs < thresholdMs) return tooRecentVerdict({ ageMs, thresholdMs });
+  return unscheduledVerdict(ageMs);
+}
+
+function hasRunsVerdict(checkRunCount: number): { stalled: boolean; code: string; reason: string; } {
+  return {
+    stalled: false, code: "HAS_RUNS",
+    reason: `${checkRunCount} check run(s) on this head -- GitHub scheduled something, whatever it concluded`,
+  };
+}
+
+function tooRecentVerdict({ ageMs, thresholdMs }: { ageMs: number; thresholdMs: number; }): { stalled: boolean; code: string; reason: string; } {
+  return {
+    stalled: false, code: "TOO_RECENT",
+    reason: `no check runs yet, but only ${Math.round(ageMs / 1000)}s old -- below the `
+      + `${Math.round(thresholdMs / 60000)}m floor for ordinary Actions scheduling latency`,
+  };
+}
+
+function unscheduledVerdict(ageMs: number): { stalled: boolean; code: string; reason: string; } {
   return {
     stalled: true, code: "NEVER_SCHEDULED",
     reason: `open, not draft, ${Math.round(ageMs / 60000)}m old with zero check runs on its head -- `
@@ -211,12 +243,20 @@ export function supersedingGateVerdict({ armed, runs }: { armed: boolean; runs: 
   const conclusion = normaliseConclusion(newest.conclusion);
   if (conclusion === null) return { code: "RUNNING", reason: "the newest gate has not concluded -- it may yet succeed" };
   if (conclusion === SUCCESS) return { code: "GREEN", reason: "the newest gate succeeded" };
+  return failedGateVerdict({ runs, newest, conclusion });
+}
+
+function failedGateVerdict({ runs, newest, conclusion }: { runs: CheckRun[] | null | undefined; newest: CheckRun; conclusion: string; }): { code: "RED" | "UNORDERED" | "SUPERSEDED"; reason: string; } {
   const succeeded = (runs ?? []).find((run) => run !== newest && run?.name === "gate"
     && normaliseConclusion(run.conclusion) === SUCCESS);
   if (!succeeded) {
     return { code: "RED", reason: `the newest gate concluded ${conclusion} and no gate on this head succeeded -- an `
       + "ordinary red, not a superseded one" };
   }
+  return supersessionVerdict({ newest, succeeded, conclusion });
+}
+
+function supersessionVerdict({ newest, succeeded, conclusion }: { newest: CheckRun; succeeded: CheckRun; conclusion: string; }): { code: "UNORDERED" | "SUPERSEDED"; reason: string; } {
   const [newestId, succeededId] = [workflowRunIdOf(newest), workflowRunIdOf(succeeded)];
   if (newestId === null || succeededId === null || newestId <= succeededId) {
     return { code: "UNORDERED", reason: `the newest gate by time concluded ${conclusion} after a gate on this head `
@@ -295,26 +335,26 @@ export function stalledVerdict({ armed, gateConclusion: rawConclusion, conflict,
         thresholdMs?: number;
     }): { stalled: boolean; code: string; reason: string; } {
   const gateConclusion = normaliseConclusion(rawConclusion);
-  if (!armed) {
-    return { stalled: false, code: "NOT_ARMED", reason: "not armed for auto-merge -- not this check's concern" };
-  }
-  if (gateConclusion !== SUCCESS) {
-    return {
-      stalled: false, code: "WAITING",
-      reason: `gate has not concluded SUCCESS (${gateConclusion ?? "no conclusion yet"}) -- healthy, still `
-        + "running or not yet checked",
-    };
-  }
-  if (!conflict) {
-    return { stalled: false, code: "HEALTHY", reason: "armed, green, no conflict -- waiting its turn" };
-  }
-  if (ageMs < thresholdMs) {
-    return {
-      stalled: false, code: "TOO_RECENT",
-      reason: `conflict detected but only armed ${Math.round(ageMs / 60000)}m ago -- below the `
-        + `${Math.round(thresholdMs / 60000)}m floor against a stale local view of origin/main`,
-    };
-  }
+  if (!armed) return { stalled: false, code: "NOT_ARMED", reason: "not armed for auto-merge -- not this check's concern" };
+  if (gateConclusion !== SUCCESS) return waitingVerdict(gateConclusion);
+  if (!conflict) return { stalled: false, code: "HEALTHY", reason: "armed, green, no conflict -- waiting its turn" };
+  return conflictVerdict({ ageMs, thresholdMs });
+}
+
+function waitingVerdict(gateConclusion: string | null): { stalled: boolean; code: string; reason: string; } {
+  return {
+    stalled: false, code: "WAITING",
+    reason: `gate has not concluded SUCCESS (${gateConclusion ?? "no conclusion yet"}) -- healthy, still `
+      + "running or not yet checked",
+  };
+}
+
+function conflictVerdict({ ageMs, thresholdMs }: { ageMs: number; thresholdMs: number; }): { stalled: boolean; code: string; reason: string; } {
+  if (ageMs < thresholdMs) return {
+    stalled: false, code: "TOO_RECENT",
+    reason: `conflict detected but only armed ${Math.round(ageMs / 60000)}m ago -- below the `
+      + `${Math.round(thresholdMs / 60000)}m floor against a stale local view of origin/main`,
+  };
   return {
     stalled: true, code: "CONFLICTING",
     reason: "armed and green, but cannot ever merge as-is -- content conflicts against origin/main",
@@ -331,19 +371,25 @@ export function stalledVerdict({ armed, gateConclusion: rawConclusion, conflict,
  * @param sinks.neverScheduled the PR numbers GitHub never scheduled a run for
  */
 function reportExaminedPr(result: ReturnType<typeof examinePr>, sinks: { stalled: number[]; superseded: number[]; neverScheduled: number[]; }) {
-  if (result.superseded) {
-    console.log(`#${result.superseded.number} BLOCKED -- ${result.superseded.reason}`);
-    sinks.superseded.push(result.superseded.number);
-  }
-  if (result.neverScheduled) {
-    console.log(`#${result.neverScheduled.number} NEVER_SCHEDULED -- ${result.neverScheduled.reason}`);
-    sinks.neverScheduled.push(result.neverScheduled.number);
-  }
-  if (result.conflicting) {
-    console.log(`#${result.conflicting.number} STALLED -- ${result.conflicting.reason}`);
-    console.log(`  conflicting: ${result.conflicting.files.join(", ")}`);
-    sinks.stalled.push(result.conflicting.number);
-  }
+  if (result.superseded) reportBlocked(result.superseded, sinks.superseded);
+  if (result.neverScheduled) reportNeverScheduled(result.neverScheduled, sinks.neverScheduled);
+  if (result.conflicting) reportStalled(result.conflicting, sinks.stalled);
+}
+
+function reportBlocked(blocked: { number: number; reason: string; }, numbers: number[]) {
+  console.log(`#${blocked.number} BLOCKED -- ${blocked.reason}`);
+  numbers.push(blocked.number);
+}
+
+function reportNeverScheduled(flagged: { number: number; reason: string; }, numbers: number[]) {
+  console.log(`#${flagged.number} NEVER_SCHEDULED -- ${flagged.reason}`);
+  numbers.push(flagged.number);
+}
+
+function reportStalled(stalled: { number: number; reason: string; files: string[]; }, numbers: number[]) {
+  console.log(`#${stalled.number} STALLED -- ${stalled.reason}`);
+  console.log(`  conflicting: ${stalled.files.join(", ")}`);
+  numbers.push(stalled.number);
 }
 
 /**

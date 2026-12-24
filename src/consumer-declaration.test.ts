@@ -63,6 +63,15 @@ test("the grammar: `none -- <reason>` is not a declaration and not an error; `no
   assert.equal(bare.errors[0].line, 1);
 });
 
+function assertMalformedLineIsAnError(line: string, why: RegExp) {
+  const parsed = parseConsumerDeclarations(`first line\n${line}\n`);
+  assert.deepEqual(parsed.declarations, [], line);
+  assert.equal(parsed.errors.length, 1, line);
+  assert.equal(parsed.errors[0].line, 2, line);
+  assert.equal(parsed.errors[0].text, line.trim());
+  assert.match(parsed.errors[0].reason, why, line);
+}
+
 test("the grammar: a malformed line is an error that names the line and its text, never skipped", () => {
   const bad: [string, RegExp][] = [
     [`${LABEL} a/b:p.json routing.question`, /no `=`/],
@@ -77,12 +86,7 @@ test("the grammar: a malformed line is an error that names the line and its text
     [`${LABEL}`, /no `=`/],
   ];
   for (const [line, why] of bad) {
-    const parsed = parseConsumerDeclarations(`first line\n${line}\n`);
-    assert.deepEqual(parsed.declarations, [], line);
-    assert.equal(parsed.errors.length, 1, line);
-    assert.equal(parsed.errors[0].line, 2, line);
-    assert.equal(parsed.errors[0].text, line.trim());
-    assert.match(parsed.errors[0].reason, why, line);
+    assertMalformedLineIsAnError(line, why);
   }
 });
 

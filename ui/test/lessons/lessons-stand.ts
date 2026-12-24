@@ -41,5 +41,5 @@ export function lessonsFetch(stateDir: string, { on = true, stand = { connection
 function lessonsAnswer({ stateDir, on, fails }: Readonly<{ stateDir: string; on: boolean; fails?: Failure }>, path: string, init: RequestInit | undefined): [number, unknown] {
   const method = init?.method ?? "GET";
   const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {};
-  return fails === undefined ? lessonsRoute({ stateDir, on }, method, path, body) ?? [404, { error: `no route ${method} ${path}` }] : [fails.status, { error: fails.error }];
+  return fails === undefined ? lessonsRoute({ stateDir, on }, { method, path, body }) ?? [404, { error: `no route ${method} ${path}` }] : [fails.status, { error: fails.error }];
 }

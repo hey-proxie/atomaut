@@ -12,10 +12,13 @@ import { agentOrgRepair, editHostFile, realRepairSeams, repairAll, type Repairab
  * A repair that records its name in `ran` when it runs, and answers `answer`.
  * @param ran the list the repair's name is pushed to when it runs
  * @param name the repair's name
- * @param over the repair fields that replace the defaults
- * @param answer what the repair answers when it runs
+ * @param options the repair fields and the answer
+ * @param options.over the repair fields that replace the defaults
+ * @param options.answer what the repair answers when it runs
+ * @param options.answer.ok whether the repair worked
+ * @param options.answer.line the line the repair prints
  */
-const recording = (ran: string[], name: string, over: Partial<Extract<Repair, { run: unknown }>> = {}, answer = { ok: true, line: `${name} done` }): Repair =>
+const recording = (ran: string[], name: string, { over = {}, answer = { ok: true, line: `${name} done` } }: { over?: Partial<Extract<Repair, { run: unknown }>>; answer?: { ok: boolean; line: string } } = {}): Repair =>
   ({ says: `fix ${name}`, run: () => { ran.push(name); return Promise.resolve(answer); }, ...over });
 
 const failing = (name: string, repair: Repair | undefined): RepairableRow => ({ name, ok: false, ...(repair === undefined ? {} : { repair }) });
@@ -46,8 +49,8 @@ test("A11-500: the first row that carries a fix decides it, so core's service ro
   const ran: string[] = [];
   const asked: string[] = [];
   const live = { ...DOCTOR, runsLive: () => { asked.push("asked"); return true; } };
-  const core = (runs?: "start" | "restart") => failing("instance answering", recording(ran, "instance", runs === undefined ? {} : { runs }));
-  const plugin = (runs: "start" | "restart") => failing("local ports", recording(ran, "instance", { runs }));
+  const core = (runs?: "start" | "restart") => failing("instance answering", recording(ran, "instance", { over: runs === undefined ? {} : { runs } }));
+  const plugin = (runs: "start" | "restart") => failing("local ports", recording(ran, "instance", { over: { runs } }));
   const held = await repairAll([core("restart"), plugin("start")], live);
   assert.deepEqual(ran, []);
   assert.equal(held.length, 2);
@@ -78,7 +81,7 @@ test("A11-500: --dry-run runs no repair", async () => {
   const previewed: string[] = [];
   const rows: RepairableRow[] = [
     failing("instance service", recording(ran, "instance")),
-    failing("alias tickets.port", recording(ran, "alias", { preview: () => { previewed.push("alias"); return Promise.resolve({ ok: true, line: "would move tickets.port" }); } })),
+    failing("alias tickets.port", recording(ran, "alias", { over: { preview: () => { previewed.push("alias"); return Promise.resolve({ ok: true, line: "would move tickets.port" }); } } })),
   ];
   const lines = await repairAll(rows, { ...DOCTOR, dryRun: true });
   assert.deepEqual(ran, [], "nothing runs");
@@ -89,7 +92,7 @@ test("A11-500: --dry-run runs no repair", async () => {
 test("A11-500: a repair that fails is one line, and the others still run", async () => {
   const ran: string[] = [];
   const rows: RepairableRow[] = [
-    failing("herdr", recording(ran, "herdr", {}, { ok: false, line: "the download answered 503" })),
+    failing("herdr", recording(ran, "herdr", { over: {}, answer: { ok: false, line: "the download answered 503" } })),
     failing("ui build", { says: "fetch it", run: () => Promise.reject(new Error("the lock is held\nsecond line")) }),
     failing("terminal service", recording(ran, "terminal")),
   ];

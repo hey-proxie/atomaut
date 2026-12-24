@@ -63,7 +63,7 @@ test("newestConclusion: startedAt is the fallback key when completedAt is absent
   assert.equal(newestConclusion(runs, "gate"), SUCCESS);
 });
 
-const gate = (conclusion: string, startedAt: string, completedAt: string, run?: number) => ({
+const gate = (conclusion: string, startedAt: string, { completedAt, run }: { completedAt: string; run?: number; }) => ({
   name: "gate", conclusion, startedAt, completedAt,
   ...(run ? { detailsUrl: `https://github.com/a11ign/a11ign/actions/runs/${run}/job/1` } : {}),
 });
@@ -71,12 +71,12 @@ const gate = (conclusion: string, startedAt: string, completedAt: string, run?: 
  * When both entries name a workflow run, the newer run decides, not the later completion: a cancelled gate in the newer run completed first and still held its PR.
  */
 const CANCELLED_NEWEST = [
-  gate("CANCELLED", "2026-09-14T14:49:33Z", "2026-09-14T14:49:32Z", 34858134371),
-  gate("SUCCESS", "2026-09-14T14:51:37Z", "2026-09-14T14:51:42Z", 34858130620),
+  gate("CANCELLED", "2026-09-14T14:49:33Z", { completedAt: "2026-09-14T14:49:32Z", run: 34858134371 }),
+  gate("SUCCESS", "2026-09-14T14:51:37Z", { completedAt: "2026-09-14T14:51:42Z", run: 34858130620 }),
 ];
 const SUCCESS_NEWEST = [
-  gate("CANCELLED", "2026-09-14T14:22:34Z", "2026-09-14T14:22:33Z", 34855015256),
-  gate("SUCCESS", "2026-09-14T14:26:18Z", "2026-09-14T14:26:21Z", 34855153052),
+  gate("CANCELLED", "2026-09-14T14:22:34Z", { completedAt: "2026-09-14T14:22:33Z", run: 34855015256 }),
+  gate("SUCCESS", "2026-09-14T14:26:18Z", { completedAt: "2026-09-14T14:26:21Z", run: 34855153052 }),
 ];
 
 test("newestConclusion: #1617's cancelled gate is newest -- its workflow run is newer -- in either order", () => {

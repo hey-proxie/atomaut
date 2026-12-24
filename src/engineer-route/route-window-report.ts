@@ -75,7 +75,7 @@ function recordTooSmallRows(readings: readonly WindowReading[], facts: ReadonlyM
  * @param deps the log path, clock and diagnostic
  */
 export function recordRouteOutcome(row: number, outcome: string, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
-  recordOutcome("model-routing", `${ID_PREFIX}${row}`, outcome, deps);
+  recordOutcome("model-routing", `${ID_PREFIX}${row}`, { outcome, deps });
 }
 
 /**
@@ -87,7 +87,7 @@ export function recordRouteOutcome(row: number, outcome: string, deps: Pick<Deci
  * @param deps the log path, clock and diagnostic
  */
 export function recordWindowTooSmall(row: number, { window, compactions }: { window: string; compactions: number }, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
-  recordOutcome("model-routing", `${ID_PREFIX}${row}`, `${WINDOW_TOO_SMALL}: ${compactions} compactions at ${window}`, deps);
+  recordOutcome("model-routing", `${ID_PREFIX}${row}`, { outcome: `${WINDOW_TOO_SMALL}: ${compactions} compactions at ${window}`, deps });
 }
 
 /**

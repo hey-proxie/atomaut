@@ -154,9 +154,9 @@ test("the first reads of every other repository arrive in ONE batch, and the lan
 
 test("the merged lists of the other repositories go out together too, and the result is the one-at-a-time result", () => {
   host.rowsWorld.pulls.set(77, { number: 77, body: "", headRefName: "agent/x", labels: [], isDraft: false, armed: false, merged: true, mergedAt: "2026-10-01T00:00:00Z", createdAt: "2026-10-01T00:00:00Z", comments: [] });
-  const sequential = readElsewherePrs(undefined, sequentialRun([]));
+  const sequential = readElsewherePrs(undefined, { run: sequentialRun([]) });
   const batches: Call[][] = [];
-  const batched = readElsewherePrs(undefined, sequentialRun([]), [], fakeBatch(batches));
+  const batched = readElsewherePrs(undefined, { run: sequentialRun([]), known: [], batch: fakeBatch(batches) });
   assert.equal(batches.length, 1);
   assert.equal(batches[0].filter((call) => call.args[0] === "fake:newestMergedPulls").length, OTHER_CODE.length);
   assert.ok(sequential !== undefined && sequential.merged !== null && sequential.merged.length > 0, "the control: the answer is not empty, so equality says something");

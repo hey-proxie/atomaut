@@ -179,9 +179,10 @@ test("#2003: the pool reading has ONE definition, and the gate pays for it only 
     "#2003 must not add an unconditional read -- the refusal path is where the extra call lives");
 
   const src = fileURLToPath(new URL("../../", import.meta.url));
-  const definers = readdirSync(src)
-    .filter((f: string) => f.endsWith(".ts"))
+  const definers = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((f: string) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
     .filter((f: string) => readFileSync(join(src, f), "utf8").includes("X-Ratelimit-Remaining"));
-  assert.deepEqual(definers, ["api-pool.ts"],
-    `only the leaf module may know how to read a pool; found ${definers.join(", ")}`);
+  const namesItOnly = ["packaging/rows-by-label-fixtures.ts", "trace/github-budget.ts"];
+  assert.deepEqual(definers.sort(), ["api-pool.ts", ...namesItOnly],
+    `only the leaf module may know how to read a pool (a fixture's reply and the trace's message name the header, and read no pool); found ${definers.join(", ")}`);
 });

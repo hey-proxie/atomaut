@@ -41,6 +41,21 @@ const rowLabels = (number: number, repo: string) => {
 const ACCEPTANCE_FILE = ".acceptance/agent~defect-class-line.md";
 const gitAddingAcceptance = (args: string[]) => (args[0] === "diff" ? ACCEPTANCE_FILE : "x");
 
+function assertAcceptedByBothReaders(line: string): void {
+  const opened = openPr(bodyWith(line));
+  assert.equal(opened.code, 0, `${line}: ${opened.said}`);
+  assert.ok(opened.sent.some((a) => a[0] === "fake-pull-write" && a[1] === "create"), "the PR was created");
+  assert.equal(ciParse(bodyWith(line)).ok, true, line);
+}
+
+function assertMalformedRefused(line: string): void {
+  const opened = openPr(bodyWith(line));
+  assert.equal(opened.code, EXIT_NOTHING_SENT, line);
+  assert.match(opened.said, /CLASS: MALFORMED/, line);
+  assert.ok(opened.said.includes(line), `${line}: the offending line is quoted`);
+  assert.equal(ciParse(bodyWith(line)).ok, false, line);
+}
+
 /**
  * `pr-open create`, nothing sent anywhere; returns the exit code, what it said and whether it went to `gh`.
  * @param body the pull request body to open
@@ -85,12 +100,7 @@ test("a body that closes a defect row without the Class line is REFUSED by pr-op
 });
 
 test("the same body is ACCEPTED with `Class: none -- <reason>` and with `Class: <id> -- ...; guard: ...`, by both readers", () => {
-  for (const line of [NONE, GOOD]) {
-    const opened = openPr(bodyWith(line));
-    assert.equal(opened.code, 0, `${line}: ${opened.said}`);
-    assert.ok(opened.sent.some((a) => a[0] === "fake-pull-write" && a[1] === "create"), "the PR was created");
-    assert.equal(ciParse(bodyWith(line)).ok, true, line);
-  }
+  for (const line of [NONE, GOOD]) assertAcceptedByBothReaders(line);
 });
 
 test("a reasonless none, a line with no guard half, no em dash, an unkebab id and two lines are each MALFORMED and refused", () => {
@@ -103,13 +113,7 @@ test("a reasonless none, a line with no guard half, no em dash, an unkebab id an
     "Class: stale-reading - where else it can occur; guard: g",
     `Class: Stale_Reading ${EM} where; guard: g`,
   ];
-  for (const line of malformed) {
-    const opened = openPr(bodyWith(line));
-    assert.equal(opened.code, EXIT_NOTHING_SENT, line);
-    assert.match(opened.said, /CLASS: MALFORMED/, line);
-    assert.ok(opened.said.includes(line), `${line}: the offending line is quoted`);
-    assert.equal(ciParse(bodyWith(line)).ok, false, line);
-  }
+  for (const line of malformed) assertMalformedRefused(line);
   const twice = bodyWith(GOOD, NONE);
   assert.equal(openPr(twice).code, EXIT_NOTHING_SENT, "two well-formed lines are a duplicate, as two Acceptance: lines are");
   assert.match(ciParse(twice).lines.join("\n"), /2 `Class:` lines/);
@@ -194,8 +198,32 @@ const FILED_URL = "https://github.com/a11ign/a11ign/issues/900";
 function fileWith(extra: any, { labelsOnRow = null as string[] | null } = {}) {
   const created: any[] = [];
   const ensured: any[] = [];
-  const said: any[] = [];
+  const said: string[] = [];
+  const withKind = extra.length > 0;
+  const restoreOutput = arrangeFiling(said);
+  try {
+    const argv = ["--title", "a defect", "--body", FILING_BODY, "--session=worker-1", "--milestone", "CI reset", ...extra];
+    return { code: createIssue(argv, {
+      spawnGh: (a) => { created.push(...a); return FILED_URL; },
+      run: (_cmd, args) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""),
+      fetchBoardStatus: () => "Backlog",
+      fetchLabels: () => ({ number: 900, title: "a defect", labels: labelsOnRow ?? ["backlog", "lane:any", ...(withKind ? ["defect"] : [])] }),
+      moveStatus: () => ({ moved: true }), loadLanesConfig: () => ({ lanes: [] }),
+      ensureLabels: (labels) => { if (created.length === 0) ensured.push(...labels); },
+    }), created, ensured, said: said.join("") };
+  } finally {
+    restoreOutput();
+  }
+}
+
+function arrangeFiling(said: string[]): () => void {
   const host = createFakeCodeHost();
+  seedFilingRows(host);
+  substituteCodeHost(host);
+  return captureOutput(said);
+}
+
+function seedFilingRows(host: ReturnType<typeof createFakeCodeHost>): void {
   const world = host.rowsWorld;
   world.repo = REPO;
   const filedRow = fakeRow(world, 900, { body: `${FILING_BODY}\n\nFiled-by: worker-1\n` });
@@ -204,25 +232,15 @@ function fileWith(extra: any, { labelsOnRow = null as string[] | null } = {}) {
     if (repo !== world.repo) world.foreignRows.set(`${repo}#900`, filedRow);
     world.filing.rowMilestones.set(`${repo}#900`, "CI reset");
   }
-  substituteCodeHost(host);
+}
+
+function captureOutput(said: string[]): () => void {
   const write = process.stderr.write;
   const writeOut = process.stdout.write;
   process.stderr.write = (chunk) => { said.push(String(chunk)); return true; };
   process.stdout.write = () => true;
-  try {
-    const argv = ["--title", "a defect", "--body", FILING_BODY, "--session=worker-1", "--milestone", "CI reset", ...extra];
-    const withKind = extra.length > 0;
-    const code = createIssue(argv, {
-      spawnGh: (a) => { created.push(...a); return FILED_URL; },
-      run: (_cmd, args) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""),
-      fetchBoardStatus: () => "Backlog",
-      fetchLabels: () => ({ number: 900, title: "a defect", labels: labelsOnRow ?? ["backlog", "lane:any", ...(withKind ? ["defect"] : [])] }),
-      moveStatus: () => ({ moved: true }), loadLanesConfig: () => ({ lanes: [] }),
-      ensureLabels: (labels) => { if (created.length === 0) ensured.push(...labels); },
-    });
-    return { code, created, ensured, said: said.join("") };
-  } finally {
+  return () => {
     process.stderr.write = write;
     process.stdout.write = writeOut;
-  }
+  };
 }

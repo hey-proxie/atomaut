@@ -33,8 +33,7 @@ function clausesOf(entry: ViewEntry, url: string): string[] {
   const head = entry.pullHeads?.[url];
   if (!isRead(head)) return [NOT_READ];
   const at = shortHead(head.head);
-  const record = entry.checkHeads?.[url];
-  const notOurs = record?.step === "not-ours" && record.head === head.head ? Object.keys(record.notOurs ?? {}) : [];
+  const notOurs = notOursOf(entry, url, head);
   const named = (name: string): string => (notOurs.includes(name) ? `${name} (${NOT_THIS_RUNS})` : name);
   return [
     ...(head.review === "approved" ? [] : [entry.rereviewing?.includes(url) === true ? `the reviewer is looking again at ${at}` : reviewClause(head, at)]),
@@ -42,6 +41,11 @@ function clausesOf(entry: ViewEntry, url: string): string[] {
     ...(head.pending.length === 0 ? [] : [`checks not passed: ${head.pending.join(", ")}`]),
   ];
 }
+
+const notOursOf = (entry: ViewEntry, url: string, head: PullHead): string[] => {
+  const record = entry.checkHeads?.[url];
+  return record?.step === "not-ours" && record.head === head.head ? Object.keys(record.notOurs ?? {}) : [];
+};
 
 /**
  * The clause for a head no review approves and no re-review is under way on (one that is says so instead, HEY-325): changes requested, a review comment the code host named there (`tickets.reviewComments`), which is said and NEVER counted as an approval (the clause stays, so the head is not

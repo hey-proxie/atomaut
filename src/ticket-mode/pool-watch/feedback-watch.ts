@@ -180,7 +180,7 @@ type FeedbackRead = Readonly<{ entry: Entry; readable: readonly { url: string; r
 async function pastChecks(pass: ReadRunPass, read: FeedbackRead): Promise<CheckedRun | undefined> {
   if (!resumesOnConflict(read.entry)) return await mergeBaseForUnwatched(pass, read);
   const open = pass.scope === null ? read.open : read.open.map((pull) => ({ ...pull, hinted: true }));
-  const checks = await answerChecks(pass.ctx, read.entry, open, pass.foreign);
+  const checks = await answerChecks(pass.ctx, read.entry, { open, foreign: pass.foreign });
   const afterChecks = finishedNow(pass.ctx, read.entry);
   if (afterChecks === undefined) {
     keepPassRecord(pass.ctx, read.entry, { checks });

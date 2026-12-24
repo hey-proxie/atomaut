@@ -49,31 +49,38 @@ export function inertOptionIncidents({ mergedPrs, readConsumerFile, now, recorde
   mergedPrs: MergedOptionPr[], readConsumerFile: ConsumerFileReader, now: number, recorded?: Iterable<string>,
 }): InertOptionReading {
   const already = new Set(recorded);
+  const fileJson = consumerJsonReader(readConsumerFile);
+  const result: InertOptionReading = { incidents: [], unknown: [] };
+  for (const pr of mergedPrs) noteMergedPr({ pr, already, now, fileJson, result });
+  return result;
+}
+
+function consumerJsonReader(readConsumerFile: ConsumerFileReader): (repo: string, path: string) => unknown | Error | null {
   const files = new Map<string, unknown | Error | null>();
-  const fileJson = (repo: string, path: string): unknown | Error | null => {
+  return (repo, path) => {
     const id = `${repo}:${path}`;
-    if (!files.has(id)) {
-      const text = readConsumerFile(repo, path);
-      const parsed = text === null ? null : parseJson(text);
-      files.set(id, parsed);
-    }
+    if (!files.has(id)) files.set(id, readConsumerJson(readConsumerFile, repo, path));
     return files.get(id) as unknown | Error | null;
   };
-  const result: InertOptionReading = { incidents: [], unknown: [] };
-  for (const pr of mergedPrs) {
-    const where = `${pr.repo}#${pr.number}`;
-    if (pr.acceptanceText === null) {
-      result.unknown.push({ ref: where, reason: "the acceptance file this pull request added could not be read" });
-      continue;
-    }
-    const { declarations } = parseConsumerDeclarations(pr.acceptanceText);
-    if (declarations.length === 0) continue;
-    const mergedAt = Date.parse(pr.mergedAt ?? "");
-    for (const wanted of declarations) {
-      noteWanted({ wanted, where, pr, already, mergedAt, now, fileJson, result });
-    }
+}
+
+function readConsumerJson(readConsumerFile: ConsumerFileReader, repo: string, path: string): unknown | Error | null {
+  const text = readConsumerFile(repo, path);
+  return text === null ? null : parseJson(text);
+}
+
+type NoteMergedPr = Readonly<{ pr: MergedOptionPr; already: Set<string>; now: number; fileJson: (repo: string, path: string) => unknown | Error | null; result: InertOptionReading; }>;
+
+function noteMergedPr({ pr, already, now, fileJson, result }: NoteMergedPr): void {
+  const where = `${pr.repo}#${pr.number}`;
+  if (pr.acceptanceText === null) {
+    result.unknown.push({ ref: where, reason: "the acceptance file this pull request added could not be read" });
+    return;
   }
-  return result;
+  const { declarations } = parseConsumerDeclarations(pr.acceptanceText);
+  if (declarations.length === 0) return;
+  const mergedAt = Date.parse(pr.mergedAt ?? "");
+  for (const wanted of declarations) noteWanted({ wanted, where, pr, already, mergedAt, now, fileJson, result });
 }
 
 function parseJson(text: string): unknown | Error {

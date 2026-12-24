@@ -13,9 +13,9 @@ const BLOCKER = { key: "A11-229", state: "started", status: "In Progress", pulls
 
 /** A11-234 finished on #20 and queued again as a review round, its ticket blocked by A11-229 (which is queued itself, so it cannot be stacked on); `more` is set on the round. */
 function roundBehindBlocker(more: Record<string, unknown> = {}): Queue {
-  const finished = finishedWith("A11-234", { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: PULL }] }, 10);
+  const finished = finishedWith("A11-234", { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: PULL }] }, { at: 10 });
   const round = replace(finished, "A11-234", (entry) => ({ ...reviewRound(entry, [{ repo: "announcement-emulator", url: PULL }], 20), blockers: [BLOCKER], ...more }));
-  return resumeQueue(enqueue(round, [ticketOf("A11-229")], { model: "sonnet", effort: "high" }, 30));
+  return resumeQueue(enqueue(round, [ticketOf("A11-229")], { choice: { model: "sonnet", effort: "high" }, now: 30 }));
 }
 
 test("A11-298: a review round on an open pull request waits on none of its ticket's blockers, and starts", () => {
@@ -24,7 +24,7 @@ test("A11-298: a review round on an open pull request waits on none of its ticke
   assert.deepEqual(waitsOn(round, queue.entries), []);
   assert.equal(runStatus(round, queue.entries), "queued");
   assert.equal(waitNote(round, queue.entries), null);
-  assert.ok(nextStarts(queue, 0, 14).some((entry) => entry.ticket.key === "A11-234"), "the pass starts it");
+  assert.ok(nextStarts(queue, { load: 0, cores: 14 }).some((entry) => entry.ticket.key === "A11-234"), "the pass starts it");
 });
 
 test("A11-298: the same ticket queued as a first run still waits on its blocker", () => {
@@ -43,7 +43,7 @@ test("A11-298: a round whose pull requests are all merged is no round on an open
 test("A11-298: a round queued behind a ticket its worker waited on stays behind it: the worker asked for that ticket to be done", () => {
   const queue = roundBehindBlocker({ blockers: [], stoppedForBlocker: { at: 25, keys: ["A11-229"] } });
   assert.deepEqual(waitsOn(find(queue, "A11-234")!, queue.entries).map(({ key }) => key), ["A11-229"]);
-  assert.equal(nextStarts(queue, 0, 14).some((entry) => entry.ticket.key === "A11-234"), false);
+  assert.equal(nextStarts(queue, { load: 0, cores: 14 }).some((entry) => entry.ticket.key === "A11-234"), false);
 });
 
 test("A11-298: a talk session on a pull request is a person's and keeps its blockers' hold", () => {
@@ -55,5 +55,5 @@ test("A11-298: a round and the ticket that blocks its ticket are not run togethe
   const queue = roundBehindBlocker();
   const blocker = replace(queue, "A11-229", (entry) => ({ ...entry, paths: ["announcement-emulator:middleware/package.json"] }));
   const round = replace(blocker, "A11-234", (entry) => ({ ...entry, pullFiles: { [PULL]: ["middleware/package.json"] } }));
-  assert.deepEqual(nextStarts(round, 0, 14).map((entry) => entry.ticket.key), ["A11-234"], "one of the two starts in a pass, not both");
+  assert.deepEqual(nextStarts(round, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A11-234"], "one of the two starts in a pass, not both");
 });

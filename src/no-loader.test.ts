@@ -69,12 +69,14 @@ test("no shipped unit names a loader, and each that runs node names the host's o
   }));
   assert.deepEqual(found.map((f) => f.name).sort(), NODE_UNITS, "CONTROL: the repointed units are the ones that run node (worktree-prune since #1067)");
   assert.deepEqual([...templates()].flatMap(([name, text]) => commandLines(text).filter((line) => NAMES_TSX.test(line)).map(() => name)), []);
-  for (const unit of found) {
-    assert.equal(unit.binary, HOST_NODE, `${unit.name}: ${unit.line}`);
-    assert.match(unit.program ?? "", /\.ts$/, `${unit.name}: ${unit.line}`);
-    if (unit.preload !== undefined) assert.match(unit.preload, /\.ts$/, `${unit.name}'s --import= preload`);
-  }
+  for (const unit of found) assertRunsTypeScriptOnHostNode(unit);
 });
+
+function assertRunsTypeScriptOnHostNode(unit: { name: string; line: string; binary: string; program: string | undefined; preload: string | undefined }): void {
+  assert.equal(unit.binary, HOST_NODE, `${unit.name}: ${unit.line}`);
+  assert.match(unit.program ?? "", /\.ts$/, `${unit.name}: ${unit.line}`);
+  if (unit.preload !== undefined) assert.match(unit.preload, /\.ts$/, `${unit.name}'s --import= preload`);
+}
 
 test("the parser SEES a loader and a distro node, so the assertions above can fail", () => {
   assert.ok(NAMES_TSX.test("ExecStart=/usr/bin/node --import tsx packages/x/src/a.ts"));

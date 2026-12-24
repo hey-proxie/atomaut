@@ -43,8 +43,8 @@ const reviewed = (more: Partial<Entry> = {}): Queue =>
 
 /** A queue holding the one run `KEY`, running, with `more` set on it. */
 function running(more: Partial<Entry> = {}): Queue {
-  const queued = enqueue(emptyQueue(3), [ticketOf(KEY)], { model: "sonnet", effort: "high" }, 0);
-  const started = markRunning(markStarting(queued, KEY, 1), KEY, "w1", "w1:p1");
+  const queued = enqueue(emptyQueue(3), [ticketOf(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0 });
+  const started = markRunning(markStarting(queued, KEY, { now: 1 }), KEY, { workspace: "w1", pane: "w1:p1" });
   return { ...started, entries: started.entries.map((entry) => ({ ...entry, ...more })) };
 }
 
@@ -83,7 +83,7 @@ test("a finding that has had its rounds is off the list, on its card and in its 
 });
 
 test("the rereview cap is off the list, on its card and in its log", () => {
-  const handed = rereviewAtCap(capped(), KEY, "the block was answered by editing the description", NOW);
+  const handed = rereviewAtCap(capped(), KEY, { answered: "the block was answered by editing the description", now: NOW });
   assertOffList(handed, /keep getting feedback/);
 });
 
@@ -91,7 +91,7 @@ test("a stale-block note is off the list on its card and in its log, and is stil
   const stuck = reviewed({ blockAsked: { [URL]: HEAD } });
   const note = staleBlockNote(entryOf(stuck), NOW);
   assert.ok(note !== null);
-  const noted = recordStaleBlock(stuck, KEY, note, NOW);
+  const noted = recordStaleBlock(stuck, KEY, { note, now: NOW });
   assertOffList(noted, /#32 has sat changes requested/);
   assert.equal(isStaleBlockNote(entryOf(noted).handedBack), true, "the stored note is unchanged, so the watch can clear it");
 });
@@ -104,24 +104,24 @@ test("a reviewer's ask for a decision is under contradicts, not off the list", (
 });
 
 test("a reviewer herdr would not start is off the list, on its card and in its log", () => {
-  const refused = recordReviewerRefusal(reviewed(), KEY, "herdr refused to start the reviewer twice", NOW);
+  const refused = recordReviewerRefusal(reviewed(), KEY, { note: "herdr refused to start the reviewer twice", now: NOW });
   assertOffList(refused, /herdr refused to start the reviewer twice/);
 });
 
 test("a run waiting at a dialog is off the list, on its card and in its log", () => {
-  const waiting = observe(running(), KEY, "blocked", "Which database should the migration use?", NOW);
+  const waiting = observe(running(), KEY, { status: "blocked", prompt: "Which database should the migration use?", now: NOW });
   assert.equal(promptNote(entryOf(waiting)), "Off the escalation list: Waiting on a person: Which database should the migration use?");
   assert.deepEqual(needsYou(waiting), ["Off the escalation list: Which database should the migration use?"]);
 });
 
 test("a talk session waiting on its person is no stop of the board's, and reads as written", () => {
-  const waiting = observe(running({ talk: true }), KEY, "blocked", "Which database?", NOW);
+  const waiting = observe(running({ talk: true }), KEY, { status: "blocked", prompt: "Which database?", now: NOW });
   assert.equal(promptNote(entryOf(waiting)), "Waiting on a person: Which database?");
   assert.deepEqual(needsYou(waiting), ["Which database?"]);
 });
 
 test("a long bare reason stays one short line in the log, its item first", () => {
-  const handed = rereviewAtCap(capped(), KEY, "x".repeat(500), NOW);
+  const handed = rereviewAtCap(capped(), KEY, { answered: "x".repeat(500), now: NOW });
   assert.equal(needsYou(handed)[0]?.length, 160);
   assert.match(needsYou(handed)[0] ?? "", OFF);
 });

@@ -106,11 +106,12 @@ export function byIdentifier(left: string, right: string): number {
  * {@link refuseParents}.
  * @param queue the queue the tickets are added to
  * @param tickets the tickets to add, in order
- * @param choice the model and effort the tickets are queued on
- * @param now the clock the tickets are queued at
- * @param planFirst which tickets are planned first, or null for none
+ * @param options the model and effort the tickets are queued on, the clock the tickets are queued at, and which tickets are planned first
+ * @param options.choice the model and effort the tickets are queued on
+ * @param options.now the clock the tickets are queued at
+ * @param options.planFirst which tickets are planned first, or null for none
  */
-export function enqueue(queue: Queue, tickets: readonly Ticket[], choice: RunChoice, now: number, planFirst: PlanFirst | null = null): Queue {
+export function enqueue(queue: Queue, tickets: readonly Ticket[], { choice, now, planFirst = null }: { choice: RunChoice; now: number; planFirst?: PlanFirst | null }): Queue {
   refuseParents(tickets.filter((ticket) => find(queue, ticket.key) === undefined));
   const fresh = tickets.filter((ticket) => find(queue, ticket.key) === undefined);
   const planned = fresh.filter((ticket) => planFirst?.keys.has(ticket.key)).map((ticket) => ticket.key);
@@ -118,7 +119,7 @@ export function enqueue(queue: Queue, tickets: readonly Ticket[], choice: RunCho
   const plan = (ticket: Ticket) => (planFirst?.keys.has(ticket.key) ? { plan: planFirst.choice } : {});
   const batch = (ticket: Ticket) => (batches.has(ticket.key) ? { batch: batches.get(ticket.key) } : {});
   const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), ...(planFirst?.keys.has(ticket.key) ? {} : planRemoved(queue, ticket.key)), phase: "queued", queuedAt: now }))] };
-  return fresh.reduce<Queue>((next, ticket) => logEvent(next, ticket.key, now, { kind: "queued", model: choice.model, effort: choice.effort, planFirst: planFirst?.keys.has(ticket.key) === true }), added);
+  return fresh.reduce<Queue>((next, ticket) => logEvent(next, ticket.key, { at: now, body: { kind: "queued", model: choice.model, effort: choice.effort, planFirst: planFirst?.keys.has(ticket.key) === true } }), added);
 }
 
 function planBatches(planned: readonly string[], planFirst: PlanFirst | null, now: number): Map<string, string> {
@@ -176,7 +177,7 @@ export function amend(queue: Queue, key: string, choice: Partial<RunChoice>): Qu
 export function remove(queue: Queue, key: string, now?: number): Queue {
   const entry = find(queue, key);
   const removed = { ...queue, entries: queue.entries.flatMap((each): Entry[] => (each.ticket.key !== key || each.phase !== "queued" ? [each] : each.talkFrom ? [{ ...each.talkFrom }] : [])) };
-  return entry?.phase === "queued" && entry.talkFrom === undefined ? logEvent(removed, key, now, { kind: "removed", ...planKept(entry) }) : removed;
+  return entry?.phase === "queued" && entry.talkFrom === undefined ? logEvent(removed, key, { at: now, body: { kind: "removed", ...planKept(entry) } }) : removed;
 }
 
 /** What the removed run `entry` keeps of its ticket's plan in the log (HEY-248): its merged steps with `steps`, the open ones left out (their pull requests are not merged), and the plan's size `planSteps`. PURE. */
@@ -244,7 +245,7 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
   const entry = find(queue, key);
   const isUnsettledEntry = entry === undefined || entry.phase !== "finished" || isParked(entry) || isBeingPublished(entry, queue.publish);
   if (isUnsettledEntry) return queue;
-  return logEvent({ ...queue, entries: queue.entries.filter((e) => e.ticket.key !== key) }, key, now, { kind: "dismissed" });
+  return logEvent({ ...queue, entries: queue.entries.filter((e) => e.ticket.key !== key) }, key, { at: now, body: { kind: "dismissed" } });
 }
 
 /**
@@ -253,17 +254,18 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
  * A planner's round for a wait cycle that ended undecided gives back the queued run it replaced: that run, not the round, is what goes on the queue again.
  * @param queue the queue holding the run
  * @param key the ticket whose run is retried
- * @param now the clock the retried run is queued at
- * @param why the reason for the requeue
+ * @param options the clock the retried run is queued at, and the reason for the requeue
+ * @param options.now the clock the retried run is queued at
+ * @param options.why the reason for the requeue
  */
-export function retry(queue: Queue, key: string, now: number, why: RequeueWhy = "retry"): Queue {
+export function retry(queue: Queue, key: string, { now, why = "retry" }: { now: number; why?: RequeueWhy }): Queue {
   const entry = find(queue, key);
   if (entry === undefined || retryRefusal(entry) !== null) return queue;
-  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, now, { kind: "requeued", why });
+  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, { at: now, body: { kind: "requeued", why } });
   const round = resumedRound(entry);
   const retried = retriedEntry({ entry, round, now, why });
   const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((e) => e.ticket.key !== key), retried];
-  return logEvent({ ...queue, entries }, key, now, { kind: "requeued", why });
+  return logEvent({ ...queue, entries }, key, { at: now, body: { kind: "requeued", why } });
 }
 
 /**

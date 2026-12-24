@@ -89,7 +89,7 @@ async function checkListed(board: TakenBoard, listed: Ticket, checked: Ticket[])
   const read = await readHolder(board.source, listed.key);
   if ("status" in read) return read;
   rememberHolder(board, read.ticket, read.claimant);
-  const state = takenState(read.ticket, board.settings.takenStates, read.claimant, board.claimant());
+  const state = takenState(read.ticket, { takenStates: board.settings.takenStates, claimant: read.claimant, self: board.claimant() });
   if (state !== null && read.claimant !== undefined) return { status: 409, error: takenRefusal(read.ticket.key, state, read.claimant) };
   checked.push(read.ticket);
   return null;

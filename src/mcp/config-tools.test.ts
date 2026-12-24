@@ -63,7 +63,7 @@ function overSetRoute() {
   chmodSync(hostPath, 0o600);
   const tracker = createFakeTracker([fakeTicket("A11-504", { team: "A11" })]);
   const deps = { hostPath, exists: existsSync, decision: { source: tracker as TicketSource, now: () => new Date(2026, 11, 5).getTime() }, view: async () => { throw new Error("not read"); } };
-  const board = fakeBoard({ "POST /api/settings/set": async (body) => (await settingsKeyRoute(deps, "POST", "/api/settings/set", body, new URLSearchParams()))! });
+  const board = fakeBoard({ "POST /api/settings/set": async (body) => (await settingsKeyRoute(deps, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() }))! });
   const [tool] = configTools({ board });
   return { hostPath, tracker, tool, board };
 }

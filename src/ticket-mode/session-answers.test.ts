@@ -32,7 +32,7 @@ async function assertEndedWaitRefused(ended: Partial<WorkingNote>) {
 
 /** A queue holding the runs `keys` name, each with `note` as its working note. */
 function queueWith(keys: readonly string[], note: WorkingNote | undefined): Queue {
-  const queued = enqueue(emptyQueue(3), keys.map(ticket), { model: "sonnet", effort: "high" }, 0, null);
+  const queued = enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, ...(note === undefined ? {} : { working: note }) })) };
 }
 
@@ -61,10 +61,10 @@ test("A11-275: the session's answer is recorded for the run's declaration, and f
   const { answer, answers, dir } = board(queueWith(["A11-1"], waiting()));
   assert.deepEqual(await answer("A11-1", { ask: ASK, result: "  installed 0.312.0\n" }), [200, { key: "A11-1", ask: ASK, result: "installed 0.312.0" }]);
   assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "installed 0.312.0", answeredAt: 9_000 }]);
-  assert.equal(resultOf(answers(), ["A11-1"], ASK, AT), "installed 0.312.0");
-  assert.equal(resultOf(answers(), ["A11-1"], ASK, AT + 1), null, "an answer given for an earlier declaration does not finish a later one");
-  assert.equal(resultOf(answers(), ["A11-1"], `${ASK}!`, AT), null);
-  assert.equal(resultOf(answers(), ["A11-2"], ASK, AT), null);
+  assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT }), "installed 0.312.0");
+  assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT + 1 }), null, "an answer given for an earlier declaration does not finish a later one");
+  assert.equal(resultOf(answers(), ["A11-1"], { ask: `${ASK}!`, at: AT }), null);
+  assert.equal(resultOf(answers(), ["A11-2"], { ask: ASK, at: AT }), null);
   assert.ok(sessionAnswersPath(dir).endsWith(join("tickets", "session-answers.json")), "kept beside the queue, in the board's tickets directory");
 });
 
@@ -133,7 +133,7 @@ test("HEY-282: the words in front of an unknown ask are still refused, naming th
 test("A11-275: an answer given by any ticket of a batch finishes the batch's wait", async () => {
   const { answer, answers } = board(queueWith(["A11-1", "A11-2"], waiting()));
   assert.equal((await answer("A11-2", { ask: ASK, result: "ok" }))[0], 200);
-  assert.equal(resultOf(answers(), ["A11-1", "A11-2"], ASK, AT), "ok", "the run's seam asks with every ticket of the run");
+  assert.equal(resultOf(answers(), ["A11-1", "A11-2"], { ask: ASK, at: AT }), "ok", "the run's seam asks with every ticket of the run");
 });
 
 test("A11-275: a file of answers that cannot be read throws, and is never read as no answers", async () => {

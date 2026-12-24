@@ -64,7 +64,7 @@ function tick({ prs = [], keyed = [] }: { prs?: Record<string, unknown>[]; keyed
   const asked: Release[] = [];
   const { run, reads } = fakeRun(issues);
   const rows = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
-  const owned = withPrOwners(prs as never, rows as never, () => null);
+  const owned = withPrOwners(prs as never, rows as never, { stampOf: () => null });
   const decideArgs = { prs: owned, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs: owned, readyRows: [], openRows: rows } as never);
   const orders = orgHealthNow({ prsRead: prs, keyedPrsRead: keyed, readyRead: [], openRowsRead: [], decideArgs, decided } as never,

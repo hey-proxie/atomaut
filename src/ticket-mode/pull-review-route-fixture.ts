@@ -84,7 +84,7 @@ function finishRun(fixture: ReturnType<typeof poolFixture>, url: string): void {
 /** The ways a test asks for a review of the pull request at `url`, of the repository `repo` on the code host `host`, with `pool` to start it. */
 function askersOf({ host, repo, url }: Awaited<ReturnType<typeof seededPull>>, pool: ReturnType<ReturnType<typeof poolFixture>["restart"]>) {
   const routes = { source: {} as never, now: () => 100, codeHost: host, repositories: async () => [repo] };
-  const postTo = async (over: Parameters<typeof pullRoute>[0], body: Record<string, unknown>) => (await pullRoute(over, "POST", "/api/pulls/review", body, new URLSearchParams())) as [number, Said];
+  const postTo = async (over: Parameters<typeof pullRoute>[0], body: Record<string, unknown>) => (await pullRoute(over, "POST", { path: "/api/pulls/review", body, query: new URLSearchParams() })) as [number, Said];
   const post = (body: Record<string, unknown>) => postTo({ ...routes, review: pool.review }, body);
   const ask = (more: Record<string, unknown> = {}) => post({ pull: url, confirm: true, ...more });
   return { post, postWithoutReview: (body: Record<string, unknown>) => postTo(routes, body), ask };

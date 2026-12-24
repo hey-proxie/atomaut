@@ -57,7 +57,7 @@ export function closingPullsOf({ repo, number, run }: { repo: string; number: nu
  * @param input.run the runner that asks gh for the answer
  */
 export function crossReferencingPullsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): CrossReferencingPull[] {
-  return everyNodeOf((cursor) => graphqlPage({ run, repo }, CROSS_REFERENCE_QUERY, number, cursor).data.repository.issue.timelineItems)
+  return everyNodeOf((cursor) => graphqlPage({ run, repo, query: CROSS_REFERENCE_QUERY, number, cursor }).data.repository.issue.timelineItems)
     .map((node: { source?: object }) => node.source ?? {});
 }
 
@@ -91,11 +91,11 @@ function takeNodes(all: any[], { nodes, pageInfo }: { nodes?: any[]; pageInfo?: 
  * @param input the arguments of the page
  * @param input.run the runner that asks gh for the answer
  * @param input.repo the repository as `owner/name`
- * @param query the GraphQL document
- * @param number the row's or pull request's number
- * @param cursor the cursor of the page, or null for the first page
+ * @param input.query the GraphQL document
+ * @param input.number the row's or pull request's number
+ * @param input.cursor the cursor of the page, or null for the first page
  */
-function graphqlPage({ run, repo }: { run: RowsRun; repo: string }, query: string, number: number, cursor: string | null): any {
+function graphqlPage({ run, repo, query, number, cursor }: { run: RowsRun; repo: string; query: string; number: number; cursor: string | null }): any {
   const [owner, name] = repo.split("/");
   const args = ["api", "graphql", "-f", `query=${query}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `number=${number}`];
   if (cursor) args.push("-f", `after=${cursor}`);
@@ -111,6 +111,6 @@ function graphqlPage({ run, repo }: { run: RowsRun; repo: string }, query: strin
  * @param input.run the runner that asks gh for the answer
  */
 export function changedPathsOfPull({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string[] {
-  return everyNodeOf((cursor) => graphqlPage({ run, repo }, CHANGED_FILES_QUERY, number, cursor).data.repository.pullRequest.files)
+  return everyNodeOf((cursor) => graphqlPage({ run, repo, query: CHANGED_FILES_QUERY, number, cursor }).data.repository.pullRequest.files)
     .map((file: { path: string }) => file.path);
 }

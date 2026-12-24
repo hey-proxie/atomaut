@@ -31,7 +31,7 @@ export const followsDecisions = (entry: Entry): boolean =>
 export function followDecisionsOf(ctx: PoolContext, entry: Entry, read: TicketRead): void {
   if (entry.briefedAgainst === undefined || !followsDecisions(entry)) return;
   const change = decisionsChange(entry.briefedAgainst.description, read.description);
-  if (asksForWork(change)) update(ctx, (queue) => decisionsRound(queue, entry.ticket.key, change.added, ctx.now()));
+  if (asksForWork(change)) update(ctx, (queue) => decisionsRound(queue, entry.ticket.key, { added: change.added, now: ctx.now() }));
   else update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key, ctx.now()));
 }
 
@@ -44,7 +44,7 @@ export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "desc
   const entry = moved.entries.find(({ ticket }) => ticket.key === written.key);
   if (entry?.briefedAgainst === undefined || !followsDecisions(entry)) return moved;
   const change = decisionsChange(entry.briefedAgainst.description, written.description);
-  return asksForWork(change) ? decisionsRound(moved, written.key, change.added, now) : moved;
+  return asksForWork(change) ? decisionsRound(moved, written.key, { added: change.added, now }) : moved;
 }
 
 /**
@@ -53,10 +53,12 @@ export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "desc
  * The Stop hook compares these heads with the pull requests later, so they are read afresh, not as the sweep read them.
  * @param ctx the pool's context, for the code host
  * @param entry the run whose open pull requests are read
- * @param dir the run's directory, where the outcome file is written
- * @param text the ticket's text the run was briefed with (`briefed`) and the text now (`read`)
+ * @param given the run's directory and the ticket's texts
+ * @param given.dir the run's directory, where the outcome file is written
+ * @param given.text the ticket's text the run was briefed with (`briefed`) and the text now (`read`)
  */
-export async function writeDecisionsMark(ctx: PoolContext, entry: Entry, dir: string, text: Readonly<{ briefed: TicketRead | undefined; read: TicketRead }>): Promise<void> {
+export async function writeDecisionsMark(ctx: PoolContext, entry: Entry, given: Readonly<{ dir: string; text: Readonly<{ briefed: TicketRead | undefined; read: TicketRead }> }>): Promise<void> {
+  const { dir, text } = given;
   const { briefed, read } = text;
   const change = briefed === undefined ? null : decisionsChange(briefed.description, read.description);
   if (!asksForWork(change)) return;

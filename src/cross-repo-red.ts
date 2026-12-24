@@ -53,42 +53,70 @@ const firstLine = (cause: unknown) => String((cause as Error)?.message ?? cause)
 export function crossRepoRedVerdict({ number, repo, prBody, run, codeRepositories }: {
   number: string | number; repo: string; prBody: string | null | undefined; run: Run; codeRepositories?: readonly { key: string; repo: string }[];
 }): CrossRepoRedVerdict {
-  let source: TrunkSource | null;
-  try {
-    source = legSourceOf(repo, codeRepositories ?? homeProjectDeclaration().code);
-  } catch (cause) {
-    return { kind: "cannot-ask", why: `the project's declared code repositories were not read, so whether ${repo} has a cross-repo leg is unknown (${firstLine(cause)})` };
-  }
-  if (source === null) return { kind: "clear" };
-
-  let leg: Leg | undefined;
-  try {
-    const { checks, total } = checkRunsOfHead(repo, headOfChange(repo, number, run), run);
-    leg = checks.find((check) => CROSS_REPO_LEG.test(String(check?.name)));
-    if (leg === undefined && total > checks.length) throw new Error(`${total} check runs exist and ${checks.length} were read`);
-  } catch (cause) {
-    return { kind: "cannot-ask", why: `the cross-repo leg of #${number}'s head was not read (${firstLine(cause)})` };
-  }
-  if (leg === undefined || leg.conclusion !== "failure") return { kind: "clear" };
-
-  const ownRead = legOwnFiles({ repo, number, leg, run });
+  const failed = failedLegAtHead({ repo, number, run, codeRepositories });
+  if ("verdict" in failed) return failed.verdict;
+  const ownRead = legOwnFiles({ repo, number, leg: failed.leg, run });
   if ("verdict" in ownRead) return ownRead.verdict;
-  const own = ownRead.own;
+  return verdictFromTrunk({ source: failed.source, repo, run, number, own: ownRead.own, prBody });
+}
 
-  let trunk: ReturnType<typeof newestVerdictRun>;
-  let trunkLeg: Leg | undefined;
-  try {
-    const runs = source.eventFilters.flatMap((filter) => workflowRunsOf(repo, source.workflow, filter, run));
-    trunk = newestVerdictRun({ workflow_runs: runs });
-    if (trunk === null) throw new Error(`${repo} has no completed ${source.workflow} run on main`);
-    trunkLeg = jobsOfRun(repo, trunk.id, run).find((job) => CROSS_REPO_LEG.test(String(job?.name)));
-    if (trunkLeg === undefined) throw new Error(`run ${trunk.id} has no cross-repo job`);
-  } catch (cause) {
-    return { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run could not be compared with (${firstLine(cause)})` };
-  }
-  const addedRead = inheritedAdded({ trunk, trunkLeg, own, repo, run, number });
+function verdictFromTrunk({ source, repo, run, number, own, prBody }: { source: TrunkSource; repo: string; run: Run; number: string | number; own: { files: string[] }; prBody: string | null | undefined }): CrossRepoRedVerdict {
+  const trunkRead = newestTrunkRead({ source, repo, run, number, own });
+  if ("verdict" in trunkRead) return trunkRead.verdict;
+  const addedRead = inheritedAdded({ trunk: trunkRead.trunk, trunkLeg: trunkRead.trunkLeg, own, repo, run, number });
   if ("verdict" in addedRead) return addedRead.verdict;
-  return prBodyVerdict({ added: addedRead.added, trunk, number, prBody });
+  return prBodyVerdict({ added: addedRead.added, trunk: trunkRead.trunk, number, prBody });
+}
+
+function failedLegAtHead({ repo, number, run, codeRepositories }: { repo: string; number: string | number; run: Run; codeRepositories?: readonly { key: string; repo: string }[] }): { verdict: CrossRepoRedVerdict } | { source: TrunkSource; leg: Leg } {
+  const declared = declaredLegSource(repo, codeRepositories);
+  if ("verdict" in declared) return declared;
+  if (declared.source === null) return { verdict: { kind: "clear" } };
+  const head = headLegRead(repo, number, run);
+  if ("verdict" in head) return head;
+  const leg = head.leg;
+  if (leg === undefined || leg.conclusion !== "failure") return { verdict: { kind: "clear" } };
+  return { source: declared.source, leg };
+}
+
+function declaredLegSource(repo: string, codeRepositories: readonly { key: string; repo: string }[] | undefined): { source: TrunkSource | null } | { verdict: CrossRepoRedVerdict } {
+  try {
+    return { source: legSourceOf(repo, codeRepositories ?? homeProjectDeclaration().code) };
+  } catch (cause) {
+    return { verdict: { kind: "cannot-ask", why: `the project's declared code repositories were not read, so whether ${repo} has a cross-repo leg is unknown (${firstLine(cause)})` } };
+  }
+}
+
+function headLegRead(repo: string, number: string | number, run: Run): { leg: Leg | undefined } | { verdict: CrossRepoRedVerdict } {
+  try {
+    return { leg: headLegOf(repo, number, run) };
+  } catch (cause) {
+    return { verdict: { kind: "cannot-ask", why: `the cross-repo leg of #${number}'s head was not read (${firstLine(cause)})` } };
+  }
+}
+
+function headLegOf(repo: string, number: string | number, run: Run): Leg | undefined {
+  const { checks, total } = checkRunsOfHead(repo, headOfChange(repo, number, run), run);
+  const leg = checks.find((check) => CROSS_REPO_LEG.test(String(check?.name)));
+  if (leg === undefined && total > checks.length) throw new Error(`${total} check runs exist and ${checks.length} were read`);
+  return leg;
+}
+
+function newestTrunkRead({ source, repo, run, number, own }: { source: TrunkSource; repo: string; run: Run; number: string | number; own: { files: string[] } }): { trunk: TrunkVerdictRun; trunkLeg: Leg } | { verdict: CrossRepoRedVerdict } {
+  try {
+    return newestTrunkRun(source, repo, run);
+  } catch (cause) {
+    return { verdict: { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run could not be compared with (${firstLine(cause)})` } };
+  }
+}
+
+function newestTrunkRun(source: TrunkSource, repo: string, run: Run): { trunk: TrunkVerdictRun; trunkLeg: Leg } {
+  const runs = source.eventFilters.flatMap((filter) => workflowRunsOf(repo, source.workflow, filter, run));
+  const trunk = newestVerdictRun({ workflow_runs: runs });
+  if (trunk === null) throw new Error(`${repo} has no completed ${source.workflow} run on main`);
+  const trunkLeg = jobsOfRun(repo, trunk.id, run).find((job) => CROSS_REPO_LEG.test(String(job?.name)));
+  if (trunkLeg === undefined) throw new Error(`run ${trunk.id} has no cross-repo job`);
+  return { trunk, trunkLeg };
 }
 
 type TrunkVerdictRun = NonNullable<ReturnType<typeof newestVerdictRun>>;
@@ -100,6 +128,8 @@ function legOwnFiles({ repo, number, leg, run }: { repo: string; number: string 
   if ("cannotAsk" in own) return { verdict: { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed and ${own.cannotAsk}` } };
   return { own };
 }
+
+type InheritedArgs = { trunk: TrunkVerdictRun; trunkLeg: Leg; own: { files: string[] }; repo: string; run: Run; number: string | number };
 
 /**
  * The test files the pull request adds to the leg's failures: the ones the newest trunk run's leg did not fail.
@@ -113,16 +143,24 @@ function legOwnFiles({ repo, number, leg, run }: { repo: string; number: string 
  * @param args.run the gh reader
  * @param args.number the pull request's number
  */
-function inheritedAdded({ trunk, trunkLeg, own, repo, run, number }: { trunk: TrunkVerdictRun; trunkLeg: Leg; own: { files: string[] }; repo: string; run: Run; number: string | number; }): { added: string[] } | { verdict: CrossRepoRedVerdict } {
-  let inherited: string[] = [];
-  if (trunkLeg.conclusion === "failure") {
-    const theirs = filesOfLeg({ repo, runId: String(trunk.id), jobName: trunkLeg.name, run });
-    if ("cannotAsk" in theirs) return { verdict: { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run's leg failed too and ${theirs.cannotAsk}` } };
-    inherited = theirs.files;
-  } else if (trunkLeg.conclusion !== "success") return { verdict: { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run's leg read ${trunkLeg.conclusion ?? "unfinished"}, which says nothing to compare with` } };
-  const added = own.files.filter((file) => !inherited.includes(file));
+function inheritedAdded(args: InheritedArgs): { added: string[] } | { verdict: CrossRepoRedVerdict } {
+  const inheritedRead = inheritedFilesOf(args);
+  if ("verdict" in inheritedRead) return inheritedRead;
+  const added = args.own.files.filter((file) => !inheritedRead.inherited.includes(file));
   if (added.length === 0) return { verdict: { kind: "clear" } };
   return { added };
+}
+
+function inheritedFilesOf(args: InheritedArgs): { inherited: string[] } | { verdict: CrossRepoRedVerdict } {
+  if (args.trunkLeg.conclusion === "failure") return trunkLegFailingFiles(args);
+  if (args.trunkLeg.conclusion !== "success") return { verdict: { kind: "cannot-ask", why: `#${args.number}'s cross-repo leg failed on ${args.own.files.join(", ")} and the newest trunk run's leg read ${args.trunkLeg.conclusion ?? "unfinished"}, which says nothing to compare with` } };
+  return { inherited: [] };
+}
+
+function trunkLegFailingFiles({ trunk, trunkLeg, own, repo, run, number }: InheritedArgs): { inherited: string[] } | { verdict: CrossRepoRedVerdict } {
+  const theirs = filesOfLeg({ repo, runId: String(trunk.id), jobName: trunkLeg.name, run });
+  if ("cannotAsk" in theirs) return { verdict: { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run's leg failed too and ${theirs.cannotAsk}` } };
+  return { inherited: theirs.files };
 }
 
 function prBodyVerdict({ added, trunk, number, prBody }: { added: string[]; trunk: TrunkVerdictRun; number: string | number; prBody: string | null | undefined; }): CrossRepoRedVerdict {
@@ -166,13 +204,18 @@ export function failingFilesFromRstestLog(logFailed: string, jobName: string): s
   const files = new Set<string>();
   let jobLines = 0;
   for (const raw of logFailed.split("\n")) {
-    if (!raw.startsWith(prefix)) continue;
-    jobLines += 1;
-    const line = raw.split("\t").slice(2).join("\t").replace(ANSI, "").replace(TIMESTAMP, "");
-    const file = FAIL_LINE.exec(line)?.[1];
-    if (file !== undefined) files.add(file);
+    if (raw.startsWith(prefix)) {
+      jobLines += 1;
+      addFailingFile(files, raw);
+    }
   }
   return jobLines === 0 || files.size === 0 ? null : [...files].sort();
+}
+
+function addFailingFile(files: Set<string>, raw: string): void {
+  const line = raw.split("\t").slice(2).join("\t").replace(ANSI, "").replace(TIMESTAMP, "");
+  const file = FAIL_LINE.exec(line)?.[1];
+  if (file !== undefined) files.add(file);
 }
 
 /**

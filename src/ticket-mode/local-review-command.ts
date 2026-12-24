@@ -21,12 +21,12 @@ const BIG_BUFFER = 256 * 1024 * 1024;
 const runAsync = promisify(execFile);
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
+  await reviewLocalFromShell();
+}
+
+async function reviewLocalFromShell(): Promise<void> {
   refuseUnknownFlags(["--base"], { entry: import.meta.url, command: "atomaut ticket:review-local [--base <branch>]" });
-  const key = process.env[TICKET_ENV.key] ?? "";
-  if (key === "") {
-    process.stderr.write(`ticket:review-local: ${TICKET_ENV.key} is unset: run it from a ticket worker's worktree, where the board sets it.\n`);
-    process.exit(2);
-  }
+  const key = requireTicketKey();
   const git = async (args: string[]): Promise<string> => (await runAsync("git", args, { env: sandboxGitEnv(), encoding: "utf8", maxBuffer: BIG_BUFFER })).stdout;
   const { values } = parseArgs({ options: { base: { type: "string" } } });
   const { code, out } = await runLocalReview({
@@ -35,4 +35,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   });
   (code === 0 ? process.stdout : process.stderr).write(out);
   process.exit(code);
+}
+
+function requireTicketKey(): string {
+  const key = process.env[TICKET_ENV.key] ?? "";
+  if (key === "") {
+    process.stderr.write(`ticket:review-local: ${TICKET_ENV.key} is unset: run it from a ticket worker's worktree, where the board sets it.\n`);
+    process.exit(2);
+  }
+  return key;
 }

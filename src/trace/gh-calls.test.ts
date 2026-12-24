@@ -44,10 +44,11 @@ const line = ({ time, account = WORKERS, resource = "graphql", cost = "", status
  * One turn, as the store holds it.
  * @param session the session that took the turn
  * @param row the row the turn worked on, or null
- * @param iso the time the turn ended, as an ISO string
- * @param transcript the id of the file it was read from
+ * @param options the turn's end and the file it was read from
+ * @param options.iso the time the turn ended, as an ISO string
+ * @param options.transcript the id of the file it was read from
  */
-const turn = (session: string, row: number | null, iso: string, transcript: string): TraceEvent => ({ id: `turn:${session}:${iso}`, kind: "turn", source: "transcript", at: at(iso), session, transcript, row, pr: null, repo: null, cause: null, causeKey: null, wakeId: "w" });
+const turn = (session: string, row: number | null, { iso, transcript }: { iso: string; transcript: string }): TraceEvent => ({ id: `turn:${session}:${iso}`, kind: "turn", source: "transcript", at: at(iso), session, transcript, row, pr: null, repo: null, cause: null, causeKey: null, wakeId: "w" });
 
 /**
  * worker-9001 (row 9001): a turn at 10:00:10 and the next at 10:00:40, so a tool ran in between.
@@ -55,9 +56,9 @@ const turn = (session: string, row: number | null, iso: string, transcript: stri
  * orchestrator: a tool from 10:00:05 to 10:00:30, which overlaps worker-9001's, so at 10:00:20 TWO sessions are running a tool: the case #209's time rule left `ambiguous`.
  */
 const TURNS = [
-  turn("worker-9001", 9001, "2026-10-04T10:00:10Z", T9001), turn("worker-9001", 9001, "2026-10-04T10:00:40Z", T9001),
-  turn("worker-9002", 9002, "2026-10-04T10:05:00Z", T9002), turn("worker-9002", 9002, "2026-10-04T10:05:30Z", T9002),
-  turn("orchestrator", null, "2026-10-04T10:00:05Z", TORCH), turn("orchestrator", null, "2026-10-04T10:00:30Z", TORCH),
+  turn("worker-9001", 9001, { iso: "2026-10-04T10:00:10Z", transcript: T9001 }), turn("worker-9001", 9001, { iso: "2026-10-04T10:00:40Z", transcript: T9001 }),
+  turn("worker-9002", 9002, { iso: "2026-10-04T10:05:00Z", transcript: T9002 }), turn("worker-9002", 9002, { iso: "2026-10-04T10:05:30Z", transcript: T9002 }),
+  turn("orchestrator", null, { iso: "2026-10-04T10:00:05Z", transcript: TORCH }), turn("orchestrator", null, { iso: "2026-10-04T10:00:30Z", transcript: TORCH }),
 ];
 
 const LEDGER = [
@@ -75,10 +76,11 @@ const calls = (text: string = LEDGER): TraceEvent[] => callsOfLedgerText(`${text
  * An unkeyed call is asserted to exist before it is asserted to have no row, so an ingest that dropped it fails here.
  * @param all the calls to search
  * @param time the time of the call, as an ISO string
- * @param resource the pool the call spent, when it matters
- * @param sessionId the session id the call names, when it matters
+ * @param options the pool and the session the call names
+ * @param options.resource the pool the call spent, when it matters
+ * @param options.sessionId the session id the call names, when it matters
  */
-const find = (all: TraceEvent[], time: string, resource?: string, sessionId?: string): TraceEvent => {
+const find = (all: TraceEvent[], time: string, { resource, sessionId }: { resource?: string; sessionId?: string } = {}): TraceEvent => {
   const hit = all.find((call) => call.at === at(time) && (resource === undefined || call.resource === resource) && (sessionId === undefined || call.sessionId === sessionId));
   assert.ok(hit, `no call at ${time}`);
   return hit;
@@ -89,7 +91,7 @@ test("KEYED: each call is one gh-ledger record on the session its line names, th
   const all = withTurns();
   assert.equal(all.length, 6, "one record per line");
   assert.ok(all.every((call) => call.source === "gh-ledger" && call.kind === "gh_call"));
-  const first = find(all, "2026-10-04T10:00:30Z", "graphql");
+  const first = find(all, "2026-10-04T10:00:30Z", { resource: "graphql" });
   assert.deepEqual([first.session, first.row, first.keyedBy], ["worker-9001", 9001, "session"]);
   assert.equal(first.cost, 3, "the cost the response carried is held: a reader that drops the field fails here");
   assert.deepEqual([first.account, first.resource, first.exit, first.command, first.workspace, first.sessionId], [WORKERS, "graphql", 0, "issue view", "w1AX", T9001]);
@@ -108,19 +110,19 @@ test("KEYED: a second at which TWO sessions were running a tool keys each call t
 
 test("KEYED: a call with no id is `script`, never keyed by time, even in a session's shell and even when one session's window covers its second; an 8-field line of before the change reads as it did", () => {
   const all = withTurns();
-  const unit = find(all, "2026-10-04T10:00:30Z", "graphql?");
+  const unit = find(all, "2026-10-04T10:00:30Z", { resource: "graphql?" });
   assert.deepEqual([unit.row, unit.session, unit.unkeyed, unit.script, unit.sessionId], [null, "gh-ledger", "script", "work-gate.ts", undefined],
     "the window of worker-9001 covers this second, and the unit is still no session's");
   const old = find(all, "2026-10-04T10:25:00Z");
   assert.deepEqual([old.row, old.unkeyed, old.script, "sessionId" in old], [null, "script", "(a session's shell)", false], "an 8-field line has no id, so it is not keyed: a shell is named for what it is, not for its snapshot file");
-  assert.equal(find(all, "2026-10-04T10:00:30Z", "graphql").script, "(a session's shell)");
+  assert.equal(find(all, "2026-10-04T10:00:30Z", { resource: "graphql" }).script, "(a session's shell)");
   const preloaded = callsOfLedgerText(`${line({ time: "2026-10-04T10:00:00Z", caller: "/usr/bin/node --import=./src/lib/crash-exit.ts src/work-tick.ts" })}\n`).calls[0];
   assert.equal(preloaded.script, "work-tick.ts", "the `--import=` form of the preload is stripped too");
 });
 
 test("KEYED: the turn that ISSUED a call is not its next turn: the call is keyed to the first turn that ended in a LATER second, in the same wake and so on the same row", () => {
-  const issuing = turn("worker-9001", 9001, "2026-10-04T10:00:20Z", T9001);
-  const following = { ...turn("worker-9001", 9007, "2026-10-04T10:00:22Z", T9001), id: "turn:following" };
+  const issuing = turn("worker-9001", 9001, { iso: "2026-10-04T10:00:20Z", transcript: T9001 });
+  const following = { ...turn("worker-9001", 9007, { iso: "2026-10-04T10:00:22Z", transcript: T9001 }), id: "turn:following" };
   const [call] = keyed(calls(line({ time: "2026-10-04T10:00:20Z", sessionId: T9001 })), [following, issuing]);
   assert.deepEqual([call.row, call.keyedBy], [9007, "session"], "a keyer that took the first turn at or after the call's second is on the issuing turn's row, 9001");
 });

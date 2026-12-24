@@ -141,7 +141,7 @@ test("#4392 (1) the incident: a release that renames the tick's programs is HELD
   const hostDriftOrders = await gateOrders();
   withHost(renameTickPrograms, (host) => {
     const before = head(host);
-    const said = updateTool(host.tool, host.git, "latest", lostBy(host));
+    const said = updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: lostBy(host) });
     assert.equal(head(host), before, "the checkout did NOT move under the installed unit: the tick that wakes the installer still runs");
     assert.match(said, /HELD .*NOT moved to v1\.0\.1.*host-install-pending/);
     assert.match(said, new RegExp(`${UNIT} runs .*src/work-tick\\.mjs`));
@@ -161,7 +161,7 @@ test("#4392 (2) positive control: a release that renames nothing a unit runs adv
   withHost(({ dir }) => write(join(dir, "src", "something-new.ts"), "// new\n"), (host) => {
     const tag = host.git(["rev-parse", "refs/tags/v1.0.1"]).trim();
     assert.deepEqual(findingsOf(host), []);
-    assert.match(updateTool(host.tool, host.git, "latest", lostBy(host)), /^atomaut v1\.0\.1 \(/);
+    assert.match(updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: lostBy(host) }), /^atomaut v1\.0\.1 \(/);
     assert.equal(head(host), tag, "it moved to the release");
   });
 });
@@ -169,12 +169,12 @@ test("#4392 (2) positive control: a release that renames nothing a unit runs adv
 test("#4392 (3) after the install -- the holders name programs the release HAS -- the held checkout advances on the next update", () => {
   withHost(renameTickPrograms, (host) => {
     const before = head(host);
-    assert.match(updateTool(host.tool, host.git, "latest", lostBy(host)), /HELD/, "CONTROL: it is held before the install");
+    assert.match(updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: lostBy(host) }), /HELD/, "CONTROL: it is held before the install");
     write(join(host.installedDir, UNIT), unitNaming(host.tool, "src/work-tick.ts").replaceAll("update-tool.mjs", "update-tool.ts").replaceAll("update-primary.mjs", "update-primary.ts"));
     assert.deepEqual(findingsOf(host), [], "the finding clears by itself once the install has run");
     const installed = [{ holder: UNIT, text: unitNaming(host.tool, "src/work-tick.ts").replaceAll("update-tool.mjs", "update-tool.ts").replaceAll("update-primary.mjs", "update-primary.ts") },
       { holder: LAUNCHER, text: launcherNaming(host.tool, "src/bin.mjs") }];
-    const said = updateTool(host.tool, host.git, "latest", (tag) => programsLostByMove({ tag, root: host.tool, run: host.git, holders: installed }));
+    const said = updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: (tag) => programsLostByMove({ tag, root: host.tool, run: host.git, holders: installed }) });
     assert.match(said, /^atomaut v1\.0\.1 \(/);
     assert.notEqual(head(host), before);
     assert.equal(head(host), host.git(["rev-parse", "refs/tags/v1.0.1"]).trim());
@@ -184,7 +184,7 @@ test("#4392 (3) after the install -- the holders name programs the release HAS -
 test("#4392 (4) the launcher is in the class: a rename of the file it execs holds the move on its own, and the finding names the launcher", () => {
   withHost(renameBin, (host) => {
     const before = head(host);
-    assert.match(updateTool(host.tool, host.git, "latest", lostBy(host)), /HELD.*the atomaut launcher runs src\/bin\.mjs/);
+    assert.match(updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: lostBy(host) }), /HELD.*the atomaut launcher runs src\/bin\.mjs/);
     assert.equal(head(host), before);
     const findings = findingsOf(host);
     assert.deepEqual(findings.map((f) => [f.unit, f.problem]), [[LAUNCHER, "host-install-pending"]], "only the launcher: the unit's programs all survive");

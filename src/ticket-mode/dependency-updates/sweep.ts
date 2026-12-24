@@ -6,6 +6,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { loadState, saveState, type DependencyState, type Entry } from "./filed.ts";
 import { watchGroup } from "./red-group.ts";
 import { requestTicket, type Filing, type TicketRequest } from "./request.ts";
+import type { Ticket } from "../source.ts";
 import { settleRequests } from "./settle.ts";
 import { majorRequest } from "./ticket-request.ts";
 
@@ -22,12 +23,18 @@ export function dependencyUpdateSweep(deps: DependencySweepDeps): () => Promise<
   return async () => {
     if (running) return;
     running = true;
-    try {
-      await sweepOnce(deps, memory);
-    } finally {
+    await sweepThenRelease(deps, memory, () => {
       running = false;
-    }
+    });
   };
+}
+
+async function sweepThenRelease(deps: DependencySweepDeps, memory: SweepContext["memory"], release: () => void): Promise<void> {
+  try {
+    await sweepOnce(deps, memory);
+  } finally {
+    release();
+  }
 }
 
 /**
@@ -39,16 +46,46 @@ export function dependencyUpdateSweep(deps: DependencySweepDeps): () => Promise<
  * @param memory what the sweep has said once, so it says each thing once
  */
 async function sweepOnce(deps: DependencySweepDeps, memory: SweepContext["memory"]): Promise<void> {
+  const ctx = contextOf(deps, memory);
+  if (ctx === null) return;
+  await settleRequests(ctx);
+  if (!listsPulls(deps.codeHost)) {
+    sayOnce(ctx, "dependency updates: the code host cannot list the dependency bot's pull requests, so none becomes a ticket");
+    return;
+  }
+  const ask = askerOf(ctx, await filingOf(ctx));
+  await askOwnRequests(ctx, ask);
+  await sweepRepositories(ctx, ask, deps.codeHost);
+}
+
+/** The code host of a sweep that can list its dependency pull requests. */
+type ListingHost = Required<DependencySweepDeps["codeHost"]>;
+
+/** Whether `codeHost` can list the dependency bot's pull requests, which the contract leaves optional. */
+function listsPulls(codeHost: DependencySweepDeps["codeHost"]): codeHost is ListingHost {
+  return codeHost.openDependencyPulls !== undefined;
+}
+
+function contextOf(deps: DependencySweepDeps, memory: SweepContext["memory"]): SweepContext | null {
   const read = attempt(() => loadState(deps.statePath));
   if (!read.ok) {
     sayOnce({ deps, memory }, `dependency updates: ${deps.statePath} cannot be read (${firstLine(read.error)}), so no ticket is asked for: fix or delete it`);
-    return;
+    return null;
   }
-  const state = read.value;
+  return contextWith({ deps, memory, state: read.value });
+}
+
+function contextWith(init: Readonly<{ deps: DependencySweepDeps; memory: SweepContext["memory"]; state: DependencyState }>): SweepContext {
+  const { deps, memory, state } = init;
   const commit = (): void => saveState(deps.statePath, state);
   const record = (key: string, entry: Entry): void => {
     state.tickets[key] = entry;
   };
+  return { deps, state, commit, memory, record, ...rerunsOf({ state, commit }) };
+}
+
+function rerunsOf(init: Readonly<{ state: DependencyState; commit: () => void }>): Pick<SweepContext, "recordRerun" | "forgetReruns"> {
+  const { state, commit } = init;
   const recordRerun = (recorded: string, head: string): void => {
     state.reruns[recorded] = head;
     commit();
@@ -57,25 +94,25 @@ async function sweepOnce(deps: DependencySweepDeps, memory: SweepContext["memory
     for (const each of recorded) delete state.reruns[each];
     if (recorded.length > 0) commit();
   };
-  const ctx: SweepContext = { deps, state, commit, memory, record, recordRerun, forgetReruns };
-  await settleRequests(ctx);
-  if (deps.codeHost.openDependencyPulls === undefined) {
-    sayOnce(ctx, "dependency updates: the code host cannot list the dependency bot's pull requests, so none becomes a ticket");
-    return;
-  }
-  const filing = await filingOf(ctx);
+  return { recordRerun, forgetReruns };
+}
+
+function askerOf(ctx: SweepContext, filing: Filing | null): (request: TicketRequest) => Promise<void> {
+  const { deps } = ctx;
   let full = false;
-  const ask = async (request: TicketRequest): Promise<void> => {
+  return async (request) => {
     const repository = repositoryOf(ctx, request);
     if (full || filing === null || repository === null) return;
     if (deps.store.get().paused) sayOnce(ctx, "dependency updates: the queue is paused, so no dependency ticket is asked for until it is resumed");
     full = deps.store.get().paused || !(await requestTicket(ctx, { ...request, repository }, filing));
   };
-  await askOwnRequests(ctx, ask);
-  const self = (await deps.codeHost.readOwnLogin()) ?? "";
+}
+
+async function sweepRepositories(ctx: SweepContext, ask: (request: TicketRequest) => Promise<void>, codeHost: ListingHost): Promise<void> {
+  const self = (await codeHost.readOwnLogin()) ?? "";
   const repositories = repositoriesOf(ctx);
   for (const repository of repositories) {
-    const pulls = await deps.codeHost.openDependencyPulls(repository);
+    const pulls = await codeHost.openDependencyPulls(repository);
     if (pulls === null) sayOnce(ctx, `dependency updates: ${repository}'s pull requests could not be listed, so the next sweep asks again`);
     else await sweepRepository(ctx, ask, { repository, pulls, self });
   }
@@ -108,12 +145,15 @@ async function filingOf(ctx: SweepContext): Promise<Filing | null> {
 /** The filing the ticket `epic` gives, or null when the tracker cannot say its team, which `ctx` says once. */
 async function filingByEpic(ctx: SweepContext, epic: string): Promise<Filing | null> {
   try {
-    const ticket = await ctx.deps.source.read(epic);
-    if (ticket === null) return noTeam(ctx, epic, "the tracker has no such ticket");
-    return typeof ticket.team === "string" && ticket.team !== "" ? { team: ticket.team, epic } : noTeam(ctx, epic, "it names no team");
+    return filingFromTicket(ctx, epic, await ctx.deps.source.read(epic));
   } catch (err) {
     return noTeam(ctx, epic, firstLine(err));
   }
+}
+
+function filingFromTicket(ctx: SweepContext, epic: string, ticket: Ticket | null): Filing | null {
+  if (ticket === null) return noTeam(ctx, epic, "the tracker has no such ticket");
+  return typeof ticket.team === "string" && ticket.team !== "" ? { team: ticket.team, epic } : noTeam(ctx, epic, "it names no team");
 }
 
 /** Says once through `ctx` that the team of `epic` is not known and `why`, and answers null: there is nowhere to file. */

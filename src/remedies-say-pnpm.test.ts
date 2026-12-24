@@ -40,17 +40,21 @@ const NPM_COMMAND = /\bnpm (run|ci|install|test|exec)|\bnpx\b/;
  */
 const sendsToNpm = (text: string): boolean => text.split("\n").some((line) => NPM_COMMAND.test(line));
 
-const COPY_HEADER = /^\/\/ COPIED FROM `/m;
+const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `/m;
 
 /** Where npm is the point, by file: how many lines, and why. The count is pinned, and so is every name. */
 const EXEMPT: Record<string, { lines: number; why: string }> = {
-  "src/ticket-mode/hook.ts": { lines: 2, why: "recogniser (A11-467): `npx atomaut mcp` is one way a run could start the person's MCP server, so the refusal of it names `npx` as a wrapper, in its pattern and in the comment above it" },
   "src/acceptance-commands/suite-and-checkout-commands/script-entries-and-command-table.ts": { lines: 1, why: "recognisers: `npx atomaut <command>` is the consumer's spelling of the bin, and an acceptance still says `npx`/`npm`" },
+  "src/ticket-mode/hook.ts": { lines: 2, why: "recogniser (A11-467): `npx atomaut mcp` is one way a run could start the person's MCP server, so the refusal of it names `npx` as a wrapper, in its pattern and in the comment above it" },
   "src/pr-open.ts": { lines: 1, why: "recogniser: a `Mutation:` line written `npm run mutate` in an older PR body still runs" },
   "src/row-file/issue-body-and-region-checks/open-check-transcript.ts": { lines: 1, why: "recogniser: a body line that starts with `npm`/`npx` looks like a command, whichever manager it names" },
   "src/host-units/shipped-unit-texts-and-declarations/unit-program-reading.ts": { lines: 2, why: "recognisers: an installed unit that still says `npm`/`npx` is followed to its program, as `pnpm` is" },
   "src/install/pnpm.ts": { lines: 4, why: "the point of the module (A11-185): `npm exec` is the runner every npm has when no corepack sits beside node, and `npm install -g corepack` is the fix its refusal names" },
   "src/install/doctor/fake-machine-fixture.ts": { lines: 1, why: "test data: the doctor tests' fake pnpm reading names the `npm exec` runner the real reading can name; no operator reads it as a remedy" },
+  "src/install/onboard/onboard-doctor-fixture.ts": { lines: 1, why: "test data: the onboard tests' fake pnpm reading names the `npm exec` runner the real reading can name; no operator reads it as a remedy" },
+  "src/ticket-mode/dependency-updates/sweep/board-fixture.ts": { lines: 1, why: "test data: the log of a failed CI job as GitHub gives it, which the sweep reads and never runs" },
+  "src/ticket-mode/pool/plan-and-ci-fixture.test.support.ts": { lines: 2, why: "test data: the logs of failed CI jobs as GitHub gives them, which the pool reads and never runs" },
+  "src/ticket-mode/pool-merge-queue/merge-queue-fixture.ts": { lines: 2, why: "test data: the logs of failed CI jobs as GitHub gives them, which the watch reads and never runs" },
   "src/install/doctor/required-program-rows.ts": { lines: 3, why: "the pnpm row (A11-185) names the `npm exec` runner it tried and the `npm install -g corepack` fix, which a machine with no corepack needs" },
   "src/update-primary.ts": { lines: 2, why: "records: names `npm ci` as the one command the primary must never run (it deletes `node_modules` from under every worktree)" },
   "src/acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts": { lines: 1, why: "recognisers: the closure reader matches `npm test` and `npx`/`npm` as command words in an Acceptance, which it reads and never runs" },
@@ -120,6 +124,16 @@ test("at least 50 printed remedies are found in the real tree, so a tree whose s
   assert.ok(remedies.some((remedy) => /work-gate\/host-drift-orders\.ts: pnpm run host:install/.test(remedy)), "and the sample includes the remedy the gate prints");
 });
 
+function assertNotOnPathNamesIt(fx: ReturnType<typeof fixtureHost>): void {
+  const [finding, ...rest] = pnpmDrift({ path: fx.bin, repoRoot: fx.project });
+  assert.deepEqual(rest, [], "one finding, not one per PATH entry");
+  assert.equal(finding.unit, "pnpm");
+  assert.equal(finding.problem, "NOT ON THE PATH");
+  assert.match(finding.detail, /pnpm@10\.34\.5/, "it names what to install");
+  assert.match(finding.detail, /does not fix this/, "and says the remedy every other finding ends at installs units, not programs");
+  assert.equal(sendsToNpm(finding.detail), false, "and no npm spelling anywhere in what it prints");
+}
+
 /**
  * A fixture project whose `package.json` declares `pnpm@<declared>` (nothing when null), and a `bin` that holds a `pnpm` printing `<printed>` (none when null).
  * @param declared the pnpm version `package.json` declares, or null for none
@@ -141,26 +155,25 @@ function fixtureHost(declared: string | null, printed: string | null) {
 test("`host:check` with no `pnpm` on the PATH names it, naming the version `package.json` declares", () => {
   const fx = fixtureHost("10.34.5", null);
   try {
-    const [finding, ...rest] = pnpmDrift({ path: fx.bin, repoRoot: fx.project });
-    assert.deepEqual(rest, [], "one finding, not one per PATH entry");
-    assert.equal(finding.unit, "pnpm");
-    assert.equal(finding.problem, "NOT ON THE PATH");
-    assert.match(finding.detail, /pnpm@10\.34\.5/, "it names what to install");
-    assert.match(finding.detail, /does not fix this/, "and says the remedy every other finding ends at installs units, not programs");
-    assert.equal(sendsToNpm(finding.detail), false, "and no npm spelling anywhere in what it prints");
+    assertNotOnPathNamesIt(fx);
   } finally { rmSync(fx.root, { recursive: true, force: true }); }
 });
+
 
 test("`host:check` reads a pnpm that does not match `packageManager`, and says nothing about one that does", () => {
   const wrong = fixtureHost("10.34.5", "9.15.0");
   const right = fixtureHost("10.34.5", "10.34.5");
   try {
-    const [differs] = pnpmDrift({ path: wrong.bin, repoRoot: wrong.project });
-    assert.equal(differs.problem, "VERSION DIFFERS FROM packageManager");
-    assert.match(differs.detail, /is 9\.15\.0.*declares `pnpm@10\.34\.5`/);
-    assert.deepEqual(pnpmDrift({ path: right.bin, repoRoot: right.project }), [], "the matched control: the same fixture at the declared version is clean");
+    assertMismatchSaidAndMatchClean(wrong, right);
   } finally { for (const fx of [wrong, right]) rmSync(fx.root, { recursive: true, force: true }); }
 });
+
+function assertMismatchSaidAndMatchClean(wrong: ReturnType<typeof fixtureHost>, right: ReturnType<typeof fixtureHost>): void {
+  const [differs] = pnpmDrift({ path: wrong.bin, repoRoot: wrong.project });
+  assert.equal(differs.problem, "VERSION DIFFERS FROM packageManager");
+  assert.match(differs.detail, /is 9\.15\.0.*declares `pnpm@10\.34\.5`/);
+  assert.deepEqual(pnpmDrift({ path: right.bin, repoRoot: right.project }), [], "the matched control: the same fixture at the declared version is clean");
+}
 
 test("a project that declares no pnpm is not asked for one: absent is not the same as missing", () => {
   const fx = fixtureHost(null, null);

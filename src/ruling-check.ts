@@ -91,7 +91,10 @@ export function parseCheck(text: string): { ok: true; check: Check; } | { ok: fa
  */
 function rowBodyCheck(text: string, argument: string): { ok: true; check: Check; } | { ok: false; why: string; } {
   const source = argument.replace(/^(["'])(.*)\1$/, "$2");
-  if (source === "") return { ok: false, why: `\`${ROW_BODY}\` needs a regex` };
+  return source === "" ? { ok: false, why: `\`${ROW_BODY}\` needs a regex` } : compiledRowBodyCheck(text, source);
+}
+
+function compiledRowBodyCheck(text: string, source: string): { ok: true; check: Check; } | { ok: false; why: string; } {
   try {
     return { ok: true, check: { kind: "row-body", text, pattern: new RegExp(source, "m") } };
   } catch (cause) {

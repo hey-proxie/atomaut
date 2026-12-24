@@ -18,7 +18,7 @@ const EMPTY: BoardLogRead = { lines: [], unknownTimes: 0, source: "journalctl â€
 function routeOver(answer: BoardLogRead | Error = EMPTY) {
   const asks: BoardLogAsk[] = [];
   const deps = { now: () => NOW, boardLog: async (ask: BoardLogAsk) => { asks.push(ask); if (answer instanceof Error) throw answer; return answer; } };
-  return { asks, get: (query: string) => boardLogRoute(deps, "GET", "/api/board-log", {}, new URLSearchParams(query)) };
+  return { asks, get: (query: string) => boardLogRoute(deps, { method: "GET", path: "/api/board-log", body: {}, query: new URLSearchParams(query) }) };
 }
 
 testEach("a since or a kind the route cannot read is a 400 and reads nothing", [
@@ -47,9 +47,9 @@ test("a log that cannot be read is a 502 naming the command, never an empty log"
 
 test("the route answers only GET /api/board-log, and is one of the MCP routes", async () => {
   const { get } = routeOver();
-  assert.equal(await boardLogRoute({ now: () => NOW }, "POST", "/api/board-log", {}, new URLSearchParams()), undefined);
-  assert.equal(await boardLogRoute({ now: () => NOW }, "GET", "/api/board-logs", {}, new URLSearchParams()), undefined);
+  assert.equal(await boardLogRoute({ now: () => NOW }, { method: "POST", path: "/api/board-log", body: {}, query: new URLSearchParams() }), undefined);
+  assert.equal(await boardLogRoute({ now: () => NOW }, { method: "GET", path: "/api/board-logs", body: {}, query: new URLSearchParams() }), undefined);
   assert.deepEqual(await get(`since=${NOW}`), [200, EMPTY]);
   const deps = { source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], boardLog: async () => EMPTY };
-  assert.deepEqual(await mcpRoutes(deps, "GET", "/api/board-log", {}, new URLSearchParams(`since=${NOW}`)), [200, EMPTY]);
+  assert.deepEqual(await mcpRoutes(deps, { method: "GET", path: "/api/board-log", body: {}, query: new URLSearchParams(`since=${NOW}`) }), [200, EMPTY]);
 });

@@ -69,30 +69,50 @@ export function settleClosedStatus(rowNumber: number, { moveStatus, currentStatu
         prefix?: string;
         log?: (line: string) => void;
     }): SettleOutcome {
-  let status: string | null;
+  const read = readStatusOrFailure(rowNumber, currentStatus);
+  if ("failure" in read) return refuseMove({ rowNumber, reason: read.failure, log, prefix });
+  return settleFromStatus({ rowNumber, status: read.status, moveStatus, log, prefix });
+}
+
+function readStatusOrFailure(rowNumber: number, currentStatus: (n: number) => string | null): { status: string | null; } | { failure: string; } {
   try {
-    status = currentStatus(rowNumber);
+    return { status: currentStatus(rowNumber) };
   } catch (error) {
-    const reason = `could not read #${rowNumber}'s Status before moving it to "${RESTING_STATUS}" -- `
-      + `${(error as Error).message}`;
-    log(`${prefix}: #${rowNumber} CLOSED but Status NOT moved -- ${reason}`);
-    return { settled: false, refused: [{ row: rowNumber, cause: refusalCause(reason), message: reason }] };
+    return { failure: `could not read #${rowNumber}'s Status before moving it to "${RESTING_STATUS}" -- `
+      + `${(error as Error).message}` };
   }
-  if (status === RESTING_STATUS) {
-    log(`${prefix}: #${rowNumber} Status is already ${RESTING_STATUS} -- no move.`);
-    return { settled: true, refused: [] };
-  }
+}
+
+function settleFromStatus({ rowNumber, status, moveStatus, log, prefix }: {
+  rowNumber: number; status: string | null;
+  moveStatus: (n: number, status: string) => ({ moved: true; } | { moved: false; reason: string; notOnBoard: boolean; });
+  log: (line: string) => void; prefix: string;
+}): SettleOutcome {
+  if (status === RESTING_STATUS) return logSettled(`${prefix}: #${rowNumber} Status is already ${RESTING_STATUS} -- no move.`, log);
+  return moveToResting({ rowNumber, moveStatus, log, prefix });
+}
+
+function moveToResting({ rowNumber, moveStatus, log, prefix }: {
+  rowNumber: number;
+  moveStatus: (n: number, status: string) => ({ moved: true; } | { moved: false; reason: string; notOnBoard: boolean; });
+  log: (line: string) => void; prefix: string;
+}): SettleOutcome {
   const result = moveStatus(rowNumber, RESTING_STATUS);
-  if (result.moved) {
-    log(`${prefix}: #${rowNumber} Status -> ${RESTING_STATUS}.`);
-    return { settled: true, refused: [] };
-  }
-  if (result.notOnBoard) {
-    log(`${prefix}: #${rowNumber} is not on the Project -- no Status to move.`);
-    return { settled: true, refused: [] };
-  }
-  log(`${prefix}: #${rowNumber} CLOSED but Status NOT moved -- ${result.reason}`);
-  return { settled: false, refused: [{ row: rowNumber, cause: refusalCause(result.reason), message: result.reason }] };
+  if (result.moved) return logSettled(`${prefix}: #${rowNumber} Status -> ${RESTING_STATUS}.`, log);
+  if (result.notOnBoard) return logSettled(`${prefix}: #${rowNumber} is not on the Project -- no Status to move.`, log);
+  return refuseMove({ rowNumber, reason: result.reason, log, prefix });
+}
+
+function logSettled(line: string, log: (line: string) => void): SettleOutcome {
+  log(line);
+  return { settled: true, refused: [] };
+}
+
+function refuseMove({ rowNumber, reason, log, prefix }: {
+  rowNumber: number; reason: string; log: (line: string) => void; prefix: string;
+}): SettleOutcome {
+  log(`${prefix}: #${rowNumber} CLOSED but Status NOT moved -- ${reason}`);
+  return { settled: false, refused: [{ row: rowNumber, cause: refusalCause(reason), message: reason }] };
 }
 
 /**
@@ -134,9 +154,13 @@ export function settleBoardRows(items: BoardItem[], { settle, log = console.log 
   const { atLiveStatus, withNoStatus } = closedRowsToSettle(items);
   log(`SETTLE-BOARD: ${items.length} board item(s) read -- ${atLiveStatus.length} CLOSED at a live Status, `
     + `${withNoStatus.length} CLOSED with no Status at all (#1228: counted apart, same repair).`);
+  return settleEachRow([...atLiveStatus, ...withNoStatus], settle);
+}
+
+function settleEachRow(rows: SettleableRow[], settle: (n: number, heldStatus: string | null) => SettleOutcome): { attempted: number[]; unsettled: Refusal[]; } {
   const attempted: number[] = [];
   const unsettled: Refusal[] = [];
-  for (const { number, status } of [...atLiveStatus, ...withNoStatus]) {
+  for (const { number, status } of rows) {
     attempted.push(number);
     unsettled.push(...settle(number, status).refused);
   }

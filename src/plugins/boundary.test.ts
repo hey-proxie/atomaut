@@ -156,7 +156,7 @@ test("core imports no plugin's code, names no Linear endpoint or MCP tool, no ta
 });
 
 test("a plugin imports core's types only: not a runtime import of a file outside its own folder", () => {
-  const files = walk(PLUGINS);
+  const files = withoutTestSupport(walk(PLUGINS));
   assert.ok(files.some((file) => file.endsWith(join("linear", "index.ts"))), "the walk sees the Linear plugin: an empty walk would pass for the wrong reason");
   const findings = files.flatMap((file) => pluginFindings(file, readFileSync(file, "utf8")).map((finding) => `${relative(REPO, file)} ${finding}`));
   assert.deepEqual(findings, []);

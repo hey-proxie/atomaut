@@ -38,7 +38,7 @@ const prOf = (over: Pr = {}): Pr => ({
   labels: [{ name: "session:worker-3993" }], closingIssuesReferences: [], comments: [], reviews: [],
   author: { login: "a11ign-ai-workers" }, reviewDecision: "REVIEW_REQUIRED", ...over,
 });
-const ordersOf = (pr: Pr, nowMs = NOW): Order[] => perPullRequestOrders([pr], REQUIRED, null, nowMs) as Order[];
+const ordersOf = (pr: Pr, nowMs = NOW): Order[] => perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: nowMs }) as Order[];
 const approvalOf = (pr: Pr, nowMs = NOW): Order[] => ordersOf(pr, nowMs).filter((o) => o.cause === "pr-approval-not-counted");
 
 test("(1) green + approved at head + REVIEW_REQUIRED -> ONE order, `pr-approval-not-counted` to `ceo`; no reviewer is asked again, and no `pr-checks-failing`", () => {

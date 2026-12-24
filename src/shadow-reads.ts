@@ -116,17 +116,24 @@ const causeText = (cause: unknown) => (cause instanceof Error ? cause.message : 
 export function tapShadowReads({ args, orders, tick = Date.now(), stateDir = stateEntryPath(""), keep = KEEP_TICKS, log = (line) => process.stderr.write(line) }: { args: unknown; orders: unknown; tick?: number; stateDir?: string; keep?: number; log?: (line: string) => void; }): { recorded: boolean; path?: string; diagnostic?: string; } {
   try {
     if (!existsSync(join(stateDir, SHADOW_WINDOW_MARKER))) return { recorded: false };
-    const dir = join(stateDir, SHADOW_READS_DIR);
-    const written = writeRecord({ dir, tick, args, orders });
-    const { path } = written;
-    const diagnostics = [...written.diagnostics, ...pruneShadowReads(dir, { keep }).diagnostics];
-    for (const line of diagnostics) log(`shadow-reads: ${line}\n`);
-    return diagnostics.length === 0 ? { recorded: true, path } : { recorded: true, path, diagnostic: diagnostics.join("; ") };
+    return recordOpenTick({ dir: join(stateDir, SHADOW_READS_DIR), tick, args, orders, keep, log });
   } catch (cause) {
-    const diagnostic = `could not record tick ${tick} under ${join(stateDir, SHADOW_READS_DIR)}: ${causeText(cause)}`;
-    log(`shadow-reads: ${diagnostic}\n`);
-    return { recorded: false, diagnostic };
+    return reportTapFailure({ tick, stateDir, cause, log });
   }
+}
+
+function recordOpenTick({ dir, tick, args, orders, keep, log }: { dir: string; tick: number; args: unknown; orders: unknown; keep: number; log: (line: string) => void; }): { recorded: boolean; path?: string; diagnostic?: string; } {
+  const written = writeRecord({ dir, tick, args, orders });
+  const { path } = written;
+  const diagnostics = [...written.diagnostics, ...pruneShadowReads(dir, { keep }).diagnostics];
+  for (const line of diagnostics) log(`shadow-reads: ${line}\n`);
+  return diagnostics.length === 0 ? { recorded: true, path } : { recorded: true, path, diagnostic: diagnostics.join("; ") };
+}
+
+function reportTapFailure({ tick, stateDir, cause, log }: { tick: number; stateDir: string; cause: unknown; log: (line: string) => void; }): { recorded: false; diagnostic: string; } {
+  const diagnostic = `could not record tick ${tick} under ${join(stateDir, SHADOW_READS_DIR)}: ${causeText(cause)}`;
+  log(`shadow-reads: ${diagnostic}\n`);
+  return { recorded: false, diagnostic };
 }
 
 /**
@@ -137,25 +144,44 @@ export function tapShadowReads({ args, orders, tick = Date.now(), stateDir = sta
  * @param options.keep how many of the newest records stay
  */
 export function pruneShadowReads(dir: string, { keep = KEEP_TICKS }: { keep?: number; } = {}): { removed: string[]; diagnostics: string[]; } {
+  const listing = listShadowDir(dir);
+  if ("failure" in listing) return { removed: [], diagnostics: [listing.failure] };
+  return removeShadowFiles(dir, staleShadowNames(listing.names, keep));
+}
+
+type ShadowListing = { names: string[] } | { failure: string };
+
+function listShadowDir(dir: string): ShadowListing {
+  try {
+    return { names: readdirSync(dir) };
+  } catch (cause) {
+    return { failure: `could not list ${dir}: ${causeText(cause)}` };
+  }
+}
+
+function staleShadowNames(names: string[], keep: number): string[] {
+  const ticks = names.filter((name) => RECORD_NAME.test(name)).sort((a, b) => Number(a.match(RECORD_NAME)?.[1]) - Number(b.match(RECORD_NAME)?.[1]));
+  return [...ticks.slice(0, Math.max(0, ticks.length - keep)), ...names.filter((name) => TEMP_NAME.test(name))];
+}
+
+function removeShadowFiles(dir: string, names: string[]): { removed: string[]; diagnostics: string[]; } {
   const removed: string[] = [];
   const diagnostics: string[] = [];
-  let names;
-  try {
-    names = readdirSync(dir);
-  } catch (cause) {
-    return { removed, diagnostics: [`could not list ${dir}: ${causeText(cause)}`] };
-  }
-  const ticks = names.filter((name) => RECORD_NAME.test(name)).sort((a, b) => Number(a.match(RECORD_NAME)?.[1]) - Number(b.match(RECORD_NAME)?.[1]));
-  const stale = [...ticks.slice(0, Math.max(0, ticks.length - keep)), ...names.filter((name) => TEMP_NAME.test(name))];
-  for (const name of stale) {
-    try {
-      unlinkSync(join(dir, name));
-      removed.push(name);
-    } catch (cause) {
-      diagnostics.push(`could not remove ${join(dir, name)}: ${causeText(cause)}`);
-    }
+  for (const name of names) {
+    const failure = removeShadowFile(join(dir, name));
+    if (failure === null) removed.push(name);
+    else diagnostics.push(failure);
   }
   return { removed, diagnostics };
+}
+
+function removeShadowFile(path: string): string | null {
+  try {
+    unlinkSync(path);
+    return null;
+  } catch (cause) {
+    return `could not remove ${path}: ${causeText(cause)}`;
+  }
 }
 
 /**
@@ -199,8 +225,16 @@ export function encodeShadowValue(value: unknown, root: string = "args"): { enco
 function encodeShadowAt(value: unknown, path: string, walk: Walk) {
   if (typeof value === "bigint" || typeof value === "function" || typeof value === "symbol") return leaveOut(path, value, walk);
   if (value === null || typeof value !== "object") return value;
+  enterAncestor(value, path, walk);
+  return encodeEnteredObject(value, path, walk);
+}
+
+function enterAncestor(value: object, path: string, walk: Walk) {
   if (walk.ancestors.includes(value)) throw new TypeError(`circular structure at ${path}`);
   walk.ancestors.push(value);
+}
+
+function encodeEnteredObject(value: object, path: string, walk: Walk) {
   try {
     return encodeObject(value, path, walk);
   } finally {

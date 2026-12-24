@@ -28,12 +28,20 @@ const ctxOver = (legacyTmp: LegacyTmp | undefined, now = NOW): PoolContext => ({
 /** A `/proc` of the processes `held` describes: each `[pid, kind, target]` is a link of that process, `cwd` or `fd/<n>`. */
 function fakeProc(held: readonly (readonly [number, string, string])[] = []): string {
   const proc = tmpDir("legacy-proc-");
-  for (const [pid, kind, target] of held) {
-    const dir = join(proc, String(pid));
-    mkdirSync(join(dir, "fd"), { recursive: true });
-    symlinkSync(target, join(dir, kind === "cwd" ? "cwd" : join("fd", kind)));
-  }
+  for (const link of held) addProcessLink(proc, link);
   return proc;
+}
+
+function addProcessLink(proc: string, [pid, kind, target]: readonly [number, string, string]): void {
+  const dir = join(proc, String(pid));
+  mkdirSync(join(dir, "fd"), { recursive: true });
+  symlinkSync(target, join(dir, kind === "cwd" ? "cwd" : join("fd", kind)));
+}
+
+function makeAgedTree(root: string, name: string, ms: number): void {
+  mkdirSync(join(root, name));
+  writeFileSync(join(root, name, "inner"), "");
+  ageTree(join(root, name), ms);
 }
 
 const age = (path: string, ms: number): void => { const at = new Date(NOW - ms); utimesSync(path, at, at); };
@@ -72,7 +80,7 @@ test("A11-303: an entry another user owns is left, however old", () => {
 
 test("A11-303: an entry a process has open or stands in is left, whatever it is called; one it cannot see is not guessed at", () => {
   const root = tmpDir("legacy-tmp-");
-  for (const name of ["held-file", "held-cwd", "held-nested", "free"]) { mkdirSync(join(root, name)); writeFileSync(join(root, name, "inner"), ""); ageTree(join(root, name), 4 * DAY); }
+  for (const name of ["held-file", "held-cwd", "held-nested", "free"]) makeAgedTree(root, name, 4 * DAY);
   mkdirSync(join(root, "held-nested", "deep"));
   const proc = fakeProc([[101, "3", join(root, "held-file", "inner")], [102, "cwd", join(root, "held-cwd")], [103, "7", join(root, "held-nested", "deep", "x.log (deleted)")]]);
   assert.deepEqual([...openEntriesOf(root, proc)!].toSorted(), ["held-cwd", "held-file", "held-nested"], "the first path segment under the directory, from an fd, a cwd and a deleted file");
@@ -101,9 +109,8 @@ test("A11-303: a pass looks at no more than LEGACY_EXAMINED_PER_PASS names, and 
   const total = LEGACY_EXAMINED_PER_PASS * 2 + 300;
   const old = new Set<string>();
   for (let at = 0; at < total; at++) {
-    const name = `ae-${at}`;
-    writeFileSync(join(root, name), "");
-    if (at % 7 === 0) { age(join(root, name), 2 * DAY); old.add(name); }
+    writeFileSync(join(root, `ae-${at}`), "");
+    if (at % 7 === 0) { age(join(root, `ae-${at}`), 2 * DAY); old.add(`ae-${at}`); }
   }
   const ctx = ctxOver({ root, procRoot: fakeProc() });
   sweepLegacyTmp(ctx, budgetOf(Infinity));

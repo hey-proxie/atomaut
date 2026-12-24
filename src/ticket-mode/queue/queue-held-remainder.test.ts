@@ -53,7 +53,7 @@ test("HEY-106: a held-back remainder whose blocker has merged is the next step t
 test("HEY-106: queuing that step leaves one queued step 2, with step 1 recorded once as merged and no stash of the held-back run", () => {
   const queue = queueOf(heldRemainder(), blocker());
   const [{ entry, step }] = nextStepRuns(queue);
-  const queued = queueNextStep(queue, entry.ticket.key, step, 200);
+  const queued = queueNextStep(queue, entry.ticket.key, { step, now: 200 });
   const next = entryOf(queued, "A11-589");
   assert.equal(queued.entries.filter(({ ticket }) => ticket.key === "A11-589").length, 1, "one entry for the ticket");
   assert.equal(next.phase, "queued");
@@ -110,6 +110,6 @@ test("HEY-106: nothing remains of the plan's last step, a plan with no steps, a 
 test("HEY-106: queuing the step past a stall records the step that finished once, with every pull request it merged on", () => {
   const behind = heldRemainder({ partial: "step 1 of 3", steps: [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR] }] });
   assert.deepEqual(remainingStepOf(behind), { step: 3, of: 3 });
-  const queued = queueNextStep(queueOf(behind), "A11-589", remainingStepRun(behind)!, 200);
+  const queued = queueNextStep(queueOf(behind), "A11-589", { step: remainingStepRun(behind)!, now: 200 });
   assert.deepEqual(entryOf(queued, "A11-589").steps, [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR, STEP_ONE_PR] }], "step 2 stays one record");
 });

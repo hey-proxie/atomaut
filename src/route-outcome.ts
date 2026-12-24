@@ -69,29 +69,71 @@ export const rowLockPath = (logPath: string, row: number): string => `${logPath}
 export function recordClosedRow(row: number, facts: RouteOutcomeFacts, deps: ClosedRowDeps): RouteOutcome | null {
   const { logPath, diagnostic = printDiagnostic } = deps;
   if (logPath === undefined) return null;
+  const outcome = owedOutcomeOf({ row, facts, deps, logPath });
+  if (outcome === null) return null;
+  const lockPath = rowLockPath(logPath, row);
+  const lock = takeLock(lockPath, row, diagnostic);
+  if (lock === null) return null;
+  return writeUnderLock({ row, outcome, deps, logPath, lock, lockPath, diagnostic });
+}
+
+/**
+ * The outcome the row is owed by the log and the switch, or `null` when it is owed none. Reads only.
+ * @param site the row, its facts, the log's path and the deps the log is read with
+ * @param site.row the closed row's number
+ * @param site.facts what is known of the closed row
+ * @param site.deps where the log is and how it is read, with the switches that decide whether it is written
+ * @param site.logPath the decision log's path
+ */
+function owedOutcomeOf(site: { row: number; facts: RouteOutcomeFacts; deps: ClosedRowDeps; logPath: string }): RouteOutcome | null {
+  const { row, facts, deps, logPath } = site;
+  const { diagnostic = printDiagnostic } = deps;
   const read = deps.read ?? readFileSync;
   const switches = deps.switches ?? (deps.switchesPath === undefined ? {} : readSwitches(deps.switchesPath, { diagnostic, state: processState, read }));
   if (switches[USE] !== true) return null;
   const before = readLog(logPath, read, diagnostic);
   if (before === null || !owed(before, row)) return null;
-  const outcome = outcomeOrFault(row, facts, diagnostic);
-  if (outcome === null) return null;
-  const lockPath = rowLockPath(logPath, row);
-  const lock = takeLock(lockPath, row, diagnostic);
-  if (lock === null) return null;
+  return outcomeOrFault(row, facts, diagnostic);
+}
+
+/** What the locked write needs: the row's outcome, its log and lock, and the deps it is read and appended with. */
+type LockedWrite = { row: number; outcome: RouteOutcome; deps: ClosedRowDeps; logPath: string; lock: number; lockPath: string; diagnostic: (line: string) => void };
+
+/**
+ * Appends the row's outcome while holding its lock, then releases the lock whatever happens.
+ * @param site the locked write, with the lock's file descriptor
+ */
+function writeUnderLock(site: LockedWrite): RouteOutcome | null {
   try {
-    writeSync(lock, `${process.pid}\n`);
-    const inside = readLog(logPath, read, diagnostic);
-    if (inside === null || !owed(inside, row)) return null;
-    recordRouteOutcome(row, outcome, deps);
-    return outcome;
+    return appendIfStillOwed(site);
   } finally {
-    closeSync(lock);
-    try {
-      unlinkSync(lockPath);
-    } catch {
-      diagnostic(`atomaut: route-outcome: ${lockPath} could not be removed; the row's outcome is written, and a later close-out of it will find the lock held`);
-    }
+    closeSync(site.lock);
+    removeLockFile(site.lockPath, site.diagnostic);
+  }
+}
+
+/**
+ * Re-reads the log under the lock and appends the outcome only if the row is still owed one.
+ * @param site the locked write, with the lock's file descriptor
+ */
+function appendIfStillOwed(site: LockedWrite): RouteOutcome | null {
+  writeSync(site.lock, `${process.pid}\n`);
+  const inside = readLog(site.logPath, site.deps.read ?? readFileSync, site.diagnostic);
+  if (inside === null || !owed(inside, site.row)) return null;
+  recordRouteOutcome(site.row, site.outcome, site.deps);
+  return site.outcome;
+}
+
+/**
+ * Removes the row's lock file, saying on `diagnostic` when it cannot.
+ * @param lockPath the row's lock file
+ * @param diagnostic where a failure to remove it is said
+ */
+function removeLockFile(lockPath: string, diagnostic: (line: string) => void): void {
+  try {
+    unlinkSync(lockPath);
+  } catch {
+    diagnostic(`atomaut: route-outcome: ${lockPath} could not be removed; the row's outcome is written, and a later close-out of it will find the lock held`);
   }
 }
 
@@ -121,10 +163,20 @@ function takeLock(lockPath: string, row: number, diagnostic: (line: string) => v
   try {
     return openSync(lockPath, "wx");
   } catch (err) {
-    const held = (err as { code?: string })?.code === "EEXIST";
-    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written by this close-out: ${held ? `another close-out holds ${lockPath} (remove it if none is running)` : `${lockPath} could not be taken`}`);
+    diagnostic(lockRefusalOf(err, lockPath, row));
     return null;
   }
+}
+
+/**
+ * What is said when the row's lock file could not be taken.
+ * @param err the error the file system threw
+ * @param lockPath the row's lock file
+ * @param row the closed row
+ */
+function lockRefusalOf(err: unknown, lockPath: string, row: number): string {
+  const held = (err as { code?: string })?.code === "EEXIST";
+  return `atomaut: route-outcome: row ${row} has no outcome written by this close-out: ${held ? `another close-out holds ${lockPath} (remove it if none is running)` : `${lockPath} could not be taken`}`;
 }
 
 /**

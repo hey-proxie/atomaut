@@ -86,7 +86,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams & Read
     repoViewArgs,
     repoCloneArgs,
     readOwnLogin: async () => (ownLogin ??= await readOwnLoginAsync(ghAsync)),
-    readPullFeedback: (url, self, alsoIgnore, reviewComments) => readPullFeedback(url, self, snapshots, deps.policy, alsoIgnore, reviewComments),
+    readPullFeedback: (url, self, alsoIgnore, reviewComments) => readPullFeedback(url, self, { snapshots, policy: deps.policy, alsoIgnore, reviewComments }),
     readQueueFailure: (url, groupCommit) => readQueueFailureAsync(url, groupCommit, ghAsync),
     holdFromQueue: (url, on) => writingAsync(repositoriesOf(url), () => (on ? holdPullRequestAsync(url, ghAsync) : releasePullRequestAsync(url, ghAsync))),
     readDefaultBranchRed: (repository) => readDefaultBranchRedAsync(repository, ghAsync, deps.policy),

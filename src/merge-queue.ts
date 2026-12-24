@@ -14,6 +14,7 @@ import { delegates } from "./plugins/rows.ts";
 import { REPO } from "./project-identity.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { newestPerName } from "./newest-check-run.ts";
+import type { QueuePull } from "./plugins/contracts/code-host-rows.ts";
 
 /**
  * The exit codes. 2 is not 0, since "could not ask" and "asked and found nothing" are never one answer, and 3 is not 1, since that pull request did merge.
@@ -61,38 +62,53 @@ function main() {
 export function runMergeQueue({ argv, append = appendFileSync, logPath = orphanedBranchLogPath,
   out = (text) => { process.stdout.write(text); }, err = (text) => { process.stderr.write(text); } }: { argv: string[]; } & Partial<QueueIo>): number {
   const wanted = wantedPrNumber(argv);
+  const read = readOpenPulls(err);
+  if (read === null) return EXIT.CANNOT_TELL;
+  return queueAnswer({ prs: read.prs, wanted, io: { append, logPath, out, err } });
+}
 
-  let prs;
+function readOpenPulls(err: QueueIo["err"]): Readonly<{ prs: QueuePull[] }> | null {
   try {
-    prs = reads.openPullsForQueue();
+    return { prs: reads.openPullsForQueue() };
   } catch (error) {
     err(`could not ask GitHub for the queue: ${(error as Error).message}\n`);
-    return EXIT.CANNOT_TELL;
+    return null;
   }
+}
+
+function queueAnswer({ prs, wanted, io }: Readonly<{ prs: QueuePull[]; wanted: string | null; io: QueueIo }>): number {
   if (prs.length === 0) {
-    err("INCONCLUSIVE: no open PRs. An empty queue and an unread one are different.\n");
+    io.err("INCONCLUSIVE: no open PRs. An empty queue and an unread one are different.\n");
     return EXIT.CANNOT_TELL;
   }
+  if (!wanted) return listPulls(prs, io.out);
+  return mergeWanted({ prs, wanted, io });
+}
 
-  if (!wanted) {
-    for (const pr of prs) {
-      const why = refusalFor(pr);
-      out(`${why ? "HELD " : "READY"}  #${pr.number}  ${pr.headRefName}\n` + (why ? `        ${why}\n` : ""));
-    }
-    return EXIT.DONE;
+function listPulls(prs: QueuePull[], out: QueueIo["out"]): number {
+  for (const pr of prs) {
+    const why = refusalFor(pr);
+    out(`${why ? "HELD " : "READY"}  #${pr.number}  ${pr.headRefName}\n` + (why ? `        ${why}\n` : ""));
   }
+  return EXIT.DONE;
+}
 
+function mergeWanted({ prs, wanted, io }: Readonly<{ prs: QueuePull[]; wanted: string; io: QueueIo }>): number {
   const pr = prs.find((p: { number: number; }) => String(p.number) === wanted);
   if (!pr) {
-    err(`#${wanted} is not an open PR. The queue is the open PRs; nothing else merges.\n`);
+    io.err(`#${wanted} is not an open PR. The queue is the open PRs; nothing else merges.\n`);
     return EXIT.NOT_MERGEABLE;
   }
+  return mergeIfReady(pr, io);
+}
+
+function mergeIfReady(pr: QueuePull, io: QueueIo): number {
   const why = refusalFor(pr);
   if (why) {
-    err(`REFUSING to merge #${pr.number}: ${why}\n`);
+    io.err(`REFUSING to merge #${pr.number}: ${why}\n`);
     return EXIT.NOT_MERGEABLE;
   }
-  return mergeAndCheckOrphans(pr, { append, logPath, out, err });
+  return mergeAndCheckOrphans(pr, io);
 }
 
 /**
@@ -118,7 +134,11 @@ export function refusalFor(pr: {
   if (pr.isDraft) return "draft";
   if (pr.mergeable === "CONFLICTING") return "conflicts with main — its OWNER rebases it, not the dispatcher";
   if (pr.mergeable === "UNKNOWN") return "GitHub has not computed mergeability yet — ask again in a moment";
-  const checks = newestPerName(pr.statusCheckRollup ?? []);
+  return checksRefusal(pr.statusCheckRollup ?? []);
+}
+
+function checksRefusal(rollup: { conclusion?: string; name?: string; }[]): string | null {
+  const checks = newestPerName(rollup);
   if (checks.length === 0) return "no checks have run — a PR with no run is not a green PR";
   const bad = checks.filter((c) => c.conclusion && !["SUCCESS", "NEUTRAL", "SKIPPED"].includes(c.conclusion));
   if (bad.length > 0) return `checks failing: ${bad.map((c) => c.name ?? "?").join(", ")}`;
@@ -170,6 +190,10 @@ export function orphanedBranchLogPath() {
  */
 function mergeAndCheckOrphans(pr: { number: number; headRefName: string; }, io: QueueIo): number {
   io.out(reads.mergeQueuedPull({ number: pr.number }));
+  return checkOrphansOrReport(pr, io);
+}
+
+function checkOrphansOrReport(pr: { number: number; headRefName: string; }, io: QueueIo): number {
   try {
     return checkOrphansAfterMerge(pr, io);
   } catch (cause) {
@@ -192,33 +216,45 @@ function mergeAndCheckOrphans(pr: { number: number; headRefName: string; }, io: 
  * @param io.err where warnings and errors are written
  */
 function checkOrphansAfterMerge(pr: { number: number; headRefName: string; }, { append, logPath, err }: QueueIo): number {
+  const orphaned = orphanedAfterMerge(pr);
+  appendJsonl(logPath(), orphanRecord(pr, orphaned), append);
+  if (orphaned === null || orphaned.count > 0) return keepBranch(pr, orphaned, err);
+  deleteBranchOrReport(pr, err);
+  return EXIT.DONE;
+}
+
+function orphanedAfterMerge(pr: { number: number; headRefName: string; }): ReturnType<typeof orphanedCommitsFrom> {
   const compareResult = lookup(() => reads.compareWithMain({ repo: REPO, branch: pr.headRefName }));
-  const orphaned = orphanedCommitsFrom(compareResult);
-  appendJsonl(logPath(), {
+  return orphanedCommitsFrom(compareResult);
+}
+
+function orphanRecord(pr: { number: number; headRefName: string; }, orphaned: ReturnType<typeof orphanedCommitsFrom>) {
+  return {
     prNumber: pr.number, branch: pr.headRefName, at: new Date().toISOString(),
     orphanedCommitCount: orphaned?.count ?? null,
-  }, append);
+  };
+}
 
+function keepBranch(pr: { number: number; headRefName: string; }, orphaned: ReturnType<typeof orphanedCommitsFrom>, err: QueueIo["err"]): number {
   if (orphaned === null) {
     err(`could not verify \`${pr.headRefName}\` was fully absorbed by #${pr.number} -- `
       + "leaving the branch undeleted rather than guessing.\n");
-    return EXIT.DONE;
-  }
-  if (orphaned.count > 0) {
+  } else {
     err(`WARNING: \`${pr.headRefName}\` has ${orphaned.count} commit(s) beyond what `
       + `#${pr.number} just merged. NOT deleting it -- someone pushed to this branch after its own PR, `
       + "and that work needs its own PR before the branch goes away:\n"
       + orphaned.commits.map((c) => `  ${c.sha.slice(0, 10)} ${c.message}`).join("\n") + "\n");
-    return EXIT.DONE;
   }
+  return EXIT.DONE;
+}
 
+function deleteBranchOrReport(pr: { number: number; headRefName: string; }, err: QueueIo["err"]): void {
   try {
     reads.deleteBranchOf({ repo: REPO, branch: pr.headRefName });
   } catch (error) {
     err(`merged #${pr.number} cleanly, but could not delete \`${pr.headRefName}\`: `
       + `${(error as Error).message}\n`);
   }
-  return EXIT.DONE;
 }
 
 /**

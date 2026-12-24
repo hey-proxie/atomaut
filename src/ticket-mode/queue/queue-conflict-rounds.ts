@@ -63,13 +63,14 @@ const updatedAt = (entry: Entry): number => Math.max(entry.finishedAt ?? 0, entr
  * requests it keeps colliding with. The round's reason in the run's log keeps that first line. PURE.
  * @param queue the queue the pull requests are on
  * @param entry the run whose conflicts these are
- * @param on the conflicts the round answers, by pull request address
- * @param feedback the text the round gives the worker after the conflict lines
+ * @param options the conflicts the round answers, and the text the round gives the worker after them
+ * @param options.on the conflicts the round answers, by pull request address
+ * @param options.feedback the text the round gives the worker after the conflict lines
  */
-export function conflictRoundFeedback(queue: Queue, entry: Entry, on: ConflictOn, feedback: string): string {
+export function conflictRoundFeedback(queue: Queue, entry: Entry, { on, feedback }: { on: ConflictOn; feedback: string }): string {
   const counted = Object.entries(on).map(([url, at]) => ({ url, at, count: (entry.conflictRounds?.[url] ?? 0) + 1 }));
   const head = `Conflict ${counted.map(({ url, count }) => `${count} on ${numbered(url)}`).join(", ")}:`;
-  const recurring = counted.filter(({ count }) => count > CONFLICT_RECURS_AFTER).map(({ url, at, count }) => keepsCollidingWith(queue, entry, url, at, count));
+  const recurring = counted.filter(({ count }) => count > CONFLICT_RECURS_AFTER).map(({ url, at, count }) => keepsCollidingWith(queue, entry, { url, at, count }));
   return [head, feedback, ...recurring.map((text) => `\n${text}`)].join("\n");
 }
 
@@ -77,12 +78,13 @@ export function conflictRoundFeedback(queue: Queue, entry: Entry, on: ConflictOn
  * The paragraph a pull request's 4th and later conflict round adds: which pull requests it keeps colliding with, and what to do about it. Empty where none is known. PURE.
  * @param queue the queue the pull requests are on
  * @param entry the run the pull request belongs to
- * @param url the pull request's address
- * @param at the conflict the round answers for it
- * @param count how many times the pull request has conflicted, this round included
+ * @param options the pull request the paragraph is for, and its conflict
+ * @param options.url the pull request's address
+ * @param options.at the conflict the round answers for it
+ * @param options.count how many times the pull request has conflicted, this round included
  */
-function keepsCollidingWith(queue: Queue, entry: Entry, url: string, at: ConflictAt, count: number): string {
-  const colliding = collidingWith(queue, entry, url, at);
+function keepsCollidingWith(queue: Queue, entry: Entry, { url, at, count }: { url: string; at: ConflictAt; count: number }): string {
+  const colliding = collidingWith(queue, entry, { url, at });
   const names = colliding.length === 0 ? "other pull requests that change the same files" : colliding.map(({ label, files }) => `${label} (${files.join(", ")})`).join("; ");
   const advice = colliding.length === 0 ? "" : ` Stack on the one most recently updated, ${colliding[0].label}, or merge its branch in, so this conflict is resolved once and not again with each merge.`;
   return `This pull request keeps colliding with ${names}: it has conflicted ${count} times.${advice}`;
@@ -92,10 +94,11 @@ function keepsCollidingWith(queue: Queue, entry: Entry, url: string, at: Conflic
  * The other pull requests on the queue that change a file this one conflicts in, with those files: the pull request's own files stand in where the conflicting ones were not listed. Most recently updated run first. PURE.
  * @param queue the queue the pull requests are on
  * @param entry the run the pull request belongs to
- * @param url the pull request's address
- * @param at the conflict the round answers for it
+ * @param options the pull request, and the conflict the round answers for it
+ * @param options.url the pull request's address
+ * @param options.at the conflict the round answers for it
  */
-function collidingWith(queue: Queue, entry: Entry, url: string, at: ConflictAt): { label: string; files: string[]; at: number }[] {
+function collidingWith(queue: Queue, entry: Entry, { url, at }: { url: string; at: ConflictAt }): { label: string; files: string[]; at: number }[] {
   const mine = at.files ?? entry.pullFiles?.[url] ?? [];
   return queue.entries.filter((other) => other.ticket.key !== entry.ticket.key).flatMap((other) => pullsOf(other).flatMap((pull) => {
     const shared = (other.pullFiles?.[pull.url] ?? []).filter((file) => file !== "" && mine.includes(file));

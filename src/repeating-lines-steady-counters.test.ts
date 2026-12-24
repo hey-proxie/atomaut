@@ -42,6 +42,14 @@ const READS_MODULE = fileURLToPath(new URL("./work-gate/reads.ts", import.meta.u
 /** The gate's `gate-rest:` line, from the tick's own formatter, with the counts the digest measured. */
 const GATE_REST = tickReadingLines(budgetOf(), { asked: 21, notModified: 15 }).find((line) => line.startsWith("gate-rest: "));
 
+const READ_MEMO_CHILD = `const [entry, readsPath, exitPath] = process.argv.slice(1);
+      process.argv[1] = entry;
+      await import("file://" + readsPath);
+      const reads = await import("file://" + exitPath);
+      const LIST = ["pr", "list", "--state", "merged", "--limit", "100"];
+      reads.defaultRun(LIST);
+      reads.defaultRun(LIST);`;
+
 /**
  * The gate's `read memo:` line, as its process writes it at exit. The child imports the reads with `argv[1]` set to work-gate.ts, which is what makes
  * it the gate, asks one read twice through a stub `gh` on PATH, and the line is what it says on stderr.
@@ -49,23 +57,20 @@ const GATE_REST = tickReadingLines(budgetOf(), { asked: 21, notModified: 15 }).f
 function readMemoLine(): string | undefined {
   const dir = mkdtempSync(join(tmpdir(), "steady-counters-"));
   try {
-    writeFileSync(join(dir, "gh"), "#!/bin/sh\necho answer\n");
-    chmodSync(join(dir, "gh"), 0o755);
-    const code = `const [entry, readsPath, exitPath] = process.argv.slice(1);
-      process.argv[1] = entry;
-      await import("file://" + readsPath);
-      const reads = await import("file://" + exitPath);
-      const LIST = ["pr", "list", "--state", "merged", "--limit", "100"];
-      reads.defaultRun(LIST);
-      reads.defaultRun(LIST);`;
-    const result = spawnSync(process.execPath, ["--input-type=module", "-e", code, WORK_GATE, READS_MODULE, READS], {
-      encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
-    });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stderr.split("\n").find((line) => line.startsWith("read memo: "));
+    return readMemoLineIn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function readMemoLineIn(dir: string): string | undefined {
+  writeFileSync(join(dir, "gh"), "#!/bin/sh\necho answer\n");
+  chmodSync(join(dir, "gh"), 0o755);
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", READ_MEMO_CHILD, WORK_GATE, READS_MODULE, READS], {
+    encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stderr.split("\n").find((line) => line.startsWith("read memo: "));
 }
 
 testEach("the shipped allowlist allows a counter line, with a reason that names its writer", [

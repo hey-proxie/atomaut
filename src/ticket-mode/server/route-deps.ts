@@ -98,5 +98,5 @@ async function gateRepositories(clones: TicketSettings["clones"]): Promise<reado
 function settingKeysOf(board: Board): NonNullable<McpRouteDeps["settings"]> {
   const { paths } = board;
   return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync,
-    view: async () => ((await readRoute(board, "GET", "/api/settings", new URLSearchParams())) as [number, View])[1] };
+    view: async () => ((await readRoute(board, { method: "GET", path: "/api/settings", query: new URLSearchParams() })) as [number, View])[1] };
 }

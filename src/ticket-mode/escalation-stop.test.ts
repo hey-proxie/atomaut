@@ -15,6 +15,16 @@ import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, PUBLISH_FILE, QUESTION_FILE
 
 const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
 
+/** A plan folder list the hook cannot read (`broken`) skips the check of QUESTION.md out loud, and stops. */
+function assertUnreadableListSkipped(broken: string): void {
+  const run = planningRun({ kind: "planned" }, { [QUESTION_FILE]: "Which wording?\n" });
+  writeFileSync(join(run.dir, FINDINGS_GIVEN_FILE), broken);
+  writeFileSync(join(run.dir, FINDINGS_RETRIED_FILE), "{}\n");
+  const verdict = stopVerdict(run.dir);
+  assert.equal(verdict.code, 0, broken);
+  assert.match(verdict.say.join("\n"), /so the plan's QUESTION\.md files were not checked against the escalation list and the stop is ALLOWED/, `${broken}: the skip is said out loud, not silent`);
+}
+
 /**
  * A planning run's ticket dir, with its outcome and the list its brief gave, and the plan folder holding `files`.
  * @param outcome the outcome the run wrote
@@ -126,12 +136,15 @@ test("A11-460: every brief that quotes the list says a command checks a host fac
   assert.ok(ESCALATION_RULE.includes("quotes its output in the pull request body as the evidence, and carries on"), "the worker's side");
 });
 
+/** A needs-human outcome naming the list item `id` stops. */
+function assertOnListItemStops(id: string): void {
+  const dir = tmpDir("ticket-hook-escalation-");
+  write(dir, { kind: "needs-human", reason: "post the release note to the forum?", escalation: id });
+  assert.equal(stopVerdict(dir).code, 0, `needs-human naming ${id}`);
+}
+
 test("A11-257: an on-list question still stops", () => {
-  for (const id of ["outward", "access", "discard", "frozen", "legal", "reserved", "contradicts"]) {
-    const dir = tmpDir("ticket-hook-escalation-");
-    write(dir, { kind: "needs-human", reason: "post the release note to the forum?", escalation: id });
-    assert.equal(stopVerdict(dir).code, 0, `needs-human naming ${id}`);
-  }
+  for (const id of ["outward", "access", "discard", "frozen", "legal", "reserved", "contradicts"]) assertOnListItemStops(id);
   const asked = planningRun({ kind: "planned" }, { [QUESTION_FILE]: "**Escalation:** outward\n\nMay I post the release note to the forum?\n" });
   assert.equal(stopVerdict(asked.dir).code, 0, "a QUESTION.md that names an item stops the planner as it did");
 });
@@ -145,13 +158,16 @@ test("A11-257: the board marks an on-list stop with its item's words, and one th
   assert.deepEqual(parseOutcome(JSON.stringify({ kind: "needs-human", reason: "waiting for the person in the terminal" }), { talk: true }), { kind: "needs-human", reason: "waiting for the person in the terminal" }, "a talk session only says it waits");
 });
 
+/** A needs-human outcome with no item stops in a run holding the file `mark`. */
+function assertMarkedRunStops(mark: string): void {
+  const dir = tmpDir("ticket-hook-escalation-");
+  writeFileSync(join(dir, mark), "{}\n");
+  write(dir, { kind: "needs-human", reason: "waiting for the person in the terminal" });
+  assert.equal(stopVerdict(dir).code, 0, mark);
+}
+
 test("A11-257: a talk session, a new-ticket run and a publish run may stop on a needs-human that names no item: a person is in the first, and the others report a failure", () => {
-  for (const mark of [TALK_FILE, WRITER_FILE, PUBLISH_FILE]) {
-    const dir = tmpDir("ticket-hook-escalation-");
-    writeFileSync(join(dir, mark), "{}\n");
-    write(dir, { kind: "needs-human", reason: "waiting for the person in the terminal" });
-    assert.equal(stopVerdict(dir).code, 0, mark);
-  }
+  for (const mark of [TALK_FILE, WRITER_FILE, PUBLISH_FILE]) assertMarkedRunStops(mark);
   const plain = tmpDir("ticket-hook-escalation-");
   write(plain, { kind: "needs-human", reason: "waiting for the person in the terminal" });
   assert.equal(stopVerdict(plain).code, 2, "POSITIVE CONTROL: the same outcome in a run with no such mark is refused");
@@ -164,12 +180,5 @@ test("A11-257: a worker may not write the talk mark that exempts its run", () =>
 test("A11-257: a list of plan folders the hook cannot read is not 'no question': the stop is allowed out loud, and a readable list is still checked", () => {
   const asked = planningRun({ kind: "planned" }, { [QUESTION_FILE]: "Which wording?\n" });
   assert.equal(stopVerdict(asked.dir).code, 2, "POSITIVE CONTROL: the same question with a readable list is refused");
-  for (const broken of ["{not json", JSON.stringify({ key: "A11-257" }), JSON.stringify([{ key: "A11-257" }])]) {
-    const run = planningRun({ kind: "planned" }, { [QUESTION_FILE]: "Which wording?\n" });
-    writeFileSync(join(run.dir, FINDINGS_GIVEN_FILE), broken);
-    writeFileSync(join(run.dir, FINDINGS_RETRIED_FILE), "{}\n");
-    const verdict = stopVerdict(run.dir);
-    assert.equal(verdict.code, 0, broken);
-    assert.match(verdict.say.join("\n"), /so the plan's QUESTION\.md files were not checked against the escalation list and the stop is ALLOWED/, `${broken}: the skip is said out loud, not silent`);
-  }
+  for (const broken of ["{not json", JSON.stringify({ key: "A11-257" }), JSON.stringify([{ key: "A11-257" }])]) assertUnreadableListSkipped(broken);
 });

@@ -72,12 +72,16 @@ async function reviewWith(reply: string | Error, gitOver: Parameters<typeof fake
   };
   try {
     const result = await runLocalReview(deps);
-    const records = readLocalReviews(join(ticketDir, LOCAL_REVIEW_RECORD_FILE));
-    const kept = (name: string) => (existsSync(join(ticketDir, LOCAL_REVIEW_DIR, name)) ? readFileSync(join(ticketDir, LOCAL_REVIEW_DIR, name), "utf8") : null);
-    return { result, records, reviews, asked, diff: kept(`${HEAD}.diff`), reply: kept(`${HEAD}.md`) };
+    return { result, ...recordedIn(ticketDir), reviews, asked };
   } finally {
     rmSync(ticketDir, { recursive: true, force: true });
   }
+}
+
+function recordedIn(ticketDir: string) {
+  const records = readLocalReviews(join(ticketDir, LOCAL_REVIEW_RECORD_FILE));
+  const kept = (name: string) => (existsSync(join(ticketDir, LOCAL_REVIEW_DIR, name)) ? readFileSync(join(ticketDir, LOCAL_REVIEW_DIR, name), "utf8") : null);
+  return { records, diff: kept(`${HEAD}.diff`), reply: kept(`${HEAD}.md`) };
 }
 
 /** A worktree's `git`, at `head`, with `status` its uncommitted tracked changes, `diff` its diff against the base and `fetch` the error a fetch fails with (none: it succeeds), and the calls it was asked. */
@@ -172,18 +176,21 @@ test("A11-440: a pull request opened after a local review still gets the board's
   assert.deepEqual(reviewer.started.map(({ head }) => head), ["h1", "h2"], "and again on the pushed head");
 });
 
+function assertRecordKeepsEachTree(path: string): void {
+  assert.deepEqual(readLocalReviews(path), {}, "no file is no review");
+  writeFileSync(path, "not json");
+  assert.deepEqual(readLocalReviews(path), {}, "an unreadable file is no review");
+  writeFileSync(path, JSON.stringify({ "/a": record(), "/b": record({ verdict: "not convinced" }) }));
+  assert.deepEqual(Object.keys(readLocalReviews(path)), ["/a", "/b"]);
+  writeFileSync(path, JSON.stringify({ "/a": record(), "/tree": {}, "/odd": { ...record(), verdict: "maybe" }, "/bare": "x" }));
+  assert.deepEqual(Object.keys(readLocalReviews(path)), ["/a"], "a record of another shape is no review, and the check asks for one rather than crashing on it");
+  assert.match(localReviewCheck({ record: readLocalReviews(path)["/tree"] ?? null, head: HEAD, base: BASE, body: "", key: KEY }).refusal ?? "", /no review of this tree ran/);
+}
+
 test("A11-440: the record keeps each worktree's review, so a run that changes two repositories reviews each", () => {
   const dir = mkdtempSync(join(tmpdir(), "local-review-record-"));
   try {
-    const path = join(dir, LOCAL_REVIEW_RECORD_FILE);
-    assert.deepEqual(readLocalReviews(path), {}, "no file is no review");
-    writeFileSync(path, "not json");
-    assert.deepEqual(readLocalReviews(path), {}, "an unreadable file is no review");
-    writeFileSync(path, JSON.stringify({ "/a": record(), "/b": record({ verdict: "not convinced" }) }));
-    assert.deepEqual(Object.keys(readLocalReviews(path)), ["/a", "/b"]);
-    writeFileSync(path, JSON.stringify({ "/a": record(), "/tree": {}, "/odd": { ...record(), verdict: "maybe" }, "/bare": "x" }));
-    assert.deepEqual(Object.keys(readLocalReviews(path)), ["/a"], "a record of another shape is no review, and the check asks for one rather than crashing on it");
-    assert.match(localReviewCheck({ record: readLocalReviews(path)["/tree"] ?? null, head: HEAD, base: BASE, body: "", key: KEY }).refusal ?? "", /no review of this tree ran/);
+    assertRecordKeepsEachTree(join(dir, LOCAL_REVIEW_RECORD_FILE));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

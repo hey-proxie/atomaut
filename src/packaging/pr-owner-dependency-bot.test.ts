@@ -23,18 +23,18 @@ const dependabotPr = (over: Record<string, unknown> = {}) => ({
   number: 4470, headRefOid: "ab12cd34ef560000", isDraft: false, statusCheckRollup: RED, headRefName: "dependabot/npm_and_yarn/axe-core-4.14.0",
   author: { login: "app/dependabot", is_bot: true }, labels: [{ name: "dependencies" }, { name: "javascript" }], closingIssuesReferences: [], ...over,
 });
-const owned = (pr: Record<string, unknown>) => withPrOwners([pr], ROWS, () => null)[0];
+const owned = (pr: Record<string, unknown>) => withPrOwners([pr], ROWS, { stampOf: () => null })[0];
 
 test("a Dependabot pull request is named an owner by the ladder, and is not an owner-unresolved event", () => {
   const pr = owned(dependabotPr());
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "dependency-bot" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), []);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 });
 
 test("POSITIVE CONTROL: the same shape by the worker account reaches ceo's rung and IS recorded", () => {
   const pr = owned(dependabotPr({ number: 9, author: { login: "a11ign-ai-workers" }, headRefName: "bump-axe-core" }));
   assert.equal(ownerOfPr(pr).source, "ceo");
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#9" }]);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#9" }]);
 });
 
 test("every spelling of a dependency bot's login is one author, and a lookalike is not", () => {

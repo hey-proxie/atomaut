@@ -69,27 +69,40 @@ export function setCensusPhase(name: string | undefined) {
  */
 export function installSpawnCensus(path: string) {
   const target = (childProcess as any);
-  const marked = (globalThis as any);
-  if (marked[INSTALLED]) return;
-  marked[INSTALLED] = true;
+  if (isAlreadyInstalled()) return;
   for (const name of ["spawnSync", "execFileSync", "execSync"]) {
-    const original = target[name];
-    target[name] = function (...args: any[]) {
-      const started = performance.now();
-      const cpuBefore = childrenCpuMs();
-      try {
-        return original.apply(this, args);
-      } finally {
-        const cpuMs = Math.round(childrenCpuMs() - cpuBefore);
-        appendRecord(path, { ...describeSpawn(args[0], args[1], args[2]), ...phaseField(), ms: Math.round(performance.now() - started), cpuMs: Number.isNaN(cpuMs) ? null : cpuMs, pid: process.pid });
-      }
-    };
+    target[name] = timedSpawn(path, target[name]);
   }
   for (const name of ["spawn", "execFile"]) {
-    const original = target[name];
-    target[name] = countedWithPromisified(path, original);
+    target[name] = countedWithPromisified(path, target[name]);
   }
   syncBuiltinESMExports();
+}
+
+type SpawnArgs = [file: string, argv?: unknown, options?: unknown];
+
+function isAlreadyInstalled(): boolean {
+  const marked = (globalThis as any);
+  if (marked[INSTALLED]) return true;
+  marked[INSTALLED] = true;
+  return false;
+}
+
+function timedSpawn(path: string, original: (...args: SpawnArgs) => unknown) {
+  return function (this: unknown, ...args: SpawnArgs) {
+    const started = performance.now();
+    const cpuBefore = childrenCpuMs();
+    try {
+      return original.apply(this, args);
+    } finally {
+      recordTimedSpawn(path, args, { started, cpuBefore });
+    }
+  };
+}
+
+function recordTimedSpawn(path: string, args: SpawnArgs, { started, cpuBefore }: { started: number; cpuBefore: number }) {
+  const cpuMs = Math.round(childrenCpuMs() - cpuBefore);
+  appendRecord(path, { ...describeSpawn(args[0], args[1], args[2]), ...phaseField(), ms: Math.round(performance.now() - started), cpuMs: Number.isNaN(cpuMs) ? null : cpuMs, pid: process.pid });
 }
 
 function appendRecord(path: string, entry: object) {
@@ -262,26 +275,46 @@ const bySubcommandOrProgram = ({ cmd, sub }: { cmd: string; sub?: string; }) => 
  * `cpuMs` is inclusive of its descendants, so a `node` that starts `gh` is listed with the `gh`'s CPU in it.
  * @param records the census records of one reading, each with its command, wall and CPU
  */
-export function summariseCensus(records: { cmd: string; line: string; ms: number | null; cpuMs?: number | null; repo?: string; sub?: string; }[]): {
-    commands: Record<string, { n: number; wallMs: number; }>; ghRepos: Record<string, { n: number; wallMs: number; }>;
-    subcommands: Record<string, { n: number; wallMs: number; }>; phaseCalls: Record<string, Record<string, { n: number; wallMs: number; }>>;
+export function summariseCensus(records: CensusReading[]): CensusSummary {
+  return { ...countsByCommandAndRepo(records), subcommands: summariseNamed(records, bySubcommand), phaseCalls: summarisePhases(records), slowest: slowestByWall(records), hottest: hottestByCpu(records) };
+}
+
+type CensusReading = { cmd: string; line: string; ms: number | null; cpuMs?: number | null; repo?: string; sub?: string; };
+
+type Totals = Record<string, { n: number; wallMs: number; }>;
+
+type CensusSummary = {
+    commands: Totals; ghRepos: Totals;
+    subcommands: Totals; phaseCalls: Record<string, Totals>;
     slowest: { line: string; ms: number; }[]; hottest: { line: string; cpuMs: number; ms: number; }[];
-} {
-  const commands: Record<string, { n: number; wallMs: number; }> = {};
-  const ghRepos: Record<string, { n: number; wallMs: number; }> = {};
+};
+
+function countsByCommandAndRepo(records: CensusReading[]): { commands: Totals; ghRepos: Totals; } {
+  const commands: Totals = {};
+  const ghRepos: Totals = {};
   for (const { cmd, ms, repo } of records) {
     const entries = repo === undefined ? [commands[cmd] ??= { n: 0, wallMs: 0 }] : [commands[cmd] ??= { n: 0, wallMs: 0 }, ghRepos[repo] ??= { n: 0, wallMs: 0 }];
-    for (const entry of entries) {
-      entry.n += 1;
-      entry.wallMs += ms ?? 0;
-    }
+    addWall(entries, ms);
   }
-  const slowest = records.filter((r) => r.ms !== null).map((r) => ({ line: r.line, ms: (r.ms as number) }))
+  return { commands, ghRepos };
+}
+
+function addWall(entries: Totals[string][], ms: number | null) {
+  for (const entry of entries) {
+    entry.n += 1;
+    entry.wallMs += ms ?? 0;
+  }
+}
+
+function slowestByWall(records: CensusReading[]): CensusSummary["slowest"] {
+  return records.filter((r) => r.ms !== null).map((r) => ({ line: r.line, ms: (r.ms as number) }))
     .sort((a, b) => b.ms - a.ms).slice(0, SLOWEST_KEPT);
-  const hottest = records.filter((r) => typeof r.cpuMs === "number" && r.ms !== null)
+}
+
+function hottestByCpu(records: CensusReading[]): CensusSummary["hottest"] {
+  return records.filter((r) => typeof r.cpuMs === "number" && r.ms !== null)
     .map((r) => ({ line: r.line, cpuMs: (r.cpuMs as number), ms: (r.ms as number) }))
     .sort((a, b) => b.cpuMs - a.cpuMs).slice(0, SLOWEST_KEPT);
-  return { commands, ghRepos, subcommands: summariseNamed(records, bySubcommand), phaseCalls: summarisePhases(records), slowest, hottest };
 }
 
 /**

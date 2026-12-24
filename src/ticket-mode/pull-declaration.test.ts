@@ -281,7 +281,7 @@ test("HEY-202: A11-628's three bodies: two siblings say Partial: step 1 of 2 and
 });
 
 const queueOf = (fields: Partial<Entry>): Queue => ({ ...emptyQueue(1), entries: [{ ticket: { key: "NBF-1" }, repos: [], model: "m", effort: "e", phase: "finished", ...fields } as Entry] });
-const recorded = (fields: Partial<Entry>, declared: Parameters<typeof recordDeclared>[2]): Entry => recordDeclared(queueOf(fields), "NBF-1", declared, "Closes").entries[0];
+const recorded = (fields: Partial<Entry>, declared: Parameters<typeof recordDeclared>[2]["declared"]): Entry => recordDeclared(queueOf(fields), "NBF-1", { declared, closing: "Closes" }).entries[0];
 
 test("A11-181: what a declaration does to a run's partial, and when it is a disagreement", () => {
   const closing = { kind: "closes", urls: [PR] } as const;

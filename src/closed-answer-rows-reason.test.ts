@@ -33,8 +33,10 @@ afterEach(() => forgetActivation());
 function said(run: () => unknown): { lines: string[]; answer: unknown } {
   const write = process.stderr.write;
   const lines: string[] = [];
-  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  try { return { answer: run(), lines }; } finally { process.stderr.write = write; }
+  try {
+    process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+    return { answer: run(), lines };
+  } finally { process.stderr.write = write; }
 }
 
 /** What a closed read answers when it is told nothing else: it ran and found no closed row carrying the label (#5050). */

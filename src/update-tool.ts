@@ -1,66 +1,69 @@
 #!/usr/bin/env node
 // @ts-check
-// command: the one way to move the tool's own checkout: fetch the release tags, refuse a dirty tree, detach at the newest tag (or the pinned one)
-// THE ANALOGUE OF `primary:update` FOR THE TOOL'S CHECKOUT -- #2793 (child 5b of #2623; ADR 0040, decision 3), changed by #3443 to follow RELEASES. Once
-// `host.json` names a `tool`, the `work-tick` unit runs from a checkout of the tool's own repository and its first `ExecStartPre` is this command.
-//
-// THE HOST RUNS ONE AGENT-ORG VERSION, THE NEWEST RELEASE TAG (chairman, 2026-10-04, #3443). This used to detach at `origin/main`, so every merge was live within
-// two minutes whether or not it was released, while a project that pins `github:a11ign/agent-org#semver:^0.7.0` ran the last RELEASE: two versions of one tool on
-// one host, and the older one ran everything the chairman touches. Now `host.json`'s `toolVersion` is `"latest"` (the newest tag) or `"vX.Y.Z"` (that tag: the
-// whole of a rollback), and a fix goes forward in the next tag. `release.yml` tags the merge that carries a changeset about nine minutes after it lands (measured
-// from the tag history, #3443), so a shipped-code merge is live then; a merge with NO changeset is never tagged and never live, which is the point.
-//
-//   node src/update-tool.ts
-//
-// A RELEASE TAG IS NOT AN ANCESTOR OF `main`: the release workflow commits the version bump on top of the merge and pushes that commit as the tag alone, so it is
-// reachable from no branch, and a plain `git fetch origin` does not bring it down. The fetch here NAMES TAGS (`--tags`), and the checkout is of the tag.
-//
-// A ROLLBACK TARGET MUST ITSELF FOLLOW TAGS: the checkout is a tag's tree, so the NEXT run is that tag's own `update-tool.ts`. Pin a release cut after #3443; a
-// pin to an older one is held for exactly one run and then moved to `origin/main` by that release's own code (measured in a scratch clone, 2026-10-04).
-//
-// NO TAG, NO MOVE, AND NO FALLBACK TO `origin/main`. With no `vX.Y.Z` tag, or a pinned one that is absent, it refuses by name and leaves the checkout where it is.
-// The unit's `-` prefix means the tick then runs the last good version, and the refusal is in the journal. A fallback would put a second version back on the host.
-//
-// IT UPDATES THE CHECKOUT THIS FILE LIVES IN, and no other. Not the working directory and not a path it is handed: a command that
-// took a path could be pointed at a project's checkout, and "never touches a project's checkout" is the one promise it makes. The
-// root is `git rev-parse --show-toplevel` of this file's own directory, and it refuses outside a primary checkout (a real `.git`
-// directory) for the reason `update-primary.ts` does: detaching a linked worktree takes it off the branch it is for.
-//
-// A DIRTY TREE IS REFUSED, NOT STASHED AND NOT RESET. The tool's checkout is read-only except fast-forward, so a modified tracked file
-// is somebody's edit made where none belongs, and moving under it would either lose it or fail half way. Untracked files are not
-// "dirty": git itself refuses a checkout that would overwrite one, and a build product in the tree must not stop the tool updating.
-//
-// A PROCESS THAT KEEPS ITS OLD MODULES LOADED IS A SECOND VERSION AGAIN, so when the checkout MOVES this command restarts the long-running units
-// (`LONG_RUNNING_TEMPLATES`: the chairman listener) with `systemctl --user try-restart`, which does nothing to a unit that is not running. It is done HERE, in the
-// work-tick's `ExecStartPre`, because that is the one place that knows the checkout moved; a path unit would have been a unit class of its own.
-//
-// A MOVE THAT WOULD DELETE A PROGRAM AN INSTALLED UNIT RUNS IS HELD, NOT MADE (a11ign/a11ign#4392). On 2026-10-09 agent-org#435 renamed `work-tick.mjs` and `update-tool.mjs`;
-// this command moved the checkout under the INSTALLED `a11ign-work-tick.service`, which still named them, and the tick crashed (exit 70). The tick is the only thing that
-// wakes `orchestrator`, whose job is to run `host:install`, so the break kept the one session that could mend it asleep. The programs are read off the installed units
-// and the installed `atomaut` launcher (a copy that `exec`s `src/bin.ts`: a rename of THAT breaks the command for every agent, not one unit); a tracked file at HEAD
-// that the release tag does not have is "lost by the move". With any lost the checkout STAYS, `host-units.ts` reports `host-install-pending` for the holders (the
-// gate's `hostDriftOrders` wakes `orchestrator` with their names), and once the install has rewritten them to name programs the tag HAS the same check passes and the
-// checkout advances. A program already missing at HEAD is not "lost": the move cannot make it worse, and holding for it would hold for ever.
-//
-// NO BUILD, AND AN INSTALL ONLY WHEN THE RELEASE'S `dependencies` ARE NOT WHAT `node_modules` HOLDS (a11ign/agent-org#714). This mover used to install nothing, on the ground that the tool
-// imported no third-party module (ADR 0040, decision 1) and its `.ts` files run as they are. agent-org#522 made `@hey-proxie/toolchain` a `dependency` at `^0.7.0` and imports it from the
-// programs of the tick, the gate and the launcher, while the host's checkout held toolchain 0.1.2: advancing onto a `node_modules` that lacks it is the tick crash of 2026-10-09
-// again, with the one session that mends it asleep. So the dependencies of the release's `package.json` are read BEFORE the move, and when `node_modules` does not hold them they are
-// installed first, IN A FRESH TREE BESIDE THE CHECKOUT (a worktree at the release, as the remedy of `host-install-pending` is): the live `node_modules` is never half-written under a
-// running tick, and there is no lockfile, so it is `pnpm install --prod --no-frozen-lockfile`, never a frozen install. Only when that install has succeeded is the finished `node_modules` renamed into
-// the checkout, and only then does the checkout move. An install that fails HOLDS the move (nothing advances, the tick runs the last good version) and `host:check` reports it as
-// `host-install-pending` with the command, through the same `dependencyDrift` the move asks. THIS FILE'S OWN IMPORTS MUST STAY `node:*` AND LOCAL: it has to run on the host that lacks the
-// dependency, which is the only host it is needed on. It checks on EVERY run, the checkout already being at the release included: an older mover that advanced without installing leaves
-// exactly that host, and an update that only looked when it moved would never mend it.
+/**
+ * command: the one way to move the tool's own checkout: fetch the release tags, refuse a dirty tree, detach at the newest tag (or the pinned one)
+ * THE ANALOGUE OF `primary:update` FOR THE TOOL'S CHECKOUT -- #2793 (child 5b of #2623; ADR 0040, decision 3), changed by #3443 to follow RELEASES. Once
+ * `host.json` names a `tool`, the `work-tick` unit runs from a checkout of the tool's own repository and its first `ExecStartPre` is this command.
+ *
+ * THE HOST RUNS ONE AGENT-ORG VERSION, THE NEWEST RELEASE TAG (chairman, 2026-10-04, #3443). This used to detach at `origin/main`, so every merge was live within
+ * two minutes whether or not it was released, while a project that pins `github:a11ign/agent-org#semver:^0.7.0` ran the last RELEASE: two versions of one tool on
+ * one host, and the older one ran everything the chairman touches. Now `host.json`'s `toolVersion` is `"latest"` (the newest tag) or `"vX.Y.Z"` (that tag: the
+ * whole of a rollback), and a fix goes forward in the next tag. `release.yml` tags the merge that carries a changeset about nine minutes after it lands (measured
+ * from the tag history, #3443), so a shipped-code merge is live then; a merge with NO changeset is never tagged and never live, which is the point.
+ *
+ *   node src/update-tool.ts
+ *
+ * A RELEASE TAG IS NOT AN ANCESTOR OF `main`: the release workflow commits the version bump on top of the merge and pushes that commit as the tag alone, so it is
+ * reachable from no branch, and a plain `git fetch origin` does not bring it down. The fetch here NAMES TAGS (`--tags`), and the checkout is of the tag.
+ *
+ * A ROLLBACK TARGET MUST ITSELF FOLLOW TAGS: the checkout is a tag's tree, so the NEXT run is that tag's own `update-tool.ts`. Pin a release cut after #3443; a
+ * pin to an older one is held for exactly one run and then moved to `origin/main` by that release's own code (measured in a scratch clone, 2026-10-04).
+ *
+ * NO TAG, NO MOVE, AND NO FALLBACK TO `origin/main`. With no `vX.Y.Z` tag, or a pinned one that is absent, it refuses by name and leaves the checkout where it is.
+ * The unit's `-` prefix means the tick then runs the last good version, and the refusal is in the journal. A fallback would put a second version back on the host.
+ *
+ * IT UPDATES THE CHECKOUT THIS FILE LIVES IN, and no other. Not the working directory and not a path it is handed: a command that
+ * took a path could be pointed at a project's checkout, and "never touches a project's checkout" is the one promise it makes. The
+ * root is `git rev-parse --show-toplevel` of this file's own directory, and it refuses outside a primary checkout (a real `.git`
+ * directory) for the reason `update-primary.ts` does: detaching a linked worktree takes it off the branch it is for.
+ *
+ * A DIRTY TREE IS REFUSED, NOT STASHED AND NOT RESET. The tool's checkout is read-only except fast-forward, so a modified tracked file
+ * is somebody's edit made where none belongs, and moving under it would either lose it or fail half way. Untracked files are not
+ * "dirty": git itself refuses a checkout that would overwrite one, and a build product in the tree must not stop the tool updating.
+ *
+ * A PROCESS THAT KEEPS ITS OLD MODULES LOADED IS A SECOND VERSION AGAIN, so when the checkout MOVES this command restarts the long-running units
+ * (`LONG_RUNNING_TEMPLATES`: the chairman listener) with `systemctl --user try-restart`, which does nothing to a unit that is not running. It is done HERE, in the
+ * work-tick's `ExecStartPre`, because that is the one place that knows the checkout moved; a path unit would have been a unit class of its own.
+ *
+ * A MOVE THAT WOULD DELETE A PROGRAM AN INSTALLED UNIT RUNS IS HELD, NOT MADE (a11ign/a11ign#4392). On 2026-10-09 agent-org#435 renamed `work-tick.mjs` and `update-tool.mjs`;
+ * this command moved the checkout under the INSTALLED `a11ign-work-tick.service`, which still named them, and the tick crashed (exit 70). The tick is the only thing that
+ * wakes `orchestrator`, whose job is to run `host:install`, so the break kept the one session that could mend it asleep. The programs are read off the installed units
+ * and the installed `atomaut` launcher (a copy that `exec`s `src/bin.ts`: a rename of THAT breaks the command for every agent, not one unit); a tracked file at HEAD
+ * that the release tag does not have is "lost by the move". With any lost the checkout STAYS, `host-units.ts` reports `host-install-pending` for the holders (the
+ * gate's `hostDriftOrders` wakes `orchestrator` with their names), and once the install has rewritten them to name programs the tag HAS the same check passes and the
+ * checkout advances. A program already missing at HEAD is not "lost": the move cannot make it worse, and holding for it would hold for ever.
+ *
+ * NO BUILD, AND AN INSTALL ONLY WHEN THE RELEASE'S `dependencies` ARE NOT WHAT `node_modules` HOLDS (a11ign/agent-org#714). This mover used to install nothing, on the ground that the tool
+ * imported no third-party module (ADR 0040, decision 1) and its `.ts` files run as they are. agent-org#522 made `@hey-proxie/toolchain` a `dependency` at `^0.7.0` and imports it from the
+ * programs of the tick, the gate and the launcher, while the host's checkout held toolchain 0.1.2: advancing onto a `node_modules` that lacks it is the tick crash of 2026-10-09
+ * again, with the one session that mends it asleep. So the dependencies of the release's `package.json` are read BEFORE the move, and when `node_modules` does not hold them they are
+ * installed first, IN A FRESH TREE BESIDE THE CHECKOUT (a worktree at the release, as the remedy of `host-install-pending` is): the live `node_modules` is never half-written under a
+ * running tick, and there is no lockfile, so it is `pnpm install --prod --no-frozen-lockfile`, never a frozen install. Only when that install has succeeded is the finished `node_modules` renamed into
+ * the checkout, and only then does the checkout move. An install that fails HOLDS the move (nothing advances, the tick runs the last good version) and `host:check` reports it as
+ * `host-install-pending` with the command, through the same `dependencyDrift` the move asks. THIS FILE'S OWN IMPORTS MUST STAY `node:*` AND LOCAL: it has to run on the host that lacks the
+ * dependency, which is the only host it is needed on. It checks on EVERY run, the checkout already being at the release included: an older mover that advanced without installing leaves
+ * exactly that host, and an update that only looked when it moved would never mend it.
+ */
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
-import { LATEST, chooseReleaseTag, compareReleaseTags, isReleaseTag } from "./lib/release-tag.ts";
+import { LATEST, chooseReleaseTag, isReleaseTag } from "./lib/release-tag.ts";
 import { gitIn } from "./lib/tool-version.ts";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
+import { dependenciesPendingFinding, dependencyDrift, type DependencyInstall, installDependencies } from "./update-tool/dependency-install.ts";
+export { dependenciesAt, dependencyDrift, type DependencyDrift, type DependencyInstall, installCommand, installDependencies, satisfies } from "./update-tool/dependency-install.ts";
 
 /** The directory this file is in, real-pathed: the tool is reached through a symlink on some hosts, and git resolves the real one. */
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
@@ -78,6 +81,15 @@ const tagNames = (run: (args: string[]) => string): string[] => run(["tag", "--l
  * advance are ONE command line, the second only if the first succeeded, to keep the window in which the units name programs the old tree lacks to seconds with a session awake.
  *
  * `[]` ALSO WHEN IT COULD NOT LOOK (a checkout git cannot read), SAID on stderr: this finding is raised on evidence, and its absence is not a clean reading.
+ * @param where what the host installed, and the checkout of the tool
+ * @param where.tool the tool's checkout
+ * @param where.toolVersion `"latest"`, or the release tag to hold the host at (`host.json`)
+ * @param where.binDir the directory the installed launcher is in
+ * @param where.prefix the prefix of the installed units' names
+ * @param where.installedDir the directory the installed units are in
+ * @param where.read how a file is read; `readFileSync` by default
+ * @param where.readDir how a directory is listed; `readdirSync` by default
+ * @param where.run git, run in `tool`; `gitIn(tool)` by default
  * @returns
  */
 export function installPendingFindings({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run = gitIn(tool) }: {
@@ -85,16 +97,23 @@ export function installPendingFindings({ tool, toolVersion, binDir, prefix, inst
   read?: typeof readFileSync; readDir?: typeof readdirSync; run?: (args: string[]) => string;
 }): { unit: string; problem: string; detail: string }[] {
   try {
-    const tag = chooseReleaseTag(tagNames(run), toolVersion);
-    if (tag === null) return [];
-    const holders = readProgramHolders({ installedDir, prefix, launcher: join(binDir, "atomaut") }, { read, readDir });
-    const drift = dependencyDrift({ root: tool, tag, run });
-    return [...programsLostByMove({ tag, holders, root: tool, run }).map((lost) => hostInstallPendingFinding(lost, { tag, tool })),
-      ...(drift.length > 0 ? [dependenciesPendingFinding(drift, { tag, tool })] : [])];
+    return pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run });
   } catch (err) {
     process.stderr.write(`CANNOT TELL whether a host install is pending (${String((err as any)?.message ?? err).split("\n")[0]}).\n`);
     return [];
   }
+}
+
+function pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run }: {
+  tool: string; toolVersion: string; binDir: string; prefix: string; installedDir: string;
+  read?: typeof readFileSync; readDir?: typeof readdirSync; run: (args: string[]) => string;
+}): ReturnType<typeof installPendingFindings> {
+  const tag = chooseReleaseTag(tagNames(run), toolVersion);
+  if (tag === null) return [];
+  const holders = readProgramHolders({ installedDir, prefix, launcher: join(binDir, "atomaut") }, { read, readDir });
+  const drift = dependencyDrift({ root: tool, tag, run });
+  return [...programsLostByMove({ tag, holders, root: tool, run }).map((lost) => hostInstallPendingFinding(lost, { tag, tool })),
+    ...(drift.length > 0 ? [dependenciesPendingFinding(drift, { tag, tool })] : [])];
 }
 
 /**
@@ -176,202 +195,122 @@ export function programsNamedBy(text: string, root: string): string[] {
   return [...new Set(named.filter((path) => path !== "" && !path.startsWith("..") && !isAbsolute(path)))];
 }
 
-/** One dependency the release declares that `node_modules` does not hold: the range wanted and the version found there (`null` when none). */
-export type DependencyDrift = { name: string; wanted: string; installed: string | null };
-
 /**
- * THE DEPENDENCIES OF RELEASE `tag` THAT `node_modules` IN `root` DOES NOT HOLD. Asked by the move before it advances and by `host:check` (through `installPendingFindings`), so the hold and the
- * report cannot disagree. A range `satisfies` cannot read is judged by what it CAN tell: absent is drift, and a range that differs from the one the checkout's own HEAD declares is drift; an
- * unchanged one that has something installed is not, or an exotic range would reinstall on every tick.
- * @param where @returns {DependencyDrift[]}
- * @param where.root THE DEPENDENCIES OF RELEASE `tag` THAT `node_modules` IN `root` DOES NOT HOLD.
- * @param where.tag THE DEPENDENCIES OF RELEASE `tag` THAT `node_modules` IN `root` DOES NOT HOLD.
- * @param where.run the function
- * @param where.read the read
+ * `systemctl`'s exit status for a unit it has no file for: a host with no `messaging` key has no listener, and nothing runs the old version to restart.
  */
-export function dependencyDrift({ root, tag, run, read = readFileSync }: { root: string; tag: string; run: (args: string[]) => string; read?: typeof readFileSync }): DependencyDrift[] {
-  const wanted = dependenciesAt(run, `refs/tags/${tag}`);
-  if (Object.keys(wanted).length === 0) return [];
-  const before = dependenciesAt(run, "HEAD");
-  return Object.entries(wanted).flatMap(([name, range]) => {
-    const installed = installedVersion(root, name, read);
-    const held = installed !== null && (satisfies(installed, range) ?? range === before[name]);
-    return held ? [] : [{ name, wanted: range, installed }];
-  });
-}
+const NOT_INSTALLED = 5;
 
-/** The version `node_modules` holds for `name`, or `null` when it holds none (or one with no `version`). Any other read failure throws. */
-function installedVersion(root: string, name: string, read: typeof readFileSync): string | null {
-  try {
-    const { version } = JSON.parse(String(read(join(root, "node_modules", name, "package.json"), "utf8"))) as { version?: unknown };
-    return typeof version === "string" ? version : null;
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return null;
-    throw err;
-  }
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
+  refuseUnknownFlags([], { entry: import.meta.url, command: "node src/update-tool.ts" });
+  await updateFromCommandLine();
 }
 
 /**
- * Whether `version` satisfies `range`, for the shapes this tool's `dependencies` take (an exact version, `^x.y.z`, `~x.y.z` and `*`); `null` for any other (a union, a URL, a pre-release) or a
- * version that is no `x.y.z`, which is "could not tell" and never "no". There is no `semver` to import: this file runs before the install that would bring one.
+ * The command line's work, after the block above refuses any flag (#164): a root argument is exactly what this command must not accept.
+ * A swapped `node_modules` is a new version for a process that holds the old one, though the checkout did not move, so the long-running units restart then too.
  */
-export function satisfies(version: string, range: string): boolean | null {
-  const spec = range.trim();
-  const named = /^([\^~]?)(\d+\.\d+\.\d+)$/.exec(spec);
-  const isUnusableSpec = !isReleaseTag(`v${version}`) || (spec !== "*" && (named === null || !isReleaseTag(`v${named[2]}`)));
-  if (isUnusableSpec) return null;
-  if (named === null) return true;
-  const [operator, wanted] = [named[1], named[2]];
-  const order = compareReleaseTags(`v${version}`, `v${wanted}`);
-  if (operator === "") return order === 0;
-  if (order < 0) return false;
-  const [have, want] = [version.split(".").map(Number), wanted.split(".").map(Number)];
-  if (operator === "~") return have[0] === want[0] && have[1] === want[1];
-  if (want[0] > 0) return have[0] === want[0];
-  return want[1] > 0 ? have[0] === 0 && have[1] === want[1] : order === 0;
+async function updateFromCommandLine(): Promise<void> {
+  const root = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim();
+  const run = gitIn(root);
+  const before = run(["rev-parse", "HEAD"]).trim();
+  const { homeHostConfig } = await import("./host-config.ts");
+  const restartable = await longRunningUnits();
+  const holders = await installedProgramHolders();
+  const installer = recordingInstaller(root, run);
+  console.log(updateTool(root, { run: run, toolVersion: homeHostConfig().toolVersion, lostByMove: (tag) => programsLostByMove({ tag, holders, root, run }), installDeps: installer.installDeps }));
+  if (installer.state.installed || run(["rev-parse", "HEAD"]).trim() !== before) restartLongRunning(restartable);
 }
 
-/** `dependencies` of the `package.json` git holds at `ref`: `{}` when that tree has no `package.json` or names none. A git that cannot be read throws, and the caller says it could not look. */
-export function dependenciesAt(run: (args: string[]) => string, ref: string): Record<string, string> {
-  if (run(["ls-tree", "--name-only", ref, "--", "package.json"]).trim() === "") return {};
-  return (JSON.parse(run(["show", `${ref}:package.json`])) as { dependencies?: Record<string, string> }).dependencies ?? {};
-}
-
-/** What `installDependencies` did: nothing was needed, the release's dependencies are now in `node_modules`, or the install failed and the move must be held. */
-export type DependencyInstall =
-  | { state: "current" }
-  | { state: "installed"; names: string[] }
-  | { state: "failed"; names: string[]; command: string; reason: string };
-
 /**
- * The package manager is pnpm (this repository's `no-npm-spawn` guard: a spawn of `npm` from `src/` is refused), reached through `pnpmCliInvocation`. The release carries no lockfile, so
- * `--no-frozen-lockfile` (a frozen install is pnpm's default under CI and would refuse); `--prod` is the production `dependencies` only; `--ignore-workspace` keeps a
- * `pnpm-workspace.yaml` in a parent directory of the host's checkout from turning this into a workspace install. Nothing installed has a lifecycle script, and none runs unattended on the host.
+ * The installer the command line hands `updateTool`: it installs the release's dependencies, and records whether it installed any.
+ * @param root the tool's checkout
+ * @param run git, run in `root`
  */
-const PNPM_INSTALL = ["install", "--prod", "--no-frozen-lockfile", "--ignore-scripts", "--ignore-workspace"];
-
-/** Inside the tick unit's `TimeoutStartSec=600`, which this runs in the `ExecStartPre` of. */
-const INSTALL_TIMEOUT_MS = 240_000;
-
-/** The fresh tree: BESIDE the checkout, so the finished `node_modules` is renamed into it on one filesystem and never copied. */
-const freshTreeFor = (root: string, tag: string): string => join(dirname(root), `${basename(root)}-deps-${tag}`);
-
-/** The command the install runs, as one line a person can run to read pnpm's own error. */
-export const installCommand = (root: string, tag: string): string =>
-  `git -C ${root} worktree add --detach ${freshTreeFor(root, tag)} refs/tags/${tag} && (cd ${freshTreeFor(root, tag)} && pnpm ${PNPM_INSTALL.join(" ")})`;
-
-/**
- * INSTALL THE RELEASE'S DEPENDENCIES BEFORE THE CHECKOUT MOVES, in a fresh tree, and swap the finished `node_modules` in. The live `node_modules` is touched only by two renames after an install
- * that succeeded, so a failed or killed install leaves the host exactly as it was (the fresh tree is removed at the start of the next run). The superseded `node_modules` is removed, not kept:
- * the long-running units are restarted by the caller. A failed install is the returned `failed`, with pnpm's last lines as the reason; only a git that cannot be read throws, as it does
- * for every other step of the move.
- * @param where @returns {DependencyInstall}
- * @param where.root the string
- * @param where.tag the string
- * @param where.run the function
- * @param where.exec the function
- * @param where.pnpm the function
- * @param where.read the read
- */
-export function installDependencies({ root, tag, run, exec = execFileSync, pnpm = pnpmCliInvocation, read }: {
-  root: string; tag: string; run: (args: string[]) => string; exec?: (file: string, args: string[], options: object) => unknown;
-  pnpm?: (args: string[]) => { command: string; args: string[] }; read?: typeof readFileSync;
-}): DependencyInstall {
-  const drift = dependencyDrift({ root, tag, run, read });
-  if (drift.length === 0) return { state: "current" };
-  const [fresh, command, names] = [freshTreeFor(root, tag), installCommand(root, tag), drift.map(({ name }) => name)];
-  /** A tree that will not go is left for the next run's `discard`, which is why this says nothing: it cannot change what the install did. */
-  const discard = () => {
-    try { run(["worktree", "remove", "--force", fresh]); } catch { /* not registered, or already gone */ }
-    try { rmSync(fresh, { recursive: true, force: true }); run(["worktree", "prune"]); } catch { /* the next run starts with this too */ }
-  };
-  try {
-    discard();
-    run(["worktree", "add", "--detach", fresh, `refs/tags/${tag}`]);
-    // pnpm's shim is `#!/usr/bin/env node`, and a systemd unit's PATH need not hold the node this process runs on: put its directory first.
-    const env = { ...process.env, PATH: [dirname(process.execPath), process.env.PATH ?? ""].filter((dir) => dir !== "").join(delimiter) };
-    const invocation = pnpm(PNPM_INSTALL);
-    exec(invocation.command, invocation.args, { cwd: fresh, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: INSTALL_TIMEOUT_MS });
-    const [finished, live] = [join(fresh, "node_modules"), join(root, "node_modules")];
-    if (!existsSync(finished)) throw new Error(`\`pnpm ${PNPM_INSTALL.join(" ")}\` finished and left no node_modules in ${fresh}`);
-    const superseded = `${live}.superseded`;
-    rmSync(superseded, { recursive: true, force: true });
-    if (existsSync(live)) renameSync(live, superseded);
-    try {
-      renameSync(finished, live);
-    } catch (err) {
-      restoreSuperseded({ superseded, live });
-      throw err;
+function recordingInstaller(root: string, run: (args: string[]) => string): { installDeps: (tag: string) => DependencyInstall; state: { installed: boolean } } {
+  const state = { installed: false };
+  const installDeps = (tag: string): DependencyInstall => {
+    const result = installDependencies({ root, tag, run });
+    if (result.state === "installed") {
+      state.installed = true;
+      console.log(`installed ${result.names.join(", ")} for ${tag} into ${root}/node_modules before moving the checkout`);
     }
-    rmSync(superseded, { recursive: true, force: true });
-    discard();
-    return { state: "installed", names };
-  } catch (err) {
-    discard();
-    const text = String((err as any)?.stderr || (err as any)?.message || err).trim();
-    return { state: "failed", names, command, reason: text.split("\n").filter((line) => line.trim() !== "").slice(-3).join(" | ") || "no output" };
-  }
-}
-
-function restoreSuperseded({ superseded, live }: { superseded: string; live: string; }): void {
-  if (existsSync(superseded)) renameSync(superseded, live);
-}
-
-/** @param drift @returns {string} */
-const describeDrift = (drift: DependencyDrift[]): string => drift.map(({ name, wanted, installed }) => `${name}@${wanted} (node_modules holds ${installed ?? "none"})`).join(", ");
-
-/** @param drift @param {{ tag: string, tool: string }} where @returns {{ unit: string, problem: string, detail: string }} */
-function dependenciesPendingFinding(drift: DependencyDrift[], { tag, tool }: { tag: string; tool: string }): { unit: string; problem: string; detail: string } {
-  return { unit: "package.json", problem: "host-install-pending",
-    detail: `release ${tag} declares dependencies the tool's \`node_modules\` (${tool}) does not hold: ${describeDrift(drift)}, so \`update-tool\` HOLDS the checkout where it is and the tick runs the last good version. `
-      + "THE CHECKOUT MAY NOT BE ADVANCED FIRST: that is the tick crash of 2026-10-09. \`update-tool\` installs into a fresh tree and advances on every run, so this stands because that install failed. "
-      + `Run \`${installCommand(tool, tag)}\` to read pnpm's own error, fix its cause (network, registry, disk), then \`git -C ${tool} worktree remove --force ${freshTreeFor(tool, tag)}\` and \`cd ${tool} && node src/update-tool.ts\`, `
-      + "which repeats the install, renames the finished node_modules in and advances. This finding clears when node_modules holds what the release declares." };
+    return result;
+  };
+  return { installDeps, state };
 }
 
 /**
  * Move the tool's checkout to the release `toolVersion` names, and say which: `atomaut vX.Y.Z (<sha>)`.
+ * The fetch NAMES TAGS (`--tags`): a release commit is reachable from no branch, so a plain fetch never brings its tag down. `--force`, since a tag
+ * the remote moved is the remote's word and this clone has no tag of its own to protect.
+ * The dependencies are installed BEFORE the checkout moves, and when it is already at the release too: what the new tree imports must be there before the new tree is.
  * @param [root] the tool's checkout; the one holding this file when left to default
- * @param [run] git, run in `root`
- * @param [toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
- * @param [lostByMove] what moving to `tag` would take from the installed units; none by default, so a caller that cannot read them moves as before
- * @param [installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
+ * @param [options] git, the release to hold the host at, what the move would take from the installed units, and the install; each defaulted
+ * @param [options.run] git, run in `root`
+ * @param [options.toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
+ * @param [options.lostByMove] what moving to `tag` would take from the installed units; none by default, so a caller that cannot read them moves as before
+ * @param [options.installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
  * @returns
  */
-export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), run: (args: string[]) => string = gitIn(root), toolVersion: string = LATEST,
-  lostByMove: (tag: string) => LostPrograms[] = () => [], installDeps: (tag: string) => DependencyInstall = () => ({ state: "current" })): string {
-  if (!isPrimaryWorktree(root)) {
-    throw new Error(`${root} is not a primary checkout (its .git is a linked worktree's, not a real directory) -- the tool's `
-      + "checkout is a plain clone, and detaching a linked worktree would take it off the branch it is for.");
-  }
-  const dirty = dirtyPaths(run);
-  if (dirty.length > 0) {
-    throw new Error(`${root} has uncommitted changes to tracked files, so it was NOT moved:\n${dirty.join("\n")}\nThe tool's `
-      + "checkout is read-only except fast-forward; commit the change where the tool is developed and discard it here.");
-  }
-  // `--tags` NAMES THEM: a release commit is reachable from no branch, so a plain fetch never brings its tag down. `--force`, since a tag
-  // the remote moved is the remote's word and this clone has no tag of its own to protect.
-  run(["fetch", "--force", "--tags", "--quiet", "origin"]);
-  const tags = tagNames(run);
-  const tag = chooseReleaseTag(tags, toolVersion);
-  if (tag === null) throw noTagRefusal(root, toolVersion, tags);
+export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), options: {
+  run?: (args: string[]) => string; toolVersion?: string; lostByMove?: (tag: string) => LostPrograms[]; installDeps?: (tag: string) => DependencyInstall;
+} = {}): string {
+  const { run = gitIn(root), toolVersion = LATEST, lostByMove = () => [], installDeps = () => ({ state: "current" }) } = options;
+  const tag = releaseToMove(root, run, toolVersion);
   const lost = lostByMove(tag);
   if (lost.length > 0) return heldRefusal(tag, run(["rev-parse", "HEAD"]).trim(), lost);
-  // BEFORE THE CHECKOUT MOVES, and when it is already at the release too: what the new tree imports must be there before the new tree is.
   const install = installDeps(tag);
   if (install.state === "failed") return heldOnInstall(tag, run(["rev-parse", "HEAD"]).trim(), install);
   run(["checkout", "--detach", `refs/tags/${tag}`, "--quiet"]);
   return `atomaut ${tag} (${run(["rev-parse", "HEAD"]).trim()})`;
 }
 
-/** @param tag @param {string} sha @param {LostPrograms[]} lost @returns {string} */
+function releaseToMove(root: string, run: (args: string[]) => string, toolVersion: string): string {
+  assertPrimaryCheckout(root);
+  assertCleanCheckout(root, run);
+  run(["fetch", "--force", "--tags", "--quiet", "origin"]);
+  const tags = tagNames(run);
+  const tag = chooseReleaseTag(tags, toolVersion);
+  if (tag === null) throw noTagRefusal(root, toolVersion, tags);
+  return tag;
+}
+
+function assertPrimaryCheckout(root: string): void {
+  if (!isPrimaryWorktree(root)) {
+    throw new Error(`${root} is not a primary checkout (its .git is a linked worktree's, not a real directory) -- the tool's `
+      + "checkout is a plain clone, and detaching a linked worktree would take it off the branch it is for.");
+  }
+}
+
+function assertCleanCheckout(root: string, run: (args: string[]) => string): void {
+  const dirty = dirtyPaths(run);
+  if (dirty.length > 0) {
+    throw new Error(`${root} has uncommitted changes to tracked files, so it was NOT moved:\n${dirty.join("\n")}\nThe tool's `
+      + "checkout is read-only except fast-forward; commit the change where the tool is developed and discard it here.");
+  }
+}
+
+/**
+ * @param tag the release the move was to make
+ * @param sha the commit the checkout stayed at
+ * @param lost what the move would take from each holder
+ * @returns
+ */
 function heldRefusal(tag: string, sha: string, lost: LostPrograms[]): string {
   const holders = lost.map(({ holder, programs }) => `${holder} runs ${programs.join(", ")}`).join("; ");
   return `atomaut HELD at ${sha}, NOT moved to ${tag} (host-install-pending): the move deletes or renames programs the installed units run -- ${holders}. `
     + "`host:check` reports host-install-pending and the gate wakes the installer; the checkout advances on the next update once the install has run.";
 }
 
-/** @param tag @param {string} sha @param {{ names: string[], command: string, reason: string }} install @returns {string} */
+/**
+ * @param tag the release the move was to make
+ * @param sha the commit the checkout stayed at
+ * @param install what the install reported
+ * @param install.names the dependencies the install was for
+ * @param install.command the command that runs the install
+ * @param install.reason the last lines of the install's output
+ * @returns
+ */
 function heldOnInstall(tag: string, sha: string, { names, command, reason }: { names: string[]; command: string; reason: string }): string {
   return `atomaut HELD at ${sha}, NOT moved to ${tag} (host-install-pending): its dependencies (${names.join(", ")}) are not in node_modules and the install FAILED: ${reason}. `
     + `The command was \`${command}\`. \`host:check\` reports host-install-pending with it; the checkout advances on the next update once the install succeeds.`;
@@ -379,7 +318,9 @@ function heldOnInstall(tag: string, sha: string, { names, command, reason }: { n
 
 /**
  * WHY NO TAG WAS CHOSEN, naming the pin or the missing release, and saying that nothing moved and that `origin/main` was not used instead.
- * @param root @param {string} toolVersion @param {string[]} tags
+ * @param root the tool's checkout
+ * @param toolVersion `"latest"`, or the release tag the host is held at
+ * @param tags the tags the checkout holds
  */
 function noTagRefusal(root: string, toolVersion: string, tags: string[]) {
   const why = toolVersion === LATEST
@@ -404,13 +345,18 @@ function dirtyPaths(run: (args: string[]) => string): string[] {
  */
 async function longRunningUnits(): Promise<string[]> {
   try {
-    const { LONG_RUNNING_TEMPLATES, renderedName, readUnitsDeclaration } = await import("./host-config.ts");
-    const { prefix } = readUnitsDeclaration();
-    return LONG_RUNNING_TEMPLATES.map((template) => renderedName(template, prefix));
+    const names = await renderedLongRunningNames();
+    return names;
   } catch (err) {
     console.error(`CANNOT NAME THE LONG-RUNNING UNITS (${String((err as any)?.message ?? err).split("\n")[0]}): none will be restarted if the checkout moves.`);
     return [];
   }
+}
+
+async function renderedLongRunningNames(): Promise<string[]> {
+  const { LONG_RUNNING_TEMPLATES, renderedName, readUnitsDeclaration } = await import("./host-config.ts");
+  const { prefix } = readUnitsDeclaration();
+  return LONG_RUNNING_TEMPLATES.map((template) => renderedName(template, prefix));
 }
 
 /**
@@ -427,9 +373,6 @@ async function installedProgramHolders(): Promise<ProgramHolder[]> {
     return [];
   }
 }
-
-/** `systemctl`'s exit status for a unit it has no file for. */
-const NOT_INSTALLED = 5;
 
 /**
  * `try-restart` EACH LONG-RUNNING UNIT, because a process holding the old modules is a second version. It does nothing to a unit that is not running (a host
@@ -449,31 +392,10 @@ function restartUnit({ unit, exec, out }: { unit: string; exec: (file: string, a
     exec("systemctl", ["--user", "try-restart", unit], { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] });
     out.log(`restarted ${unit} (try-restart) so it runs the version above`);
   } catch (err) {
-    // systemctl's exit 5 is "unit not found": a host with no `messaging` key has no listener, and there is nothing running the old version to restart.
-    if ((err as any)?.status === NOT_INSTALLED) { out.log(`${unit} is not installed; nothing to restart`); return; }
+    if ((err as any)?.status === NOT_INSTALLED) {
+      out.log(`${unit} is not installed; nothing to restart`);
+      return;
+    }
     out.error(`COULD NOT RESTART ${unit}: ${String((err as any)?.message ?? err)}. It still runs the PREVIOUS atomaut version.`);
   }
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  // Guarded per #164: takes no flags -- a root argument is exactly what this command must not accept.
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node src/update-tool.ts" });
-  const root = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim();
-  const run = gitIn(root);
-  const before = run(["rev-parse", "HEAD"]).trim();
-  const { homeHostConfig } = await import("./host-config.ts");
-  const restartable = await longRunningUnits();
-  const holders = await installedProgramHolders();
-  let installed = false;
-  const installDeps = (tag: string): DependencyInstall => {
-    const result = installDependencies({ root, tag, run });
-    if (result.state === "installed") {
-      installed = true;
-      console.log(`installed ${result.names.join(", ")} for ${tag} into ${root}/node_modules before moving the checkout`);
-    }
-    return result;
-  };
-  console.log(updateTool(root, run, homeHostConfig().toolVersion, (tag) => programsLostByMove({ tag, holders, root, run }), installDeps));
-  // A swapped `node_modules` is a new version for a process that holds the old one, though the checkout did not move.
-  if (installed || run(["rev-parse", "HEAD"]).trim() !== before) restartLongRunning(restartable);
 }

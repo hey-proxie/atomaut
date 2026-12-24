@@ -52,23 +52,6 @@ const RUNG_FIELDS: Record<(typeof RUNGS)[number], Partial<Pr>> = {
 };
 
 type Lane = "open" | "merged";
-/**
- * What `claimFactsFrom` makes of one pull request in one lane of one repository: the pull request the claim counts as its own, or `null`.
- * @param lane the list the pull request sits in, `open` or `merged`
- * @param pr the pull request being counted
- * @param where the repository and session the count is made in
- * @param where.elsewhere whether the pull request is in another repository
- * @param where.sessionRows how many rows the session holds
- * @param comments the claim comments the row carries
- */
-function countedAs(lane: Lane, pr: Pr, { elsewhere, sessionRows = 1 }: { elsewhere: boolean; sessionRows?: number }, comments = [claimComment]): number | null {
-  const tagged = elsewhere ? { ...pr, repoKey: "agent-org" } : pr;
-  const lists = { open: lane === "open" ? [tagged] : [], merged: lane === "merged" ? [tagged] : [] };
-  const input = { row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, repo: REPO, trackerRepo: TRACKER, sessionRows,
-    ...(elsewhere ? { openPrs: [], mergedPrs: [], elsewhere: lists } : { openPrs: lists.open, mergedPrs: lists.merged }) };
-  const facts = claimFactsFrom(input as Parameters<typeof claimFactsFrom>[0], IO) as { ownPrs: Pr[]; mergedPr: { number: number } | null };
-  return lane === "open" ? facts.ownPrs[0]?.number ?? null : facts.mergedPr?.number ?? null;
-}
 
 test("#3390 as it happened: a merge on a branch the claimant did not claim RELEASES the claim as merged, not the idle nudge", () => {
   const merged134 = { number: 134, headRefName: "agent/chairman-answered-3390", mergedAt: MERGED_AT, repoKey: "agent-org",
@@ -82,14 +65,18 @@ test("#3390 as it happened: a merge on a branch the claimant did not claim RELEA
   assert.notEqual(reading.kind, "nudge");
 });
 
+function assertCellOwns({ lane, rung, elsewhere }: { lane: Lane; rung: (typeof RUNGS)[number]; elsewhere: boolean }): void {
+  const pr = stranger({ number: 40, ...RUNG_FIELDS[rung] });
+  assert.equal(ownsPr(CLAIMANT, pr), rung, `${rung}: the one rung that says so`);
+  assert.equal(countedAs(lane, pr, { elsewhere }), 40, `${rung} / ${elsewhere ? "another repository" : "this repository"}`);
+}
+
 for (const lane of ["open", "merged"] as Lane[]) {
   test(`the table, ${lane} column: every rung owns a pull request in both repositories, and names itself`, () => {
     let owned = 0;
     for (const rung of RUNGS) {
       for (const elsewhere of [false, true]) {
-        const pr = stranger({ number: 40, ...RUNG_FIELDS[rung] });
-        assert.equal(ownsPr(CLAIMANT, pr), rung, `${rung}: the one rung that says so`);
-        assert.equal(countedAs(lane, pr, { elsewhere }), 40, `${rung} / ${elsewhere ? "another repository" : "this repository"}`);
+        assertCellOwns({ lane, rung, elsewhere });
         owned += 1;
       }
     }
@@ -145,12 +132,32 @@ test("a claim with no recorded branch owns by the other three rungs, and the bra
 
 test("a merge dated BEFORE the claim is another instance's work: owned by every rung, and still not the claim's", () => {
   const before = new Date(CLAIMED_AT - MIN).toISOString();
-  for (const rung of RUNGS) {
-    const owned = stranger({ number: 50, ...RUNG_FIELDS[rung] });
-    assert.equal(countedAs("merged", owned, { elsewhere: true }), 50, `${rung}: the control, the same pull request merged after the claim`);
-    assert.equal(countedAs("merged", { ...owned, mergedAt: before }, { elsewhere: true }), null, `${rung}: merged before the claim`);
-  }
+  for (const rung of RUNGS) assertMergedBeforeClaim(rung, before);
 });
+
+function assertMergedBeforeClaim(rung: (typeof RUNGS)[number], before: string): void {
+  const owned = stranger({ number: 50, ...RUNG_FIELDS[rung] });
+  assert.equal(countedAs("merged", owned, { elsewhere: true }), 50, `${rung}: the control, the same pull request merged after the claim`);
+  assert.equal(countedAs("merged", { ...owned, mergedAt: before }, { elsewhere: true }), null, `${rung}: merged before the claim`);
+}
+
+/**
+ * What `claimFactsFrom` makes of one pull request in one lane of one repository: the pull request the claim counts as its own, or `null`.
+ * @param lane the list the pull request sits in, `open` or `merged`
+ * @param pr the pull request being counted
+ * @param where the repository and session the count is made in
+ * @param where.elsewhere whether the pull request is in another repository
+ * @param where.sessionRows how many rows the session holds
+ * @param where.comments the claim comments the row carries
+ */
+function countedAs(lane: Lane, pr: Pr, { elsewhere, sessionRows = 1, comments = [claimComment] }: { elsewhere: boolean; sessionRows?: number; comments?: (typeof claimComment)[] }): number | null {
+  const tagged = elsewhere ? { ...pr, repoKey: "agent-org" } : pr;
+  const lists = { open: lane === "open" ? [tagged] : [], merged: lane === "merged" ? [tagged] : [] };
+  const input = { row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, repo: REPO, trackerRepo: TRACKER, sessionRows,
+    ...(elsewhere ? { openPrs: [], mergedPrs: [], elsewhere: lists } : { openPrs: lists.open, mergedPrs: lists.merged }) };
+  const facts = claimFactsFrom(input as Parameters<typeof claimFactsFrom>[0], IO) as { ownPrs: Pr[]; mergedPr: { number: number } | null };
+  return lane === "open" ? facts.ownPrs[0]?.number ?? null : facts.mergedPr?.number ?? null;
+}
 
 for (const lane of ["open", "merged"] as Lane[]) {
   test(`a session: label names a SESSION, not a row: for a session holding two rows it owns nothing (${lane} column), and the same pull request is owned by a sole holder`, () => {

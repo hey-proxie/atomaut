@@ -20,60 +20,107 @@ const PANE_ID = /^w\d+:p\d+$/;
  * @param status the agent status each label reports, which a test sets and changes
  */
 export function fakeHerdr(status: Map<string, string>) {
-  const calls: string[][] = [];
-  const closing: { refusal: string | null } = { refusal: null };
-  const reading: { refusal: string | null } = { refusal: null };
-  const screens = new Map<string, string>();
-  const envs = new Map<string, Record<string, string>>();
-  const sessionless = { on: false };
-  const opened = new Map<string, string>();
-  const closed = new Map<string, string>();
-  const workspaceOf = (label: string): string => opened.get(label) ?? closed.get(label) ?? `w${label.replace(/\D/g, "")}`;
-  let next = 0;
-  const heldRefusals = (args: string[]): void => {
-    if (closing.refusal !== null && args.includes("workspace") && args.includes("close")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: closing.refusal } }) });
-    if (reading.refusal !== null && args.includes("agent") && args.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: reading.refusal } }) });
+  const state = freshHerdrState(status);
+  return {
+    run: (args: string[]): string => runHerdrCall(state, args),
+    calls: state.calls, closing: state.closing, reading: state.reading, screens: state.screens,
+    envs: state.envs, sessionless: state.sessionless,
+    loseSessions: (): void => {
+      state.sessionless.on = true;
+    },
+    restoreWithoutEnvironment: (): void => restoreEnvironments(state),
   };
-  const readStep = (args: string[], target: string | undefined): string => {
-    const shown = target ?? paneReadOf(args);
-    return shown === undefined ? "" : screens.get(shown) ?? "";
+}
+
+type FakeHerdrState = {
+  status: Map<string, string>;
+  calls: string[][];
+  closing: { refusal: string | null };
+  reading: { refusal: string | null };
+  screens: Map<string, string>;
+  envs: Map<string, Record<string, string>>;
+  sessionless: { on: boolean };
+  opened: Map<string, string>;
+  closed: Map<string, string>;
+  nextWorkspace: () => number;
+};
+
+function freshHerdrState(status: Map<string, string>): FakeHerdrState {
+  let made = 0;
+  return {
+    status, calls: [], closing: { refusal: null }, reading: { refusal: null },
+    screens: new Map(), envs: new Map(), sessionless: { on: false },
+    opened: new Map(), closed: new Map(), nextWorkspace: () => (made += 1),
   };
-  const createStep = (args: string[]): string => {
-    next += 1;
-    opened.set(String(args[args.indexOf("--label") + 1]), `w${next}`);
-    envs.set(`w${next}:p1`, Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
-    return JSON.stringify({ result: { root_pane: { pane_id: `w${next}:p1` }, workspace: { workspace_id: `w${next}` } } });
-  };
-  const closeStep = (args: string[]): string => {
-    const id = String(args[args.indexOf("close") + 1]);
-    envs.delete(`${id}:p1`);
-    for (const [label, workspace] of opened) {
-      if (workspace !== id) continue;
-      opened.delete(label);
-      closed.set(label, id);
-    }
-    return JSON.stringify({ type: "ok" });
-  };
-  const agentListStep = (): string => {
-    const own = [...status].map(([label, s]) => ({ name: null, workspace_id: workspaceOf(label), ...(sessionless.on ? {} : { agent_session: { value: `session-${label}` } }), agent_status: s }));
-    return JSON.stringify({ result: { agents: own } });
-  };
-  const listStep = (): string => JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, agent_status: s, workspace_id: workspaceOf(label) })) } });
-  const run = (args: string[]): string => {
-    calls.push(args);
-    heldRefusals(args);
-    const target = agentTargetOf(args);
-    if (target !== undefined && !PANE_ID.test(target)) throw Object.assign(new Error("herdr exited 1"), { stderr: `agent target ${target} not found\n`, stdout: JSON.stringify({ error: { code: "agent_not_found", message: `agent target ${target} not found` } }) });
-    if (args.includes("read")) return readStep(args, target);
-    if (args.includes("create")) return createStep(args);
-    if (args.includes("workspace") && args.includes("close")) return closeStep(args);
-    if (args.includes("agent") && args.includes("list")) return agentListStep();
-    if (args.includes("list")) return listStep();
-    return JSON.stringify({ type: "ok" });
-  };
-  const restoreWithoutEnvironment = (): void => { for (const pane of envs.keys()) envs.set(pane, {}); };
-  const loseSessions = (): void => { sessionless.on = true; };
-  return { run, calls, closing, reading, screens, envs, sessionless, loseSessions, restoreWithoutEnvironment };
+}
+
+function runHerdrCall(state: FakeHerdrState, args: string[]): string {
+  state.calls.push(args);
+  heldRefusals(state, args);
+  const target = agentTargetOf(args);
+  refuseUnknownTarget(target);
+  return answerOf(state, args, target);
+}
+
+function heldRefusals(state: FakeHerdrState, args: string[]): void {
+  if (state.closing.refusal !== null && args.includes("workspace") && args.includes("close")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: state.closing.refusal } }) });
+  if (state.reading.refusal !== null && args.includes("agent") && args.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: state.reading.refusal } }) });
+}
+
+function refuseUnknownTarget(target: string | undefined): void {
+  if (target !== undefined && !PANE_ID.test(target)) throw Object.assign(new Error("herdr exited 1"), { stderr: `agent target ${target} not found\n`, stdout: JSON.stringify({ error: { code: "agent_not_found", message: `agent target ${target} not found` } }) });
+}
+
+function answerOf(state: FakeHerdrState, args: string[], target: string | undefined): string {
+  if (args.includes("read")) return readStep(state, args, target);
+  if (args.includes("create")) return createStep(state, args);
+  if (args.includes("workspace") && args.includes("close")) return closeStep(state, args);
+  if (args.includes("agent") && args.includes("list")) return agentListStep(state);
+  if (args.includes("list")) return listStep(state);
+  return JSON.stringify({ type: "ok" });
+}
+
+function readStep(state: FakeHerdrState, args: string[], target: string | undefined): string {
+  const shown = target ?? paneReadOf(args);
+  return shown === undefined ? "" : state.screens.get(shown) ?? "";
+}
+
+function createStep(state: FakeHerdrState, args: string[]): string {
+  const next = state.nextWorkspace();
+  state.opened.set(String(args[args.indexOf("--label") + 1]), `w${next}`);
+  state.envs.set(`w${next}:p1`, Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
+  return JSON.stringify({ result: { root_pane: { pane_id: `w${next}:p1` }, workspace: { workspace_id: `w${next}` } } });
+}
+
+function closeStep(state: FakeHerdrState, args: string[]): string {
+  const id = String(args[args.indexOf("close") + 1]);
+  state.envs.delete(`${id}:p1`);
+  for (const [label, workspace] of state.opened) {
+    if (workspace === id) moveToClosed(state, label, id);
+  }
+  return JSON.stringify({ type: "ok" });
+}
+
+function moveToClosed(state: FakeHerdrState, label: string, id: string): void {
+  state.opened.delete(label);
+  state.closed.set(label, id);
+}
+
+function agentListStep(state: FakeHerdrState): string {
+  const own = [...state.status].map(([label, s]) => ({ name: null, workspace_id: workspaceOf(state, label), ...(state.sessionless.on ? {} : { agent_session: { value: `session-${label}` } }), agent_status: s }));
+  return JSON.stringify({ result: { agents: own } });
+}
+
+function listStep(state: FakeHerdrState): string {
+  return JSON.stringify({ result: { workspaces: [...state.status].map(([label, s]) => ({ label, agent_status: s, workspace_id: workspaceOf(state, label) })) } });
+}
+
+function workspaceOf(state: FakeHerdrState, label: string): string {
+  return state.opened.get(label) ?? state.closed.get(label) ?? `w${label.replace(/\D/g, "")}`;
+}
+
+function restoreEnvironments(state: FakeHerdrState): void {
+  for (const pane of state.envs.keys()) state.envs.set(pane, {});
 }
 
 /**

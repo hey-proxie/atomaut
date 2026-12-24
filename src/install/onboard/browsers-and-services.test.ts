@@ -1,0 +1,98 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { onboard, onboardServices, startServices } from "../onboard.ts";
+import { ServiceRefusal, TailnetRefusal } from "../service.ts";
+import { PLAYWRIGHT_CLI, type ChromiumReport } from "../chromium.ts";
+import { KEY, options, BROWSERS_READY, hostOf, deps } from "./onboard-world-fixture.ts";
+
+const LACKING: ChromiumReport = {
+  builds: [BROWSERS_READY.builds[0], { build: "chromium-headless-shell", binary: "/cache/shell", missing: ["libatk-1.0.so.0"] }],
+  unchecked: null,
+};
+
+test("onboard installs the browsers as the person, and sets tickets.capture where both builds start", async () => {
+  const { deps: onboardDeps, home, repo, stored, ran } = deps();
+  stored.set("keychain:agent-org-linear", KEY);
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDeps);
+  assert.ok(ran.includes(`node ${PLAYWRIGHT_CLI} install chromium`), "the browsers are installed without root");
+  assert.equal(hostOf(home).tickets.capture, true);
+});
+
+test("onboard keeps tickets.capture out, and says the command, when a library is missing and sudo needs a password", async () => {
+  const { deps: onboardDeps, home, repo, stored, ran, printed } = deps({ chromium: () => LACKING }, [], (file) => (file === "sudo" ? { status: 1, stdout: "", stderr: "a password is required" } : undefined));
+  stored.set("keychain:agent-org-linear", KEY);
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDeps);
+  assert.equal(hostOf(home).tickets.capture, undefined);
+  assert.equal(ran.some((line) => line.includes("install-deps")), false, "no library install is attempted without root or sudo -n");
+  assert.ok(printed.some((line) => line.includes(`install-deps chromium`) && line.includes("libatk-1.0.so.0")), "the command that installs the library is said");
+});
+
+test("onboard installs a missing library through sudo -n when sudo needs no password, then checks again", async () => {
+  let checks = 0;
+  const { deps: onboardDeps, home, repo, stored, ran } = deps({ chromium: () => (checks++ === 0 ? LACKING : BROWSERS_READY) });
+  stored.set("keychain:agent-org-linear", KEY);
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDeps);
+  assert.ok(ran.includes(`sudo -n node ${PLAYWRIGHT_CLI} install-deps chromium`));
+  assert.equal(hostOf(home).tickets.capture, true, "both builds start after the install, so capture is set");
+});
+
+test("onboard installs a missing library without sudo when it runs as root", async () => {
+  let checks = 0;
+  const { deps: onboardDeps, repo, stored, ran } = deps({ chromium: () => (checks++ === 0 ? LACKING : BROWSERS_READY), isRoot: () => true });
+  stored.set("keychain:agent-org-linear", KEY);
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDeps);
+  assert.ok(ran.includes(`node ${PLAYWRIGHT_CLI} install-deps chromium`));
+  assert.equal(ran.some((line) => line.startsWith("sudo ")), false);
+});
+
+test("onboard's start starts the instance and the ui service, in that order", async () => {
+  const started: string[] = [];
+  const lines = await startServices(["instance", "ui"], async (name) => {
+    started.push(name);
+    return { manager: "systemd", id: `atomaut-${name}.service`, path: `/u/atomaut-${name}.service`, text: "", log: null, companion: null, interval: false, address: null };
+  });
+  assert.deepEqual(started, ["instance", "ui"]);
+  assert.equal(lines, "started the instance service (systemd atomaut-instance.service)\nstarted the ui service (systemd atomaut-ui.service)");
+});
+
+test("onboard starts the terminal only once it is set up and auto-update unless opted out; a refused optional service is said, a refused instance fails", async () => {
+  assert.deepEqual(onboardServices({ terminal: true, autoUpdate: true }), ["herdr", "instance", "ui", "terminal", "auto-update", "watchdog"], "herdr first: the instance and the terminal start after it");
+  assert.deepEqual(onboardServices({ terminal: false, autoUpdate: false }), ["herdr", "instance", "ui", "watchdog"]);
+  const unit = (name: string) => ({ manager: "systemd" as const, id: name, path: name, text: "", log: null, companion: null, interval: false, address: null });
+  const lines = await startServices(["instance", "terminal"], async (name) => {
+    if (name === "terminal") throw new ServiceRefusal("no bun");
+    return unit(name);
+  });
+  assert.equal(lines, "started the instance service (systemd instance)\ndid not start the terminal service: no bun");
+  await assert.rejects(startServices(["instance"], async () => { throw new ServiceRefusal("port in use"); }), /port in use/);
+  const moved = await startServices(["herdr", "instance"], async (name) => {
+    if (name === "herdr") throw new ServiceRefusal("the herdr server for session tickets runs outside atomaut-herdr.service. Run `atomaut start herdr --move` at a quiet moment");
+    return unit(name);
+  });
+  assert.equal(moved, "did not start the herdr service: the herdr server for session tickets runs outside atomaut-herdr.service. Run `atomaut start herdr --move` at a quiet moment\nstarted the instance service (systemd instance)",
+    "a herdr server outside its unit is said, with the move, and onboard goes on: it never starts a second server beside it");
+});
+
+test("a service on the tailnet is said with its address when it starts, and a page the exposure refuses fails onboard", async () => {
+  const served = (name: string) => ({ manager: "systemd" as const, id: `atomaut-${name}.service`, path: name, text: "", log: null, companion: null, interval: false, address: "https://agents.tail1234.ts.net:9443/" });
+  assert.equal(await startServices(["ui"], async (name) => served(name)), "started the ui service (systemd atomaut-ui.service), served at https://agents.tail1234.ts.net:9443/");
+  await assert.rejects(startServices(["instance", "ui"], async (name) => {
+    if (name === "ui") throw new TailnetRefusal("the ui service started on 127.0.0.1, but the exposure does not reach it: refused");
+    return { ...served(name), address: null };
+  }), /the exposure does not reach it/);
+});
+
+test("a terminal the exposure does not reach is said as running on loopback, not as not started", async () => {
+  const lines = await startServices(["instance", "terminal"], async (name) => {
+    if (name === "terminal") throw new TailnetRefusal("the terminal service started on 127.0.0.1, but the exposure does not reach it: refused");
+    return { manager: "systemd" as const, id: "atomaut-instance.service", path: name, text: "", log: null, companion: null, interval: false, address: null };
+  });
+  assert.equal(lines, "started the instance service (systemd atomaut-instance.service)\nthe terminal service started on 127.0.0.1, but the exposure does not reach it: refused");
+});
+
+test("--no-start: onboard writes the host file and starts no service", async () => {
+  const { deps: onboardDeps, repo, started, stored } = deps();
+  stored.set("keychain:agent-org-linear", KEY);
+  await onboard(options({ repos: [repo], start: false }), onboardDeps);
+  assert.deepEqual(started, []);
+});

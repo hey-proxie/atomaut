@@ -108,7 +108,7 @@ export function answerOf(read: RepoPathRead, ask: AnswerAsk): ToolAnswer {
 function directoryAnswer(read: Extract<RepoPathRead, { kind: "directory" }>, ask: AnswerAsk): ToolAnswer {
   if (ask.range !== null) return { text: `refused: lines reads a file's lines, and ${whereOf(read)} is a folder: call again without lines`, isError: true };
   if (ask.detail) return { text: detailText(read, ENTRIES, "repo_file without detail: true") };
-  return { text: fitLines(`${whereOf(read)}: ${read.entries.length} entries`, read.entries.map(entryLine), CONCISE_BYTES) };
+  return { text: fitLines(`${whereOf(read)}: ${read.entries.length} entries`, read.entries.map(entryLine), { limit: CONCISE_BYTES }) };
 }
 
 /** The listing's line for `entry`: `dir  name/`, `file name (size)`, `link name` or `sub  name`. PURE. */

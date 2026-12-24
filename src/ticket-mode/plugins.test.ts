@@ -72,12 +72,14 @@ test("the page's states: a plugin installed for the user loads, one for another 
   assert.match(plugins[2].why ?? "", /^absent@m is not installed: install it for every folder/);
 });
 
+function assertUnreadableRecord(text: string): void {
+  const { readable, plugins } = pluginStates(["nbl-ui@applied-ai"], FOLDER, { read: () => text });
+  assert.equal(readable, false, text);
+  assert.deepEqual(plugins, [{ plugin: "nbl-ui@applied-ai", installs: [], loads: null, why: null, installPath: null }]);
+}
+
 test("an unreadable record is not readable, and each plugin in it is not checked, never loaded", () => {
-  for (const text of ["not json", JSON.stringify({ plugins: "x" })]) {
-    const { readable, plugins } = pluginStates(["nbl-ui@applied-ai"], FOLDER, { read: () => text });
-    assert.equal(readable, false, text);
-    assert.deepEqual(plugins, [{ plugin: "nbl-ui@applied-ai", installs: [], loads: null, why: null, installPath: null }]);
-  }
+  for (const text of ["not json", JSON.stringify({ plugins: "x" })]) assertUnreadableRecord(text);
   assert.deepEqual(pluginStates(["nbl-ui@applied-ai"], FOLDER, { read: () => { throw new Error("ENOENT"); } }).readable, false);
 });
 

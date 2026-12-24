@@ -17,8 +17,8 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 
 /** `running` started, each in workspace `w<n>`, behind them `queued` still queued. */
 function queueOf(running: readonly string[], queued: readonly string[] = []): Queue {
-  const queue = resumeQueue(enqueue(emptyQueue(running.length), [...running, ...queued].map(ticket), { model: "sonnet", effort: "high" }, 0));
-  return running.reduce((next, key, index) => markRunning(markStarting(next, key, 10), key, `w${index + 1}`, `w${index + 1}:p1`), queue);
+  const queue = resumeQueue(enqueue(emptyQueue(running.length), [...running, ...queued].map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 }));
+  return running.reduce((next, key, index) => markRunning(markStarting(next, key, { now: 10 }), key, { workspace: `w${index + 1}`, pane: `w${index + 1}:p1` }), queue);
 }
 
 test("A11-279: the runs one restart lost are queued again at the front in the order the queue held them, and a later restart's go first", () => {
@@ -29,7 +29,7 @@ test("A11-279: the runs one restart lost are queued again at the front in the or
 
 test("A11-279: a run stopped and queued again, or ended, drops its idle clock and resume", () => {
   const resumed = replace(queueOf(["NBF-1"]), "NBF-1", (entry) => ({ ...entry, idleSince: 1, resume: { at: 2, after: "restart" } }));
-  const requeued = find(requeueForUpdate(resumed, "NBF-1", "v0.300.0", 900), "NBF-1")!;
+  const requeued = find(requeueForUpdate(resumed, "NBF-1", { target: "v0.300.0", now: 900 }), "NBF-1")!;
   assert.deepEqual([requeued.phase, requeued.idleSince, requeued.resume], ["queued", undefined, undefined]);
   const ended = find(finish(resumed, "NBF-1", { outcome: { kind: "checked", reason: "done" }, now: 900 }), "NBF-1")!;
   assert.deepEqual([ended.phase, ended.idleSince, ended.resume], ["finished", undefined, undefined]);

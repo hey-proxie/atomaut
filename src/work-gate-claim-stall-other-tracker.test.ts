@@ -312,10 +312,10 @@ test("`claimStallsNow` hands the pass the trackers only once the home rows and p
   const tick = ((input: { trackers?: TrackerClaims[] }) => { seen.push(input); return []; }) as never;
   const trackers = () => { asked += 1; return [trackerOf([rowOf(476, "worker-agent-org-476")], [claimed(476, "worker-agent-org-476")])]; };
   const log: string[] = [];
-  claimStallsNow(null, null, [], { tick, trackers, log: (line) => log.push(line), merged: () => [], elsewhere: () => ({ open: [], merged: [] }) });
+  claimStallsNow(null, null, { prs: [], tick, trackers, log: (line) => log.push(line), merged: () => [], elsewhere: () => ({ open: [], merged: [] }) });
   assert.equal(seen.length, 0, "home rows unread: nothing is evaluated, for any tracker");
   assert.equal(asked, 0, "and no tracker's comments were read for nothing");
-  claimStallsNow([], [], [], { tick, trackers, log: (line) => log.push(line), merged: () => [], elsewhere: () => ({ open: [], merged: [] }) });
+  claimStallsNow([], [], { prs: [], tick, trackers, log: (line) => log.push(line), merged: () => [], elsewhere: () => ({ open: [], merged: [] }) });
   assert.equal(asked, 1);
   assert.equal(seen[0].trackers?.[0].key, "agent-org");
   assert.equal(Object.hasOwn(seen[0], "trackers"), true);
@@ -327,9 +327,9 @@ test("THE GATE'S OWN WIRING: `claimStallsWithFacts` evaluates the declared track
   const { run } = claimedRowHost();
   const stubs = { tick, merged: () => [], elsewhere: () => ({ open: [], merged: [] }), log: () => undefined, run };
   const lanes = [scopeOf("agent-org", "a11ign/agent-org", [rowOf(476, "worker-agent-org-476")])] as never;
-  claimStallsWithFacts([], [], [], lanes, stubs);
+  claimStallsWithFacts([], [], { prs: [], otherScopes: lanes, seams: stubs });
   assert.deepEqual(evaluated, ["agent-org:1:1"], "the tracker's rows and the comments of its claimed one reach the pass");
   evaluated.length = 0;
-  claimStallsWithFacts([], [], [], [] as never, stubs);
+  claimStallsWithFacts([], [], { prs: [], otherScopes: [] as never, seams: stubs });
   assert.deepEqual(evaluated, [], "twin: no declared second tracker, nothing more than there was");
 });

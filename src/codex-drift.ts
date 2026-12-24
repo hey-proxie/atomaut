@@ -9,6 +9,8 @@ import type { Repair } from "./plugins/manifest.ts";
 /** The fields of `host-units.ts`'s `Finding` this check sets, declared here so the leaf names no module that resolves a project. */
 type Finding = { unit: string, problem: string, detail: string, manualFix?: boolean, hostProgram?: boolean, repair?: Repair };
 
+type DaemonFacts = { status?: unknown, cliVersion?: unknown, appServerVersion?: unknown, managedCodexPath?: unknown };
+
 /** The finding's problem when the client and the daemon are two builds that disagree on a version or a default no config declares. */
 export const CLIENT_DAEMON_DISAGREE = "CODEX CLIENT AND DAEMON DISAGREE";
 
@@ -46,39 +48,52 @@ export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig
   home: string; run?: (program: string, args: string[]) => string; readCodexConfig?: (path: string) => string;
 }): Finding[] {
   const config = join(home, ".codex", "config.toml");
-  const unit = "codex";
   const asked = askerFor(home, run);
 
-  const version = asked("codex", ["app-server", "daemon", "version"]);
-  if ("absent" in version) {
-    return [{ unit, problem: "CODEX NOT FOUND", manualFix: true, hostProgram: true, repair: CODEX_INSTALL,
-      detail: `there is no \`codex\` on PATH=${process.env.PATH ?? ""} or in \`${join(home, ".local", "bin")}\`, so whether the CLI and the app-server `
-        + "daemon agree is UNKNOWN rather than yes. A host that runs Codex reviewers needs it where the units' PATH finds it." }];
-  }
-  const running = runningVersions({ version, asked, unit });
+  const running = daemonVersionsOf({ home, asked });
   if ("findings" in running) return running.findings;
   const { cliVersion, appServerVersion, managedCodexPath } = running.versions;
 
-  const findings: Finding[] = [];
-  const daemonProgram = typeof managedCodexPath === "string" && managedCodexPath !== ""
-    ? managedCodexPath : join(home, ".codex", "packages", "app-server-daemon", "current", "bin", "codex");
-  const listed = (who: string, read: ReturnType<typeof asked>): Map<string, boolean> | Finding => {
-    if ("text" in read) return codexFeatureDefaults(read.text);
-    return { unit, problem: "CODEX FEATURES UNREADABLE", manualFix: true,
-      detail: `\`features list\` of the ${who} build ${"absent" in read ? "is not there" : `failed (${read.failure})`}, so its feature `
-        + "defaults were not read and whether they agree is UNKNOWN rather than yes." };
-  };
-  const client = listed("CLI", asked("codex", ["features", "list"]));
-  const daemon = listed("daemon", asked(daemonProgram, ["features", "list"]));
-  const unreadable = [client, daemon].filter((one): one is Finding => !(one instanceof Map));
-  findings.push(...unreadable);
-
+  const { client, daemon } = featureDefaultsOfBuilds({ asked, home, managedCodexPath });
   const { declared, configNote, configFinding } = readDeclaredFeatures(config, readCodexConfig);
+  return driftFindings({ unit: "codex", config, configNote, configFinding, client, daemon, declared, cliVersion, appServerVersion });
+}
 
-  const differing = differingDefaults({ client, daemon });
-  const undeclared = differing.filter(({ flag }) => !declared.has(flag));
-  const skew = cliVersion !== appServerVersion;
+function featureDefaultsOfBuilds({ asked, home, managedCodexPath }: { asked: ReturnType<typeof askerFor>; home: string; managedCodexPath: unknown; }): { client: Map<string, boolean> | Finding; daemon: Map<string, boolean> | Finding; } {
+  const client = featureDefaultsOf("CLI", asked("codex", ["features", "list"]));
+  const daemon = featureDefaultsOf("daemon", asked(daemonProgramOf(home, managedCodexPath), ["features", "list"]));
+  return { client, daemon };
+}
+
+function daemonVersionsOf({ home, asked }: { home: string; asked: ReturnType<typeof askerFor>; }): ReturnType<typeof runningVersions> {
+  const version = asked("codex", ["app-server", "daemon", "version"]);
+  if ("absent" in version) return { findings: [codexNotFoundFinding(home)] };
+  return runningVersions({ version, asked, unit: "codex" });
+}
+
+function codexNotFoundFinding(home: string): Finding {
+  return { unit: "codex", problem: "CODEX NOT FOUND", manualFix: true, hostProgram: true, repair: CODEX_INSTALL,
+    detail: `there is no \`codex\` on PATH=${process.env.PATH ?? ""} or in \`${join(home, ".local", "bin")}\`, so whether the CLI and the app-server `
+      + "daemon agree is UNKNOWN rather than yes. A host that runs Codex reviewers needs it where the units' PATH finds it." };
+}
+
+function daemonProgramOf(home: string, managedCodexPath: unknown): string {
+  return typeof managedCodexPath === "string" && managedCodexPath !== ""
+    ? managedCodexPath : join(home, ".codex", "packages", "app-server-daemon", "current", "bin", "codex");
+}
+
+function featureDefaultsOf(who: string, read: ReturnType<ReturnType<typeof askerFor>>): Map<string, boolean> | Finding {
+  if ("text" in read) return codexFeatureDefaults(read.text);
+  return { unit: "codex", problem: "CODEX FEATURES UNREADABLE", manualFix: true,
+    detail: `\`features list\` of the ${who} build ${"absent" in read ? "is not there" : `failed (${read.failure})`}, so its feature `
+      + "defaults were not read and whether they agree is UNKNOWN rather than yes." };
+}
+
+function driftFindings({ unit, config, configNote, configFinding, client, daemon, declared, cliVersion, appServerVersion }: { unit: string; config: string; configNote: string; configFinding: Finding | null; client: Map<string, boolean> | Finding; daemon: Map<string, boolean> | Finding; declared: Set<string>; cliVersion: string; appServerVersion: string; }): Finding[] {
+  const findings: Finding[] = [client, daemon].filter((one): one is Finding => !(one instanceof Map));
   if (configFinding !== null) findings.push(configFinding);
+  const undeclared = differingDefaults({ client, daemon }).filter(({ flag }) => !declared.has(flag));
+  const skew = cliVersion !== appServerVersion;
   if (owesDisagreement({ skew, configFinding, undeclared })) {
     findings.unshift(disagreementFinding({ unit, config, configNote, skew, cliVersion, appServerVersion, undeclared, configReadable: configFinding === null }));
   }
@@ -97,8 +112,20 @@ export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig
 function runningVersions({ version, asked, unit }: { version: { text: string } | { failure: string; }; asked: ReturnType<typeof askerFor>; unit: string; }): { versions: { cliVersion: string; appServerVersion: string; managedCodexPath: unknown; }; } | { findings: Finding[]; } {
   const notRunning = (why: string): Finding[] => notRunningFinding({ unit, asked, why });
   if ("failure" in version) return { findings: notRunning(`failed (${version.failure})`) };
-  let facts: { status?: unknown, cliVersion?: unknown, appServerVersion?: unknown, managedCodexPath?: unknown };
-  try { facts = JSON.parse(version.text); } catch { return { findings: notRunning(`printed something that is not JSON (${JSON.stringify(version.text.slice(0, 80))})`) }; }
+  const report = parsedVersionReport(version.text);
+  if (report === null) return { findings: notRunning(`printed something that is not JSON (${JSON.stringify(version.text.slice(0, 80))})`) };
+  return versionsOfDaemon(report.parsed, notRunning);
+}
+
+function parsedVersionReport(text: string): { parsed: DaemonFacts } | null {
+  try {
+    return { parsed: JSON.parse(text) };
+  } catch {
+    return null;
+  }
+}
+
+function versionsOfDaemon(facts: DaemonFacts, notRunning: (why: string) => Finding[]): { versions: { cliVersion: string; appServerVersion: string; managedCodexPath: unknown; }; } | { findings: Finding[]; } {
   if (facts === null || typeof facts !== "object" || facts.status !== "running") return { findings: notRunning(`reports the daemon as ${JSON.stringify(facts?.status ?? null)}, not "running"`) };
   const { cliVersion, appServerVersion } = facts;
   if (typeof cliVersion !== "string" || typeof appServerVersion !== "string") return { findings: notRunning("did not report both `cliVersion` and `appServerVersion`") };
@@ -161,14 +188,17 @@ function owesDisagreement(seams: { skew: boolean, configFinding: Finding | null,
 export function codexFeatureDefaults(text: string): Map<string, boolean> {
   const defaults = new Map<string, boolean>();
   for (const line of text.split("\n")) {
-    const tokens = line.trim().split(/\s+/);
-    const value = tokens[tokens.length - 1];
-    const isBooleanSetting = tokens.length >= 2 && /^[A-Za-z0-9_.-]+$/.test(tokens[0]) && (value === "true" || value === "false");
-    if (isBooleanSetting) {
-      defaults.set(tokens[0], value === "true");
-    }
+    const setting = booleanSettingOf(line);
+    if (setting !== null) defaults.set(setting.name, setting.value);
   }
   return defaults;
+}
+
+function booleanSettingOf(line: string): { name: string, value: boolean } | null {
+  const tokens = line.trim().split(/\s+/);
+  const value = tokens[tokens.length - 1];
+  const isBooleanSetting = tokens.length >= 2 && /^[A-Za-z0-9_.-]+$/.test(tokens[0]) && (value === "true" || value === "false");
+  return isBooleanSetting ? { name: tokens[0], value: value === "true" } : null;
 }
 
 /**
@@ -219,17 +249,25 @@ function askOnce({ candidate, args, run }: { candidate: string; args: string[]; 
  * @param readCodexConfig reads the text of the file at a path
  */
 function readDeclaredFeatures(config: string, readCodexConfig: (path: string) => string): { declared: Set<string>, configNote: string, configFinding: Finding | null } {
-  let declared: Set<string> = new Set();
-  let configNote = "";
-  let configFinding: Finding | null = null;
-  try {
-    declared = codexDeclaredFeatures(readCodexConfig(config));
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") configNote = ` (\`${config}\` does not exist, so nothing is declared)`;
-    else configFinding = { unit: config, problem: "CODEX CONFIG UNREADABLE", manualFix: true,
-      detail: `\`${config}\` could not be read (${causeOf(cause)}), so which feature defaults it declares is UNKNOWN rather than all of them.` };
+  const read = declaredFeaturesOf(config, readCodexConfig);
+  if ("declared" in read) return { declared: read.declared, configNote: "", configFinding: null };
+  if ((read.cause as NodeJS.ErrnoException).code === "ENOENT") {
+    return { declared: new Set<string>(), configNote: ` (\`${config}\` does not exist, so nothing is declared)`, configFinding: null };
   }
-  return { declared, configNote, configFinding };
+  return { declared: new Set<string>(), configNote: "", configFinding: unreadableConfigFinding(config, read.cause) };
+}
+
+function declaredFeaturesOf(config: string, readCodexConfig: (path: string) => string): { declared: Set<string> } | { cause: unknown } {
+  try {
+    return { declared: codexDeclaredFeatures(readCodexConfig(config)) };
+  } catch (cause) {
+    return { cause };
+  }
+}
+
+function unreadableConfigFinding(config: string, cause: unknown): Finding {
+  return { unit: config, problem: "CODEX CONFIG UNREADABLE", manualFix: true,
+    detail: `\`${config}\` could not be read (${causeOf(cause)}), so which feature defaults it declares is UNKNOWN rather than all of them.` };
 }
 
 /**
@@ -244,12 +282,15 @@ export function codexDeclaredFeatures(text: string): Set<string> {
   let prefix: string | null = null;
   for (const line of text.split("\n")) {
     const header = /^\s*\[(.*)\]\s*(?:#.*)?$/.exec(line);
-    if (header !== null) { prefix = prefixOfTable(header[1].trim()); continue; }
-    if (prefix === null) continue;
-    const key = /^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+))\s*=\s*(?:true|false)\s*(?:#.*)?$/.exec(line);
-    if (key !== null) declared.add(`${prefix}${key[1] ?? key[2] ?? key[3]}`);
+    if (header !== null) prefix = prefixOfTable(header[1].trim());
+    else if (prefix !== null) addDeclaredKey(declared, prefix, line);
   }
   return declared;
+}
+
+function addDeclaredKey(declared: Set<string>, prefix: string, line: string): void {
+  const key = /^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+))\s*=\s*(?:true|false)\s*(?:#.*)?$/.exec(line);
+  if (key !== null) declared.add(`${prefix}${key[1] ?? key[2] ?? key[3]}`);
 }
 
 function prefixOfTable(table: string): string | null {
@@ -275,6 +316,15 @@ function disagreementFinding({ unit, config, configNote, skew, cliVersion, appSe
   unit: string; config: string; configNote: string; skew: boolean; cliVersion: string; appServerVersion: string;
   undeclared: { flag: string, client: boolean, daemon: boolean }[]; configReadable: boolean;
 }): Finding {
+  const parts = disagreementParts({ skew, cliVersion, appServerVersion, configNote, undeclared, configReadable });
+  const lines = undeclared.map(({ flag, client: c }) => `\`${flag} = ${c}\``);
+  return { unit, problem: CLIENT_DAEMON_DISAGREE, manualFix: true,
+    detail: `${parts.join("; ")}. A session that meets a default the other build does not has stopped on a dialog before (#4437). `
+      + `This check edits nothing: declaring a flag is a ruling. ${disagreementRemedy({ config, lines })} `
+      + `${CODEX_UPDATE_OWNER} is the one owner of a version move (a daemon updating itself outside it is this drift), and it moves both.` };
+}
+
+function disagreementParts({ skew, cliVersion, appServerVersion, configNote, undeclared, configReadable }: { skew: boolean; cliVersion: string; appServerVersion: string; configNote: string; undeclared: { flag: string, client: boolean, daemon: boolean }[]; configReadable: boolean; }): string[] {
   const parts: string[] = [];
   if (skew) parts.push(`the CLI is ${cliVersion} and the daemon it talks to is ${appServerVersion}`);
   if (configReadable && undeclared.length > 0) {
@@ -282,12 +332,12 @@ function disagreementFinding({ unit, config, configNote, skew, cliVersion, appSe
       + `${undeclared.length === 1 ? "is" : "are"} not declared in \`[features]\`${configNote}: `
       + undeclared.map(({ flag, client: c, daemon: d }) => `\`${flag}\` (CLI ${c}, daemon ${d})`).join(", "));
   }
-  const lines = undeclared.map(({ flag, client: c }) => `\`${flag} = ${c}\``);
-  return { unit, problem: CLIENT_DAEMON_DISAGREE, manualFix: true,
-    detail: `${parts.join("; ")}. A session that meets a default the other build does not has stopped on a dialog before (#4437). `
-      + `This check edits nothing: declaring a flag is a ruling. ${lines.length === 0 ? "Update the CLI to the daemon's release (or the daemon to the CLI's)."
-        : `Once ruled, add ${lines.join(", ")} under \`[features]\` in \`${config}\`, the value the client already runs with.`} `
-      + `${CODEX_UPDATE_OWNER} is the one owner of a version move (a daemon updating itself outside it is this drift), and it moves both.` };
+  return parts;
+}
+
+function disagreementRemedy({ config, lines }: { config: string; lines: string[] }): string {
+  return lines.length === 0 ? "Update the CLI to the daemon's release (or the daemon to the CLI's)."
+    : `Once ruled, add ${lines.join(", ")} under \`[features]\` in \`${config}\`, the value the client already runs with.`;
 }
 
 /**

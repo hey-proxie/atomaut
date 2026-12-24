@@ -226,6 +226,13 @@ test("moved original: a copy naming an installed package's module is read WHERE 
   assert.equal(copyDriftReading({ pairs: [pair] }).status, "clear");
 });
 
+test("a copy whose header is a block comment is discovered and compared, as one of `//` lines is", () => {
+  const block = `/**\n${movedHeader(COMPARER).replace("// ==== end of copy header ====\n", "// ==== end of copy header ====\n */\n").replaceAll(/^\/\/ /gm, " * ")}`;
+  const [pair] = movedPairs(block, { ...INSTALLED_MOVED, ...COMPARING_TEST });
+  assert.deepEqual([pair.original, pair.comparedIn], [MOVED, COMPARER]);
+  assert.equal(copyDriftReading({ pairs: [pair] }).status, "clear");
+});
+
 function assertUnreadCopyNamed(name: string, project: Record<string, string>, comparedIn: string): void {
   const [pair] = movedPairs(movedHeader(comparedIn === "" ? null : comparedIn), project);
   const reading = copyDriftReading({ pairs: [pair] });

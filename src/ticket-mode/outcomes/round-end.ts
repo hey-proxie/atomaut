@@ -37,31 +37,62 @@ type RoundEndInput = Readonly<{
  * @param input.now when the round ended
  */
 export function roundEndsOf({ members, watched, read, outcomeOf, pulls, session, now }: RoundEndInput): Map<string, RoundEnd> {
-  const after = watched.outcomeRun?.rounds.at(-1)?.endedAt;
-  const unread = "unreadable" in read ? read.unreadable : null;
-  const spent = "turns" in read ? roundTokens(read.turns, after) : null;
+  const spent = spentOf(watched, read);
   const batch = members.length > 1 ? watched.batch : undefined;
-  const startedAtOf = (member: Entry): number | null => {
-    const previousEnd = member.outcomeRun?.rounds.at(-1)?.endedAt;
-    const startUnknown = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd);
-    return startUnknown ? null : member.startedAt;
-  };
-  const runOf = (member: Entry, round: OutcomeRound, index: number): OutcomeRun => {
-    const before = member.outcomeRun;
-    const carried = before === undefined ? {} : withoutKeys(before, "batch");
-    return { ...carried, since: before?.since ?? member.ciSince ?? member.startedAt ?? now, rounds: [...(before?.rounds ?? []), round],
-      ...(batch === undefined ? {} : { batch: { id: batch, share: index + 1, of: members.length } }) };
-  };
-  return new Map(members.map((member, index) => {
-    const startedAt = startedAtOf(member);
-    const tokens = spent === null || batch === undefined ? spent : batchShare(spent, index, members.length);
-    const round: OutcomeRound = { startedAt, endedAt: now, outcome: outcomeOf(member.ticket.key), ...(session === undefined ? {} : { session }), ...(unread === null ? {} : { unread }), ...(tokens === null ? {} : { tokens }) };
-    const outcomeRun: OutcomeRun = runOf(member, round, index);
-    const record = outcomeRecordOf(outcomeSubjectOf(member, pulls), outcomeRun);
-    const shown = outcomeRun.rounds.some((each) => each.tokens !== undefined) ? { tokens: inputOutputOf(record.tokens) } : {};
-    const end: RoundEnd = unread === null ? { outcomeRun, ...shown, record } : { outcomeRun, ...shown, unread };
-    return [member.ticket.key, end];
-  }));
+  const unread = "unreadable" in read ? read.unreadable : null;
+  return new Map(members.map((member, index) => [member.ticket.key, endOf({ member, index, count: members.length, spent, batch, unread, outcomeOf, pulls, session, now })] as const));
+}
+
+/**
+ * The tokens the round's turns hold, or null when the transcript cannot be read.
+ * @param watched the ticket the run is watched through
+ * @param read the run's transcript
+ */
+function spentOf(watched: Entry, read: TranscriptRead): ReturnType<typeof roundTokens> | null {
+  const after = watched.outcomeRun?.rounds.at(-1)?.endedAt;
+  return "turns" in read ? roundTokens(read.turns, after) : null;
+}
+
+/** The round end one member of the run records. */
+type RoundEndOf = Readonly<Omit<RoundEndInput, "members" | "watched" | "read"> & {
+  member: Entry;
+  index: number;
+  count: number;
+  spent: ReturnType<typeof roundTokens> | null;
+  batch: string | undefined;
+  unread: string | null;
+}>;
+
+/**
+ * What the round records for one member of the run.
+ * @param input the member and the round's facts
+ */
+function endOf(input: RoundEndOf): RoundEnd {
+  const { member, index, count, spent, batch, unread, outcomeOf, pulls, session, now } = input;
+  const startedAt = startedAtOf(member);
+  const tokens = spent === null || batch === undefined ? spent : batchShare(spent, index, count);
+  const round: OutcomeRound = { startedAt, endedAt: now, outcome: outcomeOf(member.ticket.key), ...(session === undefined ? {} : { session }), ...(unread === null ? {} : { unread }), ...(tokens === null ? {} : { tokens }) };
+  const outcomeRun: OutcomeRun = runOf({ member, round, index, count, batch, now });
+  const record = outcomeRecordOf(outcomeSubjectOf(member, pulls), outcomeRun);
+  const shown = outcomeRun.rounds.some((each) => each.tokens !== undefined) ? { tokens: inputOutputOf(record.tokens) } : {};
+  return unread === null ? { outcomeRun, ...shown, record } : { outcomeRun, ...shown, unread };
+}
+
+/**
+ * When the member's round started, or null when that is not known: it has no start, or it began before its previous round ended.
+ * @param member the ticket's entry
+ */
+function startedAtOf(member: Entry): number | null {
+  const previousEnd = member.outcomeRun?.rounds.at(-1)?.endedAt;
+  const startUnknown = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd);
+  return startUnknown ? null : member.startedAt;
+}
+
+function runOf({ member, round, index, count, batch, now }: Readonly<{ member: Entry; round: OutcomeRound; index: number; count: number; batch: string | undefined; now: number }>): OutcomeRun {
+  const before = member.outcomeRun;
+  const carried = before === undefined ? {} : withoutKeys(before, "batch");
+  return { ...carried, since: before?.since ?? member.ciSince ?? member.startedAt ?? now, rounds: [...(before?.rounds ?? []), round],
+    ...(batch === undefined ? {} : { batch: { id: batch, share: index + 1, of: count } }) };
 }
 
 /**

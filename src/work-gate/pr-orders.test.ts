@@ -45,7 +45,7 @@ const checksFailingOrderFor = (orders: any[]) => orders.some((o) => o.cause === 
 test("(a) a failing check whose remedy is a review is awaiting-review, with a reviewer ordered at the head and no pr-checks-failing", () => {
   const pr = pullRequest();
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "awaiting-review");
-  const orders = perPullRequestOrders([pr], REQUIRED, null, NOW);
+  const orders = perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW });
   assert.equal(reviewerOrderFor(pr, orders), true);
   assert.equal(checksFailingOrderFor(orders), false);
   assert.ok(orders.some((o) => o.causeKey?.includes(HEAD.slice(0, 8))), "the reviewer's order is keyed on the head");
@@ -54,21 +54,21 @@ test("(a) a failing check whose remedy is a review is awaiting-review, with a re
 test("(b) a red check with no marker is red and pr-checks-failing, as before", () => {
   const pr = pullRequest({ markers: {} });
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, null, NOW)), true);
+  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("(c) one failing marked review and one failing unmarked check is red and pr-checks-failing", () => {
   const pr = pullRequest({ rollup: [red("changeset"), red("ts / run")], markers: { changeset: "review" } });
   assert.equal(reviewGateOf(pr, REQUIRED), null);
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, null, NOW)), true);
+  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("(e) a head that moved since the review is unmarked at the new head, so it is red again", () => {
   const pr = pullRequest({ head: MOVED, markersHead: HEAD });
   assert.equal(reviewGateOf(pr, REQUIRED), null);
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, null, NOW)), true);
+  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("a marker naming an act the gate does not know (`edit`) is no marker", () => {

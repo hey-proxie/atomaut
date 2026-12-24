@@ -28,7 +28,7 @@ const NEXT_STEP: Partial<Entry> = { steps: [{ step: 1, prs: [PULL.url] }] as unk
 const queueOf = (entries: readonly Entry[], max = 1): Queue => ({ ...emptyQueue(max), paused: false, entries });
 /** The keys of `entries` in the order they start at `now`, as each takes the one slot in turn. */
 function startOrder(entries: readonly Entry[], now = NOW): string[] {
-  const [first] = nextStarts(queueOf(entries), 0, 4, now);
+  const [first] = nextStarts(queueOf(entries), { load: 0, cores: 4, now });
   return first === undefined ? [] : [first.ticket.key, ...startOrder(entries.filter((entry) => entry.ticket.key !== first.ticket.key), now)];
 }
 
@@ -50,7 +50,7 @@ test("HEY-276: at one priority, rounds and next steps go first, then the oldest"
 test("HEY-276: a run the board stopped at work starts before the runs of its priority that were only waiting, and not before a higher one", () => {
   const working = { ...queued("STOPPED", [HIGH, 60 * MINUTE]), phase: "running" } as Entry;
   const waiting = [queued("OLD", [HIGH, 50 * MINUTE]), queued("ROUND", [HIGH, 40 * MINUTE], FEEDBACK_ROUND), queued("URGENT", [URGENT, MINUTE])];
-  const stopped = requeueForUpdate(queueOf([...waiting, working]), "STOPPED", "v0.429.0", NOW);
+  const stopped = requeueForUpdate(queueOf([...waiting, working]), "STOPPED", { target: "v0.429.0", now: NOW });
   assert.deepEqual(startOrder(stopped.entries), ["URGENT", "STOPPED", "ROUND", "OLD"]);
   const queuedLater = stopped.entries.map((entry) => (entry.ticket.key === "STOPPED" ? { ...entry, queuedAt: NOW + 1 } : entry));
   assert.deepEqual(startOrder(queuedLater), ["URGENT", "ROUND", "OLD", "STOPPED"], "the mark ends with the queueing it was made for");
@@ -58,7 +58,7 @@ test("HEY-276: a run the board stopped at work starts before the runs of its pri
 
 test("HEY-276: the planner's round for a wait cycle holds the place of the run it replaced", () => {
   const replaced = queueOf([queued("SEAT", [MEDIUM, 50 * MINUTE]), queued("OTHER", [MEDIUM, 10 * MINUTE])]);
-  const round = cycleRoundStarted(replaced, "SEAT", { id: "c1", sentence: "SEAT waits on itself", edges: [] }, NOW);
+  const round = cycleRoundStarted(replaced, "SEAT", { id: "c1", sentence: "SEAT waits on itself", edges: [], now: NOW });
   assert.deepEqual(startOrder(round.entries), ["SEAT", "OTHER"]);
 });
 
@@ -99,7 +99,7 @@ test("HEY-276: a run filed urgent stays ahead of one that moved up to urgent, a 
 });
 
 test("HEY-276: without a clock no run moves up", () => {
-  const starts = nextStarts(queueOf([queued("LOW", [LOW, 9 * DAY]), queued("MEDIUM", [MEDIUM, MINUTE])]), 0, 4);
+  const starts = nextStarts(queueOf([queued("LOW", [LOW, 9 * DAY]), queued("MEDIUM", [MEDIUM, MINUTE])]), { load: 0, cores: 4 });
   assert.deepEqual(starts.map((entry) => entry.ticket.key), ["MEDIUM"]);
 });
 
@@ -111,7 +111,7 @@ test("HEY-276: an urgent run that cannot start is passed over, and takes no slot
 test("HEY-276: a batch counts at the level of its highest-priority member that can start", () => {
   const batch = (key: string, priority: number, over: Partial<Entry> = {}): Entry => queued(key, [priority, MINUTE], { batch: "b1", plan: { model: "opus", effort: "max" }, ...over });
   const other = queued("HIGH", [HIGH, 5 * MINUTE]);
-  const firstStarts = (entries: readonly Entry[]): string[] => nextStarts(queueOf([other, ...entries]), 0, 4, NOW).map((entry) => entry.ticket.key);
+  const firstStarts = (entries: readonly Entry[]): string[] => nextStarts(queueOf([other, ...entries]), { load: 0, cores: 4, now: NOW }).map((entry) => entry.ticket.key);
   assert.deepEqual(firstStarts([batch("B-LOW", LOW), batch("B-URGENT", URGENT)]), ["B-LOW", "B-URGENT"], "the whole batch, in queue order, in its one slot");
   const held = batch("B-URGENT", URGENT, { blockers: undefined, blockersReadAt: undefined });
   assert.deepEqual(firstStarts([batch("B-LOW", LOW), held]), ["HIGH"], "its urgent member cannot start, so the batch counts as low");
@@ -172,7 +172,7 @@ test("HEY-325: a new ticket that cannot start moves no approved round ahead of a
 
 test("HEY-325: an approved round of no priority does not ride a finding the board queued past a higher priority", () => {
   const entries = [queued("FINDING", [NONE, 4 * DAY]), queued("HIGH", [HIGH, MINUTE]), queued("ROUND", [NONE, MINUTE], APPROVED)];
-  const queue = logEvent(queueOf(entries), "FINDING", NOW, { kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", finding: true });
+  const queue = logEvent(queueOf(entries), "FINDING", { at: NOW, body: { kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", finding: true } });
   assert.deepEqual([...startPlaces(queue, NOW)].sort(([, first], [, second]) => first.place - second.place).map(([key]) => key), ["HIGH", "ROUND", "FINDING"]);
 });
 
@@ -191,16 +191,16 @@ test("HEY-325: a new ticket waiting on a running run's files moves no approved r
   const running = queued("RUNNING", [NONE, MINUTE], { phase: "running", repos: ["atomaut"], paths: ["atomaut:src/a.ts"] });
   const held = queued("HELD", [MEDIUM, 2 * DAY], { repos: ["atomaut"], paths: ["atomaut:src/a.ts"] });
   const entries = [running, held, queued("HIGH", [HIGH, MINUTE]), queued("ROUND", [MEDIUM, MINUTE], APPROVED)];
-  assert.equal(nextStarts(queueOf(entries, 2), 0, 4, NOW)[0]?.ticket.key, "HIGH");
+  assert.equal(nextStarts(queueOf(entries, 2), { load: 0, cores: 4, now: NOW })[0]?.ticket.key, "HIGH");
 });
 
 test("HEY-325: an approved round does not pass a batch that holds a higher priority", () => {
   const batched = (key: string, priority: number): Entry => queued(key, [priority, MINUTE], { batch: "b1", plan: { model: "opus", effort: "high" } });
   const entries = [batched("B-LOW", LOW), batched("B-HIGH", HIGH), queued("ROUND", [LOW, MINUTE], APPROVED)];
-  assert.equal(nextStarts(queueOf(entries), 0, 4, NOW)[0]?.ticket.key.startsWith("B-"), true);
+  assert.equal(nextStarts(queueOf(entries), { load: 0, cores: 4, now: NOW })[0]?.ticket.key.startsWith("B-"), true);
 });
 
 test("HEY-325: a round that starts loses its approved mark", () => {
-  const started = markStarting(queueOf([queued("ROUND", [HIGH, MINUTE], APPROVED)]), "ROUND", NOW);
+  const started = markStarting(queueOf([queued("ROUND", [HIGH, MINUTE], APPROVED)]), "ROUND", { now: NOW });
   assert.equal(started.entries[0].approvedPulls, undefined);
 });

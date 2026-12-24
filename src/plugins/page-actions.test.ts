@@ -26,12 +26,12 @@ async function opened(providers: Record<string, unknown> = BLOCKS) {
     outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }) };
   return { deps, hostPath, released, base: await baseOf({ hostPath }, "host.json"), providers: () => JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers };
 }
-const request = (action: "install" | "enable" | "disable" | "uninstall", name: string, base: string, { confirmed = false }: { confirmed?: boolean } = {}) => actionRequestOf({ action, name, base, confirmed });
+const request = (action: "install" | "enable" | "disable" | "uninstall", name: string, { base, confirmed = false }: { base: string; confirmed?: boolean }) => actionRequestOf({ action, name, base, confirmed });
 
 test("A11-201: a change answers the file the save kept, which holds the file as it was", async () => {
   const { deps, hostPath, base } = await opened();
   const before = readFileSync(hostPath, "utf8");
-  const done = await runAction(request("disable", "tailscale", base), deps);
+  const done = await runAction(request("disable", "tailscale", { base }), deps);
   assert.equal(done.changed, true);
   assert.equal(done.backup, `${hostPath}.bak`);
   assert.equal(readFileSync(done.backup!, "utf8"), before);
@@ -39,7 +39,7 @@ test("A11-201: a change answers the file the save kept, which holds the file as 
 
 test("A11-201: a request that changes nothing answers no backup, and writes nothing", async () => {
   const { deps, hostPath, base } = await opened();
-  const done = await runAction(request("enable", "tailscale", base), deps);
+  const done = await runAction(request("enable", "tailscale", { base }), deps);
   assert.deepEqual([done.changed, done.backup, done.inForce], [false, null, []]);
   assert.equal(existsSync(`${hostPath}.bak`), false);
 });
@@ -48,7 +48,7 @@ test("A11-201: a base that is not the file's now is refused with the conflict se
   const { deps, hostPath, base, released } = await opened();
   const before = readFileSync(hostPath, "utf8");
   writeFileSync(hostPath, before.replace("5000", "5001"));
-  await assert.rejects(runAction(request("disable", "tailscale", base), deps), { message: STALE });
+  await assert.rejects(runAction(request("disable", "tailscale", { base }), deps), { message: STALE });
   assert.equal(readFileSync(hostPath, "utf8"), before.replace("5000", "5001"));
   assert.equal(existsSync(`${hostPath}.bak`), false);
   assert.deepEqual(released, []);
@@ -56,30 +56,30 @@ test("A11-201: a base that is not the file's now is refused with the conflict se
 
 test("A11-201: an uninstall that is not confirmed is refused and writes nothing, and confirmed it removes the block", async () => {
   const { deps, providers, base, released } = await opened();
-  await assert.rejects(runAction(request("uninstall", "tailscale", base), deps), { message: "uninstall tailscale needs the person's confirmation first: ask again with it" });
+  await assert.rejects(runAction(request("uninstall", "tailscale", { base }), deps), { message: "uninstall tailscale needs the person's confirmation first: ask again with it" });
   assert.deepEqual(providers().exposure, BLOCKS.exposure);
   assert.deepEqual(released, []);
-  const done = await runAction(request("uninstall", "tailscale", base, { confirmed: true }), deps);
+  const done = await runAction(request("uninstall", "tailscale", { base, confirmed: true }), deps);
   assert.equal(done.changed, true);
   assert.equal(providers().exposure, undefined);
 });
 
 test("A11-201: an install that replaces another plugin is refused unconfirmed, and confirmed it switches the concern's plugin", async () => {
   const { deps, providers, base } = await opened();
-  await assert.rejects(runAction(request("install", "local", base), deps), { message: "install local needs the person's confirmation first: ask again with it" });
+  await assert.rejects(runAction(request("install", "local", { base }), deps), { message: "install local needs the person's confirmation first: ask again with it" });
   assert.equal(providers().exposure.provider, "tailscale");
-  const done = await runAction(request("install", "local", base, { confirmed: true }), deps);
+  const done = await runAction(request("install", "local", { base, confirmed: true }), deps);
   assert.equal(done.changed, true);
   assert.equal(providers().exposure.provider, "local");
 });
 
 test("A11-201: an install that replaces nothing, and an enable and a disable, need no confirmation", async () => {
   const { deps, providers, base } = await opened();
-  const off = await runAction(request("disable", "tailscale", base), deps);
+  const off = await runAction(request("disable", "tailscale", { base }), deps);
   assert.equal(off.changed, true);
   assert.equal(providers().exposure.enabled, false);
   const fresh = await opened({ tracker: BLOCKS.tracker, codeHost: BLOCKS.codeHost });
-  const done = await runAction(request("install", "tailscale", fresh.base), fresh.deps);
+  const done = await runAction(request("install", "tailscale", { base: fresh.base }), fresh.deps);
   assert.equal(done.changed, true);
   assert.equal(fresh.providers().exposure.provider, "tailscale");
 });

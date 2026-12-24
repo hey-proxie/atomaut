@@ -7,6 +7,15 @@ import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./poo
 
 const DECISIONS = "## Decisions (the chairman's session, 2026-10-26)\n\n- The bundle stays under 200 KB, whatever the plan says about it.\n";
 
+async function assertRoutedToPlanner(text: string) {
+  const { fixture, pool, entry } = await openStandoff(text, { tickets: PLANNER, descriptions: { "NBF-1": DECISIONS } });
+  fixture.store.set({ ...fixture.store.get(), paused: true });
+  await pool.watchFeedback();
+  assert.equal(entry().standoff?.stage, "planner", text);
+  assert.equal(entry().phase, "queued");
+  await settled();
+}
+
 /**
  * A run whose stand-off is open: the worker replied with `text`, the re-review ran and the door refused it.
  * @param text the worker's reply that opens the stand-off
@@ -41,12 +50,7 @@ test("A11-290: a reply that disputes no decision sends the stand-off to the work
 
 test("A11-290: a reply that says the plan cannot be met, or quotes a decision, goes to the planner first", async () => {
   for (const text of ["Plan cannot be met: the plan's 200 KB limit is below the entry point's 300 KB.", "The ticket says: The bundle stays under 200 KB, whatever the plan says about it. Mine is 340 KB."]) {
-    const { fixture, pool, entry } = await openStandoff(text, { tickets: PLANNER, descriptions: { "NBF-1": DECISIONS } });
-    fixture.store.set({ ...fixture.store.get(), paused: true });
-    await pool.watchFeedback();
-    assert.equal(entry().standoff?.stage, "planner", text);
-    assert.equal(entry().phase, "queued");
-    await settled();
+    await assertRoutedToPlanner(text);
   }
 });
 

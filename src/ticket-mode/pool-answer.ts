@@ -11,7 +11,7 @@ import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { runPlace, update } from "./pool-state.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
-import { type TicketSource } from "./source.ts";
+import { type Ticket, type TicketSource } from "./source.ts";
 import { RELAY_DECISION } from "./brief-decisions.ts";
 import { descriptionHash, ticketReadOf } from "./ticket-read.ts";
 
@@ -60,8 +60,13 @@ export async function answer(ctx: PoolContext, key: string, given: Answer): Prom
   if (answering.has(key)) throw new Error(`an answer to ${key} is being written: send yours when it has been`);
   if (!holdDecisions(key)) throw new Error(DECISIONS_BUSY(key));
   answering.add(key);
+  return answerWhileAnswering(ctx, key, { entry, given, overruling });
+}
+
+async function answerWhileAnswering(ctx: PoolContext, key: string, asked: Readonly<{ entry: Entry; given: Answer; overruling: AutoAnswer | undefined }>): Promise<Answered> {
+  const { answering } = ctx;
   try {
-    return await deliver(ctx, key, await writeHeld(ctx, entry, { given, overruling }));
+    return await deliver(ctx, key, await writeHeld(ctx, asked.entry, asked));
   } finally {
     answering.delete(key);
   }
@@ -75,18 +80,23 @@ export async function answer(ctx: PoolContext, key: string, given: Answer): Prom
  * @param told the answer the run is told: its question, answer, heading, and whether it overrules an automatic one
  */
 async function deliver(ctx: PoolContext, key: string, told: Told): Promise<Answered> {
-  const { herdrCall, now, settings, store } = ctx;
+  const { now, store } = ctx;
   const current = find(store.get(), key);
   if (current === undefined || !waitsForAnswer(current, told)) {
     return { written: true, delivered: false, why: `${key}'s run has no workspace open or is no longer waiting, so nothing is waiting for the answer: it is in the ticket, and the run that works the ticket next reads it first` };
   }
-  try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, runPlace(ctx, current)), messageOf(current, told)], HERDR_CALL_MS);
-  } catch (err) {
-    throw new AnswerNotDelivered(`${key}'s answer is in the ticket, but herdr would not take it to the run (${herdrRefusal(err)}): answer again to send it, and nothing is written twice`);
-  }
+  await sendAnswer(ctx, { key, entry: current, told });
   update(ctx, (queue) => logAnswered(queue, key, now()));
   return { written: true, delivered: true };
+}
+
+async function sendAnswer(ctx: PoolContext, sent: Readonly<{ key: string; entry: Entry; told: Told }>): Promise<void> {
+  const { herdrCall, settings } = ctx;
+  try {
+    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, runPlace(ctx, sent.entry)), messageOf(sent.entry, sent.told)], HERDR_CALL_MS);
+  } catch (err) {
+    throw new AnswerNotDelivered(`${sent.key}'s answer is in the ticket, but herdr would not take it to the run (${herdrRefusal(err)}): answer again to send it, and nothing is written twice`);
+  }
 }
 
 /**
@@ -127,7 +137,7 @@ function waitsForAnswer(entry: Entry, { overruled }: Told): boolean {
  */
 async function writeHeld(ctx: PoolContext, entry: Entry, asked: Readonly<{ given: Answer; overruling: AutoAnswer | undefined }>): Promise<Told> {
   try {
-    return await writeAnswer(ctx, entry, asked.given, asked.overruling);
+    return await writeAnswer(ctx, entry, asked);
   } finally {
     releaseDecisions(entry.ticket.key);
   }
@@ -139,31 +149,37 @@ async function writeHeld(ctx: PoolContext, entry: Entry, asked: Readonly<{ given
  * The answer is recorded with the write, delivered or not, so it is the person's from now on, and it overrules or closes an automatic answer the run still holds.
  * @param ctx the pool's context
  * @param entry the run whose ticket is written
- * @param given the person's answer and the name it is headed with
- * @param overruling the automatic answer the answer overrules, when there is one
+ * @param asked the person's answer and the name it is headed with, and the automatic answer it overrules, when there is one
  */
-async function writeAnswer(ctx: PoolContext, entry: Entry, given: Answer, overruling: AutoAnswer | undefined): Promise<Told> {
+async function writeAnswer(ctx: PoolContext, entry: Entry, asked: Readonly<{ given: Answer; overruling: AutoAnswer | undefined }>): Promise<Told> {
   const { now, source } = ctx;
   const key = entry.ticket.key;
-  const question = questionOf(entry, overruling);
-  const overruled = overruling !== undefined;
+  const question = questionOf(entry, asked.overruling);
   const fresh = await source.read(key);
   if (fresh === null) throw new Error(`the tracker has no ticket ${key}`);
   const at = now();
-  const entered = withAnswer(fresh.description, { question, answer: given.answer.trim(), who: await nameOf(source, given.who), date: dateOf(at) });
-  if (entered.added) {
-    try {
-      await source.updateTicketText?.(key, { description: entered.description });
-    } catch (err) {
-      throw new Error(`${key}'s Decisions could not be written (${String((err as Error)?.message ?? err).split("\n")[0]}): nothing was sent to the run`);
-    }
+  const entered = withAnswer(fresh.description, { question, answer: asked.given.answer.trim(), who: await nameOf(source, asked.given.who), date: dateOf(at) });
+  if (entered.added) await writeDecisions(source, key, entered.description);
+  recordWrittenAnswer(ctx, { entry, fresh, description: entered.description, at, overruled: asked.overruling !== undefined });
+  return { question, answer: asked.given.answer, heading: entered.heading, overruled: asked.overruling !== undefined };
+}
+
+async function writeDecisions(source: TicketSource, key: string, description: string): Promise<void> {
+  try {
+    await source.updateTicketText?.(key, { description });
+  } catch (err) {
+    throw new Error(`${key}'s Decisions could not be written (${String((err as Error)?.message ?? err).split("\n")[0]}): nothing was sent to the run`);
   }
+}
+
+function recordWrittenAnswer(ctx: PoolContext, written: Readonly<{ entry: Entry; fresh: Ticket; description: string; at: number; overruled: boolean }>): void {
+  const { entry, fresh, description, at, overruled } = written;
+  const key = entry.ticket.key;
   const hadLatest = planReadOf(entry)?.hash === descriptionHash(fresh.description);
   const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
-  const read = ticketReadOf({ description: entered.description, updatedAt: fresh.updatedAt }, at);
-  const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, at, overruled ? "overruled" : "closed");
+  const read = ticketReadOf({ description, updatedAt: fresh.updatedAt }, at);
+  const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, { now: at, how: overruled ? "overruled" : "closed" });
   update(ctx, (queue) => (hadLatest ? move(recorded(queue), key, read) : recorded(queue)));
-  return { question, answer: given.answer, heading: entered.heading, overruled };
 }
 
 /**
@@ -173,6 +189,10 @@ async function writeAnswer(ctx: PoolContext, entry: Entry, given: Answer, overru
  */
 export async function nameOf(source: TicketSource, who: string | undefined): Promise<string> {
   if (who !== undefined) return who.trim();
+  return viewerNameOf(source);
+}
+
+async function viewerNameOf(source: TicketSource): Promise<string> {
   try {
     return (await source.viewer?.())?.trim() || UNNAMED;
   } catch {

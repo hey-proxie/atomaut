@@ -32,10 +32,19 @@ test("A11-250: the work brief, a review round's brief and a talk session's promp
 test("A11-250: a planner's brief (single, batch and re-plan) reads the Decisions ahead of the plan and writes a Ticket decisions section with Follows or Conflicts for each", () => {
   const replan = single({ replan: { files: ["/d/previous/plan.md"], change: { from: "A", to: "B" }, findings: false } });
   for (const [name, text] of [["single", single()], ["batch", batch()], ["re-plan", replan]] as const) {
-    assert.ok(text.includes(TICKET_DECISIONS), `${name} planner reads the Decisions first`);
-    assert.match(text, /gets a plan with a `## Ticket decisions` section, with one bullet per decision in the ticket\. Each bullet starts `Follows:`/);
-    assert.match(text, /writes a `Conflicts:` bullet naming the decision and the plan line, and the board refuses that plan/);
-    assert.match(text, /In a re-plan, change every point where the earlier plan differed from a decision to follow the decision\./);
+    assertPlannerDecisionRules(name, text);
   }
   assert.match(replan, /## This is a re-plan/);
 });
+
+/**
+ * The rules a planner's brief carries about the ticket's Decisions, for the planner named `name`.
+ * @param name the planner the brief is for, as the assertion messages name it
+ * @param text the planner's brief
+ */
+function assertPlannerDecisionRules(name: string, text: string): void {
+  assert.ok(text.includes(TICKET_DECISIONS), `${name} planner reads the Decisions first`);
+  assert.match(text, /gets a plan with a `## Ticket decisions` section, with one bullet per decision in the ticket\. Each bullet starts `Follows:`/);
+  assert.match(text, /writes a `Conflicts:` bullet naming the decision and the plan line, and the board refuses that plan/);
+  assert.match(text, /In a re-plan, change every point where the earlier plan differed from a decision to follow the decision\./);
+}

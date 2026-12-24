@@ -41,14 +41,22 @@ async function sweptAfterRefusal(run: Awaited<ReturnType<typeof refusedAtFirstLo
 /** Run `act` with the board's log captured, and return the lines it wrote. */
 async function captured(act: () => Promise<void>): Promise<string[]> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await runThenRestore(act, redirectStderr(written));
+  return written;
+}
+
+async function runThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
   try {
     await act();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return written;
+}
+
+function redirectStderr(written: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 /** A green head whose first look found the host refusing to start a reviewer, so the head stays green and unreviewed. */
@@ -75,16 +83,18 @@ async function endedRun({ settled: green = true, feedback = {}, withRun = true }
   const { url } = host.seedPull(REPO, 1, { head: HEAD, settled: green, trust: "inside", feedback });
   const reviewer = createFakeReviewer();
   await reviewer.load();
-  if (withRun) {
-    const queue = fixture.store.get();
-    const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
-    fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: clock.ms, outcome, pullStates: { [url]: "open" } }] });
-  }
+  if (withRun) finishRunAt(fixture, url, clock.ms);
   const pool = fixture.restart({ codeHost: host, reviewer });
   const pull = host.pullAt(url)!;
   const entry = () => fixture.store.get().entries[0];
   const advance = (ms: number): void => { clock.ms += ms; };
   return { clock, advance, fixture, host, reviewer, pool, pull, url, entry };
+}
+
+function finishRunAt(fixture: ReturnType<typeof poolFixture>, url: string, finishedAt: number): void {
+  const queue = fixture.store.get();
+  const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt, outcome, pullStates: { [url]: "open" } }] });
 }
 
 /** The feedback of a pull request whose required check `suite (1)` is red at `HEAD`. */
@@ -145,24 +155,28 @@ test("A11-306: a green head with no review stays watched, gets its reviewer from
 test("A11-306: the reviewer starts within 2 minutes of the required checks going green, however the sweep falls on the green", async () => {
   assert.ok(REVIEW_START_MS * 2 <= REVIEW_START_LIMIT_MS, "a head read green at the first sweep after it went green is started in that sweep: the cadence leaves room for a sweep that is late");
   for (const greenAfter of [0, 1, 30 * SECOND, 59 * SECOND, 60 * SECOND, 61 * SECOND, 90 * SECOND, 119 * SECOND, 5 * MINUTE + 17 * SECOND]) {
-    const run = await endedRun({ settled: false, withRun: false });
-    let startedAt: number | null = null;
-    const sweep = async (): Promise<void> => {
-      for (run.clock.ms = 0; startedAt === null && run.clock.ms <= 20 * MINUTE; run.clock.ms += REVIEW_START_MS) {
-        run.pull.settled = run.clock.ms >= greenAfter;
-        await run.pool.startGreenReviewers();
-        if (run.reviewer.started.length > 0) startedAt = run.clock.ms;
-      }
-    };
-    await sweep();
-    assert.notEqual(startedAt, null, `green after ${greenAfter} ms: the reviewer started`);
-    assert.ok(startedAt! - greenAfter <= REVIEW_START_LIMIT_MS, `green after ${greenAfter} ms: started at ${startedAt}, ${startedAt! - greenAfter} ms after the green`);
-    assert.equal(run.reviewer.started.length, 1, "once");
-    await run.pool.reviewNewHeads();
-    await run.pool.startGreenReviewers();
-    assert.equal(run.reviewer.started.length, 1, "and the full sweep and the next look start no second one");
+    await assertReviewerStartsWithinLimit(greenAfter);
   }
 });
+
+async function assertReviewerStartsWithinLimit(greenAfter: number): Promise<void> {
+  const run = await endedRun({ settled: false, withRun: false });
+  const lookAfterGreen = async (): Promise<void> => {
+    run.pull.settled = run.clock.ms >= greenAfter;
+    await run.pool.startGreenReviewers();
+  };
+  let startedAt: number | null = null;
+  for (run.clock.ms = 0; startedAt === null && run.clock.ms <= 20 * MINUTE; run.clock.ms += REVIEW_START_MS) {
+    await lookAfterGreen();
+    if (run.reviewer.started.length > 0) startedAt = run.clock.ms;
+  }
+  assert.notEqual(startedAt, null, `green after ${greenAfter} ms: the reviewer started`);
+  assert.ok(startedAt! - greenAfter <= REVIEW_START_LIMIT_MS, `green after ${greenAfter} ms: started at ${startedAt}, ${startedAt! - greenAfter} ms after the green`);
+  assert.equal(run.reviewer.started.length, 1, "once");
+  await run.pool.reviewNewHeads();
+  await run.pool.startGreenReviewers();
+  assert.equal(run.reviewer.started.length, 1, "and the full sweep and the next look start no second one");
+}
 
 test("A11-306: the watch logs how long after the checks were first read green the reviewer started, and says so when that is past 2 minutes", async () => {
   const prompt = await endedRun({ withRun: false });
