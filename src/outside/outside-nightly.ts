@@ -45,7 +45,7 @@ export type Deps = {
 
 type FindingPost = { report: string; repo: string; issue: number; deps: Deps };
 
-const BIN = join(dirname(fileURLToPath(import.meta.url)), "bin.ts");
+const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin.ts");
 const liveDeps: Deps = {
   run: (argv, env) => {
     const done = spawnSync(process.execPath, [BIN, ...argv], { env: { ...process.env, ...env }, encoding: "utf8" });

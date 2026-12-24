@@ -332,7 +332,7 @@ test("no trunk workflow: `gh`'s own stderr line is captured in the call, not fil
       const answer = m.readTrunkRed(undefined, m.trunkOfCodeRepository("dot-github", "a11ign/.github"), { stateDir: process.argv[1], report: (l) => said.push(l) });
       process.stdout.write(JSON.stringify({ answer: answer === undefined ? "undefined" : answer, said }));`;
     const child = spawnSync(process.execPath, ["--input-type=module", "-e", script, freshState()],
-      { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` }, cwd: fileURLToPath(new URL("..", import.meta.url)) });
+      { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` }, cwd: fileURLToPath(new URL("../..", import.meta.url)) });
     assert.equal(child.status, 0, child.stderr);
     return { stderr: child.stderr, ...JSON.parse(child.stdout) };
   };

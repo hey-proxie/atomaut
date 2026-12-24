@@ -193,3 +193,40 @@ function open(ticket: TicketContext, args: string[], { mode = "create", verifySt
   const argv = sent[0] ?? [];
   return { code, sent, refused: refused.join(""), said: said.join(""), argv, body: argv[argv.indexOf("--body") + 1] ?? "" };
 }
+
+const NO_LINES = "## Done-when\n\n- a test\n";
+const emptyPartsOf = [
+  `${HEADING}\n`,
+  `${HEADING}\n\n<!-- who and how -->\n\n<how this is run>\n`,
+  `${HEADING}\n\n-\n- **Who:**\n  - **How:** <how>\n<!--\ntwo lines\n-->\n`,
+];
+
+test("HEY-363: a partial pull request with an empty After merge section is refused, and nothing is sent", async () => {
+  const ticket = await contextOf(NO_LINES);
+  for (const part of emptyPartsOf) assertRefusedAsEmpty(ticket, part);
+});
+
+function assertRefusedAsEmpty(ticket: TicketContext, part: string): void {
+  const result = open(ticket, ["--body", `${BODY}\nPartial: step 1 of 2, the rest\n\n${part}`]);
+  assert.deepEqual([result.code, result.sent.length], [EXIT_NOTHING_SENT, 0], part);
+  assert.match(result.refused, /section is empty, and this pull request is partial \(step 1 of 2\)\. Write under it how, and by whom, the later step checks this one\./, part);
+}
+
+test("HEY-363: any other pull request is sent without the empty heading", async () => {
+  const ticket = await contextOf(NO_LINES);
+  for (const part of emptyPartsOf) assertHeadingTakenOut(ticket, part);
+});
+
+function assertHeadingTakenOut(ticket: TicketContext, part: string): void {
+  const result = open(ticket, ["--body", `${BODY}\n${part}\n## Notes\n\nkept\n`]);
+  assert.equal(result.code, 0, result.refused);
+  assert.equal(result.body, `${BODY}\n## Notes\n\nkept\n`, part);
+}
+
+test("HEY-363: a section with words, or a fenced heading, is sent as given", async () => {
+  const ticket = await contextOf(NO_LINES);
+  for (const part of [`${HEADING}\n\nNone.\n`, `${HEADING}\n\n- **How:** the next step reads the log\n`, `~~~\n${HEADING}\n~~~\n`]) {
+    const args = ["--body", `${BODY}\n${part}`];
+    assert.deepEqual(open(ticket, args).argv, ["fake-pull-write", "create", ...args], part);
+  }
+});

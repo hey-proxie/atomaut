@@ -211,7 +211,7 @@ for (const broken of ["tracker", "host"] as const) {
     else run.host.readReviewState = () => Promise.reject(new Error("host down"));
     const lines = await boardLogOf(async () => { await run.pool.watchFeedback().catch(() => {}); await settled(); });
     assert.equal(run.entry().phase, "queued");
-    assert.match(lines.join("\n"), new RegExp(`${broken} down.*its Decisions round stays queued`));
+    assert.match(lines.join("\n"), new RegExp(`${broken} down.*its queued round stays`));
   });
 }
 

@@ -27,7 +27,7 @@ import {
   testFileOf,
 } from "./private-tmp.ts";
 
-const REPO = fileURLToPath(new URL("..", import.meta.url));
+const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const SETUP = fileURLToPath(new URL("./private-tmp.ts", import.meta.url));
 const FILE_SETUP = fileURLToPath(new URL("./private-tmp-setup.ts", import.meta.url));
 

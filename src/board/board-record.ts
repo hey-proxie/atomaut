@@ -10,7 +10,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { bodyCapRefusal, document } from "./board-document.ts";
 import { collect, reported } from "./board-data.ts";
 
-const ROOT = path.resolve(path.dirname(realpathSync(new URL(import.meta.url).pathname)), "..");
+const ROOT = path.resolve(path.dirname(realpathSync(new URL(import.meta.url).pathname)), "..", "..");
 const ACHIEVEMENTS_DIR = "docs/board/reported/achievements";
 
 /** The fields a record cannot be written without. `order` and `boardClaim` are optional by design:

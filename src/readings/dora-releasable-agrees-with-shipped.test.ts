@@ -50,7 +50,7 @@ function filesUnder(directory: string, prefix: string): string[] {
     ? filesUnder(join(directory, entry.name), `${prefix}${entry.name}/`)
     : [`${prefix}${entry.name}`]));
 }
-const tracked = filesUnder(import.meta.dirname, "src/");
+const tracked = filesUnder(join(import.meta.dirname, ".."), "src/");
 
 test("the DORA reading and `isShipped` agree on every tracked file under src/", () => {
   const rejected = tracked.filter((path) => !isShipped(path, ["src/"]));

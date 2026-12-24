@@ -84,7 +84,7 @@ async function approvedAfter(ctx: PoolContext, { key, decisions }: Judged, url: 
 }
 
 /** Whether `url` of ticket `key` holds no review feedback newer than `since`, the run's last end, and no conflict: a settled round would leave either unread. `ctx` is the pool. */
-async function isAnswered(ctx: PoolContext, { key, since }: Judged, url: string): Promise<boolean> {
+export async function isAnswered(ctx: PoolContext, { key, since }: Pick<Judged, "key" | "since">, url: string): Promise<boolean> {
   const read = await readOrSay(key, `the feedback on ${url}`, async () => {
     const self = await ctx.ownLogin.readOnce(ctx.codeHost);
     return self === null ? null : readFeedbackOf(ctx, url, self);
@@ -93,11 +93,11 @@ async function isAnswered(ctx: PoolContext, { key, since }: Judged, url: string)
 }
 
 /** What `read` answers, or null after saying that `what` of ticket `key` could not be read, so its round stays. */
-async function readOrSay<Read>(key: string, what: string, read: () => Promise<Read | null | undefined>): Promise<Read | null> {
+export async function readOrSay<Read>(key: string, what: string, read: () => Promise<Read | null | undefined>): Promise<Read | null> {
   const answer = await attemptAsync(read);
   if (answer.ok && answer.value !== null && answer.value !== undefined) return answer.value;
   const why = answer.ok ? "there was no answer" : messageOf(answer.error).split("\n")[0];
-  log(`${key}: ${what} could not be read (${why}), so its Decisions round stays queued`);
+  log(`${key}: ${what} could not be read (${why}), so its queued round stays`);
   return null;
 }
 

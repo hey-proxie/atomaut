@@ -6,6 +6,7 @@ import { goingOnWhileClaimsWait, type TakeLook } from "./claim-retry.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { recordVerdictNotPosted } from "./queue/queue-transitions.ts";
+import type { ApprovedPull } from "./queue/run-log.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText, REVIEWER_OFF_LINE } from "./board-view/pull-review-state.ts";
 import { boardPullsOf } from "./kept-pulls.ts";
@@ -20,41 +21,41 @@ import { wroteVerdictSinceStart, keepBlock } from "./pool-reviewers/unposted-ver
 import { lookAt, CLAIM_PROBLEM, showStartRefusals } from "./pool-reviewers/reviewer-look.ts";
 export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers } from "./pool-reviewers/reviewer-start-attempts.ts";
 export type { ReviewedHead } from "./pool-reviewers/reviewer-start-attempts.ts";
-export { namedCommitOf, sayOnce, oneLookAtATime } from "./pool-reviewers/rereview-starts.ts";
+export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./pool-reviewers/rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./pool-reviewers/unposted-verdicts.ts";
 export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./pool-reviewers/reviewer-look.ts";
 
 /**
  * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): the first `not-convinced` verdict on each head asks
- * the worker to answer it (`reviewerResumed`). Returns the lines a round's brief says it answers, and none for `convinced` or a head with no verdict yet.
+ * the worker to answer it (`reviewerResumed`). Returns the reviewer's word: the lines a round's brief says it answers, none for `convinced` or a head with no verdict yet, and the heads those lines ask a fix for.
  * A reviewer that ended without its verdict on the pull request is looked at first (`unpostedVerdict`), so a reviewer started in this watch is not judged
  * before it has begun. The run records what is still not posted (`verdictNotPosted`), and that is cleared once every pull request has its verdict.
  * @param ctx the pool
  * @param entry the run that holds the watched pull requests
  * @param urls the watched pull requests' addresses
  */
-export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readonly string[]): Promise<string[]> {
+export async function reviewerWordOn(ctx: PoolContext, entry: Entry, urls: readonly string[]): Promise<ReviewerWord> {
   const { reviewer } = ctx;
-  if (reviewer === undefined) return [];
-  const lines: string[] = [];
+  const word = noWord();
+  if (reviewer === undefined) return word;
   const unposted: UnpostedLine[] = [];
   for (const url of urls) {
-    lines.push(...await reviewerLinesOf({ ctx, reviewer, url, unposted }));
+    addWord(word, await reviewerWordOf({ ctx, reviewer, url, unposted }));
   }
   recordVerdictsNotPosted(ctx, entry, unposted);
-  return lines;
+  return word;
 }
 
-async function reviewerLinesOf({ ctx, reviewer, url, unposted }: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; unposted: UnpostedLine[] }>): Promise<string[]> {
+async function reviewerWordOf({ ctx, reviewer, url, unposted }: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; unposted: UnpostedLine[] }>): Promise<ReviewerWord> {
   const pulled = await reviewPull({ ctx, reviewer, url });
   if (pulled === null) {
     log(`${url}: its reviewer could not be checked, the next watch asks again`);
-    return [];
+    return noWord();
   }
   const { state, unposted: said } = pulled;
   const key = `${url}@${state.head}`;
   if (said !== null) unposted.push({ said, retryAt: ctx.reviewerReposts.get(key)?.retryAt, blocked: isReviewBlocked(ctx, url, state.head) });
-  return verdictLines(ctx, url, state);
+  return verdictWord(ctx, url, state);
 }
 
 function recordVerdictsNotPosted(ctx: PoolContext, entry: Entry, unposted: readonly UnpostedLine[]): void {
@@ -66,18 +67,29 @@ function recordVerdictsNotPosted(ctx: PoolContext, entry: Entry, unposted: reado
 }
 
 /**
- * The lines {@link reviewerLines} would answer for the pull requests at `urls`, with no look at their reviewers (HEY-287): the attempts to post a verdict are counted by look, so the looks stay the timed watch's.
+ * What {@link reviewerWordOn} would answer for the pull requests at `urls`, with no look at their reviewers (HEY-287): the attempts to post a verdict are counted by look, so the looks stay the timed watch's.
  * @param ctx the pool
  * @param urls the pull requests' addresses
  */
-export async function hintedReviewerLines(ctx: PoolContext, urls: readonly string[]): Promise<string[]> {
-  if (ctx.reviewer === undefined) return [];
-  const lines: string[] = [];
+export async function hintedReviewerWord(ctx: PoolContext, urls: readonly string[]): Promise<ReviewerWord> {
+  const word = noWord();
+  if (ctx.reviewer === undefined) return word;
   for (const url of urls) {
     const state = await ctx.codeHost.readReviewState(url);
-    if (state !== null) lines.push(...verdictLines(ctx, url, state));
+    if (state !== null) addWord(word, verdictWord(ctx, url, state));
   }
-  return lines;
+  return word;
+}
+
+/** What a round answers of the reviewer's word: its `lines`, and the heads with requested changes that one of them each asks to have fixed (`requested`). */
+export type ReviewerWord = { lines: string[]; requested: ApprovedPull[] };
+
+const noWord = (): ReviewerWord => ({ lines: [], requested: [] });
+
+/** Adds the word `more` to `word`. */
+function addWord(word: ReviewerWord, more: ReviewerWord): void {
+  word.lines.push(...more.lines);
+  word.requested.push(...more.requested);
 }
 
 /**
@@ -86,13 +98,13 @@ export async function hintedReviewerLines(ctx: PoolContext, urls: readonly strin
  * @param url the pull request's address
  * @param state what the code host says of it
  */
-function verdictLines(ctx: PoolContext, url: string, state: ReviewState): string[] {
+function verdictWord(ctx: PoolContext, url: string, state: ReviewState): ReviewerWord {
   const key = `${url}@${state.head}`;
   const mend = askToMendAcceptance(ctx, url, key);
-  if (reviewVerdict(state.reviews, state.head) !== "not-convinced" || ctx.reviewerResumed.has(key)) return mend;
+  if (reviewVerdict(state.reviews, state.head) !== "not-convinced" || ctx.reviewerResumed.has(key)) return { lines: mend, requested: [] };
   ctx.reviewerResumed.add(key);
   rememberReviewers(ctx);
-  return [...mend, `${reviewerLogin()} requested changes on ${url} at ${state.head}: fix what its review found, then push.`];
+  return { lines: [...mend, `${reviewerLogin()} requested changes on ${url} at ${state.head}: fix what its review found, then push.`], requested: [{ url, head: state.head }] };
 }
 
 /** What a run says of one pull request whose verdict is not posted, when the pool tries again, and whether its review is `blocked` (HEY-275). */

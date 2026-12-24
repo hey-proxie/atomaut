@@ -175,6 +175,13 @@ describe("the Timeline's held-decision rows", () => {
 });
 
 describe("the Timeline's settled-round row", () => {
+  it("says a feedback round ended without a worker when the reviewer approved, with no word of a decision (HEY-363)", () => {
+    const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "round-dropped", cause: "feedback", reason: "requested changes", approved: [{ url: PULL, head: "8b3d0ba9d1b24e3b5828da68e14db3d2540d87f3" }] }]);
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([
+      ["Feedback round ended without a worker: the reviewer approved the pull request as it stands", "a11ign/lab #150 at 8b3d0ba · requested changes · 3 min ago", "grey"],
+    ]);
+  });
+
   it("says a Decisions round ended without a worker, in grey, with the pull request and head the reviewer approved (HEY-325)", () => {
     const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "round-dropped", cause: "decisions", reason: "use a queue", approved: [{ url: PULL, head: "8b3d0ba9d1b24e3b5828da68e14db3d2540d87f3" }] }]);
     expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([

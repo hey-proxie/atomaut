@@ -7,6 +7,8 @@
  * THE START IS `review`'s (`reviewByHand`), with its refusals and under its one-look-at-a-time hold, so a sweep and this look never start two. A head is asked for once: what was started, or found on it already, is kept in the record. A start that
  * was refused started nothing, and is tried again after {@link RETRY_MS} or at the next head.
  *
+ * A BLOCKED HEAD WHOSE BODY CHANGED since its review is reviewed again (HEY-363), with `restart`, once for each changed body.
+ *
  * It ends by itself when the pull request is merged or closed, and when a run of the board takes it. A read that failed changes nothing: the last look stands.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
@@ -15,10 +17,13 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { onlyApprovalRed } from "../pool-approval-coverage.ts";
+import { bodyDigest } from "../body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-review-by-hand.ts";
+import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers.ts";
+import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { log } from "../pool-state.ts";
-import { reviewPostedAt } from "../reviewer-port.ts";
+import { reviewPostedAt, reviewVerdict } from "../reviewer-port.ts";
 import { type FollowedRead, problemWords, stateLine } from "./problem.ts";
 import { dropFollowed, type FollowedLook, type FollowedPull, keepLook, loadFollowed } from "./store.ts";
 
@@ -32,7 +37,7 @@ const NO_ACCOUNT = "";
 const LOOKING = new WeakMap<PoolContext, Promise<void>>();
 
 /** What was asked of the reviewer at a head: kept in the look. */
-type Asked = Pick<FollowedLook, "asked" | "refused">;
+type Asked = Pick<FollowedLook, "asked" | "askedBody" | "refused">;
 
 /**
  * Look at the followed pull requests, all of them or those at `urls`, and bring `needs_attention`'s items up to date. A look that fails is logged, and never stops the next pull request's.
@@ -71,35 +76,87 @@ async function lookAt(ctx: PoolContext, pull: FollowedPull): Promise<void> {
 /** Ask for the review the head of `read` owes, and record how the followed `pull` stands on `ctx`. */
 async function lookAtHead(ctx: PoolContext, pull: FollowedPull, read: FollowedRead): Promise<void> {
   const { head } = read.state;
-  const asked = owesReview(ctx, pull, read) ? await askReview(ctx, pull.url, head) : askedBefore(pull);
+  const asked = await askOwed(ctx, pull, read);
   const words = problemWords(read);
   const problem = words === null ? null : { words, since: sinceOf(pull, { head, words }) ?? ctx.now() };
   keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words, ...asked }), problem, ...asked });
 }
 
+/**
+ * Ask for the review the head of `read` owes the followed `pull`, a first one or a re-review of a changed body, and answer what to record of it.
+ * @param ctx the pool
+ * @param pull the followed pull request
+ * @param read the look's reads
+ */
+async function askOwed(ctx: PoolContext, pull: FollowedPull, read: FollowedRead): Promise<Asked> {
+  const { head } = read.state;
+  const before = askedBefore(pull, head);
+  if (owesReview(ctx, pull, read)) return askReview(ctx, pull.url, { head, before });
+  const body = owedBody(ctx, pull, read);
+  return body === null ? before : askReview(ctx, pull.url, { head, before, body });
+}
+
+/**
+ * What was asked before of a followed pull request, by its last `look`, as far as it holds at `head`: the body a re-review was asked for is another head's to forget. PURE.
+ * @param pull the followed pull request
+ * @param pull.look what the last look found
+ * @param head the head the pull request is at
+ */
+function askedBefore({ look }: FollowedPull, head: string): Asked {
+  const askedBody = look?.head === head ? look.askedBody : undefined;
+  return { asked: look?.asked ?? null, ...(askedBody === undefined ? {} : { askedBody }), refused: look?.refused ?? null };
+}
+
 /** Whether the head of `pull`, read as `state`, is one to ask a review for on `ctx`: its checks are green, or red only for want of an approval (`isApprovalRed`), no review is on it, and it was not asked for before, nor refused less than {@link RETRY_MS} ago. */
 function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed }: FollowedRead): boolean {
   if (!(state.settled || isApprovalRed) || reviewPostedAt(state.reviews, state.head)) return false;
-  const { asked, refused } = askedBefore(pull);
+  const { asked, refused } = askedBefore(pull, state.head);
   return asked !== state.head && !(refused?.head === state.head && ctx.now() < refused.retryAt);
 }
 
-const askedBefore = ({ look }: FollowedPull): Asked => ({ asked: look?.asked ?? null, refused: look?.refused ?? null });
+/**
+ * The digest of the body a re-review of the blocked head of `read` is owed for, or null when none is: the reviewer said it can give no verdict (HEY-275), the body is unchanged, was asked for already, or was refused less than {@link RETRY_MS} ago.
+ * @param ctx the pool
+ * @param pull the followed pull request
+ * @param read the look's reads
+ * @param read.state what the code host says of it
+ * @param read.isApprovalRed whether it is red only for want of an approval
+ */
+function owedBody(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed }: FollowedRead): string | null {
+  const isBlocked = (state.settled || isApprovalRed) && reviewVerdict(state.reviews, state.head) === "not-convinced";
+  if (!isBlocked || isReviewBlocked(ctx, pull.url, state.head) || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
+  const body = bodyDigest(bodyOf(state));
+  return wasAsked(ctx, pull, { head: state.head, body }) ? null : body;
+}
 
-/** Ask for the review of `head` of the pull request at `url` on `ctx`, and answer what to record of it: that it was asked for, or the refusal. */
-async function askReview(ctx: PoolContext, url: string, head: string): Promise<Asked> {
+/** Whether the re-review of `head` of `pull` for the body with digest `body` was asked for already on `ctx`, or refused less than {@link RETRY_MS} ago. */
+function wasAsked(ctx: PoolContext, pull: FollowedPull, { head, body }: Readonly<{ head: string; body: string }>): boolean {
+  const { askedBody, refused } = askedBefore(pull, head);
+  if (askedBody === body) return true;
+  const isSameRefusal = refused?.head === head && refused.body === body;
+  return isSameRefusal && ctx.now() < refused.retryAt;
+}
+
+/** Ask for the review of `head` of the pull request at `url` on `ctx`, a re-review when `body` names the changed body it is for, and answer what to record of it beside what was asked `before`: that it was asked for, or the refusal. */
+async function askReview(ctx: PoolContext, url: string, { head, before, body }: Readonly<{ head: string; before: Asked; body?: string }>): Promise<Asked> {
   try {
-    await askSaying(ctx, url, head);
-    return { asked: head, refused: null };
+    await askSaying(ctx, url, { head, restart: body !== undefined });
+    return body === undefined ? { asked: head, refused: null } : { asked: before.asked, askedBody: body, refused: null };
   } catch (err) {
-    if (!(err instanceof HandReviewRefusal)) throw err;
-    return { asked: null, refused: { head, words: err.message, retryAt: ctx.now() + RETRY_MS } };
+    return refusalOf(ctx, err, { head, before, body });
   }
 }
 
-/** Ask for the review as `review` does on `ctx`, and say what came of it for `head` of the pull request at `url` in the board's log. THROWS {@link HandReviewRefusal} as it does. */
-async function askSaying(ctx: PoolContext, url: string, head: string): Promise<void> {
-  const { said } = await reviewByHand(ctx, url, { restart: false });
+/** What to record of a start the reviewer refused with `err` on `ctx`, of the ask for `head` and `body` beside what was asked `before`. THROWS `err` when it is anything but a refusal. */
+function refusalOf(ctx: PoolContext, err: unknown, { head, before, body }: Readonly<{ head: string; before: Asked; body: string | undefined }>): Asked {
+  if (!(err instanceof HandReviewRefusal)) throw err;
+  const refused = { head, words: err.message, retryAt: ctx.now() + RETRY_MS };
+  return body === undefined ? { asked: null, refused } : { ...before, refused: { ...refused, body } };
+}
+
+/** Ask for the review as `review` does on `ctx`, with its `restart` for a re-review, and say what came of it for `head` of the pull request at `url` in the board's log. THROWS {@link HandReviewRefusal} as it does. */
+async function askSaying(ctx: PoolContext, url: string, { head, restart }: Readonly<{ head: string; restart: boolean }>): Promise<void> {
+  const { said } = await reviewByHand(ctx, url, { restart });
   log(`followed: ${pullLabel(url)} at ${head.slice(0, 8)}: ${said}`);
 }
 
@@ -127,6 +184,6 @@ export function writeFollowedSignals(ctx: PoolContext): void {
 function signalOf({ url, look }: FollowedPull): BoardSignal[] {
   if (look === null || look.problem === null) return [];
   const { words, since } = look.problem;
-  const act = `push a fix, or the answer to a decision, and the board reviews the new head once its checks are green; or follow_pr(pull: "${url}", stop: true, confirm: true) ends the following`;
+  const act = `push a fix, or the answer to a decision, and the board reviews the new head once its checks are green; requested changes of the description alone are answered by editing it, with no commit; or follow_pr(pull: "${url}", stop: true, confirm: true) ends the following`;
   return [{ kind: "followed-pull", key: null, target: url, since, reason: `${pullLabel(url)} at ${look.head.slice(0, 7)} ${words}`, act }];
 }

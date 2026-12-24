@@ -6,7 +6,7 @@
  * its `url@head` in that memory, so nothing starts another for the head. A restart retires it (`ReviewerPort.retire`, which refuses one herdr reports as working), forgets the pull request as a merged one is forgotten, and starts again.
  *
  * THE POOL'S OWN START (`startFor`), so the reviewer is told what a sweep's is, and the head is recorded before the start and un-recorded when it is refused. It runs under the sweeps' one-look-at-a-time hold, so a sweep and a
- * person never start a reviewer each. A head that is approved is left alone, restart or not: nothing is retired for it. So is one with changes requested, unless the ticket's Decisions changed since its review (HEY-207, below).
+ * person never start a reviewer each. A head that is approved is left alone, restart or not: nothing is retired for it. So is one with changes requested, unless the ticket's Decisions (HEY-207, below) or the pull request body (HEY-363) changed since its review.
  *
  * A BLOCKED HEAD WHOSE TICKET'S DECISIONS CHANGED SINCE THE REVIEW IS REVIEWED AGAIN WITH `restart` (HEY-207), and so is one of which that cannot be told, when the ticket has a Decisions section.
  *
@@ -25,7 +25,7 @@ import { checkVerdict } from "./check-verdict.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
+import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, bodyChangedSinceReview } from "./pool-reviewers.ts";
 import { log } from "./pool-state.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { isStalled, writeStall } from "./reviewer-stall/record.ts";
@@ -161,8 +161,10 @@ function hasRereviewPosted({ ctx, url }: Ask, { reviews, head }: ReviewState): b
 /** What each answer to a blocked head adds to its sentence, by what is known of the ticket's Decisions since its review. */
 const SINCE_BLOCK = { changed: "the ticket's Decisions changed since", unknown: "the board cannot tell whether the ticket's Decisions changed since" } as const;
 
+const BODY_CHANGED = "the pull request's body changed since: restart: true starts a re-review that reads it";
+
 /**
- * A head with changes requested is reviewed again with `restart` when the ticket's Decisions changed since the reviewer was last briefed, or that cannot be told (HEY-207); unchanged Decisions leave the block as it is. A head whose re-reviewer said it could give no verdict (HEY-275) is reviewed again too, whatever the Decisions say, and the new re-reviewer is told what the last one was: only a restart or a new commit moves it on.
+ * A head with changes requested is reviewed again with `restart` when the ticket's Decisions changed since the reviewer was last briefed, or that cannot be told (HEY-207); unchanged Decisions leave the block as it is, unless the pull request body changed since the review was started (HEY-363). A head whose re-reviewer said it could give no verdict (HEY-275) is reviewed again too, whatever the Decisions say, and the new re-reviewer is told what the last one was: only a restart or a new commit moves it on.
  *
  * @param ask the pool, reviewer and pull request
  * @param state what the code host says of it
@@ -172,13 +174,24 @@ const SINCE_BLOCK = { changed: "the ticket's Decisions changed since", unknown: 
 async function answerBlocked(ask: Ask, state: ReviewState, { restart }: Readonly<{ restart: boolean }>): Promise<HandReview> {
   if (restart && isReviewBlocked(ask.ctx, ask.url, state.head)) return restartRereview({ ...ask, summoned: ask.ctx.reviewerMemory.looks.get(`${ask.url}@${state.head}`)?.rereview }, state);
   const since = await decisionsSinceReview(ask.ctx, ask.url, state);
-  if (since !== "unchanged" && restart) return restartRereview(ask, state);
-  const underWay = await rereviewUnderWayWords(ask, state, { restartable: since !== "unchanged" || isReviewBlocked(ask.ctx, ask.url, state.head) });
-  if (underWay !== null) return { said: underWay };
+  const edited = bodyChangedSinceReview(ask.ctx, ask.url, state);
+  const answered = since !== "unchanged" || edited;
+  if (answered && restart) return restartRereview(ask, state);
+  const underWay = await rereviewUnderWayWords(ask, state, { restartable: answered || isReviewBlocked(ask.ctx, ask.url, state.head) });
+  return { said: underWay ?? withWhatChanged(leftAloneWords(ask.url, state), { since, edited }) };
+}
+
+/** The answer that the blocked head of `state`, of the pull request at `url`, is already reviewed and nothing is started. PURE. */
+function leftAloneWords(url: string, state: ReviewState): string {
   const named = namedCommitOf(standingBlock(state.reviews, state.head));
   const elsewhere = named === null || state.head.startsWith(named) ? "" : ` (the review names ${named})`;
-  const reviewed = `already reviewed at ${shortOf(state.head)}${elsewhere}: changes requested, so nothing is started for ${ask.url}`;
-  return { said: since === "unchanged" ? reviewed : `${reviewed}; ${SINCE_BLOCK[since]}: restart: true starts a re-review that reads them` };
+  return `already reviewed at ${shortOf(state.head)}${elsewhere}: changes requested, so nothing is started for ${url}`;
+}
+
+/** The answer `reviewed` to an ask that leaves a blocked head alone, with what changed since its review (the Decisions, by `since`, and the body, when `edited`) and that a restart would read it. PURE. */
+function withWhatChanged(reviewed: string, { since, edited }: Readonly<{ since: "changed" | "unchanged" | "unknown"; edited: boolean }>): string {
+  const decided = since === "unchanged" ? [] : [`${SINCE_BLOCK[since]}: restart: true starts a re-review that reads them`];
+  return [reviewed, ...decided, ...(edited ? [BODY_CHANGED] : [])].join("; ");
 }
 
 /** Whether the reviewer's verdict on the head of `state` is `needs a decision`. */
