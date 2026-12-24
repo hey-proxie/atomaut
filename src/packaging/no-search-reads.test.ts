@@ -111,8 +111,8 @@ test("NEGATIVE CONTROL (source, A11-160): no reader the plugin holds for row mod
 test("POSITIVE CONTROL (source, #5074): `wake.ts` and `row-file.ts` are walked, and each still lists rows -- with a plain list, which is no search", () => {
   assert.ok(COVERED.includes("wake.ts") && COVERED.includes("row-file.ts"), "the walk sees the two files this row converted");
   const asked: Record<string, { by: string; call: RegExp; in: string }> = {
-    "wake/merge-queue-wait.ts": { by: "openRowsOf", call: /rows\(\)\.openRowsOf\(/, in: "gate-pull-reads.ts" },
-    "row-file/issue-body-and-region-checks.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "filing-rows.ts" },
+    "wake/merge-queue-wait.ts": { by: "openRowsOf", call: /rows\(\)\.openRowsOf\(/, in: "pulls/gate-pull-reads.ts" },
+    "row-file/issue-body-and-region-checks.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "row-lifecycle/filing-rows.ts" },
   };
   for (const [file, { by, call, in: plugin }] of Object.entries(asked)) {
     assert.match(moduleSource(file), call, `${file} asks the code host for its list by name (${by})`);
@@ -122,7 +122,7 @@ test("POSITIVE CONTROL (source, #5074): `wake.ts` and `row-file.ts` are walked, 
 
 test("POSITIVE CONTROL (source, #5050): the gate's list reads are SEEN by the walk -- `work-gate.ts` still names `issue list`, so the walk is reading a file that lists", () => {
   const gate = workGateSource();
-  assert.match(readFileSync(join(PLUGIN_ROWS, "gate-pull-reads.ts"), "utf8"), /\["issue", "list", "--state", "open", "--limit"/, "the whole open list is still an `issue list` (it is no search), so the guard is looking at real list calls");
+  assert.match(readFileSync(join(PLUGIN_ROWS, "pulls/gate-pull-reads.ts"), "utf8"), /\["issue", "list", "--state", "open", "--limit"/, "the whole open list is still an `issue list` (it is no search), so the guard is looking at real list calls");
   assert.match(gate, /rows\(\)\.openRowsOf\(/, "and the gate asks the code host for it by name");
   assert.doesNotMatch(gate, /"--label", (?:CHAIRMAN|BACKLOG|READY|CLAIM)_LABEL/, "and the four label lists it used to build are gone");
 });
