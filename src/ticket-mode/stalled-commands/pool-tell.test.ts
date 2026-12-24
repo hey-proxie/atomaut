@@ -16,7 +16,10 @@ const UNIT = runUnitName(KEY);
 const TASK = "b5005kl0z";
 const NOTICE = { task: TASK, text: `Your background command \`node hang.js\` (background task ${TASK}) has stood still.` };
 
-/** NBF-1 idle on a `working` note with `transcript` on disk, as the board's pass leaves it. `note` is what else the note holds. */
+/** The job service's client, stood in for: the declared job still runs. A unit test starts no program. */
+const waitSeams = { fleetJobStatus: async () => JSON.stringify({ id: "fj-2026-1025-a", state: "running" }) };
+
+/** NBF-1 idle on a `working` note with `transcript` on disk, as the pass of a board that reads jobs from {@link waitSeams} leaves it. `note` is what else the note holds. */
 async function waitingRun(transcript: readonly string[] = shellStarted, note: Readonly<Record<string, unknown>> = {}) {
   const run = await liveRuns([KEY], 1);
   run.write(KEY, `${transcript.join("\n")}\n`);
@@ -24,9 +27,11 @@ async function waitingRun(transcript: readonly string[] = shellStarted, note: Re
   const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the tests run", ...note }));
   utimesSync(outcome, new Date(run.now()), new Date(run.now()));
-  await run.advance(0);
+  const pool = run.restart({ waitSeams });
+  await pool.tick();
   const typed = () => run.prompts().filter((args) => args.includes(NOTICE.text)).length;
-  return { ...run, typed };
+  const advance = () => pool.tick();
+  return { ...run, pool, advance, typed };
 }
 
 test("HEY-367: a run waiting on the shell is told, and its log keeps the line", async () => {
@@ -41,7 +46,7 @@ test("HEY-367: a second call, and a call on a pool made again from the same queu
   const run = await waitingRun();
   await run.pool.tellStalledCommand(UNIT, NOTICE);
   assert.notEqual(await run.pool.tellStalledCommand(UNIT, NOTICE), "told");
-  const again = run.restart({});
+  const again = run.restart({ waitSeams });
   await again.tick();
   assert.notEqual(await again.tellStalledCommand(UNIT, NOTICE), "told");
   assert.equal(run.typed(), 1);
@@ -56,7 +61,7 @@ test("HEY-367: a run whose note declares a fleet job is told nothing", async () 
 test("HEY-367: a run whose agent is at work is asked again later", async () => {
   const run = await waitingRun();
   run.status(KEY, "working");
-  await run.advance(0);
+  await run.advance();
   assert.equal(await run.pool.tellStalledCommand(UNIT, NOTICE), "later");
   assert.equal(run.typed(), 0);
 });
