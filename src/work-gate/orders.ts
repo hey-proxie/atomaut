@@ -1,4 +1,4 @@
-import { waitingOn, todayIso, describeWaiting } from "../waiting-condition.ts";
+import { waitingOn, todayIso, describeWaiting } from "../holds/waiting-condition.ts";
 import { subjectMention } from "../review/review-attribution.ts";
 import { START_CAUSES } from "../failures/cause-declaration.ts";
 import { BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";

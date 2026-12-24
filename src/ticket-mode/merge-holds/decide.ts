@@ -6,7 +6,7 @@
  *
  * @module
  */
-import type { PersonHold } from "../../person-hold.ts";
+import type { PersonHold } from "../../holds/person-hold.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 

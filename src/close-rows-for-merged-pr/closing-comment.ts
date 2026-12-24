@@ -1,4 +1,4 @@
-import { ANSWER_PREFIX } from "../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../holds/waiting-condition.ts";
 import type { ClosureBasis } from "./closure-plan.ts";
 import { prName, rowName } from "./row-names.ts";
 

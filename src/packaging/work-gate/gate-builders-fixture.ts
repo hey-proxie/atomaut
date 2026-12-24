@@ -5,7 +5,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { decide as decideOnHost } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { readPromotableRows } from "../../work-gate/reads.ts";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { connectionOf, type FakeRow } from "../rows-by-label-fixtures.ts";
 

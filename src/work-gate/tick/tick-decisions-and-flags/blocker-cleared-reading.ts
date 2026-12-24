@@ -2,7 +2,7 @@
  * The `blocker-cleared` cause (#2027): the reading that finds the claim holders whose declared blockers all closed, and the order that tells each one its row is theirs again.
  */
 import { CLAIM_LABEL } from "../../../claims/claim-labels.ts";
-import { todayIso, ANSWER_PREFIX } from "../../../waiting-condition.ts";
+import { todayIso, ANSWER_PREFIX } from "../../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { type BlockerClearedDrop, clearingAskWindow, holderWaitingOn, staleClearing } from "../../causes/rows-blocker-cleared.ts";
 import { rowsWithOpenPr } from "../../../work-gate.ts";

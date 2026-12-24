@@ -4,8 +4,8 @@
  */
 
 import { notBeforeDate, fleetHoldUntil } from "./waiting-condition.ts";
-import { ANSWER_PREFIX, BLOCKED_LABEL, LANE_PREFIX, LANE_ANY_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
-import { linesOutsideFences, parseWaits, type ReadableWait, type NpmWait, type TagWait, type Wait } from "./wait-condition/waiting-for-parsing.ts";
+import { ANSWER_PREFIX, BLOCKED_LABEL, LANE_PREFIX, LANE_ANY_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
+import { linesOutsideFences, parseWaits, type ReadableWait, type NpmWait, type TagWait, type Wait } from "../wait-condition/waiting-for-parsing.ts";
 
 /** The label of a row held out of the queue on purpose; `work-gate.ts` exports the same string as `PARKED_LABEL`, restated because that file imports this one. */
 export const PARKED_LABEL = "parked";
@@ -48,8 +48,8 @@ export const WAIT_FIELDS = Object.freeze([
   { kind: "blockedBy", selfClears: true },
 ]);
 
-export { parseWaits } from "./wait-condition/waiting-for-parsing.ts";
-export type { ReadableWait, ManualWait, UnreadableWait, NpmWait, TagWait, Wait } from "./wait-condition/waiting-for-parsing.ts";
+export { parseWaits } from "../wait-condition/waiting-for-parsing.ts";
+export type { ReadableWait, ManualWait, UnreadableWait, NpmWait, TagWait, Wait } from "../wait-condition/waiting-for-parsing.ts";
 export type RefFact = { state: "open" | "closed" | "merged", labels: string[], resolvedAt: number | null, changedAt: number | null };
 /**
  * What the gate read about each referenced item. `releases` is what it read about each release fact: a package's dist-tags (`npm:<pkg>`) or whether a tag exists (`tag:<tag>`); a key ABSENT from it was not read, and that is an unknown, never "not published" and never "no tag". A reference ABSENT from `items` is one that could not be read, and that is an unknown, never "closed". `resolvedAt` is when the item closed or merged and `changedAt` its last update of any kind: a label condition is dated by the second, because the label changed no LATER than that and so the grace it earns is never too short. `null` when nothing dated it.

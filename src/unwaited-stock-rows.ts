@@ -2,8 +2,8 @@
 /**
  * Imports only leaves, on purpose: `org-retro.ts` imports this file and runs before any install.
  */
-import { waitingOn } from "./waiting-condition.ts";
-import { parseWaits, namedDoneWhens } from "./wait-condition.ts";
+import { waitingOn } from "./holds/waiting-condition.ts";
+import { parseWaits, namedDoneWhens } from "./holds/wait-condition.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";

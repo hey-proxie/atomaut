@@ -14,7 +14,7 @@
  */
 import type { CodeHost, StackMergeFacts } from "../plugins/contracts/code-host.ts";
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
-import { holdersOf } from "../hold-label.ts";
+import { holdersOf } from "../holds/hold-label.ts";
 import { isPending, isRed } from "../mcp/check-state.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { descriptionOf, type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";

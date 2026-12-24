@@ -1,5 +1,5 @@
 import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { waitingOn, fleetWaitingOn, todayIso, ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { waitingOn, fleetWaitingOn, todayIso, ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { holdersOf } from "../../pulls/pr-hold-state.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";

@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every reader here is pure; the facts are written out and no call is made.
 /**
- * `src/wait-condition.ts`, `src/unpark-satisfied.ts` and signal 9 of `src/org-health.ts`, #4230: A PARKED ROW IS A WAIT THE STALL SIGNALS READ.
+ * `src/holds/wait-condition.ts`, `src/unpark-satisfied.ts` and signal 9 of `src/org-health.ts`, #4230: A PARKED ROW IS A WAIT THE STALL SIGNALS READ.
  *
  * THE INCIDENT, REPLAYED (the chairman's root cause 3, 2026-10-08): #4090 was `parked` on a free-text wait. `waitFieldsOf` did not list `parked`, so the stale-wait signal
  * (8) and the wait-without-reason signal (9) never looked at it, `unpark-satisfied` left it "untouched, a different defect", and `org-health` repaired its LABELS (`backlog`
@@ -15,7 +15,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PARKED_LABEL, WAIT_FIELDS, bareWaits, staleWaits, waitFieldsOf, waitItemOf } from "../wait-condition.ts";
+import { PARKED_LABEL, WAIT_FIELDS, bareWaits, staleWaits, waitFieldsOf, waitItemOf } from "../holds/wait-condition.ts";
 import { readSatisfaction } from "../unpark-satisfied.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { orgHealthOrders } from "../org-health/fleet-build-readings.ts";

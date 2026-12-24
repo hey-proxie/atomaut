@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readClosedAnswerRows, withoutEndedAnswerSessions, rowsOwingAnswers, answerOrders } from "../work-gate/causes/rows-answers.ts";
 import { GH_READS } from "../work-gate/reads/read-memo-and-exit.ts";
-import { ANSWER_PREFIX } from "../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../holds/waiting-condition.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

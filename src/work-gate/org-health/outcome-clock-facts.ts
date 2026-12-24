@@ -8,7 +8,7 @@ import { claimRecordOf } from "../../claims/claim-record.ts";
 import { idleClaimantReading } from "../../claims/idle-claimant.ts";
 import { familyNumber } from "../../pulls/arm-pr.ts";
 import { readAgents } from "../../agents/herdr-agents.ts";
-import { waitingOn, fleetWaitingOn, notBeforeDate, todayIso } from "../../waiting-condition.ts";
+import { waitingOn, fleetWaitingOn, notBeforeDate, todayIso } from "../../holds/waiting-condition.ts";
 import { NEEDS_CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { stallReasonOf, ownerOfPr } from "../pr-orders/pr-gate-readings.ts";
 import { epochOrNull } from "./tick-read-scope.ts";

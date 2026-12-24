@@ -1,4 +1,4 @@
-import { waitingOn, todayIso } from "../../waiting-condition.ts";
+import { waitingOn, todayIso } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { MAX_ROW_ORDERS_PER_TICK, PARKED_LABEL, labelsOf } from "../vocabulary.ts";

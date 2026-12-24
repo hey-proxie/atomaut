@@ -5,7 +5,7 @@ import { ANSWER_PREFIX, BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/p
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { REPO } from "../project/project-identity.ts";
 import { githubIo, ineligibility, mergedClosersOf, PARKED } from "../unpark-satisfied.ts";
-import { waitingOn } from "../waiting-condition.ts";
+import { waitingOn } from "../holds/waiting-condition.ts";
 import { rows } from "../plugins/rows.ts";
 
 /** The body line a filer writes. A heading prefix is tolerated, the value is exactly `yes` (any other word is not a declaration). */

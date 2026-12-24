@@ -7,7 +7,7 @@ import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 import { declaredRegionFiles, regionCovers } from "../region-paths.ts";
-import { ANSWER_PREFIX, todayIso, waitingOn } from "../waiting-condition.ts";
+import { ANSWER_PREFIX, todayIso, waitingOn } from "../holds/waiting-condition.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { deliversRemedy, unansweredRefusalCaveats, unansweredRefusalStatement, waitingRemedy } from "./held-row-remedies.ts";
 import { CHANGES_REQUESTED, disputeAtHead, type ReviewDispute } from "./review-dispute-reading.ts";

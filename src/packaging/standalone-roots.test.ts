@@ -38,7 +38,7 @@ function upThreeSpellings(source: string): boolean {
  * Non-test `.mjs` and `.ts` under `src`, folders and `src/lib` included, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
  */
 /** The folders the layout refactor made from loose files of src: their modules were top-level modules, so they are read as those were, with their paths under the folder. */
-const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions"];
+const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds"];
 const isModule = (name: string): boolean => /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name);
 const nonTestModules = (): string[] => [
   ...readdirSync(SRC).filter(isModule),

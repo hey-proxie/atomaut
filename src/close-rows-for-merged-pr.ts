@@ -20,7 +20,7 @@ import { labelsToStrip, stripClaimLabelsVia } from "./claims/claim-label-strip.t
 import { REPO } from "./project/project-identity.ts";
 import { rows } from "./plugins/rows.ts";
 import { readRowsSince } from "./ticket-port/rows-since.ts";
-import { ANSWER_PREFIX } from "./waiting-condition.ts";
+import { ANSWER_PREFIX } from "./holds/waiting-condition.ts";
 import { verifyMarker, type BuildRow, type VerifyEffects } from "./verify-row.ts";
 import type { MergedPullClosing } from "./plugins/contracts/code-host-rows-closing.ts";
 import { gh } from "./close-rows-for-merged-pr/code-host-call.ts";

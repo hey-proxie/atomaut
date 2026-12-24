@@ -169,5 +169,5 @@ export const FIXED_ARGS: Readonly<Record<string, readonly string[]>> = {
 export const INTERNAL: Readonly<Record<string, string>> = {
   "worktree/branch-inventory.ts": "the pure half of the branch inventory (classification); `branch-inventory-report.ts` runs it",
   "review/review-verdict.ts": "the one parser for a review verdict comment, imported by the programs that read verdicts",
-  "waiting-condition.ts": "the one reader of \"this row is waiting on something\", imported by the gate",
+  "holds/waiting-condition.ts": "the one reader of \"this row is waiting on something\", imported by the gate",
 };

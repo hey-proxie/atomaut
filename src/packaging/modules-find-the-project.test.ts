@@ -65,7 +65,7 @@ function inChild(hostFile: string, expression: string): unknown {
  */
 const renderedDocumentHas = (marker: string) => `(async () => {
   const { document } = await import(${JSON.stringify(`${SRC}/board/board-document.ts`)});
-  const { foundByChairman } = await import(${JSON.stringify(`${SRC}/found-by-chairman.ts`)});
+  const { foundByChairman } = await import(${JSON.stringify(`${SRC}/decisions/found-by-chairman.ts`)});
   return document({ since: "2026-01-01T00:00:00Z", all: [], open: [], closed: [], milestones: [], release: null, merges: [], unpushed: 0, strays: [],
     latestGate: null, gateIsFresh: false, foundByChairman: foundByChairman([], new Date()),
     fleetHours: { status: "not instrumented", note: "no total exists." }, achievements: [] }, { text: "x" }).includes(${JSON.stringify(marker)});

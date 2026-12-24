@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { HoldEvent } from "./plugins/contracts/code-host-rows.ts";
+import type { HoldEvent } from "../plugins/contracts/code-host-rows.ts";
 
 export const HEAD = "1fc514e7b9b5cf0b86d4977abd39695990d0655e";
 export const NEW_HEAD = "0".repeat(40);

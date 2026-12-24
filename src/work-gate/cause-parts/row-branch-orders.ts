@@ -3,7 +3,7 @@
  */
 
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { branchesToReplace } from "../reads.ts";

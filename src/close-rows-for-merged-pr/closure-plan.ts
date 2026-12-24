@@ -1,5 +1,5 @@
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { answersOwedBy } from "../waiting-condition.ts";
+import { answersOwedBy } from "../holds/waiting-condition.ts";
 
 /** Whose word a closure is made on: GitHub's own resolution, the body's `Closes #N` lines (#2822), or a `Closes: none` that names its own row (agent-org#750). */
 export type ClosureBasis = "github" | "body" | "closes-none";

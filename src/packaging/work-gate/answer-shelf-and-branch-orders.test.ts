@@ -12,7 +12,7 @@ import { CAUSES } from "../../failures/cause-declaration.ts";
 import { stalledOrder, openRowState, waitingBreakdown } from "../../work-gate/orders.ts";
 import { partitionUnclaimed, rowBranchOrders } from "../../work-gate/causes/rows-claims.ts";
 import { answersOwed, answerOrders, withAnswerLabel } from "../../work-gate/causes/rows-answers.ts";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
 import { connectionOf } from "../rows-by-label-fixtures.ts";

@@ -5,8 +5,8 @@ import { readRowsByLabel, readUnlessRefused } from "../../ticket-port/rows-by-la
 import { rows } from "../../plugins/rows.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
-import { PARKED_LABEL } from "../../wait-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
+import { PARKED_LABEL } from "../../holds/wait-condition.ts";
 import { OUT_OF_RELEASE_LABEL } from "../../project/project-vocabulary.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { attempt } from "../../lib/attempt.ts";

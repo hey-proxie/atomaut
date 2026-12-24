@@ -1,7 +1,7 @@
 /**
  * The verdicts an arm and a disarm are judged by, read back from the pull request's state, and the predicate that says whether a pull request may be armed at all.
  */
-import { holdersOf, HOLD_PREFIX } from "../hold-label.ts";
+import { holdersOf, HOLD_PREFIX } from "../holds/hold-label.ts";
 
 /**
  * May anything ARM this PR? One answer for the sweep and for the per-PR job: a second copy of this check would be the same shape with a longer fuse.

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { WAIT_MARKER, waitItemOf, staleWaits, liftableHolds, referencesOf } from "../wait-condition.ts";
+import { WAIT_MARKER, waitItemOf, staleWaits, liftableHolds, referencesOf } from "../holds/wait-condition.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { liftResolvedHolds, readRefFacts, releaseHoldViaModule } from "../work-gate/org-health.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

@@ -6,7 +6,7 @@ import { defaultRun, repoNow, forgetReads } from "../reads/read-memo-and-exit.ts
 import { holdExcused } from "../../pulls/pr-hold-state.ts";
 import { subjectRef, subjectMention } from "../../review/review-attribution.ts";
 import { readReleaseFacts, registryDistTags, remoteTagExists, umbrellaEdges } from "../held-on-satisfied-orders.ts";
-import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, liftableHolds } from "../../wait-condition.ts";
+import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, liftableHolds } from "../../holds/wait-condition.ts";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { rows } from "../../plugins/rows.ts";
@@ -21,7 +21,7 @@ import { epochOrNull, declaredRepoKeys } from "./tick-read-scope.ts";
  * chairman, 2026-10-02: a freeze ended at 06:50Z and the waits it caused stood four hours.
  * @param stale the stale waits to order, one each
  */
-export function staleWaitOrders(stale: import("../../wait-condition.ts").StaleWait[]) {
+export function staleWaitOrders(stale: import("../../holds/wait-condition.ts").StaleWait[]) {
   return stale.slice(0, MAX_ROW_ORDERS_PER_TICK).map(({ item, wait, setter, remove }) => {
     const discriminator = `${subjectRef(item.repoKey, item.number)}:${wait.key}`;
     return { session: setter, cause: "org-health", subject: `stale-wait-${subjectRef(item.repoKey, item.number)}`, discriminator,
@@ -56,7 +56,7 @@ export function liftedWaits(waits: ReturnType<typeof waitTickFacts>, { now, rele
  * @param opts.log writes a line for each lift
  * @param opts.declared the repository keys the project declares
  */
-export function liftResolvedHolds(stale: import("../../wait-condition.ts").StaleWait[], { now, release = releaseHoldViaModule, log = (line) => process.stderr.write(line), declared = declaredRepoKeys() }: { now: number; release?: typeof releaseHoldViaModule; log?: (line: string) => void; declared?: ReadonlySet<string>; }): import("../../wait-condition.ts").StaleWait[] {
+export function liftResolvedHolds(stale: import("../../holds/wait-condition.ts").StaleWait[], { now, release = releaseHoldViaModule, log = (line) => process.stderr.write(line), declared = declaredRepoKeys() }: { now: number; release?: typeof releaseHoldViaModule; log?: (line: string) => void; declared?: ReadonlySet<string>; }): import("../../holds/wait-condition.ts").StaleWait[] {
   return applyHoldLifts(liftableWaits(stale, now, declared), { release, log });
 }
 
@@ -70,7 +70,7 @@ export function liftResolvedHolds(stale: import("../../wait-condition.ts").Stale
  * @param opts.release releases one session's hold
  * @param opts.log writes a line for each lift that held
  */
-export function applyHoldLifts({ lifts, remaining }: { lifts: import("../../wait-condition.ts").HoldLift[]; remaining: import("../../wait-condition.ts").StaleWait[]; }, { release = releaseHoldViaModule, log = (line) => process.stderr.write(line) }: { release?: typeof releaseHoldViaModule; log?: (line: string) => void; } = {}): import("../../wait-condition.ts").StaleWait[] {
+export function applyHoldLifts({ lifts, remaining }: { lifts: import("../../holds/wait-condition.ts").HoldLift[]; remaining: import("../../holds/wait-condition.ts").StaleWait[]; }, { release = releaseHoldViaModule, log = (line) => process.stderr.write(line) }: { release?: typeof releaseHoldViaModule; log?: (line: string) => void; } = {}): import("../../holds/wait-condition.ts").StaleWait[] {
   const failed = lifts.filter(({ item, holders }) => !holders.map((session) => release(item.number, session, item.repoKey)).every(Boolean));
   for (const { item, holders } of lifts.filter((lift) => !failed.includes(lift))) log(`DID lift-hold pr-${subjectRef(item.repoKey, item.number)} (${holders.join(", ")}) -- its Waiting-for is true; no session woken\n`);
   return [...remaining, ...failed.flatMap((failedLift) => failedLift.stale)];
@@ -105,7 +105,7 @@ const PR_HOLD_ENTRY = fileURLToPath(new URL("../../pulls/pr-hold.ts", import.met
  * @param now the tick's clock, in epoch milliseconds
  * @param declared the repository keys the project declares
  */
-export function liftableWaits(stale: import("../../wait-condition.ts").StaleWait[], now: number, declared: ReadonlySet<string> = declaredRepoKeys()): { lifts: import("../../wait-condition.ts").HoldLift[]; remaining: import("../../wait-condition.ts").StaleWait[]; } {
+export function liftableWaits(stale: import("../../holds/wait-condition.ts").StaleWait[], now: number, declared: ReadonlySet<string> = declaredRepoKeys()): { lifts: import("../../holds/wait-condition.ts").HoldLift[]; remaining: import("../../holds/wait-condition.ts").StaleWait[]; } {
   return liftableHolds(stale, now, declared);
 }
 
@@ -151,7 +151,7 @@ export function waitTickFacts({ prsRead, openRowsRead, now, run = defaultRun, re
  * @param input.run runs a `gh` command
  * @param input.limit the most references read with one `gh api` call each
  */
-export function readWaitFacts({ items, open, run, limit = MAX_WAIT_READS }: { items: import("../../wait-condition.ts").WaitItem[]; open: any[]; run: (args: string[]) => string; limit?: number; }): import("../../wait-condition.ts").WaitFacts {
+export function readWaitFacts({ items, open, run, limit = MAX_WAIT_READS }: { items: import("../../holds/wait-condition.ts").WaitItem[]; open: any[]; run: (args: string[]) => string; limit?: number; }): import("../../holds/wait-condition.ts").WaitFacts {
   return readRefFacts({ refs: referencesOf(items), open, run, limit });
 }
 
@@ -165,9 +165,9 @@ export function readWaitFacts({ items, open, run, limit = MAX_WAIT_READS }: { it
  * @param input.run runs a `gh` command
  * @param input.limit the most references read with one `gh api` call each
  */
-export function readRefFacts({ refs, open, run, limit = MAX_WAIT_READS }: { refs: { key: string; repo: string | null; number: number; }[]; open: any[]; run: (args: string[]) => string; limit?: number; }): import("../../wait-condition.ts").WaitFacts {
+export function readRefFacts({ refs, open, run, limit = MAX_WAIT_READS }: { refs: { key: string; repo: string | null; number: number; }[]; open: any[]; run: (args: string[]) => string; limit?: number; }): import("../../holds/wait-condition.ts").WaitFacts {
   const factOf = refFactReader(knownRefsOf(open), { run, limit });
-  const items_: Record<string, import("../../wait-condition.ts").RefFact> = {};
+  const items_: Record<string, import("../../holds/wait-condition.ts").RefFact> = {};
   for (const ref of refs) {
     const fact = factOf(ref);
     if (fact) items_[ref.key] = fact;
@@ -183,16 +183,16 @@ export const MAX_WAIT_READS = 30;
 
 type OpenRefs = Parameters<typeof readRefFacts>[0]["open"];
 
-function knownRefsOf(open: OpenRefs): Record<string, import("../../wait-condition.ts").RefFact> {
-  const known: Record<string, import("../../wait-condition.ts").RefFact> = {};
+function knownRefsOf(open: OpenRefs): Record<string, import("../../holds/wait-condition.ts").RefFact> {
+  const known: Record<string, import("../../holds/wait-condition.ts").RefFact> = {};
   for (const raw of open) known[raw.repoKey && raw.repo ? `${raw.repo}#${Number(raw.number)}` : `#${Number(raw.number)}`] = { state: "open", labels: (raw.labels ?? []).map((label: any) => String(label?.name ?? label)),
     resolvedAt: null, changedAt: epochOrNull(raw.updatedAt) };
   return known;
 }
 
-function refFactReader(known: Record<string, import("../../wait-condition.ts").RefFact>, { run, limit }: { run: (args: string[]) => string; limit: number; }) {
+function refFactReader(known: Record<string, import("../../holds/wait-condition.ts").RefFact>, { run, limit }: { run: (args: string[]) => string; limit: number; }) {
   let spent = 0;
-  return (ref: { key: string; repo: string | null; number: number; }): import("../../wait-condition.ts").RefFact | null => {
+  return (ref: { key: string; repo: string | null; number: number; }): import("../../holds/wait-condition.ts").RefFact | null => {
     if (Object.hasOwn(known, ref.key)) return known[ref.key];
     return spent++ < limit ? readWaitRef(ref, run) : null;
   };
@@ -218,7 +218,7 @@ export function readWaitRef(ref: { repo: string | null; number: number; }, run: 
  * REQUEST's issue record only, and it is what tells a merge from a close.
  * @param raw the item's record as `gh api` returns it
  */
-export function refFactOf(raw: any): import("../../wait-condition.ts").RefFact | null {
+export function refFactOf(raw: any): import("../../holds/wait-condition.ts").RefFact | null {
   const labels = (raw?.labels ?? []).map((label: any) => String(label?.name ?? label));
   const changedAt = epochOrNull(raw?.updated_at);
   if (raw?.state === "open") return { state: "open", labels, resolvedAt: null, changedAt };

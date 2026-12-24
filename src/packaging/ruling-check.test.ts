@@ -17,7 +17,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, existsSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { waitItemOf } from "../wait-condition.ts";
+import { waitItemOf } from "../holds/wait-condition.ts";
 import { parseCheck, evaluateCheck, evaluateChecks, settleRulings, DEFAULT_GRACE_MINUTES } from "../decisions/ruling-check.ts";
 import { recordRuling, readRulings, rulingTick, main as recordMain, RULINGS_FILE } from "../decisions/ruling-record.ts";
 import { rulingOrdersNow } from "../work-gate/org-health.ts";

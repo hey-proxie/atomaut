@@ -19,7 +19,7 @@ import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 import { performActions } from "../work-gate/orders.ts";
 import { settledVerdictOrder } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { holderOrdersOf } from "../pulls/pr-hold-state.ts";
-import { AT_2328, HEAD, PERSON_READIED } from "../person-hold.fixtures.ts";
+import { AT_2328, HEAD, PERSON_READIED } from "../holds/person-hold.fixtures.ts";
 import type { HoldEvent } from "../plugins/contracts/code-host-rows.ts";
 
 const REPO = "a11ign/a11ign";

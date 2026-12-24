@@ -3,9 +3,9 @@
 /**
  * A waiting condition must name what it waits on in a form a machine can evaluate, so that it clears itself; a sentence in prose never does.
  */
-import { ANSWER_PREFIX, SESSION_PREFIX } from "./project/project-vocabulary.ts";
-import { nextNotBefore, readingsDeclared, roundTripsUtc } from "./reading-schedule.ts";
-import { fleetHoldUntil } from "./waiting-condition/fleet-hold-reading.ts";
+import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { nextNotBefore, readingsDeclared, roundTripsUtc } from "../reading-schedule.ts";
+import { fleetHoldUntil } from "../waiting-condition/fleet-hold-reading.ts";
 
 /**
  * The label prefix that says which session owes an answer on a row.
@@ -195,7 +195,7 @@ const DATE_ONLY_LENGTH = 10;
 export const notBeforeIso = (declared: string) =>
   declared.length === DATE_ONLY_LENGTH ? `${declared}T00:00:00Z` : declared;
 
-export { fleetHoldUntil, fleetHoldWorkers } from "./waiting-condition/fleet-hold-reading.ts";
+export { fleetHoldUntil, fleetHoldWorkers } from "../waiting-condition/fleet-hold-reading.ts";
 
 /**
  * What a FLEET-GATED row is waiting on -- `waitingOn` plus the one condition only the fleet has.

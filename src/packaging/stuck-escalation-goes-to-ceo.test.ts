@@ -18,7 +18,7 @@ import { escalateStuck, ESCALATION_LABEL } from "../wake/merge-queue-wait.ts";
 import { deliver } from "../wake/fyi-queue.ts";
 import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
-import { ANSWER_PREFIX } from "../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../holds/waiting-condition.ts";
 import { answerOrders, rowsOwingAnswers } from "../work-gate/causes/rows-answers.ts";
 import { trunkRedOrders } from "../trunk/trunk-red.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

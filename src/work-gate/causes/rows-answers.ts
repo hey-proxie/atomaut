@@ -1,4 +1,4 @@
-import { waitingOn, todayIso, ANSWER_PREFIX, answersOwedBy, bareAnswerLabel } from "../../waiting-condition.ts";
+import { waitingOn, todayIso, ANSWER_PREFIX, answersOwedBy, bareAnswerLabel } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL, BLOCKED_LABEL } from "../../project/project-vocabulary.ts";
 import { readUnlessRefused } from "../../ticket-port/rows-by-label.ts";

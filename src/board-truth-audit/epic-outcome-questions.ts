@@ -2,8 +2,8 @@
  * The epic questions of the board-truth audit: an epic whose children are all closed though a wait still holds it, and a closed child that is not a build row and carries no chairman ruling.
  */
 
-import { conditionHolds, declaredWaitsOf, waitItemOf } from "../wait-condition.ts";
-import { notBeforeDate, notBeforeIso } from "../waiting-condition.ts";
+import { conditionHolds, declaredWaitsOf, waitItemOf } from "../holds/wait-condition.ts";
+import { notBeforeDate, notBeforeIso } from "../holds/waiting-condition.ts";
 import { CHILD_QUESTIONS, QUESTIONS, type BoardFacts, type BoardRow, type Finding } from "./board-truth-shapes.ts";
 import { epicAllClosed, finding, labelsOf, nonBuildKindOf, rulingUrlsOf } from "./row-readings.ts";
 

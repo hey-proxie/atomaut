@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the tick reads the wait's referent from the fake code host's world and is handed a fake `release`, and the one test that runs `pr-hold.ts` (a CLI, so a process) puts a fake `gh` first on its PATH.
 /**
- * `src/wait-condition.ts`'s `liftableHolds` and `src/work-gate/org-health.ts`'s `liftResolvedHolds`, #3364: THE GATE LIFTS A HOLD WHOSE `Waiting-for: merged|closed` IS TRUE, instead of
+ * `src/holds/wait-condition.ts`'s `liftableHolds` and `src/work-gate/org-health.ts`'s `liftResolvedHolds`, #3364: THE GATE LIFTS A HOLD WHOSE `Waiting-for: merged|closed` IS TRUE, instead of
  * waking a busy session to remove one label.
  *
  * THE INCIDENT (retro 2026-10-04): on 2026-10-03 `staleWaitOrders` woke a session eight times to remove one `hold:*` label from a pull request whose blocker had closed, and the
@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { WAIT_FIELDS, WAIT_MARKER, waitItemOf, staleWaits, liftableHolds } from "../wait-condition.ts";
+import { WAIT_FIELDS, WAIT_MARKER, waitItemOf, staleWaits, liftableHolds } from "../holds/wait-condition.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { staleWaitOrders, waitTickFacts, orgHealthNow } from "../work-gate/org-health.ts";

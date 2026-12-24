@@ -2,8 +2,8 @@
  * The wait questions of the board-truth audit: a `parked` row whose wait is already true or whose date has passed, and a `parked` row that names no condition the gate can read.
  */
 
-import { conditionHolds, declaredWaitsOf, waitItemOf } from "../wait-condition.ts";
-import { notBeforeDate, notBeforeIso } from "../waiting-condition.ts";
+import { conditionHolds, declaredWaitsOf, waitItemOf } from "../holds/wait-condition.ts";
+import { notBeforeDate, notBeforeIso } from "../holds/waiting-condition.ts";
 import { ANSWER_PREFIX, BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { QUESTIONS, type BoardFacts, type BoardRow, type Finding } from "./board-truth-shapes.ts";
 import { finding, labelsOf } from "./row-readings.ts";

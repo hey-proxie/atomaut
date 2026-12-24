@@ -2,7 +2,7 @@
 // no-token: gh
 /**
  * HEY-305: THE ARM JOB MUST NOT ARM A PULL REQUEST A PERSON HOLDS. A dispatch can wait minutes for a runner (23:29:50 to 23:32:51 on #2603) and act on a pull request a person has drafted meanwhile, before the board's `hold:board`
- * label is on it. The job checks out no code, so the rule of `src/person-hold.ts` is written in its `jq`: this file runs the step's own `run:` text, with `gh` replaced by a stub, against the same table of cases.
+ * label is on it. The job checks out no code, so the rule of `src/holds/person-hold.ts` is written in its `jq`: this file runs the step's own `run:` text, with `gh` replaced by a stub, against the same table of cases.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
-import { AT_2328, BOARD, HEAD, HOLD_CASES, type HoldCase } from "../person-hold.fixtures.ts";
+import { AT_2328, BOARD, HEAD, HOLD_CASES, type HoldCase } from "../holds/person-hold.fixtures.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "auto-arm.yml's arming step runs it");
 const WORKFLOW = fileURLToPath(new URL("../../.github/workflows/auto-arm.yml", import.meta.url));

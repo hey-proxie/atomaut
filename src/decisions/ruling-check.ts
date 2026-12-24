@@ -1,5 +1,5 @@
 // @ts-check
-import { parseWaits, conditionHolds, isItemWait } from "../wait-condition.ts";
+import { parseWaits, conditionHolds, isItemWait } from "../holds/wait-condition.ts";
 
 /** The grace a ruling gets before a failing check is offered, in minutes: the ruling's own to override (`--grace=`). */
 export const DEFAULT_GRACE_MINUTES = 20;
@@ -11,10 +11,10 @@ const PR_LABEL = "no-open-pr-label";
 const ROW_LABEL = "no-open-row-label";
 const EXCEPT = /\s+except\s+((?:#\d+(?:\s+|$))+)$/;
 
-export type Check = { kind: "ref", text: string, wait: import("../wait-condition.ts").ReadableWait } | { kind: "row-body", text: string, pattern: RegExp } | { kind: "pr-label", text: string, label: string } | { kind: "row-label", text: string, label: string, except: number[] };
+export type Check = { kind: "ref", text: string, wait: import("../holds/wait-condition.ts").ReadableWait } | { kind: "row-body", text: string, pattern: RegExp } | { kind: "pr-label", text: string, label: string } | { kind: "row-label", text: string, label: string, except: number[] };
 export type Ruling = { id: string, on: number, by: string, at: number, checks: string[], grace: number, resolved: boolean, offeredAt: number | null };
 /** what the check is read against: `null` is a list the tick could not read */
-export type World = { rows: import("../wait-condition.ts").WaitItem[] | null, prs: import("../wait-condition.ts").WaitItem[] | null, facts: import("../wait-condition.ts").WaitFacts };
+export type World = { rows: import("../holds/wait-condition.ts").WaitItem[] | null, prs: import("../holds/wait-condition.ts").WaitItem[] | null, facts: import("../holds/wait-condition.ts").WaitFacts };
 export type Reading = { verdict: "pass" | "fail" | "unknown", failing: string[] };
 
 /**
@@ -141,7 +141,7 @@ export function evaluateCheck(check: Check, { rows, prs, facts }: World): Readin
  * @param item the row or pull request to test
  * @returns whether the item offends the check
  */
-function offends(check: Exclude<Check, { kind: "ref"; }>, item: import("../wait-condition.ts").WaitItem): boolean {
+function offends(check: Exclude<Check, { kind: "ref"; }>, item: import("../holds/wait-condition.ts").WaitItem): boolean {
   if (check.kind === "row-body") return check.pattern.test(item.body);
   if (check.kind === "pr-label") return item.labels.includes(check.label);
   return item.labels.includes(check.label) && !check.except.includes(item.number);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { waitingOn, todayIso } from "../waiting-condition.ts";
+import { waitingOn, todayIso } from "../holds/waiting-condition.ts";
 import { lookup, gh } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";

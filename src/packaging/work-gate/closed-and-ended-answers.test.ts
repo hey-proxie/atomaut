@@ -10,7 +10,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { ownerOfPr } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { answerOrders, withAnswerLabel, rowsOwingAnswers, readClosedAnswerRows, withoutEndedAnswerSessions, endedSessionLabels } from "../../work-gate/causes/rows-answers.ts";
 import { withEndedLabels, withPrOwners } from "../../work-gate/pr-owners.ts";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";

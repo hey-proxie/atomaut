@@ -1,5 +1,5 @@
 /** The orders that wake the session which asked a question once its answer label is removed: the answer is the removal, read from the row's timeline. */
-import { ANSWER_GIVEN_WINDOW_MS, ANSWER_PREFIX, answersGiven } from "../../waiting-condition.ts";
+import { ANSWER_GIVEN_WINDOW_MS, ANSWER_PREFIX, answersGiven } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
 import { defaultRun, readWithFirstWaveTogether, repoNow, runBatch } from "../reads/read-memo-and-exit.ts";

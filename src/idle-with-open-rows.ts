@@ -4,8 +4,8 @@
  */
 import { CLAIM_LABEL, STATE_LABELS } from "./claims/claim-labels.ts";
 import { SESSION_PREFIX, LANE_PREFIX } from "./project/project-vocabulary.ts";
-import { waitingOn } from "./waiting-condition.ts";
-import { parseWaits } from "./wait-condition.ts";
+import { waitingOn } from "./holds/waiting-condition.ts";
+import { parseWaits } from "./holds/wait-condition.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
 /**

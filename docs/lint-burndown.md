@@ -203,6 +203,6 @@ Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
 82. `src/work-gate/causes/rows-claims.ts` (623, 9)
 83. `src/board/board-snapshot-scope.ts` (590, 9)
 84. `src/spec-lint.ts` (654, 8)
-85. `src/waiting-condition.ts` (558, 9)
+85. `src/holds/waiting-condition.ts` (558, 9)
 86. `src/org-retro/journal-stats-and-verdicts.ts` (626, 8)
-87. `src/wait-condition.ts` (516, 9)
+87. `src/holds/wait-condition.ts` (516, 9)

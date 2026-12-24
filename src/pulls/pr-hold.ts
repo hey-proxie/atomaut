@@ -65,7 +65,7 @@ import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REARM_LABEL, HOLD_PREFIX, holdersOf } from "./pr-hold-state.ts";
 import { rows } from "../plugins/rows.ts";
-import { WAIT_MARKER } from "../wait-condition.ts";
+import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "../pr-hold/host-reads.ts";
 import { disarmAutoMerge, rearmAfterRelease, writeRawLabel } from "../pr-hold/auto-merge-steps.ts";
 import type { HeldPr } from "../pr-hold/host-reads.ts";

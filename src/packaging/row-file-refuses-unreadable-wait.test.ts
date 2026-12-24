@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { promoteRefusalReason } from "../row-file/roadmap-and-milestone-checks.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { WAIT_STATES, parseWaits } from "../wait-condition.ts";
+import { WAIT_STATES, parseWaits } from "../holds/wait-condition.ts";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";
 
 const COMPLETE_BODY = "## Region\n\nscripts/foo.ts\n\n"

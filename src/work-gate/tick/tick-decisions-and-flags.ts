@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { todayIso } from "../../waiting-condition.ts";
+import { todayIso } from "../../holds/waiting-condition.ts";
 import { ownerlessRedPrs } from "../pr-orders.ts";
 import { readLabJobRecords, readDispatchedLabJobs } from "../lab-job-orders.ts";
 import { declaresReadyWhenUnblocked, githubReadyIo, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "../ready-when-unblocked.ts";

@@ -5,7 +5,7 @@
  *
  * @module
  */
-import type { HoldEvent } from "./plugins/contracts/code-host-rows.ts";
+import type { HoldEvent } from "../plugins/contracts/code-host-rows.ts";
 
 /** A person's hold: who made it (null when the code host does not name them), how, and when. */
 export type PersonHold = Readonly<{ by: string | null; how: "draft" | "dequeue"; at: string }>;

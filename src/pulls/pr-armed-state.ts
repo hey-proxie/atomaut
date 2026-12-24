@@ -3,7 +3,7 @@
  */
 import { delegate, delegates } from "../plugins/rows.ts";
 import { boardAccounts } from "../board/board-accounts.ts";
-import { personHoldOf, personHoldWords } from "../person-hold.ts";
+import { personHoldOf, personHoldWords } from "../holds/person-hold.ts";
 import type { QueueEjection } from "../plugins/contracts/code-host-rows.ts";
 
 /**

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { todayIso } from "../waiting-condition.ts";
+import { todayIso } from "../holds/waiting-condition.ts";
 import { subjectRef } from "../review/review-attribution.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
 import { ghQueueTick } from "../gh-ledger/queue-tick.ts";
@@ -81,7 +81,7 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1],
   { prs, otherScopes, seams = {}, waitFacts = null }: { prs: Parameters<typeof claimStallsNow>[2]["prs"]; otherScopes: ReturnType<typeof readOtherScopes>;
     seams?: Pick<NonNullable<Parameters<typeof claimStallsNow>[2]>, "tick" | "merged" | "elsewhere" | "log"> &{ run?: (args: string[], repo?: string) => string; openRowsPaced?: boolean; };
-    waitFacts?: import("../wait-condition.ts").WaitFacts | null; }): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
+    waitFacts?: import("../holds/wait-condition.ts").WaitFacts | null; }): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
   let claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined;
   const { run, openRowsPaced = false, ...stubs } = seams;
   const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,

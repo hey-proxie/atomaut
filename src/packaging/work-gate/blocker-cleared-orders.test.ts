@@ -11,7 +11,7 @@ import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-decl
 import { blockerClearedOrders } from "../../work-gate.ts";
 import { unclaimedBlockerClearedOrders, unclaimedClearings, promotionAskWindow, readRecentlyClosed, PROMOTION_ASK_OFFSETS_MS, PROMOTION_ASK_PERIOD_MS } from "../../work-gate/causes/rows-blocker-cleared.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { readLedger } from "../../wake/session-endings.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";

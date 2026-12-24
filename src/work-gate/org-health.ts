@@ -9,7 +9,7 @@ import { readLatestMerge, readTeamAccess, readReleaseRuns, readReleaseFailures }
 import { readFleetBuildIncidents } from "../org-health/fleet-build-readings.ts";
 import { readRulings, unreadableLine, rulingTick } from "../decisions/ruling-record.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { waitItemOf, parseWaits, isItemWait } from "../wait-condition.ts";
+import { waitItemOf, parseWaits, isItemWait } from "../holds/wait-condition.ts";
 import { rows } from "../plugins/rows.ts";
 import { mergeRepositories } from "./org-health/tick-read-scope.ts";
 import { type BoardTruthInput, boardTruthEffect, readBoardGh } from "./org-health/board-truth-step.ts";
