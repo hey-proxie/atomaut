@@ -19,6 +19,8 @@ import { answer, type Answer } from "./pool-answer.ts";
 import { readPaneTail } from "./pool-pane-read.ts";
 import { type PaneInput, typeIntoPane } from "./pool-pane-input.ts";
 import { close } from "./pool-settle.ts";
+import { followingOf } from "./followed-pulls/following.ts";
+import { lookAtFollowed } from "./followed-pulls/look.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
 import { tick, quickWatch, watchFeedback } from "./pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
@@ -108,9 +110,10 @@ function runPaneActions(ctx: PoolContext) {
 function reviewActions(ctx: PoolContext) {
   return {
     review: (url: string, how: Readonly<{ restart: boolean }>) => reviewByHand(ctx, url, how),
+    following: followingOf(ctx),
     releaseReviewers: () => releaseReviewers(ctx),
     reviewNewHeads: () => reviewNewHeads(ctx),
-    startGreenReviewers: () => startGreenReviewers(ctx),
+    startGreenReviewers: () => startGreenThenFollowed(ctx),
     pullReviews: () => pullReviewsOf(ctx),
     claimWarning: () => claimWarningOf(ctx),
     reviewerState: () => ctx.reviewerState,
@@ -162,6 +165,18 @@ function runStatusReads(ctx: PoolContext) {
     endStarts: () => stopStartWatch(ctx),
     settleCloses: (limitMs: number) => closesSettledWithin(ctx, limitMs),
   };
+}
+
+/**
+ * The board's look for green heads, and then its look at the pull requests a person handed it, which reads what the first has just read. The second is made when the first throws too.
+ * @param ctx the board
+ */
+async function startGreenThenFollowed(ctx: PoolContext): Promise<void> {
+  try {
+    await startGreenReviewers(ctx);
+  } finally {
+    await lookAtFollowed(ctx);
+  }
 }
 
 function stopStartWatch(ctx: PoolContext): void {

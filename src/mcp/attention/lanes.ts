@@ -3,7 +3,7 @@
  * `needs_attention`'s four lanes (HEY-160). "Needs you" had grown to about 90 items, and most were not a person's decision: a finding held by the daily cap is filed on a later day by itself, and a long wait is the managing agent's to watch.
  * Only the first lane counts as needs you.
  *
- * - `needs-you`: a person must decide or act: a session ask, a trust defect, a Needs-you card, the host's Claude login, a repository the board holds, a new-ticket request that failed for good, and a finding held for an escalation item.
+ * - `needs-you`: a person must decide or act: a session ask, a trust defect, a Needs-you card, the host's Claude login, a repository the board holds, a new-ticket request that failed for good, a pull request a person handed the board (`follow_pr`) that is red, conflicts, or has a review that asks for changes or a decision, and a finding held for an escalation item.
  * - `findings-waiting`: every other held filing, which the board files itself or a person releases.
  * - `health`: the board or its tracker is not working as it should.
  * - `watching`: every other kind, which the managing agent acts on with the tool the item names, and a kind a newer board serves that this version does not know.
@@ -15,7 +15,7 @@ export const ATTENTION_LANES = ["needs-you", "watching", "health", "findings-wai
 export type AttentionLane = (typeof ATTENTION_LANES)[number];
 
 /** The kinds of item that wait on a person. */
-const NEEDS_YOU: ReadonlySet<string> = new Set(["session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "request-failed"]);
+const NEEDS_YOU: ReadonlySet<string> = new Set(["session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "request-failed", "followed-pull"]);
 
 /** The kinds of item that say the board or its tracker is not working as it should. */
 const HEALTH: ReadonlySet<string> = new Set(["tracker-full", "workflow-not-starting", "not-starting", "run-frozen"]);
