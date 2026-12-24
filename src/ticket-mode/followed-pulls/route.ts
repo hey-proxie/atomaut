@@ -24,10 +24,11 @@ const refuse = (status: number, error: string): Answer => [status, { error }];
  * @param request the request's method, path and JSON body
  */
 export async function followRoute(deps: FollowRouteDeps, request: PullRerunRequest): Promise<Answer | undefined> {
-  const asked = `${request.method} ${request.path}`;
-  if (asked !== "GET /api/pulls/followed" && asked !== "POST /api/pulls/follow") return undefined;
+  const { method, path, body } = request;
+  const isList = method === "GET" && path === "/api/pulls/followed";
+  if (!isList && !(method === "POST" && path === "/api/pulls/follow")) return undefined;
   if (deps.following === undefined) return refuse(501, "this board's pool follows no pull request by hand");
-  return request.method === "GET" ? [200, { pulls: deps.following.list() }] : change(deps, deps.following, request.body);
+  return isList ? [200, { pulls: deps.following.list() }] : change(deps, deps.following, body);
 }
 
 /** Start or end the following `body` asks for, through `following`, its reference read with `deps`. */
