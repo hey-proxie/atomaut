@@ -4,9 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { answerPrompt, decide, mayAnswer, messageOf, replyOf, resultOf, SOURCE_CHARS, sourcesFor, UnreadableSource, type Source } from "./auto-answer.ts";
-import type { Entry, Outcome } from "./queue/queue-entries-and-outcomes.ts";
+import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
 const ON = { on: true, threshold: 0.9, model: "haiku" };
 const ticket = { key: "A11-2", title: "t", description: "Do the thing.", url: "https://linear.app/x/A11-2", branch: "b", status: "s", statusOrder: 0, team: "A11", project: null, priority: 0 } as Entry["ticket"];

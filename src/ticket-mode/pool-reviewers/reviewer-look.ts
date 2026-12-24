@@ -11,7 +11,7 @@ import { type PullRead } from "../board-view/pull-review-state.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
-import { decisionsOf } from "../ticket-decisions.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { decisionAskedOf, heldBy, recordRefusedRereview } from "../pool-standoff.ts";
 import { unpostedRereviewOf } from "../pool-rereview-unposted.ts";
 import { carryEqualPatchApproval } from "../pool-equal-patch.ts";

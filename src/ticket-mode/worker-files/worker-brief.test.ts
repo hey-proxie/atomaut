@@ -3,7 +3,7 @@
 /** The worker's brief: its ticket, parent, files, checks, connectors, blockers, machine notes, screenshots and the steps of a stacked or repeated run. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ESCALATION_RULE } from "../escalation.ts";
+import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { batchPlanBriefText, briefText, planBriefText, publishBriefText, reviewBriefText, writerBriefText } from "./worker-files.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { FAKE_TRACKER_WRITING } from "../../plugins/fakes/tracker.ts";

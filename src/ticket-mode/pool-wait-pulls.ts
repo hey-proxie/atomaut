@@ -7,7 +7,7 @@ import { log, messageOf, runMembers, runPlace, sameRun, updateEach } from "./poo
 import { sendToAgentAsync, utcClock } from "./pool-resume.ts";
 import { end, isRoundBeingChecked } from "./pool-settle.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";
-import { escalationReason } from "./escalation.ts";
+import { escalationReason } from "./decisions/escalation.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
 import { recordFed, recordOpened } from "./queue/queue-wait-pulls.ts";

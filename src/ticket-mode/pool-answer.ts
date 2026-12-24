@@ -1,8 +1,8 @@
 // @ts-check
 
 import { isParked } from "./board-view/pull-status-and-notes.ts";
-import { WHO_CHARS, withAnswer, UNNAMED } from "./answer-decision.ts";
-import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
+import { WHO_CHARS, withAnswer, UNNAMED } from "./decisions/answer-decision.ts";
+import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions/decisions-lock.ts";
 import { SETTLED, find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswer } from "./queue/auto-answer-record.ts";
 import { logAnswered, moveBriefing, movePlannerRead, recordAnswer, recordPersonAfterAuto } from "./queue/queue-answer.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSource, type Decided, type Source } from "./auto-answer.ts";
+import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSource, type Decided, type Source } from "./decisions/auto-answer.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";

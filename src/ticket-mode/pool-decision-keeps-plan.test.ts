@@ -8,7 +8,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { PLANNER } from "./pool-standoff-fixture.ts";
 import { stampedPlan } from "./plan-claims/plan-stamp.ts";
 import { descriptionHash } from "./ticket-source/ticket-read.ts";
-import { asksForReplan } from "./decisions-change.ts";
+import { asksForReplan } from "./decisions/decisions-change.ts";
 
 const KEY = "NBF-1";
 const BODY = "Fit the view.\n\n## Done-when\n\n- it fits";

@@ -10,7 +10,7 @@ import { parseCapDecision } from "../round-limits/cap-decision.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
 import { parseCycleDecision, parseCycleMark, relationsWords } from "../round-limits/cycle-decision.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
-import { escalationList } from "../escalation.ts";
+import { escalationList } from "../decisions/escalation.ts";
 import { PLAN_DIR } from "../worker-files/worker-files.ts";
 import { firstLine } from "./refusal.ts";
 import type { Judgment, OutcomeRead, StopIo } from "./stop-types.ts";

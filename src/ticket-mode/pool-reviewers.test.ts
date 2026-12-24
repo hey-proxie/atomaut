@@ -11,7 +11,7 @@ import { adoptRememberedReviewers, briefOf, rememberReviewers, reviewNewHeads } 
 import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { escalationList } from "./escalation.ts";
+import { escalationList } from "./decisions/escalation.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";

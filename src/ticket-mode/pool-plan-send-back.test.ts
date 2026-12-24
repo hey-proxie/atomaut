@@ -14,7 +14,7 @@ import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "./after-m
 import { CONVERT_TO_AGENT, MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
 import { clearRunDir } from "./pool-prepare.ts";
 import { waitingRuns } from "./session-asks/session-answers.ts";
-import { escalationReason, OFF_LIST_PREFIX } from "./escalation.ts";
+import { escalationReason, OFF_LIST_PREFIX } from "./decisions/escalation.ts";
 import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "./unrouted-waits/detect.ts";
 import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";

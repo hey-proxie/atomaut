@@ -1,9 +1,9 @@
 // @ts-check
 import { repeatedSince, retryLater } from "./accepted-writes/scope.ts";
-import { WHO_CHARS, withDecision, wordsOf } from "./answer-decision.ts";
+import { WHO_CHARS, withDecision, wordsOf } from "./decisions/answer-decision.ts";
 import { coveredBy } from "./board-filing/covering.ts";
 import type { ClosedAt } from "./tracker-upkeep/state.ts";
-import { firstLine, recordDecision } from "./decision-route.ts";
+import { firstLine, recordDecision } from "./decisions/decision-route.ts";
 import { badName, dateOf, nameOf } from "./pool-answer.ts";
 import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "./repo-holds/owning-board.ts";
 import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "./ticket-source/source.ts";

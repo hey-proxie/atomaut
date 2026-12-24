@@ -12,7 +12,7 @@ import { FILING_LEDGER_FILE } from "../board-filing/ledger.ts";
 import { MARKS_FILE } from "../board-filing/marks.ts";
 import { CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
 import { CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
-import { DECISIONS_ROUND_FILE } from "../decisions-files.ts";
+import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { IDLE_FILL_FILE } from "../idle-fill/ledger.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../pull-opening/local-review-record.ts";
 import { OPERATOR_LEDGER_FILE } from "../operator/ledger.ts";

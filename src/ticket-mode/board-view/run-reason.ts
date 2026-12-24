@@ -12,7 +12,7 @@ import { clockOf, shortVersion, versionLine, type UpdateView } from "./update-ba
 import { ticketChangeLine } from "./ticket-change.ts";
 import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
 import { rereviewingLine } from "./rereviewing.ts";
-import { boardStopReason, itemAsked } from "../escalation.ts";
+import { boardStopReason, itemAsked } from "../decisions/escalation.ts";
 
 /** The words a card's reason line says for an answered run, in place of its question. */
 const ANSWER_LINE: Readonly<Record<Exclude<PullAnswer, "cleared">, string>> = { approved: "Approved", answered: "Answered: awaiting review" };

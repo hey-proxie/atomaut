@@ -4,7 +4,7 @@
  * `ticket` or `finding` is wanted or needed, or opens with `No further ticket` followed by nothing or by the kind. A `Behaviour` section describes the product and declines nothing. The kind is what follows `for`, `about`, `on` or `of`. A kind that holds a name (in backticks, a path, or a word with an inner capital or underscore) is told by the name; one that holds none by half of its words; and a sentence that
  * names no kind, or only "this kind", declines every finding of the ticket. A declined finding is listed as dropped, and a release files it. PURE.
  */
-import { linesOf, sectionEnd } from "../../ticket-decisions.ts";
+import { linesOf, sectionEnd } from "../../decisions/ticket-decisions.ts";
 import { tokensOf } from "../held.ts";
 import { pathsIn, type Text } from "./subject.ts";
 

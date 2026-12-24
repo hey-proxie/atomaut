@@ -7,7 +7,7 @@ import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
-import { decisionNoteOf, isDecisionVerdictNote } from "../decision-verdict.ts";
+import { decisionNoteOf, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { type Noted, recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";

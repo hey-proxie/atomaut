@@ -15,7 +15,7 @@ import { holdingClaim, type Wait, waitKept } from "../host-pressure/pool-fit.ts"
 import { ticketRunKeys } from "../host-pressure/run-keys.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
-import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../ticket-decisions.ts";
+import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decisions/ticket-decisions.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { asksNothingOfReviewer } from "../round-limits/standoff-words.ts";
 import type { StartHow } from "../../plugins/contracts/reviewer.ts";

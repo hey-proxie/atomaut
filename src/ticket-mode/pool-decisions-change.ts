@@ -2,8 +2,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
-import { asksForWork, decisionsChange } from "./decisions-change.ts";
-import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
+import { asksForWork, decisionsChange } from "./decisions/decisions-change.ts";
+import { DECISIONS_ROUND_FILE } from "./decisions/decisions-files.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { update } from "./pool-state.ts";
 import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound, holdSessionDecision } from "./queue/queue-decisions.ts";

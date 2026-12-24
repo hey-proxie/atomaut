@@ -16,7 +16,7 @@ import { endSettledRound, lastEndOf, queuedRounds, type Settlement, waitsOnlyFor
 import type { ApprovedPull } from "../queue/run-log.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port/reviewer-port.ts";
-import { decisionsOf } from "../ticket-decisions.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { type TicketRead, ticketReadOf } from "../ticket-source/ticket-read.ts";
 
 /** What each open pull request of a round is judged by: the run's ticket, the Decisions its reviewer is to have been briefed with, and when the run last ended. */

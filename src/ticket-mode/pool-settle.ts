@@ -8,7 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { noteWorking } from "./queue/queue-transitions.ts";
 import { outcomeWritten } from "./pool-outcome.ts";
 import { writtenStep } from "./ticket-source/outcome.ts";
-import { mayAnswer } from "./auto-answer.ts";
+import { mayAnswer } from "./decisions/auto-answer.ts";
 import { answerBeforeParking } from "./pool-auto-answer.ts";
 import { logEvent, logHas } from "./queue/run-log.ts";
 import { recordCurrentStep } from "./queue/queue-run-detail.ts";

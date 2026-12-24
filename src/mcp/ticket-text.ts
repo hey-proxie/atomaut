@@ -9,7 +9,7 @@
  * they do not fit, and then cuts the rest of the description to what is left. The newest three comments follow. Whatever is cut, the last line says that `detail: true` gives all of it.
  */
 import type { TextComments, TicketTextRead } from "../ticket-mode/tracker-read-route.ts";
-import { type Line, linesOf, sectionEnd } from "../ticket-mode/ticket-decisions.ts";
+import { type Line, linesOf, sectionEnd } from "../ticket-mode/decisions/ticket-decisions.ts";
 import type { BoardClient } from "./board-client.ts";
 import type { EntryRead } from "./board-reads.ts";
 import { agoWords, capText, CONCISE_BYTES, detailText, oneLine, type TrimmableList } from "./cap.ts";

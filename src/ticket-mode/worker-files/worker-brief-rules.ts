@@ -4,7 +4,7 @@
  * The worker brief's rules, one text per rule: what a worker does at its end, with a stop, a choice or a proposed edit, and what it does with its own processes and its steps.
  */
 
-import { ESCALATION_RULE } from "../escalation.ts";
+import { ESCALATION_RULE } from "../decisions/escalation.ts";
 
 /**
  * When a worker writes `done`, `checked` and `needs-human` (A11-91). `done` completes the ticket on the board, so it is written only when every Done-when

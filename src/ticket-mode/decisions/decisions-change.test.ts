@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { asksForWork, DECISIONS_CHANGED, decisionsChange, linesToQuote, recordsStartAnywayOnly, saysWhy, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
-import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
-import type { Ticket } from "./ticket-source/source.ts";
-import { ticketReadOf } from "./ticket-source/ticket-read.ts";
-import { reviewBriefText } from "./worker-files/worker-files.ts";
+import { MAX_STOP_REFUSALS, stopVerdict } from "../hook.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import { reviewBriefText } from "../worker-files/worker-files.ts";
 
 const BEFORE = "Rework the merge flow.\n\n## Done-when\n\n- it merges\n\n## Decisions (the chairman, 2026-10-24)\n\n- Keep the ruleset.\n";
 const NEW_LINE = "- Private repositories get a merge bot, not a ruleset.";

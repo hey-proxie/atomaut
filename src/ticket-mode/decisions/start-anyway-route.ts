@@ -3,9 +3,9 @@
 import { type DecisionDeps, type DecisionWritten, recordDecision } from "./decision-route.ts";
 import { START_ANYWAY_MARK } from "./decisions-change.ts";
 import { WHO_CHARS } from "./answer-decision.ts";
-import { ANSWER_CHARS, badName } from "./pool-answer.ts";
-import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { heldOverlap, startAnyway } from "./queue/queue-transitions.ts";
+import { ANSWER_CHARS, badName } from "../pool-answer.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { heldOverlap, startAnyway } from "../queue/queue-transitions.ts";
 
 /** What the route needs beside the tracker: the queue as it is now, and the board's own override of a queued run's overlap. */
 export type StartAnywayDeps = DecisionDeps & Readonly<{ queue: () => Queue; start: (key: string) => Promise<void> }>;

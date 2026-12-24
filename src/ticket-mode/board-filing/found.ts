@@ -16,7 +16,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { escalationItem } from "../escalation.ts";
+import { escalationItem } from "../decisions/escalation.ts";
 import { TEXT_CHARS, TITLE_CHARS } from "../tracker-write-route.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { isSeverity, SEVERITIES, type Severity } from "./drain-order.ts";

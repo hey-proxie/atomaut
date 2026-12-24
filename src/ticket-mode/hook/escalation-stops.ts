@@ -3,7 +3,7 @@
  */
 import { join } from "node:path";
 import { parseFindingsGiven } from "../plan-claims/blocker-findings-check.ts";
-import { escalationItem, offListRefusal, questionEscalation } from "../escalation.ts";
+import { escalationItem, offListRefusal, questionEscalation } from "../decisions/escalation.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import type { Wait } from "../wait-on/wait-types.ts";
 import { FINDINGS_GIVEN_FILE, OUTCOME_FILE, PUBLISH_FILE, QUESTION_FILE, TALK_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";

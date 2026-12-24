@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AGREEMENT_BAR, judgementOf, judgePrompt, meetsBar, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf, type CaseResult, type Judge, type PublicResult, type ReplayCase } from "./auto-answer-replay.ts";
-import { SCHEMA } from "./config-schema/config-schema.ts";
-import { DEFAULT_AUTO_ANSWER, parseTicketSettings } from "./settings/settings.ts";
+import { SCHEMA } from "../config-schema/config-schema.ts";
+import { DEFAULT_AUTO_ANSWER, parseTicketSettings } from "../settings/settings.ts";
 
 const sources = [{ label: "the parent ticket A11-429", url: "https://linear.app/x/A11-429", text: "**Repository:** agent-org" }];
 const asked = (over: Partial<ReplayCase> = {}): ReplayCase => ({ ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", question: "Which repository?", personAnswer: "agent-org", sources, ...over });
@@ -76,7 +76,7 @@ test("A11-438: the checked-in result carries no question, answer or reason, only
   assert.deepEqual(scoreOf(publicResultOf(full).results), full.score, "the score reads the same from it");
 });
 
-const stored = JSON.parse(readFileSync(new URL("../../evals/auto-answer/result.json", import.meta.url), "utf8")) as PublicResult;
+const stored = JSON.parse(readFileSync(new URL("../../../evals/auto-answer/result.json", import.meta.url), "utf8")) as PublicResult;
 
 test("A11-438: the key is on by default exactly when the stored replay meets the bar, and the stored score and verdict are the ones its results give", () => {
   assert.deepEqual(stored.score, scoreOf(stored.results), "the stored score is its results' score");

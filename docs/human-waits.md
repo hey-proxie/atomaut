@@ -1,6 +1,6 @@
 # Every place the board hands work to a person (A11-462)
 
-Only the escalation list reaches a person (`src/ticket-mode/escalation.ts`, A11-257): `outward`, `access`, `discard`, `frozen`, `legal`, `reserved`, `contradicts`. This page lists every path in the code that parks work for a person, what triggers it, and whether it is an item of the list. A path that is **not** on the list needs an automatic fallback: a retry, a fresh agent, a check the board runs, or the planner deciding. Where a path is on the list, nothing changes.
+Only the escalation list reaches a person (`src/ticket-mode/decisions/escalation.ts`, A11-257): `outward`, `access`, `discard`, `frozen`, `legal`, `reserved`, `contradicts`. This page lists every path in the code that parks work for a person, what triggers it, and whether it is an item of the list. A path that is **not** on the list needs an automatic fallback: a retry, a fresh agent, a check the board runs, or the planner deciding. Where a path is on the list, nothing changes.
 
 Audited at `8eaf37363` (main). Lines are the site of the hand-off and can move by a few lines; search the named function when they do. Paths are under `src/ticket-mode/` unless they start with `src/` or `plugins/`.
 

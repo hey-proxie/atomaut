@@ -1,7 +1,7 @@
 /** The rules a planner is briefed with: After-merge moves, blocked-by sections, the Paths and step sections of a plan, and the decisions it takes itself. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ESCALATION_RULE } from "../escalation.ts";
+import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { MOVE_RULE } from "../after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { BLOCKED_BY_RULE } from "../plan-claims/plan-blockers.ts";

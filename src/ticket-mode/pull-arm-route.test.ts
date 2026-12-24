@@ -9,7 +9,7 @@ import { testEach } from "../lib/test-each.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost, type FakePull } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { holdDecisions, releaseDecisions } from "./decisions-lock.ts";
+import { holdDecisions, releaseDecisions } from "./decisions/decisions-lock.ts";
 import { pullArmRoute } from "./pull-arm-route.ts";
 import type { PullRouteDeps } from "./pull-route.ts";
 import { REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";

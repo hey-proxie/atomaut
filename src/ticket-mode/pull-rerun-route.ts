@@ -17,7 +17,7 @@
  */
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
-import { firstLine } from "./decision-route.ts";
+import { firstLine } from "./decisions/decision-route.ts";
 import { type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
 
 type Body = Readonly<Record<string, unknown>>;

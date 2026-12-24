@@ -19,7 +19,7 @@
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes.ts";
 import type { ConnectionsRead } from "../remote-access/connections.ts";
-import { firstLine, recordDecision } from "../decision-route.ts";
+import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { nameOf } from "../pool-answer.ts";
 import { clearMove, type Entry, find, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ticket-source/source.ts";

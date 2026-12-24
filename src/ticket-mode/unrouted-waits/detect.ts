@@ -1,5 +1,5 @@
 // @ts-check
-import { escalationItem, type EscalationItem } from "../escalation.ts";
+import { escalationItem, type EscalationItem } from "../decisions/escalation.ts";
 import { verdictNote, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { holderMove, waitTarget } from "../board-view/long-waits.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";

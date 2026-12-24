@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { END_AT_PUSH } from "../../ticket-mode/hook/ci-wait.ts";
-import { escalationList } from "../../ticket-mode/escalation.ts";
+import { escalationList } from "../../ticket-mode/decisions/escalation.ts";
 import { houseNotes, REVIEW_NOTES, WORKER_NOTES } from "./house-notes.ts";
 
 const HOME = "/home/me";

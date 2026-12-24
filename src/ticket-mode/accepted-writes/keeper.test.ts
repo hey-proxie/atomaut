@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { holdsDecision } from "../answer-decision.ts";
+import { holdsDecision } from "../decisions/answer-decision.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { createKeeper, type KeeperDeps } from "./keeper.ts";
 import { deferred } from "./deferred.ts";

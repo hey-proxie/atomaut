@@ -36,7 +36,7 @@ import { paneShowsBackground } from "./background-work/background-work.ts";
 import { transcriptBackground } from "./background-work/transcript-background.ts";
 import { BACKGROUND_WAIT_MS, deadlineOf } from "./wait-on/wait-note.ts";
 import { subjectOf } from "./wait-on/wait-types.ts";
-import { escalationReason } from "./escalation.ts";
+import { escalationReason } from "./decisions/escalation.ts";
 import { restartReviewersAfter } from "./reviewer-after-restart/restart-reviewers.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { readRestartOwed, readRestartRecord, restartsPath, settleOwed, settleResumed, settleRun, type Restart, type RestartRead } from "./pool-resume/restart-reading.ts";

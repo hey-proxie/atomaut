@@ -1,6 +1,6 @@
 // @ts-check
 /** This module is pure: it reads the plan's text and does nothing else. */
-import { linesOf, sectionEnd } from "../ticket-decisions.ts";
+import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
 
 /** A heading of level 2 to 4 that opens one of the plan's two decision sections: the group is the hashes, which give its level. */
 const DECISION_SECTION = /^(#{2,4})\s+(?:key decisions|decisions made without a person)\b/i;

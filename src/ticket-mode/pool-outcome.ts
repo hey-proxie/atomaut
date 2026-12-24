@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { isStale, rereadOutcome } from "./ticket-source/outcome.ts";
-import { escalationReason } from "./escalation.ts";
+import { escalationReason } from "./decisions/escalation.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import type { BaseMergeStep } from "./queue/run-log.ts";
 

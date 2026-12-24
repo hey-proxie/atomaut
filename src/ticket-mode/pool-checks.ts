@@ -2,7 +2,7 @@
 import type { FailingCheck, PullFeedback } from "../plugins/contracts/code-host.ts";
 import type { Flake } from "./pull-reading/flakes.ts";
 import { callsUnrelated, saysUnrelated } from "./pr-state-machine/failure-words.ts";
-import { decisionsOf } from "./ticket-decisions.ts";
+import { decisionsOf } from "./decisions/ticket-decisions.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { type CheckHead } from "./board-view/view-types-and-filters.ts";
 import { NO_FOREIGN_REDS, type ForeignReds, type ForeignRedsRead } from "./pool-foreign-checks.ts";

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { ACCESS_EVIDENCE_SENTENCE, ESCALATION_RULE } from "./escalation.ts";
+import { ACCESS_EVIDENCE_SENTENCE, ESCALATION_RULE } from "./decisions/escalation.ts";
 import { claimsLostPush, gitErrorText, isAccessRefusal, isPullQueuedRefusal, pullSettledPrompt, PUSH_ERROR_CHARS, PUSH_TRIES } from "./pool-push-check.ts";
 import { logOf } from "./queue/run-log.ts";
 import { ticketDir, ticketFolder } from "./ticket-source/ticket-paths.ts";

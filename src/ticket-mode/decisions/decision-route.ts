@@ -1,9 +1,9 @@
 // @ts-check
-import { repeatedSince, retryLater } from "./accepted-writes/scope.ts";
+import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
 import { holdsDecision, lastHeading, WHO_CHARS, withDecision } from "./answer-decision.ts";
-import { ANSWER_CHARS, badName, dateOf, nameOf } from "./pool-answer.ts";
+import { ANSWER_CHARS, badName, dateOf, nameOf } from "../pool-answer.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
-import type { Ticket, TicketSource } from "./ticket-source/source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { decisionEntryCount } from "./ticket-decisions.ts";
 
 /**

@@ -1,8 +1,8 @@
 // @ts-check
 /** module: the board's writes of a ticket's Decisions that a person asks for over the API: `decision`, and a `start-anyway` that gives a reason (HEY-297) */
 import { type DecisionDeps, decisionRoute } from "./decision-route.ts";
-import { decisionLanded } from "./pool-decisions-change.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { decisionLanded } from "../pool-decisions-change.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
 
 /** Whether the request writes a ticket's Decisions on a person's behalf: the `decision` route, and a `start-anyway` (the path's `verb`) whose `body` gives a reason. PURE. */

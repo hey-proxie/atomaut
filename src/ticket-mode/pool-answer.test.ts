@@ -2,10 +2,10 @@
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decisionsOf } from "./ticket-decisions.ts";
+import { decisionsOf } from "./decisions/ticket-decisions.ts";
 import { AnswerNotDelivered } from "./pool.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
-import { WHO_CHARS } from "./answer-decision.ts";
+import { WHO_CHARS } from "./decisions/answer-decision.ts";
 import { answerFixture } from "./pool-answer-fixture.ts";
 import { descriptionHash } from "./ticket-source/ticket-read.ts";
 import { logOf } from "./queue/run-log.ts";

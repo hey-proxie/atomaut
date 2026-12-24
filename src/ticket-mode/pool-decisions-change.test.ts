@@ -8,9 +8,9 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { ARM, FIRST_FLOW_NOTE, MINUTE as MIN, NO_FLOW } from "./board-view/not-merging.test.support.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { DECISIONS_CHANGED } from "./decisions-change.ts";
+import { DECISIONS_CHANGED } from "./decisions/decisions-change.ts";
 import { droppedRoundSignals } from "./dropped-rounds/detect.ts";
-import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
+import { DECISIONS_ROUND_FILE } from "./decisions/decisions-files.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { settled } from "./pool-standoff-fixture.ts";
 

@@ -3,12 +3,12 @@
 /** module: HEY-297 -- a Start anyway that says why records the reason in the ticket's Decisions, then starts the run */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
-import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "./queue/queue-transitions.ts";
-import { emptyQueue } from "./queue-store/queue.ts";
-import type { Ticket, TicketSource } from "./ticket-source/source.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "../queue/queue-transitions.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
 
 const NOW = new Date(2026, 11, 22, 12).getTime();

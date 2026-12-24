@@ -1,7 +1,7 @@
 // @ts-check
 import { closeCheck, evidenceRefusal, isUnmigrated, type CheckRecord, type ChecksFile, type PlannedCheck } from "./checks.ts";
 import { plannedFrom, PLANNED_EVIDENCE_CHARS } from "./plan-section.ts";
-import { ESCALATION_IDS } from "../escalation.ts";
+import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { OBSERVE_FORMS } from "./observe.ts";
 import { capabilityOf, CAPABILITY_CHARS } from "./capability.ts";
 import { MAX_READS_AGAIN } from "./read-again.ts";

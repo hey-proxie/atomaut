@@ -1,8 +1,8 @@
 import type { Reply } from "../plugins/contracts/code-host.ts";
 import { attemptAsync } from "../lib/attempt.ts";
-import { withDecision } from "./answer-decision.ts";
+import { withDecision } from "./decisions/answer-decision.ts";
 import { contestedBlocks } from "./board-view/stale-block.ts";
-import { recordDecision } from "./decision-route.ts";
+import { recordDecision } from "./decisions/decision-route.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { dateOf } from "./pool-answer.ts";
 import { log, update } from "./pool-state.ts";

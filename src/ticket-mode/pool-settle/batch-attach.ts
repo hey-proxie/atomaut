@@ -11,7 +11,7 @@ import { type FormatRefusal, sendBack, toSendBack } from "../pool-plan-send-back
 import { batchPlanDone, finish, park } from "../queue/queue-transitions.ts";
 import type { RunRecord } from "../queue/queue-transitions/run-endings.ts";
 import { QUESTION_CHARS } from "../pool-outcome.ts";
-import { escalationItem, escalationReason, questionEscalation, questionText } from "../escalation.ts";
+import { escalationItem, escalationReason, questionEscalation, questionText } from "../decisions/escalation.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
 import { copyRefusedPlan, freshPlannerLeft, requeueFreshPlanner } from "../pool-replan-once.ts";

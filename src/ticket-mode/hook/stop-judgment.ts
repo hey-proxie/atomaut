@@ -2,7 +2,7 @@
  * The judgment of one stop: what the outcome file found says, and the checks that answer it (the working outcome's wake, a new-ticket run's contract, a decision round).
  */
 import { dirname, join } from "node:path";
-import { decisionsStop } from "../decisions-stop.ts";
+import { decisionsStop } from "../decisions/decisions-stop.ts";
 import { liveBackgroundWork, lastAssistantText, liveCount } from "../background-work/background-work.ts";
 import { checkOutcome, isStale } from "../ticket-source/outcome.ts";
 import { attachmentProblem } from "../run-filing/tickets.ts";

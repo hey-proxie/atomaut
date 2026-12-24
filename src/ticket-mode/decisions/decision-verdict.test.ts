@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DECISION_NOTE_CHARS, decisionNoteOf, decisionVerdictNote, isDecisionVerdictNote } from "./decision-verdict.ts";
-import type { PullRead } from "./board-view/pull-review-state.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { recordDecisionVerdict } from "./queue/queue-decision-verdict.ts";
+import type { PullRead } from "../board-view/pull-review-state.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 
 const URL = "https://github.com/o/r/pull/7";
 const HEAD = "a1b2c3d4e5f6";

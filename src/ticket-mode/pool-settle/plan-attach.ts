@@ -10,7 +10,7 @@ import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { type FormatRefusal, ofAfterMerge, pastSendBacks, sendBack, toSendBack } from "../pool-plan-send-back.ts";
 import { planReadOf } from "../queue/queue-decisions.ts";
 import { noteWorking } from "../queue/queue-transitions.ts";
-import { escalationReason } from "../escalation.ts";
+import { escalationReason } from "../decisions/escalation.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { replanOnce } from "../pool-replan-once.ts";
 import { type PoolContext } from "../pool-context.ts";

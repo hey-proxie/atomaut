@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CAP_DECISION_FILE } from "./round-limits/cap-files.ts";
-import { DECISIONS_CHANGED } from "./decisions-change.ts";
+import { DECISIONS_CHANGED } from "./decisions/decisions-change.ts";
 import { herdrName } from "./pool-herdr.ts";
 import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { capPlannerRound } from "./queue/queue-cap.ts";

@@ -6,9 +6,9 @@
  * holds the pull request gets this note as its `handedBack`, so the board reads Needs you with both readings in its reason. The person answers with `add_decision` on the ticket, and the note goes once they have, or once the head moves or a newer
  * verdict stands.
  */
-import type { PullRead } from "./board-view/pull-review-state.ts";
+import type { PullRead } from "../board-view/pull-review-state.ts";
 import { DECISION_ASK_OPENING } from "./escalation.ts";
-import { openPulls, type ViewEntry } from "./board-view/view-types-and-filters.ts";
+import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 
 /** The most of a verdict the note quotes, in characters: a decision and two short readings. The whole verdict is on the pull request. */
 export const DECISION_NOTE_CHARS = 1200;

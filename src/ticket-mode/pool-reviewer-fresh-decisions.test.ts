@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { boardLogOf } from "./board-log/board-log-capture.ts";
-import { decisionRoute } from "./decision-route.ts";
+import { decisionRoute } from "./decisions/decision-route.ts";
 import { decisionLanded } from "./pool-decisions-change.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";

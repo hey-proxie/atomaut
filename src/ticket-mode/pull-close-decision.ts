@@ -2,7 +2,7 @@
 /**
  * `close_pr` closes nothing a person has not decided to close, so only persons and the board's answer routes write Decisions: the ticket hook keeps runs out of them.
  */
-import { decisionsOf, linesOf } from "./ticket-decisions.ts";
+import { decisionsOf, linesOf } from "./decisions/ticket-decisions.ts";
 
 /** The pull request a decision has to name: its address, its repository (`owner/name`) and its number. */
 export type ClosingPull = Readonly<{ url: string; repository: string; number: number }>;

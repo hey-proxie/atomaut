@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { holdDecisions, releaseDecisions } from "./decisions-lock.ts";
+import { holdDecisions, releaseDecisions } from "./decisions/decisions-lock.ts";
 import type { OwnerAnswer } from "./repo-holds/owning-board.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
-import { decisionsOf } from "./ticket-decisions.ts";
+import { decisionsOf } from "./decisions/ticket-decisions.ts";
 import { fileWith, trackerWriteRoute } from "./tracker-write-route.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
