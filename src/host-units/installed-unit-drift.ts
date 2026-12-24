@@ -11,7 +11,7 @@ import { LATEST } from "../lib/release-tag.ts";
 import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
 import { installPendingFindings } from "../update-tool.ts";
 import { pnpmDrift } from "../host-pnpm.ts";
-import { codexClientDaemonDrift } from "../codex-drift.ts";
+import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
 import { homeHostConfig } from "../host-config.ts";
 import { INSTALLED_DIR, REPO_ROOT, isUnit, shippedUnitNames, type ShippedDeps, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { reviewerDoorDrift } from "./gh-wrapper-and-notes.ts";

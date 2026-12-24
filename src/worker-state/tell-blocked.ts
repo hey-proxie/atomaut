@@ -3,7 +3,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { DEFAULT_ANSWERER } from "../decided-by.ts";
-import { herdrAgentName, herdrRun } from "../herdr-agents.ts";
+import { herdrAgentName, herdrRun } from "../agents/herdr-agents.ts";
 
 /** The host state entry remembering which `blocked` sessions were already told, so one stall is one instruction. */
 export const BLOCKED_TOLD_FILE = "blocked-told.json";

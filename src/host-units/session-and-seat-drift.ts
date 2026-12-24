@@ -4,7 +4,7 @@
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../worker-profile.ts";
 import { REPO } from "../project/project-identity.ts";
-import { absentSeats } from "../herdr-agents.ts";
+import { absentSeats } from "../agents/herdr-agents.ts";
 import { persistentEntries } from "../project/project-roles.ts";
 import { rows } from "../plugins/rows.ts";
 import { readSeats, readSessionModels, type SeatDeps, type SessionModelDeps } from "./gh-wrapper-and-notes.ts";

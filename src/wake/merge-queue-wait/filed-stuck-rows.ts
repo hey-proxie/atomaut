@@ -8,7 +8,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { PARKED_LABEL } from "../../wait-condition.ts";
 import { OUT_OF_RELEASE_LABEL } from "../../project/project-vocabulary.ts";
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { MAX_DELIVERIES } from "../fyi-delivery-and-limits.ts";
 import { ESCALATION_LABEL, REASK_AFTER_MS, causeKindOf, reaskMarker, type Asker } from "./stuck-cause-keys.ts";

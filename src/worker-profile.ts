@@ -4,7 +4,7 @@
 // command: worker-profile -- which model and effort a wake order's CAUSE deserves. Data, not judgment.
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { realpathSync, readFileSync } from "node:fs";
-import { codexArgs, modelRefusal, OPENCODE_EFFORTS, opencodeArgs } from "./agent-kinds.ts";
+import { codexArgs, modelRefusal, OPENCODE_EFFORTS, opencodeArgs } from "./agents/agent-kinds.ts";
 import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { extractRegionSection } from "./region-paths.ts";
 import { extractAcceptanceSection } from "./acceptance-commands/suite-and-checkout-commands.ts";

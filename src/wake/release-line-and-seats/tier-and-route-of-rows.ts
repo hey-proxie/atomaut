@@ -3,13 +3,13 @@
  */
 import { routeEngineer, type Routed } from "../../engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "../../decision-provider.ts";
-import { agentTierProfile, namesAgent } from "../../agent-label.ts";
+import { agentTierProfile, namesAgent } from "../../agents/agent-label.ts";
 import { haikuTierProfile, type TierProfile } from "../../worker-profile.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { withOrchestratorOneShot } from "../../orchestrator-one-shot.ts";
 import { withCeoOneShot } from "../../ceo-one-shot.ts";
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { rows } from "../../plugins/rows.ts";
 import { defaultGh, rowMention, type RowRef } from "../exit-and-limits.ts";
 import { rowRefOfOrder } from "../pull-request-spawn-orders.ts";

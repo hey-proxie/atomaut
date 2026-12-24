@@ -3,7 +3,7 @@
  */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
-import { herdrRun } from "../herdr-agents.ts";
+import { herdrRun } from "../agents/herdr-agents.ts";
 import type { Finding } from "./host-drift-findings-and-notes.ts";
 
 /**

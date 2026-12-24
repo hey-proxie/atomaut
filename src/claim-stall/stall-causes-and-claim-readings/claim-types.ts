@@ -1,6 +1,6 @@
 /** The shapes a claim's facts, its reading and the reading's context take, and the pull request and claim-input shapes the claim-stall readings consume. */
 
-import type { DeclarationReading } from "../../worker-state.ts";
+import type { DeclarationReading } from "../../agents/worker-state.ts";
 import type { RowComment } from "../../claims/claim-record.ts";
 import type { workAtRisk } from "./holder-work-at-risk.ts";
 

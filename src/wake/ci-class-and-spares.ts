@@ -2,7 +2,7 @@ import { writeFileSync, existsSync } from "node:fs";
 import { classifyCiFailure, classLine, classNote, notesTheOrder, readCiFailure, type CiFailure, type Gh } from "../ci/ci-failure-class.ts";
 import { CI_RERUN_ON_5XX } from "../ci/ci-rerun-on-5xx.ts";
 import { depthLine, readDepthState, reviewDepth, type Depth } from "../review/review-depth.ts";
-import { firstLine } from "../herdr-agents.ts";
+import { firstLine } from "../agents/herdr-agents.ts";
 import { EXIT, defaultGh, engineerEligibility, guardedGh, redPullRequestOf, type Enrichable, type SpareInstance } from "./exit-and-limits.ts";
 import { ENRICH_AHEAD, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDeps, refailNote, rerunRedOnServerError, settleGoneKept, type EnrichDeps, type Exec } from "./release-line-and-seats.ts";
 import { orderPullRequestRef } from "./reviewer-tokens-and-checkouts.ts";

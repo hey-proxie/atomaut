@@ -1,7 +1,7 @@
 /**
  * Who is asking: the caller's session name from herdr's workspace list, and the attribution the order's text carries.
  */
-import { ORG_SESSION } from "../herdr-agents.ts";
+import { ORG_SESSION } from "../agents/herdr-agents.ts";
 
 const SESSION_NAME_SHAPE = /^[a-z][a-z0-9-]*$/;
 

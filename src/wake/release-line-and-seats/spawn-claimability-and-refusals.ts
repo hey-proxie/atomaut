@@ -7,7 +7,7 @@ import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { lookupBlockedByEdge, blockedByEdgeReason } from "../../row-claim/blocked-by-edge-rule.ts";
 import { fileOverlapReason, lookupMyRegionFiles, lookupOpenPrFiles } from "../../row-claim/file-overlap-rule.ts";
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { rows } from "../../plugins/rows.ts";
 import { defaultGh, guardedGh, rowMention, type RowRef } from "../exit-and-limits.ts";
 import { rowRefOfOrder, type ClaimRefused } from "../pull-request-spawn-orders.ts";

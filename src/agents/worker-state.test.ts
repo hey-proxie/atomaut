@@ -6,14 +6,14 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { after, afterEach, test } from "node:test";
-import { claimStallTick } from "./work-gate/claim-stall-tick.ts";
-import { StallMemory } from "./claim-stall/stall-memory.test.support.ts";
-import { ANSWER_PREFIX } from "./project/project-vocabulary.ts";
-import { COMMANDS } from "./commands.ts";
-import { STOPPED_CLAIMANT_MINUTES } from "./claims/idle-claimant.ts";
+import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
+import { StallMemory } from "../claim-stall/stall-memory.test.support.ts";
+import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
+import { COMMANDS } from "../commands.ts";
+import { STOPPED_CLAIMANT_MINUTES } from "../claims/idle-claimant.ts";
 import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArgs, writeDeclaration, type Declaration } from "./worker-state.ts";
-import { forgetActivation } from "./plugins/active.ts";
-import { MIN, NO_RUN, STANDING, T0, claimed, ctx, decl, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "./worker-state/worker-state.test.support.ts";
+import { forgetActivation } from "../plugins/active.ts";
+import { MIN, NO_RUN, STANDING, T0, claimed, ctx, decl, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "../worker-state/worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -106,7 +106,7 @@ async function assertRefusesByName(argv: string[], name: string): Promise<void> 
 }
 
 test("the command is registered as `worker:state` and its file leads with the header the command table is checked against", () => {
-  assert.equal((COMMANDS as Record<string, string>)["worker:state"], "worker-state.ts");
+  assert.equal((COMMANDS as Record<string, string>)["worker:state"], "agents/worker-state.ts");
   const head = readFileSync(new URL("./worker-state.ts", import.meta.url), "utf8").split("\n").slice(0, 4).join("\n");
   assert.match(head, /^\/\/ command: worker:state -- /m);
 });

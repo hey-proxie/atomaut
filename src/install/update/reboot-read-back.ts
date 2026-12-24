@@ -2,7 +2,7 @@
 /**
  * What the read-back after a drained reboot reads, one line per thing, by the mode of the host (HEY-344): a tickets-mode host has no tick, standing seats or trace pages, and has a board.
  */
-import { absentSeats, type readAgents } from "../../herdr-agents.ts";
+import { absentSeats, type readAgents } from "../../agents/herdr-agents.ts";
 import { describe } from "../../hang-settings.ts";
 import { rebootUnits, type RebootHost } from "./reboot-drain.ts";
 

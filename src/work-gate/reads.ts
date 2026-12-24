@@ -6,7 +6,7 @@ import { stateEntryPath } from "../host-config.ts";
 import { webhookMode } from "./event-gate.ts";
 import { armedFromApi, openPullRequestsQueryArgs } from "../pulls/auto-arm-sweep.ts";
 import { rows } from "../plugins/rows.ts";
-import { herdrRun as herdrProbe } from "../herdr-agents.ts";
+import { herdrRun as herdrProbe } from "../agents/herdr-agents.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { recordDueInstants } from "./due-index-write.ts";

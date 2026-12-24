@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { claimRecordComment } from "../row-claim.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { BlockerWriter, ItemRef } from "../ticket-port/port.ts";
-import { WORKER_STATE_DIR, main, parseDeclaration, resolveBlockedRow, resolveDone, writeDeclaration, type ClaimContext, type Declaration, type RowFact, type RowLook } from "../worker-state.ts";
+import { WORKER_STATE_DIR, main, parseDeclaration, resolveBlockedRow, resolveDone, writeDeclaration, type ClaimContext, type Declaration, type RowFact, type RowLook } from "../agents/worker-state.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

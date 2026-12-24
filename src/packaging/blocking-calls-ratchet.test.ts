@@ -63,11 +63,11 @@ const FORMS: Readonly<Record<string, string>> = {
   "a renamed import": 'import { spawnSync as run } from "child_process";\nexport const ls = () => run("ls");\n',
   "a call through the module object": 'import childProcess from "node:child_process";\nexport const ls = () => childProcess.execSync("ls");\n',
   "a destructured one": 'export async function ls() {\n  const { execFileSync } = await import("node:child_process");\n  return execFileSync("ls");\n}\n',
-  "herdr's synchronous runner": 'import { herdrRun } from "../herdr-agents.ts";\nexport const list = () => herdrRun(["agent", "list"], 30_000);\n',
+  "herdr's synchronous runner": 'import { herdrRun } from "../agents/herdr-agents.ts";\nexport const list = () => herdrRun(["agent", "list"], 30_000);\n',
   "the context's synchronous herdr": 'export const list = (ctx: { herdr: (args: string[]) => string }) => ctx.herdr(["agent", "list"]);\n',
   "another object's synchronous herdr": 'export const list = (context: { herdr: (args: string[]) => string }) => context.herdr(["agent", "list"]);\n',
   "a herdr runner handed on as a member": 'export const list = (deps: { herdr: { readAgents: (s: string) => unknown } }) => deps.herdr.readAgents("tickets");\n',
-  "a renamed herdr import": 'import { readAgentSessions as sessions } from "../herdr-agents.ts";\nexport const list = () => sessions();\n',
+  "a renamed herdr import": 'import { readAgentSessions as sessions } from "../agents/herdr-agents.ts";\nexport const list = () => sessions();\n',
 };
 
 function eslintFailureOnPoolStart(): { status: number; stdout: string } | undefined {

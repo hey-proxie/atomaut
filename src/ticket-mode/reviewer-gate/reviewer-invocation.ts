@@ -5,7 +5,7 @@
  */
 
 import { type TierProfile, profileFor, agentArgs } from "../../worker-profile.ts";
-import { agentStartArgs, herdrStartRefusal, herdrReason } from "../../herdr-agents.ts";
+import { agentStartArgs, herdrStartRefusal, herdrReason } from "../../agents/herdr-agents.ts";
 import { type ReviewTrust, OUTSIDE, outsideReviewerEnvironment, outsideReviewArgs, INSIDE } from "../../review/review-trust.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";

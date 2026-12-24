@@ -12,26 +12,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { FAILURE_LEDGER_FILE, parseFailureLedger } from "./failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failure-ledger.ts";
 import type { Gh } from "./worker-state.ts";
 import type { Seams, StopPr } from "./worker-stop-hook.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "worker-stop-hook-project-"));
 test.after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
+cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { WORKER_STATE_DIR, readDeclarations, writeDeclaration } = await import("./worker-state.ts");
-const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project/project-vocabulary.ts");
+const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
 const { MAX_REFUSALS, STOP_HOOK_BOUND_KIND, STOP_HOOK_DIR, claimedRowOf, main, pullsOfRepository, runHook } = await import("./worker-stop-hook.ts");
-const { forgetActivation, substituteCodeHost } = await import("./plugins/active.ts");
-const { createFakeCodeHost } = await import("./plugins/fakes/code-host.ts");
-const { fakeRow } = await import("./plugins/fakes/code-host-rows.ts");
-const { fakePull } = await import("./plugins/fakes/code-host-pulls.ts");
+const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");
+const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
+const { fakeRow } = await import("../plugins/fakes/code-host-rows.ts");
+const { fakePull } = await import("../plugins/fakes/code-host-pulls.ts");
 
 afterEach(() => forgetActivation());
 

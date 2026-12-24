@@ -238,7 +238,7 @@ test("#2498 (2a): `A11Y_REVIEWER_SESSION` reaches the pane by EVERY path the tic
 
 test("#2498 (2b): the tick has exactly ONE way to open a reviewer's pane and ONE to start its agent -- and neither is a resume", () => {
   const wake = moduleSource("wake.ts");
-  const source = readFileSync(fileURLToPath(new URL("./herdr-agents.ts", import.meta.url)), "utf8");
+  const source = readFileSync(fileURLToPath(new URL("./agents/herdr-agents.ts", import.meta.url)), "utf8");
   assert.doesNotMatch(wake, /"workspace",\s*"create"|"agent",\s*"start"/, "the tick opens a pane and starts an agent only through herdr-agents.ts");
   assert.equal((source.match(/"workspace",\s*"create"/g) ?? []).length, 1, "the one `workspace create`, in openPane");
   assert.equal((source.match(/"agent",\s*"start"/g) ?? []).length, 1, "the one `agent start`, in agentStartArgs");

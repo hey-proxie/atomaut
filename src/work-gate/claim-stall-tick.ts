@@ -11,7 +11,7 @@ import { pathExists, statMtime, readStallState, writeStallState, nextStallState,
 import { FAILURE_LEDGER_FILE } from "../failure-ledger.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { type WaitFacts } from "../wait-condition.ts";
-import { WORKER_STATE_DIR, readDeclarations } from "../worker-state.ts";
+import { WORKER_STATE_DIR, readDeclarations } from "../agents/worker-state.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { canaryWatching } from "./claim-stall-tick/declared-waits.ts";

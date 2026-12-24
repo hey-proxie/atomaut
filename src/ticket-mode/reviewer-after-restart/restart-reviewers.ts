@@ -16,7 +16,7 @@
  * started only where the door refuses it. A head the pool gave up on keeps its scheduled retry (A11-485), unless its restored pane reads `working`, which would hold the retry off for good.
  */
 import { statSync } from "node:fs";
-import { readAgentsAsync, type ListedAgent } from "../../herdr-agents.ts";
+import { readAgentsAsync, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool-context.ts";

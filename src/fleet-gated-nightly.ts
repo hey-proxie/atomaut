@@ -8,8 +8,8 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { gh, REPO } from "./board/board-data.ts";
 import { rows } from "./plugins/rows.ts";
 import { allowanceRead, promptable, clearThenPrompt, PROMPT_REFUSED_PREFIX } from "./prompt-session.ts";
-import { readAgents } from "./herdr-agents.ts";
-import { herdrRun } from "./herdr-agents.ts";
+import { readAgents } from "./agents/herdr-agents.ts";
+import { herdrRun } from "./agents/herdr-agents.ts";
 import { FLEET_GATED_SELECTOR } from "./work-gate/causes/rows-fleet-batch.ts";
 import { REVIEWER_STATE_DIR } from "./work-gate/vocabulary.ts";
 

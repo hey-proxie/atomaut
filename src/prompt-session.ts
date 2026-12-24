@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { realpathSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { herdrRun, ORG_SESSION, readAgents, type SessionOption } from "./herdr-agents.ts";
+import { herdrRun, ORG_SESSION, readAgents, type SessionOption } from "./agents/herdr-agents.ts";
 import { orderClockIn } from "./ticket-mode/seat-prompt/order-clock.ts";
 import { CONTEXT_ACTION } from "./ticket-mode/seat-prompt/context-window.ts";
 import { homeSeatSession, SeatSessionRefusal } from "./seat/seat-session.ts";

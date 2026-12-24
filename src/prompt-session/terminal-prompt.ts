@@ -4,7 +4,7 @@
 import { prepareContext } from "../ticket-mode/seat-prompt/context-reset.ts";
 import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
-import { herdrAgentName, ORG_SESSION } from "../herdr-agents.ts";
+import { herdrAgentName, ORG_SESSION } from "../agents/herdr-agents.ts";
 import { attributed } from "./sender-identity.ts";
 
 /** Prefix on {@link clearThenPrompt}'s return value when the PROMPT ITSELF failed -- the order never

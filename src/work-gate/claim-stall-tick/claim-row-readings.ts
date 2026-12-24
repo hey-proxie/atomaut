@@ -12,7 +12,7 @@ import { type VerifiedCloseOrder } from "../../claims/idle-claimant.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { answersOwedBy } from "../../waiting-condition.ts";
 import { type WaitFacts } from "../../wait-condition.ts";
-import { readDeclarations, lastDeliveredTo, declarationReading } from "../../worker-state.ts";
+import { readDeclarations, lastDeliveredTo, declarationReading } from "../../agents/worker-state.ts";
 import { declaredWaitOf, declaredWait } from "../claim-stall-tick/declared-waits.ts";
 import { verifiedCloseOrderOf, verifiedCloseOf } from "../claim-stall-tick/verified-close-orders.ts";
 import { scopedCauseKey } from "../claim-stall-tick/tracker-scopes.ts";

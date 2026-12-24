@@ -6,7 +6,7 @@ import { attempt } from "../lib/attempt.ts";
 import { claudeTurns, codexTurns, transcriptFiles } from "../accounts/token-audit.ts";
 import { parseFailureLedger } from "../failure-ledger.ts";
 import { type ClaimedRow, type HolderState, type IdleClaim, idleClaimedHours, type IdleClaimIncident, idleClaimIncidents } from "../claims/idle-claim-incident.ts";
-import { lastDeliveredTo, readDeclarations, WORKER_STATE_DIR } from "../worker-state.ts";
+import { lastDeliveredTo, readDeclarations, WORKER_STATE_DIR } from "../agents/worker-state.ts";
 import { type Agent, IDLE_CLAIMANT_MS, type IdlePr } from "../claims/idle-claimant.ts";
 import { type SafetyCheckDenialReading, safetyCheckDenials } from "../safety-check-denial-incident.ts";
 import { readJsonObject, STALL_STATE_FILE, type StallState } from "../claim-stall/stall-causes-and-claim-readings.ts";

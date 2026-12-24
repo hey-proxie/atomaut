@@ -21,7 +21,7 @@ import type { AccountLimit } from "./accounts/account-limit.ts";
 import { createOrchestratorOneShot } from "./orchestrator-one-shot.ts";
 import { createCeoOneShot } from "./ceo-one-shot.ts";
 import { spawnMemoryGate } from "./spawn-memory-floor.ts";
-import { readAgents, firstLine } from "./herdr-agents.ts";
+import { readAgents, firstLine } from "./agents/herdr-agents.ts";
 import { drainNow, escalationMemory, exitCannotAsk, keptClaimsPath, memoised, performReleases, poolEligibility, poolEngineerReason, printCycles, pruneGoneKeptClaims, readKeptClaims, settleEndedOrders, withCiFailureClass, withReviewDepth, writeKeptClaims } from "./wake/ci-class-and-spares.ts";
 import { MAX_DELIVERIES, registerSpawn, settleAbsentInstance } from "./wake/fyi-delivery-and-limits.ts";
 import { claimOrdersIn, claimOrdersPath, deferralAges, escalateStuck, orderClockIn, readDeferralHistory, readHostLoad, readLedgerDeliveries, readTextOrNull, refusalReport, startBudgetDeferrals } from "./wake/merge-queue-wait.ts";

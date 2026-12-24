@@ -9,7 +9,7 @@
  * Pure: the ledger is read and written by the caller, so this file holds only the questions asked of the counts and the listing.
  */
 import { reviewerInstance } from "../review/review-attribution.ts";
-import { listingIsComplete } from "../herdr-agents.ts";
+import { listingIsComplete } from "../agents/herdr-agents.ts";
 
 /**
  * The causes of `session` that have a run in the counts -- the ones its retirement ends.

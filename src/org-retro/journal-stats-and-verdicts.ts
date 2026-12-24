@@ -8,7 +8,7 @@ import type { Agent } from "../claims/idle-claimant.ts";
 import { safetyCheckDenialSummary, type SafetyCheckDenialReading } from "../safety-check-denial-incident.ts";
 import { CLOSED_ON_MERGE_NOT_OUTCOME, inertOptionSummary, type InertOptionReading } from "../inert-option-incident.ts";
 import { mergedRowOpenSummary, type MergedRowOpenIncident } from "../merged-row-open-incident.ts";
-import { readAgents } from "../herdr-agents.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
 import { rows } from "../plugins/rows.ts";
 import { correctionsPerDay } from "../found-by-chairman.ts";
 import { BLOCKING_FILE, deadlockSummary, type DeadlockSummary, parseRecord as parseBlockingRecord, topBlocker, type TopBlocker } from "../blocking-impact.ts";

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ListedAgent } from "../../herdr-agents.ts";
+import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Review } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

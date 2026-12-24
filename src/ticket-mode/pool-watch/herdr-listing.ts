@@ -1,7 +1,7 @@
 /** The herdr listings the watch reads: a call that holds no loop and says herdr's refusal on stderr, and the Claude session ids by workspace. */
 // @ts-check
 
-import { readAgentsAsync } from "../../herdr-agents.ts";
+import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { type PoolContext } from "../pool-context.ts";
 
 /** How long a pass waits for one of herdr's listings, in ms: the cut a synchronous `herdr` call has always had. The wait holds no loop (A11-282). */

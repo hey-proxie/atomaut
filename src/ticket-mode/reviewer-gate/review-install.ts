@@ -5,7 +5,7 @@
  */
 
 import { type LinkFs, declaredPackages, type LinkResult, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
-import { herdrReason, firstLine } from "../../herdr-agents.ts";
+import { herdrReason, firstLine } from "../../agents/herdr-agents.ts";
 
 /** The shared facts of `installIntoTree` (`reviewer-gate-sync.ts`) and its async form: the tree, the clone it takes packages from, what the tree declares and what the clone lacks. */
 export type TreeInstallFacts = { fs: LinkFs; path: string; repoRoot: string; declared: string[]; missing: string[]; };

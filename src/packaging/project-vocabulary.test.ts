@@ -189,7 +189,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("plugins/fakes/tracker.ts", ['"backlog"'], "the fake tracker's state type for a ticket not yet planned, as Linear names it, not a board label"),
   ...nonVocabulary("decision-run/classes/ready-queue-empty.ts", ['"backlog"', '"ready"'], "TicketState values of the ticket port, not labels"),
   ...nonVocabulary("claims/claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
-  ...nonVocabulary("worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
+  ...nonVocabulary("agents/worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-reading.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claims/claim-stall.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),

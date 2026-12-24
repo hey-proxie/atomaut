@@ -40,7 +40,7 @@
  * test file says which of its cases ran against which.
  */
 
-import { readAgents } from "../herdr-agents.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
 import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat/seat-session.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger/ledger.ts";

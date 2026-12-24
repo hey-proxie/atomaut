@@ -20,6 +20,7 @@
     "src/acceptance-keyed-checkout.test.ts",
     "src/acceptance-primary-checkout.test.ts",
     "src/acceptance-runs-in-worktree.test.ts",
+    "src/agents/worker-stop-hook.test.ts",
     "src/bin.test.ts",
     "src/board-truth-audit/tick-and-poster.test.ts",
     "src/ci-changeset-on-push.test.ts",
@@ -367,7 +368,6 @@
     "src/work-tick-cost/spawn-census.test.ts",
     "src/work-tick-health.test.ts",
     "src/work-tick-process.test.ts",
-    "src/worker-stop-hook.test.ts",
     "ui/test/package.test.ts",
     "ui/test/run-limit/run-limit.test.ts"
   ]

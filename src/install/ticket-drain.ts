@@ -3,7 +3,7 @@
  * What of ticket mode holds a drained kernel reboot (HEY-344): the board's live runs, from its queue, and any agent mid-turn in the tickets herdr session, which is what sees a reviewer (not in the queue).
  * The `agent-org-run-*.scope` units are not read: a scope outlives its run while a detached process is left in it. A read that fails HOLDS: unknown is not idle.
  */
-import { readAgents } from "../herdr-agents.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
 import { liveRunsOf } from "../ticket-mode/queue/live-runs.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { hostSettings, readQueue } from "./instance-queue.ts";

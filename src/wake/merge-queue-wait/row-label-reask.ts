@@ -4,7 +4,7 @@
 import { rows } from "../../plugins/rows.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { readAgent } from "../fyi-queue.ts";
-import { herdrReason } from "../../herdr-agents.ts";
+import { herdrReason } from "../../agents/herdr-agents.ts";
 import { MAX_DELIVERIES } from "../fyi-delivery-and-limits.ts";
 import { ESCALATION_LABEL, REASK_AFTER_MS, escalationMarker, reaskMarker, sessionOfKey, type Asker } from "./stuck-cause-keys.ts";
 

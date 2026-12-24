@@ -3,7 +3,7 @@
  */
 import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { readAgents } from "../../herdr-agents.ts";
+import { readAgents } from "../../agents/herdr-agents.ts";
 import { answerLabelRefusal } from "../../answer-label-guard.ts";
 import { boardTruthAudit, readBoardFacts, postDaysTable, proseAudit, readProseFacts } from "../../board/board-truth-audit.ts";
 import { editionDay } from "../../board/board-discussion.ts";

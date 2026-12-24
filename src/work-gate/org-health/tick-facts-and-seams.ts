@@ -10,7 +10,7 @@ import { redPrFacts } from "../tick.ts";
 import { partitionUnclaimed } from "../causes/rows-claims.ts";
 import { redSinceOf } from "../../org-health/overdue-readings.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
-import { readAgents } from "../../herdr-agents.ts";
+import { readAgents } from "../../agents/herdr-agents.ts";
 import { boardTruthAudit } from "../../board/board-truth-audit.ts";
 import { readLatestMerge, primaryStandingSince, readTeamAccess, type SweepFact } from "../../org-health/sweep-readings.ts";
 import { orgHealthTick } from "../../org-health/fleet-build-readings.ts";

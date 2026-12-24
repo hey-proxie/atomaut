@@ -3,7 +3,7 @@
  * No program is run here. The sequencing of the calls stays in each form, which `reviewer-start-async.test.ts` holds to the same calls in the same order and the same answers.
  */
 
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
 import type { LinkResult } from "./review-links.ts";

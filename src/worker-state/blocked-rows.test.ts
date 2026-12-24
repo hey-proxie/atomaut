@@ -5,7 +5,7 @@ import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts"
 import { readClaim, type ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import type { BlockerWriter, ItemRef } from "../ticket-port/port.ts";
-import { BLOCKED_TOLD_FILE, DEFAULT_ANSWERER, applyBlocked, blockedToTell, parseDeclaration, resolveBlockedRow, tellBlocked, type Declaration, type RowFact } from "../worker-state.ts";
+import { BLOCKED_TOLD_FILE, DEFAULT_ANSWERER, applyBlocked, blockedToTell, parseDeclaration, resolveBlockedRow, tellBlocked, type Declaration, type RowFact } from "../agents/worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { CLAIM_LABEL, MIN, NO_RUN, STANDING, T0, TRACKERS, blockedOn, byNumber, fakeWriter, opsOf, refusalNamed, resolve, scratch, writableHost } from "./worker-state.test.support.ts";
 

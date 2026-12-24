@@ -8,11 +8,11 @@ import { accountLimitFlag, type AccountLimit } from "../accounts/account-limit.t
 
 /** The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names. */
 export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../accounts/account-limit-message.ts";
-import { isLimitMenu } from "../worker-state.ts";
+import { isLimitMenu } from "../agents/worker-state.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import { herdrAgentName } from "../herdr-agents.ts";
+import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { defaultRun } from "../reviewer/reviewer-gate-sync.ts";

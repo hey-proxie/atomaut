@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readAgents } from "./herdr-agents.ts";
+import { readAgents } from "./agents/herdr-agents.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { persistentRoles } from "./project/project-roles.ts";

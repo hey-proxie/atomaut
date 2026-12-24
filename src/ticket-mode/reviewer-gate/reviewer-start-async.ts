@@ -14,7 +14,7 @@ import type { ExecOptions } from "../../plugins/manifest.ts";
 import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, checkoutRefusedBecause, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal } from "./reviewer-start-steps.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { programFailure, firstLine, herdrRunAsync, openPaneAsync, closedNoteAsync } from "../../herdr-agents.ts";
+import { programFailure, firstLine, herdrRunAsync, openPaneAsync, closedNoteAsync } from "../../agents/herdr-agents.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review/review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";

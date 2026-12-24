@@ -20,7 +20,7 @@ import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { recordFailures } from "./failure-ledger.ts";
-import { herdrRun } from "./herdr-agents.ts";
+import { herdrRun } from "./agents/herdr-agents.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
 import { importLaunchModules, launchFlags, type LaunchModules } from "./crash-recover/launch-flags.ts";

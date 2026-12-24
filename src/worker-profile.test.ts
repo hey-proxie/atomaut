@@ -9,8 +9,8 @@ import {
   agentArgs, AUTOCOMPACT_WINDOW_TOKENS, clampWindow, EFFORTS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID, LARGE_WINDOW_TOKENS, LARGEST_WINDOW_TOKENS,
   ordinaryTierProfile, profileFor, SONNET_WINDOW_RUNGS, windowCeiling,
 } from "./worker-profile.ts";
-import { agentTierProfile } from "./agent-label.ts";
-import { modelRefusal } from "./agent-kinds.ts";
+import { agentTierProfile } from "./agents/agent-label.ts";
+import { modelRefusal } from "./agents/agent-kinds.ts";
 
 const AT = (args: string[]): number => Number(args[args.indexOf("--autocompact") + 1]);
 

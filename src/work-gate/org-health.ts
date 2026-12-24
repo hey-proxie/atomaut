@@ -4,7 +4,7 @@
  */
 import { REVIEWER_STATE_DIR } from "./vocabulary.ts";
 import { defaultRun, repoNow, readWithFirstWaveTogether } from "./reads/read-memo-and-exit.ts";
-import { readAgents } from "../herdr-agents.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
 import { readLatestMerge, readTeamAccess, readReleaseRuns, readReleaseFailures } from "../org-health/sweep-readings.ts";
 import { readFleetBuildIncidents } from "../org-health/fleet-build-readings.ts";
 import { readRulings, unreadableLine, rulingTick } from "../ruling-record.ts";

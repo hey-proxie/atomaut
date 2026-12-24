@@ -3,15 +3,15 @@
  * This file must import nothing that imports wake.ts, since wake.ts already imports claim-stall.ts and a cycle would follow.
  * It stays out of ./lib/, whose listing agent-org-outward-edges.test.ts pins exactly.
  */
-import { HERDR_AGENT_RULE, derivedName } from "./derived-name.ts";
-import { defaultRun, defaultRunAsync, herdrAnswer, herdrRun, herdrRunAsync, programFailure } from "./herdr-agents/herdr-runner.ts";
-import { markPaneless, markPanelessAsync, sayPaneless, type ListedAgent } from "./herdr-agents/paneless-marking.ts";
-import { herdrReason } from "./herdr-agents/herdr-refusals.ts";
-import { NO_SESSION_BUS, SESSION_BUS_ENV } from "./lib/session-bus.ts";
-import { privateTmpEnv, TMPDIR_ENV } from "./test-host/session-tmp.ts";
+import { HERDR_AGENT_RULE, derivedName } from "../derived-name.ts";
+import { defaultRun, defaultRunAsync, herdrAnswer, herdrRun, herdrRunAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
+import { markPaneless, markPanelessAsync, sayPaneless, type ListedAgent } from "../herdr-agents/paneless-marking.ts";
+import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
+import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/session-bus.ts";
+import { privateTmpEnv, TMPDIR_ENV } from "../test-host/session-tmp.ts";
 
 export { herdrAnswer, herdrRun, herdrRunAsync, programFailure, type ListedAgent };
-export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "./herdr-agents/herdr-refusals.ts";
+export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
 
 /** The herdr session the org runs in, and the default of every call in this file. */
 export const ORG_SESSION = "org";

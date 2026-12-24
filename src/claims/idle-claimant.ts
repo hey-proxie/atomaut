@@ -2,12 +2,12 @@
 /**
  * A leaf that imports only `herdr-agents.ts` and the vocabulary, and stays pure: `work-gate.ts` runs before any `pnpm install`.
  */
-import { listingIsComplete } from "../herdr-agents.ts";
+import { listingIsComplete } from "../agents/herdr-agents.ts";
 import { CLAIM_LABEL } from "./claim-labels.ts";
 import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { reviewerSeat, subjectMention } from "../review/review-attribution.ts";
 import { DEFAULT_ANSWERER, decidedBy } from "../decided-by.ts";
-import type { DeclarationReading } from "../worker-state.ts";
+import type { DeclarationReading } from "../agents/worker-state.ts";
 
 const MINUTE_MS = 60_000;
 

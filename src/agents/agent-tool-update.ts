@@ -8,13 +8,13 @@
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "./failure-ledger.ts";
-import { SMOKES, TOOLS, describe, hostSeams, type SmokeKind, type SmokeRaw, type Tool, type Versions } from "./agent-tool-update/host-seams.ts";
-import { awaitIdleSeats } from "./agent-tool-update/seat-holds.ts";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "../failure-ledger.ts";
+import { SMOKES, TOOLS, describe, hostSeams, type SmokeKind, type SmokeRaw, type Tool, type Versions } from "../agent-tool-update/host-seams.ts";
+import { awaitIdleSeats } from "../agent-tool-update/seat-holds.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 
 export { SMOKES, TOOLS, hostSeams, type SmokeKind, type SmokeRaw, type Tool, type Versions };
-export { productOfSeat, toolsHeldBy } from "./agent-tool-update/seat-holds.ts";
+export { productOfSeat, toolsHeldBy } from "../agent-tool-update/seat-holds.ts";
 
 /** The incident's kind, the epic's class. Not seeded in `FAILURE_KINDS`, which a test pins at the six first-move kinds; `repeatsIn` reads any key. */
 export const TOOL_DRIFT_KIND = "tool-drift-interactive-prompt";
@@ -109,9 +109,9 @@ function commandOptions(argv: string[]): Options {
  */
 async function liveDeps(argv: string[]): Promise<Deps> {
   const seams = hostSeams();
-  const worker = await import("./worker-profile.ts");
-  const seatResetModule = await import("./wake/seat-reset.ts");
-  const wakeModule = await import("./wake.ts");
+  const worker = await import("../worker-profile.ts");
+  const seatResetModule = await import("../wake/seat-reset.ts");
+  const wakeModule = await import("../wake.ts");
   return {
     ...seamsDeps(seams, argv, worker),
     ...recordAndClockDeps(join(dirname(seatResetModule.ledgerPathFrom(argv)), FAILURE_LEDGER_FILE)),
@@ -125,7 +125,7 @@ async function liveDeps(argv: string[]): Promise<Deps> {
  * @param argv the command's arguments, after the program name
  * @param worker the worker profile module, which names a seat's launch arguments
  */
-function seamsDeps(seams: ReturnType<typeof hostSeams>, argv: string[], worker: typeof import("./worker-profile.ts")) {
+function seamsDeps(seams: ReturnType<typeof hostSeams>, argv: string[], worker: typeof import("../worker-profile.ts")) {
   return {
     installed: seams.installed,
     targets: () => seams.targets(flagValue(argv, "claude") ?? undefined),
@@ -144,7 +144,7 @@ function seamsDeps(seams: ReturnType<typeof hostSeams>, argv: string[], worker: 
  * @param kind the seat kind to smoke-start
  * @param worker the worker profile module, which names a seat's launch arguments
  */
-function smokeRaw(seams: ReturnType<typeof hostSeams>, kind: SmokeKind, worker: typeof import("./worker-profile.ts")): SmokeRaw {
+function smokeRaw(seams: ReturnType<typeof hostSeams>, kind: SmokeKind, worker: typeof import("../worker-profile.ts")): SmokeRaw {
   try {
     return seams.smoke(kind, launchArgsOf(SMOKES.find((s) => s.kind === kind)!.product, worker));
   } catch (cause) {
@@ -157,7 +157,7 @@ function smokeRaw(seams: ReturnType<typeof hostSeams>, kind: SmokeKind, worker: 
  * @param product the product whose seat is started
  * @param worker the worker profile module
  */
-function launchArgsOf(product: "codex" | "claude", worker: typeof import("./worker-profile.ts")): string[] {
+function launchArgsOf(product: "codex" | "claude", worker: typeof import("../worker-profile.ts")): string[] {
   const profiles = worker.PROFILES as Record<string, { kind: string }>;
   const cause = (product === "claude" && profiles["ready-row-unclaimed"]?.kind === "claude" ? "ready-row-unclaimed" : undefined)
     ?? Object.keys(profiles).find((name) => profiles[name].kind === product);

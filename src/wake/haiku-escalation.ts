@@ -10,7 +10,7 @@ import { decisionLogPathFrom } from "../decision-provider.ts";
 import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
-import { firstLine } from "../herdr-agents.ts";
+import { firstLine } from "../agents/herdr-agents.ts";
 import { type Escalation, workspaceIdOf } from "./ci-class-and-spares.ts";
 import { CONTEXT_ACTION, TRANSCRIPT_READER, newestTranscriptRead, type LaunchFacts } from "./fyi-delivery-and-limits.ts";
 import { claimOrdersPath, instanceCounts } from "./merge-queue-wait.ts";

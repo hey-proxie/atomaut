@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { herdrAgentName } from "../herdr-agents.ts";
+import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { OUTSIDE, VERDICT_DELIVERY_FLAG, outsideVerdictBlock, postOutsideVerdicts, type DoorRun } from "../review/review-trust.ts";

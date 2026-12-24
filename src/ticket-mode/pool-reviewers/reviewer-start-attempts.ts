@@ -14,7 +14,7 @@ import { parsePull } from "../board-view/pull-url.ts";
 import { holdingClaim, type Wait, waitKept } from "../host-pressure/pool-fit.ts";
 import { ticketRunKeys } from "../host-pressure/run-keys.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import { herdrStartRefusalReason } from "../../herdr-agents.ts";
+import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../ticket-decisions.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { asksNothingOfReviewer } from "../standoff-words.ts";

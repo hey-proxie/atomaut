@@ -4,7 +4,7 @@
 import { readFileSync, appendFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import type { ClaimOrders } from "../fyi-delivery-and-limits.ts";
 
 /**

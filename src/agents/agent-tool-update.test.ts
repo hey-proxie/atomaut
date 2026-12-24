@@ -6,10 +6,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TRUST } from "./agent-tool-update/trust-fixture.ts";
+import { TRUST } from "../agent-tool-update/trust-fixture.ts";
 import { codexClientDaemonDrift } from "./codex-drift.ts";
-import { COMMANDS } from "./commands.ts";
-import { parseFailureLedger, recordFailures, type FailureEvent } from "./failure-ledger.ts";
+import { COMMANDS } from "../commands.ts";
+import { parseFailureLedger, recordFailures, type FailureEvent } from "../failure-ledger.ts";
 import { TOOL_DRIFT_KIND, judgeSmoke, plainDialogOnScreen, productOfSeat, toolsHeldBy, updateAgentTools, type Deps, type Options, type SmokeKind, type SmokeRaw, type Tool, type Versions } from "./agent-tool-update.ts";
 
 const OLD: Versions = { "codex-cli": "0.157.0", "codex-daemon": "0.162.1", "claude-code": "2.1.296" };
@@ -396,7 +396,7 @@ test("the screen check: a dialog outranks a start that reported ready, and an or
 });
 
 test("the command is registered under its name and runs the program", () => {
-  assert.equal(COMMANDS["agent-tool:update"], "agent-tool-update.ts");
+  assert.equal(COMMANDS["agent-tool:update"], "agents/agent-tool-update.ts");
   assert.equal(existsSync(new URL("./agent-tool-update.ts", import.meta.url)), true);
 });
 

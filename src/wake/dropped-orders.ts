@@ -3,7 +3,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { firstLine } from "../herdr-agents.ts";
+import { firstLine } from "../agents/herdr-agents.ts";
 import { rows } from "../plugins/rows.ts";
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { HANDOFF_STALE_MS } from "./seat-reset.ts";

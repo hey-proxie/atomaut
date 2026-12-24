@@ -20,7 +20,7 @@ function pluginProgram(plugin: string, file: string): string {
  * A name that is not here is refused by name, never answered by running something.
  */
 export const COMMANDS = {
-  "agent-tool:update": "agent-tool-update.ts",
+  "agent-tool:update": "agents/agent-tool-update.ts",
   "board:document": "board/board-document.ts",
   "board:liveness": "board/board-schedule-liveness.ts",
   "board:record": "board/board-record.ts",
@@ -105,8 +105,8 @@ export const COMMANDS = {
   "work:profile": "worker-profile.ts",
   "work:tick": "work-tick.ts",
   "work:wake": "wake.ts",
-  "worker:state": "worker-state.ts",
-  "worker:stop-hook": "worker-stop-hook.ts",
+  "worker:state": "agents/worker-state.ts",
+  "worker:stop-hook": "agents/worker-stop-hook.ts",
   "workflow:liveness": "ci/workflow-run-liveness.ts",
   "worktree:stamp": "worktree/worktree-owner.ts",
   "worktree:whose": "worktree/worktree-owner.ts",

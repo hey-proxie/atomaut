@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { decisionSwitchesPath, readSwitches } from "../../decision-provider.ts";
 import { printDiagnostic, processState } from "../../triage-provider.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { rows } from "../../plugins/rows.ts";
 import { defaultGh, guardedGh } from "../exit-and-limits.ts";
 import { rowRefOfOrder, type ToolchainGate } from "../pull-request-spawn-orders.ts";

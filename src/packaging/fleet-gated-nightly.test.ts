@@ -9,7 +9,7 @@ import { fleetGatedRows, examinedComment, wakeText, performFiring as settlingPer
 import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { PROMPT_REFUSED_PREFIX } from "../prompt-session.ts";
 import { pauseRefusal } from "../accounts/account-limit.ts";
-import { herdrAgentName } from "../herdr-agents.ts";
+import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { PAUSE, limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

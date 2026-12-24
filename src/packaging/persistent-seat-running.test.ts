@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { absentSeats } from "../herdr-agents.ts";
+import { absentSeats } from "../agents/herdr-agents.ts";
 import { persistentRoles, roleBriefPath } from "../project/project-roles.ts";
 import { startAbsentSeats, SEAT_START_FLAGS, seatFirstPrompt } from "../wake/release-line-and-seats.ts";
 import { persistentSeatDrift, driftReport } from "../host-units.ts";

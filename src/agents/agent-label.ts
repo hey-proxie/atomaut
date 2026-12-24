@@ -10,7 +10,7 @@
  */
 import {
   AUTOCOMPACT_WINDOW_TOKENS, clampWindow, EFFORTS, HAIKU_TIER_LABEL, ordinaryWorkerEffort, type TierProfile, whyLoweringRefused,
-} from "./worker-profile.ts";
+} from "../worker-profile.ts";
 import { modelRefusal } from "./agent-kinds.ts";
 
 /** The label prefix that names a row's agent. */

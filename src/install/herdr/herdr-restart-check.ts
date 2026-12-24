@@ -27,7 +27,7 @@ import { randomUUID } from "node:crypto";
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readAgentsAsync } from "../../herdr-agents.ts";
+import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import type { Exposure, ServedPorts } from "../../plugins/contracts/exposure.ts";
 import { hostExposure } from "../../plugins/host-exposure.ts";

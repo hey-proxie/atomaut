@@ -3,7 +3,7 @@ import type { TierProfile } from "../worker-profile.ts";
 import { isOneShotOrder } from "../orchestrator-one-shot.ts";
 import { isCeoOneShotOrder } from "../ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
-import { herdrReason, openPane, closedNote } from "../herdr-agents.ts";
+import { herdrReason, openPane, closedNote } from "../agents/herdr-agents.ts";
 import { SPAWN_CAUSES, spareForOtherRow } from "./exit-and-limits.ts";
 import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";

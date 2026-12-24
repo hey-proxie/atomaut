@@ -4,7 +4,7 @@
  * @module
  */
 
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 
 /**
  * {@link closeReviewer} without holding the loop: the same listing, the same closes in the same order, the same warnings and answer, over an async runner.

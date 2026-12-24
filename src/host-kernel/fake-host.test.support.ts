@@ -100,7 +100,7 @@ export const idleReads = (over: Partial<TicketReads> = {}): TicketReads => ({ qu
  * @param over.failHold whether the hold on the board's starts cannot be written
  */
 export function host(over: {
-    running?: string; boot?: string[]; agents?: ReturnType<typeof import("../herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("../herdr-agents.ts").readAgents>);
+    running?: string; boot?: string[]; agents?: ReturnType<typeof import("../agents/herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("../agents/herdr-agents.ts").readAgents>);
     jobs?: string; record?: any; failReboot?: boolean; failStop?: boolean; unreadableRecord?: boolean; ignoreSeats?: string[];
     facts?: RebootHost | (() => RebootHost); tickets?: TicketReads; failHold?: boolean;
 } = {}) {

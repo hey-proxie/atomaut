@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` call here is an injected seam
 /**
- * `src/herdr-agents.ts`: EVERY herdr CALL TAKES A `session`, AND EVERY ONE DEFAULTS TO THE ORG'S.
+ * `src/agents/herdr-agents.ts`: EVERY herdr CALL TAKES A `session`, AND EVERY ONE DEFAULTS TO THE ORG'S.
  *
  * The org's callers pass nothing, so each call must still name `--session org` when the option is absent: that is
  * the half that proves the move out of `wake.ts` changed nothing. Ticket mode passes its own session, so each call

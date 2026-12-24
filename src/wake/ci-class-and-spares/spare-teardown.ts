@@ -11,7 +11,7 @@ import { isPrimaryWorktree } from "../../lib/primary-worktree.ts";
 import { parseWorktreeList, isWorkingTreeClean, mergeStatus, detachedMergeStatus } from "../../lib/worktree-git.ts";
 import { worktreeOwner } from "../../worktree/worktree-owner.ts";
 import { familyMember } from "../../pulls/arm-pr.ts";
-import { listingIsComplete, firstLine, herdrReason } from "../../herdr-agents.ts";
+import { listingIsComplete, firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import { defaultGh, type SpareInstance } from "../exit-and-limits.ts";
 import { keyedClone } from "../release-line-and-seats/kept-trees-and-claim-target.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";

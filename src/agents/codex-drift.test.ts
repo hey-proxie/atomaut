@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { testEach } from "./lib/test-each.ts";
+import { testEach } from "../lib/test-each.ts";
 import { CLIENT_DAEMON_DISAGREE, codexClientDaemonDrift, codexDeclaredFeatures, codexFeatureDefaults } from "./codex-drift.ts";
 
 const HOME = "/h";

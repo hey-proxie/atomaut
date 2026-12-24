@@ -2,7 +2,7 @@
 /** The run directory's name starts with `run-`, so no removal here can leave the base, and the user tmpfiles rule ages it out after a day as a backstop for a directory this module never removed. The name holds the run's id and nothing random, so a re-seated run gets the directory it was started with, and it stays short so Unix socket paths stay under their limit. */
 import { lstatSync, readdirSync, unlinkSync, utimesSync } from "node:fs";
 import { join } from "node:path";
-import { readAgentsAsync } from "../herdr-agents.ts";
+import { readAgentsAsync } from "../agents/herdr-agents.ts";
 import { requirePrivate } from "../test-host/private-tmp.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { makeRunTmp, RUN_TMP_PREFIX, runTmpName } from "../test-host/session-tmp.ts";

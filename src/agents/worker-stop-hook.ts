@@ -4,13 +4,13 @@
 // command: worker:stop-hook -- the `Stop` hook every claimed worker is started with: it will not let a turn end on no open pull request and no declared state
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { FAILURE_LEDGER_FILE, recordFailure } from "./failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailure } from "../failure-ledger.ts";
 import type { Gh } from "./worker-state.ts";
 import { DEFAULT_ANSWERER, WORKER_STATE_DIR, ghRowLook, isWorkerSession, lastDeliveredTo, readDeclarations } from "./worker-state.ts";
-import { MAX_REFUSALS, declareAtBound } from "./worker-stop-hook/worker-stop-hook-bound.ts";
-import { rows } from "./plugins/rows.ts";
+import { MAX_REFUSALS, declareAtBound } from "../worker-stop-hook/worker-stop-hook-bound.ts";
+import { rows } from "../plugins/rows.ts";
 
-export { MAX_REFUSALS, answeredBlockOf } from "./worker-stop-hook/worker-stop-hook-bound.ts";
+export { MAX_REFUSALS, answeredBlockOf } from "../worker-stop-hook/worker-stop-hook-bound.ts";
 
 /** The directory, under the host's state directory, holding one `<session>.json` count per worker. Beside `worker-state/`, never in it (see the header). */
 export const STOP_HOOK_DIR = "worker-stop-hook";
@@ -110,7 +110,7 @@ async function liveSeams(argv: string[], env: NodeJS.ProcessEnv): Promise<Seams>
 async function sessionOf(argv: string[], env: NodeJS.ProcessEnv): Promise<string | null> {
   let session = sessionFlag(argv);
   if (session === null) {
-    const { resolveSender, defaultRun } = await import("./prompt-session.ts");
+    const { resolveSender, defaultRun } = await import("../prompt-session.ts");
     session = resolveSender(defaultRun, env.HERDR_WORKSPACE_ID);
   }
   return session;
@@ -118,12 +118,12 @@ async function sessionOf(argv: string[], env: NodeJS.ProcessEnv): Promise<string
 
 /** Imported in this order, which is the order the modules load in. */
 async function loadSeamModules() {
-  const { stateEntryPath } = await import("./host-config.ts");
-  const { homeProjectDeclaration } = await import("./project/project-config.ts");
-  const { ownsPr } = await import("./pulls/pr-ownership.ts");
-  const { closedRefsOf } = await import("./board/board-truth-audit.ts");
-  const { declaredRegionFiles, splitRegionEntry } = await import("./region-paths.ts");
-  const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project/project-vocabulary.ts");
+  const { stateEntryPath } = await import("../host-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
+  const { ownsPr } = await import("../pulls/pr-ownership.ts");
+  const { closedRefsOf } = await import("../board/board-truth-audit.ts");
+  const { declaredRegionFiles, splitRegionEntry } = await import("../region-paths.ts");
+  const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
   return { stateEntryPath, homeProjectDeclaration, ownsPr, closedRefsOf, declaredRegionFiles, splitRegionEntry, ANSWER_PREFIX, SESSION_PREFIX };
 }
 
