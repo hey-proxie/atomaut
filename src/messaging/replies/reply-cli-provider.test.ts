@@ -4,8 +4,8 @@ import { chmodSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
-import { createFakeProvider } from "./providers/fake-provider.ts";
-import { forgetActivation } from "../plugins/fakes/messaging-world.test.support.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { forgetActivation } from "../../plugins/fakes/messaging-world.test.support.ts";
 import { EXIT } from "./reply-cli.ts";
 import { CHAT_ID, STAMP, TOKEN, project, run, scratch } from "./reply-cli-fixture.ts";
 

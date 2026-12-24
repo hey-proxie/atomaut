@@ -42,7 +42,7 @@ import type { Answered, GithubWriter } from "./answers.ts";
 import { interruptSession } from "../interrupt-session.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
 import { converseFor, createConverse, heardFrom, inboundRef, RECIPIENT, type QueuePort } from "./converse.ts";
-import { createGithubWriter } from "./github-writer.ts";
+import { createGithubWriter } from "./replies/github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";

@@ -25,9 +25,9 @@ import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../
 import { settingsRootOf } from "../lib/settings-root.ts";
 import { hostReaders } from "./host-readers.ts";
 
-export { assertReadOnlyGh } from "./gh-read-only-guard.ts";
-import { createGhReader } from "./gh-reader.ts";
-export { createGhReader } from "./gh-reader.ts";
+export { assertReadOnlyGh } from "./replies/gh-read-only-guard.ts";
+import { createGhReader } from "./replies/gh-reader.ts";
+export { createGhReader } from "./replies/gh-reader.ts";
 
 const IDLE_ACTIONS = new Set(["duplicate", "held", "already-cleared", "resolved-before-sent", "abandoned"]);
 const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });

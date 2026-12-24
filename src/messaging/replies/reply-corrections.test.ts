@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
 import { correctedOf, harness, refusalOf, replyOver, STAMP } from "./reply-fixture.ts";
-import { forgetActivation } from "../plugins/active.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());
 

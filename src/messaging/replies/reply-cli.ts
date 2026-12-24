@@ -4,17 +4,17 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { completionPath } from "../lib/tick-completion.ts";
-import { hostFilePath } from "../install/paths.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, type MessagingSite, messagingOffPlace, messagingSiteOf } from "./config.ts";
-import { createLedger, describeError, readLedgerLines } from "./ledger/ledger.ts";
-import { createGhReaders } from "./placeholders.ts";
-import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
-import { rows } from "../plugins/rows.ts";
-import { isSpokenProvider, pluginProviders } from "./providers/plugin.ts";
+import { completionPath } from "../../lib/tick-completion.ts";
+import { hostFilePath } from "../../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, type MessagingSite, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
+import { createGhReaders } from "../placeholders.ts";
+import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
+import { rows } from "../../plugins/rows.ts";
+import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
 import { createReply, prepareReply } from "./reply.ts";
-import { SecretFileRefusal } from "./providers/secret.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
+import { SecretFileRefusal } from "../providers/secret.ts";
+import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "../ledger/state.ts";
 
 /**
  * Text that looks like a flag is refused wherever it arrived, because a `--` separator or stdin hands words over unparsed, so the check sits on the text and not in the parser.
@@ -49,7 +49,7 @@ export function assertReadOnlyGh(argv: readonly string[]) {
 }
 
 /** The providers this command can reach, keyed by `messaging.provider`: the messaging plugins the registry holds (A11-162), each building through its plugin. */
-const PROVIDERS: Record<string, (config: import("./config.ts").MessagingOn, deps: { fetch?: typeof fetch; }) => any> = pluginProviders({ announcements: false });
+const PROVIDERS: Record<string, (config: import("../config.ts").MessagingOn, deps: { fetch?: typeof fetch; }) => any> = pluginProviders({ announcements: false });
 
 /** What a caller may leave out. A spread and not parameter defaults, as `watch.ts` does. */
 const DEFAULT_DEPS = () => ({
@@ -67,7 +67,7 @@ const DEFAULT_DEPS = () => ({
  * @param options.env the environment variables
  */
 async function hostWakeLedgerPath({ home, env }: { home: string; env: Record<string, string | undefined>; }): Promise<string> {
-  const { stateEntryPath } = await import("../host-config.ts");
+  const { stateEntryPath } = await import("../../host-config.ts");
   return stateEntryPath("wake-ledger", { home, env });
 }
 

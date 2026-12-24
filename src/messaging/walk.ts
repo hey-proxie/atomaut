@@ -1,6 +1,6 @@
 import type { Readers } from "./placeholders.ts";
-import { prepareReply } from "./reply.ts";
-import type { Prepared } from "./reply.ts";
+import { prepareReply } from "./replies/reply.ts";
+import type { Prepared } from "./replies/reply.ts";
 import { stepLine } from "./sources/requests.ts";
 import type { Step, Verify, Walk } from "./sources/requests.ts";
 

@@ -12,7 +12,7 @@ import { stateFingerprint } from "./event.ts";
 import { STATUS, createLedger, describeError } from "./ledger/ledger.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "./placeholders.ts";
 import type { Readers } from "./placeholders.ts";
-import { assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli.ts";
+import { assertReadOnlyGh, assertReadOnlySystemctl } from "./replies/reply-cli.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
 import { checkMessage } from "./ledger/record.ts";

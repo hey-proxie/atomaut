@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 
-import { createFakeProvider } from "./providers/fake-provider.ts";
-import { createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { MASK, QUOTE_LIMIT, describeAge, parsePlaceholders } from "./placeholders.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
+import { MASK, QUOTE_LIMIT, describeAge, parsePlaceholders } from "../placeholders.ts";
 import { createReply, prepareReply } from "./reply.ts";
 import { HOUR, MINUTE, NOW, PLACEHOLDERS_ONLY, REPO, STAMP, fixtureReaders, harness, replyOver, scratch } from "./reply-fixture.ts";
-import { forgetActivation } from "../plugins/active.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());
 

@@ -75,7 +75,7 @@
     "messaging:pair": "node src/messaging/providers/pair.ts",
     "ruling:record": "node src/ruling-record.ts",
     "messaging:measure": "node src/messaging/selftest/measure.ts",
-    "chairman:reply": "node src/messaging/reply-cli.ts",
+    "chairman:reply": "node src/messaging/replies/reply-cli.ts",
     "chairman:record": "node src/messaging/ledger/record.ts",
     "chairman:correct": "node src/messaging/answers/correct.ts",
     "chairman:ask-ceo": "node src/messaging/ask-ceo.ts",

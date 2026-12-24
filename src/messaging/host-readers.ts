@@ -8,7 +8,7 @@ import { FAILURE_LEDGER_FILE } from "../failure-ledger.ts";
 import { readUnitsDeclaration, stateEntryPath } from "../host-config.ts";
 import { completionPath } from "../lib/tick-completion.ts";
 import { settingsRootOf } from "../lib/settings-root.ts";
-import { GH_TIMEOUT_MS } from "./gh-reader.ts";
+import { GH_TIMEOUT_MS } from "./replies/gh-reader.ts";
 import { describeError } from "./ledger/ledger.ts";
 import { createReaders } from "./sources/readers.ts";
 import { defaultLedgerPath, trackerRepo } from "./ledger/state.ts";

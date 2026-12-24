@@ -18,7 +18,7 @@ import { runMessagingCheck } from "./selftest/check.ts";
 import { messagingOffPlace, messagingSiteOf, TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } from "./config.ts";
 import { main as pair } from "./providers/pair.ts";
 import { main as record } from "./ledger/record.ts";
-import { main as reply } from "./reply-cli.ts";
+import { main as reply } from "./replies/reply-cli.ts";
 import { main as queue } from "./session-queue.ts";
 import { main as watch } from "./watch-list.ts";
 
