@@ -7,11 +7,11 @@ import {
   BLAST_MAX_FILES, BLAST_MAX_OVERLAP, blastRadiusGate, blastRadiusVerdict, declaresSweep, ghBlastReads, measureBlastRadius, sweepVerdict,
   type BlastReads, type OpenPr, type OpenRow,
 } from "./blast-radius.ts";
-import { createIssue } from "./row-file/roadmap-and-milestone-checks.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { noProgram, seedFiledRow } from "./packaging/fixtures/filing-world.test.support.ts";
+import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test.support.ts";
 
 const regionOf = (...entries: string[]) => `## What it is\nx\n\n## Region\n\n\`\`\`\n${entries.join("\n")}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx rstest run src/x.test.ts\n\`\`\`\n\n## Open-check\n\nn/a\n`;
 const treeOf = (count: number, under = "src/") => Array.from({ length: count }, (_, i) => `${under}file-${i}.ts`);

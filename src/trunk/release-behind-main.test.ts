@@ -10,24 +10,24 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { workGateSource } from "./lib/work-gate-source.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import { workGateSource } from "../lib/work-gate-source.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "release-behind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
+cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { SIGNALS } = await import("./org-health/thresholds.ts");
-const { releaseBehindReadings, orgHealthReadings, orgHealthOrders, orgHealthTick } = await import("./org-health/fleet-build-readings.ts");
+const { SIGNALS } = await import("../org-health/thresholds.ts");
+const { releaseBehindReadings, orgHealthReadings, orgHealthOrders, orgHealthTick } = await import("../org-health/fleet-build-readings.ts");
 const { BEHIND_AFTER_MS, CACHE_FILE, READ_INTERVAL_MS, cachedReleaseBehind, isShipped, noReleaseReason, readReleaseBehind, readRepoFact } = await import("./release-behind-main.ts");
-const { orgHealthNow } = await import("./work-gate/org-health.ts");
+const { orgHealthNow } = await import("../work-gate/org-health.ts");
 
 const SIGNAL = "release-behind-main";
 const WORKER = "a11ign/screenreader-worker";

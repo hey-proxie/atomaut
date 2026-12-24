@@ -10,10 +10,10 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readFixRow } from "./messaging/sources/readers.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { trunkRunsKey } from "./plugins/fakes/code-host-queue.ts";
+import { readFixRow } from "../messaging/sources/readers.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
 import { NO_WORKFLOW_RECHECK_EVERY_MS, PRIMARY_TRUNK, readTrunkRed, trunkOfCodeRepository, trunkRedOrders, type TrunkSource } from "./trunk-red.ts";
 
 const SHA = "a1b2c3d4e5f6789012345678901234567890abcd";

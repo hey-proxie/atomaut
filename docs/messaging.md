@@ -408,7 +408,7 @@ is there but stale, malformed or unreadable stays `cannot-ask`.
   it was open: the first real `incident:trunk-red` would have been sent with `nobody has picked this up yet` beside an open fix PR) and the order also asking for a row whose only
   job is to be read, which nobody would remember to open. The reader changed; the item's `session:` label comes back as `holder` (rendering it belongs to the `Doing` line, not
   here). **Both orders (own path, routed path) carry one sentence** telling the fixer to label what it opens `incident` and put `Incident: incident:trunk-red` on a line of its
-  own in the body; `src/trunk-red.test.ts` follows that sentence through `readFixRow`, so the two cannot drift apart. The `incident` label is not created by anything: the
+  own in the body; `src/trunk/trunk-red.test.ts` follows that sentence through `readFixRow`, so the two cannot drift apart. The `incident` label is not created by anything: the
   sentence says to `gh label create incident` first when `gh` reports it missing. **The other keys (`incident:gate-crash`, `incident:fleet-down`, `incident:fleet-drift`, `incident:ci-permission`)
   have no standing order that opens a fix, so no instruction of theirs can carry the sentence: label it by hand until one exists.**
 - **What is being done is the newest comment by an ORG account on that row, quoted with its age** (`readers.ts`'s `ORG_LOGINS`, restated from `hand-fix-ledger.ts` because

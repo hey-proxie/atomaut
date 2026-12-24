@@ -4,9 +4,9 @@
 // command: sweep main for a gate failure while GITHUB_TOKEN-authored merges suppress every triggering event
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { rows } from "./plugins/rows.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
 
 /** The exit codes the sweep ends with: a lookup that failed is CANNOT_ASK, which is inconclusive and never read as fine. */
 export const EXIT = { DONE: 0, COULD_NOT_TRIGGER: 1, CANNOT_ASK: 2 };
@@ -22,7 +22,7 @@ const run: RowsRun = (args) => rows().runnerWith({})(args);
 export type SweepSay = { out: (line: string) => void; err: (line: string) => void };
 
 function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/trunk-sweep.ts" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/trunk/trunk-sweep.ts" });
 
   const repo = process.env.GITHUB_REPOSITORY;
   if (!repo) {

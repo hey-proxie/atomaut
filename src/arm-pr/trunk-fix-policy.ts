@@ -1,4 +1,4 @@
-import { newestVerdictRun } from "../trunk-red.ts";
+import { newestVerdictRun } from "../trunk/trunk-red.ts";
 
 /**
  * #2391: THE FIX FOR A RED `main` JUMPS THE MERGE QUEUE -- the three decisions the row handed to its builder,

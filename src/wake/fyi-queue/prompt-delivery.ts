@@ -1,7 +1,7 @@
 /**
  * Typing one order into its seat: the prompt, the window it is sent into, a started seat's undo when its start did not land, and the follow-up check.
  */
-import { readBlockingRecord } from "../../blast-tail.ts";
+import { readBlockingRecord } from "../../trunk/blast-tail.ts";
 import type { BlockingRecord } from "../../blocking-impact.ts";
 import { stateEntryPath } from "../../host-config.ts";
 import { firstLine, herdrAgentName, closedNote, ORG_SESSION } from "../../agents/herdr-agents.ts";

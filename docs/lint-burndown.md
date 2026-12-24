@@ -184,7 +184,7 @@ Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
 63. `src/region-paths.ts` (649, 15)
 64. `src/row-claim/own-pr-health-rule.ts` (957, 10)
 65. `src/row-claim/file-overlap-rule.ts` (598, 16)
-66. `src/trunk-red.ts` (598, 14)
+66. `src/trunk/trunk-red.ts` (598, 14)
 67. `src/org-health/fleet-build-readings.ts` (692, 12)
 68. `src/trace/waterfall.ts` (743, 11)
 69. `src/work-tick-health.ts` (540, 15)

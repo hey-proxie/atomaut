@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr.ts";
-import { blastTail } from "../../blast-tail.ts";
+import { blastTail } from "../../trunk/blast-tail.ts";
 import type { BlockingRecord } from "../../blocking-impact.ts";
 import { escalationNote } from "../../engineer-escalation.ts";
 import { haikuBriefTail } from "../../haiku-brief.ts";

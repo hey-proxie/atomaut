@@ -20,7 +20,7 @@ import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../waiting-condition.ts";
 import { answerOrders, rowsOwingAnswers } from "../work-gate/causes/rows-answers.ts";
-import { trunkRedOrders } from "../trunk-red.ts";
+import { trunkRedOrders } from "../trunk/trunk-red.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

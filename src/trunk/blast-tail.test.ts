@@ -2,10 +2,10 @@
 // no-token: gh -- no `gh` call is made here; the tail is handed a record and a clock, and the one file read goes through a seam (a11ign/a11ign#4605)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advance, holdingsOf, MAX_TICK_GAP_MS, type Held, type Ref, type Shelved } from "./blocking-impact.ts";
+import { advance, holdingsOf, MAX_TICK_GAP_MS, type Held, type Ref, type Shelved } from "../blocking-impact.ts";
 import { blastTail, readBlockingRecord, shelvedBehind } from "./blast-tail.ts";
-import { addressed } from "./wake/fyi-queue.ts";
-import { withoutKeys } from "./lib/without-keys.ts";
+import { addressed } from "../wake/fyi-queue.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
 
 const NOW = Date.parse("2026-10-09T10:00:00Z");
 const ROW = 4605;

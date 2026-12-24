@@ -3,7 +3,7 @@ import { boardTruthTable } from "../board/board-truth-audit.ts";
 import type { FlagLedger } from "../flag-switch-ledger.ts";
 import type { TickHealth, TickRecordState } from "../work-tick-health.ts";
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
-import { repoVerdict } from "../release-behind-main.ts";
+import { repoVerdict } from "../trunk/release-behind-main.ts";
 import { FIRST_READERS, FLEET_BUILD_INCIDENT_LINE, FLEET_BUILD_MIXED_HOURS, MAX_NAMED, MAX_REASON_CHARS, MILESTONE_CLOCK_MINUTES, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, SIGNALS, ageText, clear, isoOf, noMergeReading, type Reading, type RedPr, type ReviewGatedPr, type ToolAgreement, unknown } from "./thresholds.ts";
 import { autoOffRefusalReading, fleetIdleReading, overdueReading, primaryReading, readAutoOffRefusal, redPrReading, refusedRowReading, reviewGatedUnaskedReading, staleWaitReading, type AutoOffFact, type FleetCaptures, type FleetWaiting, type OverdueCandidate, waitWithoutReasonReading } from "./overdue-readings.ts";
 import { boardTruthReadings, idleWithOpenRowsSignal, nodeCannotStripReading, shelvedCircleReading, stateLabelReading, teamAccessReading, toolVersionReading, type BoardTruthOffer, type CopyPair, type ShelvedCircle, type TeamAccessFact } from "./board-truth-and-access-readings.ts";
@@ -166,7 +166,7 @@ type OrgHealthFacts = {
         fleet?: FleetCaptures | null; waiting?: FleetWaiting | null; copies?: CopyPair[] | null; overdue?: { items: OverdueCandidate[] | null; unread?: string[]; };
         waits?: { stale: Parameters<typeof staleWaitReading>[0]["stale"]; bare: Parameters<typeof waitWithoutReasonReading>[0]["bare"]; manual: number; } | null;
         sweeps?: SweepFact;
-        pools?: PoolReading[] | null; toolAgreement?: { result: ToolAgreement; } | null; nodeStrips?: NodeStripFact | null; teamAccess?: TeamAccessFact; autoOff?: AutoOffFact; stateRows?: Parameters<typeof stateLabelReading>[0]["rows"]; idle?: import("../idle-with-open-rows.ts").IdleRows; shelvedCircle?: ShelvedCircle[] | null; releaseRuns?: ReleaseRuns | null; releaseFailures?: ReleaseFailureRead[] | null; fleetBuildIncident?: FleetBuildIncident[] | null; releaseBehind?: import("../release-behind-main.ts").RepoFact[] | null; boardTruth?: Parameters<typeof boardTruthTable>[0] | null;boardTruthOffers?: BoardTruthOffer[] | null;
+        pools?: PoolReading[] | null; toolAgreement?: { result: ToolAgreement; } | null; nodeStrips?: NodeStripFact | null; teamAccess?: TeamAccessFact; autoOff?: AutoOffFact; stateRows?: Parameters<typeof stateLabelReading>[0]["rows"]; idle?: import("../idle-with-open-rows.ts").IdleRows; shelvedCircle?: ShelvedCircle[] | null; releaseRuns?: ReleaseRuns | null; releaseFailures?: ReleaseFailureRead[] | null; fleetBuildIncident?: FleetBuildIncident[] | null; releaseBehind?: import("../trunk/release-behind-main.ts").RepoFact[] | null; boardTruth?: Parameters<typeof boardTruthTable>[0] | null;boardTruthOffers?: BoardTruthOffer[] | null;
         classRepeat?: import("../class-repeat.ts").ClassRepeatFact | null; milestoneClock?: Omit<MilestoneClockFact, "endedAt"> | null;
         claimRefusals?: ClaimRefusal[] | null;
         rerunsOn5xx?: RerunOn5xx[] | null;
@@ -372,7 +372,7 @@ function overdueIncidentsReading({ signal, now, over }: { signal: string; now: n
  * @param input.now the tick's instant, in epoch milliseconds
  * @param input.behind each repository's release-behind fact, `null` when the repositories could not be listed
  */
-export function releaseBehindReadings({ now, behind }: { now: number; behind: import("../release-behind-main.ts").RepoFact[] | null; }): Reading[] {
+export function releaseBehindReadings({ now, behind }: { now: number; behind: import("../trunk/release-behind-main.ts").RepoFact[] | null; }): Reading[] {
   const signal = SIGNALS.RELEASE_BEHIND_MAIN;
   if (behind === null) return [unknown(signal, "the dora repositories could not be listed, so no repository is known to be level with its releases")];
   const verdicts = behind.map((fact) => repoVerdict(fact, now));

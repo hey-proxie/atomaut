@@ -342,7 +342,7 @@
     "src/trace/otel-receiver.test.ts",
     "src/trace/triage-jev.test.ts",
     "src/trace/triage-sample.test.ts",
-    "src/trunk-red.test.ts",
+    "src/trunk/trunk-red.test.ts",
     "src/unpark-satisfied/owned-worktree.test.ts",
     "src/update-tool.test.ts",
     "src/wake-ci-class-review-depth.test.ts",

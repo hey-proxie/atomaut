@@ -2,7 +2,7 @@
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, workflowRunsOf, type CiJob } from "../ticket-port/ci-reads.ts";
 import { isTicketKey } from "../ticket-mode/ticket-references.ts";
-import { newestVerdictRun, trunkOfCodeRepository, type TrunkSource } from "../trunk-red.ts";
+import { newestVerdictRun, trunkOfCodeRepository, type TrunkSource } from "../trunk/trunk-red.ts";
 
 /**
  * THE LEG'S NAME RULE, the same one `trunk-red.ts` keeps as a private constant (`CROSS_REPO_LEG`): `cross-repo`, `checks (cross-repo)` or

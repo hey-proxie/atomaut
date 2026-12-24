@@ -31,7 +31,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "./plugins/fakes/waves.test.support.ts";
 import { trunkRunsKey } from "./plugins/fakes/code-host-queue.ts";
-import { trunkOfCodeRepository } from "./trunk-red.ts";
+import { trunkOfCodeRepository } from "./trunk/trunk-red.ts";
 
 /**
  * The fake code host the reads are served by. A repository whose workflow the world does not hold answers 404 and is then never asked again, so each one is given a workflow with no run yet.

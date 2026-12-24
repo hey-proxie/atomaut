@@ -9,7 +9,7 @@ import { adopterRowKind, milestoneClockFact } from "../work-gate/org-health.ts";
 import { primaryMilestoneRefusal } from "../row-file/roadmap-and-milestone-checks.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import { measureRepository } from "../dora.ts";
-import { isShipped } from "../release-behind-main.ts";
+import { isShipped } from "../trunk/release-behind-main.ts";
 
 type Any = any;
 
@@ -139,7 +139,7 @@ test("no module but the milestone rule reads adopterDocs (a marker that notices 
   const src = join(import.meta.dirname, "..");
   const reads = (file: string) => readFileSync(join(src, file), "utf8").includes("adopterDocs");
   assert.equal(reads("work-gate/org-health/milestone-clock-rows.ts"), true, "positive control: the marker recognises the one reader");
-  for (const file of ["dora.ts", "release-behind-main.ts", "work-gate.ts"]) assert.equal(reads(file), false, `${file} never reads adopterDocs`);
+  for (const file of ["dora.ts", "trunk/release-behind-main.ts", "work-gate.ts"]) assert.equal(reads(file), false, `${file} never reads adopterDocs`);
 });
 
 test("(declaration) adopterDocs is read when named, absent stays absent, and every malformed shape is refused naming dora[0].adopterDocs", () => {

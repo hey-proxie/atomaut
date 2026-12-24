@@ -56,7 +56,7 @@ export type OutsideTrunkDeps = {
  * @param sha the full hash of the commit to check
  */
 export const commitChecks = (sha: string): Check[] => [
-  { name: `trunk-revert-guard ${sha.slice(0, 10)}`, script: "trunk-revert-guard.ts", args: [`--merge=${sha}`] },
+  { name: `trunk-revert-guard ${sha.slice(0, 10)}`, script: "trunk/trunk-revert-guard.ts", args: [`--merge=${sha}`] },
   { name: `workflow:liveness ${sha.slice(0, 10)}`, script: "ci/workflow-run-liveness.ts", args: [`--sha=${sha}`] },
 ];
 

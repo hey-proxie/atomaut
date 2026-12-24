@@ -35,11 +35,11 @@ import { buildSandbox } from "@hey-proxie/toolchain/lib/sandbox-exhaustion";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import {
   unexplainedDeletions, mergeParents, deletedPaths, branchTouchedPaths, EXIT,
-} from "../trunk-revert-guard.ts";
-import { trunkRedOrders } from "../trunk-red.ts";
+} from "../trunk/trunk-revert-guard.ts";
+import { trunkRedOrders } from "../trunk/trunk-red.ts";
 import { thrownBy } from "../lib/thrown-by.ts";
 
-const SCRIPT = fileURLToPath(new URL("../trunk-revert-guard.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../trunk/trunk-revert-guard.ts", import.meta.url));
 
 
 /** The paths the incident merge deletes and no commit on its branch ever touches -- the shape of `f2cdfaf3`. */

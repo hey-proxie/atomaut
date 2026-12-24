@@ -1,6 +1,6 @@
 /** The gate's release-behind-main facts, read at most once an hour through the gate's `gh`. */
 import { homeProjectDeclaration } from "../../../project/project-config.ts";
-import { cachedReleaseBehind, npmRegistryRead, readReleaseBehind } from "../../../release-behind-main.ts";
+import { cachedReleaseBehind, npmRegistryRead, readReleaseBehind } from "../../../trunk/release-behind-main.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 import { defaultRun } from "./gh-runs.ts";
 
@@ -10,7 +10,7 @@ import { defaultRun } from "./gh-runs.ts";
  * @param where.stateDir the state directory the hour's facts are kept in
  * @returns `null` is a declaration that will not parse, a stated gap
  */
-export function releaseBehindNow({ stateDir = REVIEWER_STATE_DIR }: { stateDir?: string; } = {}): import("../../../release-behind-main.ts").RepoFact[] | null {
+export function releaseBehindNow({ stateDir = REVIEWER_STATE_DIR }: { stateDir?: string; } = {}): import("../../../trunk/release-behind-main.ts").RepoFact[] | null {
   try {
     const repositories = homeProjectDeclaration().dora;
     return cachedReleaseBehind({ stateDir, now: Date.now(), read: () => readReleaseBehind({ gh: defaultRun, registry: npmRegistryRead, repositories }) });

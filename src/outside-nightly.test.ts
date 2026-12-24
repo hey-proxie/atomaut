@@ -18,7 +18,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import type { CommentRead } from "./plugins/contracts/code-host-rows.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { sweepTrunk } from "./trunk-sweep.ts";
+import { sweepTrunk } from "./trunk/trunk-sweep.ts";
 import type { VerifyEffects } from "./verify-row.ts";
 
 const SRC = fileURLToPath(new URL(".", import.meta.url));

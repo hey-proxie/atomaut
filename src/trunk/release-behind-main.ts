@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { rows } from "./plugins/rows.ts";
+import { rows } from "../plugins/rows.ts";
 
 /** The age of the oldest unreleased commit past which the repository is behind. `ceo`'s figure (#4128); it would not have tripped on the 2 h gap of 2026-10-08, and says so on the row. */
 export const BEHIND_AFTER_MS = 24 * 60 * 60 * 1000;

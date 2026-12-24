@@ -33,7 +33,7 @@ const PRACTICES = readLoadedRules();
  * The gate is a MODULE SET (`work-gate.ts` and the files under `work-gate/`), read through the helper, so a cause moved between its modules stays in this population.
  * A file that builds gate orders and is left off this list hides its causes: the scan reads fewer causes than the gate emits, so the test goes red, or, once the text has moved, passes by absence.
  */
-const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk-red.ts", "claims/claim-stall.ts",
+const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk/trunk-red.ts", "claims/claim-stall.ts",
   "repeating-lines.ts",
   "org-health.ts",
   "org-retro.ts",

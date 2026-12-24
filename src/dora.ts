@@ -16,7 +16,7 @@ import { utcDate, fixesOf, oldestCommit, regressionInScope, timeToRestore, chang
 import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "./dora/reading-text.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { isShipped, noReleaseReason } from "./release-behind-main.ts";
+import { isShipped, noReleaseReason } from "./trunk/release-behind-main.ts";
 
 export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS } from "./dora/reading-rules.ts";
 export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "./dora/read-budget.ts";

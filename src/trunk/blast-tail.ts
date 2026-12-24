@@ -3,7 +3,7 @@
  * This leaf imports no `corpus` and reads one file through a seam, so its test reaches no host state.
  */
 import { readFileSync } from "node:fs";
-import { BLOCKING_FILE, MAX_TICK_GAP_MS, parseRecord, type BlockingRecord } from "./blocking-impact.ts";
+import { BLOCKING_FILE, MAX_TICK_GAP_MS, parseRecord, type BlockingRecord } from "../blocking-impact.ts";
 
 /**
  * THE LINE, as the tail of an order (`\n\n` first), or `""` when `row` shelves nothing. It names every row, because a cut list would be a second reading. A holder blocking 1 to 4 rows gets the line too: the 5-row threshold belongs to the incident, not to the information.

@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { measureRepository } from "./dora.ts";
-import { isShipped } from "./release-behind-main.ts";
+import { isShipped } from "./trunk/release-behind-main.ts";
 
 type Any = any;
 

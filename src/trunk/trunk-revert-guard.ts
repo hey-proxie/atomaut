@@ -9,8 +9,8 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 
 /**
  * Exit codes are the contract: a lookup that failed exits 2 and is inconclusive, never a pass.
@@ -21,7 +21,7 @@ export const EXIT = { PASS: 0, REFUSE: 1, CANNOT_ASK: 2 };
  * The fetch runs right before the diff, not only at checkout: a stale local `origin/main` once made a legitimate file read as an unexplained deletion.
  */
 function main() {
-  refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/trunk-revert-guard.ts" });
+  refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/trunk/trunk-revert-guard.ts" });
 
   const merge = mergeFlagOrExit();
   fetchOriginOrExit();
@@ -44,7 +44,7 @@ function unexplainedOnBranch(parents: { p1: string; p2: string; }, deleted: stri
 function mergeFlagOrExit(): string {
   const merge = flagValue(process.argv, "merge");
   if (!merge) {
-    console.error("CANNOT ASK: need --merge=<sha>.\n  node packages/agent-org/src/trunk-revert-guard.ts --merge=<sha>");
+    console.error("CANNOT ASK: need --merge=<sha>.\n  node packages/agent-org/src/trunk/trunk-revert-guard.ts --merge=<sha>");
     process.exit(EXIT.CANNOT_ASK);
   }
   return merge;

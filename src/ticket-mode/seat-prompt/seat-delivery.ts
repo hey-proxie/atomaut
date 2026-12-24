@@ -9,7 +9,7 @@
  * @module
  */
 
-import { readBlockingRecord } from "../../blast-tail.ts";
+import { readBlockingRecord } from "../../trunk/blast-tail.ts";
 import { firstLine, herdrAgentName, ORG_SESSION } from "../../agents/herdr-agents.ts";
 import { stateEntryPath } from "../../host-config.ts";
 import { attempt } from "../../lib/attempt.ts";

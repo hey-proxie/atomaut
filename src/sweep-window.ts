@@ -1,5 +1,5 @@
 // @ts-check
-import { declaresSweep, openRestListing } from "./blast-radius.ts";
+import { declaresSweep, openRestListing } from "./trunk/blast-radius.ts";
 import { claimRecordOf, type RowComment } from "./claims/claim-record.ts";
 import { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, recordFailures } from "./failure-ledger.ts";
 import { stateEntryPath } from "./host-config.ts";
