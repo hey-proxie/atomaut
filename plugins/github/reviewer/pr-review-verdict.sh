@@ -40,10 +40,13 @@
 #           CHANGES_REQUESTED that this same account posted, whose body NAMES that review on a line after the verdict line (its id, or
 #           `Review of #<n> at <sha8>`). A block is superseded once and by an approve only: a repeat of the same state, a CHANGES_REQUESTED
 #           over an APPROVED, an APPROVE that names nothing, and an APPROVE over another account's block are all still refused.
-#        4  COULD NOT TELL whether it has one (a `gh` read failed). Nothing was posted; the door is safe to run again.
+#        4  COULD NOT TELL whether it has one, or what the named commit is (a `gh` read failed). Nothing was posted; the door is safe to run again.
 #        5  REFUSED: the head moved since you reviewed it (#3640). The opener names the commit reviewed and the pull request's head now
 #           has a DIFFERENT patch. `gh pr review` has no commit option and attaches to whatever the head is, so posting would hand
 #           `reviewDecision` an approval of a patch the text does not describe. Nothing was posted; the message names the head to review.
+#           ALSO (HEY-370): GitHub knows no commit by the id the opener names, and the folder the door runs in is not checked out at the
+#           head. Where it IS at the head the id was mistyped: the door writes the checkout's id into the opener and the file, says so,
+#           and posts. Nothing was posted on the refusal; the message names the typed id, the checkout's and the head's.
 #        6  NOT POSTED: the post failed on its one retry (A11-83). The first post was refused for the reviewer's App token (not minted, or rejected
 #           with HTTP 401); only those two causes are retried, after the failed-mint memo is cleared, so a failure of any other kind is not retried
 #           and the first failure's own exit is kept. The one line names the retry's cause. Nothing was posted, and the door is safe to run again.
@@ -292,9 +295,48 @@ read_head_patch_id() {
 # described. THE SAME TEST AS THE SECOND-REVIEW REFUSAL, BY PATCH AND NOT BY SHA: a merge of `main` moves the head and leaves the work (#3033), and
 # refusing that would send a reviewer back to re-read nothing. A read that fails is COULD-NOT-TELL, never "unchanged".
 EXIT_HEAD_MOVED=5
+
+# AN ID GITHUB DOES NOT KNOW WAS MISTYPED, AND THE CHECKOUT SAYS WHAT WAS REVIEWED (HEY-370). The review of #2755 named `edd8988c` for head `edd89888`: one dropped character cost a good approval eight minutes.
+# The door runs in the reviewer's own checkout, so `git rev-parse HEAD` is the reviewed commit without anyone typing it. Only GitHub's own "No commit found" answer is "unknown" (the compare read's 404 does not say which commit is
+# missing): a commit it has, or any other failure, stays COULD-NOT-TELL. Only a checkout AT the head is trusted, an equal patch elsewhere is not enough.
+settle_unreadable_commit() {
+  local answer checkout
+  if answer="$(gh api "repos/$REPO/commits/$named" --silent 2>&1)" || [[ "$answer" != *"No commit found for SHA"* ]]; then
+    undetermined "the diff at ${named:0:8}, the commit the verdict names, would not read; #$n's head is $PR_HEAD"
+  fi
+  # The folder's own checkout: a `GIT_DIR` in the environment would name another one.
+  checkout="$(unset GIT_DIR; git rev-parse HEAD 2>/dev/null)" ||
+    refuse_unknown_commit "$(pwd -P), the folder the door ran in, is not a git checkout" "Name the commit you reviewed in the verdict line and run the door again"
+  [[ "${checkout,,}" == "${PR_HEAD,,}" ]] ||
+    refuse_unknown_commit "your checkout is at $checkout" "If that is the commit you reviewed, name it in the verdict line and run the door again (the patches are then compared); otherwise review the head"
+  echo "pr-review-verdict: GitHub knows no commit $named; the verdict line now names $checkout, your checkout's commit and #$n's head (HEY-370)." >&2
+  name_in_opener "$checkout"
+}
+
+# `$1` why the checkout cannot stand in for the named commit, `$2` what to do. ONE LINE: the board shows the door's last one.
+refuse_unknown_commit() {
+  echo "pr-review-verdict: NOT POSTED. Your verdict names $named and GitHub knows no such commit; $1; #$n's head is $PR_HEAD. $2." >&2
+  exit "$EXIT_HEAD_MOVED"
+}
+
+# Puts `$1` where the opener names its commit, in the text to post AND in the verdict file: the board reads a kept or unposted file only when its opener names the head. Every other byte stays.
+name_in_opener() {
+  [[ "$opener" =~ $NAMED_SHA_PATTERN ]]
+  local match="${BASH_REMATCH[0]}" mended rest
+  # Cut and joined, not `${var/old/new}`: bash before 4.3 keeps the quotes of a quoted replacement. The `?` is the closing backtick.
+  mended="${opener%%"$match"*}${match%"$named"?}$1\`${opener#*"$match"}"
+  body="$mended${body#"$opener"}"
+  # BY BYTES (`LC_ALL=C`), and with a closing `x` so that `$( )` keeps the file's trailing newlines.
+  rest="$(LC_ALL=C; tail -c "+$((${#opener} + 1))" "$file"; printf x)"
+  { printf '%s%s' "$mended" "${rest%x}" >"$file"; } 2>/dev/null ||
+    echo "pr-review-verdict: could not rewrite '$file', so it still names $named; the text posted names $1." >&2
+  opener="$mended"
+  named="$1"
+}
 refuse_stale_head() {
   same_commit "$named" "$PR_HEAD" && return 0
-  local named_pid; named_pid="$(patch_id_of "$PR_BASE" "$named")" || undetermined "the diff at ${named:0:8}, the commit the verdict names, would not read"
+  # The fallback returns only when it has put the head's own id in place of a mistyped one, so there is nothing left to compare.
+  local named_pid; named_pid="$(patch_id_of "$PR_BASE" "$named")" || { settle_unreadable_commit; return 0; }
   read_head_patch_id
   [[ "$named_pid" != "$HEAD_PID" ]] || return 0
   echo "pr-review-verdict: NOT POSTED. The head moved since you reviewed it: your verdict names ${named:0:8}, #$n's head is now ${PR_HEAD:0:8} and" \
