@@ -6,9 +6,9 @@
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { areUpdatesMarkedOff, defaultServiceDeps, disabledProbe, hasOldUnit, oldUnitEnv, oldUnitNames, type RunResult, type ScheduleNames, type ServiceDeps, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
-import { isUpdateRunning } from "../../install/tool-install.ts";
-import { toolDir } from "../../install/tool-versions.ts";
-import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update-safety.ts";
+import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
+import { toolDir } from "../../install/tool-copy/tool-versions.ts";
+import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { stateCall } from "../host-route.ts";

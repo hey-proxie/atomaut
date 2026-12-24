@@ -5,8 +5,8 @@ import { closeSync, openSync, readSync, realpathSync, writeSync } from "node:fs"
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { fixShellCommand, type FixDeps } from "./shell-command-fix.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, syntaxOk, type CommandCheck, type ShellContext, type ShellDeps } from "./shell-command.ts";
+import { fixShellCommand, type FixDeps } from "./shell-command/shell-command-fix.ts";
+import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, syntaxOk, type CommandCheck, type ShellContext, type ShellDeps } from "./shell-command/shell-command.ts";
 import { hostFilePath, readOrNull, type Env } from "./paths.ts";
 
 const OK = 0;

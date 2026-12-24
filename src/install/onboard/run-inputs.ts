@@ -1,8 +1,8 @@
 /**
  * What one onboard run is given: its options, its injected dependencies and the session its steps share, and the refusal that stops it.
  */
-import type { Check } from "../doctor/check-row.ts";
-import type { ChromiumReport } from "../chromium.ts";
+import type { Check } from "../doctor/rows/check-row.ts";
+import type { ChromiumReport } from "../programs/chromium.ts";
 import type { Account, ProgramRunner } from "../gh-account.ts";
 import type { Env } from "../paths.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
@@ -10,9 +10,9 @@ import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDeps } from "../../plugins/manifest.ts";
 import type { Providers } from "../../ticket-mode/providers.ts";
 import type { Prompts } from "../prompts.ts";
-import type { OnboardOutput } from "../onboard-output.ts";
+import type { OnboardOutput } from "./onboard-output.ts";
 import type { RunResult, ServiceName, UpdateChannel } from "../service.ts";
-import type { ShellDeps } from "../shell-command.ts";
+import type { ShellDeps } from "../shell-command/shell-command.ts";
 import type { ServiceOutcome } from "./service-starts.ts";
 
 export type OnboardOptions = Readonly<{

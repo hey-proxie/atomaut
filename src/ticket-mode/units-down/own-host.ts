@@ -5,7 +5,7 @@
 import { dirname } from "node:path";
 import type { RunResult } from "../../install/service.ts";
 import { portHolder, type PortHolder, type PortHost } from "../../install/terminal-holder/holder.ts";
-import { unitEnvironment } from "../../install/unit-environment.ts";
+import { unitEnvironment } from "../../install/service/unit-environment.ts";
 import { TERMINAL_UNIT, type DownUnit } from "./items.ts";
 
 /** What the board reads its host through. Every name of a unit it passes on is systemd's own. */

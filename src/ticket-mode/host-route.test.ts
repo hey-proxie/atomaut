@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { allowClearing, readCompileCache, statusPath } from "../compile-cache/status.ts";
 import { SERVICE_NAMES, type ServiceName } from "../install/service.ts";
-import { readUpdateStatus } from "../install/update-safety.ts";
+import { readUpdateStatus } from "../install/update/update-safety.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { type HostDeps, hostRoute, pressureRead, readHost } from "./host-route.ts";
 import { GB, hostSample } from "./host-pressure/samples.test.support.ts";

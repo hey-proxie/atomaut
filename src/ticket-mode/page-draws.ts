@@ -4,7 +4,7 @@
  * it as it imports `page-reports.ts`.
  *
  * THE PAGE IS THE ONLY WITNESS. A run may not pair a browser or read the board's key, so it cannot time a page of the real board. Each page sends one `PageDraw` once it has drawn (`POST /api/page-draws`), and
- * `atomaut doctor` reads the file `ticket:ui` keeps them in (`install/doctor-draws.ts`).
+ * `atomaut doctor` reads the file `ticket:ui` keeps them in (`install/doctor/doctor-draws.ts`).
  *
  * A REPORT HOLDS VIEWS, NOT DATA. `pageDrawOf` refuses any key outside the shape, so a page name, the kind of view, a time and a flag are all it can carry.
  */

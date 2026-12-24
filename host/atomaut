@@ -11,7 +11,7 @@
 #
 # It also sets the home and the host file the way the shim `install.sh` writes does (A11-586): @@agentOrgHome@@ is the agent-org home @@tool@@ was resolved from, so a shell that sets none still
 # starts the tool in the home whose `current` this ran. A value the shell already sets is kept, and the host file is set only when <home>/host.json is there. The lines below are the shim's
-# (`launcherText`, src/install/launcher.ts), and a test keeps them equal.
+# (`launcherText`, src/install/shell-command/launcher.ts), and a test keeps them equal.
 if [ -z "${ATOMAUT_HOME:-}" ]; then ATOMAUT_HOME='@@agentOrgHome@@'; fi
 export ATOMAUT_HOME
 if [ -z "${ATOMAUT_HOST:-}" ] && [ -f "$ATOMAUT_HOME/host.json" ]; then

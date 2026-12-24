@@ -1,7 +1,7 @@
 // @ts-check
 /** Reads the host file's JSON, and the herdr session and terminal port it names, refusing, by name, a file it cannot use. */
 import { hostFilePath } from "../paths.ts";
-import { ServiceRefusal } from "../service-refusal.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
 import { terminalTarget } from "../terminal.ts";
 import type { ServiceDeps } from "./service-types.ts";
 

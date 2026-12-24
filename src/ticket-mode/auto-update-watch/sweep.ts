@@ -4,7 +4,7 @@
  * On 2026-12-19 an update died while it renamed its own unit, and its host got no release for 3 days. The instance looks at the auto-update by itself: it starts one whose rename was cut short, and lists one that is not
  * registered, does not run, or has not checked for an hour. An auto-update a person turned off is not listed.
  */
-import { isOldCheck, lastCheckOf, type StatusFile } from "../../install/update-safety.ts";
+import { isOldCheck, lastCheckOf, type StatusFile } from "../../install/update/update-safety.ts";
 import { agoWords } from "../../lib/ago-words.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";

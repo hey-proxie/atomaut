@@ -18,7 +18,7 @@ import { boardWrites } from "../person-writes.ts";
 import type { QueuedWritten } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import { defaultDrainStore, updateNoteOf } from "../pool-drain.ts";
-import { runningToolVersion, toolDir } from "../../install/tool-versions.ts";
+import { runningToolVersion, toolDir } from "../../install/tool-copy/tool-versions.ts";
 import { nextVersion, toolFolderReads } from "../update-next.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { markQueuedBy } from "../queue/run-log.ts";

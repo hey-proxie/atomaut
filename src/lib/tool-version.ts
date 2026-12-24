@@ -49,7 +49,7 @@ export function liveToolVersion(run?: (args: string[]) => string): string | null
 
 /**
  * THE RELEASE A VERSION FOLDER IS NAMED FOR, when the tool at `src` (a `src` directory) runs from `<tool>/versions/<name>/src`, as every unit does through `<tool>/current` (HEY-110). That folder is
- * not a git checkout, so `git tag --points-at HEAD` there fails; its name is the version. Null for a checkout. Spelled out here, and not read through `versionNameOf`, because `install/tool-versions.ts`
+ * not a git checkout, so `git tag --points-at HEAD` there fails; its name is the version. Null for a checkout. Spelled out here, and not read through `versionNameOf`, because `install/tool-copy/tool-versions.ts`
  * would put the install paths in the closure of every tick (see the head of this file).
  */
 export function versionFolderOf(src: string): string | null {

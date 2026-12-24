@@ -16,7 +16,7 @@
  */
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { installedToolLink, toolDir } from "../install/tool-versions.ts";
+import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
 import { startAfresh } from "./forget-failures.ts";
 import { isLongRunning, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 

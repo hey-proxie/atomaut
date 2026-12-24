@@ -4,8 +4,8 @@
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { HERDR_UNIT } from "../../install/herdr-place.ts";
-import { readBootId } from "../../install/reboot-hold.ts";
+import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
+import { readBootId } from "../../install/update/reboot-hold.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { log, runMembers } from "../pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

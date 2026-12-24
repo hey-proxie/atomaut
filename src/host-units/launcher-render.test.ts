@@ -18,7 +18,7 @@ import "../packaging/host-units-project.ts";
 
 const { shippedScriptText } = await import("./shipped-unit-texts-and-declarations.ts");
 const { homeHostConfig } = await import("../host-config.ts");
-const { launcherText } = await import("../install/launcher.ts");
+const { launcherText } = await import("../install/shell-command/launcher.ts");
 
 /** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `ATOMAUT_HOME`, so the install is `<home>/.atomaut`. */
 const rendered = (home: string, checkout: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: checkout }, env: {} } as never);

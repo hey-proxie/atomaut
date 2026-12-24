@@ -3,7 +3,7 @@
 /** HEY-28: the board's windows over the doctor's "event loop" and "page reads" rows, as `loopRows` prints them. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loopRows } from "../../install/doctor-loop.ts";
+import { loopRows } from "../../install/doctor/doctor-loop.ts";
 import { doctorLineOf } from "./host-doctor.ts";
 import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";

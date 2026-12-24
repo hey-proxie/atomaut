@@ -8,7 +8,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "./tmp-fixture.ts";
 import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement.ts";
-import { UPDATE_INTERVAL_SECONDS } from "../install/tool-versions.ts";
+import { UPDATE_INTERVAL_SECONDS } from "../install/tool-copy/tool-versions.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-12-18T12:00:00Z");

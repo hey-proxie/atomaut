@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { rebootHoldPath, rebootHoldStore } from "../install/reboot-hold.ts";
+import { rebootHoldPath, rebootHoldStore } from "../install/update/reboot-hold.ts";
 import { poolFixture } from "./pool-fixture.ts";
 
 const NOW = 1_000_000;
