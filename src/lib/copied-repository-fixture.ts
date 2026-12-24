@@ -16,14 +16,14 @@ type Move = { from: string; to: string };
 /**
  * Returns a function that gives the caller a copy of what `build` makes: `build` runs on the first call, and every call copies its folder. The copy is removed after the test, the original after the file.
  * A copy's value is `build`'s own, with every path under the original folder replaced by the same path under the copy.
- * @param prefix the prefix of the temporary folders' names
+ * @param prefix the prefix of the temporary folders' names; a call may name its copy with another
  * @param build makes the repository, or several side by side, inside `root`, and returns what a test needs to name them
  */
-export function copiedRepository<T>(prefix: string, build: (root: string) => T): () => T {
+export function copiedRepository<T>(prefix: string, build: (root: string) => T): (copyPrefix?: string) => T {
   let template: Template<T> | undefined;
-  return () => {
+  return (copyPrefix = prefix) => {
     if (template === undefined || !existsSync(template.root)) template = makeTemplate(prefix, build);
-    return copyOf(template, prefix);
+    return copyOf(template, copyPrefix);
   };
 }
 
