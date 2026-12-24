@@ -40,7 +40,7 @@ const NPM_COMMAND = /\bnpm (run|ci|install|test|exec)|\bnpx\b/;
  */
 const sendsToNpm = (text: string): boolean => text.split("\n").some((line) => NPM_COMMAND.test(line));
 
-const COPY_HEADER = /^\/\/ COPIED FROM `/m;
+const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `/m;
 
 /** Where npm is the point, by file: how many lines, and why. The count is pinned, and so is every name. */
 const EXEMPT: Record<string, { lines: number; why: string }> = {
