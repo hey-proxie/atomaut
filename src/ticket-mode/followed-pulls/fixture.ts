@@ -2,6 +2,7 @@
 /** module: the board the tests of `follow_pr` share: a pool over the in-memory code host and reviewer, whose run NBF-1 holds pull request 11, beside pull request 12, which no run opened */
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
+import type { PoolDeps } from "../pool/pool.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { board } from "../pull-routes/pull-review-route-fixture.ts";
@@ -11,10 +12,10 @@ import { loadFollowed } from "./store.ts";
 /** What a route answers, as the tests read it. */
 type Said = Readonly<{ said?: string; error?: string; pulls?: readonly Readonly<{ state: string }>[] }>;
 
-/** The board, with pull request 12 at head `h1` and `over` laid on it, its checks still running unless `over` says otherwise. */
-export async function followBoard(over: Partial<FakePull> = {}) {
+/** The board, with pull request 12 at head `h1` and `over` laid on it, its checks still running unless `over` says otherwise; `deps` replaces parts of the pool's. */
+export async function followBoard(over: Partial<FakePull> = {}, deps: Partial<PoolDeps> = {}) {
   const clock = { now: 1000 };
-  const run = await board({ now: () => clock.now });
+  const run = await board({ now: () => clock.now, ...deps });
   const { url } = run.host.seedPull(run.repo, 12, { head: "h1", settled: false, trust: "inside", ...over });
   const { stateDir } = run.fixture.settings;
   return {

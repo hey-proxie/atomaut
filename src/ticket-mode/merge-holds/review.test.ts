@@ -275,9 +275,12 @@ test("HEY-371: disarm puts a hand hold on top of a review's, though nothing is q
   assert.deepEqual([answer?.[0], readHolds(run.stateDir)[run.url]?.byHand !== undefined], [200, true]);
 });
 
+/** A queued round has the board read its repository's clone: a unit test starts no program, so that read fails here. */
+const noGit = async (): Promise<string> => { throw new Error("this test runs no git"); };
+
 /** Pull request 11 of the finished run NBF-1, queued, with the reviewer's block at its head, after the passes that take it out and start the round; `card` passes again and reads the run's queue note. */
 async function ownPullSentBack() {
-  const run = await followBoard({ record: IDLE });
+  const run = await followBoard({ record: IDLE }, { git: noGit });
   const own = run.host.pullAt(run.ref.pr)!;
   Object.assign(own, { reviews: [block("h1")], record: QUEUED });
   const entry = () => run.fixture.store.get().entries[0];
