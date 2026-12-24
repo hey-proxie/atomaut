@@ -2,7 +2,7 @@
 // no-token: none -- herdr and its surroundings are stand-ins
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { world } from "../herdr-upkeep-fixture.ts";
+import { world } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 
 test("HEY-341: a host without opencode installs no opencode integration and logs nothing of it", () => {
   const host = world({ opencode: "not installed", opencodeOn: "nowhere", fail: ["integration install opencode"] });

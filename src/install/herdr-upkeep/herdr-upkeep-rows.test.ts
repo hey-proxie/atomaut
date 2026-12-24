@@ -7,13 +7,13 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { tree, writeSpy } from "../lib/spy-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { toolVerdict } from "../ticket-mode/hook.ts";
+import { tree, writeSpy } from "../../lib/spy-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { NEW_ID, pluginsJson, REPO, type Start } from "./herdr-upkeep-fixture.ts";
 import { main } from "./herdr-upkeep-rows.ts";
 
-const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
+const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const BEFORE = "herdr-plugin-row-before.txt";
 const AFTER = "herdr-plugin-row-after.txt";
 const RUN = "herdr-upkeep-run.txt";
@@ -116,7 +116,7 @@ test("HEY-29 scenario 4: the command changes nothing on the host: no program or 
 });
 
 test("HEY-29 scenario 5: the docs name the installed tool's doctor as the one to read, and say why the `agent-org` on PATH showed no herdr rows and until when", () => {
-  const docs = readFileSync(new URL("../../docs/installing-and-updating.md", import.meta.url), "utf8");
+  const docs = readFileSync(new URL("../../../docs/installing-and-updating.md", import.meta.url), "utf8");
   const section = docs.split("\n## ").find((part) => part.startsWith("Reading the herdr plugin row\n")) ?? "";
   assert.ok(section.includes("node ~/.atomaut/tool/current/src/bin.ts doctor"), section);
   assert.match(section, /older checkout[^.]*prints none/);

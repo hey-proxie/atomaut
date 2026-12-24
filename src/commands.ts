@@ -37,7 +37,7 @@ export const COMMANDS = {
   "errors": "mcp/errors-command.ts",
   "fleet:batch-now": "fleet-gated-nightly.ts",
   "herdr-move:transcript": "install/herdr/herdr-move-transcript.ts",
-  "herdr-upkeep:rows": "install/herdr-upkeep-rows.ts",
+  "herdr-upkeep:rows": "install/herdr-upkeep/herdr-upkeep-rows.ts",
   "herdr:restart-check": "install/herdr/herdr-restart-check.ts",
   "host:check": "host-units.ts",
   "host:install": "host-units.ts",

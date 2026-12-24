@@ -21,12 +21,12 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { directoryOf, replaceFile, sayCannotWrite } from "./dir-command.ts";
-import { herdrPluginRows } from "./doctor/rows/herdr-rows.ts";
-import { report } from "./doctor/report.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
+import { directoryOf, replaceFile, sayCannotWrite } from "../dir-command.ts";
+import { herdrPluginRows } from "../doctor/rows/herdr-rows.ts";
+import { report } from "../doctor/report.ts";
+import type { Check } from "../doctor/rows/check-row.ts";
 import { afterRun, OLD_ID, REPO, webUi, world, type Start } from "./herdr-upkeep-fixture.ts";
-import type { HerdrStatusFile, HerdrUpkeep } from "./herdr-upkeep.ts";
+import type { HerdrStatusFile, HerdrUpkeep } from "../herdr-upkeep.ts";
 
 const OK = 0;
 const NOT_AS_EXPECTED = 1;

@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLUGIN_INSTALL_ACTION, reinstallPlugin } from "./herdr-upkeep.ts";
+import { PLUGIN_INSTALL_ACTION, reinstallPlugin } from "../herdr-upkeep.ts";
 import { afterRun, OLD_ROOT, REPO, world } from "./herdr-upkeep-fixture.ts";
 
 const releaseOnly = { ref: "v0.4.13", unbuilt: ["node_modules", "dist"], release: true, launcher: true };

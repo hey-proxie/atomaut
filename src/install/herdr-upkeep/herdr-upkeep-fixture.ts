@@ -3,11 +3,11 @@
  * Shipped, and not a test file, so `atomaut herdr-upkeep:rows` can run the upkeep on it on any host (HEY-29).
  * @module
  */
-import type { RunResult, ServiceState } from "./service.ts";
-import type { HerdrIntegration, HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "./herdr-upkeep.ts";
-import { herdrUpkeep } from "./herdr-upkeep.ts";
-import { wantedIntegrations } from "./herdr/herdr-integrations-wanted.ts";
-import { releaseLink } from "./terminal-release-fixture.ts";
+import type { RunResult, ServiceState } from "../service.ts";
+import type { HerdrIntegration, HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "../herdr-upkeep.ts";
+import { herdrUpkeep } from "../herdr-upkeep.ts";
+import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
+import { releaseLink } from "../terminal-release-fixture.ts";
 
 export const REPO = "devswha/herdr-web-ui";
 export const OK: RunResult = { status: 0, stdout: "", stderr: "" };
