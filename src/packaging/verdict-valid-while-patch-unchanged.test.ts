@@ -44,8 +44,11 @@ type Seed = { diffs: Record<string, string>; commits: string[]; failing: Record<
 
 /** The compares the fake holds: abbreviations resolve, as GitHub's do, and a head it holds none of is refused like a 404. */
 class ResolvingDiffs extends Map<string, string | Error> {
-  constructor(private readonly diffs: Record<string, string>) {
+  private readonly diffs: Record<string, string>;
+
+  constructor(diffs: Record<string, string>) {
     super();
+    this.diffs = diffs;
   }
   override get(key: string) {
     const wanted = key.split("...")[1];

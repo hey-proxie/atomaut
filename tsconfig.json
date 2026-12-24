@@ -16,6 +16,8 @@
     "allowJs": true,
     // The tests import each other as `./x.ts`, which Node strips types for and `tsc` refuses without this.
     "allowImportingTsExtensions": true,
+    // Node runs these files by removing their types, so syntax that must be compiled (`enum`, a constructor's `private x`) stops the program at start: refuse it here.
+    "erasableSyntaxOnly": true,
     "types": ["node"]
   },
   // A script is checked once it is named here. `board-update-check.ts` builds `update()`'s whole dependency object and no test imports it: unchecked, it stopped running when `update()` gained one (A11-524).
