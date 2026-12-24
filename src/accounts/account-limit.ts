@@ -59,7 +59,7 @@ export function tickAccountLimit(seen: AccountLimit | null, now: number, options
 }
 
 function writeAccountPause(write: { path: string; limits: AccountLimits | null; account: string; next: AccountLimit | undefined; }): void {
-  const written: AccountLimits = { ...(write.limits ?? {}) };
+  const written: AccountLimits = { ...write.limits };
   if (write.next === undefined) delete written[write.account];
   else written[write.account] = write.next;
   writeAccountLimits(write.path, written);

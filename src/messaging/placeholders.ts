@@ -5,7 +5,7 @@ import { rows } from "../plugins/rows.ts";
 import { readFleetRoster, readLastMerge, readLastTick, readWaitingRows } from "./sources/readers.ts";
 
 /** Stands in for a placeholder while the free text around it is judged. NUL cannot be typed into a chat message and never matches a word or a digit. */
-export const MASK = "\u0000";
+export const MASK = "\0";
 /** A verbatim quote is given whole or not at all: a cut quote is a different statement. */
 export const QUOTE_LIMIT = 1000;
 const ROWS_PER_PAGE = 100;

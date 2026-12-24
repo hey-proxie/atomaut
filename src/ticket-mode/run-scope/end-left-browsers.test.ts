@@ -95,7 +95,7 @@ test("HEY-294: a scope with a living parent, a person's browser and a scope that
 test("HEY-294: a browser seen only once, and one whose pid another process took, are spared", async () => {
   const once = board({ procs: inTree() });
   await endLeftBrowsers(once.ctx);
-  once.procs.splice(0);
+  once.procs.length = 0;
   await endLeftBrowsers(once.ctx);
   once.procs.push(...inTree());
   await endLeftBrowsers(once.ctx);

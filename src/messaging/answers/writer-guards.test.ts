@@ -49,7 +49,7 @@ describe("what the ledger keeps", () => {
     const before = foldLedger(rig.lines()).get(KEY);
     await rig.hear(press(1));
     assert.deepEqual(foldLedger(rig.lines()).get(KEY), before);
-    assert.deepEqual(stepsDone(rig.lines()), STEPS.slice());
+    assert.deepEqual(stepsDone(rig.lines()), [...STEPS]);
   });
 
   test("the provenance line is the one the design names", () => {

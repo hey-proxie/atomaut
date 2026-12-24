@@ -35,7 +35,7 @@ const NOT_HIS_CLAUDE = "Not the chairman's Claude session because: it is a decis
  * @returns a labelled row whose newest brief is complete
  */
 function row({ act = false, options = 0 }: { act?: boolean; options?: number; } = {}): Record<string, unknown> {
-  const ids = Array.from({ length: options }, (_, at) => String.fromCharCode(65 + at));
+  const ids = Array.from({ length: options }, (_, at) => String.fromCodePoint(65 + at));
   const block = options > 0 ? `\n<!-- chairman-options: ${ids.map((id) => `${id}=choice ${id}`).join("; ")} -->` : "";
   const tail = options > 0 ? ["Recommend: A", "Trade-off: A costs a day"] : [NOT_HIS_CLAUDE];
   const body = `**ceo — BRIEF for the chairman: decide.**${block}\n${[...REQUIRED, ...tail, ...(act ? [ACT] : [])].join("\n")}`;

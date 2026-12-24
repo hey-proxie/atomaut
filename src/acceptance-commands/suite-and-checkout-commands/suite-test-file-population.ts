@@ -98,7 +98,7 @@ export function unmetCommandRequirements(command: string, capabilities: JobCapab
       (byRequirement.get(req) as string[]).push(fileArg);
     });
   }
-  return [...byRequirement.entries()].map(([requirement, files]) => ({ requirement, files }));
+  return [...byRequirement].map(([requirement, files]) => ({ requirement, files }));
 }
 
 /**

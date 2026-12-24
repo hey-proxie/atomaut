@@ -65,7 +65,7 @@ export function judgePin({ repo, paths, scan, current, declared, env = process.e
  * @param given.declared the entries declared with a reason
  */
 export function undeclaredGrowth({ current, base, declared }: { current: string[]; base: string[] | null; declared: Declaration[]; }): string[] {
-  const held = new Set(base ?? []);
+  const held = new Set(base);
   const reasoned = new Set(declared.filter((entry) => entry.reason.trim() !== "").map((entry) => entry.name));
   return current.filter((name) => !held.has(name) && !reasoned.has(name)).sort();
 }

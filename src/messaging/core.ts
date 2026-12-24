@@ -452,7 +452,7 @@ export function composeText(event: MessagingEvent, plan: Extract<Plan, { action:
  */
 export function resolveConfig(overrides: { kinds?: Record<string, object>; reminders?: object; rate?: object; } = {}) {
   const kinds = Object.fromEntries(Object.entries(DEFAULT_CONFIG.kinds).map(([kind, policy]) =>
-    [kind, { ...policy, ...(overrides.kinds?.[kind] ?? {}) }]));
+    [kind, { ...policy, ...overrides.kinds?.[kind] }]));
   return {
     kinds,
     reminders: { ...DEFAULT_CONFIG.reminders, ...overrides.reminders },

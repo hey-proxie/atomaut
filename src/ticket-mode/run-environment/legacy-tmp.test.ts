@@ -115,7 +115,7 @@ test("A11-303: a pass looks at no more than LEGACY_EXAMINED_PER_PASS names, and 
   const ctx = ctxOver({ root, procRoot: fakeProc() });
   sweepLegacyTmp(ctx, budgetOf(Infinity));
   const left = new Set(readdirSync(root));
-  const removed = [...old].filter((name) => !left.has(name));
+  const removed = [...old.difference(left)];
   assert.ok(removed.length > 0 && removed.length < old.size, `the first pass reaches some of the old entries (${removed.length} of ${old.size}), not all: it examined ${LEGACY_EXAMINED_PER_PASS} of ${total} names`);
   for (let pass = 0; pass < 4; pass++) sweepLegacyTmp(ctx, budgetOf(Infinity));
   assert.deepEqual(readdirSync(root).filter((name) => old.has(name)), [], "a few passes later every old entry is gone");

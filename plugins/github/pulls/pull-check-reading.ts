@@ -127,7 +127,7 @@ export function pendingRequired(contexts: readonly Check[], policy: CodeHostPoli
 export function runningChecks(contexts: readonly Check[], required: ReadonlySet<string>): RunningCheck[] {
   const holding = contexts.filter((check) => required.has(nameOf(check)));
   const seen = new Set(holding.map(nameOf));
-  const watchesAll = required.size === 0 || [...required].some((name) => !seen.has(name));
+  const watchesAll = required.size === 0 || !required.isSubsetOf(seen);
   const runs = new Set(holding.map(runOf).filter((run) => run !== null));
   const isWatched = (check: Check): boolean => watchesAll || seen.has(nameOf(check)) || runs.has(runOf(check) ?? "");
   return contexts.filter((check) => check.status === "IN_PROGRESS" && isWatched(check)).flatMap((check) => {

@@ -79,7 +79,7 @@ test("a different seed draws a different set", () => {
   const drawnA = new Set(idsOf(drawTriageSample({ ...BASE, seed: "4074" })));
   const drawnB = new Set(idsOf(drawTriageSample({ ...BASE, seed: "4075" })));
   assert.notDeepEqual([...drawnA].toSorted(), [...drawnB].toSorted(), "negative control: another seed is another set");
-  assert.ok([...drawnA].some((id) => !drawnB.has(id)), "at least one wake differs");
+  assert.ok(!drawnA.isSubsetOf(drawnB), "at least one wake differs");
 });
 
 test("every cause with a wake appears, and the places are shared as computed by hand", () => {

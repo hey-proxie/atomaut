@@ -196,7 +196,7 @@ function overlappingRows(mine: string[], rows: OpenRow[]): OpenRow[] {
   return rows
     .filter((row) => (row.labels ?? []).some((label) => COMPETING_STATES.includes(label.name)))
     .filter((row) => {
-      const labels = (row.labels ?? []).filter((label) => label.name === NO_CODE_LEFT_LABEL).concat({ name: CLAIM_LABEL });
+      const labels = [...(row.labels ?? []).filter((label) => label.name === NO_CODE_LEFT_LABEL), { name: CLAIM_LABEL }];
       const held = claimedRegionsOf([{ ...row, labels }]) ?? [];
       return held.some((region) => region.files.some((theirs) => mine.some((entry) => entriesMeet(entry, theirs))));
     });

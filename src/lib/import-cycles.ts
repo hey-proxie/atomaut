@@ -80,7 +80,7 @@ function reachedShortOfRowMode(forward: Graph, { isRowMode, isTicketSide }: Side
 export function seamDrift(edges: readonly RowModeEdge[], known: readonly string[]): { unlisted: string[]; cut: string[] } {
   const found = new Set(edges.map(({ importer, imported }) => `${importer} -> ${imported}`));
   const listed = new Set(known);
-  return { unlisted: [...found].filter((seam) => !listed.has(seam)), cut: known.filter((seam) => !found.has(seam)) };
+  return { unlisted: [...found.difference(listed)], cut: known.filter((seam) => !found.has(seam)) };
 }
 
 /**

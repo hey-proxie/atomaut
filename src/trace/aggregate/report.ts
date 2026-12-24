@@ -166,7 +166,7 @@ function partialReason({ start, now, held, unread, regionsUnread }: { start: num
  */
 export function unmerged({ byRow, merged, openRows }: { byRow: Map<number, Tally>; merged: MergedRow[]; openRows: number[] | null; }) {
   const done = new Set(merged.map((entry) => entry.row));
-  const stillOpen = new Set(openRows ?? []);
+  const stillOpen = new Set(openRows);
   const listed = [...byRow].filter(([row]) => !done.has(row)).map(([row, tally]) => ({
     row, status: (stillOpen.has(row) ? "open" : "outside") as "open" | "outside", turns: tally.turns, tokens: tally.tokens,
     dollars: tally.priced > 0 ? tally.dollars : null, floor: tally.unpriced > 0,

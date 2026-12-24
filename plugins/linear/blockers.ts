@@ -51,7 +51,7 @@ export async function addBlockersTo(client: Client, identifier: string, blockerK
   const found = await issue<Blocked>(client, identifier, "id inverseRelations(includeArchived: true) { nodes { type issue { identifier } } }");
   if (found === null) throw noSuchTicket(identifier);
   const already = new Set(found.inverseRelations.nodes.filter(({ type }) => type === "blocks").map(({ issue: blocker }) => blocker.identifier));
-  const missing = [...new Set(blockerKeys)].filter((key) => !already.has(key));
+  const missing = [...new Set(blockerKeys).difference(already)];
   if (missing.length === 0) return;
   const ids = await eachIssue<{ id: string }>(client, missing, "id");
   for (const key of missing) await recordBlocker(client, { key, found: ids.get(key) }, { id: found.id, identifier });

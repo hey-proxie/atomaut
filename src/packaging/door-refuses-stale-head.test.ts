@@ -15,11 +15,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
+import { DIFFS, MOVED_ON, REVIEWED, REVIEWED_PLUS_MAIN, writeCheckout } from "./door-stale-head/stale-head-fixture.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
@@ -35,31 +36,6 @@ const EXIT_SECOND_REVIEW = 3;
 const EXIT_UNDETERMINED = 4;
 /** The new, documented code: the head moved since you reviewed it. Not 0, not any of the codes above. */
 const EXIT_HEAD_MOVED = 5;
-
-/** #3623's shape: the head a reviewer read, the head after the author pushed more work, and a head that is the first plus a merge of `main`. */
-const REVIEWED = "61389c15aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const MOVED_ON = "0af5fe4abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-const REVIEWED_PLUS_MAIN = "9c2e77d1cccccccccccccccccccccccccccccccc";
-
-const diffOf = ({ hunkStart, index, added }: { hunkStart: number; index: string; added: string[] }): string =>
-  [
-    "diff --git a/src/x.mjs b/src/x.mjs",
-    `index ${index} 100644`,
-    "--- a/src/x.mjs",
-    "+++ b/src/x.mjs",
-    `@@ -${hunkStart},3 +${hunkStart},${3 + added.length} @@`,
-    " one",
-    ...added.map((line) => `+${line}`),
-    " three",
-    " four",
-    "",
-  ].join("\n");
-
-const DIFFS: Record<string, string> = {
-  [REVIEWED]: diffOf({ hunkStart: 1, index: "1111111..2222222", added: ["two"] }),
-  [MOVED_ON]: diffOf({ hunkStart: 1, index: "1111111..3333333", added: ["two", "five"] }),
-  [REVIEWED_PLUS_MAIN]: diffOf({ hunkStart: 41, index: "aaaaaaa..bbbbbbb", added: ["two"] }),
-};
 
 const short = (sha: string): string => sha.slice(0, 8);
 /**
@@ -86,8 +62,19 @@ interface Scenario {
   reviews?: Review[];
   /** The compare read fails. */
   compareFails?: boolean;
+  /** The commit read fails with something that is not GitHub's "No commit found". */
+  commitReadFails?: boolean;
+  /** The commit the folder the door runs in is checked out at, or null for a folder that is no checkout. */
+  checkout?: string | null;
+  /** The verdict file cannot be written. */
+  readOnlyVerdict?: boolean;
+  /** `GIT_DIR` names another checkout, at this commit. */
+  gitDirAt?: string;
+  /** The `bash` compatibility level the door runs at. */
+  bashCompat?: string;
 }
-interface Run { status: number | null; calls: string[]; stderr: string }
+/** `verdictAfter` is the verdict file when the door ended, and `kept` its `refused-` copy. */
+interface Run { status: number | null; calls: string[]; stderr: string; verdictAfter: string; kept: string | null }
 
 /**
  * The door's `gh` calls that WRITE. Everything else it asks is a read.
@@ -129,7 +116,7 @@ function runDoor(door: string, scenario: Scenario): Run {
   const dir = mkdtempSync(join(tmpdir(), "door-stale-"));
   try {
     writeStubFixtures(dir, scenario);
-    return runStubbedDoor(dir, door);
+    return runStubbedDoor(dir, door, scenario);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -148,6 +135,9 @@ function writeStubFixtures(dir: string, scenario: Scenario): void {
     submitted_at: r.when, state: r.state, commit_id: r.commit, html_url: `https://example/pull/7#review-${r.when}`, body: r.body }))));
   for (const [sha, diff] of Object.entries(DIFFS)) writeFileSync(join(dir, `diff-${sha}`), diff);
   if (scenario.compareFails) writeFileSync(join(dir, "fail-compare"), "");
+  if (scenario.commitReadFails) writeFileSync(join(dir, "fail-commit"), "");
+  if (scenario.readOnlyVerdict) chmodSync(join(dir, "verdict.md"), 0o444);
+  if (scenario.checkout !== undefined) writeCheckout(join(dir, "checkout"), scenario.checkout);
   writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
 D="${dir}"
 a="$*"; printf '%s\\n' "\${a//$'\\n'/ }" >> "$D/log"
@@ -156,6 +146,9 @@ for x in "$@"; do [[ "$prev" == --jq ]] && jq_arg="$x"; prev="$x"; done
 case "$a" in
   "pr review"*|*"--method POST"*) exit 0 ;;
   *"/check-runs"*) echo '{"check_runs":[]}' | jq -r "$jq_arg" ;;
+  *"/commits/"*) [[ ! -f "$D/fail-commit" ]] || { echo "gh: Server Error (HTTP 500)" >&2; exit 1; }
+    sha="\${a##*/commits/}"; sha="\${sha%% *}"; f=("$D"/diff-"$sha"*)
+    [[ -f "\${f[0]}" ]] || { echo "gh: No commit found for SHA: $sha (HTTP 422)" >&2; exit 1; } ;;
   *"/compare/"*) [[ ! -f "$D/fail-compare" ]] || exit 1
     sha="\${a##*...}"; sha="\${sha%% *}"; f=("$D"/diff-"$sha"*); cat "\${f[0]}" ;;
   *"/pulls/7/reviews?"*"select("*) jq -r "$jq_arg" "$D/reviews.json" ;;
@@ -171,13 +164,25 @@ esac
  *
  * @param dir the directory holding the fixtures and the stand-in `gh`
  * @param door the door script to run
+ * @param scenario where the door runs and what its environment adds
+ * @param scenario.checkout the folder the door runs in; undefined leaves it the test's own
+ * @param scenario.gitDirAt the commit of the checkout `GIT_DIR` names
+ * @param scenario.bashCompat the `bash` compatibility level
  */
-function runStubbedDoor(dir: string, door: string): Run {
+function runStubbedDoor(dir: string, door: string, { checkout, gitDirAt, bashCompat }: Scenario): Run {
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
   delete env.GH_REPO;
-  const run = spawnSync("bash", [door, "7", "convinced", join(dir, "verdict.md")], { env, encoding: "utf8" });
+  if (bashCompat !== undefined) env.BASH_COMPAT = bashCompat;
+  if (gitDirAt !== undefined) {
+    writeCheckout(join(dir, "elsewhere"), gitDirAt);
+    env.GIT_DIR = join(dir, "elsewhere", ".git");
+  }
+  const cwd = checkout === undefined ? undefined : join(dir, "checkout");
+  const run = spawnSync("bash", [door, "7", "convinced", join(dir, "verdict.md")], { cwd, env, encoding: "utf8" });
   const log = join(dir, "log");
-  return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr };
+  const kept = join(dir, "refused-verdict.md");
+  return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr,
+    verdictAfter: readFileSync(join(dir, "verdict.md"), "utf8"), kept: existsSync(kept) ? readFileSync(kept, "utf8") : null };
 }
 
 /**
@@ -352,6 +357,72 @@ test("the new code is its own: not 0, and none of the codes the door already had
   assert.match(readFileSync(DOOR, "utf8"), /^#\s+5\s+REFUSED: the head moved since you reviewed it/m, "and documents it in its header");
 });
 
+/** HEY-370: the head with one `4` dropped, as a model typed it, so no commit and no prefix of the head. */
+const MISTYPED = "0af5feab";
+const mistypedOpener = `${openerNaming(MISTYPED)} — ✓`;
+const mistypedFile = `${mistypedOpener}\n\nbody\n`;
+const mendedOpener = mistypedOpener.replace(MISTYPED, MOVED_ON);
+const mistyped = (more: Partial<Scenario>): Run => runDoor(DOOR, { head: MOVED_ON, opener: mistypedOpener, checkout: MOVED_ON, ...more });
+
+test("an unknown commit with the checkout at the head: the verdict posts and is kept under the checkout's id", { skip: NEEDS_JQ }, () => {
+  const { status, calls, stderr, verdictAfter } = mistyped({ bashCompat: "42" });
+  assert.equal(status, 0, stderr);
+  assert.equal(posted(calls).length, 1);
+  assert.ok(posted(calls)[0].includes(`--body ${mendedOpener}  body`), posted(calls)[0]);
+  assert.equal(verdictAfter, `${mendedOpener}\n\nbody\n`, "only the id changed in the file");
+  assert.match(stderr, new RegExp(`GitHub knows no commit ${MISTYPED};.*now names ${MOVED_ON}`));
+});
+
+test("a real commit with another patch is not mended, though the checkout is at the head", { skip: NEEDS_JQ }, () => {
+  const { status, calls, stderr, verdictAfter } = runDoor(DOOR, { head: MOVED_ON, opener: openerNaming(REVIEWED), checkout: MOVED_ON });
+  assert.equal(status, EXIT_HEAD_MOVED, stderr);
+  assert.deepEqual(posted(calls), []);
+  assert.equal(verdictAfter, `${openerNaming(REVIEWED)}\n\nbody\n`);
+  assert.match(stderr, /head moved since you reviewed it/);
+});
+
+/**
+ * Nothing posted, the file as it was, and every id in the last line, which is the one the board shows.
+ *
+ * @param run the door's run
+ * @param status the exit expected
+ * @param ids what the last line of stderr must say
+ */
+function assertUnmended(run: Run, status: number, ids: string[]): void {
+  assert.equal(run.status, status, run.stderr);
+  assert.deepEqual(posted(run.calls), []);
+  assert.equal(run.verdictAfter, mistypedFile);
+  const last = run.stderr.trimEnd().split("\n").at(-1) as string;
+  for (const id of ids) assert.ok(last.includes(id), `${id} in: ${last}`);
+}
+
+test("an unknown commit with the checkout behind the head is refused, naming all three ids", { skip: NEEDS_JQ }, () => {
+  assertUnmended(mistyped({ checkout: REVIEWED, gitDirAt: MOVED_ON }), EXIT_HEAD_MOVED, ["NOT POSTED.", MISTYPED, `checkout is at ${REVIEWED}`, MOVED_ON]);
+});
+
+test("an unknown commit with no checkout is refused", { skip: NEEDS_JQ }, () => {
+  assertUnmended(mistyped({ checkout: null }), EXIT_HEAD_MOVED, ["NOT POSTED.", MISTYPED, "is not a git checkout", "/checkout,", MOVED_ON]);
+});
+
+test("a commit read that fails some other way is could-not-tell, never a mend", { skip: NEEDS_JQ }, () => {
+  assertUnmended(mistyped({ commitReadFails: true }), EXIT_UNDETERMINED, [MISTYPED, MOVED_ON]);
+});
+
+test("a mended verdict refused as a second review is kept under the head's id", { skip: NEEDS_JQ }, () => {
+  const { status, stderr, kept } = mistyped({ reviews: [reviewAt({ commit: MOVED_ON, when: "2026-10-05T07:46:04Z" })] });
+  assert.equal(status, EXIT_SECOND_REVIEW, stderr);
+  assert.equal(kept, `${mendedOpener}\n\nbody\n`);
+});
+
+const skipUnwritable = process.getuid?.() === 0 ? "root writes a read-only file" : NEEDS_JQ;
+test("a verdict file that cannot be written still posts the mended text, and says so", { skip: skipUnwritable }, () => {
+  const { status, calls, stderr, verdictAfter } = mistyped({ readOnlyVerdict: true });
+  assert.equal(status, 0, stderr);
+  assert.ok(posted(calls)[0].includes(MOVED_ON));
+  assert.equal(verdictAfter, mistypedFile);
+  assert.match(stderr, /still names 0af5feab/);
+});
+
 const AT_DOOR = (name: string): string => Object.keys(CASES).find((k) => k.includes(name)) as string;
 
 interface Mutant { name: string; from: string; to: string; breaks: string[] }
@@ -372,7 +443,7 @@ const MUTANTS: Mutant[] = [
     breaks: [AT_DOOR("naming no commit is malformed")] },
   { name: "GH_REPO unset falls back to the literal the door used to carry", from: 'REPO="${GH_REPO:-}"', to: 'REPO="${GH_REPO:-a11ign/a11ign}"',
     breaks: [AT_DOOR("(e) GH_REPO unset: the review posts"), AT_DOOR("(e) GH_REPO unset: a declaration")] },
-  { name: "a named diff that will not read counts as unchanged", from: '|| undetermined "the diff at ${named:0:8}, the commit the verdict names, would not read"', to: "|| return 0",
+  { name: "a named diff that will not read counts as unchanged", from: "|| { settle_unreadable_commit; return 0; }", to: "|| return 0",
     breaks: [AT_DOOR("diff will not read")] },
 ];
 

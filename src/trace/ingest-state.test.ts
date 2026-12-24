@@ -285,7 +285,7 @@ test("(6c) a version-6 state starts cold, and the turn stored without `toolCall`
 
 test("(7) the store is read ONCE per run, not once per file", () => {
   const transcripts = world();
-  for (const name of ["a", "b", "c", "d", "e"]) transcripts.write(name, [wake("2026-10-04T10:00:00.000Z", `worker-900${name.charCodeAt(0) - 96}`), block("2026-10-04T10:00:04.000Z", `msg_${name}`)]);
+  for (const name of ["a", "b", "c", "d", "e"]) transcripts.write(name, [wake("2026-10-04T10:00:00.000Z", `worker-900${name.codePointAt(0)! - 96}`), block("2026-10-04T10:00:04.000Z", `msg_${name}`)]);
   let reads = 0;
   const { report } = ingestTranscripts({ root: transcripts.root, since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: transcripts.storePath, now: NOW }, (path) => {
     reads += 1;

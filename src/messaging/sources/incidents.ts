@@ -131,7 +131,7 @@ export function ciPermissionEvents(runs: Record<string, any>[], now: number): Re
 function brokenWorkflowsOf(completed: Record<string, any>[]) {
   const byWorkflow: Map<string, Record<string, any>[]> = new Map();
   for (const run of completed) byWorkflow.set(String(run.name), [...(byWorkflow.get(String(run.name)) ?? []), run]);
-  return [...byWorkflow.entries()]
+  return [...byWorkflow]
     .map(([name, workflowRuns]) => ({ name, streak: currentStreak(workflowRuns, hasPermissionAnnotation) }))
     .filter(({ streak }) => streak.length > 0);
 }
@@ -212,7 +212,7 @@ function assertFresh({ label, at, now, config }: Readonly<{ label: string; at: n
  * @param otherFaults the faults of the check itself, empty strings for none
  */
 function driftSentence(byBox: Map<string, string[]>, otherFaults: string[]): string {
-  const boxes = [...byBox.entries()].slice(0, MAX_NAMED).map(([box, fields]) => `${box} (${fields.join(", ")})`).join(", ");
+  const boxes = [...byBox].slice(0, MAX_NAMED).map(([box, fields]) => `${box} (${fields.join(", ")})`).join(", ");
   const more = byBox.size > MAX_NAMED ? ` and ${byBox.size - MAX_NAMED} more` : "";
   const named = byBox.size === 0 ? "" : `${byBox.size} box${byBox.size === 1 ? "" : "es"} off the pins manifest: ${boxes}${more}`;
   return `The fleet is not on its pins manifest: ${[named, ...otherFaults].filter(Boolean).join("; ")}.`;
