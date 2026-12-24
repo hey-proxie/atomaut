@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
 import { createFakeProvider } from "../fake-provider.ts";
-import { createLedger, readLedgerLines } from "../ledger.ts";
+import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { READ_METHODS, type Source, assertReadOnlyGh, createGhReader, runWatch } from "../watch.ts";
 import { briefSource } from "../brief-source.test.support.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";

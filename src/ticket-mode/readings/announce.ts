@@ -77,8 +77,8 @@ async function tellAll(readings: readonly Reading[], seams: AnnounceSeams): Prom
 /** The messaging modules a reading is told with, loaded together. */
 async function loadMessaging() {
   const [config, core, ledger, plugin, secret, state] = await Promise.all([
-    import("../../messaging/config.ts"), import("../../messaging/core.ts"), import("../../messaging/ledger.ts"),
-    import("../../messaging/plugin.ts"), import("../../messaging/secret.ts"), import("../../messaging/state.ts"),
+    import("../../messaging/config.ts"), import("../../messaging/core.ts"), import("../../messaging/ledger/ledger.ts"),
+    import("../../messaging/plugin.ts"), import("../../messaging/secret.ts"), import("../../messaging/ledger/state.ts"),
   ]);
   return { config, core, ledger, plugin, secret, state };
 }

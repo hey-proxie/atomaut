@@ -1,6 +1,6 @@
 
 import { attemptAsync } from "../lib/attempt.ts";
-import { describeError } from "./ledger.ts";
+import { describeError } from "./ledger/ledger.ts";
 import type { Readers } from "./placeholders.ts";
 import { MASK, parsePlaceholders, readPlaceholders, renderSegments } from "./placeholders.ts";
 import { spokenForm } from "./answers/spoken.ts";

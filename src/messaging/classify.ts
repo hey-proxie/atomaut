@@ -1,4 +1,4 @@
-import { redact } from "./ledger.ts";
+import { redact } from "./ledger/ledger.ts";
 
 /**
  * What the chairman may not say in a chat, classified before anything is forwarded. `drop` and `withhold` are deleted from the chat, since a credential left in a chat history is a leak whether or not it was forwarded.

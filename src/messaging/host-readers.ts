@@ -9,9 +9,9 @@ import { readUnitsDeclaration, stateEntryPath } from "../host-config.ts";
 import { completionPath } from "../lib/tick-completion.ts";
 import { settingsRootOf } from "../lib/settings-root.ts";
 import { GH_TIMEOUT_MS } from "./gh-reader.ts";
-import { describeError } from "./ledger.ts";
+import { describeError } from "./ledger/ledger.ts";
 import { createReaders } from "./sources/readers.ts";
-import { defaultLedgerPath, trackerRepo } from "./state.ts";
+import { defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
 
 const execFileAsync = promisify(execFile);
 

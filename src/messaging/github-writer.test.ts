@@ -9,7 +9,7 @@ import { after, afterEach, describe, test } from "node:test";
 import { buttonData, createAnswers } from "./answers.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
-import { createLedger, deliveryLine, STATUS } from "./ledger.ts";
+import { createLedger, deliveryLine, STATUS } from "./ledger/ledger.ts";
 import { createConverse } from "./converse.ts";
 import { createForwarder } from "./listen.ts";
 import { createFakeProvider } from "./fake-provider.ts";

@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { readLedgerLines } from "./ledger.ts";
-import { defaultLedgerPath } from "./state.ts";
+import { readLedgerLines } from "./ledger/ledger.ts";
+import { defaultLedgerPath } from "./ledger/state.ts";
 import { main } from "./watch.ts";
 
 const REPO = "a11ign/a11ign";

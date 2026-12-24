@@ -4,7 +4,7 @@
  * @module
  */
 import type { MessagingEvent } from "./event.ts";
-import { STATUS, type KeyRecord } from "./ledger.ts";
+import { STATUS, type KeyRecord } from "./ledger/ledger.ts";
 
 const HOUR_MS = 3_600_000;
 

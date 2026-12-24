@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createLedger, readLedgerLines } from "./ledger.ts";
+import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { createInbound, type Handled } from "./inbound.ts";
 
 /**

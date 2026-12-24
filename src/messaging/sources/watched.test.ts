@@ -8,7 +8,7 @@ import { after, describe, test } from "node:test";
 
 import { normalizeEvent } from "../event.ts";
 import { createFakeProvider } from "../fake-provider.ts";
-import { createLedger } from "../ledger.ts";
+import { createLedger } from "../ledger/ledger.ts";
 import { WATCHED, runWatch } from "../watch.ts";
 import { activeWatches, createWatchList } from "../watch-list.ts";
 import { observeWatched } from "./watched.ts";

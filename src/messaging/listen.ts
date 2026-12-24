@@ -45,7 +45,7 @@ import { converseFor, createConverse, heardFrom, inboundRef, RECIPIENT, type Que
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
-import { createLedger, describeError } from "./ledger.ts";
+import { createLedger, describeError } from "./ledger/ledger.ts";
 import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
 import { listenUntilReplaced, loadedRoot } from "./release-watch.ts";
@@ -54,7 +54,7 @@ import { messagingListener } from "./plugin.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
 import { SecretFileRefusal } from "./secret.ts";
 import { speaking } from "./answers/spoken.ts";
-import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./state.ts";
+import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./ledger/state.ts";
 import type { Readers } from "./placeholders.ts";
 import { createWatchReaders, hostFiles } from "./watch-list.ts";
 import { attemptAsync } from "../lib/attempt.ts";

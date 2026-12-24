@@ -10,7 +10,7 @@ import { afterEach, test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "./failure-ledger.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { createFakeProvider } from "./messaging/fake-provider.ts";
-import { createLedger } from "./messaging/ledger.ts";
+import { createLedger } from "./messaging/ledger/ledger.ts";
 import { TRACKER_EPIC, type Delivery } from "./decision-confidence-post.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";

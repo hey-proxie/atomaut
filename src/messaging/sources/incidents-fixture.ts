@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { createMessenger } from "../core.ts";
 import { createFakeProvider } from "../fake-provider.ts";
-import { createLedger } from "../ledger.ts";
+import { createLedger } from "../ledger/ledger.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;

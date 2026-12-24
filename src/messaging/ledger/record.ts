@@ -3,12 +3,12 @@ import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { hostFilePath } from "../install/paths.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
-import { createGithubWriter } from "./github-writer.ts";
-import type { GithubWriter, RowRef } from "./answers.ts";
+import { hostFilePath } from "../../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import { createGithubWriter } from "../github-writer.ts";
+import type { GithubWriter, RowRef } from "../answers.ts";
 import { createLedger, describeError } from "./ledger.ts";
-import { requestKey } from "./sources/requests.ts";
+import { requestKey } from "../sources/requests.ts";
 import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
 
 /**

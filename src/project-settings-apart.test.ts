@@ -9,7 +9,7 @@ import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } fro
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";
 import { readMessagingConfig } from "./messaging/config.ts";
-import { trackerRepo } from "./messaging/state.ts";
+import { trackerRepo } from "./messaging/ledger/state.ts";
 import { readTeamAccess } from "./org-health/sweep-readings.ts";
 import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project-config.ts";
 import { homeRolesDir, roleBriefPath } from "./project-roles.ts";

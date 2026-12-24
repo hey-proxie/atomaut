@@ -5,9 +5,9 @@ import { pathToFileURL } from "node:url";
 
 import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig } from "./config.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
-import { createLedger, describeError, redact } from "./ledger.ts";
+import { createLedger, describeError, redact } from "./ledger/ledger.ts";
 import type { Readers } from "./placeholders.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
+import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
 import { SecretFileRefusal } from "./secret.ts";
 import { type ProviderFactory, pluginProviders } from "./plugin.ts";
 import { observeEmergencyUses } from "./sources/emergency-priority.ts";

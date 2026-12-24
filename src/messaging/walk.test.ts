@@ -11,7 +11,7 @@ import { after, describe, test } from "node:test";
 import { createAnswers } from "./answers.ts";
 import { actionData, createInbound } from "./inbound.ts";
 import { createForwarder } from "./listen.ts";
-import { createLedger, readLedgerLines } from "./ledger.ts";
+import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { walkPosition } from "./walk.ts";
 import { NEEDS_CHAIRMAN, parseSteps, readWalk, requestEvent } from "./sources/requests.ts";
 import { runWatch } from "./watch.ts";

@@ -9,7 +9,7 @@ import { after, describe, test } from "node:test";
 
 import { PROVENANCE } from "../answers.ts";
 import { createCorrector, REROUTE_TO, VERBS, WITHDRAW_REASONS } from "./correct.ts";
-import { createLedger } from "../ledger.ts";
+import { createLedger } from "../ledger/ledger.ts";
 import { latestBrief, requestEvent } from "../sources/requests.ts";
 
 const NOW = Date.parse("2026-10-04T15:00:00Z");
@@ -72,7 +72,7 @@ async function assertResumedAtSecondStep(as: string, second: string) {
  * @param ports.ledger the ledger
  * @param ports.github the GitHub fake
  */
-function corrector({ ledger = ledgerWithMessage(), github = fakeGithub() }: { ledger?: import("../record.ts").Ledger; github?: ReturnType<typeof fakeGithub>; } = {}) {
+function corrector({ ledger = ledgerWithMessage(), github = fakeGithub() }: { ledger?: import("../ledger/record.ts").Ledger; github?: ReturnType<typeof fakeGithub>; } = {}) {
   return { ledger, github, correct: createCorrector({ ledger, github, now: () => NOW, rerouteLabel: REROUTE_LABEL }).correct };
 }
 
@@ -108,7 +108,7 @@ function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: { labels?: s
 }
 
 /** @returns a ledger holding message 45 and its receipt, in its own file, with the clock at NOW */
-function ledgerWithMessage(): import("../record.ts").Ledger {
+function ledgerWithMessage(): import("../ledger/record.ts").Ledger {
   const ledger = createLedger({ path: join(scratch, `ledger-${nextCase += 1}.jsonl`), now: () => NOW });
   ledger.append({ direction: "in", updateId: 11, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: WORDS.length, sha256: sha256Of(WORDS) });
   ledger.append({ direction: "in", origin: "converse", updateId: 11, messageRef: REF, verdict: "queued", handoff: "handoff/liaison/x", ackRef: "46", error: null });
@@ -120,7 +120,7 @@ function ledgerWithMessage(): import("../record.ts").Ledger {
  * @param ledger the ledger the lines are read from
  * @param verb the direction to keep
  */
-const linesOf = (ledger: import("../record.ts").Ledger, verb: string) => ledger.read().filter((line) => line.direction === verb);
+const linesOf = (ledger: import("../ledger/record.ts").Ledger, verb: string) => ledger.read().filter((line) => line.direction === verb);
 
 describe("chairman:correct", () => {
   test("withdraw removes the label, comments with the reason and his words, and writes a `withdraw` ledger line with the reason", async () => {

@@ -57,7 +57,7 @@
     "src/messaging/inbound.test.ts",
     "src/messaging/measure.test.ts",
     "src/messaging/placeholders.test.ts",
-    "src/messaging/record.test.ts",
+    "src/messaging/ledger/record.test.ts",
     "src/messaging/reply-cli.test.ts",
     "src/messaging/reply.test.ts",
     "src/messaging/secret.test.ts",

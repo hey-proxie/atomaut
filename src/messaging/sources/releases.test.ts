@@ -8,7 +8,7 @@ import { after, afterEach, describe, test } from "node:test";
 import { forgetActivation } from "../../plugins/active.ts";
 import { createFakeProvider } from "../fake-provider.ts";
 import { githubOverWorld } from "../github-over-world.test.support.ts";
-import { createLedger } from "../ledger.ts";
+import { createLedger } from "../ledger/ledger.ts";
 import { RELEASES, assertReadOnlyGh, declaredCodeRepos, runWatch } from "../watch.ts";
 import { baselineKey, firstSentence, observeReleases, releaseKey, seenKeys } from "./releases.ts";
 

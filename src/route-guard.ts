@@ -35,7 +35,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createMessenger } from "./messaging/core.ts";
-import { createLedger } from "./messaging/ledger.ts";
+import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/provider-contract.ts";
 import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC, type Delivery, type PostResult } from "./decision-confidence-post.ts";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "./failure-ledger.ts";
@@ -207,7 +207,7 @@ export async function deliveryFromHost(now: number, checkout?: string): Promise<
  */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
   const config = await readConfigOrCannot(checkout);
-  const { trackerRepo, defaultLedgerPath } = await import("./messaging/state.ts");
+  const { trackerRepo, defaultLedgerPath } = await import("./messaging/ledger/state.ts");
   if (!config.enabled) return { via: "tracker", repo: trackerRepo(checkout), run: rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: EXEC_FILE_BUFFER }) };
   return messengerDelivery({ config, now, defaultLedgerPath });
 }

@@ -3,7 +3,7 @@ import { inspect } from "node:util";
 
 import type { Stats } from "node:fs";
 
-import { describeError, redact } from "./ledger.ts";
+import { describeError, redact } from "./ledger/ledger.ts";
 
 const REDACTED = "<redacted>";
 const SECRET_MODE = 0o600;

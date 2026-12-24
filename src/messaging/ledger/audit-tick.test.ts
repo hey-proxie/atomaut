@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { FAILURE_LEDGER_FILE, MESSAGING_AUDIENCE_MISUSE_KIND, parseFailureLedger } from "../failure-ledger.ts";
-import { MESSAGING_AUDIT_CURSOR_FILE, recordTickFailures } from "../failure-recorders.ts";
+import { FAILURE_LEDGER_FILE, MESSAGING_AUDIENCE_MISUSE_KIND, parseFailureLedger } from "../../failure-ledger.ts";
+import { MESSAGING_AUDIT_CURSOR_FILE, recordTickFailures } from "../../failure-recorders.ts";
 import { createLedger } from "./ledger.ts";
 import { defaultLedgerPath } from "./state.ts";
 

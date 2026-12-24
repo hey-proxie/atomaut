@@ -9,7 +9,7 @@ import { completionPath, writeCompletion } from "../lib/tick-completion.ts";
 import { testEach } from "../lib/test-each.ts";
 import { createFakeProvider } from "./fake-provider.ts";
 import { forgetActivation, type FakeRowsWorld } from "../plugins/fakes/messaging-world.test.support.ts";
-import { readLedgerLines } from "./ledger.ts";
+import { readLedgerLines } from "./ledger/ledger.ts";
 import { EXIT, assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli.ts";
 import { NOW, STAMP, REPO, project, run, scratch, seedWorld, closedRowWorld } from "./reply-cli-fixture.ts";
 const SOURCE = fileURLToPath(new URL("./reply-cli.ts", import.meta.url));
@@ -292,8 +292,8 @@ function writeFleetWatchFiles(root: string, wroteAt: number) {
 const SHARED_HELPERS = ["defaultLedgerPath", "accountIsDeclared", "trackerRepo", "readChairman"];
 
 describe("done-when 4: the command reaches no provider but the configured one, and no reader but `createGhReaders`", () => {
-  const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../install/paths.ts", "../lib/tick-completion.ts", "./config.ts", "./ledger.ts", "./placeholders.ts",
-    "./plugin.ts", "./reply.ts", "./secret.ts", "./state.ts", "../plugins/contracts/code-host-rows.ts", "../plugins/contracts/code-host-rows-facts.ts", "../plugins/rows.ts"]);
+  const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../install/paths.ts", "../lib/tick-completion.ts", "./config.ts", "./ledger/ledger.ts", "./placeholders.ts",
+    "./plugin.ts", "./reply.ts", "./secret.ts", "./ledger/state.ts", "../plugins/contracts/code-host-rows.ts", "../plugins/contracts/code-host-rows-facts.ts", "../plugins/rows.ts"]);
 
   function scanProblems(source: string): string[] {
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
@@ -363,7 +363,7 @@ describe("state.ts is a leaf: nothing it loads resolves the checkout or reads th
     });
   }
 
-  const STATE = fileURLToPath(new URL("./state.ts", import.meta.url));
+  const STATE = fileURLToPath(new URL("./ledger/state.ts", import.meta.url));
 
   test("state.ts reaches neither host-config.ts nor project-config.ts", () => {
     assert.deepEqual(forbiddenReachableFrom(STATE), []);

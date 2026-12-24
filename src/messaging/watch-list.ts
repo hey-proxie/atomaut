@@ -9,14 +9,14 @@ import { completionPath } from "../lib/tick-completion.ts";
 import { hostFilePath } from "../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { stateFingerprint } from "./event.ts";
-import { STATUS, createLedger, describeError } from "./ledger.ts";
+import { STATUS, createLedger, describeError } from "./ledger/ledger.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "./placeholders.ts";
 import type { Readers } from "./placeholders.ts";
 import { assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
-import { checkMessage } from "./record.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
+import { checkMessage } from "./ledger/record.ts";
+import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.

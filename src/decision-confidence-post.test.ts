@@ -10,7 +10,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { createFakeProvider } from "./messaging/fake-provider.ts";
-import { createLedger } from "./messaging/ledger.ts";
+import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/provider-contract.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { confidenceReading } from "./provider-confidence.ts";

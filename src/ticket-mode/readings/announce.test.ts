@@ -4,10 +4,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeProvider } from "../../messaging/fake-provider.ts";
-import { readLedgerLines } from "../../messaging/ledger.ts";
+import { readLedgerLines } from "../../messaging/ledger/ledger.ts";
 import { AUDIENCE } from "../../messaging/provider-contract.ts";
 import { SecretFileRefusal } from "../../messaging/secret.ts";
-import { defaultLedgerPath } from "../../messaging/state.ts";
+import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
 import { type AnnounceSeams, announceReadings, NOTHING_ASKED, READING_CONFIG, renderAnnouncement, titleOf } from "./announce.ts";
 import { PASS_RATE, readingOf } from "./reading.test.support.ts";
 

@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { createFakeProvider } from "../fake-provider.ts";
-import { createLedger } from "../ledger.ts";
+import { createLedger } from "../ledger/ledger.ts";
 import { HOST_SOURCES, assertReadOnlyGh, createGhReader, main, runWatch } from "../watch.ts";
 import { readWaitingRows, readTrunkRuns, readLastMerge } from "./readers.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";

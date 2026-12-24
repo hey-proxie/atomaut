@@ -7,7 +7,7 @@ import { after, afterEach, describe, test } from "node:test";
 
 import { COMPLETION_FILE, writeCompletion } from "../lib/tick-completion.ts";
 import { createFakeProvider } from "./fake-provider.ts";
-import { createLedger } from "./ledger.ts";
+import { createLedger } from "./ledger/ledger.ts";
 import { PLACEHOLDER_NAMES, createGhReaders, parsePlaceholders } from "./placeholders.ts";
 import { createReply } from "./reply.ts";
 import { forgetActivation } from "../plugins/active.ts";

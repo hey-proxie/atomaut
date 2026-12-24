@@ -331,7 +331,7 @@ Nothing in this row sends a message to anyone.
 |---|---|
 | `src/messaging/event.ts` | `normalizeEvent`: the one door an event comes in through; throws a `TypeError` naming the field. |
 | `src/messaging/core.ts` | `createMessenger({ provider, ledger, now, config }).tick(events)`; the pure `planNotification`; `composeText`, `composeDigest`. |
-| `src/messaging/ledger.ts` | The delivery log, `redact`, `describeError`, and `foldLedger`, which rebuilds the core's memory from the log. |
+| `src/messaging/ledger/ledger.ts` | The delivery log, `redact`, `describeError`, and `foldLedger`, which rebuilds the core's memory from the log. |
 | `src/messaging/rate-limit.ts` | The token bucket and the hourly cap, on an injected clock. |
 | `src/messaging/provider-contract.ts` | `runProviderConformance(provider)`. |
 | `src/messaging/fake-provider.ts` | The in-memory provider that passes it, and records what it was given. |

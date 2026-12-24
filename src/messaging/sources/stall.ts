@@ -1,4 +1,4 @@
-import { describeError } from "../ledger.ts";
+import { describeError } from "../ledger/ledger.ts";
 
 const MINUTE_MS = 60_000;
 /** The measured work-tick period (2.1 minutes), the unit "a tick is old" is counted in. */

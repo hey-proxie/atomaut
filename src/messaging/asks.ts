@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { ASKS_LIST_KIND, STATUS, describeError } from "./ledger.ts";
+import { ASKS_LIST_KIND, STATUS, describeError } from "./ledger/ledger.ts";
 import { AUDIENCE } from "./provider-contract.ts";
 
 /** The key the pinned list's lines are written under: not a kind of event, so no watcher can ever emit it. */

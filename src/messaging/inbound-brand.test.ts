@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 
 import { withoutTestSupport } from "../lib/test-support-files.ts";
 import { acceptUpdate, createInbound, isAccepted } from "./inbound.ts";
-import { createLedger } from "./ledger.ts";
+import { createLedger } from "./ledger/ledger.ts";
 import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDir, STRANGER_ID, update } from "./inbound-fixture.ts";
 
 after(() => rmSync(scratchDir(), { recursive: true, force: true }));

@@ -8,9 +8,9 @@ import { parseArgs } from "node:util";
 import { classifyText, VERDICT } from "./classify.ts";
 import { hostFilePath } from "../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
-import { createLedger, describeError } from "./ledger.ts";
-import { checkMessage } from "./record.ts";
-import { defaultLedgerPath } from "./state.ts";
+import { createLedger, describeError } from "./ledger/ledger.ts";
+import { checkMessage } from "./ledger/record.ts";
+import { defaultLedgerPath } from "./ledger/state.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 export const QUEUE_FILE = "chairman-session-queue.jsonl";

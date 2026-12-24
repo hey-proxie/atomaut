@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { createLedger } from "./ledger.ts";
+import { createLedger } from "./ledger/ledger.ts";
 import { HOUR, MINUTE, START, harness, request, tickAt } from "./core-fixture.ts";
 
 describe("HEY-68: a spoken provider is sent what can be said", () => {

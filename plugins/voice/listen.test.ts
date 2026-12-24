@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createIntentHandler } from "../../src/messaging/intent.ts";
-import { createLedger } from "../../src/messaging/ledger.ts";
+import { createLedger } from "../../src/messaging/ledger/ledger.ts";
 import { ASLEEP_MAX_UTTERANCE_MS, isPastAsleepCap, TALKED_OVER, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS } from "./listen.ts";
 import { FRAME_MS } from "./levels.ts";
 import { listen, withFront } from "./room.test.support.ts";

@@ -7,7 +7,7 @@ import { after, describe, test } from "node:test";
 
 import { actionData, createInbound } from "./inbound.ts";
 import { createAnswers, requestActions } from "./answers.ts";
-import { createLedger, readLedgerLines } from "./ledger.ts";
+import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { FORME_STEP } from "./session-queue.ts";
 import { NEEDS_CHAIRMAN, type RequestRow, parseChairmanAct } from "./sources/requests.ts";
 import { runWatch } from "./watch.ts";

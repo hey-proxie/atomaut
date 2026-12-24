@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeProvider } from "./fake-provider.ts";
 import { fakeRow, fakeRowPull, messagingHost, noGh, type FakeRowsWorld } from "../plugins/fakes/messaging-world.test.support.ts";
-import { readLedgerLines } from "./ledger.ts";
+import { readLedgerLines } from "./ledger/ledger.ts";
 import { assertReadOnlySystemctl, main } from "./reply-cli.ts";
-import { defaultLedgerPath } from "./state.ts";
+import { defaultLedgerPath } from "./ledger/state.ts";
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");
 export const STAMP = "as of 14:05Z";

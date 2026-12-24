@@ -25,7 +25,7 @@ import { homeRolesDir } from "../project-roles.ts";
 import { readTestsFirstFlag } from "../merge-guard/safety-verdict.ts";
 import { readSpecLintFlag } from "../row-file/roadmap-and-milestone-checks.ts";
 import { readMessagingConfig } from "../messaging/config.ts";
-import { trackerRepo } from "../messaging/state.ts";
+import { trackerRepo } from "../messaging/ledger/state.ts";
 import { readPrimaryDrift, updatePrimary } from "../update-primary.ts";
 import { blankRepositoryIn } from "../plugins/blank-repository.ts";
 import { realExec, realExecAsync } from "../plugins/real-seams.ts";

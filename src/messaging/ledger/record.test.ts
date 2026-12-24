@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { PROVENANCE } from "./answers.ts";
+import { PROVENANCE } from "../answers.ts";
 import { createLedger, readLedgerLines } from "./ledger.ts";
 import { attribution, EXIT, createRecorder, main, quoted } from "./record.ts";
 import { defaultLedgerPath } from "./state.ts";

@@ -54,7 +54,7 @@ import type { WalkReply } from "./walk.ts";
 import { PROVENANCE } from "./answers/answer-provenance.ts";
 import { RECIPIENT } from "./converse.ts";
 import { isAccepted, parseButtonData } from "./inbound.ts";
-import { describeError, STATUS } from "./ledger.ts";
+import { describeError, STATUS } from "./ledger/ledger.ts";
 import { FORME_STEP } from "./session-queue.ts";
 import { latestBrief, NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, readWalk } from "./sources/requests.ts";
 import { createWalk, stepMessageOf, stepOf, walkProgress } from "./walk.ts";

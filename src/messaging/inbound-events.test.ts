@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { createInbound, DROP_REASON, isAccepted, optionData } from "./inbound.ts";
-import { createLedger, readLedgerLines } from "./ledger.ts";
+import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { CHAIRMAN, freshLedgerPath, PASSWORD_LINE, scratchDir, update } from "./inbound-fixture.ts";
 
 after(() => rmSync(scratchDir(), { recursive: true, force: true }));

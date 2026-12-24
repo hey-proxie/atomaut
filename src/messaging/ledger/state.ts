@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { settingsRootOf } from "../lib/settings-root.ts";
-import { PROJECT_FILE } from "./config.ts";
-import { readSecretFile, secretFileProblem, SecretFileRefusal } from "./secret.ts";
+import { settingsRootOf } from "../../lib/settings-root.ts";
+import { PROJECT_FILE } from "../config.ts";
+import { readSecretFile, secretFileProblem, SecretFileRefusal } from "../secret.ts";
 
 export { defaultLedgerPath } from "./ledger-path.ts";
 

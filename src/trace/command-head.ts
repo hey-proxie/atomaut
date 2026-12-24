@@ -1,4 +1,4 @@
-import { redact } from "../messaging/ledger.ts";
+import { redact } from "../messaging/ledger/ledger.ts";
 import { checkKindOf } from "./check-kind.ts";
 import { codeOf } from "./shell-code.ts";
 import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from "./shell-segments.ts";
