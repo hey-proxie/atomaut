@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { editRowLabels, ensureLabelArgs, readRestComments, readRestRow, setRowLabels } from "./claim-ops.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 const REPO = "a11ign/agent-org";
 

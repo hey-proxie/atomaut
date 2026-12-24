@@ -1,12 +1,12 @@
 /**
  * Every operation here THROWS when `gh` refuses: what a caller does with a refusal stays in core.
  */
-import type { CodeHostRows, RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { ClaimedRowsPage, PullHeadRead, RowsClosing, WorkerStateRow } from "../../../src/plugins/contracts/code-host-rows-closing.ts";
-import type { RowsRunners } from "./index.ts";
+import type { CodeHostRows, RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ClaimedRowsPage, PullHeadRead, RowsClosing, WorkerStateRow } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
+import type { RowsRunners } from "../index.ts";
 import { closedRowPageOf } from "./closed-row-page.ts";
-import { buildRowOf, mergedPullClosingOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber } from "./pulls/closing-pull-reads.ts";
-import { withOwnRun } from "./with-own-run.ts";
+import { buildRowOf, mergedPullClosingOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber } from "../pulls/closing-pull-reads.ts";
+import { withOwnRun } from "../with-own-run.ts";
 
 /** A comment of a row as the claim record is read from it. */
 type RowComment = ReturnType<RowsClosing["commentsOfRowIn"]>[number];

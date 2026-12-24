@@ -14,10 +14,10 @@
  */
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
-import { createRows } from "./index.ts";
-import { GRAPHQL_POOL_PROBE } from "./graphql-pool-probe.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { createRows } from "../index.ts";
+import { GRAPHQL_POOL_PROBE } from "../graphql-pool-probe.ts";
 
 type Run = (args: string[]) => string;
 

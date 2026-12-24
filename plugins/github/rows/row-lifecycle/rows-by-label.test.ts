@@ -17,10 +17,10 @@
  */
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { closedAnswerConnection, connectionOf, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../../../src/packaging/rows-by-label-fixtures.ts";
-import { createRows } from "./index.ts";
+import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { closedAnswerConnection, connectionOf, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../../../../src/packaging/rows-by-label-fixtures.ts";
+import { createRows } from "../index.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const TRACKER = "a11ign/a11ign";

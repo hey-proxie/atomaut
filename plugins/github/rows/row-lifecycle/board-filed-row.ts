@@ -1,6 +1,6 @@
 import { isIssueOnBoard } from "./project-membership.ts";
 
-import type { RowsRun as Run, RowsTracker } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun as Run, RowsTracker } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * Boards a filed row: adds the card only when the issue is NOT on the board at all (a second item-add is refused or duplicates it), sets its Status, then adds its labels.

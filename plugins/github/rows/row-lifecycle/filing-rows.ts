@@ -1,6 +1,6 @@
 /** Each operation throws when `gh` refuses, unless its own comment says otherwise. */
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { CommandRun, MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CommandRun, MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import { PROJECT_ITEMS_PAGE } from "./project-membership.ts";
 
 /**

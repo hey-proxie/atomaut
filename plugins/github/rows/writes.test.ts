@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commentsSince } from "./comments-since.ts";
+import { commentsSince } from "./row-lifecycle/comments-since.ts";
 import { createRow } from "./pulls/approved-unqueued-reads.ts";
 
 test("agent-org#1208: the created row carries exactly the labels it was given, its number is read from the printed URL, and a create that printed none is thrown", () => {

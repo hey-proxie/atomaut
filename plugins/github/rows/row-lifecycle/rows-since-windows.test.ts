@@ -2,11 +2,11 @@
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import type { RowsHelpers, SinceRead } from "../../../src/plugins/contracts/code-host-rows.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { WindowCutShort } from "../../../src/ticket-port/window-cut-short.ts";
-import { connectionOf, readsRowsByLabel, readsRowsSince, sinceAnswer } from "../../../src/packaging/rows-by-label-fixtures.ts";
-import { createRows } from "./index.ts";
+import type { RowsHelpers, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { WindowCutShort } from "../../../../src/ticket-port/window-cut-short.ts";
+import { connectionOf, readsRowsByLabel, readsRowsSince, sinceAnswer } from "../../../../src/packaging/rows-by-label-fixtures.ts";
+import { createRows } from "../index.ts";
 import { SINCE_PAGE_SIZE } from "./rows-since.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);

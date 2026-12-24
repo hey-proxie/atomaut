@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addBlockedByEdge, addSubIssueTo, closeCompletedRow, closingRowsOf, fileRowInMilestone, rateLimitDumpOf } from "./closing-rows.ts";
-import type { RowsRunners } from "./index.ts";
+import type { RowsRunners } from "../index.ts";
 
 /** A `run` that records the argument list it was given and answers what `answer` makes of it. */
 const recording = (answer: (args: string[]) => string = () => "") => {

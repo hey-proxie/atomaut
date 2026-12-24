@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readsRowsSince, sinceAnswer } from "../../../src/packaging/rows-by-label-fixtures.ts";
-import { readMergedPullRequests } from "./rows-since.ts";
+import { readMergedPullRequests } from "./row-lifecycle/rows-since.ts";
 
 class CutShort extends Error {}
 const POOL = { probe: [], fromResponse: () => null, rawResponse: () => null, fromRateLimitField: () => null };

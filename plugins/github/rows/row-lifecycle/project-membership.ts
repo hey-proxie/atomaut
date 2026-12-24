@@ -2,7 +2,7 @@
  * Kept out of `row-file.ts` on purpose: `row-file` imports `work-gate.ts`, which reaches `ci-failure-class.ts` again, so `ci-failure-class` importing `row-file` closes a cycle that crashes `claim-stall-tick.ts` at load.
  * It spawns nothing: the caller hands in the `gh` reader, as the adapter does.
  */
-import type { ReadGh, RowsTracker as Tracker } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { ReadGh, RowsTracker as Tracker } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /** Project items asked for per request; `fetchIssueBoardStatus` pages past it rather than trusting it. */
 export const PROJECT_ITEMS_PAGE = 100;

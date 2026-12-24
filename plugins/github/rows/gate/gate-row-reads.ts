@@ -1,5 +1,5 @@
 import type { AimedRun, RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import { readUnlessRefused } from "../rows-by-label.ts";
+import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
 
 /**
  * The repository a literal path names, or `gh`'s placeholder when the caller names none. `{owner}/{repo}` is `gh`'s own placeholder, which it resolves from the repository the call is aimed at.

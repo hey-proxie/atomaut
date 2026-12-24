@@ -1,4 +1,4 @@
-import type { RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * The GitHub plugin is the one place `gh-call-ratchet.test.ts` lets a call shape be.

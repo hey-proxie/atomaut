@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
-import { forgetRefusedReads } from "../rows-by-label.ts";
+import { forgetRefusedReads } from "../row-lifecycle/rows-by-label.ts";
 import { recording } from "../recording-run.test.support.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);

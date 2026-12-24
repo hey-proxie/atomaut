@@ -1,4 +1,4 @@
-import type { RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * The comment an org report leaves on a standing issue.

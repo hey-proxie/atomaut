@@ -1,4 +1,4 @@
-import type { CommentRead } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CommentRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * EVERY COMMENT of `repo` made at or after `since`, or `null` for "could not ask": a refused `run`, and an answer that is not a list of lists.

@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { SinceRead } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { parsePage, readRowsSince, readRowsSinceAsync } from "./rows-since.ts";
 
 const ASK: SinceRead = { kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: "o/r", select: "number", newest: 500 };
