@@ -59,17 +59,33 @@ const VERDICT_BUCKET: Record<"dirty" | "cherry-picked" | "inconclusive" | "activ
 /**
  * The default is the listing: a dry run unless `--apply` is passed, because a command whose name reads as a report is one somebody runs to look.
  * The stranded-work report prints on every run, `--apply` included, because a refusal nobody reads protects nothing.
+ * Outside a repository it says so and ends well: the hourly unit's first pass starts in the installed tool's directory, which is a repository on some hosts only.
  */
 async function main() {
   refuseUnknownFlags(["--apply"],
     { entry: import.meta.url, command: "node packages/agent-org/src/prune-worktrees.ts" });
   const dryRun = !process.argv.includes("--apply");
   const root = rootOf(process.argv);
+  if (!isInRepository(root)) {
+    process.stdout.write(`${root} is not a git repository: it has no worktrees to prune\n`);
+    return;
+  }
   const tickets = await ticketHoldFrom();
   const report = pruneWorktrees(root, { dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
   process.stdout.write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
   if (tickets.notice !== null) process.stdout.write(`${tickets.notice}\n`);
   process.stdout.write(`\n${formatStranded(strandedWork(root))}\n`);
+}
+
+/** Whether `directory` is in a git repository. Any other failure of git is thrown: a repository that cannot be read must not pass for none. */
+function isInRepository(directory: string): boolean {
+  try {
+    defaultRun("git", ["rev-parse", "--git-dir"], { cwd: directory });
+    return true;
+  } catch (error) {
+    if (String((error as { stderr?: unknown }).stderr).includes("not a git repository")) return false;
+    throw error;
+  }
 }
 
 /** The directory the prune walks from: the positional argument in `argv` when it names a directory, and where the process is otherwise. */
