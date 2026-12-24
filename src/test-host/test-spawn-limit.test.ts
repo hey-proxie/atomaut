@@ -95,21 +95,6 @@ const EVERY_WAY = `const cp = await import("node:child_process");
   cp.execFileSync(process.execPath, ["-e", "require('node:child_process').execFileSync('true')"]);`;
 const EVERY_WAY_PROGRAMS = 8;
 
-/**
- * A run of `body` as the one test of a canary file, in a directory of its own.
- * @param body the canary test's statements
- * @param given what the run is given
- * @param given.listed the committed list the directory holds, or none
- * @param given.asked what `ATOMAUT_SPAWN_LIMIT` is set to; `1` asks for the count
- */
-function counted(body: string, { listed, asked = "1" }: { listed?: SpawnList; asked?: string } = {}): ChildRun & { counts: () => Record<string, number> } {
-  const dir = tmpDir("spawn-limit-");
-  if (listed) writeFileSync(join(dir, SPAWN_LIST_FILE), JSON.stringify(listed));
-  const env = { ...process.env, [BASE_ENV]: join(dir, "tmp"), [SPAWN_LIMIT_ENV]: asked, NODE_OPTIONS: "" };
-  const run = canaryUnderRstest({ dir, env }, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(ROOT, ENTRIES)}`);
-  return { ...run, counts: () => JSON.parse(readFileSync(join(dir, SPAWN_COUNTS_FILE), "utf8")) as Record<string, number> };
-}
-
 const options = { skip: NO_ROOT_CONFIG ?? false, timeout: RUN_TIMEOUT_MS };
 
 test("ACCEPTANCE: every way of starting a program is counted, a child's too, and each hands back what it did uncounted", options, () => {
@@ -136,6 +121,21 @@ function assertRefusedForOne(argv: string): void {
   const run = counted(`process.getBuiltinModule("node:child_process").execFileSync(${argv});`);
   assert.notEqual(run.status, 0, run.output);
   assert.match(run.output, /canary\.fixture\.test\.ts started 1 programs, and a unit test starts none/);
+}
+
+/**
+ * A run of `body` as the one test of a canary file, in a directory of its own.
+ * @param body the canary test's statements
+ * @param given what the run is given
+ * @param given.listed the committed list the directory holds, or none
+ * @param given.asked what `ATOMAUT_SPAWN_LIMIT` is set to; `1` asks for the count
+ */
+function counted(body: string, { listed, asked = "1" }: { listed?: SpawnList; asked?: string } = {}): ChildRun & { counts: () => Record<string, number> } {
+  const dir = tmpDir("spawn-limit-");
+  if (listed) writeFileSync(join(dir, SPAWN_LIST_FILE), JSON.stringify(listed));
+  const env = { ...process.env, [BASE_ENV]: join(dir, "tmp"), [SPAWN_LIMIT_ENV]: asked, NODE_OPTIONS: "" };
+  const run = canaryUnderRstest({ dir, env }, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(ROOT, ENTRIES)}`);
+  return { ...run, counts: () => JSON.parse(readFileSync(join(dir, SPAWN_COUNTS_FILE), "utf8")) as Record<string, number> };
 }
 
 test("CONTROL: a run that does not ask for the count makes none, so it fails on no number", options, () => {
