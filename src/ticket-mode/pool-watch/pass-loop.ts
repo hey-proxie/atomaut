@@ -5,7 +5,7 @@ import { fill } from "../pool-start/pool-start.ts";
 import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { forceDrain } from "../pool-start/pool-drain.ts";
-import { releaseTicketWaits } from "../pool-ticket-wait.ts";
+import { releaseTicketWaits } from "../pool/waiting/pool-ticket-wait.ts";
 import { recordWaits } from "../queue/queue-long-waits.ts";
 import { recordReservations } from "../queue/queue-reserve.ts";
 import { noteWaitDay } from "../wait-days/file.ts";

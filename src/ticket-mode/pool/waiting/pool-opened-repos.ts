@@ -6,11 +6,11 @@
  * creating command printed on a line of its own (`opened-record.ts`). This is the second check, made by the board, which alone knows a ticket's repositories: an address in a repository that is no clone of this host, or none of the ticket's own,
  * is not put on the run. The record keeps it, and it is checked again on every read.
  */
-import { cloneKeyForRepository, warmOrigins } from "./reviewer-port/reviewer-port.ts";
-import type { OpenedPull } from "./pull-reading/opened-record.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { log, messageOf } from "./pool-state.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { cloneKeyForRepository, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
+import type { OpenedPull } from "../../pull-reading/opened-record.ts";
+import type { PoolContext } from "../../pool-context.ts";
+import { log, messageOf } from "../../pool-state.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** The pull requests of a record split by whether the board watches them, and why not for the others. */
 export type OpenedSplit = Readonly<{ kept: readonly OpenedPull[]; refused: readonly Readonly<{ pull: OpenedPull; why: string }>[] }>;

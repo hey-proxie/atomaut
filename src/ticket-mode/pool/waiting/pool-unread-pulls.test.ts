@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { attentionItems } from "../mcp/needs-attention.ts";
-import { boardSignalsPath, loadSignals } from "./board-signals/store.ts";
-import { poolFixture } from "./pool-fixture.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { attentionItems } from "../../../mcp/needs-attention.ts";
+import { boardSignalsPath, loadSignals } from "../../board-signals/store.ts";
+import { poolFixture } from "../../pool-fixture.ts";
 import { UNREAD_WATCHES } from "./pool-unread-pulls.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 5, 10, 0, 0);

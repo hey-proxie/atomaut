@@ -25,7 +25,7 @@ import { answerChecks, type CheckAnswer } from "../pool-checks/pool-checks.ts";
 import { answerQueue, type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { watchPersonHolds } from "../merge-holds/person.ts";
 import { foreignRedsOf, type ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
-import { noteUnreadPulls, syncUnreadPulls } from "../pool-unread-pulls.ts";
+import { noteUnreadPulls, syncUnreadPulls } from "../pool/waiting/pool-unread-pulls.ts";
 import { type EndedPull, flagRecorded, clearOverStaleBlocks, noteEnded } from "./feedback-flags.ts";
 import { tick } from "./pass-loop.ts";
 import { type ReadRunPass, answerReadPulls, resumeUnwatched, blocksToAskNow, startsAnotherRound, routeStandoff, queueFeedbackRound } from "./feedback-rounds.ts";

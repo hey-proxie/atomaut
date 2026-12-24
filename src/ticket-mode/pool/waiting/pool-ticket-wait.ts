@@ -1,15 +1,15 @@
 // @ts-check
-import { closedOrGone } from "./pool-start/pool-drain.ts";
-import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";
-import { find, type Entry, type WorkingNote } from "./queue/queue-entries-and-outcomes.ts";
-import { type BlockerWait, recordStoppedStates, requeueBehindBlocker, sameKey, unlistedKeysDue } from "./queue/queue-blocker-wait.ts";
-import { judgedWait } from "./wait-on/wait-watch.ts";
-import { waitCycles, type WaitCycle } from "./board-view/wait-cycles.ts";
+import { closedOrGone } from "../../pool-start/pool-drain.ts";
+import { forgetRun, log, messageOf, runPlace, update } from "../../pool-state.ts";
+import { find, type Entry, type WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
+import { type BlockerWait, recordStoppedStates, requeueBehindBlocker, sameKey, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
+import { judgedWait } from "../../wait-on/wait-watch.ts";
+import { waitCycles, type WaitCycle } from "../../board-view/wait-cycles.ts";
 import { tellWaitCycles, waitCyclesDue } from "./pool-wait-cycles.ts";
-import { type TicketWait, type Wait, waitKey } from "./wait-on/wait-types.ts";
-import { type PoolContext } from "./pool-context.ts";
-import type { Blocker } from "./ticket-source/source.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { type TicketWait, type Wait, waitKey } from "../../wait-on/wait-types.ts";
+import { type PoolContext } from "../../pool-context.ts";
+import type { Blocker } from "../../ticket-source/source.ts";
+import { attemptAsync } from "../../../lib/attempt.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";
 

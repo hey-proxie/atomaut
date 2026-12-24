@@ -1,21 +1,21 @@
 // @ts-check
-import { readOpenedRecord } from "./pull-reading/opened-record.ts";
+import { readOpenedRecord } from "../../pull-reading/opened-record.ts";
 import { watchableOpened } from "./pool-opened-repos.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { readFeedbackOf } from "./pull-reading/read-feedback.ts";
-import { log, messageOf, runMembers, runPlace, sameRun, updateEach } from "./pool-state.ts";
-import { sendToAgentAsync, utcClock } from "./pool-resume/pool-resume.ts";
-import { end, isRoundBeingChecked } from "./pool-settle/pool-settle.ts";
-import { freshAgentOnce } from "./pool-resume/pool-fresh-agent.ts";
-import { escalationReason } from "./decisions/escalation.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import { openPulls } from "./board-view/view-types-and-filters.ts";
-import { recordFed, recordOpened } from "./queue/queue-wait-pulls.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
-import { type PullTrouble, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "./wait-on/wait-pulls.ts";
-import type { FedTrouble } from "./wait-on/wait-types.ts";
-import { startOwedReviews } from "./pool-reviewers/pool-wait-own-review.ts";
+import { type PoolContext } from "../../pool-context.ts";
+import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
+import { log, messageOf, runMembers, runPlace, sameRun, updateEach } from "../../pool-state.ts";
+import { sendToAgentAsync, utcClock } from "../../pool-resume/pool-resume.ts";
+import { end, isRoundBeingChecked } from "../../pool-settle/pool-settle.ts";
+import { freshAgentOnce } from "../../pool-resume/pool-fresh-agent.ts";
+import { escalationReason } from "../../decisions/escalation.ts";
+import { pullLabel } from "../../board-view/pull-label.ts";
+import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import { recordFed, recordOpened } from "../../queue/queue-wait-pulls.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
+import { type PullTrouble, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
+import type { FedTrouble } from "../../wait-on/wait-types.ts";
+import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
 const MINUTE_MS = 60_000;

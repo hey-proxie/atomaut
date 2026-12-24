@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readsSettled, wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
-import { UNREAD_WATCHES } from "../pool-unread-pulls.ts";
+import { UNREAD_WATCHES } from "../pool/waiting/pool-unread-pulls.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { amendHolds } from "../merge-holds/store.ts";
 import { asked, finishedRuns, OTHER, REPO, settledHint, T0 } from "./feedback-fixture.ts";

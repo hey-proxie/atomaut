@@ -6,12 +6,12 @@
  * pull requests it could not read (`noteUnreadPulls`). A run whose pull request stays unread for {@link UNREAD_WATCHES} watches running is written as an `unread-pull` signal (`board-signals/store.ts`, source `unread-pulls`), which `needs_attention`
  * lists. The counts are in memory: a read that works, a run that leaves `finished` and a restart each clear them.
  */
-import { setSignals, type BoardSignal } from "./board-signals/store.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import { openPulls } from "./board-view/view-types-and-filters.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { log, messageOf } from "./pool-state.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { setSignals, type BoardSignal } from "../../board-signals/store.ts";
+import { pullLabel } from "../../board-view/pull-label.ts";
+import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import type { PoolContext } from "../../pool-context.ts";
+import { log, messageOf } from "../../pool-state.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** How many watches in a row a pull request may be unread before it is a signal: about 21 minutes at the 3-minute watch, in line with `needs_attention`'s 20 minutes for a run that is stuck. */
 export const UNREAD_WATCHES = 7;
