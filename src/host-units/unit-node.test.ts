@@ -20,6 +20,9 @@ import { installUnitNode } from "./unit-node.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { defaultPlace } from "../monitoring/install.ts";
+import { secretPatterns } from "../monitoring/journal.ts";
+import { serviceText, vectorConfig } from "../monitoring/render.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-prune.service";
@@ -160,6 +163,14 @@ test("HEY-35: `host:check` names a service whose last run failed, which its acti
   assert.match(failed(failing)[0].detail, /journalctl --user -u a11ign-tmp-prune\.service/);
 });
 
-test("an update's upkeep steps hold the monitoring rules (HEY-372)", () => {
-  assert.ok(upkeepSteps().some(({ name }) => name === "the monitoring rules"));
+test("an update's upkeep step replaces the installed collector's old rules (HEY-372)", () => {
+  const place = defaultPlace(tmpDir("unit-node-monitoring-"));
+  mkdirSync(place.dir, { recursive: true });
+  mkdirSync(place.unitDir, { recursive: true });
+  writeFileSync(join(place.unitDir, "monitoring-vector.service"), serviceText("monitoring-vector.service", { DIR: place.dir, RECEIVE: "", TARGET: "" }));
+  writeFileSync(join(place.dir, "vector.yaml"), "old rules");
+  const seams = { run: () => {}, say: () => {}, settle: () => {} };
+  const steps = upkeepSteps({ monitoring: { place, seams } }).filter(({ name }) => name === "the monitoring rules");
+  assert.deepEqual(hostInstallUnattended({ steps }), []);
+  assert.equal(readFileSync(join(place.dir, "vector.yaml"), "utf8"), vectorConfig(join(place.dir, "vector-data"), secretPatterns()));
 });

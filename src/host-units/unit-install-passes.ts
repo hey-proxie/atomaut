@@ -63,7 +63,7 @@ function installStepFailure({ name, run }: UpkeepStep): string | null {
 /** The step both installs start with: the `node` the units start, placed as `deps` says. */
 const unitNodeStep = (deps: UnitsInstallDeps): UpkeepStep => ({ name: "the units' node", run: () => installUnitNode(deps) });
 
-/** The files and units a release ships to the host, in the order the manual install writes them; `deps` places the node and the units elsewhere (a test's). */
+/** The files and units a release ships to the host, in the order the manual install writes them; `deps` places the node, the units and the collector elsewhere (a test's). */
 export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
   return [
     unitNodeStep(deps),
@@ -71,7 +71,7 @@ export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
     { name: "the identity files, the launcher and the workers README", run: () => hostIdentityInstall({ onlyChanged: true }) },
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
-    { name: "the monitoring rules", run: () => refreshRules() },
+    { name: "the monitoring rules", run: () => refreshRules(deps.monitoring?.place, deps.monitoring?.seams) },
   ];
 }
 
