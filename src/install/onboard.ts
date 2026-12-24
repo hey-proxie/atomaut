@@ -31,7 +31,7 @@ import { onboardServices, sayServices, type ServiceOutcome } from "./onboard/ser
 import { conventionSettings, conventionsSetup } from "./onboard/conventions-setup.ts";
 import { consentOf, offerRepairs } from "./onboard/repair-offers.ts";
 import { currentHost, heldClones, readHostText, ticketsOf } from "./onboard/host-file.ts";
-import { askRepositories, clonesOf, parseRepo, pickedRepositories } from "./onboard/repository-clones.ts";
+import { askRepositories, cloneOrganisationAnswer, clonesOf, parseRepo, pickedRepositories } from "./onboard/repository-clones.ts";
 import { inHome } from "./onboard/home-paths.ts";
 import { firstLine } from "./onboard/program-lines.ts";
 import { runPluginSteps } from "./onboard/plugin-steps.ts";
@@ -86,6 +86,7 @@ export async function onboard(options: OnboardOptions, injected: OnboardDeps): P
 }
 
 async function settingsOf({ options, profile, host, clones }: Readonly<{ options: OnboardOptions; profile: Profile | null; host: Record<string, unknown>; clones: Record<string, string> }>, deps: Session): Promise<{ next: Record<string, unknown>; terminal: boolean }> {
+  const cloneOrganisation = await cloneOrganisationAnswer({ clones, profile, host }, deps);
   const tickets = ticketsOf(host);
   const existing = resolveProviders(host, deps.catalog()).blocks;
   const planned = profile === null ? null : providerBlocksOf(profile);
@@ -94,15 +95,14 @@ async function settingsOf({ options, profile, host, clones }: Readonly<{ options
   setUpHerdrIntegrations(deps);
   const capture = setUpChromium(deps);
   const { plugin, contract } = conventionsSetup(profile, deps);
-  const notes = houseNotesOf(profile, tickets, deps);
-  return { next: writtenSettings({ host, clones, tickets, planned, terminal, stepped, capture, profile, plugin, contract, notes }), terminal };
+  return { next: writtenSettings({ host, clones, cloneOrganisation, tickets, planned, terminal, stepped, capture, profile, plugin, contract, notes: houseNotesOf(profile, tickets, deps) }), terminal };
 }
 
-function writtenSettings({ host, clones, tickets, planned, terminal, stepped, capture, profile, plugin, contract, notes }: Readonly<{ host: Record<string, unknown>; clones: Record<string, string>; tickets: Record<string, unknown>; planned: PlannedBlocks | null; terminal: boolean; stepped: Record<string, Record<string, unknown>>; capture: boolean; profile: Profile | null; plugin: ConventionsStep | null; contract: Contract | null; notes: HouseNotes | null }>): Record<string, unknown> {
+function writtenSettings({ host, clones, cloneOrganisation, tickets, planned, terminal, stepped, capture, profile, plugin, contract, notes }: Readonly<{ host: Record<string, unknown>; clones: Record<string, string>; cloneOrganisation: true | undefined; tickets: Record<string, unknown>; planned: PlannedBlocks | null; terminal: boolean; stepped: Record<string, Record<string, unknown>>; capture: boolean; profile: Profile | null; plugin: ConventionsStep | null; contract: Contract | null; notes: HouseNotes | null }>): Record<string, unknown> {
   const providers = providersWith(tickets, blocksOf({ planned, terminal }));
   for (const [block, set] of Object.entries(stepped)) if (Object.keys(set).length > 0) providers[block] = { ...fill(providers[block], {}), ...set };
   const { pluginKeys, prReview } = conventionSettings(profile, plugin, contract);
-  return { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...notes?.keys, capture: capture || undefined }) };
+  return { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...notes?.keys, capture: capture || undefined, cloneOrganisation }) };
 }
 
 
