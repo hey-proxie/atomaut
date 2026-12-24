@@ -53,7 +53,7 @@ function heldRun(heads: ReadonlyMap<string, string>, now: { at: number }) {
     outcomeRun: { since: T0, rounds: [{ startedAt: T0, endedAt: T0 + 10 * MIN, outcome: "ready-pr", tokens: { "claude-opus-5-5": { input: 1, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } } }] },
   } as unknown as Entry;
   let queue = { entries: [entry] } as unknown as Queue;
-  const ctx = { settings: { stateDir }, codexSessions, now: () => now.at, reviewerMemory: { heads: new Map(heads) },
+  const ctx = { settings: { stateDir }, codexSessions, now: () => now.at, reviewerMemory: { heads: new Map(heads), looks: new Map() },
     store: { get: () => queue, set: (next: Queue) => { queue = next; } } } as unknown as PoolContext;
   return { ctx, stateDir, codexSessions, queue: () => queue };
 }
@@ -78,6 +78,16 @@ test("A11-430: a pull request the reviewer reviewed twice leaves both reviews' t
   assert.deepEqual(luna(record.reviewerTokens), [2_100, 3_900, 180], "the record's reviewer total is both reviews");
   assert.deepEqual(record.prs, [PR]);
   assert.equal(run.queue().entries[0].outcomeRun?.reviews?.length, 2, "the queue keeps the reviews, so the next round's record carries them");
+});
+
+test("HEY-341: a finished review's tokens are recorded when the reviewer is torn down at the same time", async () => {
+  const run = heldRun(new Map(), { at: T0 + 30 * MIN });
+  run.ctx.reviewerMemory.looks.set(`${PR}@h1`, { at: T0 + 15 * MIN, body: "", seat: LABEL });
+  rollout(run.codexSessions, "first", `/home/agent/reviews/${LABEL}`, [[T0 + 20 * MIN, 1_000, 400, 50]]);
+  await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "convinced", posted: T0 + 22 * MIN });
+  const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
+  assert.equal(record.reviews?.[0].unread, undefined);
+  assert.equal(record.reviews?.[0].tokens?.["gpt-5.6-luna"]?.output, 50);
 });
 
 test("A11-430: a review whose reviewer turns cannot be found is unread, never 0, and a run with no record yet gets none", async () => {

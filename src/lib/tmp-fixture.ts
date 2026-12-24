@@ -13,6 +13,13 @@ import { join } from "node:path";
 
 const perTest = new Set<string>();
 const perFile = new Set<string>();
+const writers = new Set<() => Promise<unknown>>();
+
+/**
+ * Has each test's directories removed only once `settled` has: for work a test starts, does not wait for, and that writes into one of them.
+ * @param settled resolves once that work has written what it will
+ */
+export const beforeRemoval = (settled: () => Promise<unknown>): void => { writers.add(settled); };
 
 /** `rmSync`'s own retries (it retries EBUSY, ENOTEMPTY and EPERM only): a late writer in the tree, such as a `git` the test spawned, is waited out rather than ending the removal. */
 const RETRIES = { maxRetries: 5, retryDelay: 100 };
@@ -55,7 +62,10 @@ function removeOneFixtureDir(dir: string, remove?: Remove): void {
   else rmSync(dir, { recursive: true, force: true, ...RETRIES });
 }
 
-afterEach(() => removeAll(perTest));
+afterEach(async () => {
+  await Promise.all([...writers].map((settled) => settled()));
+  removeAll(perTest);
+});
 after(() => {
   const failures: unknown[] = [];
   for (const made of [perTest, perFile]) {
