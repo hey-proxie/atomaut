@@ -100,7 +100,7 @@ function unarmedDiagnosisText(): string {
 
 function unarmedRemedyText(repo: string): string {
   return "REPOSITORY-WIDE: nothing will arm anything until that minute. Arm these by hand with "
-    + "`node packages/agent-org/src/arm-pr.ts --pr=<n> --repo=" + repo + "` under an identity whose "
+    + "`node packages/agent-org/src/pulls/arm-pr.ts --pr=<n> --repo=" + repo + "` under an identity whose "
     + "pool is alive -- the workflow's own documented exception for a PR auto-arm never armed -- and "
     + "say on #1969 that it recurred, with the window.\n"
     + "ONE PR ONLY: it is likelier that PR never got an arming event (opened while conflicting, or "

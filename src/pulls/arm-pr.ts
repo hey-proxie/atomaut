@@ -40,7 +40,7 @@ export { blockerVerdict } from "../arm-pr/blocker-verdict.ts";
  * This is a Node script, not bash: a predicate written in a `run:` step can only be checked by asserting on the text of a shell script, and a guard whose expectations are scraped out of the source it tests is a recorded defect of this repository.
  */
 function main() {
-  refuseUnknownFlags(["--pr=", "--repo=", "--outside-arm-state="], { entry: import.meta.url, command: "node packages/agent-org/src/arm-pr.ts" });
+  refuseUnknownFlags(["--pr=", "--repo=", "--outside-arm-state="], { entry: import.meta.url, command: "node packages/agent-org/src/pulls/arm-pr.ts" });
   const switchesPath = flagValue(process.argv, "outside-arm-state");
   if (switchesPath !== undefined) {
     console.log(String(outsideArmOn(switchesPath)));

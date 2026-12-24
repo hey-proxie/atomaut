@@ -167,7 +167,7 @@ export function ownerlessUnarmedOrders(asks: Map<string, OwnerlessAsk>): { sessi
     subject,
     discriminator: STALL_REASON.UNARMED,
     prompt: `${askSentence(ask)} It is green on every required check and not held, and nothing has armed it. Arm it with `
-      + `\`node packages/agent-org/src/arm-pr.ts --pr=${ask.number} --repo=${ask.repo}\` if it should merge, or put a \`hold:\` label on it if it should not.`,
+      + `\`node packages/agent-org/src/pulls/arm-pr.ts --pr=${ask.number} --repo=${ask.repo}\` if it should merge, or put a \`hold:\` label on it if it should not.`,
     causeKey: `${OWNERLESS_ASK_SESSION}/${cause}/${subject}`,
   }));
 }

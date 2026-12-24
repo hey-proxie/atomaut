@@ -44,7 +44,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
  * The check compares `pathToFileURL(...).href`, because string concatenation never matches a path containing a space.
  */
 function main() {
-  refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/merge-queue.ts" });
+  refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/pulls/merge-queue.ts" });
   process.exitCode = runMergeQueue({ argv: process.argv });
 }
 

@@ -94,7 +94,7 @@ function drive(argv: string[], { rows, changed, rowBody, origin }: { rows?: Reco
 const create = (body: string) => ["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`];
 const CREATE_ONLY = (sent: string[][]) => sent.map((args) => args.slice(0, 2));
 
-const IN_REGION = ["packages/agent-org/src/pr-open.ts", "packages/lab/src/packaging/pr-open-region.test.ts"];
+const IN_REGION = ["packages/agent-org/src/pulls/pr-open.ts", "packages/lab/src/packaging/pr-open-region.test.ts"];
 const ROW = { 2417: regionBody(IN_REGION) };
 
 test("#2417 done-when 1: a path outside the Region is REFUSED, naming the path, the Region, the escape's exact spelling "
@@ -104,7 +104,7 @@ test("#2417 done-when 1: a path outside the Region is REFUSED, naming the path, 
   assert.deepEqual(result.sent, [], "nothing was sent to GitHub");
   assert.equal(result.acceptance, 0, "refused BEFORE the Acceptance ran, as #1344's head refusal is");
   assert.match(result.err, /docs\/operational-lessons\.md/, "the path is named");
-  assert.doesNotMatch(result.err, /^ {2}packages\/agent-org\/src\/pr-open\.ts$/m, "an in-Region path is not listed as an offender");
+  assert.doesNotMatch(result.err, /^ {2}packages\/agent-org\/src\/pulls\/pr-open\.ts$/m, "an in-Region path is not listed as an offender");
   assert.ok(result.err.includes(IN_REGION.join(", ")), "the Region it was read against is printed");
   assert.ok(result.err.includes(`Outside-Region: <path> ${EM} <reason>`), "the escape's exact spelling is printed");
   for (const { entry, reason } of REGION_EXEMPT) {
