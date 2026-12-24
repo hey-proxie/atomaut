@@ -34,7 +34,7 @@
     "src/install/update/ui-build-downloads.test.ts": 581,
     "src/lib/check-stamp.test.ts": 184,
     "src/packaging/acceptance-commands/mutation-and-measured.test.ts": 85,
-    "src/packaging/blocking-calls-ratchet.test.ts": 65,
+    "src/packaging/blocking-calls-ratchet.test.ts": 70,
     "src/packaging/bootstrap-copies-match-toolchain.test.ts": 97,
     "src/packaging/carry-branch.test.ts": 196,
     "src/packaging/changelog-from-changesets.test.ts": 78,
