@@ -61,7 +61,7 @@ function putValidated(configs: readonly Config[], { binary, owed }: Readonly<{ b
   const beside = configs.map(({ path }) => path.replace(/\.yaml$/, ".refresh.yaml"));
   const validate = () => seams.run(binary, ["validate", "--no-environment", ...beside]);
   try {
-    validated(configs, beside, validate);
+    writeAndValidate(configs, beside, validate);
     moveIntoPlace(configs, beside, owed);
   } finally {
     beside.forEach((path) => rmSync(path, { force: true }));
@@ -69,7 +69,7 @@ function putValidated(configs: readonly Config[], { binary, owed }: Readonly<{ b
 }
 
 /** Writes what each of `configs` renders at its path in `beside`, then asks `validate`, which throws for a refused file. */
-function validated(configs: readonly Config[], beside: readonly string[], validate: () => void): void {
+function writeAndValidate(configs: readonly Config[], beside: readonly string[], validate: () => void): void {
   configs.forEach(({ rendered }, index) => writeFileSync(beside[index] as string, rendered));
   validate();
 }

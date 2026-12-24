@@ -80,13 +80,13 @@ function statedLevel(unit: string, line: string): Level | null {
   if (SHAPE_RULES.statedError.test(line)) return "error";
   if (SHAPE_RULES.statedWarn.test(line)) return "warn";
   if (SHAPE_RULES.statedInfo.test(line)) return "info";
-  if (unit === "docker.service") return levelOfField(line, { error: SHAPE_RULES.dockerError, warn: SHAPE_RULES.dockerWarn, info: SHAPE_RULES.dockerQuiet });
-  if (unit === "monitoring-vector.service") return levelOfField(line, { error: SHAPE_RULES.vectorError, warn: SHAPE_RULES.vectorWarn, info: SHAPE_RULES.vectorQuiet });
+  if (unit === "docker.service") return levelOfShapes(line, { error: SHAPE_RULES.dockerError, warn: SHAPE_RULES.dockerWarn, info: SHAPE_RULES.dockerQuiet });
+  if (unit === "monitoring-vector.service") return levelOfShapes(line, { error: SHAPE_RULES.vectorError, warn: SHAPE_RULES.vectorWarn, info: SHAPE_RULES.vectorQuiet });
   return null;
 }
 
 /** The level whose shape in `shapes` the `line` matches, or null. */
-const levelOfField = (line: string, shapes: Readonly<Record<Level, RegExp>>): Level | null => (["error", "warn", "info"] as const).find((level) => shapes[level].test(line)) ?? null;
+const levelOfShapes = (line: string, shapes: Readonly<Record<Level, RegExp>>): Level | null => (["error", "warn", "info"] as const).find((level) => shapes[level].test(line)) ?? null;
 
 /** The level of a `line` of `unit` that is known whatever it says: a ticket's process that failed, which the board tells the ticket's run; snapd with nothing to update; and what is info by being one event of a terminal's episode, judged as a pair, or a browser's refused sandbox. Null for any other line. */
 function knownLevel(unit: string, line: string): Level | null {
