@@ -1,0 +1,49 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- herdr, the tracker, the clock and the boot id are injected; nothing is spawned
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { rebootHoldPath, rebootHoldStore } from "../install/reboot-hold.ts";
+import { poolFixture } from "./pool-fixture.ts";
+
+const NOW = 1_000_000;
+const BOOT = "boot-1";
+
+const phases = (made: ReturnType<typeof poolFixture>) => [made.entry("NBF-1").phase, made.store.get().publish?.phase, made.store.get().writers?.[0]?.phase];
+const starts = (made: ReturnType<typeof poolFixture>) => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
+
+/** A board with a queued ticket run, publish run and new-ticket run, and a hold written in `boot` that ends at `until`. */
+function held({ until = NOW + 60_000, boot = BOOT } = {}) {
+  const made = poolFixture({ keys: ["NBF-1"], now: () => NOW });
+  made.store.set({ ...made.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 1 },
+    writers: [{ id: "w1", request: "x", mode: "create", placement: "auto", phase: "queued", queuedAt: 1 }] } as never);
+  rebootHoldStore({ stateDir: () => made.settings.stateDir, bootId: () => boot }).write(NOW - 1000, until);
+  return made;
+}
+
+test("while the hold stands a pass starts no ticket, publish or writer run, says why, and counts as completed", async () => {
+  const made = held();
+  await made.pool.tick();
+  assert.deepEqual(phases(made), ["queued", "queued", "queued"]);
+  assert.equal(starts(made).length, 0);
+  const figures = made.pool.figures();
+  assert.equal(figures.runs.holding, "the host is draining for a kernel reboot, so no run starts");
+  assert.equal(figures.fill.sinceLastCompletedMs, 0, "so the watchdog sees no stall");
+});
+
+for (const [what, over] of [["that has run out", { until: NOW }], ["of another boot", { boot: "boot-0" }]] as const) {
+  test(`with a hold ${what} the same queue starts`, async () => {
+    const made = held(over);
+    await made.pool.tick();
+    assert.notEqual(made.entry("NBF-1").phase, "queued");
+    assert.ok(starts(made).length > 0);
+  });
+}
+
+test("a hold that cannot be parsed does not hold the board", async () => {
+  const made = held();
+  writeFileSync(rebootHoldPath(made.settings.stateDir), "{torn");
+  await made.pool.tick();
+  assert.notEqual(made.entry("NBF-1").phase, "queued");
+});

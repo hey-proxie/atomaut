@@ -11,9 +11,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, test } from "node:test";
 
-import { DRAIN_BOUND_MS, DRAIN_POLL_MS, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, REBOOT_ARGV, REBOOT_SERVICE, TICK_TIMER, crashRecordsFindings,
+import { DRAIN_BOUND_MS, DRAIN_POLL_MS, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, REBOOT_ARGV, crashRecordsFindings,
   drainedReboot, hangConfFindings, kdumpFindings, kernelFindings, kernelNotes, kernelReading, newestPstoreRecords, parseRelease, readBack, readBackOwed, rebootReport,
-  recordStore, runPrivileged, stillOlderFinding, type HostReads } from "./host-kernel.ts";
+  rebootUnits, recordStore, runPrivileged, stillOlderFinding, type HostReads, type RebootHost } from "./host-kernel.ts";
 import { driftReport } from "./host-units.ts";
 import { hostDriftOrders } from "./work-gate.ts";
 import { shippedUnitText, shippedUnits } from "./host-units/shipped-unit-texts-and-declarations.ts";
@@ -22,6 +22,9 @@ import { homeHostConfig } from "./host-config.ts";
 import { trackedTopLevelDirs } from "./region-paths.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
+import { ticketHolds, type TicketReads } from "./install/ticket-drain.ts";
+import { emptyQueue } from "./ticket-mode/queue.ts";
+import type { Queue } from "./ticket-mode/queue/queue-entries-and-outcomes.ts";
 
 /** The text of the module and of the hang-settings code it re-exports: the source-scanning guards cover both, since the sudo texts and the file's path live in the second. */
 const hostKernelSource = (): string => ["./host-kernel.ts", "./hang-settings.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
@@ -69,6 +72,13 @@ const refusal = (path: string) => Object.assign(new Error(`EACCES: permission de
  */
 const notesFor = (running: string, boot: string[] = BOOT) => kernelNotes({ uname: () => `${running}\n`, bootEntries: () => boot });
 
+const PREFIX = "a11ign-";
+const { tickTimer: TICK_TIMER, rebootService: REBOOT_SERVICE } = rebootUnits(PREFIX);
+const ORG: RebootHost = { prefix: PREFIX, mode: "org", servesTickets: false };
+const TICKETS: RebootHost = { prefix: "atomaut-", mode: "tickets", servesTickets: true };
+const liveQueue = (...keys: string[]): Queue => ({ ...emptyQueue(3), entries: keys.map((key) => ({ ticket: { key }, phase: "running" })) }) as unknown as Queue;
+const idleReads = (over: Partial<TicketReads> = {}): TicketReads => ({ queue: () => emptyQueue(3), agents: () => [], ...over });
+
 /**
  * A host to reboot: `run` RECORDS every argv (and answers the host-job listing from `jobs`), `agents` is the seat listing, the clock moves only when `sleep` is called.
  * @param [over] the host's settings, each one optional
@@ -81,19 +91,31 @@ const notesFor = (running: string, boot: string[] = BOOT) => kernelNotes({ uname
  * @param over.failStop whether stopping the timer is refused
  * @param over.unreadableRecord whether the stored record cannot be read
  * @param over.ignoreSeats the seats the drain does not wait for
+ * @param over.facts the host's prefix, mode and whether it serves tickets
+ * @param over.tickets what the board's queue and the tickets session answer
+ * @param over.failHold whether the hold on the board's starts cannot be written
  */
 function host(over: {
     running?: string; boot?: string[]; agents?: ReturnType<typeof import("./herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("./herdr-agents.ts").readAgents>);
     jobs?: string; record?: any; failReboot?: boolean; failStop?: boolean; unreadableRecord?: boolean; ignoreSeats?: string[];
+    facts?: RebootHost | (() => RebootHost); tickets?: TicketReads; failHold?: boolean;
 } = {}) {
   const calls = ([] as string[][]);
   const clock = { t: NOW };
   const idle = [{ label: "ceo", status: "idle" }, { label: "worker-1", status: "done" }, { label: "pm", status: "blocked" }];
   const stored = { record: over.record ?? null, writes: ([] as any[]) };
   const agents = "agents" in over ? over.agents : idle;
+  const facts = over.facts ?? ORG;
+  const holds: string[] = [];
   return {
-    calls, clock, stored,
+    calls, clock, stored, holds,
     deps: {
+      host: typeof facts === "function" ? facts : () => facts,
+      ticketHolds: (ignored: readonly string[]) => ticketHolds(over.tickets ?? idleReads(), ignored),
+      hold: {
+        write: (since: number, until: number) => { if (over.failHold) throw new Error("EROFS"); holds.push(`held ${since - NOW}..${until - NOW}`); },
+        clear: () => { holds.push("released"); },
+      },
       run: (argv: string[]) => {
         calls.push(argv);
         if (argv.join(" ") === `systemctl --user stop ${TICK_TIMER}` && over.failStop) throw new Error("stop refused");
@@ -278,6 +300,135 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
   });
 });
 
+const unitCalls = (calls: string[][], name: string) => calls.filter((argv) => argv.some((word) => word.includes(name)));
+const listed = (calls: string[][]) => calls.find((argv) => argv[2] === "list-units")!.slice(3, 5);
+
+describe("HEY-344: the units carry the host's own prefix", () => {
+  for (const prefix of ["atomaut-", "a11ign-"]) {
+    test(`under ${prefix} the timer stopped and started, the job listing and the excused services are that prefix's`, async () => {
+      const facts: RebootHost = { prefix, mode: "org", servesTickets: false };
+      const own = `${prefix}kernel-reboot.service loaded activating start start x\n${prefix}compile-cache-prune.service loaded activating start start x\n`;
+      const rig = host({ facts, jobs: own, failReboot: true });
+      assert.equal((await drainedReboot(rig.deps as any)).outcome, "reboot-failed", "its own reboot service and the janitor held nothing");
+      assert.deepEqual(rig.calls.filter((argv) => argv[2] === "stop" || argv[2] === "start").map((argv) => argv.slice(2)), [["stop", `${prefix}work-tick.timer`], ["start", `${prefix}work-tick.timer`]]);
+      assert.deepEqual(listed(rig.calls), [`${prefix}*.service`, "atomaut-auto-update.service"], "the tool's updater holds whatever the prefix");
+      const other = host({ facts, jobs: `${own}${prefix}tmp-prune.service loaded activating start start x\n` });
+      assert.deepEqual((await drainedReboot(other.deps as any)).held, [`host job ${prefix}tmp-prune.service is running`]);
+    });
+  }
+
+  test("a unit systemd is about to restart does not hold; one that is starting does", async () => {
+    const failing = host({ jobs: "a11ign-x.service loaded activating auto-restart x\n" });
+    assert.equal((await drainedReboot(failing.deps as any)).outcome, "rebooted");
+    const starting = host({ jobs: "a11ign-x.service loaded activating start x\n" });
+    assert.deepEqual((await drainedReboot(starting.deps as any)).held, ["host job a11ign-x.service is running"]);
+  });
+
+  test("facts that cannot be read are `not-read`: nothing is stopped, held or rebooted", async () => {
+    const rig = host({ facts: () => { throw new Error("units.prefix is missing"); } });
+    const result = await drainedReboot(rig.deps as any);
+    assert.equal(result.outcome, "not-read");
+    assert.match(rebootReport(result), /unit prefix and mode: units\.prefix is missing/);
+    assert.deepEqual([rig.calls, rig.holds], [[], []]);
+  });
+
+  test("the code of the reboot spells no `a11ign-` unit name, comments excluded", () => {
+    const sources = ["./host-kernel.ts", "./install/reboot-drain.ts", "./install/reboot-read-back.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
+    const code = sources.join("\n").split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
+    assert.ok(code.some((line) => line.includes("work-tick.timer")), "the control: the code is read");
+    assert.deepEqual(code.filter((line) => /["'`]a11ign-/.test(line)), []);
+  });
+});
+
+describe("HEY-344: a host that serves tickets", () => {
+  test("in tickets mode an idle board reboots once, after two clear readings, and no call names the tick", async () => {
+    const rig = host({ facts: TICKETS, agents: null });
+    const result = await drainedReboot(rig.deps as any);
+    assert.equal(result.outcome, "rebooted", "the org session, which this host does not have, was not asked");
+    assert.equal(sudoCalls(rig.calls).length, 1);
+    assert.deepEqual(unitCalls(rig.calls, "work-tick"), []);
+    assert.equal(rig.clock.t - NOW, DRAIN_POLL_MS);
+    assert.deepEqual(rig.holds, [`held 0..${DRAIN_BOUND_MS + 5 * 60_000}`], "the hold stands until the boot ends it");
+    assert.match(rebootReport(result), /the board starts nothing until the boot/);
+    assert.doesNotMatch(rebootReport(result), /tick/);
+  });
+
+  test("a live run defers, is named by its key, and the board's starts are released", async () => {
+    const rig = host({ facts: TICKETS, tickets: idleReads({ queue: () => liveQueue("HEY-9") }) });
+    const result = await drainedReboot(rig.deps as any);
+    assert.equal(result.outcome, "deferred");
+    assert.deepEqual(result.held, ["live run HEY-9 (running)"]);
+    assert.equal(sudoCalls(rig.calls).length, 0);
+    assert.equal(rig.holds.at(-1), "released");
+    assert.match(rebootReport(result), /reboot DEFERRED, the board's starts are released\. Held by: live run HEY-9/);
+    assert.deepEqual(unitCalls(rig.calls, "work-tick"), []);
+  });
+
+  for (const [what, over, held] of [
+    ["a working agent in the tickets session", { agents: () => [{ label: "review-1", status: "working" }] }, "ticket agent review-1 is mid-turn"],
+    ["an unreadable queue", { queue: () => null }, "NOT READ: the board's queue"],
+    ["an unreadable listing", { agents: () => null }, "NOT READ: herdr's listing of the tickets session"],
+  ] as const) {
+    test(`${what} defers`, async () => {
+      const rig = host({ facts: TICKETS, tickets: idleReads(over) });
+      const result = await drainedReboot(rig.deps as any);
+      assert.deepEqual([result.outcome, result.held], ["deferred", [held]]);
+    });
+  }
+
+  test("a run that appears between the first and the second clear reading prevents the reboot", async () => {
+    let reads = 0;
+    const rig = host({ facts: TICKETS, tickets: idleReads({ queue: () => (++reads === 1 ? emptyQueue(3) : liveQueue("HEY-9")) }) });
+    assert.equal((await drainedReboot(rig.deps as any)).outcome, "deferred");
+    assert.equal(sudoCalls(rig.calls).length, 0);
+  });
+
+  test("one clear reading when the bound ends is not enough", async () => {
+    const rig = host({ facts: TICKETS });
+    const busy = rig.deps.ticketHolds;
+    rig.deps.ticketHolds = (ignored) => (rig.clock.t - NOW < DRAIN_BOUND_MS ? ["live run HEY-9 (running)"] : busy(ignored));
+    const result = await drainedReboot(rig.deps as any);
+    assert.deepEqual([result.outcome, result.held], ["deferred", ["idle for one reading only when the drain bound ended"]]);
+  });
+
+  test("an org host that serves tickets is held by a seat and by a run, and both are put back", async () => {
+    const facts: RebootHost = { ...ORG, servesTickets: true };
+    const rig = host({ facts, agents: [{ label: "worker-9", status: "working" }], tickets: idleReads({ queue: () => liveQueue("HEY-9") }) });
+    const result = await drainedReboot(rig.deps as any);
+    assert.deepEqual(result.held, ["seat worker-9 is mid-turn", "live run HEY-9 (running)"]);
+    assert.equal(timerCalls(rig.calls, "start").length, 1);
+    assert.equal(rig.holds.at(-1), "released");
+    assert.match(rebootReport(result), /DEFERRED, the timer is started again, the board's starts are released\./);
+  });
+
+  test("a hold that cannot be written gives `starts-not-held`, with no reboot and the timer started again", async () => {
+    const rig = host({ facts: { ...ORG, servesTickets: true }, failHold: true });
+    const result = await drainedReboot(rig.deps as any);
+    assert.equal(result.outcome, "starts-not-held");
+    assert.equal(sudoCalls(rig.calls).length, 0);
+    assert.equal(timerCalls(rig.calls, "start").length, 1);
+    assert.match(rebootReport(result), /starts could not be held \(EROFS\)/);
+  });
+
+  test("a failed reboot command releases the board's starts, and so does a drain that throws", async () => {
+    const failed = host({ facts: TICKETS, failReboot: true });
+    assert.equal((await drainedReboot(failed.deps as any)).outcome, "reboot-failed");
+    assert.equal(failed.holds.at(-1), "released");
+    const thrown = host({ facts: TICKETS });
+    thrown.deps.sleep = async () => { throw new Error("interrupted"); };
+    await assert.rejects(drainedReboot(thrown.deps as any), /interrupted/);
+    assert.equal(thrown.holds.at(-1), "released");
+  });
+
+  test("a hold that cannot be removed is said, and not claimed as released", async () => {
+    const rig = host({ facts: TICKETS, failReboot: true });
+    rig.deps.hold.clear = () => { throw new Error("EACCES"); };
+    const report = rebootReport(await drainedReboot(rig.deps as any));
+    assert.match(report, /THE BOARD'S STARTS ARE STILL HELD/);
+    assert.doesNotMatch(report, /are released/);
+  });
+});
+
 describe("the ONE privileged command", () => {
   test("every process the whole flow spawns is recorded, and the privileged one is `sudo systemctl reboot` and nothing else", async () => {
     const all = [];
@@ -397,7 +548,7 @@ describe("the read-back after boot", () => {
   });
 
   const deps =(over: Partial<Parameters<typeof readBack>[0]> = {}) => ({
-    run: (argv: string[]) => (argv.includes("show") ? "747554924\n" : "active\n"),
+    host: () => ORG, run: (argv: string[]) => (argv.includes("show") ? "747554924\n" : "active\n"),
     uname: () => "7.0.0-38-generic\n", agents: () => [{ label: "ceo", status: "idle" }], seats: () => ["ceo"],
     proc: (name: string) => ({ softlockup_panic: "1", panic_on_rcu_stall: "1", panic_on_oops: "1", hung_task_panic: "0", panic: "10" })[name] + "\n",
     tracePages: async () => "https://host/ answered 200, 1102 characters", ...over,
@@ -420,6 +571,26 @@ describe("the read-back after boot", () => {
     assert.ok(lines.includes("- standing seats: ABSENT: liaison"));
     assert.ok(lines.includes("- trace pages: NOT READ (tailscale serve publishes no web handler)"));
     assert.equal(lines.length, 9);
+  });
+  test("HEY-344: a tickets-mode host is read back with a `board` line and none of the org's three", async () => {
+    const asked: string[][] = [];
+    const lines = await readBack(deps({ host: () => TICKETS, run: (argv) => { asked.push(argv); return "active\n"; }, tracePages: async () => { throw new Error("not asked"); } }));
+    assert.equal(lines.at(-1), "- board: active");
+    assert.deepEqual(lines.filter((line) => /work tick|standing seats|trace pages/.test(line)), []);
+    assert.deepEqual(asked, [["systemctl", "--user", "is-active", "atomaut-instance.service"]]);
+  });
+
+  test("HEY-344: a board that is not active is said by its state, not as NOT READ; facts that cannot be read are NOT READ", async () => {
+    const down = await readBack(deps({ host: () => TICKETS, run: () => { throw Object.assign(new Error("exit 3"), { stdout: "failed\n" }); } }));
+    assert.equal(down.at(-1), "- board: failed");
+    const blind = await readBack(deps({ host: () => { throw new Error("no declaration"); } }));
+    assert.equal(blind.at(-1), "- what the host runs: NOT READ (no declaration)");
+  });
+
+  test("HEY-344: an org host's read-back asks about its own prefix's tick", async () => {
+    const asked: string[] = [];
+    await readBack(deps({ host: () => ({ ...ORG, prefix: "atomaut-" }), run: (argv) => { asked.push(argv.join(" ")); return "1\n"; } }));
+    assert.ok(asked.some((line) => line.includes("atomaut-work-tick.service")) && asked.some((line) => line.endsWith("is-active atomaut-work-tick.timer")), asked.join("; "));
   });
 });
 

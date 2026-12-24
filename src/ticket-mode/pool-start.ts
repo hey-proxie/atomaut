@@ -49,7 +49,7 @@ import { allowanceHolds, keptSlots, markWriterRunning, markWriterStarting, nextS
 import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "./short-run-turn/start.ts";
 import { toolPinOf } from "./pool-pin.ts";
 import { recordPublishPin, recordToolPin } from "./queue/queue-pins.ts";
-import { isDraining } from "./pool-drain.ts";
+import { isDraining, isRebootHeld } from "./pool-drain.ts";
 import { repoHoldReason } from "./repo-holds/holds.ts";
 import { heldRuns, noteFillCompleted, noteFillEarly, noteFillHeld, noteFillHolding, noteRunStarted } from "./pool-figures.ts";
 import { clearRunDir, current, prepare, prepareBatch, talkSession, writeBoardRunFiles, writeRunFiles } from "./pool-prepare.ts";
@@ -355,6 +355,7 @@ function pathsIn(files: readonly string[], plan: string | null): { paths: string
 
 /** Why a pass starts nothing on purpose (`holding` in the health figures): a restart does not mend either. */
 const DRAINING = "an update is draining, so no run starts until it has applied";
+const REBOOTING = "the host is draining for a kernel reboot, so no run starts";
 const STOPPING = "the instance is stopping, so no run starts";
 export const PREFLIGHT_FAILING = "a command of tickets.preflight fails, so no run starts";
 
@@ -373,7 +374,7 @@ const WHY_LISTED = 8;
  * What the overlap hold decides on is brought up to date from the queue alone, and a stack whose base is done is cleared.
  * A batch is planned together only while this machine's planner plans batches: otherwise each of its tickets is planned alone.
  * The instance may have been told to stop during the waits above: the stop counted the runs starting then, so a run this pass recorded now would be cut off by the exit.
- * A breaking update that is draining starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone. A draining pass is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board.
+ * A breaking update that is draining starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone. A drained kernel reboot holds them the same way (HEY-344), and is asked again before the starts that follow a wait. A draining pass is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board.
  * @param ctx the pool being filled
  */
 export async function fill(ctx: PoolContext): Promise<void> {
@@ -390,17 +391,26 @@ export async function fill(ctx: PoolContext): Promise<void> {
   const at = ctx.now();
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
   noteFillHeld(ctx, heldRuns(store.get(), at));
-  if (isDraining(ctx)) {
-    noteFillHolding(ctx, DRAINING);
-    noteFillCompleted(ctx);
-    noteFillEarly(ctx, DRAINING);
-    return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
-  }
+  if (isDraining(ctx)) return holdForDrain(ctx, DRAINING, "an update is draining, so nothing starts until it has applied");
+  if (isRebootHeld(ctx)) return holdForDrain(ctx, REBOOTING, REBOOTING);
   forgetBoardWaits(ctx);
   const short = nothingToOffer(ctx, at) ?? await startDueShortRuns(ctx, at, STARTERS);
   await openBesideShortRuns(ctx, short.opening, startChosenRuns({ ctx, load, cores, at, short }));
-  await startWaitingRuns(ctx, at, STARTERS);
+  if (!isRebootHeld(ctx)) await startWaitingRuns(ctx, at, STARTERS);
   noteFillCompleted(ctx);
+}
+
+/**
+ * A pass of a draining host: it starts nothing, and is a completed pass that ended early on purpose, with `holding` in the health figures and `said` in the log.
+ * @param ctx the pool being filled
+ * @param holding why it holds, as the health figures say it
+ * @param said why it holds, as the log says it
+ */
+function holdForDrain(ctx: PoolContext, holding: string, said: string): void {
+  noteFillHolding(ctx, holding);
+  noteFillCompleted(ctx);
+  noteFillEarly(ctx, holding);
+  saidWhyIdle(ctx, said);
 }
 
 /**
@@ -420,7 +430,7 @@ async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: 
   const held = preflight !== undefined ? preflight : await preflightOfStarts(ctx, starts);
   if (!none) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
   saidWhyIdle(ctx, none ? fitHold(unfit) ?? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
-  if (held === null && !ctx.fillState.isStopping()) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
+  if (held === null && !ctx.fillState.isStopping() && !isRebootHeld(ctx)) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
 }
 
 /** The ticket runs a pass of `ctx` starts at `at`, under a `load` on so many `cores`: the due deciding rounds of `short`, then those chosen beside what the due short runs took; and why each run that does not fit the host does not. */

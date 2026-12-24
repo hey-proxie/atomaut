@@ -6,43 +6,32 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readAgents, absentSeats } from "./herdr-agents.ts";
+import { readAgents } from "./herdr-agents.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { persistentRoles } from "./project-roles.ts";
 import { stateEntryPath } from "./host-config.ts";
+import { hostSettings } from "./install/instance-queue.ts";
+import { readBootId, rebootHoldStore } from "./install/reboot-hold.ts";
+import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
+import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained,
+  type DrainDeps, type RebootHost, type StillStopped } from "./install/reboot-drain.ts";
+import { readBack } from "./install/reboot-read-back.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./hang-settings.ts";
 
 export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./hang-settings.ts";
+export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/reboot-drain.ts";
+export { readBack, type ReadBackDeps } from "./install/reboot-read-back.ts";
 
 export type RebootRecord = { at: number, from: string, to: string, row?: number, readBackAt?: number };
 export type RecordStore = { read: () => RebootRecord | null, write: (record: RebootRecord | null) => void };
 export type KernelReading = { state: "newer" | "current" | "not-read", running?: string, installed?: string, why?: string };
 
-/** The timer that starts a tick. STOPPED, never disabled: a boot starts it again, which is the whole point of stopping it. */
-export const TICK_TIMER = "a11ign-work-tick.timer";
-const TICK_SERVICE = "a11ign-work-tick.service";
-/**
- * The unit that runs `--reboot` on a clock. A oneshot shows as `activating` while it runs, which is what {@link whatHolds} counts as a host job, so unexcused it would hold its own reboot for the whole drain bound and defer every scheduled run.
- */
-export const REBOOT_SERVICE = "a11ign-kernel-reboot.service";
-
-/**
- * The compile cache janitor's unit, which holds no reboot: it removes one file at a time and finishes a half-removed folder on its next run, so stopping it loses nothing. Left unexcused, one of its long hourly runs that starts while the drain waits would defer the reboot by a day.
- */
-export const INTERRUPTIBLE_SERVICE = "a11ign-compile-cache-prune.service";
-
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);
-const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
-/** How long a busy seat or a running job may hold the reboot before it is DEFERRED (the timer is started again and the deferral said). */
-export const DRAIN_BOUND_MS = 30 * MINUTE_MS;
-export const DRAIN_POLL_MS = 30_000;
-/** The values the read-back posts. Read, never judged: `hung_task_panic=0` is intended, not a gap. */
-const SYSCTLS = Object.freeze(["softlockup_panic", "panic_on_rcu_stall", "panic_on_oops", "hung_task_panic", "panic"]);
+const DAY_MS = 24 * 60 * 60_000;
 
 const KDUMP_LOADED_PATH = "/sys/kernel/kexec_crash_loaded";
 const KDUMP_APPLY = "sudo sed -i 's/^USE_KDUMP=0/USE_KDUMP=1/' /etc/default/kdump-tools && sudo systemctl restart kdump-tools";
@@ -249,8 +238,8 @@ function readBackFindings(record: RebootRecord | null, bootedAt: () => number): 
 /** @returns when this boot happened, in ms */
 function realBootedAt(): number { return Date.now() - Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) * 1000; }
 
-export type RebootDeps = { run: (argv: string[]) => string, uname: () => string, bootEntries: () => string[], agents: () => ReturnType<typeof readAgents>, store: RecordStore, now: () => number, sleep: (ms: number) => Promise<void>, ignoreSeats?: string[], ignoreUnits?: string[], row?: number };
-export type RebootResult = { outcome: "not-needed" | "not-read" | "refused-loop" | "timer-not-stopped" | "deferred" | "reboot-failed" | "rebooted", reading?: KernelReading, finding?: Finding, held?: string[], error?: string, timerRestartError?: string };
+export type RebootDeps = DrainDeps & { uname: () => string, bootEntries: () => string[], store: RecordStore, host: () => RebootHost, row?: number };
+export type RebootResult = StillStopped & { outcome: "not-needed" | "not-read" | "refused-loop" | "timer-not-stopped" | "starts-not-held" | "deferred" | "reboot-failed" | "rebooted", reading?: KernelReading, finding?: Finding, held?: string[], error?: string };
 
 /**
  * IS THE READ-BACK OWED: a record exists, none has been posted, and the host booted after it was written (`bootedAt` from /proc/uptime).
@@ -260,8 +249,6 @@ export type RebootResult = { outcome: "not-needed" | "not-read" | "refused-loop"
 export function readBackOwed(record: RebootRecord | null, bootedAt: number): boolean {
   return record !== null && record.readBackAt === undefined && bootedAt >= record.at;
 }
-
-export type ReadBackDeps = { run: (argv: string[]) => string, uname: () => string, agents: () => ReturnType<typeof readAgents>, seats: () => string[], proc: (name: string) => string, tracePages: () => Promise<string> };
 
 async function main() {
   refuseUnknownFlags(["--reboot", "--read-back", "--hang-conf", "--row", "--self"], { entry: import.meta.url, command: "node src/host-kernel.ts" });
@@ -281,6 +268,8 @@ async function main() {
   }
   const result = await drainedReboot({ run: realRun, uname: realUname, bootEntries: realBootEntries, agents: () => readAgents(), store: recordStore(),
     now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), ignoreSeats: self === undefined ? [] : [self],
+    host: liveRebootHost, ticketHolds: (ignored) => ticketHolds(LIVE_TICKET_READS, ignored),
+    hold: rebootHoldStore({ stateDir: () => hostSettings()?.stateDir ?? null, bootId: readBootId }),
     ...row === undefined ? {} : { row: Number(row) } });
   process.stdout.write(`${rebootReport(result)}\n`);
   if (!["not-needed", "deferred", "rebooted"].includes(result.outcome)) process.exitCode = 1;
@@ -310,21 +299,21 @@ function realRun(argv: string[]): string {
  */
 export function rebootReport(result: RebootResult): string {
   const reading = result.reading;
-  const restart = result.timerRestartError === undefined ? "" : ` !! THE TICK TIMER IS NOT RUNNING: \`systemctl --user start ${TICK_TIMER}\` (${result.timerRestartError}).`;
   switch (result.outcome) {
     case "not-needed": return `kernel: ${reading?.running} is the newest installed; no reboot.`;
     case "not-read": return `kernel: NOT READ -- ${reading?.why ?? result.error}; no reboot.`;
     case "refused-loop": return `kernel: reboot REFUSED. ${result.finding?.detail}`;
     case "timer-not-stopped": return `kernel: no reboot; the tick timer could not be stopped (${result.error}), so nothing was drained.`;
-    case "deferred": return `kernel: reboot DEFERRED, the timer is started again. Held by: ${result.held?.join("; ")}.${restart}`;
-    case "reboot-failed": return `kernel: \`${REBOOT_ARGV.join(" ")}\` failed (${result.error}); the record is put back.${restart}`;
-    default: return `kernel: rebooting from ${reading?.running} to ${reading?.installed}; the tick timer stays stopped until boot starts it.`;
+    case "starts-not-held": return `kernel: no reboot; the board's starts could not be held (${result.error}), so nothing was drained.${notPutBack(result)}`;
+    case "deferred": return `kernel: reboot DEFERRED${putBackWords(result)}. Held by: ${result.held?.join("; ")}.${notPutBack(result)}`;
+    case "reboot-failed": return `kernel: \`${REBOOT_ARGV.join(" ")}\` failed (${result.error}); the record is put back${putBackWords(result)}.${notPutBack(result)}`;
+    default: return `kernel: rebooting from ${reading?.running} to ${reading?.installed}${untilBoot(result.host)}.`;
   }
 }
 
 /**
- * THE DRAINED REBOOT, in the order #3846 ran by hand: stop the tick timer, wait for idle seats and no host job, `sudo systemctl reboot`.
- * The timer is started again on every road that does not end in a reboot. It is never forced: a seat still busy at {@link DRAIN_BOUND_MS} defers.
+ * THE DRAINED REBOOT, in the order #3846 ran by hand: stop what starts work (the tick timer on an org-mode host, the board's starts on one that serves tickets), wait until nothing is mid-turn, `sudo systemctl reboot`.
+ * Both are put back on every road that does not end in a reboot. It is never forced: a seat or a run still busy at {@link DRAIN_BOUND_MS} defers.
  * The record is written BEFORE the reboot (the process does not outlive it) and put back if the command fails.
  * @param deps the seams the reboot runs through
  */
@@ -336,15 +325,52 @@ export async function drainedReboot(deps: RebootDeps): Promise<RebootResult> {
   if ("unread" in last) return { outcome: "not-read", reading, error: `the record of the last reboot: ${last.unread}` };
   const finding = stillOlderFinding(last.record, reading, deps.now());
   if (finding !== null) return { outcome: "refused-loop", reading, finding };
-  try { deps.run(["systemctl", "--user", "stop", TICK_TIMER]); } catch (cause) { return { outcome: "timer-not-stopped", reading, error: describe(cause) }; }
-  const held = await waitUntilDrained(deps);
-  if (held.length > 0) return { outcome: "deferred", reading, held, timerRestartError: restartTimer(deps) };
+  const facts = hostFacts(deps);
+  if ("unread" in facts) return { outcome: "not-read", reading, error: `the host's unit prefix and mode: ${facts.unread}` };
+  return stopAndDrain(deps, { host: facts.host, reading, previous: last.record });
+}
+
+function hostFacts({ host }: RebootDeps): { host: RebootHost; } | { unread: string; } {
+  try { return { host: host() }; } catch (cause) { return { unread: describe(cause) }; }
+}
+
+type Drain = Readonly<{ host: RebootHost; reading: KernelReading; previous: RebootRecord | null }>;
+
+/**
+ * Stop what starts work, then drain.
+ * @param deps the seams the reboot runs through
+ * @param drain the host, the kernel reading and the record to restore
+ */
+async function stopAndDrain(deps: RebootDeps, drain: Drain): Promise<RebootResult> {
+  const { host, reading } = drain;
+  const unstopped = stopTickTimer(deps, host);
+  if (unstopped !== undefined) return { outcome: "timer-not-stopped", reading, host, error: unstopped };
+  const unheld = holdStarts(deps, host);
+  if (unheld !== undefined) return { outcome: "starts-not-held", reading, host, error: unheld, timerRestartError: startTickTimer(deps, host) };
+  return drainThenReboot(deps, drain);
+}
+
+/**
+ * Puts back what was stopped or held unless the host is rebooting, a throw included.
+ * @param deps the seams the reboot runs through
+ * @param drain the host, the kernel reading and the record to restore
+ */
+async function drainThenReboot(deps: RebootDeps, drain: Drain): Promise<RebootResult> {
+  const result = await rebootWhenDrained(deps, drain).catch((cause) => {
+    putBack(deps, drain.host);
+    throw cause;
+  });
+  return result.outcome === "rebooted" ? result : { ...result, ...putBack(deps, drain.host) };
+}
+
+async function rebootWhenDrained(deps: RebootDeps, { host, reading, previous }: Drain): Promise<RebootResult> {
+  const held = await waitUntilDrained(deps, host);
+  if (held.length > 0) return { outcome: "deferred", reading, host, held };
   deps.store.write({ at: deps.now(), from: String(reading.running), to: String(reading.installed), ...deps.row === undefined ? {} : { row: deps.row } });
-  try { runPrivileged([...REBOOT_ARGV], deps.run); } catch (cause) {
-    deps.store.write(last.record);
-    return { outcome: "reboot-failed", reading, error: describe(cause), timerRestartError: restartTimer(deps) };
-  }
-  return { outcome: "rebooted", reading };
+  const failed = failureOf(() => runPrivileged([...REBOOT_ARGV], deps.run));
+  if (failed === undefined) return { outcome: "rebooted", reading, host };
+  deps.store.write(previous);
+  return { outcome: "reboot-failed", reading, host, error: failed };
 }
 
 /**
@@ -357,52 +383,6 @@ export function runPrivileged(argv: string[], run: (argv: string[]) => string) {
     throw new Error(`refusing to run \`${argv.join(" ")}\` with privilege: the only granted command is \`${REBOOT_ARGV.join(" ")}\``);
   }
   return run(argv);
-}
-
-/**
- * Poll until nothing holds, or the bound passes.
- * @param deps the seams the reboot runs through
- * @returns what still held at the end (empty: drained)
- */
-async function waitUntilDrained(deps: RebootDeps): Promise<string[]> {
-  const deadline = deps.now() + DRAIN_BOUND_MS;
-  let held = whatHolds(deps);
-  while (held.length > 0 && deps.now() < deadline) {
-    await deps.sleep(DRAIN_POLL_MS);
-    held = whatHolds(deps);
-  }
-  return held;
-}
-
-/**
- * WHAT HOLDS A REBOOT: a seat mid-turn (`working`) and a host job (a `a11ign-*.service` still `activating`, which is how a oneshot job shows while it runs).
- * `blocked` and `idle` and `done` are not a turn in progress, and `unknown` is a workspace with no agent in it (wake.ts). A listing that could not be
- * read HOLDS the reboot: unknown is not idle.
- * @param options the readings the reboot is held by
- * @param options.agents the workspace listing, or null when it cannot be read
- * @param options.run runs systemctl
- * @param options.ignoreSeats the seats not counted as mid-turn
- * @param options.ignoreUnits the units not counted as host jobs
- */
-export function whatHolds({ agents, run, ignoreSeats = [], ignoreUnits = [] }: { agents: () => ReturnType<typeof readAgents>; run: (argv: string[]) => string; ignoreSeats?: string[]; ignoreUnits?: string[]; }): string[] {
-  const unexcused = (unit: string) => unit && unit !== REBOOT_SERVICE && unit !== INTERRUPTIBLE_SERVICE && !ignoreUnits.includes(unit);
-  const seats = agents();
-  const held = seats === null ? ["NOT READ: herdr's workspace listing"]
-    : seats.filter((a) => a.status === "working" && !ignoreSeats.includes(a.label)).map((a) => `seat ${a.label} is mid-turn`);
-  try {
-    const listing = run(["systemctl", "--user", "list-units", "a11ign-*.service", "--state=activating", "--no-legend", "--plain"]);
-    const jobs = listing.split("\n").map((line) => line.trim().split(/\s+/)[0]).filter(unexcused);
-    return [...held, ...jobs.map((u) => `host job ${u} is running`)];
-  } catch (cause) { return [...held, `NOT READ: the host jobs (${describe(cause)})`]; }
-}
-
-/**
- * @param deps the seams the reboot runs through
- * @param deps.run the runner
- * @returns why the timer is not running again, or nothing
- */
-function restartTimer({ run }: RebootDeps): string | undefined {
-  try { run(["systemctl", "--user", "start", TICK_TIMER]); return undefined; } catch (cause) { return describe(cause); }
 }
 
 /**
@@ -424,8 +404,8 @@ export function kernelNotes({ uname = realUname, bootEntries = realBootEntries }
   if (reading.state === "current") return [];
   if (reading.state === "not-read") return [{ unit: "kernel", problem: "NOT READ", detail: `${reading.why}. Whether a newer kernel is installed is unknown, not "no".` }];
   return [{ unit: "kernel", problem: `newer kernel installed, not running: ${reading.installed} over ${reading.running}`,
-    detail: "apt installed it and the host has not booted it. The drained reboot is `node src/host-kernel.ts --reboot`: it stops the tick timer, waits for "
-      + "no seat mid-turn and no host job, runs `sudo systemctl reboot` (the one granted command) and reads the host back after boot." }];
+    detail: "apt installed it and the host has not booted it. The drained reboot is `node src/host-kernel.ts --reboot`: it stops the tick timer or holds the board's starts, waits for "
+      + "no agent mid-turn, no live run and no host job, runs `sudo systemctl reboot` (the one granted command) and reads the host back after boot." }];
 }
 
 /** After boot: read the host back, and post it on the row that asked (the record carries it). */
@@ -433,7 +413,7 @@ async function readBackMain() {
   const store = recordStore();
   const record = store.read();
   if (record === null || !readBackOwed(record, realBootedAt())) { process.stdout.write("kernel: no read-back is owed.\n"); return; }
-  const lines = await readBack({ run: realRun, uname: realUname, agents: () => readAgents(), seats: () => persistentRoles(),
+  const lines = await readBack({ run: realRun, host: liveRebootHost, uname: realUname, agents: () => readAgents(), seats: () => persistentRoles(),
     proc: (name) => readFileSync(`/proc/sys/kernel/${name}`, "utf8"), tracePages: realTracePages });
   const body = `Kernel reboot read back (${record.from} -> ${record.to}), a reading at a moment:\n${lines.join("\n")}\n`;
   process.stdout.write(body);
@@ -456,30 +436,6 @@ async function realTracePages(): Promise<string> {
   if (host === undefined) throw new Error("the exposure publishes no web address");
   const response = await fetch(`https://${host}/`, { signal: AbortSignal.timeout(15_000) });
   return `https://${host}/ answered ${response.status}, ${(await response.text()).length} characters`;
-}
-
-/**
- * One line per thing read by hand, each `NOT READ` rather than missing when its read was refused.
- * @param deps the readings to take
- */
-export async function readBack(deps: ReadBackDeps): Promise<string[]> {
-  const attempt = (label: string, read: () => string) => {
-    try { return `- ${label}: ${read()}`; } catch (cause) { return `- ${label}: NOT READ (${describe(cause)})`; }
-  };
-  const tick = () => {
-    const fired = Number(deps.run(["systemctl", "--user", "show", TICK_SERVICE, "-p", "ExecMainStartTimestampMonotonic", "--value"]).trim()) > 0;
-    return `${fired ? "fired since boot" : "has NOT fired since boot"}; timer ${deps.run(["systemctl", "--user", "is-active", TICK_TIMER]).trim()}`;
-  };
-  const seats = () => {
-    const listing = deps.agents();
-    if (listing === null) throw new Error("herdr's workspace listing could not be read");
-    const absent = absentSeats(deps.seats(), listing);
-    return absent.length === 0 ? "every persistent seat is listed" : `ABSENT: ${absent.join(", ")}`;
-  };
-  const trace = await deps.tracePages().then((s) => `- trace pages: ${s}`, (cause) => `- trace pages: NOT READ (${describe(cause)})`);
-  return [attempt("uname -r", () => deps.uname().trim()),
-    ...SYSCTLS.map((name) => attempt(`kernel.${name}`, () => deps.proc(name).trim())),
-    attempt("work tick", tick), attempt("standing seats", seats), trace];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
