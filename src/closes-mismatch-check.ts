@@ -323,8 +323,8 @@ function wrongRepositoryReason(ref: DeclaredKey, prRepo: string): string {
 export function findClosingPhrase(body: string, number: number, repo: string | null = null): { line: number; text: string; } | null {
   const pattern = new RegExp(`\\b(?:${CLOSING_KEYWORDS})\\s+${(repo ?? "").replace(/\./g, "\\.")}#${number}\\b`, "i");
   const lines = (body ?? "").split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    if (pattern.test(lines[i])) return { line: i + 1, text: lines[i].trim() };
+  for (const [i, line] of lines.entries()) {
+    if (pattern.test(line)) return { line: i + 1, text: line.trim() };
   }
   return null;
 }

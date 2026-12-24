@@ -32,7 +32,7 @@ export function decisionsIn(lines: readonly unknown[]): LoggedDecision[] {
 function readLogLine({ decisions, open, line }: { decisions: LoggedDecision[]; open: Map<string, LoggedDecision[]>; line: unknown; }): void {
   if (!isLine(line)) return;
   const id = typeof line.id === "string" ? line.id : undefined;
-  const key = `${line.use}\u0000${id ?? ""}`;
+  const key = `${line.use}\0${id ?? ""}`;
   if (isRecord(line.answers)) {
     openRequestLine({ decisions, open, line, id, key });
     return;

@@ -137,7 +137,7 @@ function labelling(over: { refuse?: (args: string[]) => string | null; armed?: b
     if (args.some((arg) => arg.includes("dequeuePullRequest"))) return stays ? "{}" : ((state.mergeQueueEntry = null), "{}");
     if (args[1] === "graphql") return JSON.stringify(state);
     if (args[0] === "api" && args.includes("POST")) labels.push(HOLD_LABEL);
-    if (args[0] === "api" && args.includes("DELETE")) labels.splice(0, labels.length);
+    if (args[0] === "api" && args.includes("DELETE")) labels.length = 0;
     return args[0] === "api" && args.length === 2 ? JSON.stringify(labels.map((name) => ({ name }))) : "[]";
   };
   return { gh, calls, labels };

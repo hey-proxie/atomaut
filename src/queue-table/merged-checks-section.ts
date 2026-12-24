@@ -29,7 +29,7 @@ export function renderMergedChecks(merged: any[] | null, required: string[] | nu
 }
 
 function nameLines(byName: Map<string, (number | null)[]>, total: number, required: string[] | null): string[] {
-  return [...byName.entries()]
+  return [...byName]
     .sort((a, b) => b[1].length - a[1].length)
     .map(([name, prsWith]) => `   ${name.padEnd(18)} ${prsWith.length} of ${total}  `
       + `(#${prsWith.slice(0, 6).join(", #")}${prsWith.length > 6 ? ", ..." : ""})${blockingWord(name, required)}`);

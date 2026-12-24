@@ -16,7 +16,7 @@ const OTHER = 3000;
 /** A recording of `lines`, each [loudness, seconds], with a second of silence after each. */
 function recording(lines: readonly (readonly [number, number])[]): Int16Array {
   const parts = lines.flatMap(([loudness, seconds]) => [tone(loudness, seconds), new Int16Array(SAMPLE_RATE)]);
-  return Int16Array.from(parts.flatMap((part) => Array.from(part)));
+  return Int16Array.from(parts.flatMap((part) => [...part]));
 }
 
 const tone = (loudness: number, seconds: number): Int16Array => Int16Array.from({ length: Math.round(seconds * SAMPLE_RATE) }, (_, at) => (at % 2 === 0 ? loudness : -loudness));
@@ -67,7 +67,7 @@ test("--helper enrols from the voice helper in the state directory, and its fram
 test("the helper's frames are kept until there are enough, and then the recording is ended", async () => {
   const controller = new AbortController();
   async function* frames() { for (let sent = 0; sent < 10; sent += 1) yield Int16Array.from([sent, sent]); }
-  assert.deepEqual(Array.from(await framesFor(frames(), 5, controller)), [0, 0, 1, 1, 2]);
+  assert.deepEqual([...await framesFor(frames(), 5, controller)], [0, 0, 1, 1, 2]);
   assert.equal(controller.signal.aborted, true);
 });
 

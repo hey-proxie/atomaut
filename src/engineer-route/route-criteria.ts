@@ -131,7 +131,7 @@ export const ROUTE_DATA: Readonly<Record<Route, RouteGuidance>> = Object.freeze(
     notFor: "a new module or a wire the row describes without spelling out, a Region spanning modules that interact, or a cause the row does not state",
     examples: [...SCORE_LEVEL_DATA[0].examples, MECHANICAL_DATA.yes.examples[2]].map(exampleText) },
   "sonnet/medium": { what: "a new small unit with its test in one subsystem, or a few edits that each need the code around them read first",
-    signals: SCORE_LEVEL_DATA[2].signals.slice(),
+    signals: [...SCORE_LEVEL_DATA[2].signals],
     notFor: "a change in how two modules agree, a migration, a design the row leaves open, or an unknown failure to find",
     examples: SCORE_LEVEL_DATA[2].examples.map(exampleText) },
   "sonnet/high": { what: "a change in how modules agree, a new seam or a migration, anything whose shape the row does not state, or a failure whose cause has to be found first",

@@ -269,9 +269,9 @@ function conventionsOf(value: unknown): Profile["conventions"] {
 function notesOf(value: unknown): Profile["notes"] {
   if (value === undefined) return undefined;
   if (!isObject(value)) throw new ProfileRefusal("notes must be an object of the markdown files it copies, such as { \"worker\": \"<path>\" }");
-  for (const key of Object.keys(value)) {
+  for (const [key, path] of Object.entries(value)) {
     if (key !== "worker" && key !== "review") throw new ProfileRefusal(`notes.${key} is not a note: the notes are worker and review`);
-    if (typeof value[key] !== "string" || !isAbsolute(value[key] as string)) throw new ProfileRefusal(`notes.${key} must be an absolute path`);
+    if (typeof path !== "string" || !isAbsolute(path)) throw new ProfileRefusal(`notes.${key} must be an absolute path`);
   }
   return value as Profile["notes"];
 }

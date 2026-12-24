@@ -201,7 +201,7 @@ const keyedClaim = (deps: Record<string, unknown>) =>
 
 test("a11ign/a11ign#4737: a keyed claim writes `a11ign/agent-org` and NOT `a11ign/a11ign` -- the code host is asked with the repository of every write", () => {
   const fake = twoRepos();
-  const result = keyedClaim({ moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...(opts ?? {}), log: () => {} }) });
+  const result = keyedClaim({ moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...opts, log: () => {} }) });
   assert.equal(result.claimed, true);
   const writes = fake.writes();
   assert.ok(writes.length >= 6, `the creates, the label set, the claim record and the card move are all writes: ${writes.length + fake.moves.length}`);
@@ -241,7 +241,7 @@ test("a11ign/a11ign#4737: a DECLARED board moves THAT board's card (its own owne
   const none = twoRepos();
   const said: string[] = [];
   const result = claimRow(481, KEYED_SESSION, { tracker: { key: "agent-org", repo: KEYED_REPO } as never, run: noGh as never, drained: [], instance: { spare: false, rows: [] },
-    persistent: false, moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...(opts ?? {}), log: (line: string) => said.push(line) }) } as never);
+    persistent: false, moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...opts, log: (line: string) => said.push(line) }) } as never);
   assert.equal(result.claimed, true, "the labels are the claim");
   assert.deepEqual(none.moves, [], "no board of any kind is touched, the first tracker's included");
   assert.match((result as { statusReason: string }).statusReason, /^no board declared for tracker `agent-org`/);

@@ -154,7 +154,7 @@ function heldByEngineer(row: OpenRow, engineers: ReadonlySet<string>) {
 export function idleLine(findings: IdleFinding[], dateHeld: number) {
   const groups = new Map<string, IdleFinding[]>();
   for (const f of findings) groups.set(f.kind, [...(groups.get(f.kind) ?? []), f]);
-  const ordered = [...groups.entries()].sort(([a, x], [b, y]) =>
+  const ordered = [...groups].sort(([a, x], [b, y]) =>
     Number(b === IDLE_REASONS.READY_UNOFFERED) - Number(a === IDLE_REASONS.READY_UNOFFERED) || y.length - x.length || a.localeCompare(b));
   const counts = ordered.map(([kind, rows]) => `${rows.length} ${kind}`).join(", ");
   const detail = ordered.map(([, rows]) => rows.map((f) => `${f.reason} #${f.number}`).join("; ")).join("; ");

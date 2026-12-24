@@ -113,7 +113,7 @@ export function statusCensus(items: BoardItem[]): string {
     const key = `${item.status ?? "(none)"} / ${item.state}`;
     byPair.set(key, (byPair.get(key) ?? 0) + 1);
   }
-  const rows = [...byPair.entries()].sort((a, b) => b[1] - a[1])
+  const rows = [...byPair].sort((a, b) => b[1] - a[1])
     .map(([k, n]) => `  ${String(n).padStart(4)}  ${k}`);
   return `board census: ${items.length} item(s) examined\n${rows.join("\n")}`;
 }

@@ -30,7 +30,7 @@ export const LIMIT_UNREADABLE_HOLD_MS = 60 * 60_000;
 export const TRANSCRIPT_TAIL_BYTES = 64 * 1024;
 
 /** What leads the message on a pane line: the reply glyph Claude Code draws (`⎿`) and the spaces around it, a no-break space among them (captured 2026-10-14). */
-const PANE_LEAD = /^[\s ⎿]+/u;
+const PANE_LEAD = /^[\s\u{A0}⎿]+/u;
 
 /** A spent allowance as one session said it: the message, and when the allowance returns. */
 export type SpentAllowance = Readonly<{ text: string; until: number; }>;

@@ -25,7 +25,7 @@ export function probeOf({ path, etag, run }: { path: string; etag: string | unde
  * @param stdout the whole answer `gh api -i` printed: its header block, a blank line, and its body
  */
 export function factsOf(stdout: string): ProbeFacts | undefined {
-  const split = stdout.match(/\r?\n\r?\n/);
+  const split = /\r?\n\r?\n/.exec(stdout);
   return split === null || split.index === undefined ? undefined : factsOfBody(stdout.slice(split.index + split[0].length));
 }
 
@@ -65,7 +65,7 @@ function updatedAtOf(item: unknown): string | undefined {
  * @param stdout the answer's text, as `gh api -i` printed it
  */
 export function parseAnswer(stdout: string): Pick<ProbeReading, "status" | "etag"> {
-  const status = stdout.match(/^HTTP\/[\d.]+ (\d{3})/m);
-  const etag = stdout.match(/^etag: *(?:W\/)?("[^"\r\n]*")/im);
+  const status = /^HTTP\/[\d.]+ (\d{3})/m.exec(stdout);
+  const etag = /^etag: *(?:W\/)?("[^"\r\n]*")/im.exec(stdout);
   return { status: status === null ? null : Number(status[1]), etag: etag === null ? null : etag[1] };
 }

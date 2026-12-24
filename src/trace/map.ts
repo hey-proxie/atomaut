@@ -296,8 +296,8 @@ function queueLoops(prEvents: TraceEvent[]): [number, number][] {
   const entries = prEvents.filter((event) => event.kind === "added_to_merge_queue").map((event) => event.at);
   const ejects = prEvents.filter((event) => event.kind === "removed_from_merge_queue" && event.outcome === "unmerged").map((event) => event.at);
   return ejects.flatMap((eject) => {
-    const back = entries.filter((time) => time >= eject).sort((a, b) => a - b)[0];
-    return back === undefined ? [] : [[eject, back] as [number, number]];
+    const later = entries.filter((time) => time >= eject);
+    return later.length === 0 ? [] : [[eject, Math.min(...later)] as [number, number]];
   });
 }
 

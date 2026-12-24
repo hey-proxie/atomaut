@@ -129,7 +129,7 @@ function artifactEntriesAfter(lines: string[], start: number): RegExpExecArray[]
 }
 
 function indentWidth(line: string): number {
-  return (line.match(/^\s*/) as RegExpMatchArray)[0].length;
+  return (/^\s*/.exec(line) as RegExpMatchArray)[0].length;
 }
 
 /**

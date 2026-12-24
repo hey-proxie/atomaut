@@ -74,7 +74,7 @@ test("HEY-287: at most 10 are listened to, newest first, and one that ends or is
   const run = sourced(urls);
   run.look();
   assert.deepEqual(run.started, urls.slice(0, 10));
-  run.open.splice(0, 1);
+  run.open.shift();
   run.look();
   assert.deepEqual(run.stopped, [pull(1)]);
   assert.equal(run.started.at(-1), pull(11));
