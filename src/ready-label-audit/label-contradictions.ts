@@ -164,7 +164,7 @@ function warnBothBoardLabels(count: number) {
 function bothBoardLabels(issues: LabelledIssue[]): Array<{ number: number; title: string; labels: string[]; }> {
   return (issues ?? [])
     .map((i) => ({ number: Number(i.number), title: String(i.title ?? ""),
-      labels: (i.labels ?? []).map((label) => String(label)) }))
+      labels: (i.labels ?? []).map(String) }))
     .filter((r) => r.labels.includes(BACKLOG_LABEL) && r.labels.includes(READY_LABEL));
 }
 

@@ -276,7 +276,7 @@ function wrongBranchRefusal(head: string, read: (args: string[]) => string | nul
 }
 
 function remoteMismatchRefusal(head: string, local: string | null, remote: string | null): string | null {
-  if (local !== null && remote !== null && local === remote) return null;
+  if (local !== null && local === remote) return null;
   return `pr-open: REFUSED -- this tree is on \`${head}\` at \`${local ?? "(unreadable)"}\`, but \`origin/${head}\` `
     + `is \`${remote ?? "(unreadable -- push the branch first)"}\`. The Acceptance would test a tree that is not `
     + `the head GitHub opens; push or pull until they are the same commit. ${HEAD_NOTHING_RAN}`;

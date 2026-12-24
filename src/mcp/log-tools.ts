@@ -79,7 +79,7 @@ function kindArg(args: Args): LogKind | undefined {
  */
 export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, options: { since: number; now: number }): string {
   const { since, now } = options;
-  const head = headLine(read, kind, since);
+  const head = headline(read, kind, since);
   if (read.lines.length === 0) return `${head}${kind === "fill" ? `: ${FILL_SAID_ONCE}` : ""}.`;
   const timeWords = now - since > DAY_MS ? datedClock : clock;
   return fitLines(`${head}:`, read.lines.map((line) => lineWords(line, timeWords)), { limit: CONCISE_BYTES, fromEnd: true });
@@ -91,7 +91,7 @@ export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, option
  * @param kind the kind of line asked for, when one was named
  * @param since the start of the window, in milliseconds
  */
-function headLine(read: BoardLogRead, kind: LogKind | undefined, since: number): string {
+function headline(read: BoardLogRead, kind: LogKind | undefined, since: number): string {
   const what = kind === undefined ? "" : ` ${kind}`;
   const sinceWords = `${new Date(since).toISOString().slice(0, 16)}Z`;
   const notes = [

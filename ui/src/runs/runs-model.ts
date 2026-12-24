@@ -141,7 +141,7 @@ export type Slot = "planning" | "working" | "free";
 export function poolOf(queue: QueueView): Readonly<{ slots: readonly Slot[]; busy: number; text: string }> {
   const holders = runsShown(queue.entries, null, queue.publish).filter(holdsSlot);
   const filled: Slot[] = holders.map((run) => (shownStatus(run, queue.publish, queue.entries) === "planning" ? "planning" : "working"));
-  const slots = [...filled, ...Array.from<Slot>({ length: Math.max(0, queue.max - filled.length) }).fill("free")];
+  const slots = [...filled, ...Array.from({ length: Math.max(0, queue.max - filled.length) }, (): Slot => "free")];
   return { slots, busy: holders.length, text: `${holders.length} of ${queue.max} busy` };
 }
 

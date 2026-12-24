@@ -63,7 +63,7 @@ export class QueueDatabase {
     db.close();
     if (!made.ok) throw made.error;
     renameSync(next, path);
-    return QueueDatabase.open(path);
+    return this.open(path);
   }
 
   /** The database at `path`, which is there. THROWS for one of another version, an empty one included: what it held is not known to be nothing. */

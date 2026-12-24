@@ -14,9 +14,9 @@ const STEPPED_FILES: PackageFiles = {
   directories: (path) => (path === `${STEPPED_ROOT}/plugins` ? ["github", "local", "stepped"] : []),
   text: (path) => (path === `${STEPPED_ROOT}/plugins/github/package.json` ? JSON.stringify({ agentOrg: { concern: "codeHost", contract: "1.1", description: "A code host.", entry: "index.ts" } })
     : path === `${STEPPED_ROOT}/plugins/local/package.json` ? JSON.stringify({ agentOrg: { concern: "exposure", contract: "1.1", description: "Loopback.", entry: "index.ts",
-    settings: ["port", "uiPort", "terminal"].reduce((all, name) => ({ ...all, [name]: { key: `tickets.providers.exposure.${name}`, file: "host.json", group: "Exposure", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } } }), {}) } })
+    settings: Object.fromEntries(["port", "uiPort", "terminal"].map((name) => [name, { key: `tickets.providers.exposure.${name}`, file: "host.json", group: "Exposure", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } }])) } })
     : path === `${STEPPED_ROOT}/plugins/stepped/package.json` ? JSON.stringify({ agentOrg: { concern: "tracker", contract: "1.1", description: "A tracker that steps.", entry: "index.ts",
-    settings: ["token", "mode"].reduce((all, name) => ({ ...all, [name]: { key: `tickets.providers.tracker.${name}`, file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } } }), {}) } }) : null),
+    settings: Object.fromEntries(["token", "mode"].map((name) => [name, { key: `tickets.providers.tracker.${name}`, file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } }])) } }) : null),
   isFile: () => true,
 };
 const steppedCatalog = () => buildCatalog({ root: STEPPED_ROOT, files: STEPPED_FILES });
