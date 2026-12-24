@@ -8,6 +8,9 @@ const TMP_PRUNE = "a11ign-tmp-prune.service";
 const access = (rest: string) => `192.0.2.2 - - [22/Dec/2026 21:21:26] ${rest}`;
 const denied = (profile: string) => `audit: type=1400 audit(1.2:3): apparmor="DENIED" operation="open" profile="${profile}" name="/etc/passwd" comm="${profile}"`;
 
+const sandboxDenied = (profile: string, comm: string) =>
+  `audit: type=1400 audit(1766606280.123:4567): apparmor="DENIED" operation="capable" class="cap" profile="${profile}" pid=4242 comm="${comm}" capability=21  capname="sys_admin"`;
+
 const RUN_SCOPE = "agent-org-run-t-HEY-361-worker.scope";
 const INSTANCE = "agent-org-instance.service";
 const TERMINAL = "atomaut-terminal.service";
@@ -38,10 +41,14 @@ const QUIET: readonly [string, string][] = [
   [NETWORKD, `ERROR:Failed to get interface "veth073023a" status: Command '['/usr/bin/networkctl', 'status', '--', 'veth073023a']' returned non-zero exit status 1.`],
   ["atomaut-instance.service", "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch (cut off by the board's stop) level=info"],
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (its pane closed first); there is nothing to put in a scope level=info"],
+  ["kernel", sandboxDenied("unprivileged_userns", "chrome")],
+  ["kernel", sandboxDenied("unprivileged_userns", "chrome-headless")],
 ];
 
 /** What the same programs still say as errors. */
 const LOUD: readonly [string, string][] = [
+  ["kernel", sandboxDenied("unprivileged_userns", "unshare")],
+  ["kernel", sandboxDenied("snap.thing", "chrome")],
   [DOCKER, docker("error")],
   [NETWORKD, 'Interface "eth0" not found.'],
   [INSTANCE, "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch"],

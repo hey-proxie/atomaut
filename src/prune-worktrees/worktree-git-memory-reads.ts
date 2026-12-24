@@ -1,14 +1,24 @@
 /**
  * TEST SUPPORT: the questions of `WorktreeGit`, answered from the in-memory data.
  */
-import { MAIN, ancestorsOf, filesAt, headOf, ignoredByRules, type MemoryState, type MemoryTree } from "./worktree-git-memory-state.ts";
+import { MAIN, ancestorsOf, filesAt, headOf, ignoredByRules, standingTree, unlinked, type MemoryState, type MemoryTree } from "./worktree-git-memory-state.ts";
 import type { LineChanges, MergeStatus, RepositoryReads, TreeReads } from "./worktree-git.ts";
 
 export function memoryReads(state: MemoryState): RepositoryReads & TreeReads {
-  return { ...repositoryReads(state), ...statusReads(state), ...headReads(state) };
+  return { ...repositoryReads(state), ...registerReads(state), ...statusReads(state), ...headReads(state) };
 }
 
-function repositoryReads(state: MemoryState): RepositoryReads {
+function registerReads(state: MemoryState): Pick<RepositoryReads, "registrations" | "commitMergeStatus"> {
+  return {
+    registrations: () => [...state.trees.values()].map((tree) => ({
+      path: tree.path, branch: tree.branch, head: headOf(state, tree) ?? "", locked: tree.locked ?? null,
+      prunable: tree.locked === undefined && unlinked(state, tree),
+    })),
+    commitMergeStatus: (commit) => mergedInto(state, commit),
+  };
+}
+
+function repositoryReads(state: MemoryState): Omit<RepositoryReads, "registrations" | "commitMergeStatus"> {
   return {
     worktrees: () => [...state.trees.values()].map(({ path, branch }) => ({ path, branch, detached: branch === null })),
     mainLine: () => mainLine(state),
@@ -54,7 +64,7 @@ function equivalentOnMain(state: MemoryState, branch: string): boolean[] | "unkn
 
 function statusReads(state: MemoryState): Pick<TreeReads, "statusOf" | "changedFileCount" | "lineChanges"> {
   const asked = <T>(path: string, answer: (tree: MemoryTree) => T): T | "unknown" => {
-    const tree = state.trees.get(path);
+    const tree = standingTree(state, path);
     return tree === undefined ? "unknown" : answer(tree);
   };
   return {
@@ -78,13 +88,13 @@ const linesOf = (content: string): string[] => content.split("\n").slice(0, -1);
 
 function headReads(state: MemoryState): Pick<TreeReads, "headMergeStatus" | "gitDirOf" | "hasBranch" | "headSha"> {
   const headAt = (path: string): string | undefined => {
-    const tree = state.trees.get(path);
+    const tree = standingTree(state, path);
     return tree === undefined ? undefined : headOf(state, tree);
   };
   return {
     headMergeStatus: (path) => mergedInto(state, headAt(path)),
-    gitDirOf: (path) => state.trees.get(path)?.gitDir ?? "unknown",
-    hasBranch: (path) => (state.trees.has(path) ? state.trees.get(path)!.branch !== null : "unknown"),
+    gitDirOf: (path) => standingTree(state, path)?.gitDir ?? "unknown",
+    hasBranch: (path) => (standingTree(state, path) === undefined ? "unknown" : standingTree(state, path)!.branch !== null),
     headSha: (path) => headAt(path) ?? "unknown",
   };
 }

@@ -2,7 +2,7 @@
  * `WorktreeGit` asked of git: the only file of the prune that runs it. Every argument and every parse of git's output is here, or in `lib/worktree-git.ts`
  * where row mode asks the same question.
  */
-import { defaultRun, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseWorktreeList, statusEntries } from "../lib/worktree-git.ts";
+import { commitMergeStatus, defaultRun, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseRegistrations, parseWorktreeList, statusEntries } from "../lib/worktree-git.ts";
 import type { LineChanges, PinnedRef, RepositoryReads, TreeActs, TreeReads, WorktreeGit } from "./worktree-git.ts";
 
 type Run = typeof defaultRun;
@@ -19,20 +19,23 @@ const SALVAGE_IDENTITY = ["-c", "user.name=prune-worktrees", "-c", "user.email=p
 export function cliWorktreeGit(repoRoot: string, run: Run = defaultRun): WorktreeGit {
   return {
     ...listingReads(repoRoot, run), ...historyReads(repoRoot, run), ...statusReads(run), ...headReads(run),
-    ...commitActs(repoRoot, run), ...salvageActs(repoRoot, run), ...treeActs(repoRoot, run),
+    ...commitActs(repoRoot, run), ...salvageActs(repoRoot, run), ...treeActs(repoRoot, run), ...registerActs(repoRoot, run),
   };
 }
 
-function listingReads(repoRoot: string, run: Run): Pick<RepositoryReads, "worktrees" | "mainLine" | "isIgnoredBy"> {
+function listingReads(repoRoot: string, run: Run): Pick<RepositoryReads, "worktrees" | "registrations" | "mainLine" | "isIgnoredBy"> {
+  const listed = () => run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
   return {
-    worktrees: () => parseWorktreeList(run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot })),
+    worktrees: () => parseWorktreeList(listed()),
+    registrations: () => parseRegistrations(listed()),
     mainLine: () => answered(() => commitSet(run("git", ["rev-list", "--first-parent", "origin/main"], { cwd: repoRoot })), null),
     isIgnoredBy: (authority, path) => ignoredByAuthority(authority, path, { run }),
   };
 }
 
-function historyReads(repoRoot: string, run: Run): Pick<RepositoryReads, "branchMergeStatus" | "equivalentOnMain" | "commitsAhead"> {
+function historyReads(repoRoot: string, run: Run): Pick<RepositoryReads, "branchMergeStatus" | "commitMergeStatus" | "equivalentOnMain" | "commitsAhead"> {
   return {
+    commitMergeStatus: (commit) => commitMergeStatus(repoRoot, commit, { run }),
     branchMergeStatus: (branch) => mergeStatus(repoRoot, branch, { run }),
     equivalentOnMain: (branch) => answered(() => cherryLines(run("git", ["cherry", "origin/main", branch], { cwd: repoRoot })), "unknown"),
     commitsAhead: (branch) => answered(() => countIn(run("git", ["rev-list", "--count", `origin/main..${branch}`], { cwd: repoRoot })), "unknown"),
@@ -83,6 +86,14 @@ function treeActs(repoRoot: string, run: Run): Pick<TreeActs, "resetToHead" | "c
     resetToHead: (tree) => { run("git", ["reset", "--hard", "--quiet", "HEAD"], { cwd: tree }); },
     cleanPaths: (tree, paths) => { run("git", ["clean", "-fdx", "--", ...paths], { cwd: tree }); },
     removeTree: (path) => { run("git", ["worktree", "remove", path], { cwd: repoRoot }); },
+  };
+}
+
+function registerActs(repoRoot: string, run: Run): Pick<TreeActs, "pruneRegistrations" | "lockTree" | "unlockTree"> {
+  return {
+    pruneRegistrations: () => { run("git", ["worktree", "prune"], { cwd: repoRoot }); },
+    lockTree: (path, reason) => { run("git", ["worktree", "lock", "--reason", reason, path], { cwd: repoRoot }); },
+    unlockTree: (path) => { run("git", ["worktree", "unlock", path], { cwd: repoRoot }); },
   };
 }
 

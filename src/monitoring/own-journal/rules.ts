@@ -19,6 +19,7 @@ export const SHAPE_RULES = {
   saysError: /(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)/i,
   accessLine: /^\S+ - - \[/,
   serverError: /(" |\] code )5\d\d\b/,
+  browserSandbox: /apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"/,
   keptReport: /^refused \d+ (path\(s\), each with its reason|HELD worktree)/,
   pruneUnit: /-(tmp|worktree)-prune\.service$/,
   keptPath: /^  (\/|\.\.\.and \d)/,
@@ -89,9 +90,10 @@ export function terminalEventOf(unit: string, line: string): TerminalEvent | nul
 /** Whether the `line` of `unit` is one event of a terminal's episode. */
 const isTerminalEpisode = (unit: string, line: string): boolean => unit === TERMINAL_UNIT && SHAPE_RULES.terminalEpisode.test(line);
 
-/** Whether the `line` of `unit`, which may say "error" or "denied", is a known report of no failure. `who` is denied its own user database by its AppArmor profile, on every run, and still answers. */
+/** Whether the `line` of `unit`, which may say "error" or "denied", is a known report of no failure. `who` is denied its own user database by its AppArmor profile, on every run, and still answers. A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). */
 function isNoFailure(unit: string, line: string): boolean {
   if (unit === "kernel" && line.includes('apparmor="DENIED"') && line.includes('profile="who"')) return true;
+  if (unit === "kernel" && SHAPE_RULES.browserSandbox.test(line)) return true;
   return SHAPE_RULES.keptReport.test(line) || (SHAPE_RULES.pruneUnit.test(unit) && SHAPE_RULES.keptPath.test(line));
 }
 

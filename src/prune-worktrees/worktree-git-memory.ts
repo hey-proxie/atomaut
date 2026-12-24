@@ -13,7 +13,7 @@ import type { WorktreeGit } from "./worktree-git.ts";
 
 /** What a question that is made to fail answers; any method not named here throws the error. */
 const FAILED_ANSWERS: Partial<Record<keyof WorktreeGit, unknown>> = {
-  mainLine: null, branchMergeStatus: "unknown", headMergeStatus: "unknown", equivalentOnMain: "unknown", commitsAhead: "unknown", isIgnoredBy: "unknown",
+  mainLine: null, branchMergeStatus: "unknown", commitMergeStatus: "unknown", headMergeStatus: "unknown", equivalentOnMain: "unknown", commitsAhead: "unknown", isIgnoredBy: "unknown",
   statusOf: "unknown", changedFileCount: "unknown", lineChanges: "unknown", gitDirOf: "unknown", hasBranch: "unknown", headSha: "unknown", equalsCommit: false,
 };
 

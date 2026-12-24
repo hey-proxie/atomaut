@@ -4,6 +4,7 @@
 import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
 import type { WorktreeEntry } from "../lib/worktree-git.ts";
 import type { StrandedWorktree } from "./prune-types.ts";
+import { folderIsGone } from "./gone-registrations.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
 import type { WorktreeGit } from "./worktree-git.ts";
 
@@ -88,7 +89,7 @@ function strandedPlaceOf(worktree: StrandedWorktree): string {
  * @param deps.git what git says
  */
 export function strandedWork(repoRoot: string, { git = cliWorktreeGit(repoRoot) }: { git?: WorktreeGit; } = {}): { examined: number; stranded: StrandedWorktree[]; unreadable: string[]; } {
-  const linked = git.worktrees().filter((entry) => !isPrimaryWorktree(entry.path));
+  const linked = git.worktrees().filter((entry) => !isPrimaryWorktree(entry.path) && !folderIsGone(entry.path));
   const stranded: StrandedWorktree[] = [];
   const unreadable: string[] = [];
   for (const entry of linked) {

@@ -13,10 +13,26 @@ export type LineChanges = { insertions: number; deletions: number };
 /** One ref, the commit it names, that commit's tree and its first parent. */
 export type PinnedRef = { ref: string; commit: string; tree: string; parent: string };
 
+/** One linked or primary worktree as git's own register holds it, whether or not its folder stands. */
+export type Registration = {
+  path: string;
+  branch: string | null;
+  /** The commit git last recorded for it. */
+  head: string;
+  /** Why it is locked (`""` when no reason was given), or `null` when it is not. */
+  locked: string | null;
+  /** Whether git's own prune would take it away now. */
+  prunable: boolean;
+};
+
 /** What is asked of the repository as a whole. */
 export type RepositoryReads = {
   /** Every worktree, the primary first. THROWS when they cannot be listed: with no list there is nothing to decide. */
   worktrees: () => WorktreeEntry[];
+  /** Every registration, the primary first. THROWS when they cannot be listed. */
+  registrations: () => Registration[];
+  /** Whether `commit` is on `origin/main`. */
+  commitMergeStatus: (commit: string) => MergeStatus;
   /** The commits on `origin/main`'s own first-parent line, or `null` when the walk could not be made. */
   mainLine: () => Set<string> | null;
   /** Whether `branch` is merged into `origin/main`. A branch that is gone reads merged: nothing on it can be lost. */
@@ -72,6 +88,12 @@ export type TreeActs = {
   cleanPaths: (tree: string, paths: string[]) => void;
   /** Removes the worktree at `path`, never forced: git refuses a tree holding changes. */
   removeTree: (path: string) => void;
+  /** Takes away every unlocked registration git reads as prunable, whichever tree it is. */
+  pruneRegistrations: () => void;
+  /** Locks the registration of the worktree at `path`, so `pruneRegistrations` leaves it. */
+  lockTree: (path: string, reason: string) => void;
+  /** Takes the lock off the worktree at `path`. */
+  unlockTree: (path: string) => void;
 };
 
 export type WorktreeGit = RepositoryReads & TreeReads & TreeActs;

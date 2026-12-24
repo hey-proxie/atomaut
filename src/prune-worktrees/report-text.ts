@@ -12,7 +12,7 @@ import type { PruneReport, ReportedWorktree } from "./prune-types.ts";
  * @param report the run's report
  */
 export function formatDryRunReport(report: PruneReport) {
-  return reportText(report, `WOULD REMOVE ${report.removed.length} worktree(s) -- nothing has been removed; pass --apply to `
+  return reportText(report, "WOULD take away", `WOULD REMOVE ${report.removed.length} worktree(s) -- nothing has been removed; pass --apply to `
     + "remove them, and announce the list one cycle first so no session loses its working directory:");
 }
 
@@ -21,11 +21,13 @@ export function formatDryRunReport(report: PruneReport) {
  * Paths the prune clears itself are named here, because a delete nobody can see in the log is the shape this file exists to end.
  *
  * @param report the run's report
+ * @param taking what the run did, or would do, with a registration whose folder is gone
  * @param header the line that opens the report
  */
-function reportText(report: PruneReport, header: string) {
+function reportText(report: PruneReport, taking: string, header: string) {
   const lines = [header];
   for (const removal of report.removed) lines.push(removedLine(removal));
+  pushGone(lines, report, taking);
   pushHeld(lines, report.held);
   pushRecords(lines, report.records);
   pushUnexamined(lines, report.unexamined);
@@ -41,7 +43,7 @@ function reportText(report: PruneReport, header: string) {
  * @param report the run's report
  */
 export function formatAppliedReport(report: PruneReport) {
-  return reportText(report, `removed ${report.removed.length} worktree(s):`);
+  return reportText(report, "took away", `removed ${report.removed.length} worktree(s):`);
 }
 
 function removedLine(removal: ReportedWorktree): string {
@@ -49,6 +51,15 @@ function removedLine(removal: ReportedWorktree): string {
     ? `  [cleared, ignored by the primary checkout: ${removal.cleared.join(", ")}]` : "";
   const recovered = removal.recovery !== undefined ? `  [${removal.recovery}]` : "";
   return `  ${removal.path}  (${removal.branch ?? "detached"})${cleared}${recovered}`;
+}
+
+function pushGone(lines: string[], { gone, goneKept }: PruneReport, taking: string): void {
+  if (gone.length > 0) lines.push(`${taking} the registration of ${gone.length} worktree(s) whose folder is gone:`);
+  for (const tree of gone) {
+    const pin = tree.salvaged === undefined ? "" : `  [its commit is pinned at ${tree.salvaged.join(", ")}]`;
+    lines.push(`  ${tree.path}  (${tree.branch ?? "detached"})${pin}`);
+  }
+  pushSection(lines, goneKept, `kept the registration of ${goneKept.length} worktree(s) whose folder is gone -- not taken away:`);
 }
 
 function pushHeld(lines: string[], held: PruneReport["held"]): void {

@@ -38,6 +38,11 @@ test("every question and act runs git with the same arguments, in the directory 
     "/tree: reset --hard --quiet HEAD",
     "/tree: clean -fdx -- a b",
     "/repo: worktree remove /tree",
+    "/repo: worktree list --porcelain",
+    "/repo: merge-base --is-ancestor c origin/main",
+    "/repo: worktree prune",
+    "/repo: worktree lock --reason why /tree",
+    "/repo: worktree unlock /tree",
   ]);
 });
 
@@ -45,6 +50,15 @@ function askEverything(git: WorktreeGit): void {
   askRepository(git);
   askTree(git);
   actOn(git);
+  askRegister(git);
+}
+
+function askRegister(git: WorktreeGit): void {
+  git.registrations();
+  git.commitMergeStatus("c");
+  git.pruneRegistrations();
+  git.lockTree("/tree", "why");
+  git.unlockTree("/tree");
 }
 
 function askRepository(git: WorktreeGit): void {
@@ -110,5 +124,16 @@ test("the adapter parses what git prints into facts", () => {
   assert.deepEqual(git.lineChanges("/t"), { insertions: 4, deletions: 2 });
   assert.deepEqual(git.statusOf("/t"), [
     { path: "a", untracked: false, intentToAdd: false }, { path: "b b", untracked: true, intentToAdd: false }, { path: "c", untracked: false, intentToAdd: true },
+  ]);
+});
+
+test("the adapter reads each registration's commit, lock and prunable mark", () => {
+  const listed = "worktree /a\nHEAD 111\nbranch refs/heads/b\n\nworktree /c\nHEAD 222\ndetached\nlocked\n\nworktree /d\nHEAD 333\ndetached\nlocked on a stick\n\nworktree /e\nHEAD 444\ndetached\nprunable gitdir file points to non-existent location\n";
+  const git = cliWorktreeGit("/repo", fakeRunner({ prints: () => listed }).run);
+  assert.deepEqual(git.registrations(), [
+    { path: "/a", branch: "b", head: "111", locked: null, prunable: false },
+    { path: "/c", branch: null, head: "222", locked: "", prunable: false },
+    { path: "/d", branch: null, head: "333", locked: "on a stick", prunable: false },
+    { path: "/e", branch: null, head: "444", locked: null, prunable: true },
   ]);
 });
