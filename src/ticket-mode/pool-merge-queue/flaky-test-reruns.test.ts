@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type CiRun, type PullFeedback, type QueueFailure } from "../../plugins/contracts/code-host.ts";
 import { queueNote } from "../board-view/run-reason.ts";
-import { answerQueue } from "../pool-merge-queue.ts";
+import { answerQueue } from "./pool-merge-queue.ts";
 import { REPO, URL, HEAD, RUN, RUN_URL, MIDDLEWARE, GATE, STEP, stamped, ETARGET, RUNNER_LOST, removal, failure, feedback, removedFrom, entryWith, asked, watching, seedQueue, readyPr, ARMED, lost, finishedRun, noRound, world } from "./merge-queue-fixture.ts";
 
 const FLAKY_TEST = "src/pages-return.test.tsx > a ticket request's Stop waits for the instance's own answer";

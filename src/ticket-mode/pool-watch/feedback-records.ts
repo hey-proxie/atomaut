@@ -11,7 +11,7 @@ import { type PullHead } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type CheckAnswer } from "../pool-checks/pool-checks.ts";
-import { type QueueAnswer } from "../pool-merge-queue.ts";
+import { type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { keepQueueHeads, recordQueueHeads } from "../queue/queue-merge-queue.ts";
 import { isPersonHeld } from "../merge-holds/person.ts";
 import { markedHeads } from "../board-view/not-merging.ts";

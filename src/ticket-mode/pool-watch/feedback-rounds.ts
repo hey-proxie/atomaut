@@ -20,7 +20,7 @@ import { startStandoffRound } from "../pool-standoff.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type CheckAnswer } from "../pool-checks/pool-checks.ts";
 import { type RoundOptions } from "../queue/queue-cap.ts";
-import { type QueueAnswer } from "../pool-merge-queue.ts";
+import { type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { type ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
 import { type EndedPull } from "./feedback-flags.ts";
 import { finishedNow } from "./run-state.ts";

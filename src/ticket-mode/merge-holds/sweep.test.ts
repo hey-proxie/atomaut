@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { answerQueue } from "../pool-merge-queue.ts";
+import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isHeld, mergeHoldsPath, readHolds, writeHolds } from "./store.ts";

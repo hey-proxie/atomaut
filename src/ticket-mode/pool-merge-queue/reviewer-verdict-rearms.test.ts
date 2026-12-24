@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import { answerQueue } from "../pool-merge-queue.ts";
+import { answerQueue } from "./pool-merge-queue.ts";
 import { URL, HEAD, GROUPS, MIDDLEWARE, ETARGET, removal, feedback, removedFrom, entryWith, seedQueue, readyPr, ARMED, lost, watchedWithLog, finishedRun, noRound, world } from "./merge-queue-fixture.ts";
 
 test("A11-397: a pull request that only the reviewer approved at its head, removed from the queue for a cause the change did not make, is put back in the queue", async () => {

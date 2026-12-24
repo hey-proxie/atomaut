@@ -2,13 +2,13 @@
 // no-token: gh -- the code host and the clock are injected fakes; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullFeedback, QueueRemoval } from "../plugins/contracts/code-host.ts";
-import type { QueueHead } from "./board-view/queue-head.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import type { QueueHead } from "../board-view/queue-head.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { answerQueue } from "./pool-merge-queue.ts";
-import type { PoolContext } from "./pool-context.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../pool-context.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/7";
 const HEAD = "c3f2b457e09fb02e0e46763028d538694c498674";

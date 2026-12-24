@@ -22,7 +22,7 @@ import { readEach } from "../pool-reads.ts";
 import { isPullIn, isRunIn, runsComparedWith, unstackedOf } from "../change-hints/watch-scope.ts";
 import { takeTurn } from "../change-hints/watch-turns.ts";
 import { answerChecks, type CheckAnswer } from "../pool-checks/pool-checks.ts";
-import { answerQueue, type QueueAnswer } from "../pool-merge-queue.ts";
+import { answerQueue, type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { watchPersonHolds } from "../merge-holds/person.ts";
 import { foreignRedsOf, type ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
 import { noteUnreadPulls, syncUnreadPulls } from "../pool-unread-pulls.ts";
