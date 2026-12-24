@@ -69,7 +69,10 @@ import { withoutKeys } from "../lib/without-keys.ts";
 import { errorLine } from "./error-line.ts";
 
 /** How the short runs open (HEY-284). Each is a function of this module, declared below. */
-const STARTERS: Starters = { publish: (ctx) => (isRebootHeld(ctx) ? Promise.resolve() : startPublish(ctx)), writer: (ctx, run) => (isRebootHeld(ctx) ? Promise.resolve() : startWriter(ctx, run)), preflight: (ctx) => preflightHold(ctx) };
+const STARTERS: Starters = { publish: (ctx) => unlessRebootHeld(ctx, () => startPublish(ctx)), writer: (ctx, run) => unlessRebootHeld(ctx, () => startWriter(ctx, run)), preflight: (ctx) => preflightHold(ctx) };
+
+/** Runs `start`, unless a reboot holds the starts of the pool `ctx`: the run then stays queued. Asked at the start itself, since a wait came before it. */
+const unlessRebootHeld = (ctx: PoolContext, start: () => Promise<void>): Promise<void> => (isRebootHeld(ctx) ? Promise.resolve() : start());
 
 /** herdr waits on Claude's start; a slow one has been measured past 30 s (`wake.ts`'s start budget), so a start gets 90. */
 const START_TIMEOUT_MS = 90_000;
@@ -433,7 +436,7 @@ async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: 
   const held = preflight !== undefined ? preflight : await preflightOfStarts(ctx, starts);
   if (!none) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
   saidWhyIdle(ctx, none ? fitHold(unfit) ?? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
-  if (held === null && !ctx.fillState.isStopping() && !isRebootHeld(ctx)) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
+  if (held === null && !isShutToStarts(ctx)) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
 }
 
 /** The ticket runs a pass of `ctx` starts at `at`, under a `load` on so many `cores`: the due deciding rounds of `short`, then those chosen beside what the due short runs took; and why each run that does not fit the host does not. */
@@ -1042,8 +1045,17 @@ export async function takeTicket(ctx: PoolContext, run: Entry): Promise<void> {
  * @param queuedBatch the queued runs of the batch
  */
 async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Promise<void> {
-  const { now } = ctx;
   const batch = await withoutSettled(ctx, queuedBatch);
+  await unlessRebootHeld(ctx, () => openBatch(ctx, batch));
+}
+
+/**
+ * Records the runs of a batch as starting and opens their one planning run, or each alone when fewer than two are left to plan.
+ * @param ctx the pool
+ * @param batch the queued runs of the batch that are still wanted
+ */
+async function openBatch(ctx: PoolContext, batch: readonly Entry[]): Promise<void> {
+  const { now } = ctx;
   updateEach(ctx, batch, (queue, key) => recordToolPin(markStarting(queue, key, now(), workerOf(ctx)), [key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   try {

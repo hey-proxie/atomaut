@@ -16,10 +16,18 @@ const starts = (made: ReturnType<typeof poolFixture>) => made.herdr.calls.filter
 /** A board with a queued ticket run, publish run and new-ticket run, and a hold written in `boot` that ends at `until`. */
 function held({ until = NOW + 60_000, boot = BOOT } = {}) {
   const made = poolFixture({ keys: ["NBF-1"], now: () => NOW });
-  made.store.set({ ...made.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 1 },
-    writers: [{ id: "w1", request: "x", mode: "create", placement: "auto", phase: "queued", queuedAt: 1 }] } as never);
+  queueBoardRuns(made);
   rebootHoldStore({ stateDir: () => made.settings.stateDir, bootId: () => boot }).write(NOW - 1000, until);
   return made;
+}
+
+/**
+ * Queue a publish run and a new-ticket run beside the ticket runs.
+ * @param made the board fixture
+ */
+function queueBoardRuns(made: ReturnType<typeof poolFixture>): void {
+  made.store.set({ ...made.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 1 },
+    writers: [{ id: "w1", request: "x", mode: "create", placement: "auto", phase: "queued", queuedAt: 1 }] } as never);
 }
 
 test("while the hold stands a pass starts no ticket, publish or writer run, says why, and counts as completed", async () => {
@@ -50,8 +58,7 @@ test("a hold that cannot be parsed does not hold the board", async () => {
 
 test("a hold written while the preflight is asked for a due deciding round stops the publish and new-ticket runs that follow it", async () => {
   const made = poolFixture({ keys: ["NBF-1"], now: () => NOW, tickets: { preflight: [{ name: "ready", run: "true" }] } });
-  made.store.set({ ...made.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 1 },
-    writers: [{ id: "w1", request: "x", mode: "create", placement: "auto", phase: "queued", queuedAt: 1 }] } as never);
+  queueBoardRuns(made);
   const decider = { review: [], standoff: { stage: "planner" }, blockers: [], blockersReadAt: NOW, paths: [], queuedAt: 0 };
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, ...decider })) } as never);
   const hold = rebootHoldStore({ stateDir: () => made.settings.stateDir, bootId: () => BOOT });
@@ -70,4 +77,16 @@ test("a hold written while the first of two chained stacked rounds opens keeps t
   await pool.tick();
   assert.equal(starts(made).length, 1);
   assert.equal(made.entry("NBF-2").phase, "queued");
+});
+
+test("a hold written while a batch's tickets are read keeps the batched planning run queued", async () => {
+  const made = poolFixture({ keys: ["NBF-1", "NBF-2"], planFirst: ["NBF-1", "NBF-2"], now: () => NOW,
+    tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "plan {keys} into {dir}", state: "Planned" } } });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, batch: "b1" })) } as never);
+  const hold = rebootHoldStore({ stateDir: () => made.settings.stateDir, bootId: () => BOOT });
+  const source = made.deps({}).source;
+  const pool = made.restart({ source: { ...source, read: async (key: string) => { hold.write(NOW, NOW + 60_000); return source.read(key); } } });
+  await pool.tick();
+  assert.equal(starts(made).length, 0);
+  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => made.entry(key).phase), ["queued", "queued"]);
 });

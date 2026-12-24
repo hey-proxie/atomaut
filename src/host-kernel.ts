@@ -334,32 +334,32 @@ function hostFacts({ host }: RebootDeps): { host: RebootHost; } | { unread: stri
   try { return { host: host() }; } catch (cause) { return { unread: describe(cause) }; }
 }
 
-type Drain = Readonly<{ host: RebootHost; reading: KernelReading; previous: RebootRecord | null }>;
+type PendingReboot = Readonly<{ host: RebootHost; reading: KernelReading; previous: RebootRecord | null }>;
 
 /**
  * Stop what starts work, then drain.
  * @param deps the seams the reboot runs through
- * @param drain the host, the kernel reading and the record to restore
+ * @param pending the host, the kernel reading and the record to restore
  */
-async function stopAndDrain(deps: RebootDeps, drain: Drain): Promise<RebootResult> {
-  const { host, reading } = drain;
+async function stopAndDrain(deps: RebootDeps, pending: PendingReboot): Promise<RebootResult> {
+  const { host, reading } = pending;
   const unstopped = stopTickTimer(deps, host);
   if (unstopped !== undefined) return { outcome: "timer-not-stopped", reading, host, error: unstopped };
   const unheld = holdStarts(deps, host);
   if (unheld !== undefined) return { outcome: "starts-not-held", reading, host, error: unheld, timerRestartError: startTickTimer(deps, host) };
-  return drainThenReboot(deps, drain);
+  return drainThenReboot(deps, pending);
 }
 
 /**
  * Puts back what was stopped or held unless the host is rebooting, a throw included.
  * @param deps the seams the reboot runs through
- * @param drain the host, the kernel reading and the record to restore
+ * @param pending the host, the kernel reading and the record to restore
  */
-async function drainThenReboot(deps: RebootDeps, drain: Drain): Promise<RebootResult> {
-  const result = await rebootWhenDrained(deps, drain).catch((cause) => {
-    throw withWarnings(cause, notPutBack({ host: drain.host, ...putBack(deps, drain.host) }));
+async function drainThenReboot(deps: RebootDeps, pending: PendingReboot): Promise<RebootResult> {
+  const result = await rebootWhenDrained(deps, pending).catch((cause) => {
+    throw withWarnings(cause, notPutBack({ host: pending.host, ...putBack(deps, pending.host) }));
   });
-  return result.outcome === "rebooted" ? result : { ...result, ...putBack(deps, drain.host) };
+  return result.outcome === "rebooted" ? result : { ...result, ...putBack(deps, pending.host) };
 }
 
 /** `cause` as it is, or, when something could not be put back, an error that says so too, in `warnings`. */
@@ -367,7 +367,7 @@ function withWarnings(cause: unknown, warnings: string): unknown {
   return warnings === "" ? cause : new Error(`${describe(cause)}.${warnings}`, { cause });
 }
 
-async function rebootWhenDrained(deps: RebootDeps, { host, reading, previous }: Drain): Promise<RebootResult> {
+async function rebootWhenDrained(deps: RebootDeps, { host, reading, previous }: PendingReboot): Promise<RebootResult> {
   const held = await waitUntilDrained(deps, host);
   if (held.length > 0) return { outcome: "deferred", reading, host, held };
   deps.store.write({ at: deps.now(), from: String(reading.running), to: String(reading.installed), ...deps.row === undefined ? {} : { row: deps.row } });
