@@ -22,26 +22,6 @@ type Planted = Readonly<{ ppid: number; state?: string; fails?: Readonly<{ file:
 
 const refusedIo = { file: "io", code: "EACCES" };
 
-/** The `/proc/<pid>/stat` line of `pid`, having used `ticks`. */
-const statLine = (pid: number, { ppid, state = "S" }: Planted, ticks: number): string => `${pid} (made-up) ${[state, ppid, 0, 0, 0, 0, 0, 0, 0, 0, 0, ticks, 0, 0, 0, 0, 0, 0, 0, 1000 + pid].join(" ")}`;
-
-/** The reads of a made-up `/proc` and slice holding `table`, keeping what is refused. */
-function procOf(table: ReadonlyMap<number, Planted>): ProcSeams & Readonly<{ keepRefused: true }> {
-  let readings = 0;
-  const textOf = (pid: number, file: string): string => {
-    const planted = table.get(pid)!;
-    if (planted.fails?.file === file) throw Object.assign(new Error(planted.fails.code), { code: planted.fails.code });
-    if (file === "stat") return statLine(pid, planted, planted.busy === true ? (readings += 1_000) : 0);
-    return file === "io" ? "read_bytes: 0\nwrite_bytes: 0\n" : `program-${pid}\0`;
-  };
-  const read = async (path: string): Promise<string> => {
-    if (path.endsWith("cgroup.procs")) return [...table.keys()].join("\n");
-    const [pid, file] = path.split("/").slice(-2);
-    return textOf(Number(pid), file!);
-  };
-  return { procRoot: "/proc", children: async () => [], read, keepRefused: true };
-}
-
 /** How many tellings 11 minutes of looks make of the command in `table`, whose processes under `writers` write to its output file. */
 async function tellingsOf(table: ReadonlyMap<number, Planted>, writers: readonly number[] = [SHELL]): Promise<number> {
   const proc = procOf(table);
@@ -65,6 +45,26 @@ async function tellingsOf(table: ReadonlyMap<number, Planted>, writers: readonly
     await guard.settled();
   }
   return told;
+}
+
+/** The `/proc/<pid>/stat` line of `pid`, under `ppid` in `state`, having used `ticks`. */
+const statLine = (pid: number, { ppid, state = "S" }: Planted, ticks: number): string => `${pid} (made-up) ${[state, ppid, 0, 0, 0, 0, 0, 0, 0, 0, 0, ticks, 0, 0, 0, 0, 0, 0, 0, 1000 + pid].join(" ")}`;
+
+/** The reads of a made-up `/proc` and slice holding `table`, keeping what is refused. */
+function procOf(table: ReadonlyMap<number, Planted>): ProcSeams {
+  let readings = 0;
+  const textOf = (pid: number, file: string): string => {
+    const planted = table.get(pid)!;
+    if (planted.fails?.file === file) throw Object.assign(new Error(planted.fails.code), { code: planted.fails.code });
+    if (file === "stat") return statLine(pid, planted, planted.busy === true ? (readings += 1_000) : 0);
+    return file === "io" ? "read_bytes: 0\nwrite_bytes: 0\n" : `program-${pid}\0`;
+  };
+  const read = async (path: string): Promise<string> => {
+    if (path.endsWith("cgroup.procs")) return [...table.keys()].join("\n");
+    const [pid, file] = path.split("/").slice(-2);
+    return textOf(Number(pid), file!);
+  };
+  return { procRoot: "/proc", children: async () => [], read, keepRefused: true };
 }
 
 /** The agent, the command's idle shell, and `planted` under the shell with a busy child below it. */
@@ -99,7 +99,7 @@ test("HEY-367: a zombie, whose io the kernel refuses, has ended and the idle com
 });
 
 test("HEY-367: a reading that does not keep refused processes leaves them out, as the pressure watch reads", async () => {
-  const { keepRefused: _kept, ...proc } = procOf(tree({ ppid: SHELL, fails: refusedIo }));
+  const proc = { ...procOf(tree({ ppid: SHELL, fails: refusedIo })), keepRefused: false };
   const processes = await readRunProcesses(proc, "/slice", [SCOPE]);
   assert.deepEqual(processes.map(({ pid }) => pid), [AGENT, SHELL, CHILD]);
 });

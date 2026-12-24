@@ -148,7 +148,7 @@ async function processOf(seams: ProcSeams, pid: number, where: Where): Promise<R
   return unreadProcess({ pid, ...where }, { stat: stat.text, cmdline });
 }
 
-/** The process whose files were all read, or null. PURE. */
+/** The process `who` whose `files` were all read, or null. PURE. */
 function knownProcess(who: Where & Readonly<{ pid: number }>, files: Readonly<{ stat: string | undefined; io: string | undefined; cmdline: string }>): RunProcess | null {
   const parsed = files.stat === undefined ? null : parseStat(files.stat);
   const disk = files.io === undefined ? null : ioBytesOf(files.io);
@@ -157,14 +157,14 @@ function knownProcess(who: Where & Readonly<{ pid: number }>, files: Readonly<{ 
   return { ...who, ...counted, ...commandOf(files.cmdline, comm), diskBytes: disk.read + disk.written, readBytes: disk.read };
 }
 
-/** A refused process, with what its `stat` still says when that was read. PURE. */
+/** The refused process `who`, with what the `stat` of its `files` still says when that was read, and its command line. PURE. */
 function unreadProcess(who: Where & Readonly<{ pid: number }>, files: Readonly<{ stat: string | undefined; cmdline: string }>): RunProcess {
   const parsed = files.stat === undefined ? null : parseStat(files.stat);
   const { comm, ...counted } = parsed ?? { comm: "", ppid: 0, cpuTicks: 0, reapedTicks: 0, started: 0 };
   return { ...who, ...counted, ...commandOf(files.cmdline, comm), diskBytes: 0, readBytes: 0, unread: true };
 }
 
-/** The command line of a `/proc/<pid>/cmdline`, or `comm` for a process that has none, and its arguments. PURE. */
+/** The command line of the `/proc/<pid>/cmdline` text `cmdline`, or `comm` for a process that has none, and its arguments. PURE. */
 function commandOf(cmdline: string, comm: string): Pick<RunProcess, "command" | "argv"> {
   const line = cmdline.replace(/\0+$/, "").replaceAll("\0", " ").trim();
   return { command: line === "" ? comm : line, argv: argvOf(cmdline) };
