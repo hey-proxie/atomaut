@@ -14,6 +14,11 @@ import { countsDir, SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 export const TEST_SPAWN_LIMIT = 50;
 /** How far over its listed number a file may run. In three runs on one server, 185 of the 190 files that start 30 programs or more started the same number each time, and none differed by more than 10%. */
 export const SPAWN_MARGIN_PERCENT = 10;
+/**
+ * How far over its number a file in the list's `waits` may run. Those files wait on a real lock or server and ask it again until it answers, so a busier machine starts more programs: in five runs they were
+ * the only listed files whose number changed on one machine by more than one, by up to 14%, and one differed by 31% between GitHub's machines and a server.
+ */
+export const SPAWN_WAIT_MARGIN_PERCENT = 50;
 export const SPAWN_LIST_FILE = "spawn-limits.baseline.json";
 export const SPAWN_COUNTS_FILE = join(".rstest", "spawn-counts.json");
 const COMMANDS_NAMED = 4;
@@ -22,8 +27,14 @@ const PERCENT = 100;
 /** What one test file started: its path from the root, how many programs, and how many of each command, most first. */
 export type FileSpawns = { file: string; programs: number; commands: [string, number][] };
 
-/** The most a file measured at `programs` may start. */
-export const withMargin = (programs: number): number => Math.ceil((programs * (PERCENT + SPAWN_MARGIN_PERCENT)) / PERCENT);
+/** The committed list: each file's measured number of programs, and which of those files wait by asking again. */
+export type SpawnList = Readonly<{ files: Readonly<Record<string, number>>; waits?: readonly string[] }>;
+
+/** The most a file measured at `programs` may start, with `percent` of room. */
+export const withMargin = (programs: number, percent = SPAWN_MARGIN_PERCENT): number => Math.ceil((programs * (PERCENT + percent)) / PERCENT);
+
+/** The room `file` has over its number in `list`, in percent. */
+const roomOf = (list: SpawnList, file: string): number => (list.waits?.includes(file) ? SPAWN_WAIT_MARGIN_PERCENT : SPAWN_MARGIN_PERCENT);
 
 /** The command of a counted `line`; one a killed process left half written still counts as a program, under no name. */
 const nameOrUnknown = (line: string): string => {
@@ -57,16 +68,17 @@ function judgeRun(dir: string, root: string): void {
 /**
  * One line for each file that started more than it may, and for each listed file that no longer needs its entry.
  * @param files what each test file of the run started
- * @param listed the committed list: a file's measured number of programs
+ * @param list the committed list
  */
-export function spawnProblems(files: readonly FileSpawns[], listed: Readonly<Record<string, number>>): string[] {
-  return files.flatMap((spawns) => judged(spawns, listed[spawns.file]));
+export function spawnProblems(files: readonly FileSpawns[], list: SpawnList): string[] {
+  return files.flatMap((spawns) => judged(spawns, list));
 }
 
-function judged(spawns: FileSpawns, listed: number | undefined): string[] {
-  const limit = Math.max(TEST_SPAWN_LIMIT, listed === undefined ? 0 : withMargin(listed));
+function judged(spawns: FileSpawns, list: SpawnList): string[] {
+  const [listed, room] = [list.files[spawns.file], roomOf(list, spawns.file)];
+  const limit = Math.max(TEST_SPAWN_LIMIT, listed === undefined ? 0 : withMargin(listed, room));
   if (spawns.programs > limit) return [overLimit(spawns, limit)];
-  if (listed === undefined || withMargin(spawns.programs) > TEST_SPAWN_LIMIT) return [];
+  if (listed === undefined || withMargin(spawns.programs, room) > TEST_SPAWN_LIMIT) return [];
   return [`  ${spawns.file} started ${spawns.programs} programs and needs no entry any more: take it out of ${SPAWN_LIST_FILE}.`];
 }
 
@@ -88,11 +100,11 @@ function spawnsIn(dir: string, name: string): FileSpawns {
   return { file: testFileOf(name), programs: lines.length, commands: [...counts].sort(([, a], [, b]) => b - a) };
 }
 
-function listedIn(root: string): Record<string, number> {
+function listedIn(root: string): SpawnList {
   try {
-    return (JSON.parse(readFileSync(join(root, SPAWN_LIST_FILE), "utf8")) as { files: Record<string, number> }).files;
+    return JSON.parse(readFileSync(join(root, SPAWN_LIST_FILE), "utf8")) as SpawnList;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { files: {} };
     throw error;
   }
 }

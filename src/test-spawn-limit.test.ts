@@ -11,7 +11,7 @@ import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG, type ChildRun } from "
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
-import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, spawnProblems, TEST_SPAWN_LIMIT, withMargin, type FileSpawns } from "./test-spawn-limit.ts";
+import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, SPAWN_WAIT_MARGIN_PERCENT, spawnProblems, TEST_SPAWN_LIMIT, withMargin, type FileSpawns } from "./test-spawn-limit.ts";
 
 const CANARY = "canary.fixture.test.ts";
 const RUN_TIMEOUT_MS = 120_000;
@@ -22,22 +22,30 @@ const spawned = (programs: number, command = "git rev-parse"): FileSpawns => ({ 
 const LISTED = 100;
 
 test("a file within the limit, or within its listed number and the margin, is not reported", () => {
-  assert.deepEqual(spawnProblems([spawned(TEST_SPAWN_LIMIT)], {}), []);
-  assert.deepEqual(spawnProblems([spawned(withMargin(LISTED))], { "src/a.test.ts": LISTED }), []);
+  assert.deepEqual(spawnProblems([spawned(TEST_SPAWN_LIMIT)], { files: {} }), []);
+  assert.deepEqual(spawnProblems([spawned(withMargin(LISTED))], { files: { "src/a.test.ts": LISTED } }), []);
+});
+
+test("a listed file that waits by asking again has more room, and still a limit", () => {
+  const list = { files: { "src/a.test.ts": LISTED }, waits: ["src/a.test.ts"] };
+  const most = withMargin(LISTED, SPAWN_WAIT_MARGIN_PERCENT);
+  assert.ok(most > withMargin(LISTED));
+  assert.deepEqual(spawnProblems([spawned(most)], list), []);
+  assert.match(spawnProblems([spawned(most + 1)], list)[0]!, new RegExp(`its limit is ${most} `));
 });
 
 test("ACCEPTANCE: a file over its limit is named with its count, its limit, its most used commands and the helper to use", () => {
-  const [unlisted] = spawnProblems([spawned(TEST_SPAWN_LIMIT + 1)], {});
+  const [unlisted] = spawnProblems([spawned(TEST_SPAWN_LIMIT + 1)], { files: {} });
   assert.match(unlisted!, /src\/a\.test\.ts started 51 programs, and its limit is 50 \(most: git rev-parse 51\).*`copiedRepository` \(src\/lib\/copied-repository-fixture\.ts\)/);
-  const [listed] = spawnProblems([spawned(withMargin(LISTED) + 1, "node")], { "src/a.test.ts": LISTED });
+  const [listed] = spawnProblems([spawned(withMargin(LISTED) + 1, "node")], { files: { "src/a.test.ts": LISTED } });
   assert.match(listed!, new RegExp(`its limit is ${withMargin(LISTED)} \\(most: node .*\`runNode\``));
 });
 
 test("NEGATIVE CONTROL: an entry that is no longer needed is reported, and one a run could still exceed the limit is not", () => {
-  const [stale] = spawnProblems([spawned(3)], { "src/a.test.ts": LISTED });
+  const [stale] = spawnProblems([spawned(3)], { files: { "src/a.test.ts": LISTED } });
   assert.match(stale!, /needs no entry any more: take it out of spawn-limits\.baseline\.json/);
-  assert.deepEqual(spawnProblems([spawned(TEST_SPAWN_LIMIT)], { "src/a.test.ts": LISTED }), [], "at the limit, the margin over it is still needed");
-  assert.deepEqual(spawnProblems([spawned(3)], { "src/b.test.ts": LISTED }), [], "an entry of a file this shard did not run is not judged");
+  assert.deepEqual(spawnProblems([spawned(TEST_SPAWN_LIMIT)], { files: { "src/a.test.ts": LISTED } }), [], "at the limit, the margin over it is still needed");
+  assert.deepEqual(spawnProblems([spawned(3)], { files: { "src/b.test.ts": LISTED } }), [], "an entry of a file this shard did not run is not judged");
 });
 
 /** Start `count` programs from a canary, each a `node` that starts one of its own. */

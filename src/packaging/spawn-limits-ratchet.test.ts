@@ -16,7 +16,7 @@ import { branchOffList, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 type Limits = Record<string, number>;
 
 /** The size of the first list, in files and in programs: the most it may hold wherever no base can be read. Lower both when the list has shrunk a long way. */
-const FIRST = { files: 150, programs: 24_045 };
+const FIRST = { files: 149, programs: 23_968, waits: 5 };
 
 const limitsIn = (text: string): Limits => (JSON.parse(text) as { files: Limits }).files;
 const listed = (): Limits => limitsIn(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8"));
@@ -27,6 +27,12 @@ test("the list says only what is true: every listed file exists and its number i
   assert.deepEqual(files.filter((file) => !existsSync(join(ROOT, file))), [], `these files are gone: take them out of ${SPAWN_LIST_FILE}`);
   assert.deepEqual(files.filter((file) => withMargin(listed()[file]!) <= TEST_SPAWN_LIMIT), [], `these entries allow no more than the limit does: take them out of ${SPAWN_LIST_FILE}`);
   assert.deepEqual(files, files.toSorted(), "the files are sorted, so two pull requests that each drop one merge without a conflict");
+});
+
+test("the files that wait by asking again are listed files, and no more of them than the first list had", () => {
+  const { files, waits } = JSON.parse(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8")) as { files: Limits; waits: string[] };
+  assert.deepEqual(waits.filter((file) => files[file] === undefined), [], `these are not in \`files\`: take them out of \`waits\``);
+  assert.ok(waits.length <= FIRST.waits, "a test that waits is given a clock or an answer, not more room");
 });
 
 test("ACCEPTANCE: the list only shrinks: no file is added or raised against its base, and it is never larger than the first one", (context) => {
