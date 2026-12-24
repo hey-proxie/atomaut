@@ -7,10 +7,10 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { TICK, firstLineOf, foldAsks, listFingerprint, openAsks, renderList, rowOf, tickedText } from "./asks.ts";
-import { DEFAULT_CONFIG, createMessenger } from "./core.ts";
-import { createFakeProvider } from "./providers/fake-provider.ts";
-import { ASKS_LIST_KIND, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { parseRequestKey, requestEvent, requestKey } from "./sources/requests.ts";
+import { DEFAULT_CONFIG, createMessenger } from "../core.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { ASKS_LIST_KIND, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
+import { parseRequestKey, requestEvent, requestKey } from "../sources/requests.ts";
 
 const REPO = "a11ign/a11ign";
 const MINUTE = 60_000;

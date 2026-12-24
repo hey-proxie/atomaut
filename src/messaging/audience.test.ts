@@ -10,7 +10,7 @@ import { EVENT_KINDS } from "./watch/event.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { AUDIENCE, ConformanceError, runProviderConformance } from "./providers/provider-contract.ts";
-import { HOST_SOURCES } from "./watch/watch.ts";
+import { HOST_SOURCES } from "./watch.ts";
 
 const START = Date.parse("2026-10-10T09:00:00Z");
 const EVERY_ASK_KIND = ["request"];

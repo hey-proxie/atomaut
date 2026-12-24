@@ -14,11 +14,11 @@ const CHANGESET = (name: string) => `.changeset/${name}.md`;
 const BUTTONS_FILES = [CHANGESET("buttons-are-drawn"), "docs/messaging.md", "src/messaging/answers.ts", "src/messaging/answers.test.ts", "src/messaging/converse.ts",
   "src/messaging/converse.test.ts", "src/messaging/core.ts", "src/messaging/core.test.ts", "src/messaging/watch/event.ts", "src/messaging/inbound.ts",
   "src/messaging/inbound.test.ts", "src/messaging/listen.ts", "src/messaging/listen.test.ts", "src/messaging/providers/telegram/poll.test.ts",
-  "src/messaging/providers/telegram/send.ts", "src/messaging/providers/telegram/send.test.ts", "src/messaging/watch/watch-buttons.test.ts", "src/messaging/watch/watch.ts"];
+  "src/messaging/providers/telegram/send.ts", "src/messaging/providers/telegram/send.test.ts", "src/messaging/watch/watch-buttons.test.ts", "src/messaging/watch.ts"];
 const INCIDENT_FILES = [CHANGESET("incident-says-what-is-being-done"), "docs/messaging.md", "src/messaging/sources/incidents.ts", "src/messaging/sources/incidents.test.ts",
-  "src/messaging/sources/readers.ts", "src/messaging/sources/readers.test.ts", "src/messaging/sources/stall.ts", "src/messaging/sources/stall.test.ts", "src/messaging/watch/watch.ts"];
+  "src/messaging/sources/readers.ts", "src/messaging/sources/readers.test.ts", "src/messaging/sources/stall.ts", "src/messaging/sources/stall.test.ts", "src/messaging/watch.ts"];
 const MILESTONE_FILES = [CHANGESET("a-milestone-moving-is-told"), "src/messaging/selftest/check.ts", "src/messaging/config.ts", "src/messaging/config.test.ts", "src/messaging/core.ts",
-  "src/messaging/watch/event.ts", "src/messaging/sources/milestones.ts", "src/messaging/sources/milestones.test.ts", "src/messaging/watch/watch.ts"];
+  "src/messaging/watch/event.ts", "src/messaging/sources/milestones.ts", "src/messaging/sources/milestones.test.ts", "src/messaging/watch.ts"];
 const TOOL_VERSION_FILES = [CHANGESET("host-runs-one-tool-version"), "src/host-config.ts", "src/host-units.ts", "src/lib/release-tag.ts", "src/lib/tool-version.ts",
   "src/packaging/host-tool-install.test.ts", "src/packaging/host-units.test.ts", "src/packaging/work-tick-crash-exit.test.ts", "src/update-tool.ts", "src/update-tool.test.ts",
   "src/work-tick.ts"];

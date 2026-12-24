@@ -12,7 +12,7 @@ import { forgetActivation, substituteCodeHost } from "../../../src/plugins/activ
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { createGhReaders } from "../../../src/messaging/placeholders.ts";
 import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/replies/reply-cli.ts";
-import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch/watch.ts";
+import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch.ts";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { sinceAnswer, readsRowsSince } from "../../../src/packaging/rows-by-label-fixtures.ts";

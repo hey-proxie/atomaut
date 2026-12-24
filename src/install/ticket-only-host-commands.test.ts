@@ -25,7 +25,7 @@ import { hostInstallUpkeep } from "./host-install.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../..", import.meta.url));
 const LISTEN = fileURLToPath(new URL("../messaging/listen.ts", import.meta.url));
-const WATCH = fileURLToPath(new URL("../messaging/watch/watch.ts", import.meta.url));
+const WATCH = fileURLToPath(new URL("../messaging/watch.ts", import.meta.url));
 const SERVICE_CLI = fileURLToPath(new URL("./service-cli.ts", import.meta.url));
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-only-host-commands-"));

@@ -2,7 +2,7 @@ import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
-import { createGhReader } from "./watch/watch.ts";
+import { createGhReader } from "./watch.ts";
 
 export type RestDocuments = Record<string, unknown>;
 

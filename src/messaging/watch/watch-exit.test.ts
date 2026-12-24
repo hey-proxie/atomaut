@@ -12,7 +12,7 @@ import { writeCompletion } from "../../lib/tick-completion.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReaders } from "../sources/readers.ts";
-import { HOST_SOURCES, RELEASES, exitCodeOf, runWatch } from "./watch.ts";
+import { HOST_SOURCES, RELEASES, exitCodeOf, runWatch } from "../watch.ts";
 
 const REPO = "example/project";
 const NOW = Date.parse("2026-12-23T12:00:00Z");

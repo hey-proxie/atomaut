@@ -10,7 +10,7 @@ import { after, describe, test } from "node:test";
 
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
-import { main } from "./watch.ts";
+import { main } from "../watch.ts";
 
 const REPO = "a11ign/a11ign";
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";

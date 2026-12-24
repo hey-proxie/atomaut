@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { RECIPIENT, main, namesWhatClearsIt, orderText } from "./ask-ceo.ts";
-import { VERBS } from "./answers/correct.ts";
-import { createLedger, describeError, readLedgerLines } from "./ledger/ledger.ts";
-import { EXIT } from "./ledger/record.ts";
-import { defaultLedgerPath } from "./ledger/state.ts";
+import { VERBS } from "../answers/correct.ts";
+import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
+import { EXIT } from "../ledger/record.ts";
+import { defaultLedgerPath } from "../ledger/state.ts";
 
 const NOW = Date.parse("2026-10-04T15:00:00Z");
 const REPO = "a11ign/a11ign";
@@ -27,7 +27,7 @@ let seen: import("./ask-ceo.ts").Invocation[] = [];
 /**
  * The predicate is the gate's own parser, `wait-condition.ts`, which reads the host's declaration (`ATOMAUT_HOST`) at import, so without one the cases that need it are skipped.
  */
-const gate: { parseWaits: import("./ask-ceo.ts").ParseWaits; } | { reason: string; } = await import("../wait-condition.ts").then((module) => ({ parseWaits: module.parseWaits }), (error) => ({ reason: describeError(error) }));
+const gate: { parseWaits: import("./ask-ceo.ts").ParseWaits; } | { reason: string; } = await import("../../wait-condition.ts").then((module) => ({ parseWaits: module.parseWaits }), (error) => ({ reason: describeError(error) }));
 const skip = "reason" in gate ? gate.reason : false;
 /**
  * rstest's shim refuses a `describe()` option (a dropped `{ skip }` would RUN what node:test skips), so the skip is on each test it covers.
@@ -189,8 +189,8 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
   });
 
   hosted("6. package.json carries chairman:ask-ceo, and the verb set of chairman:correct is unchanged", () => {
-    const scripts = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).scripts;
-    assert.equal(scripts["chairman:ask-ceo"], "node src/messaging/ask-ceo.ts");
+    const scripts = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")).scripts;
+    assert.equal(scripts["chairman:ask-ceo"], "node src/messaging/asks/ask-ceo.ts");
     assert.deepEqual(VERBS, ["withdraw", "reroute", "re-ask"]);
     assert.equal(VERBS.length, VERB_COUNT, "VERBS is still three: ask-ceo is a command of its own and not a fourth correction");
   });

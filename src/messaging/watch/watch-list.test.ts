@@ -13,7 +13,7 @@ import { COMPLETION_FILE, writeCompletion } from "../../lib/tick-completion.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
-import { WATCHED, runWatch } from "./watch.ts";
+import { WATCHED, runWatch } from "../watch.ts";
 import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 

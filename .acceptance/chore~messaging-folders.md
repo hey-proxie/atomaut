@@ -1,4 +1,4 @@
-The files of `src/messaging` that sat loose are in folders by module: answers, ledger, providers, replies, selftest and watch. A move and nothing else: contents change only where they name a path. The listener's own files stay, because two of its tests scan the folder they are in.
+The files of `src/messaging` that sat loose are in folders by module: answers, asks, ledger, providers, replies, selftest and watch. A move and nothing else: contents change only where they name a path. `watch.ts` and `listen.ts` stay, because installed services start them by path, and so do the listener's own files, because two of their tests scan the folder they are in.
 
 Acceptance:
 ```bash

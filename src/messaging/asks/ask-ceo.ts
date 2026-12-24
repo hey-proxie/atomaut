@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
-import type { RowRef } from "./answers.ts";
-import { checkMessage, runCommand } from "./ledger/record.ts";
-import type { Ledger, Outcome } from "./ledger/record.ts";
+import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
+import type { RowRef } from "../answers.ts";
+import { checkMessage, runCommand } from "../ledger/record.ts";
+import type { Ledger, Outcome } from "../ledger/record.ts";
 
 /** The only session a ruling is asked of: no flag, field of the text or configuration names another. Changing it is changing what the liaison may ask, and the test pins it. */
 export const RECIPIENT = "ceo";
@@ -38,7 +38,7 @@ export function main(argv: string[], deps: Partial<Parameters<typeof runCommand>
 
 /** The gate's own parser: imported when asked, as `correct.mjs` does the vocabulary, so this file loads outside a configured host */
 async function gateParser(): Promise<ParseWaits> {
-  return (await import("../wait-condition.ts")).parseWaits;
+  return (await import("../../wait-condition.ts")).parseWaits;
 }
 
 /**
