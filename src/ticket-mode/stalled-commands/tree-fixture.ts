@@ -20,7 +20,11 @@ export async function hungCommand(output: string): Promise<Readonly<{ pids: read
     process.kill(-shell.pid!, "SIGKILL");
     await exited;
   };
-  return { pids: [shell.pid!, await childOf(shell.pid!)], end };
+  const child = await childOf(shell.pid!).catch(async (error: unknown) => {
+    await end();
+    throw error;
+  });
+  return { pids: [shell.pid!, child], end };
 }
 
 /** The first child of the process `pid`, once it has one. */

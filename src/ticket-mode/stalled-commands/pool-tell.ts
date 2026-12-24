@@ -27,7 +27,7 @@ export async function tellStalledCommand(ctx: PoolContext, unit: string, { task,
   if (wasTold(ctx, entry, task)) return "never";
   const shells = await liveShells(ctx, entry);
   if (shells === null) return "refused";
-  return shells.includes(task) ? type(ctx, entry.ticket.key, text) : "never";
+  return shells.includes(task) ? typeNotice(ctx, entry.ticket.key, text) : "never";
 }
 
 /** Whether the log of the run `entry` on the board of `ctx` already holds the notice of `task`. */
@@ -35,7 +35,7 @@ const wasTold = (ctx: PoolContext, entry: Entry, task: string): boolean =>
   logHas(ctx.store.get(), entry.ticket.key, (event) => event.kind === "pane-input" && event.by === "board" && event.sent.includes(taskMarker(task)));
 
 /** Type `text` into the pane of the run of `key` on the board of `ctx`. */
-async function type(ctx: PoolContext, key: string, text: string): Promise<Told> {
+async function typeNotice(ctx: PoolContext, key: string, text: string): Promise<Told> {
   const told = await attemptAsync(() => tellFromBoard(ctx, key, text));
   if (told.ok) return "told";
   log(`stalled commands: ${key}'s worker was not told its command stands still (${messageOf(told.error).split("\n")[0]})`);
