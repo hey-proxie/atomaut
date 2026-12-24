@@ -14,7 +14,7 @@ import { log, messageOf, update } from "../pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { endSettledRound, lastEndOf, queuedRounds, type Settlement, waitsOnlyForDecision } from "../queue/queue-round-pulls.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
-import { readFeedbackOf } from "../read-feedback.ts";
+import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "../ticket-decisions.ts";
 import { type TicketRead, ticketReadOf } from "../ticket-source/ticket-read.ts";

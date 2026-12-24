@@ -14,12 +14,12 @@ import { holdsWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
 import { baseMergeWords, unheldConflictWords } from "./board-view/base-merge-words.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import { samePull } from "./board-view/pull-url.ts";
-import { heldPullUrlsOf } from "./kept-pulls.ts";
-import { readOpenedPulls } from "./opened-record.ts";
+import { heldPullUrlsOf } from "./pull-reading/kept-pulls.ts";
+import { readOpenedPulls } from "./pull-reading/opened-record.ts";
 import { log, messageOf, runPlace } from "./pool-state.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import type { PoolContext } from "./pool-context.ts";
-import { readFeedbackOf } from "./read-feedback.ts";
+import { readFeedbackOf } from "./pull-reading/read-feedback.ts";
 import { configuredUrl, reviewedRepositories, type WatchedRepositories } from "./ticketless-pulls/sweep.ts";
 
 /** An open pull request, and the repository it was listed under. */

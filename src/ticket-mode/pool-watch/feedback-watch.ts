@@ -12,7 +12,7 @@ import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers.ts";
 import { prepareStandoff } from "../pool-deciding.ts";
 import { type PoolContext } from "../pool-context.ts";
-import { readFeedbackOf } from "../read-feedback.ts";
+import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { settleQueuedRounds } from "../pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "../decision-rounds/settled-by-approval.ts";
 import { settleApprovedVerdictRounds } from "../decision-rounds/approved-verdict-rounds.ts";

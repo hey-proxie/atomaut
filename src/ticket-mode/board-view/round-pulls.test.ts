@@ -2,7 +2,7 @@
 // no-token: none -- queues built with the board's own transitions
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
+import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { enqueue, find, replace, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { nextStarts } from "../queue-store/queue.ts";

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { type PullFeedback, type QueueFailure, type QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { type Flake, flakesView } from "../flakes.ts";
+import { type Flake, flakesView } from "../pull-reading/flakes.ts";
 import { type QueueHead } from "../board-view/queue-head.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { type PoolContext } from "../pool-context.ts";

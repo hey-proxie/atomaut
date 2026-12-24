@@ -12,7 +12,7 @@
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
-import { type Flake, flakesPath, flakesView, readFlakes, recordFlakes } from "../flakes.ts";
+import { type Flake, flakesPath, flakesView, readFlakes, recordFlakes } from "../pull-reading/flakes.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

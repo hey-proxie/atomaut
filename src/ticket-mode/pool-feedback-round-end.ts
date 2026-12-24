@@ -11,7 +11,7 @@ import { log, messageOf } from "./pool-state.ts";
 import { reviewAtHead } from "./pr-state-machine/pr-state-machine.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { Finding } from "./queue/queue-finding-rounds.ts";
-import { readFeedbackOf } from "./read-feedback.ts";
+import { readFeedbackOf } from "./pull-reading/read-feedback.ts";
 import { replyAuthorsOf, type ReviewState, standingBlock } from "./reviewer-port/reviewer-port.ts";
 import { isRereviewComment } from "./round-limits/standoff-words.ts";
 

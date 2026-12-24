@@ -32,7 +32,7 @@ import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { readOrganisation, unclonedOf } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { warmOrigins, readReviewerMemory, reviewerMemoryPath, splitHeadKey } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
-import { flakesViewOf, flakesPath } from "../../ticket-mode/flakes.ts";
+import { flakesViewOf, flakesPath } from "../../ticket-mode/pull-reading/flakes.ts";
 import { chromiumReport } from "../programs/chromium.ts";
 import { readEventTunnel } from "./doctor-event-tunnel.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";

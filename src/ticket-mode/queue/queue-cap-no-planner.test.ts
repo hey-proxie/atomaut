@@ -3,7 +3,7 @@
 /** A11-495: at the round cap a watched run goes to the cap round's deciding agent on every machine, with or without a configured planner; only a run the board does not watch is handed to a person. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finishedWith } from "../kept-pulls-fixture.ts";
+import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { rereviewAtCap } from "./queue-rereview.ts";
 import { checkRound, feedbackRound, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";

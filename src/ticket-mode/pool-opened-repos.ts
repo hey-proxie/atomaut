@@ -7,7 +7,7 @@
  * is not put on the run. The record keeps it, and it is checked again on every read.
  */
 import { cloneKeyForRepository, warmOrigins } from "./reviewer-port/reviewer-port.ts";
-import type { OpenedPull } from "./opened-record.ts";
+import type { OpenedPull } from "./pull-reading/opened-record.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";

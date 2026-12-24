@@ -8,7 +8,7 @@ import { foreignRedsOf, type ForeignReds } from "./pool-foreign-checks.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { type Flake, flakesView } from "./flakes.ts";
+import { type Flake, flakesView } from "./pull-reading/flakes.ts";
 import type { PoolContext } from "./pool-context.ts";
 
 const stamped = (lines: string[]) => lines.map((line) => `2026-10-20T10:00:00.1234567Z ${line}`).join("\n");

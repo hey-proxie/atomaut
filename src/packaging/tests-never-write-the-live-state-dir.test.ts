@@ -19,7 +19,7 @@ const TOOL_ROOT = dirname(SRC);
 /** The machine's home directory, then on the same line the live state directory, written out or as the segments of a `join`: the path a test builds to reach it. The old spelling is the stale directory a test must not reach either. */
 const BUILDS_LIVE_STATE = /(?:\bhomedir\s*\(|process\.env\.(?:HOME|USERPROFILE)\b|process\.env\[\s*["'](?:HOME|USERPROFILE)["']\s*\])[^;\n]{0,120}?(?:\.local\/state\/(?:agent-org|atomaut)|["']state["']\s*,\s*["'](?:agent-org|atomaut)["'])/;
 /** The test that builds the live path to see the tripwire refuse it. */
-const TRIPWIRE_TEST = "src/ticket-mode/opened-record.test.ts";
+const TRIPWIRE_TEST = "src/ticket-mode/pull-reading/opened-record.test.ts";
 /** This file, whose fixture sources name the live path inside strings. */
 const THIS_FILE = "src/packaging/tests-never-write-the-live-state-dir.test.ts";
 

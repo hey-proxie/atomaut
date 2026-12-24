@@ -21,7 +21,7 @@
  * restarts, and a restart would retire a reviewer with none to follow it.
  */
 import type { ReviewBrief } from "../plugins/contracts/reviewer.ts";
-import { checkVerdict } from "./check-verdict.ts";
+import { checkVerdict } from "./pull-reading/check-verdict.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";

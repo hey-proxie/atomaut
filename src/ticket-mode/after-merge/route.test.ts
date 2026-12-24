@@ -9,7 +9,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createBoard, type QueueEntryView, type QueueView } from "../server.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketOf } from "../kept-pulls-fixture.ts";
+import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { seedChecks, emptyChecks } from "./checks.ts";
 import { readFileSync, writeFileSync } from "node:fs";

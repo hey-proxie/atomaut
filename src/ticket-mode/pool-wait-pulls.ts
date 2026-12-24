@@ -1,8 +1,8 @@
 // @ts-check
-import { readOpenedRecord } from "./opened-record.ts";
+import { readOpenedRecord } from "./pull-reading/opened-record.ts";
 import { watchableOpened } from "./pool-opened-repos.ts";
 import { type PoolContext } from "./pool-context.ts";
-import { readFeedbackOf } from "./read-feedback.ts";
+import { readFeedbackOf } from "./pull-reading/read-feedback.ts";
 import { log, messageOf, runMembers, runPlace, sameRun, updateEach } from "./pool-state.ts";
 import { sendToAgentAsync, utcClock } from "./pool-resume.ts";
 import { end, isRoundBeingChecked } from "./pool-settle.ts";

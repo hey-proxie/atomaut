@@ -1,15 +1,15 @@
 // @ts-check
-import { earlierPullsOf } from "./board-view/plan-steps.ts";
-import { type OpenedPull } from "./brief-text/brief-ticket-text.ts";
-import { type PoolContext } from "./pool-context.ts";
+import { earlierPullsOf } from "../board-view/plan-steps.ts";
+import { type OpenedPull } from "../brief-text/brief-ticket-text.ts";
+import { type PoolContext } from "../pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
-import { log, messageOf } from "./pool-state.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "./reviewer-port/reviewer-port.ts";
-import { pullsOf } from "./board-view/view-types-and-filters.ts";
-import { type Entry, type PullRequest } from "./queue/queue-entries-and-outcomes.ts";
-import { DEFAULT_KEYWORDS, type Keywords } from "./ticket-source/source.ts";
-import { declarationOf, referencesIn } from "./ticket-source/ticket-references.ts";
-import type { NamingPull } from "../plugins/contracts/code-host.ts";
+import { log, messageOf } from "../pool-state.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { type Entry, type PullRequest } from "../queue/queue-entries-and-outcomes.ts";
+import { DEFAULT_KEYWORDS, type Keywords } from "../ticket-source/source.ts";
+import { declarationOf, referencesIn } from "../ticket-source/ticket-references.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host.ts";
 
 /**
  * Whether `body` has a `Closes` or `Refs` line that names `key`: the pull request is the ticket's, not a mention of it. PURE.

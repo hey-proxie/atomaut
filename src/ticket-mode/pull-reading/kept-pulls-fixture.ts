@@ -1,10 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- queues built with the board's own transitions
-import { emptyQueue } from "./queue-store/queue.ts";
-import { enqueue, find, replace, type Entry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { queueNextStep } from "./queue/queue-next-step.ts";
-import { finish, markRunning, markStarting } from "./queue/queue-transitions.ts";
-import type { Ticket } from "./ticket-source/source.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { enqueue, find, replace, type Entry, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { queueNextStep } from "../queue/queue-next-step.ts";
+import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 /**
  * A ticket of the tracker, by key.

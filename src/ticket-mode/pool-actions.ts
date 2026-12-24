@@ -15,7 +15,7 @@ import type { Ticket } from "./ticket-source/source.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { syncRepoMoves } from "./repo-holds/moved-signals.ts";
-import { openPullsFound } from "./opened-pulls.ts";
+import { openPullsFound } from "./pull-reading/opened-pulls.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
 
 /**

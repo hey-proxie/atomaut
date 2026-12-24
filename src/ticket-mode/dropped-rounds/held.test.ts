@@ -8,7 +8,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";
 import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
+import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { decisionsRound } from "../queue/queue-decisions.ts";
 import { dismiss, enqueue, find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";

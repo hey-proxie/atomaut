@@ -8,7 +8,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { wokenPassFinished } from "../pool-settled-fixture.ts";
-import { nextStepQueued } from "../kept-pulls-fixture.ts";
+import { nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
 import { BEHIND_LINE, CONFLICT_LINE, KEY, LONE, loneWorld, NOW, queuedWithNoPull } from "../pool-base-merge-unheld-fixture.ts";
 
 afterEach(wokenPassFinished);

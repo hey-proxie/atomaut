@@ -22,7 +22,7 @@ import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.
 export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
 import { interventionsView } from "./queue/interventions.ts";
 import { unroutedWaitsRoute } from "./unrouted-waits/state.ts";
-import { flakesPath, flakesViewOf } from "./flakes.ts";
+import { flakesPath, flakesViewOf } from "./pull-reading/flakes.ts";
 import { ciDaysPath, readCiWeeks } from "./ci-spend/ledger.ts";
 import { outcomesAnswer } from "./outcomes/route.ts";
 import { type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";

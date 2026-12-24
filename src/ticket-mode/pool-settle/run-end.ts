@@ -13,7 +13,7 @@ import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool-herdr.ts";
 import { reroute } from "../queue/queue-reroute.ts";
 import { type PoolContext } from "../pool-context.ts";
-import { readFeedbackOf } from "../read-feedback.ts";
+import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { type StateMove } from "../../plugins/contracts/tracker-records.ts";
 import { type RoundEnd } from "../outcomes/round-end.ts";

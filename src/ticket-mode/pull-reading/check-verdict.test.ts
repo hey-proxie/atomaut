@@ -2,7 +2,7 @@
 // no-token: none -- a pure reading of a review state
 /** HEY-329: the words `review` and `pr` give for a pull request's checks. */
 import assert from "node:assert/strict";
-import { testEach } from "../lib/test-each.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { reviewGateWords } from "./check-verdict.ts";
 
 const check = (name: string, conclusion: string, over: Record<string, unknown> = {}) => ({ name, status: "COMPLETED", conclusion, ...over });

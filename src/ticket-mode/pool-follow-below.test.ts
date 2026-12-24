@@ -9,7 +9,7 @@ import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "./pool-tracker.ts";
 import { finishedRun, logged } from "./stacked-pulls/stack-sweep-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { finishedWith, ticketOf } from "./kept-pulls-fixture.ts";
+import { finishedWith, ticketOf } from "./pull-reading/kept-pulls-fixture.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
 
 const REPOSITORY = "a11ign/agent-org";

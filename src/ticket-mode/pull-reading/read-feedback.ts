@@ -5,10 +5,10 @@
  *
  * @module
  */
-import { attemptAsync } from "../lib/attempt.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { isNotice } from "./board-notices.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { PoolContext } from "../pool-context.ts";
 
 type Ctx = Pick<PoolContext, "codeHost" | "feedbackIgnores" | "settings">;
 

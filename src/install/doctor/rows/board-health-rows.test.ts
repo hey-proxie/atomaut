@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 import { report } from "../report.ts";
-import { flakesPath, type Flake, recordFlakes } from "../../../ticket-mode/flakes.ts";
+import { flakesPath, type Flake, recordFlakes } from "../../../ticket-mode/pull-reading/flakes.ts";
 import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

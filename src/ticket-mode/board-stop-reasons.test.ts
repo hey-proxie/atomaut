@@ -21,7 +21,7 @@ import { rereviewAtCap } from "./queue/queue-rereview.ts";
 import { recordReviewerRefusal } from "./queue/queue-reviewer-refusal.ts";
 import { checkRound, feedbackRound, finish, markRunning, markStarting, MAX_FEEDBACK_ROUNDS, observe } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
-import { ticketOf } from "./kept-pulls-fixture.ts";
+import { ticketOf } from "./pull-reading/kept-pulls-fixture.ts";
 
 const KEY = "NBF-1";
 const URL = "https://github.com/a11ign/announcement-emulator/pull/32";

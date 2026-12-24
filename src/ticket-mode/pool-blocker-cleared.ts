@@ -5,7 +5,7 @@ import { parsePull } from "./board-view/pull-url.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { replace, SETTLED, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { logEvent, logHas } from "./queue/run-log.ts";
-import { ticketPullsOf } from "./opened-pulls.ts";
+import { ticketPullsOf } from "./pull-reading/opened-pulls.ts";
 import { mergedPullUrls } from "./queue/queue-declarations.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { close } from "./pool-settle.ts";

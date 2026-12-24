@@ -1,6 +1,6 @@
 // @ts-check
 import type { FailingCheck, PullFeedback } from "../plugins/contracts/code-host.ts";
-import type { Flake } from "./flakes.ts";
+import type { Flake } from "./pull-reading/flakes.ts";
 import { callsUnrelated, saysUnrelated } from "./pr-state-machine/failure-words.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";

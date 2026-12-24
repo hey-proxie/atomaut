@@ -1,8 +1,8 @@
 // @ts-check
-import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
-import { parsePull } from "./board-view/pull-url.ts";
-import { SETTLED, type Entry, type PullRequest, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { logOf } from "./queue/run-log.ts";
+import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
+import { parsePull } from "../board-view/pull-url.ts";
+import { SETTLED, type Entry, type PullRequest, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
 
 /**
  * The pull requests of `entry`'s ticket that `watchFeedback` does not read: all of the kept ones for an entry that is not finished, and the ones outside its own open pull requests for a finished one, whose outcome or round names only the

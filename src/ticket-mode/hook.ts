@@ -10,7 +10,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { checkGate } from "./hook/check-gate.ts";
 import { ciWaitRefusal } from "./hook/ci-wait.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
-import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull, type OpenedPull } from "./opened-record.ts";
+import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull, type OpenedPull } from "./pull-reading/opened-record.ts";
 import { readCreated, createdTicketOf } from "./run-filing/writer.ts";
 import { mayRun, readCommand } from "./shell-reading/unread-commands.ts";
 import { zshSyntaxRefusal } from "./shell-reading/zsh-syntax.ts";

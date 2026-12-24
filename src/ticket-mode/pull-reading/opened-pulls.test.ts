@@ -4,12 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "./pool-fixture.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port/reviewer-port.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { replace, type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { finish } from "./queue/queue-transitions.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { finish } from "../queue/queue-transitions.ts";
 
 const CRASHED = { kind: "crashed", reason: "the pool restarted while it was running" } as const;
 const SECTION = "## Pull requests already opened for this ticket";
