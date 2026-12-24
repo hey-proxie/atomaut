@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
 import type { ReleaseWorld } from "./release-world.ts";
 import { realWorld } from "./release-world-real.ts";
 import { memoryWorld } from "./release-world-memory.ts";
@@ -38,10 +39,10 @@ function sceneOf(world: ReleaseWorld): Scene {
   world.init(work);
   release(world, work, "1.0.0");
   const mirror = join(root, "repo.git");
-  world.exec("git", ["clone", "--bare", "--quiet", "--", work, mirror], {});
+  world.exec("git", ["clone", "--bare", "--quiet", "--", work, mirror], { env: sandboxGitEnv() });
   world.clone(work, join(root, "tool"));
   release(world, work, "2.0.0");
-  const git = (args: string[]): string => String(world.exec("git", ["-C", mirror, ...args], { encoding: "utf8", stdio: "pipe" }));
+  const git = (args: string[]): string => String(world.exec("git", ["-C", mirror, ...args], { encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" }));
   return { world, root, work, mirror, tool: join(root, "tool"), git };
 }
 

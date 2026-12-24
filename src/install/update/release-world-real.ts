@@ -1,5 +1,6 @@
 /** module: test support. The {@link ReleaseWorld} of real programs: what the end-to-end tests of the update run on, and what the stand-in is held to. */
 import { execFileSync, spawnSync } from "node:child_process";
+import { dirname } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import type { ReleaseWorld } from "./release-world.ts";
@@ -12,7 +13,7 @@ const gitIn = (cwd: string) => (args: string[]): string => execFileSync("git", a
 export const realWorld = (): ReleaseWorld => ({
   exec: execFileSync, gitIn, init, commit,
   tag: (work, name) => { gitIn(work)(["tag", name]); },
-  clone: (work, dir) => { execFileSync("git", ["clone", "--quiet", work, dir], { env: ENV, stdio: "pipe" }); },
+  clone: (work, dir) => { execFileSync("git", ["clone", "--quiet", work, dir], { cwd: dirname(work), env: ENV, stdio: "pipe" }); },
   serve: startReleaseServer,
   publish: publishUiAsset,
 });
