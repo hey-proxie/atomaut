@@ -50,8 +50,14 @@ function ofDrops(key: string, log: readonly RunEvent[], now: number): BoardSigna
 /** The signals of the held decisions in the `log` of ticket `key` that a merge passed. `board` holds the time now and the run's entry, while whose pull requests stay open the open decision is left out: it can still get its round there. */
 function ofHeld(key: string, log: readonly RunEvent[], board: Readonly<{ entry: Entry | undefined; now: number }>): BoardSignal[] {
   const { open, passed } = heldDecisionsOf(log);
-  const answerable = board.entry?.decisionsPending !== undefined && openPulls(board.entry).length > 0;
+  const answerable = canStillAnswer(board.entry);
   return [...passed, ...(open === null || answerable ? [] : [open])].flatMap((held) => heldSignal(key, held, board.now));
+}
+
+/** Whether the run on `entry`, or the one its talk session stands in for, still has the mark and a pull request open to get its round on. */
+function canStillAnswer(entry: Entry | undefined): boolean {
+  const run = entry?.talkFrom ?? entry;
+  return run?.decisionsPending !== undefined && openPulls(run).length > 0;
 }
 
 /** The signal of the `held` decision of ticket `key`, dated by the last merge it saw, or none when no pull request merged in the window before `now`. */

@@ -14,8 +14,10 @@ import { decisionsRound } from "../queue/queue-decisions.ts";
 import { dismiss, find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { rechoose } from "../queue/queue-rechoose.ts";
-import { recordPullStates } from "../queue/queue-transitions.ts";
+import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
+import { feedbackRound, recordPullStates } from "../queue/queue-transitions.ts";
 import { logEvent, type RoundCause } from "../queue/run-log.ts";
+import { talk } from "../queue/talk.ts";
 import { droppedRoundSignals } from "./detect.ts";
 
 const KEY = "HEY-299";
@@ -112,4 +114,25 @@ test("HEY-348: the board lists it until the filing pass has filed its ticket", a
   assert.match(tracker.ticketOf("FAKE-1")?.description ?? "", new RegExp(`${DECISION}[\\s\\S]*Detector target: round-not-done ${PULL} decisions`));
   await syncBoardSignals(ctx, source);
   assert.deepEqual(loadSignals(stateDir), []);
+});
+
+test("HEY-348: a talk session on a run that can still get its round on another pull request lists nothing", () => {
+  const first = merge(held(PARKED, [PULL, OTHER]));
+  const talking = talk(replace(first, KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined })), KEY, LATER);
+  assert.equal(find(talking, KEY)?.talk, true);
+  assert.deepEqual(signalsOf(talking), []);
+});
+
+/** A round `feedbackRound` queues on a run that holds a decision, of the `kind` given, is dropped by a merge before it starts: one item that names the decision. */
+function assertDroppedRoundNamesDecision(kind: Readonly<{ stateOnly: boolean }>): void {
+  const watched = replace(held(), KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined, watched: true }));
+  const queued = feedbackRound(watched, KEY, "the gate is red", HELD + 1, undefined, kind);
+  const [item, ...rest] = signalsOf(settleRoundPulls(queued, KEY, { [PULL]: "merged" }, MERGED));
+  assert.deepEqual(rest, []);
+  assert.match(item.reason, new RegExp(`the decisions round was dropped .*"${DECISION}"`));
+}
+
+test("HEY-348: a round queued after a held decision and dropped before it started names the decision, a checks round's too", () => {
+  assertDroppedRoundNamesDecision({ stateOnly: true });
+  assertDroppedRoundNamesDecision({ stateOnly: false });
 });

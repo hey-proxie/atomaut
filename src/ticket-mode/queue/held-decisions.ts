@@ -17,11 +17,14 @@ export type HeldDecisions = Readonly<{ open: HeldDecision | null; passed: readon
 /** The causes of a `round` event that briefs no worker with a change of the Decisions. */
 const BRIEFS_NO_WORKER: ReadonlySet<RoundCause> = new Set(["rereview", "talk", "standoff-planner", "cap-planner", "cycle-planner"]);
 
+/** Whether `event` is a `round` whose worker is briefed with a change of the Decisions. */
+export const briefsWorker = (event: RunEvent): boolean => event.kind === "round" && !BRIEFS_NO_WORKER.has(event.cause);
+
 /** Whether `event` queued a run whose worker is given the ticket's present text. A `requeued` event marked `next` only stores a choice for a later round, and queues nothing. */
 const queuesRun = (event: RunEvent): boolean => event.kind === "queued" || (event.kind === "requeued" && event.next !== true);
 
 /** Whether `event` ends a held decision with nothing left to list: it was taken back, or a worker's round answers it. */
-const answers = (event: RunEvent): boolean => (event.kind === "decision-held" && event.step === "cleared") || (event.kind === "round" && !BRIEFS_NO_WORKER.has(event.cause));
+const answers = (event: RunEvent): boolean => (event.kind === "decision-held" && event.step === "cleared") || briefsWorker(event);
 
 /** The held decisions of the ticket whose run log is `log`. */
 export const heldDecisionsOf = (log: readonly RunEvent[]): HeldDecisions => log.reduce(walked, { open: null, passed: [] });
