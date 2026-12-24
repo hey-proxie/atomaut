@@ -32,6 +32,12 @@ test("a run whose tests all passed, red for what a test file left behind, names 
   assert.match(said, /^private-tmp: 1 test file\(s\) left something.*\n {2}src\/a\.test\.ts left 1 in its TMPDIR: made-aLgV23/);
 });
 
+test("a run with failing tests names those first, and the test file that left something behind after them", () => {
+  const said = excerpt(stamped("private-tmp: 1 test file(s) left something in their private TMPDIR (removed with the run):", "  src/a.test.ts left 1 in its TMPDIR: made-aLgV23; made-aLgV23: directory of 1 entry",
+    "### [F01] src/b.test.ts > the one that fails", '  "message": "expected 1 to be 2",', "##[error]Process completed with exit code 1."));
+  assert.match(said, /^failing tests \(1\):\n- src\/b\.test\.ts > the one that fails\n(.*\n)*.*expected 1 to be 2\n(.*\n)*private-tmp: 1 test file\(s\) left something/);
+});
+
 test("any other log gives its ::error lines and the last lines before the step failed, and none after", () => {
   const said = excerpt(stamped(...Array.from({ length: 60 }, (_, at) => `line ${at}`), "::error file=a.ts::bad thing", "##[error]Process completed with exit code 2.", "Post job cleanup."));
   assert.match(said, /::error file=a\.ts::bad thing/);
