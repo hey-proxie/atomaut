@@ -15,7 +15,7 @@ import { escalationItem, escalationReason, questionEscalation, questionText } fr
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
 import { copyRefusedPlan, freshPlannerLeft, requeueFreshPlanner } from "../pool-replan-once.ts";
-import { cloneRefusal, mergeWaits, type Order, parseOrder, unknownRepos } from "../batch-order.ts";
+import { cloneRefusal, mergeWaits, type Order, parseOrder, unknownRepos } from "../plan-claims/batch-order.ts";
 import { type RoundEnd } from "../outcomes/round-end.ts";
 import { type HostRepository } from "../../plugins/contracts/code-host.ts";
 import { cloneOnDemand, organisationOf } from "../pool-org-repos.ts";

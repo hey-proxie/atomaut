@@ -22,7 +22,7 @@ import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
-import { stampedPlan } from "../plan-stamp.ts";
+import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { learnsLine } from "../board-view/ticket-change.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";

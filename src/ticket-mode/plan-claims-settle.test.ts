@@ -16,7 +16,7 @@ import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./path-claims.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
 
 const fake = createFakeTracker();
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

@@ -10,7 +10,7 @@ import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { byIdentifier, type Entry, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
-import { regionClaimsOf } from "../region-claims.ts";
+import { regionClaimsOf } from "../plan-claims/region-claims.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { priorityRank } from "../start-order/order.ts";
 

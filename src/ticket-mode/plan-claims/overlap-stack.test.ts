@@ -2,18 +2,18 @@
 // no-token: gh -- A11-374: the hold knows a run's files without a plan; HEY-184: overlap holds a run until the run it overlaps merges, and only a run recorded as stacked keeps its stack
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePullUrl } from "../plugins/fakes/code-host.ts";
-import { overlapWait } from "./board-view/overlap-hold.ts";
-import { overlapStackOf } from "./board-view/overlap-stack.ts";
-import { stackNote, stackedOn, waitNote } from "./board-view/pull-status-and-notes.ts";
-import { keysWithStackAbove, stackedOnItNote } from "./board-view/stack-wait.ts";
-import { waitsOn } from "./board-view/pull-status-and-notes.ts";
-import { nextStarts } from "./queue-store/queue.ts";
-import { dropSettledOverlapStacks } from "./queue/queue-overlap-stack.ts";
-import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import { overlapWait } from "../board-view/overlap-hold.ts";
+import { overlapStackOf } from "../board-view/overlap-stack.ts";
+import { stackNote, stackedOn, waitNote } from "../board-view/pull-status-and-notes.ts";
+import { keysWithStackAbove, stackedOnItNote } from "../board-view/stack-wait.ts";
+import { waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { nextStarts } from "../queue-store/queue.ts";
+import { dropSettledOverlapStacks } from "../queue/queue-overlap-stack.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { regionClaimsOf } from "./region-claims.ts";
-import { briefText } from "./worker-files/worker-files.ts";
-import type { Ticket } from "./ticket-source/source.ts";
+import { briefText } from "../worker-files/worker-files.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;

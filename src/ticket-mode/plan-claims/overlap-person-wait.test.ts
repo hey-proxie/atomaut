@@ -2,10 +2,10 @@
 // no-token: gh -- the queue and the board's words, in memory; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heldClaims, holderClaimOf, overlapWait } from "./board-view/overlap-hold.ts";
-import { waitsOnPerson } from "./board-view/person-wait.ts";
-import { runStatus, waitNote } from "./board-view/pull-status-and-notes.ts";
-import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
+import { heldClaims, holderClaimOf, overlapWait } from "../board-view/overlap-hold.ts";
+import { waitsOnPerson } from "../board-view/person-wait.ts";
+import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
+import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 
 const REPO = "agent-org";
 const ASK = "check needs_attention hourly for the next 24 hours";

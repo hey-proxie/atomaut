@@ -12,7 +12,7 @@ import { isPlanning, log, messageOf, runPlace, update } from "./pool-state.ts";
 import { worktreesIn } from "./pool-paths.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import type { Git } from "./worktree-ready/worktree.ts";
-import { regionClaimsOf } from "./region-claims.ts";
+import { regionClaimsOf } from "./plan-claims/region-claims.ts";
 import { remoteHead } from "./stacked-pulls/stack-rebase.ts";
 import { DEFAULT_BRANCH_REFS, declaredPaths } from "./generated-files/read.ts";
 import { withinTime } from "../install/time-limit.ts";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { findingsSection, parseStamp, stampedPlan, unnamedIn, urlsNamedIn, type PlanStamp } from "./plan-stamp.ts";
 import { parsePaths } from "./overlap.ts";
 import { planDecisionsOf } from "./plan-decisions.ts";
-import { descriptionHash } from "./ticket-source/ticket-read.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 
 const DESCRIPTION = "# The ticket\n\n## Paths\n\n- `atomaut:not/a/plan.ts`\n\n> a quoted line\n\n```sh\nnpm test\n```\n\nTrailing  ";
 const stamp = (over: Partial<PlanStamp> = {}): PlanStamp => ({ updatedAt: "2026-10-21T09:30:00.000Z", hash: descriptionHash(DESCRIPTION), files: ["A-1-0001-plan-x.md", "A-1-adr-0001-y.md"], description: DESCRIPTION, ...over });

@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { messageOf } from "../pool-state.ts";
 import { FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { findingsMiss, findingsRefusal, retriedUrls } from "../blocker-findings-check.ts";
+import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/blocker-findings-check.ts";
 import { accountRefusal, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths } from "../path-claims.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
 import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Move, plannedMoves } from "../after-merge-move.ts";
 import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
@@ -16,7 +16,7 @@ import { type FormatRefusal, formatRefusalOf } from "../pool-plan-send-back.ts";
 import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { missingBehaviour } from "../ticket-source/open-decisions.ts";
-import { statesConflict, ticketDecisionsDefect } from "../plan-ticket-decisions.ts";
+import { statesConflict, ticketDecisionsDefect } from "../plan-claims/plan-ticket-decisions.ts";
 
 /**
  * What a plan is checked against besides its files being plain markdown: the pull requests its brief listed and the addresses the stop hook's one automatic retry named for them (A11-207), and the paths other

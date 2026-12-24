@@ -1,9 +1,9 @@
 /** Reads the plan files a ticket holds: the text of each, the stamp of the plan a run was written against, and the plan files the tracker holds for it. */
 import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { planDecisionsOf } from "../plan-decisions.ts";
-import { parseStamp, urlsNamedIn } from "../plan-stamp.ts";
-import { stepSectionText } from "../plan-step-sections.ts";
+import { planDecisionsOf } from "../plan-claims/plan-decisions.ts";
+import { parseStamp, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
+import { stepSectionText } from "../plan-claims/plan-step-sections.ts";
 import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";

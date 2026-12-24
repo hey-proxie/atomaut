@@ -7,13 +7,13 @@
 import type { DenyRule } from "../settings/settings.ts";
 import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
-import { claimsText, type HeldClaim } from "../path-claims.ts";
+import { claimsText, type HeldClaim } from "../plan-claims/path-claims.ts";
 import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
 import { quoted, connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { PLANNER_EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
-import { BLOCKED_BY_RULE } from "../plan-blockers.ts";
+import { BLOCKED_BY_RULE } from "../plan-claims/plan-blockers.ts";
 import { MOVE_RULE } from "../after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";

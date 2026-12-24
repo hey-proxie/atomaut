@@ -2,8 +2,8 @@
 // no-token: gh -- texts in, texts out; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
-import { heldClaims } from "./board-view/overlap-hold.ts";
+import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { heldClaims } from "../board-view/overlap-hold.ts";
 import { parseOrder } from "./batch-order.ts";
 import { claimsRetryAsk, claimsText, folderClaimAsk, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";
 

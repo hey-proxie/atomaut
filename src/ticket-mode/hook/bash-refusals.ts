@@ -16,7 +16,7 @@ import { DECISIONS_ROUND_FILE } from "../decisions-files.ts";
 import { IDLE_FILL_FILE } from "../idle-fill/ledger.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../local-review-record.ts";
 import { OPERATOR_LEDGER_FILE } from "../operator/ledger.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "../path-claims.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "../plan-claims/path-claims.ts";
 import { MOVED_TICKETS_FILE } from "../repo-holds/move-record.ts";
 import { FILING_FILE } from "../run-filing/file.ts";
 import { STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../standoff-files.ts";

@@ -2,7 +2,7 @@
 // no-token: gh -- pure builders
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HeldClaim } from "./path-claims.ts";
+import type { HeldClaim } from "./plan-claims/path-claims.ts";
 import { batchPlanBriefText, planBriefText } from "./worker-files/worker-files.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 

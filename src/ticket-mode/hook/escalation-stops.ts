@@ -2,7 +2,7 @@
  * The stops that name the escalation list: a `needs-human` outcome, a working outcome's session wait, or a planner's question, each of which must name an item of the list a person answers.
  */
 import { join } from "node:path";
-import { parseFindingsGiven } from "../blocker-findings-check.ts";
+import { parseFindingsGiven } from "../plan-claims/blocker-findings-check.ts";
 import { escalationItem, offListRefusal, questionEscalation } from "../escalation.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import type { Wait } from "../wait-on/wait-types.ts";

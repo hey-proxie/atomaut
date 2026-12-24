@@ -4,8 +4,8 @@
  */
 import { diffLines } from "../board-view/ticket-change.ts";
 import type { DiffLine } from "../board-view/ticket-change.ts";
-import { lineForm } from "../blocker-findings-check.ts";
-import { FINDINGS_HEADING } from "../plan-stamp.ts";
+import { lineForm } from "../plan-claims/blocker-findings-check.ts";
+import { FINDINGS_HEADING } from "../plan-claims/plan-stamp.ts";
 import type { Blocker, PullState } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 

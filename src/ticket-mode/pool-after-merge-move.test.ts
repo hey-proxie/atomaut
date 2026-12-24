@@ -14,7 +14,7 @@ import { ATTACH_WAITS_MS } from "./outside-calls/attach-retry.ts";
 import { MOVED_HEADING } from "./after-merge-move.ts";
 import { afterMergeLines } from "./brief-text/done-when.ts";
 import { dateOf } from "./pool-answer.ts";
-import { parseStamp } from "./plan-stamp.ts";
+import { parseStamp } from "./plan-claims/plan-stamp.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
