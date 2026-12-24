@@ -452,7 +452,6 @@ describe("main", () => {
 describe("polls that fail (HEY-364)", () => {
   const LOST = () => new TypeError("fetch failed");
 
-  /** What the listener says over a run whose first `lost` polls fail, `apartMs` apart on its clock, and whose next one succeeds. */
   async function saidOver(lost: number, apartMs: number): Promise<string[]> {
     const telegram = fakeTelegram({ script: Array.from({ length: lost }, LOST), stopAfter: lost + 2 });
     const logs: string[] = [];

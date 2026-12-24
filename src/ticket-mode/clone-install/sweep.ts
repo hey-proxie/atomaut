@@ -8,7 +8,9 @@
  * BEFORE THE CLONES, the sweep runs `project-checkout/mover.ts`'s pass: a project's checkout whose declared `beforeTick` nothing runs is moved by the board (HEY-247), so the "a mover moves it" that stands the refresh aside is true.
  */
 import { execFile } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { messageOf } from "../../lib/attempt.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { realLocation } from "../../lib/real-location.ts";
@@ -24,8 +26,14 @@ export const CLONE_INSTALL_MS = 600_000;
 /** An install that runs longer than this is ended: a registry that stalls must not hold the sweep for good. */
 const INSTALL_TIMEOUT_MS = 15 * 60_000;
 
+/** How long a failure waits before the board is asked whether it is stopping: its signal and the end of the child it killed arrive together, in either order. */
+const STOP_SIGNAL_MS = 500;
+
+/** Whether the board has been told to stop, and the wait for its signal to be taken. */
+type BoardStop = Readonly<{ isStopping: () => boolean; settle: () => Promise<unknown> }>;
+
 /** What the sweep acts on: the `clones` by repository, `refresh` (how a refresh reaches git, pnpm, the registry and the host's projects), `projectCheckouts` (the pass that moves each project's checkout, HEY-247), and `say`, where a line goes. */
-export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, string>>; refresh?: RefreshDeps; projectCheckouts?: () => Promise<void>; say?: (line: string) => void }>;
+export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, string>>; refresh?: RefreshDeps; projectCheckouts?: () => Promise<void>; say?: (line: string) => void } & Partial<BoardStop>>;
 
 /**
  * The sweep over `deps`, for `startFeedbackSweeps`.
@@ -34,25 +42,36 @@ export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, 
  * @param deps.refresh the refresh seams
  * @param deps.projectCheckouts the project-checkout pass, which runs first (this machine's when absent)
  * @param deps.say where a line goes
+ * @param deps.isStopping whether the board has been told to stop (never, when absent)
+ * @param deps.settle the wait before that is asked of a failure
  * @returns the sweep, which settles when every clone has been gone through
  */
-export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectCheckouts = projectCheckoutPass(), say = log }: CloneInstallDeps): () => Promise<void> {
+export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectCheckouts = projectCheckoutPass(), say = log, isStopping = () => false, settle = () => sleep(STOP_SIGNAL_MS) }: CloneInstallDeps): () => Promise<void> {
   const sayOnce = onceSaid(say);
+  const stop: BoardStop = { isStopping, settle };
   return async () => {
-    sayOnce("(project checkouts)", await projectCheckouts().then(() => null, (error: unknown) => `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`));
-    for (const [repo, clone] of Object.entries(clones())) sayOnce(repo, await lineOf(repo, clone, refresh));
+    sayOnce("(project checkouts)", await projectCheckouts().then(() => null, (error: unknown) => failureLine(stop, `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`)));
+    for (const [repo, clone] of Object.entries(clones())) sayOnce(repo, await lineOf({ repo, clone, refresh, stop }));
   };
 }
 
 /**
  * The line for the refresh of `clone`, `null` for `current`, with a throw as a `failed` line.
- * @param repo the repository's name
- * @param clone the clone's folder
- * @param refresh the refresh seams
+ * @param sweeping the clone and how it is refreshed
+ * @param sweeping.repo the repository's name
+ * @param sweeping.clone the clone's folder
+ * @param sweeping.refresh the refresh seams
+ * @param sweeping.stop whether the board is stopping
  */
-async function lineOf(repo: string, clone: string, refresh: RefreshDeps): Promise<string | null> {
-  const done = await refreshClone(repo, clone, refresh).catch((error: unknown) => ({ kind: "failed" as const, line: `clone-install: ${repo}: failed: ${messageOf(error).split("\n")[0]}` }));
+async function lineOf({ repo, clone, refresh, stop }: Readonly<{ repo: string; clone: string; refresh: RefreshDeps; stop: BoardStop }>): Promise<string | null> {
+  const done = await refreshClone(repo, clone, refresh).catch(async (error: unknown) => ({ kind: "failed" as const, line: await failureLine(stop, `clone-install: ${repo}: failed: ${messageOf(error).split("\n")[0]}`) }));
   return done.kind === "current" ? null : done.line;
+}
+
+/** The `line` of a failure as it is, or as info when `isStopping` says, once `settle` has waited, that the board's own stop ended what failed (HEY-364). */
+async function failureLine({ isStopping, settle }: BoardStop, line: string): Promise<string> {
+  await settle();
+  return isStopping() ? levelLine(`${line} (cut off by the board's stop)`, "info") : line;
 }
 
 /** A `say` for a clone's line that says it when it differs from the last one said for that clone. A `null` line forgets it. */

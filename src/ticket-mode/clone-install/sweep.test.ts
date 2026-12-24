@@ -34,6 +34,13 @@ async function stderrDuring(work: () => Promise<void>): Promise<string[]> {
   return said;
 }
 
+/** What the sweep says of a clone whose fetch fails, on a board that `isStopping` answers for. */
+async function saidOfAFailedFetch(isStopping: () => boolean): Promise<string[]> {
+  const said: string[] = [];
+  await cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: fake([]), projectCheckouts: noProjectCheckouts, say: (line) => said.push(line), isStopping, settle: async () => {} })();
+  return said;
+}
+
 /**
  * Deps whose git answers by clone path: a clone at `/r/down` throws, the others hold a lockfile.
  * @param installs where the folder of each install is recorded
@@ -84,4 +91,9 @@ test("HEY-247: the project-checkout pass runs before the clones, and a pass that
   assert.equal(order[0], "project");
   assert.ok(order.includes("clone"), "the clones went after the pass threw");
   assert.deepEqual(said.filter((line) => line.includes("project checkouts")), ["clone-install: the project checkouts could not be moved: git is gone"]);
+});
+
+test("HEY-364: a fetch the board's own stop ended is no failure, and the same line at any other time stays as it was", async () => {
+  assert.deepEqual(await saidOfAFailedFetch(() => true), ["clone-install: down: failed: could not resolve host (cut off by the board's stop) level=info"]);
+  assert.deepEqual(await saidOfAFailedFetch(() => false), ["clone-install: down: failed: could not resolve host"]);
 });

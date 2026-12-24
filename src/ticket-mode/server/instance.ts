@@ -41,7 +41,7 @@ type Health = ReturnType<typeof startHealth>;
 type Served = ReturnType<typeof servedFigures>;
 
 /** What the instance sets only once it is serving, and what is read of it before then. */
-export type Live = { thread: ReturnType<typeof startBoardThread> | null; stopHints: () => void };
+export type Live = { thread: ReturnType<typeof startBoardThread> | null; stopHints: () => void; isStopping: boolean };
 
 /** A made instance, not yet serving. */
 export type Instance = Readonly<{ settings: TicketSettings; health: Health; board: Board; boardDeps: BoardDeps; jobserver: Jobserver; live: Live }>;
@@ -61,7 +61,7 @@ type Plugins = Awaited<ReturnType<typeof activateForBoard>>;
  */
 export async function makeInstance(settings: TicketSettings, { load, health }: Readonly<{ load: BoardLoad; health: Health }>): Promise<Instance> {
   const plugins = await activateForBoard(settings);
-  const live: Live = { thread: null, stopHints: () => undefined };
+  const live: Live = { thread: null, stopHints: () => undefined, isStopping: false };
   const served = servedFigures();
   const { boardDeps, jobserver } = boardDepsOf(settings, plugins, { load, served, live, board: () => board });
   const board: Board = createBoard(boardDeps);

@@ -7,60 +7,29 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
 import { connect, createServer, type Server } from "node:net";
-import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stringify } from "yaml";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { writeStoreFiles } from "./install.ts";
+import { binary, startStores, stopAll, vector } from "./idle-connections-fixture.ts";
 import { receiveConfig } from "./render.ts";
 import { freePort, until, WAIT_MS } from "./store-fixture.ts";
 
-const binary = process.env.ATOMAUT_VECTOR_BIN;
 const skip = process.env.ATOMAUT_HOST_TESTS === "1" && binary !== undefined ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";
 
 /** Longer than the 90 s Vector keeps an idle connection. */
 const IDLE_MS = 95_000;
 const SENDING_MS = 56_000;
-/** The race is a millisecond or two wide, so several stand-ins sit a millisecond apart around the 2 s between Vector's sends. */
-const RACING_MS = [1996, 1997, 1998, 1999, 2000, 2001];
+/** The race is a millisecond or two wide and each stand-in meets it now and then, so they sit a millisecond apart over the range where it was met. */
+const RACING_MS = Array.from({ length: 23 }, (_, at) => 1986 + at);
 const PATIENT_MS = 30_000;
 
-const project = `atomaut-monitoring-idle-${process.pid}`;
-const children: ChildProcess[] = [];
 const servers: Server[] = [];
-let isStarted = false;
 
 after(() => {
-  for (const child of children) child.kill();
+  stopAll();
   for (const server of servers) server.close();
-  if (isStarted) execFileSync("docker", ["compose", "--project-name", project, "down", "--volumes"], { stdio: "ignore" });
 });
-
-/** The ports of the two stores, started from the installed compose file. */
-async function startStores(): Promise<number[]> {
-  const dir = tmpDir("monitoring-idle-");
-  writeStoreFiles(dir, process.getuid?.() ?? 0);
-  const [logs, metrics] = [await freePort(), await freePort()];
-  const env = { ...process.env, MONITORING_UID: String(process.getuid?.()), MONITORING_LOGS_PORT: String(logs), MONITORING_METRICS_PORT: String(metrics) };
-  isStarted = true;
-  execFileSync("docker", ["compose", "--project-name", project, "--project-directory", dir, "--file", join(dir, "compose.yaml"), "up", "--detach", "victorialogs", "victoriametrics"], { env, stdio: "ignore" });
-  for (const port of [logs, metrics]) await until("a store answers", async () => (await fetch(`http://127.0.0.1:${port}/health`)).ok);
-  return [logs, metrics];
-}
-
-/** Vector with the configuration `yaml`, and what it has written to stderr so far. */
-function vector(yaml: string): () => string {
-  const config = join(tmpDir("vector-idle-"), "vector.yaml");
-  writeFileSync(config, yaml);
-  const child = spawn(binary ?? "", ["--config", config], { stdio: ["ignore", "ignore", "pipe"] });
-  children.push(child);
-  let said = "";
-  child.stderr.on("data", (chunk) => { said += String(chunk); });
-  return () => said;
-}
 
 /** The ports of the two receivers a shipping host's tunnel ends at. */
 async function startReceivers(): Promise<number[]> {
@@ -78,16 +47,24 @@ const isListening = (port: number): Promise<boolean> =>
   });
 
 /** Whether the server on `port`, asked once, still holds the connection {@link IDLE_MS} after. */
-function holdsIdle(port: number): Promise<boolean> {
-  return new Promise((done, fail) => {
-    let isAnswered = false;
-    const socket = connect(port, "127.0.0.1", () => socket.write("GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
-    const finish = (held: boolean) => { clearTimeout(timer); socket.destroy(); return isAnswered ? done(held) : fail(new Error(`no answer from port ${port}`)); };
-    const timer = setTimeout(() => finish(true), IDLE_MS);
-    socket.on("data", () => { isAnswered = true; });
-    socket.on("close", () => finish(false));
-    socket.on("error", () => finish(false));
+async function holdsIdle(port: number): Promise<boolean> {
+  const socket = connect(port, "127.0.0.1", () => socket.write("GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+  socket.on("error", () => socket.destroy());
+  await new Promise((done, fail) => {
+    socket.once("data", done);
+    socket.once("close", () => fail(new Error(`no answer from port ${port}`)));
   });
+  await sleep(IDLE_MS);
+  const isHeld = !socket.readableEnded && !socket.destroyed;
+  socket.destroy();
+  return isHeld;
+}
+
+/** What Vector says while it writes a line every 2 s to a stand-in that closes at each of `idleMs`, each under a sink named for it. */
+async function sendingTo(idleMs: readonly number[]): Promise<() => string> {
+  const sinks = await Promise.all(idleMs.map(async (ms) => [`closes_at_${ms}`, { type: "http", inputs: ["lines"], uri: `http://127.0.0.1:${await standIn(ms)}/`,
+    encoding: { codec: "json" }, healthcheck: { enabled: false }, batch: { max_events: 1 } }] as const));
+  return vector(stringify({ data_dir: tmpDir("vector-send-"), sources: { lines: { type: "demo_logs", format: "json", interval: 2 } }, sinks: Object.fromEntries(sinks) }));
 }
 
 /** The port of a receiver that answers each request and closes the connection once it has been idle for `idleMs`. */
@@ -104,13 +81,6 @@ async function standIn(idleMs: number): Promise<number> {
   servers.push(server);
   await new Promise<void>((done) => { server.listen(0, "127.0.0.1", done); });
   return (server.address() as { port: number }).port;
-}
-
-/** What Vector says while it writes a line every 2 s to a stand-in that closes at each of `idleMs`, each under a sink named for it. */
-async function sendingTo(idleMs: readonly number[]): Promise<() => string> {
-  const sinks = await Promise.all(idleMs.map(async (ms) => [`closes_at_${ms}`, { type: "http", inputs: ["lines"], uri: `http://127.0.0.1:${await standIn(ms)}/`,
-    encoding: { codec: "json" }, healthcheck: { enabled: false }, batch: { max_events: 1 } }] as const));
-  return vector(stringify({ data_dir: tmpDir("vector-send-"), sources: { lines: { type: "demo_logs", format: "json", interval: 2 } }, sinks: Object.fromEntries(sinks) }));
 }
 
 const RETRY = /Retrying after error.*client error \(SendRequest\)|client error \(SendRequest\).*Retrying/;

@@ -9,7 +9,7 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { isToolVersion, LATEST } from "../../lib/release-tag.ts";
 import { defaultServiceDeps, ioWeightWarning, keepRunsSlice, registerService, reloadService, restartService, serviceState, type ServiceDeps } from "../service.ts";
-import { hostFilePath, readOrNull, TOOL_ROOT } from "../paths.ts";
+import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
 import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "../instance-queue.ts";
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";

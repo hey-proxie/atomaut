@@ -239,20 +239,33 @@ type Hearing = { good: () => void; failed: (reason: string) => void };
  * @param log where log lines go
  */
 function hearingOn(now: () => number, log: (line: string) => void): Hearing {
-  const heard = { goodAt: now(), isSaid: false };
-  const minutes = (): number => Math.floor((now() - heard.goodAt) / MS_PER_MINUTE);
+  let heard: Heard = { goodAt: now(), isSaid: false };
   return {
-    good: () => {
-      if (heard.isSaid) log(`polls work again, after ${minutes()} minutes without a good one level=info`);
-      Object.assign(heard, { goodAt: now(), isSaid: false });
-    },
-    failed: (reason) => {
-      if (heard.isSaid || now() - heard.goodAt < DEAF_AFTER_MS) return;
-      heard.isSaid = true;
-      log(`no good poll for ${minutes()} minutes, so messages are not heard: ${reason} level=error`);
-    },
+    good: () => { heard = heardAgain(heard, now(), log); },
+    failed: (reason) => { heard = stillDeaf(heard, now(), () => log(deafLine(now() - heard.goodAt, reason))); },
   };
 }
+
+/** When the last good poll was, and whether it has been said that there is none. */
+type Heard = Readonly<{ goodAt: number; isSaid: boolean }>;
+
+/** What `heard` becomes with a good poll at `at`, after saying with `log` that polls work again when their loss was said. */
+function heardAgain(heard: Heard, at: number, log: (line: string) => void): Heard {
+  if (heard.isSaid) log(`polls work again, after ${minutesIn(at - heard.goodAt)} minutes without a good one level=info`);
+  return { goodAt: at, isSaid: false };
+}
+
+/** What `heard` becomes with a failed poll at `at`, after having `sayIt` say, once, that there was no good one for {@link DEAF_AFTER_MS}. */
+function stillDeaf(heard: Heard, at: number, sayIt: () => void): Heard {
+  if (heard.isSaid || at - heard.goodAt < DEAF_AFTER_MS) return heard;
+  sayIt();
+  return { ...heard, isSaid: true };
+}
+
+const minutesIn = (ms: number): number => Math.floor(ms / MS_PER_MINUTE);
+
+/** What is said after `ms` without a good poll, the last one failing with `reason`. */
+const deafLine = (ms: number, reason: string): string => `no good poll for ${minutesIn(ms)} minutes, so messages are not heard: ${reason} level=error`;
 
 /** What each turn of the listener's loop works with. */
 type Polling = { provider: PollingProvider; offsets: ListenOptions["offsets"]; parts: Parameters<typeof handleBatch>[1]; signal: ListenOptions["signal"] };

@@ -26,6 +26,9 @@ export const SHAPE_RULES = {
   runScope: /^agent-org-run-.*\.scope$/,
   statedError: / level=error$/,
   statedInfo: / level=info$/,
+  dockerQuiet: /^time="[^"]*" level=(debug|info|warning) /,
+  dockerError: /^time="[^"]*" level=(error|fatal|panic) /,
+  containerLink: /^(Interface "(br-|veth)[0-9a-f]+" not found\.|ERROR:Failed to get interface "(br-|veth)[0-9a-f]+" status:)/,
   terminalEpisode: /"event":"machine\.local\.(failed|recovered)"/,
 } as const;
 
@@ -47,11 +50,19 @@ type Line = Readonly<{ unit: string; line: string; event: string; priority: numb
 
 /** The level of the `line` that `unit` wrote, with its `event` and `priority`. A unit's failure and a priority of error are errors whatever the line states; else a stated level is believed, and only a line that states none is judged by its words. */
 function levelOf({ unit, line, event, priority }: Line): "info" | "error" {
+  if (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) return "info";
   const isFailure = event === "failed" || priority <= ERROR_PRIORITY;
-  if (SHAPE_RULES.statedError.test(line)) return "error";
-  if (SHAPE_RULES.statedInfo.test(line) || isTerminalEpisode(unit, line)) return isFailure ? "error" : "info";
+  if (saysItIsAnError(unit, line)) return "error";
+  if (saysItIsNone(unit, line)) return isFailure ? "error" : "info";
   return levelByWords({ unit, line, isFailure });
 }
+
+/** Whether the `line` of `unit` states that it is an error: at its end, or in docker's own `level=` field. */
+const saysItIsAnError = (unit: string, line: string): boolean => SHAPE_RULES.statedError.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerError.test(line));
+
+/** Whether the `line` of `unit` states that it is no error, or is one event of a terminal's episode, which is judged as a pair. */
+const saysItIsNone = (unit: string, line: string): boolean =>
+  SHAPE_RULES.statedInfo.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerQuiet.test(line)) || isTerminalEpisode(unit, line);
 
 /** The level of a `line` of `unit` that states none, where `isFailure` says systemd or its priority already calls it one. A page server's access line is judged by its status alone: the path it asks for may say "error". */
 function levelByWords({ unit, line, isFailure }: Readonly<{ unit: string; line: string; isFailure: boolean }>): "info" | "error" {

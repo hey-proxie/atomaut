@@ -107,21 +107,6 @@ test("HEY-141: the server sweeps the panes every minute", () => {
   assert.equal(swept.length, 1);
 });
 
-/** The board's log lines while `work` runs. */
-async function logged(work: () => Promise<void>): Promise<string[]> {
-  const said: string[] = [];
-  const restore = captureInto(said);
-  await work().finally(restore);
-  return said;
-}
-
-/** Send what the board writes to its log into `said`. Returns what puts the log back. */
-function captureInto(said: string[]): () => void {
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  return () => { process.stderr.write = write; };
-}
-
 test("HEY-143: a reviewer's pane is moved into a scope of its own, so that its peaks are measured", async () => {
   const made = capping();
   const seat = "reviewer-nbl-ui-netbox-7";
@@ -157,6 +142,21 @@ async function saidWhenHerdrRefuses(code: string): Promise<string[]> {
   };
   const pool = made.restart({ herdr, runScopes: fakeHost({}).seams });
   return (await logged(() => pool.tick())).filter((line) => line.includes("run scope not made"));
+}
+
+/** The board's log lines while `work` runs. */
+async function logged(work: () => Promise<void>): Promise<string[]> {
+  const said: string[] = [];
+  const restore = captureInto(said);
+  await work().finally(restore);
+  return said;
+}
+
+/** Send what the board writes to its log into `said`. Returns what puts the log back. */
+function captureInto(said: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 test("HEY-364: a pane that closed before its scope was made is one info line, without herdr's own JSON", async () => {

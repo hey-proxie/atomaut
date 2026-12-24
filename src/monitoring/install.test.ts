@@ -430,10 +430,10 @@ test("a failing unit that wrote no line does not read as \"No unit is failing\",
   assert.equal(noValue?.value, "It wrote no line of its own");
 });
 
+/** The minutes the `store` of the compose file keeps an idle connection, as its own flag says. */
+const idleMinutesOf = (store: Service): number => Number(/^-http\.idleConnTimeout=(\d+)m$/m.exec((store.command ?? []).join("\n"))?.[1]);
+
 test("HEY-364: both stores keep an idle connection longer than the 90 s Vector keeps one", () => {
-  for (const name of ["victorialogs", "victoriametrics"]) {
-    const flag = compose.services[name].command?.find((argument) => argument.startsWith("-http.idleConnTimeout="));
-    const minutes = Number(/=(\d+)m$/.exec(flag ?? "")?.[1]);
-    assert.ok(minutes * 60 > 90, `${name}: ${flag}`);
-  }
+  const { victorialogs, victoriametrics } = compose.services;
+  for (const store of [victorialogs, victoriametrics]) assert.ok(idleMinutesOf(store) * 60 > 90, (store.command ?? []).join(" "));
 });

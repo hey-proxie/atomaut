@@ -15,6 +15,10 @@ const TERMINAL = "atomaut-terminal.service";
 export const TERMINAL_FAILED = '{"time":"2026-12-24T15:54:17.288Z","event":"machine.local.failed","episode_id":"739d1fe5-6ecf-489e-b15c-f0bba275823b","operation":"snapshot","code":"refresh_failed","failures":1}';
 export const TERMINAL_RECOVERED = '{"time":"2026-12-24T15:54:17.439Z","event":"machine.local.recovered","episode_id":"739d1fe5-6ecf-489e-b15c-f0bba275823b"}';
 
+const DOCKER = "docker.service";
+const NETWORKD = "networkd-dispatcher.service";
+const docker = (level: string) => `time="2026-12-24T18:56:32.931079355Z" level=${level} msg="ShouldRestart failed, container will not be restarted" container=9485517e96c5 error="restart canceled" hasBeenManuallyStopped=true`;
+
 /** The real lines of HEY-364 that filled the error panels and are no error. */
 const QUIET: readonly [string, string][] = [
   [RUN_SCOPE, "Creating Scriptblock text (1 of 1): Set-StrictMode -Version Latest; throw 'failed'"],
@@ -29,11 +33,18 @@ const QUIET: readonly [string, string][] = [
   ["atomaut-auto-update.service", "herdr's opencode integration is not installed: this host has no opencode level=info"],
   [TERMINAL, TERMINAL_FAILED],
   [TERMINAL, TERMINAL_RECOVERED],
+  [DOCKER, docker("warning")],
+  [NETWORKD, 'Interface "br-1bf58d0625df" not found.'],
+  [NETWORKD, `ERROR:Failed to get interface "veth073023a" status: Command '['/usr/bin/networkctl', 'status', '--', 'veth073023a']' returned non-zero exit status 1.`],
+  ["atomaut-instance.service", "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch (cut off by the board's stop) level=info"],
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (its pane closed first); there is nothing to put in a scope level=info"],
 ];
 
 /** What the same programs still say as errors. */
 const LOUD: readonly [string, string][] = [
+  [DOCKER, docker("error")],
+  [NETWORKD, 'Interface "eth0" not found.'],
+  [INSTANCE, "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch"],
   [INSTANCE, "HEY-349: ejected from the merge queue: ui: the rerun did not pass (https://github.com/hey-proxie/atomaut/pull/2705) level=error"],
   ["a11ign-chairman-listen.service", "no good poll for 5 minutes, so messages are not heard: TypeError: fetch failed level=error"],
   [INSTANCE, "operator: run ended: 0 actions, 3 routed, 0 refused, $0.0000 on haiku (exit-nonzero) level=error"],
@@ -81,5 +92,6 @@ export const EVENT_CASES: readonly Readonly<{ name: string; fields: Record<strin
   { name: "a unit's failure that states info", fields: { message: "it failed level=info", MESSAGE_ID: FAILED_ID, USER_UNIT: "b.service" }, event: "failed", level: "error", unit: "b.service" },
   { name: "a priority of error that states info", fields: { message: "x level=info", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
   { name: "a terminal failure at a priority of error", fields: { message: TERMINAL_FAILED, PRIORITY: "3", _SYSTEMD_USER_UNIT: TERMINAL }, event: "log", level: "error", unit: TERMINAL },
+  { name: "the veth of an ended container, at a priority of error", fields: { message: 'Interface "veth073023a" not found.', PRIORITY: "3", _SYSTEMD_UNIT: NETWORKD }, event: "log", level: "info", unit: NETWORKD },
   { name: "a priority of error", fields: { message: "x", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
 ];
