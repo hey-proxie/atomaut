@@ -426,6 +426,7 @@ async function startFreshReviewer(ctx: PoolContext, cycle: VerdictCycle, record:
 /**
  * The re-review of a head with a review to answer, started because a person asked for it by hand (HEY-100, a request for a decision) or because a restart took its re-reviewer's pane (HEY-141, a block too): it waits for nothing new, and counts
  * no round. It quotes what has answered the review since it was posted, and goes on without the replies when they cannot be read, since the reviewer reads the pull request itself. THROWS for a head with no review to answer.
+ * It is told every changed line of the body (HEY-363): the sweep's selection of them would hand an asked-for re-review nothing while the run's round is queued.
  *
  * @param on the pool, its reviewer with none left on the pull request, and the pull request's address and state
  */

@@ -19,7 +19,7 @@ import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { settled } from "../pool-standoff-fixture.ts";
 import { reviewByHand } from "../pool-review-by-hand.ts";
-import { pullReviewsOf, reviewerLines, reviewNewHeads, VERDICT_RETRY_MS } from "../pool-reviewers.ts";
+import { pullReviewsOf, reviewerWordOn, reviewNewHeads, VERDICT_RETRY_MS } from "../pool-reviewers.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port.ts";
@@ -64,7 +64,7 @@ async function board({ held = true } = {}) {
   const entry = () => fixture.entry("NBF-1");
   const look = async (): Promise<string[]> => {
     await reviewNewHeads(live.ctx);
-    return held ? reviewerLines(live.ctx, entry(), [url]) : [];
+    return held ? (await reviewerWordOn(live.ctx, entry(), [url])).lines : [];
   };
   const signals = () => { syncReviewBlocks(live.ctx); return loadSignals(fixture.settings.stateDir); };
   const ref = { pr: url, head: HEAD };

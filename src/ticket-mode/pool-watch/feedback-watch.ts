@@ -9,14 +9,13 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { blockRoundLine, type StaleBlock } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { hintedReviewerLines, reviewerLines } from "../pool-reviewers.ts";
+import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers.ts";
 import { prepareStandoff } from "../pool-deciding.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { readFeedbackOf } from "../read-feedback.ts";
 import { settleQueuedRounds } from "../pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "../decision-rounds/settled-by-approval.ts";
 import { settleApprovedVerdictRounds } from "../decision-rounds/approved-verdict-rounds.ts";
-import { splitHeadKey } from "../reviewer-port.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
 import { readEach } from "../pool-reads.ts";
@@ -207,13 +206,13 @@ async function mergeBaseForUnwatched(pass: ReadRunPass, read: FeedbackRead): Pro
 type CheckedRun = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[]; checks: CheckAnswer }>;
 
 /**
- * The run as the queue holds it after the merge queue's removals were answered and the reviewer's lines read, with both, or undefined when the run stopped (its records kept, HEY-194). A reviewer's verdict is read by `reviewerLines`, which asks for a round only on requested changes; its reviews are not feedback here.
+ * The run as the queue holds it after the merge queue's removals were answered and the reviewer's lines read, with both, or undefined when the run stopped (its records kept, HEY-194). A reviewer's verdict is read by `reviewerWordOn`, which asks for a round only on requested changes; its reviews are not feedback here.
  * @param pass what the pass reads
  * @param checked the run as the pass answered its red checks
  */
 async function pastQueueAndReviewer(pass: ReadRunPass, checked: CheckedRun): Promise<ReviewedRun | undefined> {
   const removals = await answerQueue(pass.ctx, checked.entry, checked.open);
-  const { reviewer, verdicts } = await reviewerWord(pass, checked.entry);
+  const { lines: reviewer, requested: verdicts } = await reviewerWord(pass, checked.entry);
   const afterReviewer = finishedNow(pass.ctx, checked.entry);
   if (afterReviewer === undefined) {
     keepPassRecord(pass.ctx, checked.entry, { checks: checked.checks, removals });
@@ -222,19 +221,11 @@ async function pastQueueAndReviewer(pass: ReadRunPass, checked: CheckedRun): Pro
   return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer, verdicts };
 }
 
-/** What the reviewer asks of the run `entry`, when the board of `ctx` watches it, with the heads it requested changes on: a pass of one repository (a `scope`) reads its word alone. */
-async function reviewerWord({ ctx, scope }: ReadRunPass, entry: Entry): Promise<Pick<ReviewedRun, "reviewer" | "verdicts">> {
-  if (!isWatched(entry)) return { reviewer: [], verdicts: [] };
+/** What the reviewer asks of the run `entry`, when the board of `ctx` watches it: a pass of one repository (a `scope`) reads its word alone. */
+async function reviewerWord({ ctx, scope }: ReadRunPass, entry: Entry): Promise<ReviewerWord> {
+  if (!isWatched(entry)) return { lines: [], requested: [] };
   const urls = openPulls(entry).map(({ url }) => url);
-  const toldBefore = new Set(ctx.reviewerResumed);
-  const reviewer = scope === null ? await reviewerLines(ctx, entry, urls) : await hintedReviewerLines(ctx, urls);
-  return { reviewer, verdicts: toldSince(ctx, toldBefore, urls) };
-}
-
-/** The heads of `urls` whose requested changes the board `ctx` has asked a worker to answer since `before` held every head it had asked about: each is one line of the reviewer's word. */
-function toldSince(ctx: PoolContext, before: ReadonlySet<string>, urls: readonly string[]): ApprovedPull[] {
-  return [...ctx.reviewerResumed].filter((key) => !before.has(key)).map((key) => splitHeadKey(key))
-    .filter(({ url }) => urls.includes(url));
+  return scope === null ? await reviewerWordOn(ctx, entry, urls) : await hintedReviewerWord(ctx, urls);
 }
 
 /** A finished run's reads as the pass answered its merge queue and its reviewer: the run as the queue holds it, its readable and open pull requests, and the three answers. */
