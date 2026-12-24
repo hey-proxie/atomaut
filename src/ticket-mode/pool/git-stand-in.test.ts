@@ -18,7 +18,7 @@ test("the git stand-in answers the head, the branch, a ref, the remote's branche
   assert.equal(await ask("rev-parse", "--verify", "--quiet", "origin/main"), `${BASE_TIP}\n`);
   assert.equal(await ask("ls-remote", "origin", "refs/heads/main"), `${BASE_TIP}\trefs/heads/main\n`);
   assert.equal(await ask("ls-remote", "origin", "refs/heads/gone"), "");
-  assert.equal(await ask("ls-remote", "--symref", "origin", "HEAD"), "ref: refs/heads/main\tHEAD\n");
+  assert.equal(await ask("ls-remote", "--symref", "origin", "HEAD"), `ref: refs/heads/main\tHEAD\n${BASE_TIP}\tHEAD\n`);
 });
 
 test("the git stand-in fails an unknown ref as git does", async () => {

@@ -70,7 +70,7 @@ const revParse: Read = ({ repository, args }) => {
 
 /** `ls-remote` over `args`: the default branch of the remote `repository` holds, or one ref, which prints nothing when the remote has none. */
 const lsRemote: Read = ({ repository, args }) => {
-  if (args.join(" ") === "ls-remote --symref origin HEAD") return repository.base === undefined ? undefined : `ref: refs/heads/${repository.base}\tHEAD\n`;
+  if (args.join(" ") === "ls-remote --symref origin HEAD") return defaultBranchOf(repository);
   if (!starts(args, "ls-remote origin") || args.length !== 3) return undefined;
   const commit = commitOf(repository, args[2]);
   return commit === undefined ? "" : `${commit}\t${args[2]}\n`;
@@ -108,7 +108,7 @@ const show: Read = (ask) => {
 const mergeTree: Read = (ask) => {
   const { repository, args } = ask;
   if (!starts(args, "merge-tree --write-tree --name-only --no-messages") || args.length !== 6) return undefined;
-  for (const name of args.slice(4)) needs(ask, name);
+  for (const name of args.slice(4)) mergeable(ask, name);
   const conflicts = repository.conflicts ?? [];
   if (conflicts.length > 0) throw failed(args, 1, { stdout: printed([MERGED_TREE, ...conflicts]) });
   return printed([MERGED_TREE]);
@@ -119,7 +119,7 @@ const merge: Read = (ask) => {
   const { repository, args } = ask;
   if (args.join(" ") === "merge --abort") return "";
   if (!starts(args, "merge --no-edit") || args.length !== 3) return undefined;
-  needs(ask, args[2]);
+  mergeable(ask, args[2]);
   if (repository.merge !== undefined) throw failed(args, 1, { stderr: "Automatic merge failed; fix conflicts and then commit the result.\n" });
   return "";
 };
@@ -186,6 +186,17 @@ function needs({ repository, args }: Ask, name: string): void {
 }
 
 /**
+ * Throws as a merge does when the checkout does not have `name`: exit 1, the same as a conflict, with nothing on stdout.
+ * @param ask the command and the repository
+ * @param ask.repository what the checkout holds
+ * @param ask.args the command's arguments
+ * @param name what was to be merged
+ */
+function mergeable({ repository, args }: Ask, name: string): void {
+  if (commitOf(repository, name) === undefined) throw failed(args, 1, { stderr: `merge: ${name} - not something we can merge\n` });
+}
+
+/**
  * The commit `name` stands for in `repository`, or undefined when it has no such ref.
  * @param repository what the checkout holds
  * @param name the ref as the command names it
@@ -202,3 +213,13 @@ function commitOf(repository: Repository, name: string): string | undefined {
  */
 const unknownRevision = (args: readonly string[], name: string): Error =>
   failed(args, 128, { stderr: `fatal: ambiguous argument '${name}': unknown revision or path not in the working tree.\n` });
+
+/**
+ * What `ls-remote --symref origin HEAD` prints: the default branch, then the commit it is at; undefined when the data names no default branch.
+ * @param repository what the remote holds
+ */
+function defaultBranchOf(repository: Repository): string | undefined {
+  if (repository.base === undefined) return undefined;
+  const commit = commitOf(repository, `refs/heads/${repository.base}`);
+  return `ref: refs/heads/${repository.base}\tHEAD\n${commit === undefined ? "" : `${commit}\tHEAD\n`}`;
+}
