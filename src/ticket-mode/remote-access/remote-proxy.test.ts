@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createServer as createTcpServer, type Server } from "node:net";
 import type { Connection, Target } from "./connections.ts";
-import type { RunAction } from "./board-view/pull-status-and-notes.ts";
+import type { RunAction } from "../board-view/pull-status-and-notes.ts";
 import { forwardHeaders, httpForward, passedOn, proxy, type Forward } from "./remote-proxy.ts";
 import { KEY, TERMINAL, PERSONAL, LOCAL, LAB, overSsh, fixed } from "./remote-proxy-fixture.ts";
 

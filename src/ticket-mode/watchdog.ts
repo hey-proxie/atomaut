@@ -86,7 +86,7 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 async function runCommand(): Promise<number> {
-  const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings.ts"), import("../install/service.ts"), import("./board-key.ts")]);
+  const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings.ts"), import("../install/service.ts"), import("./remote-access/board-key.ts")]);
   const settings = readTicketSettings();
   const deps = service.defaultServiceDeps();
   const log = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);

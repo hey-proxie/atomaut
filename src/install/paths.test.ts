@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { programEnv } from "../bin.ts";
 import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { boardKey, boardKeyPath } from "../ticket-mode/board-key.ts";
+import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { hostFilePath, hostGhConfigDir, unitHostFile } from "./paths.ts";
 import { unitFor, type ServiceDeps } from "./service.ts";
 

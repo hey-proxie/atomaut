@@ -9,7 +9,7 @@ import { createLastKnown, lastKnownDir } from "./last-known.ts";
 import { proxy, type Forward } from "./remote-proxy.ts";
 import { Unreachable } from "./remote.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 /** Connections whose one ssh connection's tunnel is `before` until it is restarted, then `after`, or fails to open again with `reopenFails`. */
 function restartable(before: Target, after: Target, reopenFails: string | null = null) {

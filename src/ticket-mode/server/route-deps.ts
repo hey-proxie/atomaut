@@ -4,7 +4,7 @@
 import { boardGuard } from "../missing-tickets/board.ts";
 import { forgetMissing } from "../missing-tickets/post.ts";
 import { existsSync } from "node:fs";
-import { boardKeyPath } from "../board-key.ts";
+import { boardKeyPath } from "../remote-access/board-key.ts";
 import { type McpRouteDeps } from "../mcp-routes.ts";
 import { releaseWait } from "../queue/queue-blocker-wait.ts";
 import { type MoveRouteDeps } from "../repo-holds/move-route.ts";

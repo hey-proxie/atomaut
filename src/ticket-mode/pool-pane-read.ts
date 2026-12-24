@@ -5,7 +5,7 @@ import { agentTargetAsync } from "./pool-resume.ts";
 import { runPlace } from "./pool-state.ts";
 import type { Entry, Phase } from "./queue/queue-entries-and-outcomes.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
-import { redact } from "./remote.ts";
+import { redact } from "./remote-access/remote.ts";
 
 /** A run's pane as the board read it: its phase, workspace and pane (null when it has none), and the text, or null with why there is none. The text is herdr's, not yet redacted. */
 export type PaneTail = Readonly<{ key: string; phase: Phase; workspace: string | null; pane: string | null; text: string | null; why?: string }>;

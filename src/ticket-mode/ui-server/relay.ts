@@ -3,10 +3,10 @@
  * is redirected with the terminal's pairing code in it, or answered with the page of a run that has ended.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Connections } from "../connections.ts";
+import type { Connections } from "../remote-access/connections.ts";
 import { API_BODY_BYTES, readJson, sendJson } from "../local-http.ts";
-import type { LastKnown } from "../last-known.ts";
-import { proxy, type Forward } from "../remote-proxy.ts";
+import type { LastKnown } from "../remote-access/last-known.ts";
+import { proxy, type Forward } from "../remote-access/remote-proxy.ts";
 import { endedPage, type EndedRun } from "./pages.ts";
 import { sameTerminal, terminalRunAt } from "./terminal-link.ts";
 

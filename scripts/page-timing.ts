@@ -4,9 +4,9 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { boardKeyPath } from "../src/ticket-mode/board-key.ts";
-import { createConnections, readConnections } from "../src/ticket-mode/connections.ts";
-import { proxy } from "../src/ticket-mode/remote-proxy.ts";
+import { boardKeyPath } from "../src/ticket-mode/remote-access/board-key.ts";
+import { createConnections, readConnections } from "../src/ticket-mode/remote-access/connections.ts";
+import { proxy } from "../src/ticket-mode/remote-access/remote-proxy.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings.ts";
 
 /** The reads the shell makes on every page, then each page's own. */

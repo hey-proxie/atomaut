@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
-import type { Connection, ConnectionsRead } from "../connections.ts";
+import type { Connection, ConnectionsRead } from "../remote-access/connections.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { namedRepositories, type Ownership, repositoryOwner } from "./repository-owner.ts";
 

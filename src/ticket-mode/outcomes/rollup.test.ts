@@ -10,7 +10,7 @@ import { appendOutcome, outcomeRecordOf, outcomesPath, type OutcomeRecord, type 
 import { PRICED_AT, pricesOf } from "./prices-config.ts";
 import { rollupOf } from "./rollup.ts";
 import { outcomesAnswer, windowOf } from "./route.ts";
-import { passedOn } from "../remote-proxy.ts";
+import { passedOn } from "../remote-access/remote-proxy.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-11-14T12:00:00Z");

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { pluginRelease, stageRelease } from "../install/terminal-holder/terminal-release.ts";
 import { addRelease } from "../install/terminal-holder/terminal-release-fixture.ts";
-import { boardKey, boardKeyPath } from "./board-key.ts";
+import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { type Exposed, exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair, type PairDeps, type TerminalDeps } from "./pair-command.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { parseTicketSettings, type TicketSettings } from "./settings.ts";

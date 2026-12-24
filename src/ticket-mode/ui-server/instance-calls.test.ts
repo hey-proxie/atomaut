@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { readConnections, type Connection } from "../connections.ts";
+import { readConnections, type Connection } from "../remote-access/connections.ts";
 import { LABELS, PERSONAL, pairedCookie, REMOTE_KEY, ui, WORK, type Served } from "./ui-server-fixture.ts";
 
 test("a paired browser's call is passed on to this machine's instance with its key and its own Host, and never the browser's cookie", async () => {

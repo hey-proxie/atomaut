@@ -9,7 +9,7 @@ import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, observe } from "./queue/queue-transitions.ts";
 import { logEvent } from "./queue/run-log.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
-import { passedOn } from "./remote-proxy.ts";
+import { passedOn } from "./remote-access/remote-proxy.ts";
 import type { Ticket } from "./source.ts";
 
 const DAY = 86_400_000;

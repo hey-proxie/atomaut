@@ -6,12 +6,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { boardKey, boardKeyPath } from "./board-key.ts";
-import { browserSessions, browserSessionsPath } from "./browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "./connections.ts";
+import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
+import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
+import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
 import type { PageReport } from "./page-reports/page-reports.ts";
 import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
-import type { Forward } from "./remote-proxy.ts";
+import type { Forward } from "./remote-access/remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./ui-server-fixture.ts";
 

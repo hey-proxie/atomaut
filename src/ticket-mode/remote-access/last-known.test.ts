@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createLastKnown, lastKnownDir, MOST_PATHS, REWRITE_AFTER_MS, WRITE_GAP_MS } from "./last-known.ts";
 
 const TICKETS = [{ key: "A11-1", title: "one" }];

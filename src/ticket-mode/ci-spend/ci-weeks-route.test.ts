@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { passedOn } from "../remote-proxy.ts";
+import { passedOn } from "../remote-access/remote-proxy.ts";
 import { localRoute } from "../request-thread.ts";
 import type { ReadBoard } from "../read-routes.ts";
 import { ciDaysPath, saveLedger, type DayCi } from "./ledger.ts";

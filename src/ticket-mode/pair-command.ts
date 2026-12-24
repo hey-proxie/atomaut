@@ -16,7 +16,7 @@ import { isWholeRelease, pluginRelease, stagedReleaseDir, type PluginRelease } f
 import { readOrNull } from "../install/paths.ts";
 import { servicePath } from "../install/service.ts";
 import { herdrConfigDir, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
-import { boardKeyPath, readBoardKey } from "./board-key.ts";
+import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";

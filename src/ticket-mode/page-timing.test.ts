@@ -2,11 +2,11 @@
 // no-token: none -- a board over a stub pool, a fake tracker and a plugins seam, served on a Unix socket in a temporary directory and reached through the page's proxy as an SSH connection is
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import type { Connection, Connections, Target } from "./connections.ts";
+import type { Connection, Connections, Target } from "./remote-access/connections.ts";
 import { PAGES, percentile, runPage, timePages, type ReadOf } from "../../scripts/page-timing.ts";
 import type { PluginModule } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { httpForward, proxy } from "./remote-proxy.ts";
+import { httpForward, proxy } from "./remote-access/remote-proxy.ts";
 import { hostShapedQueue, serveBoard } from "./queue-view-fixture.ts";
 import type { PluginsAnswer } from "./plugins-api.ts";
 

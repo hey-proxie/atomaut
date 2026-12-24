@@ -6,7 +6,7 @@ import { createGunzip } from "node:zlib";
 import { via, type Connection, type Connections, type Target } from "./connections.ts";
 import type { LastKnown } from "./last-known.ts";
 import { redact, Unreachable } from "./remote.ts";
-import { attempt, attemptAsync } from "../lib/attempt.ts";
+import { attempt, attemptAsync } from "../../lib/attempt.ts";
 
 /** A call to pass on: its method, its path from `/api` on with any query, and its JSON body, or null. */
 export type ForwardRequest = Readonly<{ method: string; path: string; body: string | null }>;

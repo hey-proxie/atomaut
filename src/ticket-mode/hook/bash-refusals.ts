@@ -4,7 +4,7 @@
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
-import { boardKeyPath } from "../board-key.ts";
+import { boardKeyPath } from "../remote-access/board-key.ts";
 import { mayWriteBoardFile, namesPattern, type RunPlace } from "../shell-reading/board-file-writes.ts";
 import { AGENT_REQUESTS_FILE } from "../board-filing/agent-requests.ts";
 import { HELD_FILE } from "../board-filing/held.ts";

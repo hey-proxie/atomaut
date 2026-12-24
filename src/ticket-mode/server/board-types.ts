@@ -2,7 +2,7 @@
  * The types the board is made from and the routes act on: `BoardDeps`, which a test may replace part of, and `Board`, the reads and writes the routes take.
  */
 import { type KeeperDeps } from "../accepted-writes/keeper.ts";
-import { type TerminalMint } from "../terminal-pair.ts";
+import { type TerminalMint } from "../remote-access/terminal-pair.ts";
 import { createPool, type PoolDeps } from "../pool.ts";
 import { type QueuedChoice } from "../queue/queue-rechoose.ts";
 import { type QueuedOrigin } from "../queue/run-log.ts";

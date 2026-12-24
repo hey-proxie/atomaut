@@ -5,8 +5,8 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { boardKeyPath, readBoardKey } from "./board-key.ts";
-import type { RemoteInfo } from "./remote.ts";
+import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
+import type { RemoteInfo } from "./remote-access/remote.ts";
 import type { TicketSettings } from "./settings.ts";
 import { readTicketSettings } from "./settings.ts";
 

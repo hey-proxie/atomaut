@@ -7,7 +7,7 @@
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
-import type { ConnectionsRead } from "../connections.ts";
+import type { ConnectionsRead } from "../remote-access/connections.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port.ts";
 import { currentSlug } from "../repo-moves/moves.ts";

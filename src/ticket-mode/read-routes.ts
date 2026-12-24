@@ -32,7 +32,7 @@ import { hostFilePath, type TicketSettings } from "./settings.ts";
 import type { ScopePage, Ticket, TicketSource, TrackerProject } from "./source.ts";
 import { suggestionView } from "./suggest-model.ts";
 import { type Readiness, readinessRoute } from "./readiness.ts";
-import { type TerminalRun, terminalRunOf } from "./terminal-pair.ts";
+import { type TerminalRun, terminalRunOf } from "./remote-access/terminal-pair.ts";
 import { PRIORITIES } from "./run-filing/writer.ts";
 import { type TrackerReads, trackerReads } from "./read-routes/tracker-reads.ts";
 import { readChoice, type SavedChoice } from "./read-routes/saved-choice.ts";

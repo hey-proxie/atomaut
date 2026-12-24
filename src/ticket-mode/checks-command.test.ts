@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { boardKeyPath } from "./board-key.ts";
+import { boardKeyPath } from "./remote-access/board-key.ts";
 import { loopMinutesPath } from "./loop-minutes.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import { toolVerdict } from "./hook.ts";

@@ -1,5 +1,5 @@
 // @ts-check
-import { boardKeyPath, readBoardKey } from "../ticket-mode/board-key.ts";
+import { boardKeyPath, readBoardKey } from "../ticket-mode/remote-access/board-key.ts";
 import { readTicketSettings } from "../ticket-mode/settings.ts";
 import { BoardPending, footnote } from "./board-pending.ts";
 import { BoardUnreachable } from "./board-unreachable.ts";

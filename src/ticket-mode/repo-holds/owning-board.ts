@@ -5,15 +5,15 @@
  * A HOLD ALONE ONLY STOPS STARTS. After a11ign/agent-org moved to hey-proxie/atomaut the a11ign board held its clone (`holds.ts`) and still filed its workers' findings for it, so a person moved them by hand. What a board would
  * file for a moved repository goes to the board that owns it, or is not filed at all.
  *
- * THE OWNER IS DECLARED, NEVER GUESSED: the connection in `connections.json` (`../connections.ts`) whose `repos` lists where the repository went. That file already holds how to reach each other instance and its key, so this
+ * THE OWNER IS DECLARED, NEVER GUESSED: the connection in `connections.json` (`../remote-access/connections.ts`) whose `repos` lists where the repository went. That file already holds how to reach each other instance and its key, so this
  * board holds no second tracker key and never writes another workspace's tracker: it posts the other board's own `POST /api/tracker/tickets`, the write its `file_ticket` makes, with its own label and Decisions entry.
  * `remote-proxy.ts`'s list of what a browser may have passed on stays closed to `/api/tracker/`: this sends with its `httpForward` alone.
  */
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { type Connection, type Connections, type ConnectionsRead, createConnections, readConnections, type Target, via } from "../connections.ts";
+import { type Connection, type Connections, type ConnectionsRead, createConnections, readConnections, type Target, via } from "../remote-access/connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import { redact } from "../remote.ts";
-import { type Forward, httpForward } from "../remote-proxy.ts";
+import { redact } from "../remote-access/remote.ts";
+import { type Forward, httpForward } from "../remote-access/remote-proxy.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
 import type { Priority } from "../source.ts";
 import { heldRepoOf, reposOfEntry } from "./holds.ts";

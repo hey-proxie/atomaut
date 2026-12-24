@@ -22,7 +22,7 @@
  * merge named as the target, is filed past the daily cap (not past the tracker's room), and counted. A merged one is filed as the other, or as the ticket it names, with a line for it in the description and the run's ticket related.
  * What a pass knows and writes is `pass-state.ts`.
  */
-import { boardKeyPath } from "../board-key.ts";
+import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";

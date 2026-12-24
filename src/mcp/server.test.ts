@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { COMMANDS } from "../commands.ts";
-import { boardKey, boardKeyPath } from "../ticket-mode/board-key.ts";
+import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { A11_256_ASK, healthOf, NOW, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { serveFakeBoard } from "./fake-board.test.support.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

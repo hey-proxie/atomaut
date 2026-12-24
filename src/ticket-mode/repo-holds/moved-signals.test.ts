@@ -10,7 +10,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import type { Connection } from "../connections.ts";
+import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { syncStalls } from "../stalls/sweep.ts";
