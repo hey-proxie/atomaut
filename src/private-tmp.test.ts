@@ -338,7 +338,7 @@ test(
   { skip: liveSkipReason({ config, env: process.env }) },
   () => {
     assert.equal(config?.globalSetup?.[0], "src/private-tmp.ts");
-    assert.equal(config?.setupFiles?.[1], "src/private-tmp-setup.ts", "behind only the fixture host's (HEY-74), so a later setup file already has the private TMPDIR");
+    assert.equal(config?.setupFiles?.[2], "src/private-tmp-setup.ts", "behind only the spawn count's and the fixture host's (HEY-74), so a later setup file already has the private TMPDIR");
     assert.ok(existsSync(join(REPO, "src/private-tmp.ts")) && existsSync(join(REPO, "src/private-tmp-setup.ts")), "both entries exist");
     const runRoot = process.env[RUN_ROOT_ENV];
     assert.ok(runRoot, `${RUN_ROOT_ENV} is published to the worker, so the globalSetup ran`);
