@@ -12,7 +12,7 @@ import { STALL_INTERVAL_MS, STALL_UNTOLD_RELEASE_MS } from "../claim-stall/stall
 import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "../failures/failure-ledger.ts";
 import { WORKER_STATE_DIR, writeDeclaration, type Declaration } from "../agents/worker-state.ts";
 import { IDLE_CLAIMANT_MINUTES, STOPPED_CLAIMANT_MINUTES, WAIT_FIELDS, idleClaimantReading, isStoppedHolder, stoppedNudgePrompt } from "./idle-claimant.ts";
-import { FLAG_REGISTRY } from "../machinery-flag.ts";
+import { FLAG_REGISTRY } from "../flags/machinery-flag.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { StallMemory } from "../claim-stall/stall-memory.test.support.ts";
 

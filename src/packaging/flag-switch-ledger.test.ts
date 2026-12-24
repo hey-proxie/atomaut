@@ -48,13 +48,13 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const ledger = await import("../flag-switch-ledger.ts");
+const ledger = await import("../flags/flag-switch-ledger.ts");
 const { discoverFlags, declaresKey, unsetFlags, mergeOf, readFlagLedger, readFlagSwitchesFor, readCanaryState, canaryAbsentFlags, otherTrackerRepos, owedRowsOf, CANARY_ABSENT_MS, FLAGS_WITH_ANOTHER_HOME } = ledger;
 const { SIGNALS } = await import("../org-health/thresholds.ts");
 const { CANARY_STATE_FILE, flagSwitchReading } = await import("../org-health/claim-and-tick-readings.ts");
 const { emptyCanaryState, orgHealthOrders, orgHealthReadings } = await import("../org-health/fleet-build-readings.ts");
 const { withMachineryFlag } = await import("../org-health.ts");
-const { FLAG_REGISTRY } = await import("../machinery-flag.ts");
+const { FLAG_REGISTRY } = await import("../flags/machinery-flag.ts");
 const { ORG_HEALTH_CLASSES } = await import("../work-gate/org-health-suppression.ts");
 const { orgHealthNow } = await import("../work-gate/org-health.ts");
 
@@ -273,7 +273,7 @@ test("(6) through the gate's `orgHealthNow`: a reader that finds unset flags yie
 test("(6) WIRING: the gate's call site hands `orgHealthNow` the real reader, so the signal is not dead for want of a fact (#2980's lesson)", () => {
   const gate = workGateSource();
   assert.match(gate, /readFlagSwitches: readFlagSwitchesFor\(tick\.openRowsRead\),/, "agent-org#1324: the gate hands the open rows it read to the canary half, through the helper the next test runs");
-  assert.match(gate, /import \{ readFlagSwitchesFor \} from "\.\/flag-switch-ledger\.ts"/);
+  assert.match(gate, /import \{ readFlagSwitchesFor \} from "\.\/flags\/flag-switch-ledger\.ts"/);
 });
 
 const PACING_TREE = tree("canary", { "src/g.ts": 'export const PACING_FLAG = "gate.graphqlPacing";\n' });

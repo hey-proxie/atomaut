@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { main, FLAG_REGISTRY } from "../machinery-flag.ts";
+import { main, FLAG_REGISTRY } from "../flags/machinery-flag.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState, machineryFlagOn, type CanaryState } from "../org-health/fleet-build-readings.ts";

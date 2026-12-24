@@ -8,7 +8,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
-import { FLAG_REGISTRY } from "../machinery-flag.ts";
+import { FLAG_REGISTRY } from "../flags/machinery-flag.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { DEFAULT_CANARY_OPTIONS, machineryCanaryTick, withMachineryFlag, type CanaryIo } from "../org-health.ts";
 import { MACHINERY_SIGNALS } from "../org-health/hold-and-rerun-readings.ts";

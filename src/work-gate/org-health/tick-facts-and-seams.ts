@@ -50,7 +50,7 @@ export type OrgHealthIo = {
   teamAccess?: () => import("../../org-health/board-truth-and-access-readings.ts").TeamAccessFact | undefined;
   readBoardTruth?: (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | null | undefined;
   /** agent-org#1135: the flags the code ships against the declarations; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads the project's files */
-  readFlagSwitches?: () => import("../../flag-switch-ledger.ts").FlagLedger | null | undefined;
+  readFlagSwitches?: () => import("../../flags/flag-switch-ledger.ts").FlagLedger | null | undefined;
   /** agent-org#1208: the tick's own record state; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads it */
   readTickRecord?: () => import("../../ticks/work-tick-health.ts").TickRecordState | undefined;
   /** agent-org#1208: the tick wall p50/p95 and the `tick-overran` wakes per day; `null` is a refused read, OMITTED is "does not ask" */

@@ -19,7 +19,7 @@ import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-read
 import { stateEntryPath } from "./host/host-config.ts";
 import { TICK_RECORD_FILE, readTickRecordState } from "./ticks/work-tick-health.ts";
 import { tickHealthNow } from "./work-gate/tick-health-reading.ts";
-import { readFlagSwitchesFor } from "./flag-switch-ledger.ts";
+import { readFlagSwitchesFor } from "./flags/flag-switch-ledger.ts";
 import { readNodeStrips } from "./host/node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat.ts";
 

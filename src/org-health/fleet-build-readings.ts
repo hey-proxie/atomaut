@@ -1,6 +1,6 @@
 import type { NodeStripFact } from "../host/node-strips-types.ts";
 import { boardTruthTable } from "../board/board-truth-audit.ts";
-import type { FlagLedger } from "../flag-switch-ledger.ts";
+import type { FlagLedger } from "../flags/flag-switch-ledger.ts";
 import type { TickHealth, TickRecordState } from "../ticks/work-tick-health.ts";
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
 import { repoVerdict } from "../trunk/release-behind-main.ts";

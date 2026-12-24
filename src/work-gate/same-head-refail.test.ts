@@ -19,7 +19,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { main as machineryFlag } from "../machinery-flag.ts";
+import { main as machineryFlag } from "../flags/machinery-flag.ts";
 import { perPullRequestOrders } from "./pr-orders.ts";
 import { SAME_HEAD_REFAIL_FLAG } from "./pr-orders/pr-gate-readings.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";

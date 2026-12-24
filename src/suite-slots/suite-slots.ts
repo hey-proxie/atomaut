@@ -121,7 +121,7 @@ export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim(
 export const insideSlot = (env: Record<string, string | undefined> = process.env): boolean => env[SLOT_ENV] !== undefined;
 
 /** The root of this repository's checkout: where the full suite's globs are relative to. */
-const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** The full atomaut suite, as CI's `gate` runs it: every test file, one `node --test`. */
 export const SUITE_COMMAND = Object.freeze({ command: process.execPath, args: ["--test", "src/**/*.test.ts"], cwd: TOOL_ROOT });
 

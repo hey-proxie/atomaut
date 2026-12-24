@@ -6,17 +6,17 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { hostConfigPath, stateEntryPath } from "./host/host-config.ts";
-import { HOME_SETTINGS } from "./project/project-config.ts";
-import { CLAIM_LABEL, READY_LABEL } from "./claims/claim-labels.ts";
-import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState, parseCanaryState, type CanaryState } from "./org-health/fleet-build-readings.ts";
-import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
-import { defaultRun } from "./work-gate/reads/read-memo-and-exit.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { hostConfigPath, stateEntryPath } from "../host/host-config.ts";
+import { HOME_SETTINGS } from "../project/project-config.ts";
+import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
+import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
+import { emptyCanaryState, parseCanaryState, type CanaryState } from "../org-health/fleet-build-readings.ts";
+import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
+import { defaultRun } from "../work-gate/reads/read-memo-and-exit.ts";
 
 /** The tool's root by this file's own location (`org-health.ts`'s `TOOL_ROOT`): the registry is read from the code that is running, not from the project's tree. */
-const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** The project's declaration files under `.agent-org/`; the host's `host.json` is read from `hostConfigPath()`, which `$ATOMAUT_HOST` may move. */
 export const PROJECT_DECLARATIONS: readonly string[] = Object.freeze(["project.json", "decisions.json", "seats.json"]);
