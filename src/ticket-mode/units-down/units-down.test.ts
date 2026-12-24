@@ -10,7 +10,7 @@ import { fakePortHost, oldCopy, UID } from "../../install/terminal-holder/port-h
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { createCallLedger } from "../call-outcomes.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
 import type { MonitoringSettings } from "../settings/monitoring-settings.ts";
 import { AGAIN_MS, type UnitsDownSeams } from "./sync.ts";

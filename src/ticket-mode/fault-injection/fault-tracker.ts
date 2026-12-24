@@ -1,6 +1,6 @@
 // @ts-check
 import type { TicketSource } from "../source.ts";
-import type { CallLedger } from "../call-outcomes.ts";
+import type { CallLedger } from "../outside-calls/call-outcomes.ts";
 
 /** The status a faulty tracker answers with: Linear's "service unavailable". */
 export const FAULT_STATUS = 503;

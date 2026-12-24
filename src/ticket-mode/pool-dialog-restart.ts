@@ -14,7 +14,7 @@
  * by then. Its first line is not compared, since a dialog with a clock or a counter in it would never match.
  */
 import { type PoolContext } from "./pool-context.ts";
-import { fallbackLeft } from "./fallback-once.ts";
+import { fallbackLeft } from "./outside-calls/fallback-once.ts";
 import { freshAgentOnce, replaceable } from "./pool-fresh-agent.ts";
 import { log, runPlace } from "./pool-state.ts";
 import { type Entry, find } from "./queue/queue-entries-and-outcomes.ts";

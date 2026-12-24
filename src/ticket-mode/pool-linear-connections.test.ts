@@ -7,8 +7,8 @@ import type { AddressInfo, Socket } from "node:net";
 import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { LINEAR_API, linearSource } from "../../plugins/linear/linear.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { createCallLedger } from "./call-outcomes.ts";
-import { ATTEMPT_MS, createOutsideClient } from "./outside-client.ts";
+import { createCallLedger } from "./outside-calls/call-outcomes.ts";
+import { ATTEMPT_MS, createOutsideClient } from "./outside-calls/outside-client.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { TicketSource } from "./source.ts";
 

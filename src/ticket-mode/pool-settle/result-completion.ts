@@ -3,11 +3,11 @@
 /** The board's completion of a worker's done: the tracker's complete or comment, the retries of a failed result write, and the review round's pull requests that decide it. */
 import { clearMove, type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { isPlanning, log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "../pool-state.ts";
-import { MS_PER_SECOND } from "../attach-retry.ts";
+import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { noteWorking, recordPullStates } from "../queue/queue-transitions.ts";
 import { doneComment, resultComment } from "../pool-outcome.ts";
 import { escalationReason } from "../escalation.ts";
-import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from "../result-write-retry.ts";
+import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
 import { logEvent, shortReason, type TrackerWriteStep } from "../queue/run-log.ts";
 import { clearPartial } from "../queue/queue-next-step.ts";
 import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";

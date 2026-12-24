@@ -12,7 +12,7 @@ import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool-context.ts";
 import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers.ts";
-import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../../src/ticket-mode/claim-retry.ts";
+import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../../src/ticket-mode/outside-calls/claim-retry.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
 import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
 import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";

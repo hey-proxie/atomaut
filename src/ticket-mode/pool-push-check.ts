@@ -9,7 +9,7 @@ import { worktreesIn } from "./pool-paths.ts";
 import { sendToAgentAsync } from "./pool-resume.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
-import { MS_PER_SECOND } from "./attach-retry.ts";
+import { MS_PER_SECOND } from "./outside-calls/attach-retry.ts";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 

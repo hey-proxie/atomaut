@@ -36,7 +36,7 @@ import { pluginCopiesOf } from "./pool-pin.ts";
 import { recordPluginCopy } from "./queue/queue-pins.ts";
 import { resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
 import { lostBeforeThisStart } from "./queue/queue-readopt.ts";
-import { replacedThisStart } from "./fallback-once.ts";
+import { replacedThisStart } from "./outside-calls/fallback-once.ts";
 import { type FindingsGiven } from "./blocker-findings-check.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type HeldClaim } from "./path-claims.ts";
 import { SENT_BACK_FILE } from "./pool-plan-send-back.ts";

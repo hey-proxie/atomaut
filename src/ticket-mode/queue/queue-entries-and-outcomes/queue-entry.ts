@@ -12,7 +12,7 @@ import type { PluginCopy, StoppedForUpdate } from "../queue-pins.ts";
 import type { StoppedForBlocker } from "../queue-blocker-wait.ts";
 import type { TicketRead } from "../../ticket-read.ts";
 import type { Learned, PlannedAgainst, TicketChange } from "../queue-ticket-text.ts";
-import type { CrashRetry } from "../../crash-retry.ts";
+import type { CrashRetry } from "../../outside-calls/crash-retry.ts";
 import type { Standoff } from "../standoff-types.ts";
 import type { ApprovedPull } from "../run-log.ts";
 import type { FindingRounds } from "../queue-finding-rounds.ts";
@@ -21,7 +21,7 @@ import type { BrokenBlocker, CycleRound } from "../queue-cycle.ts";
 import type { CiHold } from "../../ci-spend/store.ts";
 import type { AutoAnswer } from "../auto-answer-record.ts";
 import type { OutcomeRun } from "../../outcomes/outcome-record.ts";
-import type { FallbackSite, FreshAgent } from "../../fallback-once.ts";
+import type { FallbackSite, FreshAgent } from "../../outside-calls/fallback-once.ts";
 import type { Outcome, PullRequest, WorkingNote } from "./run-outcome-types.ts";
 
 export type Phase = "queued" | "starting" | "running" | "finished";

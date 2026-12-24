@@ -4,7 +4,7 @@
  * late is still refused when it should be. The keeper only decides when to answer: with the route's own answer when it ends in time on anything but the tracker failing, else with 202 and a sentence, the work
  * going on. A kept write is on disk before that 202 is sent.
  */
-import { isTransient } from "../outside-client.ts";
+import { isTransient } from "../outside-calls/outside-client.ts";
 import { type Answer, type Body, Entry, type Tried } from "./entry.ts";
 import { loadWrites, type SavedWrite, saveWrites } from "./record.ts";
 import { type Watch, watched } from "./scope.ts";

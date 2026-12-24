@@ -3,7 +3,7 @@
  */
 import { type Look, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewState, reviewPostedAt, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool-state.ts";
-import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../claim-retry.ts";
+import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../outside-calls/claim-retry.ts";
 import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

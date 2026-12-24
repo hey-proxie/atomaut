@@ -21,7 +21,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDir, ticketFolder } from "../pool.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
-import { replacedLine } from "../fallback-once.ts";
+import { replacedLine } from "../outside-calls/fallback-once.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { setup, source, TRUST, approvedPr, promptsSent } from "./run-setup-fixture.test.support.ts";

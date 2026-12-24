@@ -6,7 +6,7 @@
  * @module
  */
 
-import { log, messageOf } from "./pool-state.ts";
+import { log, messageOf } from "../pool-state.ts";
 
 /** How often the sweep of open pull requests looks again. A test holds it equal to the server's `FEEDBACK_MS`. */
 export const REVIEW_SWEEP_MS = 180_000;

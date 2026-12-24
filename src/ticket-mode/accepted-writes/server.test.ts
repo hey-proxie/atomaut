@@ -6,7 +6,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { createOutsideClient, ServiceUnavailable } from "../outside-client.ts";
+import { createOutsideClient, ServiceUnavailable } from "../outside-calls/outside-client.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../source.ts";

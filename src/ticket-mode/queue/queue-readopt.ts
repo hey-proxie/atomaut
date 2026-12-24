@@ -2,7 +2,7 @@
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { find, replace, retry, type Entry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";
-import { FAILED_RETRY, fallbackLeft, replacedThisStart, withFallback } from "../fallback-once.ts";
+import { FAILED_RETRY, fallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
 import { finish, markRunning } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 

@@ -2,7 +2,7 @@
 /** The board thread keeps these figures, and the request thread only serves them. */
 
 import { HOLD_MS } from "./blocking-ledger.ts";
-import { totalOf, type CallFigure, type CallFigures } from "./call-outcomes.ts";
+import { totalOf, type CallFigure, type CallFigures } from "./outside-calls/call-outcomes.ts";
 import type { LoopReading, LoopSpan } from "./loop-delay.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "./queue/queue-transitions.ts";

@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { captureHost } from "../ui-server/capture.ts";
-import { createCallLedger, type CallLedger } from "../call-outcomes.ts";
+import { createCallLedger, type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { createPool, herdrName, type Herdr, type PoolDeps, type QueueStore } from "../pool.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";

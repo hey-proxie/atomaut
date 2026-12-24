@@ -6,7 +6,7 @@ import { herdrName } from "./pool-herdr.ts";
 import { ticketDir, ticketFolder, writerDir, writerFolder } from "./ticket-paths.ts";
 import { writerOf } from "./queue-store/queue.ts";
 import { type PoolContext } from "./pool-context.ts";
-import { causeCodeOf } from "./crash-retry.ts";
+import { causeCodeOf } from "./outside-calls/crash-retry.ts";
 import { settleQueue } from "./queue-store/settle.ts";
 
 /** Listings in a row a run may be missing from before its workspace counts as gone: a running run is then crashed, and a parked one unparked. */

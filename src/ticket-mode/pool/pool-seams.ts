@@ -2,7 +2,7 @@
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
-import { type CallLedger } from "../call-outcomes.ts";
+import { type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { type DrainStore } from "../pool-drain.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
 import { type Herdr, type HerdrAsync, type HerdrService } from "../pool-herdr.ts";

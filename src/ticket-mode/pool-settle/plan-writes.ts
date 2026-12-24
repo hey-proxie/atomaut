@@ -4,7 +4,7 @@
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { type PlannedAgainst, recordStampedPlan } from "../queue/queue-ticket-text.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
-import { isTransient } from "../attach-retry.ts";
+import { isTransient } from "../outside-calls/attach-retry.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { type PlanStamp, stampedPlan, urlsNamedIn } from "../plan-stamp.ts";

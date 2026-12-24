@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { effectiveTerminal } from "../../install/terminal.ts";
 import { createPool } from "../pool.ts";
-import { boardWrites } from "../person-writes.ts";
+import { boardWrites } from "../outside-calls/person-writes.ts";
 import type { QueuedWritten } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import { defaultDrainStore, updateNoteOf } from "../pool-drain.ts";

@@ -13,7 +13,7 @@ import { herdrRefusal } from "./pool-herdr.ts";
 import { recordReplacedRound } from "./pool-settle.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { forgetRun, log, runPlace, update } from "./pool-state.ts";
-import { fallbackLeft, type FallbackSite, requeueFresh } from "./fallback-once.ts";
+import { fallbackLeft, type FallbackSite, requeueFresh } from "./outside-calls/fallback-once.ts";
 import { find, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 
 /** Where a fresh agent is the fallback of (`site`), and `why` the board replaced the agent before it, as its brief says. */

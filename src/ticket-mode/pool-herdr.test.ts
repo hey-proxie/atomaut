@@ -5,12 +5,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCallLedger } from "./call-outcomes.ts";
-import { BREAKER_FAILURES, ServiceUnavailable, createOutsideClient, failureKindOf, isTransient } from "./outside-client.ts";
+import { createCallLedger } from "./outside-calls/call-outcomes.ts";
+import { BREAKER_FAILURES, ServiceUnavailable, createOutsideClient, failureKindOf, isTransient } from "./outside-calls/outside-client.ts";
 import { herdrThroughClient, type ExecAsync } from "./pool-herdr.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { CRASH_RETRIES } from "./crash-retry.ts";
+import { CRASH_RETRIES } from "./outside-calls/crash-retry.ts";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { newPoolContext } from "./pool-context.ts";

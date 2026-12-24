@@ -5,7 +5,7 @@ import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts
 import { join } from "node:path";
 import { log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "../pool-state.ts";
 import { PLAN_DIR } from "../worker-files.ts";
-import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../attach-retry.ts";
+import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { closedWorkOf } from "../closed-work-account.ts";
 import { type FormatRefusal, ofAfterMerge, pastSendBacks, sendBack, toSendBack } from "../pool-plan-send-back.ts";
 import { planReadOf } from "../queue/queue-decisions.ts";

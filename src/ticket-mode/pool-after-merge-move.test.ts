@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { batchDir, herdrName, type QueueStore } from "./pool.ts";
 import { fakeHerdr } from "./pool-fixture.ts";
-import { ATTACH_WAITS_MS } from "./attach-retry.ts";
+import { ATTACH_WAITS_MS } from "./outside-calls/attach-retry.ts";
 import { MOVED_HEADING } from "./after-merge-move.ts";
 import { afterMergeLines } from "./done-when.ts";
 import { dateOf } from "./pool-answer.ts";

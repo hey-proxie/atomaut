@@ -7,7 +7,7 @@ import { isPlanning, log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { AutomaticCompletionUndo, TicketSource } from "../source.ts";
 import { claimantOf } from "../settings/settings.ts";
-import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../attach-retry.ts";
+import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 
 type UndoAutomaticCompletion = NonNullable<TicketSource["undoAutomaticCompletion"]>;

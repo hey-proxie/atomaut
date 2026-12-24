@@ -11,7 +11,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { batchDir, herdrName, type QueueStore } from "./pool.ts";
 import { fakeHerdr } from "./pool-fixture.ts";
 import { workingNote } from "./board-view/pull-status-and-notes.ts";
-import { ATTACH_WAITS_MS } from "./attach-retry.ts";
+import { ATTACH_WAITS_MS } from "./outside-calls/attach-retry.ts";
 import { messageOf } from "./pool-state.ts";
 import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";

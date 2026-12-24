@@ -6,8 +6,8 @@
  * looked up in the run log, which is cut to its last events and would forget one. The record is carried by every requeue the board makes, so a run's rounds and fresh agents share it and a fallback never loops; a person's
  * Retry starts the ticket with none, so their Retry gets each fallback again.
  */
-import { find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { requeueStopped } from "./queue/queue-pins.ts";
+import { find, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { requeueStopped } from "../queue/queue-pins.ts";
 
 /**
  * Where the board took a fallback instead of parking: an idle run after its one resume (`idle-after-resume`), a changes-requested review that stood an hour with the worker idle (`standing-block`), a stacked round whose

@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runTrackerConformance } from "../../plugins/conformance/tracker.ts";
 import { createFakeTracker, FAKE_TRACKER_WRITING, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { isTransient } from "../attach-retry.ts";
-import { createCallLedger } from "../call-outcomes.ts";
+import { isTransient } from "../outside-calls/attach-retry.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { FAULT_STATUS, faultyTracker } from "./fault-tracker.ts";
 
 const PROBE = { known: "FAKE-1", missing: "FAKE-404", other: "FAKE-2", closed: "FAKE-3", team: "FAKE" };

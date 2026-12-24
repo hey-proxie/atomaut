@@ -2,7 +2,7 @@
 /**
  * Imports types only and is pure, because the board's UI bundles it: the header and `doctor` say the same words for the same figures.
  */
-import type { CallService } from "./call-outcomes.ts";
+import type { CallService } from "./outside-calls/call-outcomes.ts";
 import type { HealthFigures } from "./health-figures.ts";
 import type { ReviewerFigures } from "./reviewer-port/reviewer-restarts.ts";
 import type { WatchdogView } from "./watchdog-record.ts";

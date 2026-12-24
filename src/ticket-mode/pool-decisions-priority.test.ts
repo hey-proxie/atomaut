@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { CRASH_RETRIES } from "./crash-retry.ts";
+import { CRASH_RETRIES } from "./outside-calls/crash-retry.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { settled } from "./pool-standoff-fixture.ts";
 import { retry, type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";

@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { replace, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { herdrThroughClient, type ExecAsync } from "./pool-herdr.ts";
-import { createOutsideClient } from "./outside-client.ts";
-import { createCallLedger } from "./call-outcomes.ts";
+import { createOutsideClient } from "./outside-calls/outside-client.ts";
+import { createCallLedger } from "./outside-calls/call-outcomes.ts";
 import { T0, createdWith, restartIdle, liveRuns } from "./pool-resume-fixture.ts";
 
 /** The board's wait before its first retry of a run that crashed on a transient failure (`crash-retry.ts`). */

@@ -3,7 +3,7 @@
  */
 import { answerableReview, decisionVerdict, earlierBlock, type Look, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool-state.ts";
-import { claimWaitsHeardBy } from "../claim-retry.ts";
+import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
 import { onlyApprovalRed } from "../pool-approval-coverage.ts";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { roundsLeft } from "../queue/queue-transitions.ts";

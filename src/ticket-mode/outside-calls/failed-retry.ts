@@ -7,8 +7,8 @@
  * retried (a second run would file them twice), and neither is a publish run that was seen working or wrote its links file (it may have posted). A grill run is a person's, and the board's check runs have their own
  * rules (`after-merge/verify.ts`), so only a `quick` writer run is retried.
  */
-import { type PublishRun, type Queue, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
-import { queueWriter, STOPPED_ON_THE_BOARD, writerOf } from "./queue-store/queue.ts";
+import { type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { queueWriter, STOPPED_ON_THE_BOARD, writerOf } from "../queue-store/queue.ts";
 
 /** The id of the run that retries the writer run `id`. PURE. */
 export const retryIdOf = (id: string): string => `${id}-retry`;

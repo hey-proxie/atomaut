@@ -9,7 +9,7 @@ import { herdrName } from "./pool.ts";
 import { doneComment } from "./pool-outcome.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { logOf } from "./queue/run-log.ts";
-import { WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, isRetryableWrite, writeWait } from "./result-write-retry.ts";
+import { WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, isRetryableWrite, writeWait } from "./outside-calls/result-write-retry.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";

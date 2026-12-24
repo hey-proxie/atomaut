@@ -1,10 +1,10 @@
 // @ts-check
 
-import { isTransient, MS_PER_SECOND } from "./attach-retry.ts";
-import { CRASH_RETRIES, type CrashRetry, crashRetryAfter, fallbackRetry, retryDue } from "./crash-retry.ts";
+import { isTransient, MS_PER_SECOND } from "./outside-calls/attach-retry.ts";
+import { CRASH_RETRIES, type CrashRetry, crashRetryAfter, fallbackRetry, retryDue } from "./outside-calls/crash-retry.ts";
 import { retryTime } from "./queue/start-reads.ts";
 import { type Entry, find, replace, retry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { FAILED_RETRY, fallbackLeft, withFallback } from "./fallback-once.ts";
+import { FAILED_RETRY, fallbackLeft, withFallback } from "./outside-calls/fallback-once.ts";
 import { finish } from "./queue/queue-transitions.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { crashed, log, messageOf, update } from "./pool-state.ts";

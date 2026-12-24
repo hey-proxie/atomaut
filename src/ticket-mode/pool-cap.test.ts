@@ -19,7 +19,7 @@ import { emptyQueue } from "./queue-store/queue.ts";
 import { feedbackRound, finish, MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
 import { ticketDir } from "./ticket-paths.ts";
-import { replacedLine } from "./fallback-once.ts";
+import { replacedLine } from "./outside-calls/fallback-once.ts";
 
 const WAITED = "NBF-2";
 

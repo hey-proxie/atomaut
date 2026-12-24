@@ -2,7 +2,7 @@
 
 import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "./pool-state.ts";
-import { goingOnWhileClaimsWait, type TakeLook } from "./claim-retry.ts";
+import { goingOnWhileClaimsWait, type TakeLook } from "./outside-calls/claim-retry.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { recordVerdictNotPosted } from "./queue/queue-transitions.ts";

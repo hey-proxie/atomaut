@@ -2,7 +2,7 @@
  * Merging a stacked review round's blocker branch into the round's branch before the round starts, and the feedback a conflicting or held merge leaves for the round.
  */
 import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
-import { fallbackLeft, withFallback } from "../fallback-once.ts";
+import { fallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
 import { mergeCommand } from "../pool-outcome.ts";

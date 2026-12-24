@@ -1,5 +1,5 @@
 // @ts-check
-import { CALL_SERVICES, type CallFigures } from "./call-outcomes.ts";
+import { CALL_SERVICES, type CallFigures } from "./outside-calls/call-outcomes.ts";
 import type { MeasuredFigures } from "./health-figures.ts";
 import type { LoopReading } from "./loop-delay.ts";
 

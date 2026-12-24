@@ -10,7 +10,7 @@ import { resultComment } from "./pool-outcome.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { NOT_COMPLETED_NOTE } from "./pool-settle.ts";
 import { logOf } from "./queue/run-log.ts";
-import { WRITE_RETRY_NOTE, writeWait } from "./result-write-retry.ts";
+import { WRITE_RETRY_NOTE, writeWait } from "./outside-calls/result-write-retry.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import type { TicketSource } from "./source.ts";

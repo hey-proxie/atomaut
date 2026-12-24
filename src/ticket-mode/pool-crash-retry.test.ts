@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { CRASH_RETRIES } from "./crash-retry.ts";
+import { CRASH_RETRIES } from "./outside-calls/crash-retry.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { messageOf } from "./pool-state.ts";
 import { replace, retry } from "./queue/queue-entries-and-outcomes.ts";

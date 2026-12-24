@@ -15,7 +15,7 @@ import { ticketDir } from "./ticket-paths.ts";
 import { BRIEF_FILE } from "./worker-files.ts";
 import { logOf } from "./queue/run-log.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
-import { replacedLine } from "./fallback-once.ts";
+import { replacedLine } from "./outside-calls/fallback-once.ts";
 import { MAX_SAFETY_DECLINES } from "./pool-decline.ts";
 import { ADD_DIR_TRUST, ASK_USER, BOX, DANGEROUS_RM, IMPORTS } from "./safety-prompt-fixture.ts";
 

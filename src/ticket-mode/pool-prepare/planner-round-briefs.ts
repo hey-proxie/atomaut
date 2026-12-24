@@ -7,7 +7,7 @@ import { capPlanBriefText } from "../cap-brief.ts";
 import { standoffPlanBriefText } from "../standoff-brief.ts";
 import { cycleBriefText } from "../cycle-brief.ts";
 import { attachesPlans } from "../pool-cap.ts";
-import { feedbackAfterReplaced } from "../fallback-once.ts";
+import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
 import { planFiles } from "../pool-ticket-text.ts";
 import { logOf } from "../queue/run-log.ts";
 import { type CycleRound } from "../queue/queue-cycle.ts";

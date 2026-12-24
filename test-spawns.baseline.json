@@ -304,7 +304,7 @@
     "src/ticket-mode/loop-load-start.test.ts",
     "src/ticket-mode/no-a11ign-defaults.test.ts",
     "src/ticket-mode/outcomes/cost-tracing-host-file.test.ts",
-    "src/ticket-mode/outside-client-browser.test.ts",
+    "src/ticket-mode/outside-calls/outside-client-browser.test.ts",
     "src/ticket-mode/page-reports-command.test.ts",
     "src/ticket-mode/pool-checks-workers-app.test.ts",
     "src/ticket-mode/pool-committed-files.test.ts",

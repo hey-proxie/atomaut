@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
-import { countProgram, type ProgramExit } from "../ticket-mode/outside-client.ts";
+import { countProgram, type ProgramExit } from "../ticket-mode/outside-calls/outside-client.ts";
 
 /** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */
 const GONE_CODES = ["agent_not_found", "pane_not_found"];

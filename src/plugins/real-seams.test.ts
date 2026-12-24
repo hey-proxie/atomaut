@@ -10,7 +10,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
-import { callOutcomes } from "../ticket-mode/call-outcomes.ts";
+import { callOutcomes } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { realExec, realExecAsync, refuseUnderTests, TAILSCALE_OPT_IN_ENV, TAILSCALE_UNDER_TESTS } from "./real-seams.ts";
 
 type StandIn = ReturnType<typeof standIn>;

@@ -1,7 +1,7 @@
 // @ts-check
 
-import { networkUpSince } from "./call-outcomes.ts";
-import { RECOVERY_RESTARTS, recentRestarts, recoveryDue, restartFreeAt } from "./crash-retry.ts";
+import { networkUpSince } from "./outside-calls/call-outcomes.ts";
+import { RECOVERY_RESTARTS, recentRestarts, recoveryDue, restartFreeAt } from "./outside-calls/crash-retry.ts";
 import { type Entry, replace, retry, SETTLED } from "./queue/queue-entries-and-outcomes.ts";
 import { retryRefusal } from "./queue/queue-retry-refusal.ts";
 import { type PoolContext } from "./pool-context.ts";

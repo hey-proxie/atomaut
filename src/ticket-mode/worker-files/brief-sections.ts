@@ -5,7 +5,7 @@
  */
 
 import { quoted } from "../brief-common.ts";
-import { replacedLine } from "../fallback-once.ts";
+import { replacedLine } from "../outside-calls/fallback-once.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
 import type { Ticket } from "../source.ts";
 import { commentsText, type CommentsRead } from "../ticket-comments.ts";
