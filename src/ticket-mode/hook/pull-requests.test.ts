@@ -174,3 +174,12 @@ test("HEY-184: a pull request is based on the repository's default branch, read 
   assert.match(verdict("gh pr create --base main", develop).say[0], /default branch `develop`, not `main`/);
   assert.equal(verdict("gh pr create --title \"fix --base other\" --body 'say --base x'").code, 0, "a flag inside a quoted title or body is no flag");
 });
+
+test("the default branch is read only for a pull request command that names a base: a `-B` in a path starts no git", () => {
+  const reads: string[] = [];
+  const verdict = (command: string) => toolVerdict("Bash", { command }, { ready: true, defaultBranch: () => { reads.push(command); return "main"; } }).code;
+  for (const command of ["cat /tmp/ticket-hook-writer-Bx12ab/notes", "git log --base other", "gh pr create --title t --body-file /tmp/plan-Bx/body.md"]) assert.equal(verdict(command), 0, command);
+  assert.deepEqual(reads, []);
+  assert.equal(verdict("gh pr create --base other"), 2);
+  assert.deepEqual(reads, ["gh pr create --base other"], "POSITIVE CONTROL: a named base is held against the default branch");
+});
