@@ -123,6 +123,15 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
 }
 
 /**
+ * The commit that merged the pull request at `url`, as the run log of ticket `key` records it.
+ *
+ * @param deps the sweep's dependencies, whose run log is read
+ * @param key the ticket's key
+ * @param url the pull request's address
+ */
+const mergeCommitOf = (deps: WaitSweepDeps, key: string, url: string): string | undefined => mergesIn(deps.store.get().runLog?.[key]).find((merge) => merge.url === url)?.commit;
+
+/**
  * Why a recurrence after `closed` is held, or null when it is not (A11-516). A ticket closes when its pull request merges, before the board runs the fix: a case in that gap is the cause the fix ended, not a
  * recurrence. Held while a merged pull request of the board's own repository is not in the version the board runs, and while that cannot be told, which is a stated unknown and files nothing this tick. A
  * ticket with no merged pull request of the board's (closed by hand, canceled, a duplicate), or on a tracker that cannot list its pull requests, holds nothing.
@@ -139,9 +148,8 @@ async function heldBy(deps: WaitSweepDeps, closed: string): Promise<string | nul
   } catch (err) {
     return cannotTell(`its pull requests cannot be read: ${firstLine(err)}`);
   }
-  const mergeCommits = new Map(mergesIn(deps.store.get().runLog?.[closed]).map((merge) => [merge.url, merge.commit]));
   for (const url of Object.keys(pulls).filter((each) => pulls[each] === "merged").sort()) {
-    const running = await deps.fixRunning(url, mergeCommits.get(url));
+    const running = await deps.fixRunning(url, mergeCommitOf(deps, closed, url));
     if (typeof running === "object") return cannotTell(running.unknown);
     if (running === "not-running") return `${closed} is closed by ${url}, which the version the board runs does not contain yet`;
   }
