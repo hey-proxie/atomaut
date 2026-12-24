@@ -12,8 +12,11 @@ export type Conditional<Subject> = Readonly<{ applies: (subject: Subject) => boo
 
 /** What a suite throws: the concern, every failed check with its message, and what passed and was skipped before it. */
 export class ContractError extends ConformanceError {
-  constructor(readonly concern: Concern, failures: { check: string; message: string }[], passed: string[], skipped: Skipped[]) {
+  readonly concern: Concern;
+
+  constructor(concern: Concern, failures: { check: string; message: string }[], passed: string[], skipped: Skipped[]) {
     super(failures, passed, skipped);
+    this.concern = concern;
     this.message = `${concern} plugin failed its contract suite: ${failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`;
   }
 }
