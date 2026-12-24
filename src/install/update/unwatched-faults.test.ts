@@ -1,12 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the releases are stood in for in memory; nothing reaches the network or starts a program
-/** Faults of the updater that no test caught: each case here stands for one that could stop a server or take a release that is not whole. */
+/** Faults of the updater that no test without a program caught: each case here stands for one that could stop a server or take a release that is not whole. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { update } from "../update.ts";
-import { buildVersion, currentVersionName, swapCurrent } from "../tool-copy/tool-install.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { buildVersion, currentVersionName, pruneVersions, swapCurrent } from "../tool-copy/tool-install.ts";
+import { ensureUiBuild } from "./ui-asset.ts";
+import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
+import { memoryWorld } from "./release-world-memory.ts";
 import { readDrain } from "./update-drain.ts";
 import { installed } from "./installed-rig-fixture.ts";
 
@@ -77,4 +81,27 @@ test("a drain record that cannot be read is never taken for no drain", () => {
   const rig = installed();
   writeFileSync(rig.drainFile, "{ half");
   assert.equal(readDrain(rig.drainFile).kind, "unreadable");
+});
+
+test("while current has no UI build, the newest older release that has one is not removed", () => {
+  const tool = tmpDir("update-fallback-");
+  for (const name of ["v0.1.0", "v0.2.0", "v0.3.0"]) mkdirSync(join(tool, "versions", name), { recursive: true });
+  mkdirSync(join(tool, "versions", "v0.1.0", "ui-build"));
+  writeFileSync(join(tool, "versions", "v0.1.0", "ui-build", "index.html"), "<title>v0.1.0</title>\n");
+  symlinkSync(join("versions", "v0.3.0"), join(tool, "current"), "dir");
+  assert.deepEqual(pruneVersions({ tool, inUse: [], self: join(tool, "elsewhere") }), ["v0.2.0"]);
+});
+
+test("a UI tarball with no index.html is no build, whatever its checksum says", async () => {
+  const root = tmpDir("update-no-index-");
+  const server = await startMemoryReleaseServer(join(root, "releases"));
+  const [dist, folder] = [join(root, "dist"), join(root, "v0.2.0")];
+  mkdirSync(dist);
+  mkdirSync(folder);
+  writeFileSync(join(dist, "app.js"), "1\n");
+  writeFileSync(join(folder, "package.json"), "{\"atomaut\":{\"shipsUiBuild\":true}}\n");
+  publishMemoryUiAsset(server.root, "v0.2.0", dist);
+  const step = ensureUiBuild({ folder, name: "v0.2.0", source: { releases: () => server.url, exec: memoryWorld().exec } });
+  assert.match(step.state === "failed" ? step.reason : "", /UI build unpack failed: the tarball holds no index\.html/);
+  assert.equal(existsSync(join(folder, "ui-build")), false);
 });
