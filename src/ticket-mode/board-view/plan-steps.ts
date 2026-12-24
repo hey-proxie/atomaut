@@ -248,7 +248,7 @@ export function afterMergeOf(entry: ViewEntry): AfterMerge | null {
   return "again" in after && !hasNewMergedPull(entry) ? { stalled: noNewPartWords(partial, after.again) } : after;
 }
 
-/** The sentence the card shows when a run that declared `partial` merged no new pull request of the step `part` it is part of. PURE. */
+/** The sentence the card shows when a run that declared `partial` merged no new pull request of its part, of the step numbered `step`. PURE. */
 const noNewPartWords = (partial: string, { step }: PlanStep): string => `Partial merged: ${partial}. No new pull request of step ${step} merged, so nothing was queued: queue it to start what remains`;
 
 /** Whether a merged pull request of `entry` is none of those the earlier runs it continues merged: without one, queuing a part's step again would repeat it for ever. PURE. */
