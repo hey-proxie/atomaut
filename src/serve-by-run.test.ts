@@ -380,12 +380,6 @@ test("the order's cause and item are read from its key, and a tracker the projec
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
 
-/** The text of the top-level function of `source` that starts with `head`, or an empty string when it has none. PURE. */
-function functionText(source: string, head: string): string {
-  const start = source.indexOf(head);
-  return start === -1 ? "" : source.slice(start, source.indexOf("\n}\n", start) + 3);
-}
-
 /**
  * The text of each rule that must not change, as source text: a function from its signature to its closing brace, a binding or a constant as its line.
  * @param sources the source texts the rules are read from
@@ -404,6 +398,13 @@ function untouched(sources: { wake: string; runnerRule: string; workGate: string
     SPAWN_CAUSES: sha(/^export const SPAWN_CAUSES = .*;$/m.exec(sources.wake)?.[0] ?? ""),
   };
 }
+
+/** The text of the top-level function of `source` that starts with `head`, or an empty string when it has none. PURE. */
+function functionText(source: string, head: string): string {
+  const start = source.indexOf(head);
+  return start === -1 ? "" : source.slice(start, source.indexOf("\n}\n", start) + 3);
+}
+
 /**
  * Each digest is the sha256 of the text `untouched` names, read from origin/main. `laneReason` is re-read after its filtering of owners moved into
  * `reservingOwners`, to clear the long-function report: what it refuses and the words it refuses with are unchanged. `reservingOwners` is pinned beside it, since it holds the half of the rule that says who.
