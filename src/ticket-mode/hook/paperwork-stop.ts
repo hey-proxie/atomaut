@@ -4,8 +4,12 @@
  */
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { HOOK_READ_MS } from "../paperwork/command-read.ts";
+import type { PaperworkAnswer } from "../paperwork/command-read.ts";
 import { missEntries, missList } from "../paperwork/list.ts";
 import type { Judgment, OutcomeRead, StopIo } from "./stop-types.ts";
+
+/** A read given less than this cannot answer, so it is not started. */
+const LEAST_READ_MS = 3_000;
 
 /**
  * The refusal the paperwork of a `ready-pr` outcome's pull requests earns, an allowance that says what could not be read, or null when there is nothing to say.
@@ -22,13 +26,16 @@ export function paperworkStop(found: OutcomeRead, io: StopIo): Judgment | null {
   return unread.length > 0 ? { verdict: { code: 0, say: unread } } : null;
 }
 
+/** The read of `url` by `paperwork` in the `left` milliseconds of the stop. */
+const readWithin = (url: string, left: number, paperwork: NonNullable<StopIo["paperwork"]>): PaperworkAnswer => (left > LEAST_READ_MS ? paperwork(url, left) : { unread: "no time was left in this stop" });
+
 /** The lists of the pull requests at `urls` that miss something by `paperwork`, and a line for each not read; the reads share one hook's time. */
 function readEach(urls: readonly string[], paperwork: NonNullable<StopIo["paperwork"]>): Readonly<{ lists: string[]; unread: string[] }> {
   const lists: string[] = [];
   const unread: string[] = [];
-  const deadline = Date.now() + HOOK_READ_MS / 2;
+  const deadline = Date.now() + HOOK_READ_MS;
   for (const url of urls) {
-    const answer = Date.now() < deadline ? paperwork(url) : { unread: "no time was left in this stop" };
+    const answer = readWithin(url, deadline - Date.now(), paperwork);
     if ("unread" in answer) unread.push(`ticket:hook: the paperwork of ${url} could not be read (${answer.unread}), so it is not checked here.`);
     else if (answer.misses.length > 0) lists.push(missList(url, missEntries(answer.misses)));
   }

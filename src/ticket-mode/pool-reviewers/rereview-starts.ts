@@ -301,7 +301,7 @@ export function forgetAttempts(ctx: PoolContext, key: string): void {
 function keepOwed({ ctx, url, state, replaces, fresh }: ReviewedHead, brief: ReviewBrief, { skipped, refusal, unclaimed }: StartAnswer): void {
   const key = `${url}@${state.head}`;
   const unmade = refusal !== null && unclaimed !== undefined;
-  if (skipped !== "fit" && !unmade) ctx.fit.owed.delete(key);
+  if (skipped !== "fit" && skipped !== "paperwork" && !unmade) ctx.fit.owed.delete(key);
   else if (replaces === true && fresh === undefined) ctx.fit.owed.set(key, brief);
 }
 

@@ -19,7 +19,7 @@ import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeS
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
 import { wroteVerdictSinceStart, keepBlock } from "./unposted-verdicts.ts";
 import { lookAt, CLAIM_PROBLEM, showStartRefusals } from "./reviewer-look.ts";
-export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
+export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, stillBlockedAt, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
 export type { ReviewedHead } from "./reviewer-start-attempts.ts";
 export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./unposted-verdicts.ts";

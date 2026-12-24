@@ -26,7 +26,7 @@ import { FILE_TOOLS, fileVerdict, skillVerdict, type ToolVerdictOptions } from "
 import { mcpToolCallVerdict } from "./hook/mcp-tool-verdicts.ts";
 import { appendCreated, trackerWritings, unreadCreation, writerGrants } from "./hook/created-tickets.ts";
 import { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
-import { HOOK_READ_MS, PAPERWORK_COMMAND, type PaperworkAnswer, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
+import { PAPERWORK_COMMAND, type PaperworkAnswer, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
 import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
 import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { ALLOW, errLine, firstLine, refuse, refuses, type HookResult, type Refusal } from "./hook/refusal.ts";
@@ -231,10 +231,11 @@ export function stopVerdict(ticketDir: string, { exists = existsSync, read = (p:
 /**
  * What the paperwork of the pull request at `url` is missing, read by `ticket:paperwork` under the run's own environment and waited for.
  * @param url the pull request's address
+ * @param withinMs how long the read may take
  */
-function paperworkNow(url: string): PaperworkAnswer {
+function paperworkNow(url: string, withinMs: number): PaperworkAnswer {
   try {
-    return paperworkAnswerOf(execFileSync(process.execPath, [PAPERWORK_COMMAND, url], { encoding: "utf8", timeout: HOOK_READ_MS, stdio: ["ignore", "pipe", "pipe"] }));
+    return paperworkAnswerOf(execFileSync(process.execPath, [PAPERWORK_COMMAND, url], { encoding: "utf8", timeout: withinMs, stdio: ["ignore", "pipe", "pipe"] }));
   } catch (error) {
     return unreadOf(error);
   }

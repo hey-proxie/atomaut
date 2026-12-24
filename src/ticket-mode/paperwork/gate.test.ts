@@ -88,6 +88,37 @@ test("a review that asks for changes and a head held back are recorded by kind, 
   assert.deepEqual(loadSendBacks(run.fixture.settings.stateDir).map(({ kind }) => kind), ["paperwork", "held"]);
 });
 
+test("a head held after its reviewer started keeps one block and one round through the looks, and the block ends with the edit", async () => {
+  const run = await board();
+  edit(run);
+  await run.look();
+  assert.equal(run.reviewer.started.length, 1);
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START, body: "Review\nSend-back: paperwork" }];
+  run.pull.body = "nothing declared";
+  await assert.rejects(reviewByHand(run.live.ctx, run.url, { restart: true }), HandReviewRefusal);
+  const asked = [...await run.look(), ...await run.look(), ...await run.look()];
+  assert.equal(asked.filter((line) => line.includes("piece of paperwork")).length, 1, asked.join("\n"));
+  assert.ok(run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)?.blocked?.misses, "the block stands");
+  edit(run);
+  await run.look();
+  assert.equal(run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)?.blocked, undefined);
+});
+
+test("a fresh reviewer held for a head whose reviewer ended with no verdict keeps the block, and starts after the edit", async () => {
+  const run = await board();
+  edit(run);
+  await run.look();
+  run.pull.body = "nothing declared";
+  run.reviewer.wrote({ pr: run.url, head: HEAD }, null);
+  const lookLater = async () => { run.clock.ms += UNMENDED_MS; await run.look(); };
+  for (let looks = 0; looks < 4; looks++) await lookLater();
+  assert.equal(run.reviewer.started.length, 1);
+  assert.ok(run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)?.blocked?.misses, "the block stands");
+  edit(run);
+  for (let looks = 0; looks < 4; looks++) await lookLater();
+  assert.equal(run.reviewer.started.length, 2);
+});
+
 test("facts that cannot be read hold nothing back, and the log says so", async () => {
   const run = await board();
   run.facts.broken = true;

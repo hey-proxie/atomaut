@@ -21,7 +21,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { onlyApprovalRed } from "../pool-reviewers/pool-approval-coverage.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
-import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers/pool-reviewers.ts";
+import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -142,7 +142,7 @@ function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed
  */
 function owedBody(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed }: FollowedRead): string | null {
   const isBlocked = (state.settled || isApprovalRed) && reviewVerdict(state.reviews, state.head) === "not-convinced";
-  if (!isBlocked || isReviewBlocked(ctx, pull.url, state.head) || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
+  if (!isBlocked || stillBlockedAt(ctx, pull.url, state) || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
   const body = bodyDigest(bodyOf(state));
   return wasAsked(ctx, pull, { head: state.head, body }) ? null : body;
 }

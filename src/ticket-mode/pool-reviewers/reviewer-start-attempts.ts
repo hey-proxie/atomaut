@@ -146,6 +146,7 @@ export const restartRefusalsOf = (ctx: PoolContext): Map<string, string> => {
  */
 export async function startOnLookingAgain({ ctx, reviewer, url, state }: ReviewedHead, { posted, stillOwed, stuck }: FreshLook, start: () => Promise<StartAnswer>): Promise<StartAnswer> {
   if (stillBlockedAt(ctx, url, state)) return { refusal: null, tookOver: null, skipped: "review-blocked" };
+  if (await paperworkHoldOf(ctx, url, state) !== null) return { refusal: null, tookOver: null, skipped: "paperwork" };
   const skipped = await noRestartFor(ctx, reviewer, { ref: { pr: url, head: state.head }, posted, stuck }) ?? (stillOwed?.() === false ? "file" : null);
   if (skipped === "posted") forgetPostedHead(ctx, url, state.head);
   if (skipped !== null) return { refusal: null, tookOver: null, skipped };

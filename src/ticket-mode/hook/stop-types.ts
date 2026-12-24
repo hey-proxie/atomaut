@@ -19,7 +19,7 @@ export type StopIo = Readonly<{
   /** The head and the description a pull request has now, or null when they could not be read (A11-290). */
   pull: (url: string) => PullNow | null;
   /** What a pull request's paperwork is missing (HEY-375), or why it could not be read; absent, a stop asks nothing of it. */
-  paperwork?: (url: string) => PaperworkAnswer;
+  paperwork?: (url: string, withinMs: number) => PaperworkAnswer;
 }>;
 
 /** The outcome file a stop is judged on, the stamp a `working` one leaves beside it, the transcript that may wake it, and the mode of the new-ticket run it is, whose outcomes are the writer's (A11-267), or null for a ticket run. */
@@ -43,7 +43,7 @@ export type StopOptions = {
   readOutcome?: (path: string) => OutcomeRead | null;
   planNames?: (planDir: string) => string[];
   pull?: (url: string) => PullNow | null;
-  paperwork?: (url: string) => PaperworkAnswer;
+  paperwork?: (url: string, withinMs: number) => PaperworkAnswer;
   transcriptPath?: string;
   lastMessage?: string;
 };

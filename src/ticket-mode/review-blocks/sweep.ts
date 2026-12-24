@@ -45,7 +45,7 @@ function signalsOf(ctx: PoolContext): BoardSignal[] {
     if (blocked === undefined || ctx.settledPulls.has(url)) return [];
     const ticket = heldBy(ctx, url)?.ticket.key ?? null;
     const why = unmendedWords(blocked, { ticket, now: ctx.now() });
-    return why === null ? [] : [signalOf({ url, head, ticket }, blocked, why)];
+    return why === null ? [] : [signalOf({ url, head, ticket, started: ctx.reviewerStarted.has(key) }, blocked, why)];
   });
 }
 
@@ -61,12 +61,12 @@ function unmendedWords(blocked: Blocked, { ticket, now }: Readonly<{ ticket: str
 }
 
 /** The signal for the `blocked` review of `pull`, which is the session's for `why`. PURE. */
-function signalOf(pull: Readonly<{ url: string; head: string; ticket: string | null }>, blocked: Blocked, why: string): BoardSignal {
-  const { url, head, ticket } = pull;
+function signalOf(pull: Readonly<{ url: string; head: string; ticket: string | null; started: boolean }>, blocked: Blocked, why: string): BoardSignal {
+  const { url, head, ticket, started } = pull;
   return {
     kind: KIND, key: ticket, target: url, since: blocked.at,
     reason: `${pullLabel(url)} is not reviewed at ${head.slice(0, 8)}: ${blocked.misses === undefined ? couldNotRun(blocked) : `its paperwork is incomplete.\n${missList(url, blocked.misses)}`} (${why})`,
     act: blocked.misses === undefined ? `mend what the reason names, then call review(pull: "${url}", restart: true, confirm: true); a new commit starts a review by itself`
-      : `add what the reason lists to ${url}; the review starts by itself after the edit`,
+      : `add what the reason lists to ${url}; ${started ? `then call review(pull: "${url}", restart: true, confirm: true) if no review follows` : "the review starts by itself after the edit"}`,
   };
 }

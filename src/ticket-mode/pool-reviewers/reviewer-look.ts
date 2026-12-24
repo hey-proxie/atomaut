@@ -17,9 +17,10 @@ import { unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { ReviewerDialog, ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
+import { isHeld } from "../paperwork/holds.ts";
 import { missList } from "../paperwork/list.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
-import { restartRefusalsOf, type ReviewedHead, reviewLabel, rememberReviewers, type StartAnswer, decisionsChangeSince, startWith, firstReviewKind, reviewerWait, startAgain, stillBlockedAt } from "./reviewer-start-attempts.ts";
+import { restartRefusalsOf, type ReviewedHead, reviewLabel, rememberReviewers, type StartAnswer, decisionsChangeSince, startWith, firstReviewKind, reviewerWait, startAgain, stillBlockedAt, paperworkHoldOf } from "./reviewer-start-attempts.ts";
 import { repliesAfter, startedOf, isAnswered, sayOnce } from "./rereview-starts.ts";
 import { unpostedOf, keepRefusedAsk, closeEndedReviewer, keptAskAnswer, awaitsAnswer } from "./unposted-verdicts.ts";
 import { recordReviewBeside } from "./review-token-record.ts";
@@ -56,10 +57,16 @@ export async function lookAt({ ctx, reviewer, url, given }: LookRequest): Promis
   const state = await readForLook({ ctx, reviewer, url, given: given.state });
   if (state === null) return null;
   recordSendBacks(ctx, url, state.reviews);
+  await recheckHold(ctx, url, state);
   const on: ReviewedHead = { ctx, reviewer, url, state };
   const { carried, posted, unposted, started } = await lookStartsOf(on, given);
   await settleLook(on, { carried, posted, unposted, started });
   return { state, unposted };
+}
+
+/** Reads again a head of `url` at `state` that `ctx` holds for paperwork and whose description has changed, started already or not, so the block ends with what was missing (HEY-375). */
+async function recheckHold(ctx: PoolContext, url: string, state: ReviewState): Promise<void> {
+  if (isHeld(ctx.reviewerReposts.get(`${url}@${state.head}`))) await paperworkHoldOf(ctx, url, state);
 }
 
 async function lookStartsOf(on: ReviewedHead, given: Readonly<{ early?: boolean }>): Promise<Readonly<{ carried: boolean; posted: boolean; unposted: string | null; started: StartAnswer | null }>> {
