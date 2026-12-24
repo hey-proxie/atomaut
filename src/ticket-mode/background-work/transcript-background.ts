@@ -9,7 +9,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { rootPaneOf } from "../../agents/herdr-agents.ts";
 import { liveBackgroundWork, liveCount } from "./background-work.ts";
-import { remember, transcriptOf } from "../allowance.ts";
+import { remember, transcriptOf } from "../claude-account/allowance.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool-context.ts";
 

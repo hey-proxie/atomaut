@@ -11,9 +11,9 @@
  */
 import { execFile } from "node:child_process";
 import { homedir, hostname } from "node:os";
-import { requeueStopped } from "./queue/queue-pins.ts";
-import { replace, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { requeueStopped } from "../queue/queue-pins.ts";
+import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** How long a read of the login is reused: the board reads the status at most this often, whether it holds or not. */
 export const LOGIN_CHECK_EVERY_MS = 60_000;

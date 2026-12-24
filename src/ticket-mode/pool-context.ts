@@ -17,7 +17,7 @@ import { log, type Miss } from "./pool-state.ts";
 import { type Looks, looksOf } from "./herdr-events/looks.ts";
 import { type FitState, newFitState } from "./host-pressure/pool-fit.ts";
 import { newHostAlertState, type HostAlertState } from "./run-environment/host-alerts.ts";
-import { newClaudeLoginState, type ClaudeLoginState } from "./claude-login-hold.ts";
+import { newClaudeLoginState, type ClaudeLoginState } from "./claude-account/claude-login-hold.ts";
 import { newLegacySweepState, type LegacySweepState } from "./run-environment/legacy-tmp.ts";
 import { defaultGit, type Git } from "./worktree-ready/worktree.ts";
 import { codexSessionsDir } from "./outcomes/reviewer-tokens.ts";

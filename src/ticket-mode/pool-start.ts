@@ -9,7 +9,7 @@ import { isDraining, isRebootHeld } from "./pool-drain.ts";
 import { type Wait, fitGate, forgetBoardWaits, recordFitWaits } from "./host-pressure/pool-fit.ts";
 import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "./short-run-turn/start.ts";
 import { nextStarts } from "./queue-store/queue.ts";
-import { startsAfterLoginCheck } from "./claude-login-hold.ts";
+import { startsAfterLoginCheck } from "./claude-account/claude-login-hold.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { log, messageOf, updateEach } from "./pool-state.ts";
 import type { PoolContext } from "./pool-context.ts";

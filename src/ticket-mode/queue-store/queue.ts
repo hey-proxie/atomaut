@@ -28,7 +28,7 @@ import { stepPaused } from "../queue/queue-stacked-step.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import type { ToolPin } from "../queue/queue-pins.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { loginHolds } from "../claude-login.ts";
+import { loginHolds } from "../claude-account/claude-login.ts";
 
 /**
  * Record that the board completed the ticket of the finished run `key`, so it is not completed again.

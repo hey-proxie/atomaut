@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { reasonOf } from "./board-view/run-reason.ts";
-import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { clockOf } from "./board-view/update-banner.ts";
-import { IDLE_RESUME_MS } from "./pool-resume.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { reasonOf } from "../board-view/run-reason.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { clockOf } from "../board-view/update-banner.ts";
+import { IDLE_RESUME_MS } from "../pool-resume.ts";
 import { holdAllowance, holdChanges, showsLimitMenu, spentOnLimitMenu } from "./allowance.ts";
-import { requeueForUpdate } from "./queue/queue-pins.ts";
+import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { liveRun, MENU, MIN, refusedIdle, RESET, SAID, T0 } from "./allowance-fixture.ts";
 
 test("A11-434 AC1: a worker idle on the usage-limit message with a reset at 14:00 reads Waiting: allowance until 14:00, and is neither crashed nor failed", async () => {

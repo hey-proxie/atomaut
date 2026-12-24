@@ -10,7 +10,7 @@ import { type PoolContext } from "../pool-context.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { log } from "../pool-state.ts";
 import { TmpHistory } from "./tmp-entry-readings.ts";
-import { loginSentence } from "../claude-login.ts";
+import { loginSentence } from "../claude-account/claude-login.ts";
 import { projectCheckoutAlerts, type CheckoutAlert } from "../project-checkout/reading.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */

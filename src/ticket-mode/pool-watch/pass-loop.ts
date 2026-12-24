@@ -15,7 +15,7 @@ import { sweepMergeHolds } from "../merge-holds/sweep.ts";
 import { reseatRuns } from "../pool-reseat.ts";
 import { reconcileExposure } from "../pool-exposure.ts";
 import { refreshHostAlerts } from "../run-environment/host-alerts.ts";
-import { refreshClaudeLogin } from "../claude-login-hold.ts";
+import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";
 import { sweepRunTmp } from "../run-environment/run-isolation.ts";
 import { retryCrashed } from "../pool-crash-retry.ts";

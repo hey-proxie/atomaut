@@ -17,7 +17,7 @@ Three of row mode's parts are useful, and ticket mode is gaining its own version
 |---|---|
 | `src/org-retro.ts` and `src/org-retro/` (daily retro) | M3, A11-432, #2059: `src/ticket-mode/retro/` writes per-repository lessons |
 | `src/trace/` (cost tracing) | M1, A11-430, #2056: `src/ticket-mode/outcomes/` writes outcome records and rolls them up at configured prices |
-| `src/wake/exit-and-limits.ts` (account limits) | R2, A11-434, #2041: `src/accounts/account-limit-message.ts` and `src/ticket-mode/allowance.ts`, on R2's branch, make a run wait for the allowance to reset |
+| `src/wake/exit-and-limits.ts` (account limits) | R2, A11-434, #2041: `src/accounts/account-limit-message.ts` and `src/ticket-mode/claude-account/allowance.ts`, on R2's branch, make a run wait for the allowance to reset |
 
 The maintainer reports that nobody runs row mode, and asks that whatever row mode did well come back through plugins, the way Linear is the tracker plugin.
 

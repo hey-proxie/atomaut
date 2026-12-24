@@ -4,15 +4,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ALLOWANCE_BACK_PROMPT, ALLOWANCE_RETRY_MS } from "./allowance.ts";
-import { ALLOWANCE_GRACE_MS, allowanceHolds, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "./queue-store/queue.ts";
-import { RESUME_PROMPT } from "./pool-resume.ts";
-import { whyNothingStarts } from "./pool-start.ts";
-import { runStatus } from "./board-view/pull-status-and-notes.ts";
+import { ALLOWANCE_GRACE_MS, allowanceHolds, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
+import { RESUME_PROMPT } from "../pool-resume.ts";
+import { whyNothingStarts } from "../pool-start.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { liveRuns, MENU, MIN, RESET, SAID, T0 } from "./allowance-fixture.ts";
-import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /** When the board treats the 14:00 allowance as back: a margin after the reset the message names. */
 const DUE = RESET + ALLOWANCE_GRACE_MS;

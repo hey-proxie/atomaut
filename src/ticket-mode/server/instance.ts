@@ -10,7 +10,7 @@ import { privateBase } from "../../test-host/private-tmp.ts";
 import { liveAutoUpdateSeams } from "../auto-update-watch/reads.ts";
 import type { BoardLoad } from "../board-load/board-load.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
-import { liveClaudeLoginReads } from "../claude-login.ts";
+import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
 import type { startBoardThread } from "../board-thread.ts";
 import type { startHealth } from "../health-route.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";

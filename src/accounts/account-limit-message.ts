@@ -1,7 +1,7 @@
 /**
  * (agent-org#2256, A11-434) THE ALLOWANCE MESSAGE CLAUDE CODE WRITES WHEN THE CLAUDE ALLOWANCE IS SPENT, AND WHEN IT SAYS THE ALLOWANCE RETURNS.
  *
- * A LEAF: it imports `node:*` only, so row mode (`wake/exit-and-limits.ts`) and ticket mode (`ticket-mode/allowance.ts`) read the message with the same rules,
+ * A LEAF: it imports `node:*` only, so row mode (`wake/exit-and-limits.ts`) and ticket mode (`ticket-mode/claude-account/allowance.ts`) read the message with the same rules,
  * and ticket mode does not reach the work gate to do it.
  *
  * TWO PLACES SAY IT: the transcript, as the session's own reply (the only place the message has a TIME, so the only place a short-form reset can be fixed to a

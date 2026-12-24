@@ -3,7 +3,7 @@
  * The board's figures for "what holds us back" (HEY-338): the slots in use, the runs by state, and the queued tickets by the one reason that holds each. PURE. No ticket key, title or other text is in them: the
  * only labels are `host`, `state` and `reason`, the last two from the lists here.
  */
-import { loginHolds } from "../claude-login.ts";
+import { loginHolds } from "../claude-account/claude-login.ts";
 import type { Sample } from "../failure-alerts/remote-write.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
 import { stepPaused } from "../board-view/step-stack.ts";

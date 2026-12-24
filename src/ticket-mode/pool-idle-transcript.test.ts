@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { liveRuns, MIN } from "./allowance-fixture.ts";
+import { liveRuns, MIN } from "./claude-account/allowance-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { IDLE_RESUME_MS, RESUME_PROMPT, transcriptLiveUntil } from "./pool-resume.ts";

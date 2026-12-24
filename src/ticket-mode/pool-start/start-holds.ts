@@ -13,7 +13,7 @@ import { log, messageOf } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { isRebootHeld } from "../pool-drain.ts";
 import { withinTime } from "../../install/time-limit.ts";
-import { loginSentence } from "../claude-login.ts";
+import { loginSentence } from "../claude-account/claude-login.ts";
 import type { Wait } from "../host-pressure/pool-fit.ts";
 
 /** Why a pass starts nothing on purpose (`holding` in the health figures): a restart does not mend either. */
