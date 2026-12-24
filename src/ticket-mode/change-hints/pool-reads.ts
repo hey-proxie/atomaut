@@ -9,7 +9,7 @@ import { type FollowedPull, loadFollowed } from "../followed-pulls/store.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { startGreenReviewersOf } from "../pool-reviewers.ts";
-import { watchFeedback } from "../pool-watch.ts";
+import { watchFeedback } from "../pool-watch/pool-watch.ts";
 import { recordPullStandingNow } from "../pull-merges/sweep.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ListenSourceDeps } from "./listen-source.ts";

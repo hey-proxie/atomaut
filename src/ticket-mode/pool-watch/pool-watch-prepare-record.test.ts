@@ -3,10 +3,10 @@
 /** HEY-252: a watch pass that asked the arm bot or reran a red check, and whose run is handed a round while the stand-off is prepared, keeps what it did, so the next watch does not do it again at the same head. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { FakePull } from "../plugins/fakes/code-host.ts";
-import { contestedRun } from "./pool-contested-fixture.ts";
-import { APPROVED, ARMED, endRoundAndWatch, failSecond, HEAD_2, handRoundAfter, JOB, PAST_ARM_WAIT_MINUTES, withSecondPull } from "./pool-second-pull-fixture.ts";
-import { clock, MINUTE } from "./pool-standoff-fixture.ts";
+import type { FakePull } from "../../plugins/fakes/code-host.ts";
+import { contestedRun } from "../pool-contested-fixture.ts";
+import { APPROVED, ARMED, endRoundAndWatch, failSecond, HEAD_2, handRoundAfter, JOB, PAST_ARM_WAIT_MINUTES, withSecondPull } from "../pool-second-pull-fixture.ts";
+import { clock, MINUTE } from "../pool-standoff-fixture.ts";
 
 const FIRST_WATCH_MINUTE = 45;
 

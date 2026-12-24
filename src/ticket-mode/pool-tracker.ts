@@ -16,7 +16,7 @@ import { noteAfterMerge } from "./after-merge/list-comment.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { restoreStranded } from "./pool-settle.ts";
 import { resumeTicketWaits } from "./pool-cap.ts";
-import { startStackConflictRound } from "./pool-watch.ts";
+import { startStackConflictRound } from "./pool-watch/pool-watch.ts";
 import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
 import { recordClosedByBoard } from "./queue-store/queue.ts";
 import type { StackMergeFacts } from "../plugins/contracts/code-host.ts";

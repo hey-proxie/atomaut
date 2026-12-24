@@ -105,7 +105,7 @@ The files of the live product come first (`src/ticket-mode/`, `src/install/`, `s
 
 | Pull request | Source files |
 |---|---|
-| 2 | `src/ticket-mode/pool-watch.ts`, `src/ticket-mode/pool-reviewers.ts` |
+| 2 | `src/ticket-mode/pool-watch/pool-watch.ts`, `src/ticket-mode/pool-reviewers.ts` |
 | 3 | `src/ticket-mode/server.ts`, `src/ticket-mode/hook.ts` |
 | 4 | `src/ticket-mode/worker-files/worker-files.ts`, `src/ticket-mode/settings/settings.ts` |
 | 5 | `src/ticket-mode/pool-settle.ts`, `src/ticket-mode/pool-start.ts`, `src/ticket-mode/pool-checks.ts` |

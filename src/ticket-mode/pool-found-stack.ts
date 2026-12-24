@@ -16,7 +16,7 @@ import { repositorySlugOf } from "./board-view/pull-url.ts";
 import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { log } from "./pool-state.ts";
-import { mergeFlowOf } from "./pool-watch.ts";
+import { mergeFlowOf } from "./pool-watch/pool-watch.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { logOf, type RunEvent } from "./queue/run-log.ts";
 import { isRestackedNote, memberNamedBy } from "./stacked-pulls/stack-restack.ts";

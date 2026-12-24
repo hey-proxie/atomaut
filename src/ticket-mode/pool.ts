@@ -22,7 +22,7 @@ import { close } from "./pool-settle.ts";
 import { followingOf } from "./followed-pulls/following.ts";
 import { lookAtFollowed } from "./followed-pulls/look.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
-import { tick, quickWatch, watchFeedback } from "./pool-watch.ts";
+import { tick, quickWatch, watchFeedback } from "./pool-watch/pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
 import { keepRunsCapped, reconcile } from "./pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "./pool-tracker.ts";

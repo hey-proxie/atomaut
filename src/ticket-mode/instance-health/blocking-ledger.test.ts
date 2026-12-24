@@ -114,9 +114,9 @@ test("herdr's own runners are seams too, so a herdr call is the code that asked 
     "execFileSync (node:child_process:870:11)",
     `herdrRun (${CHECKOUT}/src/agents/herdr-agents.ts:46:12)`,
     `defaultHerdr (${CHECKOUT}/src/ticket-mode/pool-herdr.ts:10:62)`,
-    `readSessionIds (${CHECKOUT}/src/ticket-mode/pool-watch.ts:98:30)`,
+    `readSessionIds (${CHECKOUT}/src/ticket-mode/pool-watch/pool-watch.ts:98:30)`,
   );
-  assert.equal(callSiteOf(stack, CHECKOUT, LEDGER), "src/ticket-mode/pool-watch.ts:98");
+  assert.equal(callSiteOf(stack, CHECKOUT, LEDGER), "src/ticket-mode/pool-watch/pool-watch.ts:98");
 });
 
 test("the program is the file's own name, a command line's first word, and node for this Node", () => {

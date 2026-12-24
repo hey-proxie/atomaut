@@ -8,7 +8,7 @@ import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-fi
 import { resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-stack-base.ts";
 import { settledRun } from "../pool-restack-close.ts";
-import { startStackConflictRound } from "../pool-watch.ts";
+import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { afterMerge, conflictFeedback, mergeBaseIn, mergeDue, mergeable, mergesMovedBlocker, protectStack, remoteHead, type MergeResult, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";

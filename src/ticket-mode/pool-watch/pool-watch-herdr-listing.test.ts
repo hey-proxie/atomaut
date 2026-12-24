@@ -2,7 +2,7 @@
 // no-token: gh -- herdr is an injected stand-in that refuses; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "./pool-fixture.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 /** What the process wrote to stderr while `run` ran. */
 async function stderrDuring(run: () => Promise<void>): Promise<string> {
