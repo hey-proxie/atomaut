@@ -12,7 +12,7 @@ import { memoryRepository, type MemoryRepository } from "./worktree-git-memory.t
 import { BASE_FILES, MAIN } from "./worktree-git-memory-state.ts";
 
 /** The steps the contract's cases arrange a repository with. */
-export type Scene = Pick<MemoryRepository, "root" | "git" | "addTree" | "write" | "commit" | "intentToAdd" | "mergeIntoMain" | "cherryPickIntoMain" | "forgetMain" | "deleteRef">;
+export type Scene = Pick<MemoryRepository, "root" | "git" | "addTree" | "write" | "commit" | "intentToAdd" | "stage" | "mergeIntoMain" | "cherryPickIntoMain" | "forgetMain" | "deleteRef">;
 
 /**
  * Runs `cases` against a real repository and against the in-memory one. Each world is arranged once and shared by its cases, which run in order.
@@ -38,16 +38,23 @@ function gitScene(): Scene {
   return { root, git: cliWorktreeGit(root), ...treeSteps(root), ...mainSteps(root) };
 }
 
-function treeSteps(root: string): Pick<Scene, "addTree" | "write" | "commit" | "intentToAdd"> {
+function treeSteps(root: string): Pick<Scene, "addTree" | "write" | "commit" | "intentToAdd" | "stage"> {
   return {
     addTree: (name, { branch = `agent/${name}`, at = MAIN } = {}) => {
       const path = join(root, name);
       fixtureGit(root, "worktree", "add", "--quiet", ...(branch === null ? ["--detach"] : ["-b", branch]), path, at);
       return path;
     },
+    ...fileSteps(),
+  };
+}
+
+function fileSteps(): Pick<Scene, "write" | "commit" | "intentToAdd" | "stage"> {
+  return {
     write: (path, file, content) => write(join(path, file), content),
     commit: (path) => commitAll(path),
     intentToAdd: (path, file) => intentToAdd(path, file),
+    stage: (path, file) => { fixtureGit(path, "add", file); },
   };
 }
 

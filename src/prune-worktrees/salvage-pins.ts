@@ -34,11 +34,8 @@ export const SALVAGE_REF_PREFIX = "refs/salvage/";
  *   then held to, see `discardPinnedEdits`), or why none could be trusted -- the tree then stands, DIRTY
  */
 export function salvageTracked(worktreePath: string, { recovery, git, now }: { recovery: Recovery; git: WorktreeGit; now: number; }): { refs: string[]; edits: string; } | { reason: string; } {
-  const epoch = Math.floor(now / 1000);
-  const name = salvageTreeKey(worktreePath);
-  const mine = new RegExp(`^${SALVAGE_REF_PREFIX}${name.replace(/[.]/g, "\\.")}-(head-)?\\d+$`);
   try {
-    return pinSalvage({ worktreePath, recovery, git, epoch, name, mine });
+    return pinSalvage({ worktreePath, recovery, git, ...namedFor(worktreePath, now) });
   } catch (cause) {
     const holds = recovery.intentToAdd.length > 0 ? `${intentToAddNote(recovery.intentToAdd)}; ` : "";
     return { reason: `${holds}its work could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(cause)})` };
@@ -47,6 +44,56 @@ export function salvageTracked(worktreePath: string, { recovery, git, now }: { r
 
 type SalvageRequest = { worktreePath: string; recovery: Recovery; git: WorktreeGit; epoch: number; name: string; mine: RegExp; };
 
+/**
+ * Pins the commit a detached tree was at, under the name `salvageTracked` gives a detached head, and reads it back. The folder is not asked: this is for a registration whose folder is gone.
+ *
+ * @param worktreePath the tree the registration names
+ * @param head the commit it was at
+ * @param deps git and the clock
+ * @param deps.git git, on the repository the ref is written in
+ * @param deps.now the time the ref is named with, in milliseconds
+ * @returns the ref, or why it could not be trusted
+ */
+export function pinDetachedHead(worktreePath: string, head: string, { git, now }: { git: WorktreeGit; now: number; }): { ref: string; } | { reason: string; } {
+  const named = namedFor(worktreePath, now);
+  try {
+    return { ref: headPinOf({ ...named, git }, listSalvageRefs({ ...named, git }), head) };
+  } catch (cause) {
+    return { reason: `its commit could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(cause)})` };
+  }
+}
+
+/**
+ * Pins what the index of a registration stages and no commit holds, under the name `salvageTracked` gives tracked edits, and reads it back.
+ *
+ * @param worktreePath the tree the registration names
+ * @param head the commit it was at
+ * @param deps git and the clock
+ * @param deps.git git, on the repository the ref is written in
+ * @param deps.now the time the ref is named with, in milliseconds
+ * @returns the ref, `null` when nothing is staged, or why it could not be trusted
+ */
+export function pinStagedIndex(worktreePath: string, head: string, { git, now }: { git: WorktreeGit; now: number; }): { ref: string | null; } | { reason: string; } {
+  try {
+    const staged = git.indexCommit(worktreePath, head);
+    return { ref: staged === "" ? null : editsPinOf({ ...namedFor(worktreePath, now), git }, staged, head) };
+  } catch (cause) {
+    return { reason: `what it has staged could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(cause)})` };
+  }
+}
+
+/** The ref already holding the tree of `commit` on `head`, or a new one at `commit`, named as `named` says. */
+function editsPinOf(named: Pick<SalvageRequest, "git" | "name" | "mine" | "epoch">, commit: string, head: string): string {
+  const same = sameTreeOf(named.git, listSalvageRefs(named), { commit, head });
+  return same !== undefined ? same.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${named.name}-${named.epoch}`, sha: commit, git: named.git });
+}
+
+/** What the salvage refs of the tree at `worktreePath` are named with: its key, the time `now`, and the pattern that finds its own. */
+function namedFor(worktreePath: string, now: number): { epoch: number; name: string; mine: RegExp; } {
+  const name = salvageTreeKey(worktreePath);
+  return { epoch: Math.floor(now / 1000), name, mine: new RegExp(`^${SALVAGE_REF_PREFIX}${name.replace(/[.]/g, "\\.")}-(head-)?\\d+$`) };
+}
+
 function pinSalvage(request: SalvageRequest): { refs: string[]; edits: string; } | { reason: string; } {
   const { worktreePath, recovery, git } = request;
   const listed = listSalvageRefs(request);
@@ -54,13 +101,13 @@ function pinSalvage(request: SalvageRequest): { refs: string[]; edits: string; }
   const unpinnable = unpinnableReason(recovery, created);
   if (unpinnable !== null) return { reason: unpinnable };
   const refs: string[] = [];
-  if (recovery.branch === null) refs.push(headPinOf(request, listed));
-  const same = sameTreeOf(request, listed, created);
+  if (recovery.branch === null) refs.push(headPinOf(request, listed, recovery.head));
+  const same = sameTreeOf(git, listed, { commit: created, head: recovery.head });
   refs.push(same !== undefined ? same.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${request.name}-${request.epoch}`, sha: created, git }));
   return { refs, edits: same !== undefined ? git.commitOfRef(same.ref) : created };
 }
 
-function listSalvageRefs({ name, mine, git }: SalvageRequest): PinnedRef[] {
+function listSalvageRefs({ name, mine, git }: Pick<SalvageRequest, "name" | "mine" | "git">): PinnedRef[] {
   return git.refsMatching(`${SALVAGE_REF_PREFIX}${name}-*`).filter(({ ref }) => mine.test(ref));
 }
 
@@ -70,16 +117,14 @@ function unpinnableReason(recovery: Recovery, created: string): string | null {
   return null;
 }
 
-function headPinOf(request: SalvageRequest, listed: PinnedRef[]): string {
-  const { recovery, git } = request;
-  const pinned = listed.find(({ ref, commit }) => /-head-\d+$/.test(ref) && commit === recovery.head);
-  return pinned !== undefined ? pinned.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${request.name}-head-${request.epoch}`, sha: recovery.head, git });
+function headPinOf({ git, name, epoch }: Pick<SalvageRequest, "git" | "name" | "epoch">, listed: PinnedRef[], head: string): string {
+  const pinned = listed.find(({ ref, commit }) => /-head-\d+$/.test(ref) && commit === head);
+  return pinned !== undefined ? pinned.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${name}-head-${epoch}`, sha: head, git });
 }
 
-function sameTreeOf(request: SalvageRequest, listed: PinnedRef[], created: string): PinnedRef | undefined {
-  const { recovery, git } = request;
-  const createdTree = git.treeOf(created);
-  return listed.find(({ ref, tree, parent }) => !/-head-\d+$/.test(ref) && tree === createdTree && parent === recovery.head);
+function sameTreeOf(git: WorktreeGit, listed: PinnedRef[], { commit, head }: { commit: string; head: string; }): PinnedRef | undefined {
+  const wanted = git.treeOf(commit);
+  return listed.find(({ ref, tree, parent }) => !/-head-\d+$/.test(ref) && tree === wanted && parent === head);
 }
 
 /**

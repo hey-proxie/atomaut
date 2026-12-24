@@ -1,13 +1,13 @@
 /**
  * TEST SUPPORT: what `WorktreeGit` reads for a salvage, writes and removes, done to the in-memory data and its folders.
  */
-import { rmSync, writeFileSync } from "node:fs";
+import { rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commitIn, filesAt, headOf, refSha, touch, trackedFiles, treeAt, treeObject, type MemoryState, type MemoryTree } from "./worktree-git-memory-state.ts";
+import { commitIn, filesAt, headOf, refSha, touch, trackedFiles, treeAt, treeObject, unlinked, type MemoryState, type MemoryTree } from "./worktree-git-memory-state.ts";
 import type { TreeActs } from "./worktree-git.ts";
 
 export function memoryActs(state: MemoryState): TreeActs {
-  return { ...commitReads(state), ...salvageWrites(state), ...treeWrites(state) };
+  return { ...commitReads(state), ...salvageWrites(state), ...treeWrites(state), ...registerWrites(state) };
 }
 
 function commitReads(state: MemoryState): Pick<TreeActs, "commitOfHead" | "commitOfRef" | "treeOf" | "refsMatching"> {
@@ -25,9 +25,10 @@ function resolved(commit: string | undefined): string {
   return commit;
 }
 
-function salvageWrites(state: MemoryState): Pick<TreeActs, "stashCreate" | "createRef" | "equalsCommit"> {
+function salvageWrites(state: MemoryState): Pick<TreeActs, "stashCreate" | "indexCommit" | "createRef" | "equalsCommit"> {
   return {
     stashCreate: (path) => stashCreate(state, path),
+    indexCommit: (path, head) => indexCommit(state, path, head),
     createRef: (ref, commit) => createRef(state, ref, commit),
     equalsCommit: (path, commit) => {
       const tree = state.trees.get(path);
@@ -42,6 +43,11 @@ function stashCreate(state: MemoryState, path: string): string {
   if (intended !== undefined) throw unpinnable(intended[0]);
   const tracked = [...tree.changes.values()].some((change) => !change.untracked);
   return tracked ? commitIn(state, { parents: [headOf(state, tree)!], files: trackedFiles(state, tree), patch: "" }) : "";
+}
+
+function indexCommit(state: MemoryState, path: string, head: string): string {
+  const staged = [...treeAt(state, path).changes].filter(([, change]) => change.staged).map(([file, { content }]): [string, string] => [file, content]);
+  return staged.length === 0 ? "" : commitIn(state, { parents: [head], files: { ...filesAt(state, head), ...Object.fromEntries(staged) }, patch: "" });
 }
 
 function createRef(state: MemoryState, ref: string, commit: string): void {
@@ -60,6 +66,31 @@ function treeWrites(state: MemoryState): Pick<TreeActs, "resetToHead" | "cleanPa
     cleanPaths: (path, paths) => cleanPaths(treeAt(state, path), paths),
     removeTree: (path) => removeTree(state, path),
   };
+}
+
+function registerWrites(state: MemoryState): Pick<TreeActs, "pruneRegistrations" | "lockTree" | "unlockTree"> {
+  return {
+    pruneRegistrations: () => pruneRegistrations(state),
+    lockTree: (path, reason) => lockTree(state, path, reason),
+    unlockTree: (path) => { delete treeAt(state, path).locked; },
+  };
+}
+
+function pruneRegistrations(state: MemoryState): void {
+  for (const tree of [...state.trees.values()].filter((each) => each.locked === undefined && unlinked(state, each))) forget(state, tree);
+}
+
+function forget(state: MemoryState, tree: MemoryTree): void {
+  rmSync(tree.gitDir, { recursive: true, force: true });
+  state.trees.delete(tree.path);
+}
+
+/** As git, which cannot find a worktree behind a folder it may not search: a `path` of `state` that cannot be asked about throws instead of being locked for `reason`. */
+function lockTree(state: MemoryState, path: string, reason: string): void {
+  const tree = treeAt(state, path);
+  if (tree.locked !== undefined) throw new Error(`fatal: '${path}' is already locked`);
+  statSync(path, { throwIfNoEntry: false });
+  tree.locked = reason;
 }
 
 function cleanPaths(tree: MemoryTree, paths: string[]): void {

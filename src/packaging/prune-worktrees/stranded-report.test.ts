@@ -1,5 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { strandedWork, formatStranded, trackedChanges, cliWorktreeGit } from "../../prune-worktrees.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
@@ -89,15 +90,16 @@ test("#933: the report NEVER removes — asserted on the injected runner's argv"
 
 test("#933: a worktree that CANNOT BE READ is counted and named, never dropped as clean", () => {
   const root = buildStrandedFixture();
-  const gone = join(root, "wt-does-not-exist");
+  const broken = join(root, "wt-is-no-worktree");
   withRemoved([root], () => {
+    mkdirSync(broken);
     const { git } = repositoryAt(root);
-    assert.equal(trackedChanges(gone, { git }), "unknown",
+    assert.equal(trackedChanges(broken, { git }), "unknown",
       "a path that is not a readable worktree is `unknown`, never `{ files: 0 }`");
-    const listsGone = { ...git, worktrees: () => [...git.worktrees(), { path: gone, branch: null, detached: true }] };
+    const listsGone = { ...git, worktrees: () => [...git.worktrees(), { path: broken, branch: null, detached: true }] };
     const read = strandedWork(root, { git: listsGone });
-    assert.deepEqual(read.unreadable, [gone], "named, so somebody can go and look at it");
-    assert.ok(!read.stranded.some((w) => w.path === gone), "and not counted among the stranded");
+    assert.deepEqual(read.unreadable, [broken], "named, so somebody can go and look at it");
+    assert.ok(!read.stranded.some((w) => w.path === broken), "and not counted among the stranded");
     assert.match(formatStranded(read), /COULD NOT BE READ/,
       "and the head line says so, because 'M carry changes' out of N is false if one of the N was skipped");
   });

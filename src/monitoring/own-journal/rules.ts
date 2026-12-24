@@ -19,6 +19,7 @@ export const SHAPE_RULES = {
   saysError: /(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)/i,
   accessLine: /^\S+ - - \[/,
   serverError: /(" |\] code )5\d\d\b/,
+  browserSandbox: /apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"/,
   keptReport: /^refused \d+ (path\(s\), each with its reason|HELD worktree)/,
   pruneUnit: /-(tmp|worktree)-prune\.service$/,
   keptPath: /^  (\/|\.\.\.and \d)/,
@@ -60,9 +61,9 @@ function levelOf({ unit, line, event, priority }: Line): "info" | "error" {
 /** Whether the `line` of `unit` states that it is an error: at its end, or in docker's own `level=` field. */
 const saysItIsAnError = (unit: string, line: string): boolean => SHAPE_RULES.statedError.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerError.test(line));
 
-/** Whether the `line` of `unit` states that it is no error, or is one event of a terminal's episode, which is judged as a pair. */
+/** Whether the `line` of `unit` states that it is no error, is one event of a terminal's episode, which is judged as a pair, or is a browser's refused sandbox. None of them hides a failure of a unit or a priority of error. */
 const saysItIsNone = (unit: string, line: string): boolean =>
-  SHAPE_RULES.statedInfo.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerQuiet.test(line)) || isTerminalEpisode(unit, line);
+  SHAPE_RULES.statedInfo.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerQuiet.test(line)) || isTerminalEpisode(unit, line) || isSandboxRefusal(unit, line);
 
 /** The level of a `line` of `unit` that states none, where `isFailure` says systemd or its priority already calls it one. A page server's access line is judged by its status alone: the path it asks for may say "error". */
 function levelByWords({ unit, line, isFailure }: Readonly<{ unit: string; line: string; isFailure: boolean }>): "info" | "error" {
@@ -70,6 +71,9 @@ function levelByWords({ unit, line, isFailure }: Readonly<{ unit: string; line: 
   if (isNoFailure(unit, line)) return "info";
   return isFailure || SHAPE_RULES.saysError.test(line) ? "error" : "info";
 }
+
+/** Whether the `line` of `unit` is the kernel refusing a test's headless browser a sandbox Ubuntu does not give it: the browser goes on without one (HEY-364). */
+const isSandboxRefusal = (unit: string, line: string): boolean => unit === "kernel" && SHAPE_RULES.browserSandbox.test(line);
 
 /** The unit whose terminal writes a failed episode and its recovery as events, which are judged as a pair and not line by line (HEY-364). */
 export const TERMINAL_UNIT = "atomaut-terminal.service";

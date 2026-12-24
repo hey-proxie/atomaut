@@ -13,7 +13,7 @@ import type { WorktreeGit } from "./worktree-git.ts";
 
 /** What a question that is made to fail answers; any method not named here throws the error. */
 const FAILED_ANSWERS: Partial<Record<keyof WorktreeGit, unknown>> = {
-  mainLine: null, branchMergeStatus: "unknown", headMergeStatus: "unknown", equivalentOnMain: "unknown", commitsAhead: "unknown", isIgnoredBy: "unknown",
+  mainLine: null, branchMergeStatus: "unknown", commitMergeStatus: "unknown", headMergeStatus: "unknown", equivalentOnMain: "unknown", commitsAhead: "unknown", isIgnoredBy: "unknown",
   statusOf: "unknown", changedFileCount: "unknown", lineChanges: "unknown", gitDirOf: "unknown", hasBranch: "unknown", headSha: "unknown", equalsCommit: false,
 };
 
@@ -62,15 +62,15 @@ function writeOnDisk(path: string, content: string): void {
  * ignore whatever the primary's say, a tree cut before a rule landed. `intentToAdd` is `git add -N`, `stash` is `git stash -u`, and `ignore` adds a rule.
  */
 function treeSteps(state: MemoryState) {
-  const addTree = (name: string, { branch = `agent/${name}`, at = refSha(state, MAIN) }: { branch?: string | null; at?: string; } = {}): string => addWorktree(state, { path: join(state.root, name), branch, at });
   return {
-    addTree, write: (path: string, file: string, content: string): void => {
+    addTree: (name: string, { branch = `agent/${name}`, at = refSha(state, MAIN) }: { branch?: string | null; at?: string; } = {}): string => addWorktree(state, { path: join(state.root, name), branch, at }), write: (path: string, file: string, content: string): void => {
       writeOnDisk(join(path, file), content);
       if (!ignoredByRules(state, file)) recordChange(state, path, { file, content });
     },
     untracked: (path: string, file: string) => treeAt(state, path).changes.set(file, { content: "", untracked: true, intentToAdd: false }),
     intentToAdd: (path: string, file: string): void => intentToAdd(treeAt(state, path), file),
     ignore: (name: string) => state.ignored.add(name), stash: (path: string): void => stash(treeAt(state, path)),
+    stage: (path: string, file: string): void => { treeAt(state, path).changes.get(file)!.staged = true; },
   };
 }
 

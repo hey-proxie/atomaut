@@ -2,7 +2,7 @@
  * TEST SUPPORT: the plain data of the in-memory `WorktreeGit`, and what its reads and acts share.
  */
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const MAIN = "refs/remotes/origin/main";
@@ -11,9 +11,9 @@ export const BASE_FILES = { ".gitignore": "node_modules\n.a11y-owner\n", "app.tx
 
 export type MemoryCommit = { parents: string[]; files: Record<string, string>; patch: string; };
 
-export type MemoryChange = { content: string; untracked: boolean; intentToAdd: boolean; };
+export type MemoryChange = { content: string; untracked: boolean; intentToAdd: boolean; staged?: boolean; };
 
-export type MemoryTree = { path: string; branch: string | null; detachedAt: string; gitDir: string; changes: Map<string, MemoryChange>; };
+export type MemoryTree = { path: string; branch: string | null; detachedAt: string; gitDir: string; changes: Map<string, MemoryChange>; locked?: string; };
 
 export type MemoryState = { root: string; commits: Map<string, MemoryCommit>; refs: Map<string, string>; trees: Map<string, MemoryTree>; ignored: Set<string>; };
 
@@ -36,6 +36,12 @@ export function refSha(state: MemoryState, ref: string): string {
   if (sha === undefined) throw new Error(`fatal: ${ref} does not resolve`);
   return sha;
 }
+
+/** Whether git finds no worktree of `state` at `tree`'s path: its `.git` file is not there to be read. */
+export const unlinked = (state: MemoryState, tree: MemoryTree): boolean => tree.path !== state.root && !existsSync(join(tree.path, ".git"));
+
+/** The tree of `state` at `path` whose folder can be asked, as git run inside it would be; `undefined` for any other path. */
+export const standingTree = (state: MemoryState, path: string): MemoryTree | undefined => (existsSync(path) ? state.trees.get(path) : undefined);
 
 export function treeAt(state: MemoryState, path: string): MemoryTree {
   const tree = state.trees.get(path);

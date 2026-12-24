@@ -14,6 +14,7 @@ import type { TicketHold } from "./ticket-mode/worktree-hold.ts";
 import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktrees/prune-limits.ts";
 import type { OpenPulls, PruneContext, PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
 import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";
+import { folderIsGone, takeGoneRegistrations } from "./prune-worktrees/gone-registrations.ts";
 import { recoveryFor, recoveryNote } from "./prune-worktrees/dirty-recovery.ts";
 import { cliWorktreeGit } from "./prune-worktrees/worktree-git-cli.ts";
 import type { WorktreeGit } from "./prune-worktrees/worktree-git.ts";
@@ -100,6 +101,7 @@ function rootOf(argv: string[]): string {
 
 /**
  * The whole flow: list, classify, remove the clean+merged, name the rest, never touch the primary.
+ * A tree whose folder is gone is not judged: its registration is taken away first (`takeGoneRegistrations`).
  * The primary checkout is never removed: it drives the fleet, and `isPrimaryWorktree` recognises it by structure, not by path.
  *
  * @param repoRoot the repository whose `git worktree list` is authoritative
@@ -117,9 +119,10 @@ function rootOf(argv: string[]): string {
  */
 export function pruneWorktrees(repoRoot: string, deps: PruneDeps = {}): PruneReport {
   const { git = cliWorktreeGit(repoRoot), maxRemovals = Infinity } = deps;
-  const entries = git.worktrees();
+  const report: PruneReport = { removed: [], records: [], held: [], dirty: [], cherryPicked: [], inconclusive: [], active: [], gone: [], goneKept: [], skippedPrimary: null, unexamined: 0 };
+  takeGoneRegistrations({ git, now: deps.now ?? Date.now(), dryRun: deps.dryRun ?? false, report });
+  const entries = git.worktrees().filter((entry) => isPrimaryWorktree(entry.path) || !folderIsGone(entry.path));
   const primaryPath = entries.find((entry) => isPrimaryWorktree(entry.path))?.path ?? null;
-  const report: PruneReport = { removed: [], records: [], held: [], dirty: [], cherryPicked: [], inconclusive: [], active: [], skippedPrimary: null, unexamined: 0 };
   const ctx = pruneContextOf(git, deps, { primaryPath, report });
   for (const entry of entries) { if (isPrimaryWorktree(entry.path)) report.skippedPrimary = entry.path; else if (report.removed.length >= maxRemovals) report.unexamined += 1; else pruneEntry(entry, ctx); }
   return report;

@@ -114,7 +114,9 @@ transforms:
       stated_info = !match(line, r' level=error$') && (match(line, r' level=info$') || (name == "docker.service" && match(line, r'^time="[^"]*" level=(debug|info|warning) ')))
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
       episode = name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"')
-      if stated_info || episode {
+      # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
+      sandbox = name == "kernel" && match(line, r'apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"')
+      if stated_info || episode || sandbox {
         level = "info"
         if event == "failed" || priority <= 3 { level = "error" }
       }

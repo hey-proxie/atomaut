@@ -71,6 +71,19 @@ function entryIn(block: string): WorktreeEntry[] {
 }
 
 /**
+ * The same listing with what git's register says of each tree: its commit, its lock and whether git would prune it.
+ * @param porcelain `git worktree list --porcelain`
+ */
+export function parseRegistrations(porcelain: string): { path: string; branch: string | null; head: string; locked: string | null; prunable: boolean; }[] {
+  return porcelain.split(/\n\n+/).flatMap((block) => entryIn(block).map(({ path, branch }) => ({
+    path, branch,
+    head: /^HEAD (.+)$/m.exec(block)?.[1] ?? "",
+    locked: /^locked(?: (.*))?$/m.exec(block)?.slice(1).join("") ?? null,
+    prunable: /^prunable\b/m.test(block),
+  })));
+}
+
+/**
  * Whether a worktree's working directory has no uncommitted changes -- exactly `git status --porcelain`,
  * nothing more. Deliberately NOT also checking for commits `origin/main` lacks: that is `mergeStatus`'s
  * question, asked once, so a worktree with a real unmerged commit but a clean `git status` (committed,
@@ -248,6 +261,18 @@ function branchExists(repoRoot: string, branch: string, run: typeof defaultRun):
  */
 export function detachedMergeStatus(worktreePath: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): MergeStatus {
   return ancestryOfMain("HEAD", worktreePath, run);
+}
+
+/**
+ * The merge status of one commit, asked of the repository: for a tree whose folder cannot be asked.
+ *
+ * @param repoRoot the repository
+ * @param commit the commit asked about
+ * @param deps what to run git with
+ * @param deps.run runs one command
+ */
+export function commitMergeStatus(repoRoot: string, commit: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): MergeStatus {
+  return ancestryOfMain(commit, repoRoot, run);
 }
 
 /**

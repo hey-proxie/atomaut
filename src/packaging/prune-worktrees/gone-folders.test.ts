@@ -1,0 +1,203 @@
+/** HEY-364: a registered worktree whose folder is gone is taken off git's register, and only a folder that stands and cannot be read is inconclusive. */
+import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { formatAppliedReport, formatDryRunReport, formatStranded, strandedWork, SALVAGE_REF_PREFIX } from "../../prune-worktrees.ts";
+import type { WorktreeGit } from "../../prune-worktrees/worktree-git.ts";
+import type { MemoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { shapeOf } from "../../monitoring/own-journal/rules.ts";
+import { withRemoved, pruneWorktrees, newRepository, repositoryAt, committedIn, LONG_AFTER } from "./prune-worktrees-fixture.ts";
+
+afterEach(() => forgetActivation());
+
+/** The ticket's two trees: a detached one whose folder is gone (`.../scratchpad/base`), and one that stands and cannot be read. */
+function goneAndUnreadable() {
+  const repo = newRepository();
+  mkdirSync(join(repo.root, "scratchpad"));
+  const gone = repo.addTree("scratchpad/base", { branch: null });
+  const unreadable = repo.addTree("unreadable", { branch: null });
+  rmSync(gone, { recursive: true });
+  return { repo, root: repo.root, gone, unreadable };
+}
+
+/** The `git` of `repo`, which cannot read the status of the tree at `path`. */
+const cannotRead = ({ git }: MemoryRepository, path: string): WorktreeGit => ({
+  ...git,
+  statusOf: (tree) => (tree === path ? "unknown" : git.statusOf(tree)),
+  changedFileCount: (tree) => (tree === path ? "unknown" : git.changedFileCount(tree)),
+});
+
+const paths = (trees: { path: string }[]) => trees.map(({ path }) => path);
+const registeredAt = (root: string) => paths(repositoryAt(root).git.registrations());
+
+test("the registration of a gone folder is taken away and said once; a folder that cannot be read stays inconclusive", () => {
+  const { repo, root, gone, unreadable } = goneAndUnreadable();
+  withRemoved([root], () => {
+    const git = cannotRead(repo, unreadable);
+    const report = pruneWorktrees(root, { git, now: LONG_AFTER() });
+    assert.deepEqual(paths(report.gone), [gone]);
+    assert.deepEqual(paths(report.inconclusive), [unreadable]);
+    assert.deepEqual(registeredAt(root), [root, unreadable]);
+    assert.match(formatAppliedReport(report), /^took away the registration of 1 worktree\(s\) whose folder is gone:\n {2}.*scratchpad\/base {2}\(detached\)$/m);
+    const stranded = strandedWork(root, { git });
+    assert.deepEqual([stranded.examined, stranded.unreadable], [1, [unreadable]]);
+    assert.doesNotMatch(formatStranded(stranded), /scratchpad/);
+    assert.doesNotMatch(formatAppliedReport(pruneWorktrees(root, { git, now: LONG_AFTER() })), /whose folder is gone/);
+  });
+});
+
+test("a dry run says what it would take away and changes nothing, and the stranded report still leaves the gone folder out", () => {
+  const { root, gone } = goneAndUnreadable();
+  withRemoved([root], () => {
+    const report = pruneWorktrees(root, { dryRun: true, now: LONG_AFTER() });
+    assert.deepEqual(paths(report.gone), [gone]);
+    assert.match(formatDryRunReport(report), /^WOULD take away the registration of 1 worktree/m);
+    assert.ok(registeredAt(root).includes(gone));
+    assert.deepEqual(repositoryAt(root).salvageRefs(), []);
+    assert.deepEqual(report.inconclusive, []);
+    assert.deepEqual(strandedWork(root, { git: repositoryAt(root).git }).unreadable, []);
+  });
+});
+
+/** A detached tree with a commit `origin/main` lacks, its folder then removed. */
+function goneWithItsOwnCommit() {
+  const repo = newRepository();
+  const gone = repo.addTree("base", { branch: null });
+  const commit = committedIn(repo, gone, { file: "only-here.txt", content: "work\n" });
+  rmSync(gone, { recursive: true });
+  return { repo, root: repo.root, gone, commit };
+}
+
+test("a detached commit main lacks is pinned before its registration goes, and the report names the pin", () => {
+  const { repo, root, commit } = goneWithItsOwnCommit();
+  withRemoved([root], () => {
+    const report = pruneWorktrees(root);
+    const [[ref, pinned]] = repo.salvageRefs();
+    assert.ok(ref.startsWith(`${SALVAGE_REF_PREFIX}base-`) && ref.includes("-head-"));
+    assert.equal(pinned, commit);
+    assert.match(formatAppliedReport(report), new RegExp(`pinned at ${ref}`));
+    assert.deepEqual(registeredAt(root), [root]);
+  });
+});
+
+test("a pin that cannot be read back keeps every registration and says why", () => {
+  const { repo, root, gone } = goneWithItsOwnCommit();
+  withRemoved([root], () => {
+    repo.fail("createRef", new Error("no space left"));
+    const report = pruneWorktrees(root);
+    assert.deepEqual(paths(report.goneKept), [gone]);
+    assert.ok(registeredAt(root).includes(gone));
+    assert.match(formatAppliedReport(report), /kept the registration of 1 worktree[^\n]*\n[^\n]*could not be pinned[^\n]*no space left/);
+  });
+});
+
+test("what a gone tree had staged is pinned before its registration goes", () => {
+  const repo = newRepository();
+  const gone = repo.addTree("base");
+  repo.write(gone, "app.txt", "one\nstaged\n");
+  repo.stage(gone, "app.txt");
+  rmSync(gone, { recursive: true });
+  withRemoved([repo.root], () => {
+    const report = pruneWorktrees(repo.root);
+    const [[ref, pinned]] = repo.salvageRefs();
+    assert.equal(repo.fileAt(pinned, "app.txt"), "one\nstaged\n");
+    assert.deepEqual(report.gone.map(({ salvaged }) => salvaged), [[ref]]);
+  });
+});
+
+test("a tree that cannot be pinned keeps its registration and blocks no other", () => {
+  const { repo, root, gone } = goneWithItsOwnCommit();
+  const other = repo.addTree("other");
+  rmSync(other, { recursive: true });
+  withRemoved([root], () => {
+    repo.fail("createRef");
+    const report = pruneWorktrees(root);
+    assert.deepEqual([paths(report.gone), paths(report.goneKept)], [[other], [gone]]);
+    assert.deepEqual(registeredAt(root), [root, gone]);
+  });
+});
+
+test("a shield lock a dead run left on a gone folder is taken off, and the registration goes", () => {
+  const { root, gone } = goneAndUnreadable();
+  withRemoved([root], () => {
+    repositoryAt(root).git.lockTree(gone, "prune-worktrees: spared while git prunes the others");
+    const report = pruneWorktrees(root);
+    assert.deepEqual([paths(report.gone), paths(report.held)], [[gone], []]);
+  });
+});
+
+test("an unlock git refuses still reports what the prune took", () => {
+  const { repo, root, gone, unreadable } = goneAndUnreadable();
+  withRemoved([root], () => {
+    rmSync(join(unreadable, ".git"));
+    repo.fail("unlockTree");
+    const report = pruneWorktrees(root);
+    assert.deepEqual([paths(report.gone), paths(report.goneKept)], [[gone], []]);
+  });
+});
+
+test("a locked registration is listed as HELD, with git's reason", () => {
+  const { root, gone } = goneAndUnreadable();
+  withRemoved([root], () => {
+    repositoryAt(root).git.lockTree(gone, "on a stick");
+    const report = pruneWorktrees(root, { now: LONG_AFTER() });
+    assert.deepEqual(paths(report.held), [gone]);
+    assert.match(report.held[0].reason, /folder is gone.*locked \(on a stick\)/);
+    assert.ok(registeredAt(root).includes(gone));
+  });
+});
+
+test("a tree that stands without its .git file keeps its registration while the gone one is taken", () => {
+  const { root, gone, unreadable } = goneAndUnreadable();
+  withRemoved([root], () => {
+    rmSync(join(unreadable, ".git"));
+    const report = pruneWorktrees(root);
+    assert.deepEqual(paths(report.gone), [gone]);
+    assert.ok(registeredAt(root).includes(unreadable));
+    assert.equal(repositoryAt(root).git.registrations().find(({ path }) => path === unreadable)?.locked, null);
+    assert.equal(existsSync(unreadable), true);
+  });
+});
+
+test("a lock git refuses keeps every registration and takes nothing", () => {
+  const { repo, root, gone, unreadable } = goneAndUnreadable();
+  withRemoved([root], () => {
+    rmSync(join(unreadable, ".git"));
+    repo.fail("lockTree", new Error("is not a working tree"));
+    const report = pruneWorktrees(root);
+    assert.deepEqual(paths(report.goneKept), [gone]);
+    assert.deepEqual(registeredAt(root), [root, gone, unreadable]);
+  });
+});
+
+test("a folder behind one that may not be searched is not read as gone", { skip: process.getuid?.() === 0 }, () => {
+  const repo = newRepository();
+  mkdirSync(join(repo.root, "closed"));
+  const behind = repo.addTree("closed/tree", { branch: null });
+  withRemoved([repo.root], () => {
+    const report = withClosed(join(repo.root, "closed"), () => pruneWorktrees(repo.root, { git: cannotRead(repo, behind), now: LONG_AFTER() }));
+    assert.deepEqual([paths(report.gone), paths(report.goneKept)], [[], []]);
+    assert.deepEqual(paths(report.inconclusive), [behind]);
+  });
+});
+
+/** What `body` returns while `folder` may not be searched. */
+function withClosed<T>(folder: string, body: () => T): T {
+  try {
+    chmodSync(folder, 0o000);
+    return body();
+  } finally {
+    chmodSync(folder, 0o755);
+  }
+}
+
+test("the monitoring rules count none of the report's new lines as an error, on the prune's unit", () => {
+  const { root } = goneWithItsOwnCommit();
+  withRemoved([root], () => {
+    const unit = "a11ign-worktree-prune.service";
+    const levels = formatAppliedReport(pruneWorktrees(root)).split("\n").map((line) => shapeOf({ _SYSTEMD_USER_UNIT: unit }, line).level);
+    assert.deepEqual([...new Set(levels)], ["info"]);
+  });
+});

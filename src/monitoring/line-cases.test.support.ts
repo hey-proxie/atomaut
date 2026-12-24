@@ -8,6 +8,9 @@ const TMP_PRUNE = "a11ign-tmp-prune.service";
 const access = (rest: string) => `192.0.2.2 - - [22/Dec/2026 21:21:26] ${rest}`;
 const denied = (profile: string) => `audit: type=1400 audit(1.2:3): apparmor="DENIED" operation="open" profile="${profile}" name="/etc/passwd" comm="${profile}"`;
 
+const sandboxDenied = (profile: string, comm: string) =>
+  `audit: type=1400 audit(1766606280.123:4567): apparmor="DENIED" operation="capable" class="cap" profile="${profile}" pid=4242 comm="${comm}" capability=21  capname="sys_admin"`;
+
 const RUN_SCOPE = "agent-org-run-t-HEY-361-worker.scope";
 const INSTANCE = "agent-org-instance.service";
 const TERMINAL = "atomaut-terminal.service";
@@ -38,10 +41,14 @@ const QUIET: readonly [string, string][] = [
   [NETWORKD, `ERROR:Failed to get interface "veth073023a" status: Command '['/usr/bin/networkctl', 'status', '--', 'veth073023a']' returned non-zero exit status 1.`],
   ["atomaut-instance.service", "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch (cut off by the board's stop) level=info"],
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (its pane closed first); there is nothing to put in a scope level=info"],
+  ["kernel", sandboxDenied("unprivileged_userns", "chrome")],
+  ["kernel", sandboxDenied("unprivileged_userns", "chrome-headless")],
 ];
 
 /** What the same programs still say as errors. */
 const LOUD: readonly [string, string][] = [
+  ["kernel", sandboxDenied("unprivileged_userns", "unshare")],
+  ["kernel", sandboxDenied("snap.thing", "chrome")],
   [DOCKER, docker("error")],
   [NETWORKD, 'Interface "eth0" not found.'],
   [INSTANCE, "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch"],
@@ -93,5 +100,7 @@ export const EVENT_CASES: readonly Readonly<{ name: string; fields: Record<strin
   { name: "a priority of error that states info", fields: { message: "x level=info", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
   { name: "a terminal failure at a priority of error", fields: { message: TERMINAL_FAILED, PRIORITY: "3", _SYSTEMD_USER_UNIT: TERMINAL }, event: "log", level: "error", unit: TERMINAL },
   { name: "the veth of an ended container, at a priority of error", fields: { message: 'Interface "veth073023a" not found.', PRIORITY: "3", _SYSTEMD_UNIT: NETWORKD }, event: "log", level: "info", unit: NETWORKD },
+  { name: "a browser's refused sandbox at a priority of error", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "error", unit: "kernel" },
+  { name: "a failed unit whose line is a browser's refused sandbox", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), MESSAGE_ID: FAILED_ID, SYSLOG_IDENTIFIER: "kernel" }, event: "failed", level: "error", unit: "kernel" },
   { name: "a priority of error", fields: { message: "x", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
 ];
