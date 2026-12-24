@@ -85,9 +85,7 @@
   },
   "files": [
     "src",
-    "!src/**/*.test.ts",
     "plugins",
-    "!plugins/**/*.test.ts",
     "host",
     "docs/guide"
   ]
