@@ -5,23 +5,23 @@
 /**
  * A declared app role that makes calls but no app call is an incident, and a merged identity switch takes effect on the next tick.
  * The tests import `host-units.ts`, which reads git history to say where an orphaned unit came from.
- * `./packaging/host-units-project.ts` is imported FIRST: it names the fixture project the tool resolves at import.
+ * `../packaging/host-units-project.ts` is imported FIRST: it names the fixture project the tool resolves at import.
  * Each role is its own question: one role working as its app does not rescue another.
  * The episode ref names the role and its last app line, and a failed mint neither adds to it nor moves it.
  */
-import "./packaging/host-units-project.ts";
+import "../packaging/host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { APP_ROLE_SILENT, APP_ROLE_SILENT_MS, appRoleSilent, appRoleSilentEvents, type LedgerSource } from "./app-role-silent.ts";
-import { parseHostConfig } from "./host-config.ts";
-import * as core from "./host-units/gh-wrapper-and-notes.ts";
-import type { CodeHostWrapper } from "./plugins/contracts/code-host.ts";
-import { wrapperInputsOf } from "./plugins/host-place.ts";
-import { createWrapper, wrapperIdentity } from "../plugins/github/wrapper.ts";
+import { parseHostConfig } from "../host-config.ts";
+import * as core from "../host-units/gh-wrapper-and-notes.ts";
+import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
+import { wrapperInputsOf } from "../plugins/host-place.ts";
+import { createWrapper, wrapperIdentity } from "../../plugins/github/wrapper.ts";
 
 /**
  * The GitHub plugin's wrapper, its template read by `read` (the shipped one unless a test says another), so what the tick re-renders is what the plugin renders.

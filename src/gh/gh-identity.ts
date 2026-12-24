@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { homeHostConfig } from "./host-config.ts";
+import { homeHostConfig } from "../host-config.ts";
 
 /**
  * `login` is null when the account is UNKNOWN. "Confirmed false" and "could not determine" must never share a value, so `source` always names why.
@@ -25,7 +25,7 @@ export type DeclaredAccount = { login: string | null, source: string };
  * @param deps.read the function that reads `hosts.yml`, readFileSync by default
  */
 export function declaredGhAccount({ env = process.env, host, read = readFileSync }: {
-    env?: Record<string, string | undefined>; host?: import("./host-config.ts").HostConfig;
+    env?: Record<string, string | undefined>; host?: import("../host-config.ts").HostConfig;
     read?: typeof readFileSync;
 } = {}): DeclaredAccount {
   const hostRead = readHostOrUnknown(host);
@@ -37,9 +37,9 @@ export function declaredGhAccount({ env = process.env, host, read = readFileSync
   return unknownWithoutRoute();
 }
 
-type HostRead = { host: import("./host-config.ts").HostConfig } | { unknown: DeclaredAccount };
+type HostRead = { host: import("../host-config.ts").HostConfig } | { unknown: DeclaredAccount };
 
-function readHostOrUnknown(host?: import("./host-config.ts").HostConfig): HostRead {
+function readHostOrUnknown(host?: import("../host-config.ts").HostConfig): HostRead {
   try {
     return { host: host ?? homeHostConfig() };
   } catch (cause) {
@@ -56,7 +56,7 @@ function declaredViaConfigDir(explicit: string, read: typeof readFileSync): Decl
     : { login, source: `declared via GH_CONFIG_DIR=${explicit}` };
 }
 
-function declaredViaWorkspace(workspaceId: string, resolvedHost: import("./host-config.ts").HostConfig, read: typeof readFileSync): DeclaredAccount {
+function declaredViaWorkspace(workspaceId: string, resolvedHost: import("../host-config.ts").HostConfig, read: typeof readFileSync): DeclaredAccount {
   const onLeads = resolvedHost.gh.leadsWorkspaces.some((workspace) => workspace.id === workspaceId);
   const dir = join(onLeads ? resolvedHost.gh.leads : resolvedHost.gh.workers, "gh");
   const login = loginInConfigDir(dir, read);

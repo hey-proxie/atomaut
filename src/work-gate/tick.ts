@@ -26,7 +26,7 @@ import { type EmergencyPriorityOption, type OfferHierarchy, emergencyHierarchyNo
 import { readOtherScopes } from "../work-gate.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "./vocabulary.ts";
 import { blockerClearedReading, cutBackFirst, decide, tickReadingLines } from "./tick/tick-decisions-and-flags.ts";
-import { restConditionalOn, tickBudget } from "../gh-conditional.ts";
+import { restConditionalOn, tickBudget } from "../gh/gh-conditional.ts";
 import { attempt } from "../lib/attempt.ts";
 
 /**

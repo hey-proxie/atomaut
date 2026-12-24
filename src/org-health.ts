@@ -68,7 +68,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { AUTHOR_FALLBACK_MS } from "./gh-author-fallback.ts";
+import { AUTHOR_FALLBACK_MS } from "./gh/gh-author-fallback.ts";
 import { ACCOUNT_LIMIT_FLAG, pauseRecorded } from "./account-limit-record.ts";
 import { MAX_REASON_CHARS, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, isoOf } from "./org-health/thresholds.ts";
 import type { CanaryOptions } from "./org-health/canary-options.ts";

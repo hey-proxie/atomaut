@@ -1,5 +1,5 @@
 /** The tick's read memo: an identical read-only `gh` answer is kept for the tick, and any other call forgets it. */
-import { graphqlReadOf } from "../../../gh-conditional.ts";
+import { graphqlReadOf } from "../../../gh/gh-conditional.ts";
 import { aimedRepo } from "./gh-spawn.ts";
 
 /**

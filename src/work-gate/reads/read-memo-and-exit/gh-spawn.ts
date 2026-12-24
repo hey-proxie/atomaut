@@ -1,5 +1,5 @@
 /** The one place a `gh` call is spawned: its time bound, the repository every call is aimed at, and the tick's GraphQL budget. */
-import { type Budget, meteredRun } from "../../../gh-conditional.ts";
+import { type Budget, meteredRun } from "../../../gh/gh-conditional.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { REPO } from "../../../project-identity.ts";
 import { projectRepositoryOrRefuse } from "../../../lib/settings-root.ts";

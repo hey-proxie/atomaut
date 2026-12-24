@@ -7,11 +7,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { budgetLine, budgetOf, conditionalGate, meteredBatch, meteredRun, partitionUnchanged, restConditionalOn, seenOf, TICK_POINTS_CAP } from "./gh-conditional.ts";
-import { readValidators, saveValidators, type Validators } from "./trace/publish.ts";
-import { KEPT_READ_MAX_AGE_MS, defaultRun, holdTickBudget, readPrs, readWithFirstWaveTogether, runBatch, standingFor, useConditionalSource } from "./work-gate/reads/read-memo-and-exit.ts";
-import { readOpenRows } from "./work-gate/reads.ts";
-import { CAUSE_SHARE, CUT_BACK_FROM, cutBackFirst, readLanes, tickReadingLines } from "./work-gate/tick/tick-decisions-and-flags.ts";
-import { readTrackerLanes } from "./work-gate/tick.ts";
+import { readValidators, saveValidators, type Validators } from "../trace/publish.ts";
+import { KEPT_READ_MAX_AGE_MS, defaultRun, holdTickBudget, readPrs, readWithFirstWaveTogether, runBatch, standingFor, useConditionalSource } from "../work-gate/reads/read-memo-and-exit.ts";
+import { readOpenRows } from "../work-gate/reads.ts";
+import { CAUSE_SHARE, CUT_BACK_FROM, cutBackFirst, readLanes, tickReadingLines } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import { readTrackerLanes } from "../work-gate/tick.ts";
 
 const ETAG = 'W/"abc123"';
 const HEAD = { commit: { sha: "9f2c1d0" } };

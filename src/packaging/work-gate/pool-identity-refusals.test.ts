@@ -183,6 +183,6 @@ test("#2003: the pool reading has ONE definition, and the gate pays for it only 
     .filter((f: string) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
     .filter((f: string) => readFileSync(join(src, f), "utf8").includes("X-Ratelimit-Remaining"));
   const namesItOnly = ["packaging/rows-by-label-fixtures.ts", "trace/github-budget.ts"];
-  assert.deepEqual(definers.sort(), ["api-pool.ts", ...namesItOnly],
+  assert.deepEqual(definers.sort(), ["gh/api-pool.ts", ...namesItOnly],
     `only the leaf module may know how to read a pool (a fixture's reply and the trace's message name the header, and read no pool); found ${definers.join(", ")}`);
 });

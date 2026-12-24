@@ -11,7 +11,7 @@ import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 
 import { declaredClosedRows } from "./row-claim/file-overlap-rule.ts";
-import { declaredGhAccount } from "./gh-identity.ts";
+import { declaredGhAccount } from "./gh/gh-identity.ts";
 import { repeatingLinesTick } from "./repeating-lines.ts";
 import { readToolAgreement } from "./org-health/board-truth-and-access-readings.ts";
 import { fileReleaseIncidents, type ReleaseRuns } from "./org-health/sweep-readings.ts";

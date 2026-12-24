@@ -11,7 +11,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { budgetOf } from "./gh-conditional.ts";
+import { budgetOf } from "./gh/gh-conditional.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
 import { tickReadingLines } from "./work-gate/tick/tick-decisions-and-flags.ts";
 

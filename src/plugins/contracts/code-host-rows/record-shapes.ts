@@ -1,5 +1,5 @@
 // @ts-check
-import type { Pool as PoolReading } from "../../../api-pool.ts";
+import type { Pool as PoolReading } from "../../../gh/api-pool.ts";
 import type { ApiBudget, BlockerWriter, OpenItemsReader, PortEvent, TicketPort } from "../../../ticket-port/port.ts";
 
 /**

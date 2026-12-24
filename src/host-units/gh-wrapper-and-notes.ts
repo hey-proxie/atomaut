@@ -7,7 +7,7 @@ import type { CodeHostWrapper, VerdictDoor } from "../plugins/contracts/code-hos
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { agreementReport } from "../lib/tool-version-agreement.ts";
-import { appRoleSilent, appRoleSilentEvents, type LedgerSource, type MintFailure, type SilentRole } from "../app-role-silent.ts";
+import { appRoleSilent, appRoleSilentEvents, type LedgerSource, type MintFailure, type SilentRole } from "../gh/app-role-silent.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failure-ledger.ts";
 import { readAgents } from "../herdr-agents.ts";
 import { persistentRoles } from "../project-roles.ts";

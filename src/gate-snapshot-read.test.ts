@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { KEPT_READS_STORE, ageText, main, readBoard, readOpenPrs, readOpenRows, renderRead, renderRowsJson } from "./gate-snapshot-read.ts";
-import { GATE_VALIDATORS_DIR } from "./gh-conditional.ts";
+import { GATE_VALIDATORS_DIR } from "./gh/gh-conditional.ts";
 
 const READER = fileURLToPath(new URL("./gate-snapshot-read.ts", import.meta.url));
 const REPO = "a11ign/agent-org";

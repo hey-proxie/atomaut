@@ -2,8 +2,8 @@
  * It is a leaf: its only value import is `gh-ledger/parse-ledger.ts`, and it must not import `org-health.ts`, which imports it through the registry.
  */
 
-import { parseLine } from "./gh-ledger/parse-ledger.ts";
-import type { GithubRole } from "./host-config.ts";
+import { parseLine } from "../gh-ledger/parse-ledger.ts";
+import type { GithubRole } from "../host-config.ts";
 
 /**
  * The switch. A `_FLAG` constant, so `flag-switch-ledger.ts` finds it and `machinery:flag` names it. The plugin's script holds the same name (`plugins/github/wrapper.test.ts` holds the two to one).

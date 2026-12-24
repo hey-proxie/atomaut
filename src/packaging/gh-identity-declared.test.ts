@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
-import { declaredGhAccount } from "../gh-identity.ts";
+import { declaredGhAccount } from "../gh/gh-identity.ts";
 import { homeHostConfig } from "../host-config.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 import { localImports } from "../lib/local-import-closure.ts";
@@ -214,7 +214,7 @@ test("#1984: with neither variable set and no human config either, declaredGhAcc
 
 test("#1984: an unreadable host declaration degrades to UNKNOWN rather than crashing the caller", () => {
   const script = `
-    import(${JSON.stringify(new URL("../gh-identity.ts", import.meta.url).href)}).then((m) => {
+    import(${JSON.stringify(new URL("../gh/gh-identity.ts", import.meta.url).href)}).then((m) => {
       const account = m.declaredGhAccount({ env: {} });
       process.stdout.write(JSON.stringify(account));
     });

@@ -17,7 +17,7 @@
  */
 import { readFileSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { poolFromHeaders } from "../api-pool.ts";
+import { poolFromHeaders } from "../gh/api-pool.ts";
 import { graphqlPoolProbe } from "../ticket-port/graphql-pool-probe.ts";
 import { machineryFlagOn, type CanaryState } from "../org-health/fleet-build-readings.ts";
 import type { Scope as TickScope } from "../event-queue.ts";

@@ -1,5 +1,5 @@
 /** The open pull requests read through the kept details, so that only the ones that changed are asked of GraphQL. */
-import { partitionUnchanged, seenOf } from "../../../gh-conditional.ts";
+import { partitionUnchanged, seenOf } from "../../../gh/gh-conditional.ts";
 import { pullViewArgs } from "../../../ticket-port/conditional-reads.ts";
 import { type ConditionalReads, type Listed, listOpenPrs, listPoints } from "./conditional-reads.ts";
 import { KEPT_READ_MAX_AGE_MS, type KeptPr, type KeptRepo, readKept, saveKept, said } from "./kept-reads-store.ts";

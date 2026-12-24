@@ -1,5 +1,5 @@
 // @ts-check
-import { poolFromRateLimitField, poolFromResponse, rawResponse } from "../api-pool.ts";
+import { poolFromRateLimitField, poolFromResponse, rawResponse } from "../gh/api-pool.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { WindowCutShort } from "../ticket-port/window-cut-short.ts";
 import type { RowsReadHelpers } from "./contracts/code-host-rows.ts";

@@ -8,16 +8,16 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { parseLine } from "./gh-ledger/parse-ledger.ts";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { parseLine } from "../gh-ledger/parse-ledger.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const SETUP = tmpDirForFile("gh-identity-791-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
-const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("./host-config.ts");
-const { wrapperInputsOf } = await import("./plugins/host-place.ts");
-const { renderWrapper } = await import("../plugins/github/wrapper.ts");
-const { SUPPORTED_SCHEMA } = await import("./project-config.ts");
+const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host-config.ts");
+const { wrapperInputsOf } = await import("../plugins/host-place.ts");
+const { renderWrapper } = await import("../../plugins/github/wrapper.ts");
+const { SUPPORTED_SCHEMA } = await import("../project-config.ts");
 
 const HOST = {
   schema: SUPPORTED_SCHEMA, home: "/home/h", binDir: "/home/h/bin", primary: "p", projects: [{ id: "p", checkout: "/home/h/p" }],

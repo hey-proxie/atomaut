@@ -31,7 +31,7 @@ export { apiBudget, renderBudget } from "./queue-table/api-budget-reading.ts";
 import { gitProcessCount, memoryReadings, renderHost, topConsumers } from "./queue-table/host-reading.ts";
 export { GIT_PROCESS_CEILING, LOAD_CEILING, hostContention, reliefFor, renderHost, topConsumers } from "./queue-table/host-reading.ts";
 export type { HostState } from "./queue-table/host-reading.ts";
-export type Pool = import("./api-pool.ts").Pool;
+export type Pool = import("./gh/api-pool.ts").Pool;
 
 export const EXIT = { EXAMINED: 0, INCOMPLETE: 2 };
 

@@ -1,4 +1,4 @@
-import { poolDiagnosis, refusalPoolLine } from "../../api-pool.ts";
+import { poolDiagnosis, refusalPoolLine } from "../../gh/api-pool.ts";
 import { graphqlPoolProbe } from "../../ticket-port/graphql-pool-probe.ts";
 import { diskHeadroom, MIN_FREE_FRACTION } from "../../disk-headroom.ts";
 import { openRowState, stalledOrder, workingClaims } from "../orders.ts";
@@ -128,7 +128,7 @@ function reportCannotAsk(log: (line: string) => void): void {
  * @param options.run runs `gh` with the given arguments and returns its output
  * @param options.identity the account the gate is routed to, read from disk by the caller; required rather than defaulted, because a default would read this host's own files in a test
  */
-export function cannotAskReport({ run, identity }: { run: (args: string[]) => string; identity: import("../../gh-identity.ts").DeclaredAccount; }): string {
+export function cannotAskReport({ run, identity }: { run: (args: string[]) => string; identity: import("../../gh/gh-identity.ts").DeclaredAccount; }): string {
   const diagnosis = poolDiagnosis({ run, probe: graphqlPoolProbe() });
   return "CANNOT ASK: neither the pull-request list nor the Ready rows could be read. "
     + "Nothing was examined -- this is NOT a quiet queue, and no session has been woken.\n"

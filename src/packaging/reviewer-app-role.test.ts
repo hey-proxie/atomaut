@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { tokenPath } from "../app-token-cache.ts";
+import { tokenPath } from "../gh/app-token-cache.ts";
 import { renderWrapper, wrapperRoles } from "../../plugins/github/wrapper.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";

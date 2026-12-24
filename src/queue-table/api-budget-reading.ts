@@ -1,7 +1,7 @@
 /**
  * The API budget this table spends, read from the response headers, and the lines that report it: what is left in each pool, when it resets, and when a pool is exhausted.
  */
-import type { Pool } from "../api-pool.ts";
+import type { Pool } from "../gh/api-pool.ts";
 import { REPO } from "../project-identity.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";

@@ -1,5 +1,5 @@
 /** Asks a reader's first wave of `gh` calls together, as one batch, and answers the calls the open rows list can answer from its own answer. */
-import { meteredBatch } from "../../../gh-conditional.ts";
+import { meteredBatch } from "../../../gh/gh-conditional.ts";
 import { attempt, messageOf } from "../../../lib/attempt.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { isRowsByLabelRead } from "../../../ticket-port/rows-by-label.ts";

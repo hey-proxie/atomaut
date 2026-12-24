@@ -28,7 +28,7 @@ import { OWNERLESS_ASK_FLAG } from "../work-gate/pr-orders.ts";
 import { VERDICT_DELIVERY_FLAG } from "../review/review-trust.ts";
 import { SESSION_PR_OUTSIDE_FLAG } from "../work-gate/outside-session-pr.ts";
 import { PACING_FLAG } from "../work-gate/pacing.ts";
-import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../gh-author-fallback.ts";
+import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../gh/gh-author-fallback.ts";
 import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { QUEUE_ENTRY_NO_RUN_FLAG } from "../work-gate/causes/queue-entry-no-run.ts";
 import { RECHECK_FLAG } from "../work-gate/shared-file-orders.ts";

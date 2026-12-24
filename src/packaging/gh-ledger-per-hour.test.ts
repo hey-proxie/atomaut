@@ -305,7 +305,7 @@ test("agent-org#1395: the scheduler App's token is handed out by `plugins/github
   const MINTS = /mintInstallationToken|tokenPath\(|parseTokenFile|appToken\(/;
   const MINTER = "plugins/github/app-token.ts";
   const files = [...sources("src"), ...sources("scripts"), ...sources("plugins"), "plugins/github/wrapper/gh"];
-  const holders = files.filter((f) => MINTS.test(readFileSync(join(root, f), "utf8")) && f !== MINTER && f !== "plugins/github/wrapper/gh" && f !== "src/app-token-cache.ts");
+  const holders = files.filter((f) => MINTS.test(readFileSync(join(root, f), "utf8")) && f !== MINTER && f !== "plugins/github/wrapper/gh" && f !== "src/gh/app-token-cache.ts");
   assert.deepEqual(holders, [], "nothing but the plugin's app-token.ts and wrapper (and wake's expiry reader) reads or mints an installation token");
   assert.ok(MINTS.test(readFileSync(join(root, MINTER), "utf8")), "POSITIVE CONTROL: the pattern finds the minter, so an empty answer above is not a pattern that matches nothing");
 });

@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { machineryValues } from "../org-health.ts";
-import { accountAuthoringTimes, AUTHOR_FALLBACK_MINUTES, isAuthoringCall } from "../gh-author-fallback.ts";
+import { accountAuthoringTimes, AUTHOR_FALLBACK_MINUTES, isAuthoringCall } from "../gh/gh-author-fallback.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.ts";
 import { MACHINERY_SIGNALS } from "../org-health/hold-and-rerun-readings.ts";

@@ -22,7 +22,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { snapshotDirFor } from "./board/board-snapshot-scope.ts";
-import { GATE_VALIDATORS_DIR } from "./gh-conditional.ts";
+import { GATE_VALIDATORS_DIR } from "./gh/gh-conditional.ts";
 import { stateEntryPath } from "./host-config.ts";
 import { readPrList } from "./pulls/pr-list-memory.ts";
 

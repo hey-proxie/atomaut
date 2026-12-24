@@ -2,7 +2,7 @@
  * The shapes the fake code host holds its rows, pull requests and world in: what a test seeds and reads, and what each group of operations keeps beside them.
  */
 import type { ApiBudget } from "../../ticket-port/port.ts";
-import type { Pool } from "../../api-pool.ts";
+import type { Pool } from "../../gh/api-pool.ts";
 import type { ClosingIssue, GuardCheckRun, HoldEvent, QueueEntry, QueuePull } from "../contracts/code-host-rows.ts";
 import type { FakeCi } from "./code-host-ci.ts";
 import type { FakeGate } from "./code-host-gate.ts";
