@@ -3,5 +3,5 @@ The board asks the tracker which tickets changed since its last read, and reads 
 Acceptance:
 
 ```bash
-node --import ./src/test-host-setup.ts --test src/ticket-mode/tracker-changes/changed-tickets.test.ts plugins/linear/linear.test.ts plugins/linear/conformance.test.ts src/plugins/fakes/tracker.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/tracker-changes/changed-tickets.test.ts plugins/linear/linear.test.ts plugins/linear/conformance.test.ts src/plugins/fakes/tracker.test.ts
 ```
