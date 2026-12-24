@@ -18,6 +18,9 @@ const CHECK_LIMIT_MS = 1500;
 const LONGER_THAN_THE_GUARD_MS = 10 * HANG_GUARD_MS;
 const PERSONAL: Connection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" };
 
+/** What each plugin's checks find, so the plugins' answer is weighed with rows in it, at about the length a real one is. */
+const CHECK_ROWS = Array.from({ length: 6 }, (_, n) => ({ name: `check ${n}`, ok: false, detail: "the sign-in this check reads has expired, and the host says so at about this length. ".repeat(2), fix: "sign in again on the host" }));
+
 /**
  * The plugins whose checks are still running until `ended` settles.
  * @param ended what every check waits for
@@ -25,8 +28,51 @@ const PERSONAL: Connection = { name: "personal", kind: "ssh", ssh: "agents", age
  */
 function pluginsChecking(ended: Promise<unknown>, limitMs: number) {
   const plugin = (name: string) => ({ plugin: defaultCatalog().plugins.find((candidate) => candidate.name === name)!,
-    module: { doctorChecks: () => ended.then(() => []) } as unknown as PluginModule });
+    module: { doctorChecks: () => ended.then(() => CHECK_ROWS) } as unknown as PluginModule });
   return { load: async () => ({ loaded: [], unbuilt: [plugin("linear"), plugin("github")], refusals: [] }), limitMs };
+}
+
+const queue = hostShapedQueue();
+const key = queue.entries.at(-1)!.ticket.key;
+let tickets = gate();
+let listings = 0;
+const beforeTickets = () => { listings += 1; return tickets.opened; };
+const checks = gate();
+const served = await serveBoard({ queue, beforeTickets, tickets: 120, plugins: pluginsChecking(checks.opened, LONGER_THAN_THE_GUARD_MS) });
+const wire = await countingWire(served.socket);
+const readOf = readerOf(served, wire.socket);
+
+const pathsOf = (page: PageName): string[] => roundsOf(page, key).flat();
+const reading = (paths: readonly string[]) => new Map(paths.map((path) => [path, readOf(path)]));
+const assertAnswered = (page: PageName, paths: readonly string[], answers: readonly (readonly [number, unknown])[]): void =>
+  assert.deepEqual(answers.map(([status], at) => `${paths[at]} ${status}`), paths.map((path) => `${path} 200`), `${page} reads`);
+
+test("HEY-366: no read of a page waits for another: every read answers while the tracker is listing the tickets and the plugins' checks run", async () => {
+  for (const page of PAGE_NAMES) await assertReadsBesideHeldTickets(page);
+});
+
+/**
+ * Sends a page's reads while the tracker holds the tickets: all but the tickets answer, and the tickets' answers once they are listed.
+ * @param page which page's reads
+ */
+async function assertReadsBesideHeldTickets(page: PageName): Promise<void> {
+  tickets = gate();
+  const held = reading(pathsOf(page).filter((path) => path === "/api/tickets"));
+  await assertOthersAnswer(page);
+  assertAnswered(page, [...held.keys()], await answersOf(held));
+}
+
+/**
+ * Every read of the page but the tickets' answers; the tickets are listed once it has, or once it has failed to.
+ * @param page which page's reads
+ */
+async function assertOthersAnswer(page: PageName): Promise<void> {
+  const others = pathsOf(page).filter((path) => path !== "/api/tickets");
+  try {
+    assertAnswered(page, others, await answersOf(reading(others)));
+  } finally {
+    tickets.open();
+  }
 }
 
 /**
@@ -38,50 +84,8 @@ function gate(): Readonly<{ opened: Promise<void>; open: () => void }> {
   return { opened, open };
 }
 
-const queue = hostShapedQueue();
-const key = queue.entries.at(-1)!.ticket.key;
-const tickets = gate();
-const checks = gate();
-const served = await serveBoard({ queue, ticketsAfter: tickets.opened, tickets: 120, plugins: pluginsChecking(checks.opened, LONGER_THAN_THE_GUARD_MS) });
-const wire = await countingWire(served.socket);
-const readOf = readerOf(served, wire.socket);
-
-const pathsOf = (page: PageName): string[] => roundsOf(page, key).flat();
-const reading = (paths: readonly string[]) => new Map(paths.map((path) => [path, readOf(path)]));
-const assertAnswered = (page: PageName, paths: readonly string[], answers: readonly (readonly [number, unknown])[]): void =>
-  assert.deepEqual(answers.map(([status], at) => `${paths[at]} ${status}`), paths.map((path) => `${path} 200`), `${page} reads`);
-
-type Reads = Map<string, ReturnType<typeof readOf>>;
-
-test("HEY-366: no read of a page waits for another: every read answers while the tracker is listing the tickets and the plugins' checks run", async () => {
-  const held = await readsBesideHeldTickets();
-  for (const [page, reads] of held) assertAnswered(page, [...reads.keys()], await answersOf(reads));
-});
-
-/** Each page's reads of the tickets, which the tracker holds until every other read of every page has answered. */
-async function readsBesideHeldTickets(): Promise<(readonly [PageName, Reads])[]> {
-  const held: (readonly [PageName, Reads])[] = [];
-  try {
-    for (const page of PAGE_NAMES) held.push([page, await ticketsReadBesideTheRest(page)]);
-    return held;
-  } finally {
-    tickets.open();
-  }
-}
-
-/**
- * Sends a page's reads: all but the tickets answer at once, and the tickets' is handed back unanswered.
- * @param page which page's reads
- */
-async function ticketsReadBesideTheRest(page: PageName): Promise<Reads> {
-  const held = reading(pathsOf(page).filter((path) => path === "/api/tickets"));
-  const others = pathsOf(page).filter((path) => path !== "/api/tickets");
-  assertAnswered(page, others, await answersOf(reading(others)));
-  return held;
-}
-
-/** What one read cost: its requests to the instance, and the bytes of its answer on the wire and as JSON. */
-type Cost = Readonly<{ path: string; status: number; requests: number; wireBytes: number; jsonBytes: number }>;
+/** What one read cost: its requests to the instance, its askings of the tracker for the tickets, and the bytes of its answer on the wire and as JSON. */
+type Cost = Readonly<{ path: string; status: number; requests: number; listings: number; wireBytes: number; jsonBytes: number }>;
 
 async function costsOf(page: PageName): Promise<Cost[]> {
   const costs: Cost[] = [];
@@ -90,9 +94,9 @@ async function costsOf(page: PageName): Promise<Cost[]> {
 }
 
 async function costOf(path: string): Promise<Cost> {
-  const before = { requests: wire.requests(), received: wire.received() };
+  const before = { requests: wire.requests(), received: wire.received(), listings };
   const [[status, value]] = await answersOf(reading([path]));
-  return { path, status, requests: wire.requests() - before.requests, wireBytes: wire.received() - before.received, jsonBytes: Buffer.byteLength(JSON.stringify(value)) };
+  return { path, status, requests: wire.requests() - before.requests, listings: listings - before.listings, wireBytes: wire.received() - before.received, jsonBytes: Buffer.byteLength(JSON.stringify(value)) };
 }
 
 /**
@@ -117,12 +121,13 @@ const sum = (costs: readonly Cost[], of: "wireBytes" | "jsonBytes"): number => c
 const listed = (costs: readonly Cost[]): string => costs.map(({ path, wireBytes, jsonBytes }) => `${path} ${wireBytes} on the wire, ${jsonBytes} of JSON`).join("; ");
 
 /**
- * One page's reads: each is one request answered 200, its bytes are under the page's ceilings, and its first load over the link is under the budget.
+ * One page's reads: each is one request answered 200 that asks the tracker for the tickets once at most, its bytes are under the page's ceilings, and its first load over the link is under the budget.
  * @param page which page was read
  * @param costs what each of its reads cost
  */
 function assertPageDraws(page: PageName, costs: readonly Cost[]): void {
   assert.deepEqual(costs.map(({ path, status, requests }) => `${path} ${status} in ${requests}`), costs.map(({ path }) => `${path} 200 in 1`), `${page} reads, and the requests each took`);
+  assert.deepEqual(costs.filter((cost) => cost.listings > 1).map((cost) => `${cost.path} lists the tickets ${cost.listings} times`), [], `${page}: the time is computed for one listing`);
   const wireBytes = sum(costs, "wireBytes");
   const ceiling = PAGE_READS[page];
   const over = [{ of: "JSON", bytes: sum(costs, "jsonBytes"), most: ceiling.jsonBytes }, { of: "the wire", bytes: wireBytes, most: ceiling.wireBytes }].filter(({ bytes, most }) => bytes >= most);
@@ -134,6 +139,8 @@ function assertPageDraws(page: PageName, costs: readonly Cost[]): void {
 
 test("HEY-366: every page draws within 1 s over SSH, computed from its rounds of reads and the bytes they send", async () => {
   tickets.open();
+  checks.open();
+  await answersOf(new Map([["/api/plugins", checkedAnswer(readOf)]]));
   for (const page of PAGE_NAMES) assertPageDraws(page, await costsOf(page));
   const [[, answer]] = await answersOf(reading(["/api/queue"]));
   const queueBytes = Buffer.byteLength(JSON.stringify(answer));
@@ -155,6 +162,8 @@ test("A11-270: a check that never ends or takes longer than its limit is shown a
  * @param read the reads of the instance
  */
 async function assertChecksTimedOut(read: ReturnType<typeof readerOf>): Promise<void> {
+  const [[, first]] = await answersOf(new Map([["/api/plugins", read("/api/plugins")]]));
+  assert.equal((first as PluginsAnswer).checkedAt, null, "the first read answered without waiting for the checks");
   const [[status, answer]] = await answersOf(new Map([["/api/plugins", checkedAnswer(read)]]));
   assert.equal(status, 200);
   const rows = (answer as PluginsAnswer).concerns.flatMap(({ plugins }) => plugins).flatMap(({ name, checks: found }) => found.filter(({ ok }) => !ok).map(({ detail }) => [name, detail]));

@@ -53,15 +53,17 @@ const PAGES: Readonly<Record<PageName, () => Opened>> = {
 
 type Held = Readonly<{ path: string; release: () => void }>;
 
+/** The health line's read, which no draw waits for: it is released with its round and not named in it, so a read made to wait for it moves to a later round. */
+const HEALTH = "/api/health";
+
 /**
- * A `fetch` that leaves every request unanswered until it is released. The health line's is answered at once: no draw waits for it, and a read made to wait for it moves to a later round all the same.
+ * A `fetch` that leaves every request unanswered until it is released.
  * @param answer what answers a released request
  */
 function holding(answer: Fetch) {
   const waiting: Held[] = [];
   const fetchWith: Fetch = (input, init) => {
-    const path = String(input).replace(/^\/c\/[^/]+/, "").split("?")[0];
-    if (path === "/api/health") return answer(input, init);
+    const path = String(input).replace(/^\/c\/[^/]+/, "");
     return new Promise((done, fail) => { waiting.push({ path, release: () => void answer(input, init).then(done, fail) }); });
   };
   return { fetchWith, waiting };
@@ -91,7 +93,7 @@ async function releasedRound(waiting: Held[]): Promise<string[]> {
   const round = waiting.splice(0);
   for (const read of round) read.release();
   await untilQuiet(waiting);
-  return [...new Set(round.map(({ path }) => path))].sort();
+  return round.map(({ path }) => path).filter((path) => path !== HEALTH).sort();
 }
 
 /** How many turns of the event loop in a row must send nothing for the page to be quiet: counted in turns, not in time, so a busy machine cannot cut a round short. */
