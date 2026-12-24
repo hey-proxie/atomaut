@@ -49,6 +49,21 @@ test("HEY-209: a record of box 2 off the network for 50 h and box 11 off the bui
   assert.equal(boardSignalItems(board.listed()).length, 2);
 });
 
+test("a box that another check than the build sweep listed is said in that check's words, and is not sent to be converged", async () => {
+  const board = boardOver(record({ box: "15", condition: "off-build", since: ago(4), check: "freeze", reason: "not frozen: a lever did\n not hold" }));
+  await board.sweep();
+  const [{ reason, act }] = board.listed();
+  assert.equal(reason, "the control plane's freeze check has failed on 15 for 4 h: not frozen: a lever did not hold");
+  assert.match(act ?? "", /^freeze: fix what the check says of 15.*converging the build does not clear it/);
+});
+
+test("a box the build sweep listed, or whose check gives no words, is still one to converge", async () => {
+  const listed = { condition: "off-build", since: ago(3) };
+  const board = boardOver(record({ box: "11", ...listed, check: "sweep", reason: "converge it" }, { box: "12", ...listed, check: "drift", reason: " " }));
+  await board.sweep();
+  assert.deepEqual(board.listed().map(({ reason }) => reason), ["11", "12"].map((box) => `fleet box ${box} has been ready but off the fleet's build for 3 h`));
+});
+
 test("HEY-209: the record is read once an hour, not at every refresh", async () => {
   const board = boardOver();
   await board.sweep();
