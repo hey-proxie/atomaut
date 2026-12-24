@@ -6,7 +6,7 @@ import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { create } from "../index.ts";
 import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
-import { rerunRuns, runsInProgressAsync } from "../rerun-runs.ts";
+import { rerunRuns, runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
 import { GhFailure } from "../gh.ts";
 
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/38391781529/job/112233";

@@ -13,7 +13,7 @@
 import { lstat, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AsyncGh } from "./gh.ts";
+import type { AsyncGh } from "../gh.ts";
 
 /** How many of the newest artifacts of the name are listed: the newest unexpired one is among the first few, since a project keeps few. */
 export const ARTIFACTS_LISTED = 5;

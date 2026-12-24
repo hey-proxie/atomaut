@@ -1,5 +1,5 @@
-import type { CiJob, CiRun, RunArtifact } from "../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh, Gh } from "./gh.ts";
+import type { CiJob, CiRun, RunArtifact } from "../../../src/plugins/contracts/code-host.ts";
+import type { AsyncGh, Gh } from "../gh.ts";
 
 /** The fields asked of `gh run view`. */
 export const CI_RUN_FIELDS = "status,conclusion,url,name,jobs,attempt,startedAt";

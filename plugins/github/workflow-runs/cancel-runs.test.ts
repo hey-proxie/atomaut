@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cancelRunsAsync } from "./cancel-runs.ts";
-import { GhFailure } from "./gh.ts";
+import { GhFailure } from "../gh.ts";
 
 const JOB = "https://github.com/hey-proxie/atomaut/actions/runs/51093527407/job/157769522727";
 const OTHER_JOB_SAME_RUN = "https://github.com/hey-proxie/atomaut/actions/runs/51093527407/job/157769522002";

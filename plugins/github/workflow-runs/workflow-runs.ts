@@ -7,8 +7,8 @@
  * A RUN THAT ENDS `startup_failure` HAS NO JOB, NO CHECK RUN AND NO LOG: measured on 2026-12-05 against run 47565719930 of agent-org's `dependabot-auto.yml`, its jobs list, its check suite's check runs and the check suite read
  * through GraphQL were all empty, and its logs answered 404. The error the run page shows is served by no API, so this reads none.
  */
-import type { WorkflowRunBrief } from "../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "./gh.ts";
+import type { WorkflowRunBrief } from "../../../src/plugins/contracts/code-host.ts";
+import type { AsyncGh } from "../gh.ts";
 
 /** The most runs GitHub answers in one page. */
 export const MAX_RUNS = 100;

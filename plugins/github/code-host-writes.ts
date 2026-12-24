@@ -1,11 +1,11 @@
 /** The writes the GitHub code host makes, every one through the asynchronous runner. */
 import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
-import { cancelRunsAsync } from "./cancel-runs.ts";
+import { cancelRunsAsync } from "./workflow-runs/cancel-runs.ts";
 import { rerunFailedChecksAsync, runsOf } from "./checks/check-runs.ts";
 import { asyncGhRunner } from "./gh.ts";
 import { pullOf as pullAt } from "./pulls/pull-feedback.ts";
 import { holdPullRequestAsync, releasePullRequestAsync } from "./merge-flow/merge-queue.ts";
-import { rerunRunsAsync } from "./rerun-runs.ts";
+import { rerunRunsAsync } from "./workflow-runs/rerun-runs.ts";
 import { readReviewClaims, writeReviewClaim } from "./review-claims.ts";
 import { requestStackMergeAsync } from "./stack/stack-merge.ts";
 import { sweepRetargetsAsync } from "./stack/stack-retarget.ts";

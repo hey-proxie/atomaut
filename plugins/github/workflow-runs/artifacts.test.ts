@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createCodeHost } from "./code-host.ts";
+import { createCodeHost } from "../code-host.ts";
 import { artifactDownloadArgs, artifactListArgs, defaultBranchArgs, MAX_FILE_BYTES, readArtifactFile, realArtifactFiles, type ArtifactFiles } from "./artifacts.ts";
-import type { AsyncGh } from "./gh.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import type { AsyncGh } from "../gh.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 
 const REPOSITORY = "a11ign/a11ign";
 const ASK = { repository: REPOSITORY, artifactName: "board-reading", fileName: "reading.json" } as const;
