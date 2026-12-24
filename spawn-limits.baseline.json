@@ -544,7 +544,6 @@
     "src/ticket-mode/pool-base-merge/pool-restack-close.test.ts": 1,
     "src/ticket-mode/pool-checks/pool-checks-workers-app.test.ts": 1,
     "src/ticket-mode/pool-settle/pool-round-pulls.test.ts": 1,
-    "src/ticket-mode/pool-start/pool-start-reads.test.ts": 21,
     "src/ticket-mode/pool-ticket-text/pool-decisions-change.test.ts": 25,
     "src/ticket-mode/pool-tracker/pool-blocker-cleared.test.ts": 12,
     "src/ticket-mode/pool-tracker/pool-check-runs.test.ts": 22,
