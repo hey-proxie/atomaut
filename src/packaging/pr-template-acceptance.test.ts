@@ -51,7 +51,7 @@ test("the template ships NO runnable command — not even a harmless-looking one
 test("guidance sits ABOVE the header, because an HTML comment after it parses as a COMMAND", () => {
   const lines = body().split("\n");
   const header = lines.findIndex((line) => /^\s*Acceptance:/.test(line));
-  if (header < 0) {
+  if (header === -1) {
     assert.ok(lines.some((line) => /^Acceptance file:/.test(line) && line.includes(".acceptance/")),
       "the template must carry an `Acceptance:` header, or the `Acceptance file:` pointer to `.acceptance/` (ADR 0044).");
     return;

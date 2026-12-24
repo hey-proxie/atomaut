@@ -68,8 +68,8 @@ export function handedScripts(words: readonly string[]): Given[] {
 /** What a shell among `words` is given by `-c`, or null. A shell counts wherever it stands before a `git`, as in `find -exec sh -c`. */
 function shellScriptOption(words: readonly string[]): string | null {
   const git = words.findIndex((word) => GIT.test(word));
-  const shell = words.findIndex((word, position) => SHELL.test(word) && (git < 0 || position < git));
-  const option = shell < 0 ? -1 : words.findIndex((word, position) => position > shell && SCRIPT_OPTION.test(word));
+  const shell = words.findIndex((word, position) => SHELL.test(word) && (git === -1 || position < git));
+  const option = shell === -1 ? -1 : words.findIndex((word, position) => position > shell && SCRIPT_OPTION.test(word));
   return option < 0 ? null : (operands(words.slice(option + 1), /^[-+][oO]$/)[0] ?? "");
 }
 
@@ -103,7 +103,7 @@ const leadsOn = (word: string): boolean => WRAPPERS.has(baseName(word)) || OPENE
 /** Whether the word at `at` of `words` is the nearest wrapper's before it: an option, its value, a duration or the file `flock` locks. */
 function isWrapperArgument(words: readonly string[], at: number): boolean {
   const wrapper = words.slice(0, at).findLastIndex((word) => WRAPPERS.has(baseName(word)));
-  if (wrapper < 0) return false;
+  if (wrapper === -1) return false;
   const name = baseName(words[wrapper]);
   const isValue = (previous: string): boolean => Object.hasOwn(WRAPPER_VALUE_OPTIONS, name) && WRAPPER_VALUE_OPTIONS[name].test(previous);
   const isOptions = (between: readonly string[]): boolean => between.every((word, index) => word.startsWith("-") || isValue(between[index - 1] ?? ""));
@@ -188,14 +188,14 @@ function subcommandScript(subcommand: string, args: readonly string[]): string {
 /** The script the words after `verb` in `args` make: one word is shell text, and several are a program and its arguments. */
 function argumentsAfter(args: readonly string[], verb: string): string {
   const at = args.indexOf(verb);
-  const given = at < 0 ? [] : operands(args.slice(at + 1));
+  const given = at === -1 ? [] : operands(args.slice(at + 1));
   return given.length < 2 ? (given[0] ?? "") : given.map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
 }
 
 /** The value of the option of `args` that `option` matches, as the next word or after its `=`. */
 function optionValue(args: readonly string[], option: RegExp): string {
   const at = args.findIndex((arg) => option.test(arg.split("=")[0]));
-  if (at < 0) return "";
+  if (at === -1) return "";
   const equals = args[at].indexOf("=");
-  return equals < 0 ? (args[at + 1] ?? "") : args[at].slice(equals + 1);
+  return equals === -1 ? (args[at + 1] ?? "") : args[at].slice(equals + 1);
 }

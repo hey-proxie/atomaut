@@ -293,7 +293,7 @@ function codeHostWith(home: string): ReturnType<typeof createFakeCodeHost> {
 const listedGh = (): ProgramRunner => (args: string[]) => ({ status: 0, stdout: args[1] === "list" ? GH_STACK_LISTED : "", stderr: "" });
 
 /** Linear knows the key: it is the viewer's, and the step says whose. */
-const linearKnowsTheKey: typeof fetch = async () => new Response(JSON.stringify({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }), { status: 200 });
+const linearKnowsTheKey: typeof fetch = async () => Response.json({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }, { status: 200 });
 
 /** What the `program` a plugin's step runs answers: `security` is the Keychain held in `keychain`, `gh` lists the extension, `which codex` finds one, and every other program is `run`, which answers exit 0. */
 function execOf(program: Program, keychain: Map<string, string>, run: OnboardDeps["run"]): RunResult {

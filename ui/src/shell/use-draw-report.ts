@@ -12,7 +12,7 @@ import type { Page } from "./routes.ts";
  */
 export function useDrawReport(page: Page, client: Pick<Client, "reportDraw">): void {
   useEffect(() => {
-    const watch = window.__atomautDraw;
+    const watch = globalThis.__atomautDraw;
     return watch === undefined || watch.sent ? undefined : onDrawn(watch, (ms) => deliver(client, watch, { page, ms }));
   }, [page, client]);
 }

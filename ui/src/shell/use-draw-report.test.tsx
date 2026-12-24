@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  delete window.__atomautDraw;
+  globalThis.__atomautDraw = undefined;
   rstest.useRealTimers();
 });
 
@@ -26,7 +26,7 @@ function watching(over: Partial<DrawWatch> = {}) {
   const loading = { now: true };
   let sent = false;
   const watch: DrawWatch = { kind: "first-load", skeleton: true, hidden: false, get sent() { return sent; }, stop: () => { sent = true; }, busy: () => loading.now, ...over };
-  window.__atomautDraw = watch;
+  globalThis.__atomautDraw = watch;
   return { watch, loading };
 }
 

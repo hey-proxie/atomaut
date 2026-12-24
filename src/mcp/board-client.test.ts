@@ -124,7 +124,7 @@ test("HEY-272: a write asks to be answered in time, and a 202 is the board's sen
   const urls: string[] = [];
   const answering = (async (url: string) => {
     urls.push(url);
-    return new Response(JSON.stringify({ notYet: "not yet: queue HEY-1 is accepted, not done." }), { status: 202 });
+    return Response.json({ notYet: "not yet: queue HEY-1 is accepted, not done." }, { status: 202 });
   }) as unknown as typeof fetch;
   const board = boardClientOf(1, KEY, { request: answering });
   await assert.rejects(board.send("/api/queue", {}, { accepts: true }), BoardPending);
@@ -137,7 +137,7 @@ test("HEY-272: a write asks to be answered in time, and a 202 is the board's sen
 test("HEY-272: a finished repeat says when the write was accepted and finished, after the tool's sentence or the refusal", async () => {
   const at = new Date(2026, 11, 22, 14, 10).getTime();
   const accepted = { at, finishedAt: at + 120_000 };
-  const answered = (status: number, body: object) => boardClientOf(1, KEY, { request: (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch });
+  const answered = (status: number, body: object) => boardClientOf(1, KEY, { request: (async () => Response.json(body, { status })) as unknown as typeof fetch });
   const tool = (status: number, body: object) => answerOrRefusal(async () => {
     await answered(status, body).send("/api/queue", {});
     return { text: "queued HEY-1" };

@@ -282,7 +282,7 @@ test("#1311 (inside): a declared author in the org's own repository is started E
   assert.ok(callWith(scene.h, "agent start").includes('sandbox_mode="workspace-write"'), "the inside profile keeps its own sandbox");
   const link = scene.events.findIndex((e) => e.startsWith("link "));
   const start = scene.events.findIndex((e) => e.includes("agent start"));
-  assert.ok(link >= 0 && link < start, "the dependency link is made BEFORE the pane opens, as it always was");
+  assert.ok(link !== -1 && link < start, "the dependency link is made BEFORE the pane opens, as it always was");
   const prompt = callWith(scene.h, "agent prompt").join(" ");
   assert.match(prompt, /SIGN AS `reviewer-7102`/, "an inside reviewer is signed as before");
   assert.doesNotMatch(prompt, /READ-ONLY/);

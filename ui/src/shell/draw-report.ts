@@ -7,7 +7,7 @@
 import { DRAW_CAP_MS, type DrawKind, type PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.ts";
 import type { PageName } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 
-/** What the script of `Shell.astro` keeps of this page load, on `window.__atomautDraw`. */
+/** What the script of `Shell.astro` keeps of this page load, on `globalThis.__atomautDraw`. */
 export type DrawWatch = {
   /** `navigation` for a tab that already held the board's answers, which A11-270 promises no skeleton; `drawReportOf` reports a navigation that missed a read as `first-load`. */
   readonly kind: DrawKind;
@@ -24,9 +24,7 @@ export type DrawWatch = {
 };
 
 declare global {
-  interface Window {
-    __atomautDraw?: DrawWatch;
-  }
+  var __atomautDraw: DrawWatch | undefined;
 }
 
 /** Whether the draw `watch` watches is over `now` milliseconds after the navigation began: nothing is loading, or the time a report can state has run out. */

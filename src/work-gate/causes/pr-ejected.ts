@@ -392,7 +392,7 @@ export function jobFailuresOf(log: string): JobFailure[] {
     const lines = entries.map((entry) => entry.line);
     const at = lines.findIndex((line) => FAILING_LINE.test(line));
     const network = entries.filter((entry) => INSTALL_STEP.test(entry.step)).map((entry) => entry.line.trim()).find((line) => READS_OUTSIDE.test(line) || REGISTRY_5XX.test(line));
-    return { job, file: at < 0 ? null : fileNamedIn(lines.slice(at, at + FILE_WINDOW_LINES)), ...(network === undefined ? {} : { network }) };
+    return { job, file: at === -1 ? null : fileNamedIn(lines.slice(at, at + FILE_WINDOW_LINES)), ...(network === undefined ? {} : { network }) };
   });
 }
 

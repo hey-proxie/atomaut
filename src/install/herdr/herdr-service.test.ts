@@ -225,7 +225,7 @@ test("start herdr --move stops the server outside the unit and starts the unit",
   await startHerdr({ move: true }, deps, (line) => said.push(line));
   const stop = calls.indexOf("herdr --session work server stop");
   const start = calls.indexOf("systemctl --user start atomaut-herdr.service");
-  assert.ok(stop >= 0 && start > stop, "the outside server is stopped first, then the unit is started");
+  assert.ok(stop !== -1 && start > stop, "the outside server is stopped first, then the unit is started");
   assert.ok(said.some((line) => line.includes("stopped the herdr server that ran outside the unit")));
 });
 

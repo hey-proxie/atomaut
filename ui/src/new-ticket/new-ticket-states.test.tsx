@@ -69,7 +69,7 @@ describe("a request's note, its terminal and the tickets it filed", () => {
 
   it("opens Open terminal on a freshly read link by following it as it is", async () => {
     await pageOver([STAGES.writing]);
-    const opened = rstest.spyOn(window, "open");
+    const opened = rstest.spyOn(globalThis, "open");
     const link = within(card()).getByRole("link", { name: "Open terminal" });
     expect(fireEvent.click(link)).toBe(true);
     expect(opened).not.toHaveBeenCalled();
@@ -81,7 +81,7 @@ describe("a request's note, its terminal and the tickets it filed", () => {
     const link = within(card()).getByRole("link", { name: "Open terminal" });
     board.view.runs[0] = { ...STAGES.writing, pane: "p2" } as never;
     const tab = standInTab();
-    const opened = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const opened = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     const now = Date.now();
     const clock = rstest.spyOn(Date, "now").mockReturnValue(now + 60_000);
     expect(fireEvent.click(link)).toBe(false);

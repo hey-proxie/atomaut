@@ -23,7 +23,7 @@ export function unitsDownOf(message: string): DownUnit[] | null {
 /** As {@link unitsDownOf}, but THROWS for a `message` whose list is not JSON. */
 function listedIn(message: string): DownUnit[] | null {
   const at = message.indexOf(LINE_START);
-  if (at < 0) return null;
+  if (at === -1) return null;
   const units: unknown = JSON.parse(message.slice(at + LINE_START.length));
   return Array.isArray(units) && units.every(isDownUnit) ? units : null;
 }

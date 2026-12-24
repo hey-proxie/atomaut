@@ -67,5 +67,5 @@ export const answerWith = (status: number, refusal: string): Answer<never> => ({
 export const restart = (): Answer<never> => answerWith(0, "Failed to fetch");
 
 export function focusWindow() {
-  window.dispatchEvent(new Event("focus"));
+  globalThis.dispatchEvent(new Event("focus"));
 }

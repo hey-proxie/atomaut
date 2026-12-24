@@ -10,7 +10,7 @@ const REFUSAL = "cannot reach personal over SSH: agents: Permission denied (publ
 const KEPT_AT = "2026-10-24T10:00:00.000Z";
 
 /** The window gains focus: the polls read at once, as they do when a person returns to the page. */
-const refocus = () => act(async () => { window.dispatchEvent(new Event("focus")); });
+const refocus = () => act(async () => { globalThis.dispatchEvent(new Event("focus")); });
 const readsOf = (fetchWith: ReturnType<typeof standFetch>, path: string) => fetchWith.paths.filter((read) => read === path).length;
 
 /** The page with Backlog open, then the connection goes down and the page notices. */

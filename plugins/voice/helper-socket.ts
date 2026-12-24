@@ -124,7 +124,7 @@ class LineReader {
   readonly #onData = (chunk: Buffer): void => {
     this.#text += chunk.toString("utf8");
     const end = this.#text.indexOf("\n");
-    if (end >= 0) this.#finish(() => { this.#settle.resolve(this.#text.slice(0, end)); });
+    if (end !== -1) this.#finish(() => { this.#settle.resolve(this.#text.slice(0, end)); });
   };
 
   readonly #onClose = (): void => {

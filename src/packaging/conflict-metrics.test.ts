@@ -196,7 +196,7 @@ test("wiring: conflictMetrics is the live entry and hands in gh; the composition
   const source = readFileSync(new URL("../board/board-data.ts", import.meta.url), "utf8");
   const body = (name: string) => {
     const start = source.indexOf(`export function ${name}(`);
-    assert.ok(start >= 0, `${name} is exported from board-data.ts`);
+    assert.ok(start !== -1, `${name} is exported from board-data.ts`);
     return blankComments(source.slice(start, source.indexOf("\n}\n", start)));
   };
   assert.match(body("conflictMetrics"), /^export function conflictMetrics\(since: string\) \{\s*return composeConflictMetrics\(since, \{ run: gh \}\);\s*$/);

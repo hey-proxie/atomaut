@@ -79,7 +79,7 @@ test("HEY-18: both transcripts end the way A11-222 asks: the key works after Con
 /** Asserts that `lines`, the transcript called `name`, reads as A11-222 asks from first line to last. */
 function assertEndsAsAsked(name: string, lines: string[]): void {
   const connect = lines.indexOf("Connect to Linear");
-  assert.ok(connect >= 0 && lines.indexOf(SIGNED_IN) > connect, `${name}: the key check follows Connect to Linear`);
+  assert.ok(connect !== -1 && lines.indexOf(SIGNED_IN) > connect, `${name}: the key check follows Connect to Linear`);
   assert.ok(lines.indexOf(SET_UP) > lines.findLastIndex((line) => line.startsWith("  ✓ ")), `${name}: set up follows the last ✓ line`);
   assert.deepEqual(lines.slice(lines.indexOf(SET_UP) + 1), [...NEXT, ""], `${name}: the next commands follow it, and the file ends there`);
   assert.ok(!lines.some((line) => line.startsWith("  ✗ ")), `${name}: no step failed`);

@@ -121,7 +121,7 @@ export class FakeHelper {
     const onData = (chunk: Buffer) => {
       request.text += chunk.toString("utf8");
       const end = request.text.indexOf("\n");
-      if (end < 0) return;
+      if (end === -1) return;
       connection.off("data", onData);
       this.#handle(connection, JSON.parse(request.text.slice(0, end)) as Request, Buffer.from(request.text.slice(end + 1), "utf8"));
     };

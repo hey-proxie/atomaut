@@ -146,7 +146,7 @@ type Board = Readonly<{ name: string; file: string; runs: readonly Run[]; drive:
  * Reads the requests again, as the poll does every 5 s.
  * @param page the page to read them on
  */
-const readAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+const readAgain = (page: Page) => page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
 
 const BOARDS: readonly Board[] = [
   { name: "AtomautTicketsNotifications", file: "all", runs: LISTED, drive: async (page) => { await bell(page).click(); await panel(page).waitFor(); } },

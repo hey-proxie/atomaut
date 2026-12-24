@@ -332,9 +332,9 @@ function orderProblems(workflow: Workflow): string[] {
 function consumerStepProblems(steps: readonly Step[], consumer: number): string[] {
   const problems: string[] = [];
   const checkout = steps.findIndex((s) => s.uses?.startsWith("actions/checkout@") && s.with?.["repository"] === "a11ign/a11ign");
-  if (checkout < 0) problems.push(`${CHECK_JOB} does not check out a11ign/a11ign`);
+  if (checkout === -1) problems.push(`${CHECK_JOB} does not check out a11ign/a11ign`);
   else if (consumer >= 0 && checkout > consumer) problems.push("a11ign/a11ign is checked out after the step that reads it");
-  const path = checkout < 0 ? undefined : String(steps[checkout]?.with?.["path"] ?? "");
+  const path = checkout === -1 ? undefined : String(steps[checkout]?.with?.["path"] ?? "");
   const named = consumer < 0 ? undefined : steps[consumer]?.env?.["A11IGN_CHECKOUT"];
   const isMisnamed = named === undefined || path === undefined || path === "" || !named.endsWith(`/${path}`);
   if (isMisnamed) problems.push(`A11IGN_CHECKOUT (${String(named)}) does not name the a11ign checkout's path (${String(path)})`);

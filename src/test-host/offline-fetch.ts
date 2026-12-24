@@ -22,7 +22,7 @@ export function offlineFetch(real: typeof fetch): typeof fetch {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.protocol === "data:" || LOOPBACK.has(url.hostname)) return real(input, init);
     if (url.href === GITHUB_STATUS_URL) {
-      return new Response(JSON.stringify(CALM_GITHUB_STATUS), { status: 200, headers: { "content-type": "application/json" } });
+      return Response.json(CALM_GITHUB_STATUS, { status: 200, headers: { "content-type": "application/json" } });
     }
     throw new TypeError("fetch failed", { cause: new Error(`the network is off in tests: ${url.origin}${url.pathname}`) });
   }) as typeof fetch;

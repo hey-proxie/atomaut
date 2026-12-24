@@ -115,7 +115,7 @@ export function serviceOf(cgroup: string | null): Service {
   const parts = (cgroup ?? "").split("/");
   const manager = parts.findIndex((part) => /^user@\d+\.service$/.test(part));
   const unit = parts.slice(manager + 1).findLast((part) => part.endsWith(".service")) ?? null;
-  return { unit, isUserUnit: unit !== null && manager >= 0 };
+  return { unit, isUserUnit: unit !== null && manager !== -1 };
 }
 
 /** Who holds a port: the user, and the process and its service where they can be seen. */

@@ -355,7 +355,7 @@ async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
  */
 export function parseClassifyArgv(argv: string[]): { repo: string, rows: UnclassedRow[] } | null {
   const at = argv.indexOf(CLASSIFY_FLAG);
-  if (at < 0 || typeof argv[at + 1] !== "string" || typeof argv[at + 2] !== "string") return null;
+  if (at === -1 || typeof argv[at + 1] !== "string" || typeof argv[at + 2] !== "string") return null;
   return parseRowsArgv(argv[at + 1], argv[at + 2]);
 }
 
