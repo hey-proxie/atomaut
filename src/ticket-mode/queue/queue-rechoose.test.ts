@@ -1,12 +1,12 @@
 /** A11-543: queuing a ticket already on the board changes its model and effort, or says plainly that it did not. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
-import { emptyQueue } from "../queue.ts";
+import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { queueOnChoice, rechoose, type QueueRequest } from "./queue-rechoose.ts";
 import { stalledAfterMerge } from "../board-view/plan-steps.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { markRunning, markStarting } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";
 

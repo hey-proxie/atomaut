@@ -1,9 +1,9 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { loopMinutesPath, parseMinutes } from "../loop-minutes.ts";
-import { pageDrawsPath } from "../page-draws-file.ts";
-import { parseDraws } from "../page-draws.ts";
+import { loopMinutesPath, parseMinutes } from "../instance-health/loop-minutes.ts";
+import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
+import { parseDraws } from "../page-reports/page-draws.ts";
 import { emptyChecks, type ChecksFile } from "./checks.ts";
 import type { LoopReadings } from "./loop-hour.ts";
 

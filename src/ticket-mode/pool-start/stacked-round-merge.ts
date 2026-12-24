@@ -2,14 +2,14 @@
  * Merging a stacked review round's blocker branch into the round's branch before the round starts, and the feedback a conflicting or held merge leaves for the round.
  */
 import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
-import { fallbackLeft, withFallback } from "../fallback-once.ts";
+import { fallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
-import { mergeCommand } from "../pool-outcome.ts";
-import { log, update } from "../pool-state.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "../stack-rebase.ts";
-import { worktreePath } from "../worktree.ts";
+import { mergeCommand } from "../pool-settle/pool-outcome.ts";
+import { log, update } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
+import { worktreePath } from "../worktree-ready/worktree.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 

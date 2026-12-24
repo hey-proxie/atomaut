@@ -3,7 +3,7 @@
  * repository, an unreadable answer too, so a repository is listed at most that often however many sweeps look. A read that fails is said, and is null: the check that watches it stays open, and is never read as "no stack".
  */
 import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.ts";
-import { log, messageOf } from "../pool-state.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 
 /** A repository's stacked pull request settles are read at most this often: the read lists its pull requests, which a sweep each minute should not. */
 export const STACK_SETTLES_EVERY_MS = 5 * 60_000;

@@ -2,7 +2,7 @@
 // no-token: none -- the template is pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";
+import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import type { MajorUpdate } from "./classify.ts";
 import { changelogOf, majorRequest, quotable, redGroupRequest } from "./ticket-request.ts";
 

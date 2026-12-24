@@ -2,12 +2,12 @@
 import { readFileSync } from "node:fs";
 import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
-import type { PickScope } from "../ticket-mode/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/settings.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import type { CodeHost } from "./contracts/code-host.ts";
 import type { RowsHelpers, RowsProjectHelpers, RowsReadHelpers } from "./contracts/code-host-rows.ts";
 import type { CodeHostPolicy, LoadedPlugin, MessagingHelpers, PluginDeps, PublishingHelpers, ReviewerHelpers } from "./manifest.ts";
-import { countedFetch } from "../ticket-mode/call-outcomes.ts";
+import { countedFetch } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { corePolicy } from "./policy.ts";
 import { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
 

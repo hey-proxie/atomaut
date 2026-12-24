@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { loadActive } from "../../src/plugins/active.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import { resolveProviders } from "../../src/ticket-mode/providers.ts";
+import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { create, doctorChecks, onboardSteps, release } from "./index.ts";
 import { createTailscale, freshState } from "./stub.ts";
 

@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
 import type { BranchCiRun, CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { PoolDeps } from "../pool-context.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDir } from "../ticket-paths.ts";
-import { BRIEF_FILE } from "../worker-files.ts";
+import type { PoolDeps } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 export const KEY = "NBF-1";

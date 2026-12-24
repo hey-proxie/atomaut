@@ -3,7 +3,7 @@
 /** HEY-15: reading a card is let through for a worker and a verifier run, and the board's key and its queue actions stay the person's (A11-250). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardKeyPath } from "./board-key.ts";
+import { boardKeyPath } from "./remote-access/board-key.ts";
 import { toolVerdict } from "./hook.ts";
 
 /** A ticket's worker and the board's own verifier run, which the hook holds as a writer run. */

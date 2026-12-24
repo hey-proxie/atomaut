@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
-import { countProgram, type ProgramExit } from "../ticket-mode/outside-client.ts";
+import { countProgram, type ProgramExit } from "../ticket-mode/outside-calls/outside-client.ts";
 
 /** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */
 const GONE_CODES = ["agent_not_found", "pane_not_found"];
@@ -63,7 +63,7 @@ export const defaultRunAsync = (args: string[]) => herdrRunAsync(args);
 /**
  * {@link herdrRun} without holding the loop: the same program, bound and stderr rule, run through `realExecAsync` so the event loop goes on while herdr answers. It resolves stdout.
  * A non-zero exit, a timeout or a herdr that cannot start rejects with {@link herdrAnswer}'s error. It is made once and counted by `realExecAsync`, outside the board's client,
- * since the pool's own herdr calls go through that client (`ticket-mode/pool-herdr.ts`). An aborted `signal` stops the program, and the call rejects.
+ * since the pool's own herdr calls go through that client (`ticket-mode/pool/pool-herdr.ts`). An aborted `signal` stops the program, and the call rejects.
  *
  * @param args the arguments to herdr
  * @param timeout how long the probe may run, in milliseconds; 30 seconds by default

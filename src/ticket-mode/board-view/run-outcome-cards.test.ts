@@ -8,7 +8,7 @@ import { settledByPulls } from "./pull-settled.ts";
 import { publishingOffLine } from "./publishing-off.ts";
 import { pullAnswer } from "./pull-answer.ts";
 import { checkNote, reasonOf } from "./run-reason.ts";
-import { runChoiceLabel, writerChoiceLabel } from "../board-view.ts";
+import { runChoiceLabel, writerChoiceLabel } from "../queue-view/board-view.ts";
 import { AWAITING_PERSON_LINE, reviewerBanner, REVIEWER_OFF_BANNER, REVIEWER_OFF_LINE } from "./pull-review-state.ts";
 import { GREEN_HEAD, viewTicket, run, shipped } from "./view-entries-fixture.ts";
 

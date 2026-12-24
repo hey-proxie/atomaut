@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { previewEdit, saveEdit, SettingsEditRefusal } from "../../../src/ticket-mode/settings-edit.ts";
+import { previewEdit, saveEdit, SettingsEditRefusal } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { CONFLICT_SENTENCE, isConflict } from "../../src/settings/settings-model.ts";
 
 const HOST = `{ "clones": { "nbl-ui-netbox": "/r/netbox" }, "stateDir": "STATE", "tickets": { "port": 4747, "uiPort": 4748, "drafts": true } }\n`;

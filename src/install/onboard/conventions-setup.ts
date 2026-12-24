@@ -2,7 +2,7 @@
  * Installs the conventions plugin a profile names, and reads what the plugin provides into the tickets onboard writes.
  */
 import { join } from "node:path";
-import { readPluginContract, type Contract } from "../../ticket-mode/plugin-contract.ts";
+import { readPluginContract, type Contract } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
 import type { Profile } from "./onboard-profile.ts";
 import { type ConventionsStep, installConventions, stateOfRecord } from "../programs/plugin-install.ts";

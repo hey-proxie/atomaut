@@ -12,19 +12,19 @@
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
-import { createSettledPool } from "../pool-settled-fixture.ts";
+import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
-import { parseOutcome, ticketDir } from "../pool.ts";
+import { parseOutcome, ticketDir } from "./pool.ts";
 import { approve, completableRuns, finish } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
-import { parseTicketSettings } from "../settings.ts";
-import type { TicketSource } from "../source.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { completing, MERGED_PR, ticket, setup, source, blocks } from "./run-setup-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";

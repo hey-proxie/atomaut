@@ -4,8 +4,8 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { captureHost, HERDR_STUB } from "../src/ticket-mode/capture.ts";
-import { HOST_FILE_ENV } from "../src/ticket-mode/settings.ts";
+import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
+import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
 
 export const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The suite's offline `fetch` but for how it refuses (`loop-load-fetch.ts`), preloaded into the instance: the tracker's reads are refused at once, and never reach Linear with the placeholder key. */

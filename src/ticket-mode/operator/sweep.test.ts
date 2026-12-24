@@ -11,13 +11,13 @@ import { A11_231, healthOf, HOUR, MINUTE, NOW, queueOf } from "../../mcp/board-c
 import { type Routes, fakeBoard } from "../../mcp/fake-board.test.support.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { DEFAULT_OPERATOR, type OperatorSettings } from "../settings.ts";
-import { kindsOf } from "../board-log-kinds.ts";
+import { DEFAULT_OPERATOR, type OperatorSettings } from "../settings/settings.ts";
+import { kindsOf } from "../board-log/board-log-kinds.ts";
 import { saveLedger as saveFilingLedger, EMPTY_LEDGER as EMPTY_FILING, ledgerPath as filingLedgerPath, withFiled } from "../board-filing/ledger.ts";
 import { type OperatorDeps, operatorSweep } from "./sweep.ts";
 import { type Entry } from "./order.ts";
 import { ledgerPath, type OperatorLedger, type RunRecord } from "./ledger.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { QueueDatabase } from "../queue-store/database.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
 

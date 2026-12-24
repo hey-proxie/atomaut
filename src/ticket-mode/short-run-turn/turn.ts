@@ -9,9 +9,9 @@
 import { isCheckRun } from "../after-merge/verify.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
-import { loginSentence } from "../claude-login.ts";
+import { loginSentence } from "../claude-account/claude-login.ts";
 import { isDecidingRound, writerRole } from "./roles.ts";
-import { allowanceHolds, walkStarts, writerToStart } from "../queue.ts";
+import { allowanceHolds, walkStarts, writerToStart } from "../queue-store/queue.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { startReadHold } from "../queue/start-reads.ts";
 import { repoHoldReason } from "../repo-holds/holds.ts";

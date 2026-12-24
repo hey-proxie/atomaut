@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { poolFixture } from "./pool-fixture.ts";
-import { BRIEF_FILE, OUTCOME_FILE } from "./worker-files.ts";
-import { ticketDir } from "./ticket-paths.ts";
+import { poolFixture } from "./pool/pool-fixture.ts";
+import { BRIEF_FILE, OUTCOME_FILE } from "./worker-files/worker-files.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 const PLAN = { plan: "-plan-[^/]*\\.md$" };
 const PLAN_TEXT = ["# Plan", "", "### Step 1 of 3: Read the queue", "", "text", "", "### Step 2 of 3: Record it", "", "### Step 3 of 3: Show it", ""].join("\n");

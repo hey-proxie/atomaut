@@ -2,7 +2,7 @@ import { isAbsolute, join } from "node:path";
 import type { ProviderBlock } from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { choosable } from "../../ticket-mode/providers.ts";
+import { choosable } from "../../ticket-mode/providers/providers.ts";
 import { agentOrgHome, type Env } from "../paths.ts";
 
 /** A profile keeps schema 1 and its block shape, so one saved before still reads. */

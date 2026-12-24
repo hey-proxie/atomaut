@@ -2,8 +2,8 @@
 // no-token: gh -- pure functions, and a fake storage
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as boardView from "../board-view.ts";
-import { apiBase, chosenConnection, connectionLabel, safeHref, terminalOpenHref } from "../board-view.ts";
+import * as boardView from "../queue-view/board-view.ts";
+import { apiBase, chosenConnection, connectionLabel, safeHref, terminalOpenHref } from "../queue-view/board-view.ts";
 import { CONCLUDED, HANDED_BACK, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 import { hasEdit, isParked, runActions, runStatus, runsShown, statusCounts, isWatched, workingNote, type ViewPublish } from "./pull-status-and-notes.ts";
 import { clockOf } from "./update-banner.ts";

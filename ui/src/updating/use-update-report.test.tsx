@@ -1,6 +1,6 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { HERE, queueOf, standFetch, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
-import { pageReportOf, type PageReport } from "../../../src/ticket-mode/page-reports.ts";
+import { pageReportOf, type PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import type { Fetch } from "../api/request.ts";
 import type { QueueView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
+import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { enqueue, find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";
 import { roundSettled, settleRoundPulls } from "./queue-round-pulls.ts";

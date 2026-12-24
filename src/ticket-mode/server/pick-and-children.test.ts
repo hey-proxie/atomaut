@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { ticket, board, overHttp, keyed, epicBoard } from "./board-fixture.ts";
 

@@ -2,13 +2,13 @@
  * The verdict a reviewer ended without posting: the attempts to post it again, the retry the pool schedules for it (A11-485), and the review the reviewer said it can give no verdict on (HEY-275).
  */
 import { readFileSync } from "node:fs";
-import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, type ReviewState, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port.ts";
-import { log } from "../pool-state.ts";
+import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, type ReviewState, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { log } from "../pool/pool-state.ts";
 import { mayRereviewDecision } from "../queue/queue-rereview.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { redactForLog } from "../pane-redact.ts";
-import { heldBy, refusedNotConvincedSince } from "../pool-standoff.ts";
-import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "../pool-rereview-unposted.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { redactForLog } from "../pane-screen/pane-redact.ts";
+import { heldBy, refusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
+import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { reviewVerdict as verdictOfText } from "../../review/review-verdict.ts";
 import type { ReviewBlock, ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";

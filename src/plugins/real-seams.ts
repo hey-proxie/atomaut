@@ -5,7 +5,7 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { basename } from "node:path";
 import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
-import { countProgram } from "../ticket-mode/outside-client.ts";
+import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import { blankRepositoryIn, blankRepositoryRefusal } from "./blank-repository.ts";
 import type { ExecOptions, ExecResult, HostPlaceReading, ProbeRequest } from "./manifest.ts";
 

@@ -1,6 +1,6 @@
 // @ts-check
-import { LINK_KINDS, PRIORITIES } from "../ticket-mode/source.ts";
-import { LINK_WORDS } from "../ticket-mode/tracker-write-route.ts";
+import { LINK_KINDS, PRIORITIES } from "../ticket-mode/ticket-source/source.ts";
+import { LINK_WORDS } from "../ticket-mode/board-routes/tracker-write-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg, WHO_SCHEMA } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";

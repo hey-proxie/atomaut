@@ -4,17 +4,17 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { boardKey, boardKeyPath } from "../board-key.ts";
-import { browserSessions, browserSessionsPath } from "../browser-sessions.ts";
-import { createConnections, type Connection } from "../connections.ts";
-import { createRemotes, type Runner } from "../remote.ts";
-import { createLastKnown, lastKnownDir } from "../last-known.ts";
-import { httpForward, type Forward } from "../remote-proxy.ts";
+import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
+import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
+import { createConnections, type Connection } from "../remote-access/connections.ts";
+import { createRemotes, type Runner } from "../remote-access/remote.ts";
+import { createLastKnown, lastKnownDir } from "../remote-access/last-known.ts";
+import { httpForward, type Forward } from "../remote-access/remote-proxy.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createUi } from "../ui-server.ts";
-import type { TerminalMint } from "../terminal-pair.ts";
+import type { TerminalMint } from "../remote-access/terminal-pair.ts";
 
 export const REMOTE_KEY = "c".repeat(48);
 

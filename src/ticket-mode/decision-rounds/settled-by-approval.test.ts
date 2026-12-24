@@ -3,17 +3,17 @@
 /** module: HEY-325 -- a Decisions round that a review has already settled ends with no worker: on HEY-309 the reviewer approved the unchanged head after the decision, and the pull request stayed held while the round waited for a slot */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boardLogOf } from "../board-log-capture.ts";
-import { listEntry } from "../queue-view.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
+import { listEntry } from "../queue-view/queue-view.ts";
 import { cardNoteLines } from "../board-view/card-note.ts";
-import { newPoolContext } from "../pool-context.ts";
-import { decisionLanded } from "../pool-decisions-change.ts";
-import { restartLostRereview } from "../pool-review-by-hand.ts";
-import { APP_LOGIN, clock, HEAD, MINUTE, REPO, settled, standoffRun, trackerWith } from "../pool-standoff-fixture.ts";
-import { wokenPassFinished } from "../pool-settled-fixture.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
+import { restartLostRereview } from "../pool-reviewers/pool-review-by-hand.ts";
+import { APP_LOGIN, clock, HEAD, MINUTE, REPO, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
+import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
-import { ticketReadOf } from "../ticket-read.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 
 const KEY = "NBF-1";
 const DESCRIPTION = "## Why\n\nScore it.";

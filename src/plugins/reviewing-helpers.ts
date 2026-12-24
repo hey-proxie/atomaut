@@ -11,7 +11,7 @@ import { readDialogLines } from "../sessions/pane-dialog-read.ts";
 import { cloneKeys } from "../derived-name.ts";
 import { reviewerInstance, reviewerSeat } from "../review/review-attribution.ts";
 import { headMatches, reviewVerdict } from "../review/review-verdict.ts";
-import { isReviewerAuthor } from "../ticket-mode/reviewer-port.ts";
+import { isReviewerAuthor } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf } from "../ticket-port/review-claim.ts";
 import type { Active } from "./active.ts";
 import type { ReviewerBoard, ReviewerHelpers } from "./manifest.ts";

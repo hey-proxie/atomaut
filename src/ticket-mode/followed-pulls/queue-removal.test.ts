@@ -8,7 +8,7 @@ import { test } from "node:test";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
-import { REVIEWER_LOGIN } from "../reviewer-port.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { followBoard } from "./fixture.ts";
 import { RETRY_MS } from "./look.ts";
 import { FOLLOWED_FILE } from "./store.ts";

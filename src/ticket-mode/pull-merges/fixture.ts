@@ -5,10 +5,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, PullRequest, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
-import type { PullState, Ticket } from "../source.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import type { PullState, Ticket } from "../ticket-source/source.ts";
 
 /** The time the board reads, which a test moves. */
 export const T0 = Date.parse("2026-12-17T13:00:00Z");

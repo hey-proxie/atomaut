@@ -1,7 +1,7 @@
 /**
  * The cadences of the board's timers (A11-106, A11-306) and the sweeps `serve` schedules on them: each sweep, the line its failure is said as, and the interval it runs on.
  */
-import { createPool } from "../pool.ts";
+import { createPool } from "../pool/pool.ts";
 import { CLONE_INSTALL_MS } from "../clone-install/sweep.ts";
 
 /** How often the tracker is asked whether finished runs' tickets are done. A merge is not urgent news, and every read is a Linear request. */

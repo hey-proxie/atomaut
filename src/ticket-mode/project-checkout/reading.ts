@@ -8,7 +8,7 @@
  *
  * THE READING IS LOCAL: git in the checkout and the record the pass kept, and never a fetch, because each host read is given five seconds. A checkout that is not a git repository, or has no origin ref yet, says nothing.
  */
-import { defaultGit, type Git } from "../worktree.ts";
+import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
 import { behindOf, isDetached, knownOriginRef } from "./behind.ts";
 import { projectsOfHost, type ProjectCheckout } from "./projects.ts";
 import { readRecord, type CheckoutRecord } from "./record.ts";

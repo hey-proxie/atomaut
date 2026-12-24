@@ -7,17 +7,17 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { currentText } from "../pool-held-text.ts";
-import { feedbackSince } from "../pool-outcome.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { currentText } from "../pool-reviewers/pool-held-text.ts";
+import { feedbackSince } from "../pool-settle/pool-outcome.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { endSettledRound, lastEndOf, queuedRounds, type Settlement, waitsOnlyForDecision } from "../queue/queue-round-pulls.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
-import { readFeedbackOf } from "../read-feedback.ts";
-import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port.ts";
-import { decisionsOf } from "../ticket-decisions.ts";
-import { type TicketRead, ticketReadOf } from "../ticket-read.ts";
+import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
+import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import { type TicketRead, ticketReadOf } from "../ticket-source/ticket-read.ts";
 
 /** What each open pull request of a round is judged by: the run's ticket, the Decisions its reviewer is to have been briefed with, and when the run last ended. */
 type Judged = Readonly<{ key: string; decisions: string; since: number }>;

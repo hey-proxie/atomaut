@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
-import { boardKey, boardKeyPath } from "../board-key.ts";
-import { browserSessions, browserSessionsPath } from "../browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "../connections.ts";
+import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
+import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
+import { createConnections, type ConnectionsRead } from "../remote-access/connections.ts";
 import { createUi } from "../ui-server.ts";
 import { listen } from "./ui-server-fixture.ts";
 

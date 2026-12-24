@@ -2,7 +2,7 @@
 // @ts-check
 
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 
 /**
  * Whether the run of `key` is still running in the queue as it is now: its pane was read, or its worker prompted, without holding the loop (A11-282).

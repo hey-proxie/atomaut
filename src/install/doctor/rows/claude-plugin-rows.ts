@@ -3,11 +3,11 @@
  * CHECK THE CLAUDE CODE PLUGINS AGAINST THE HOST'S KEYS (A11-140).
  */
 
-import type { TicketSettings } from "../../../ticket-mode/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
-import type { PluginProblems } from "../../../ticket-mode/plugins.ts";
-import { ticketFolder } from "../../../ticket-mode/ticket-paths.ts";
-import { hostFactsOf } from "../../../ticket-mode/plugin-contract.ts";
+import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.ts";
+import { ticketFolder } from "../../../ticket-mode/ticket-source/ticket-paths.ts";
+import { hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import { type Check, failed, ok } from "./check-row.ts";
 
 /** The contract mismatch's fix, as `preflight`'s: the board refuses a run while one stands. */

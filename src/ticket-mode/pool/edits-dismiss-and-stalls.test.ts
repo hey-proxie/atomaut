@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, herdrName, parseOutcome, ticketDir } from "../pool.ts";
+import { batchDir, herdrName, parseOutcome, ticketDir } from "./pool.ts";
 import { BACKGROUND_GONE_MS, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { doneTracker, doneRun, endWith } from "./tracker-and-writer-fixture.test.support.ts";
 import { settled, endedOn, setup, PLANNER, closes, BATCH_PLANNER, BATCH, plannedBatch, put, agentIs, captureStderr } from "./run-setup-fixture.test.support.ts";

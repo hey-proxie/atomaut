@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Blocker, PRIORITIES, type Ticket, type TicketSource, type TrackerSetup, type TrackerWriting } from "../contracts/tracker.ts";
-import { createdKeyOf } from "../../ticket-mode/writer.ts";
+import { createdKeyOf } from "../../ticket-mode/run-filing/writer.ts";
 import { type Conditional, type ConformanceResult, expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 
 /**

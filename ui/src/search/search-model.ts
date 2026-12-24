@@ -1,7 +1,7 @@
 /** PURE: the functions here only compute from their arguments. */
 import { projectOf, RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { ownerName } from "../../../src/ticket-mode/assignee-filter.ts";
+import { ownerName } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { QueueListEntry, QueueView, TicketView } from "../api/types.ts";
 import { STATUS_TONE } from "../runs/icons.tsx";
 

@@ -1,17 +1,17 @@
 /** The notes a feedback watch flags on a finished run's card: a stale block, a merge note, a reviewer dialog, and a decision the reviewer asks. */
 // @ts-check
 
-import { update } from "../pool-state.ts";
+import { update } from "../pool/pool-state.ts";
 import { type Entry, type Queue, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
-import { decisionNoteOf, isDecisionVerdictNote } from "../decision-verdict.ts";
+import { decisionNoteOf, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { type Noted, recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { mergeNote } from "../board-view/not-merging.ts";
 import { recordMergeNote } from "../queue/queue-merge-note.ts";
 

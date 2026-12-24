@@ -1,4 +1,4 @@
-import type { Row } from "../../../src/ticket-mode/settings-view.ts";
+import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { baselineOf, pageOf, sameAsFile, filesStaged, idOf, inForceOfSaved, nameOf, refusedHeading, restoredWords, sentenceOf, stagedIn, stagingOf, unsavedWords, visibleGroups, searchWords } from "./settings-model.ts";
 import type { SettingsRestored, SettingsSaved } from "../api/types.ts";
 

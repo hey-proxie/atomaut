@@ -4,7 +4,7 @@ import { HERE, standFetch, ticket, type Stand } from "../../test/fixtures.ts";
 import { answerOf, pluginsFetch, pluginsSettings, PLUGIN_FILES, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { detailStand } from "../../test/run-detail/run-detail-stand.ts";
 import { boardRuns, runsStand, working } from "../../test/runs/runs-stand.ts";
-import { GRILL } from "../../../src/ticket-mode/board-view.ts";
+import { GRILL } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { modelsConfig, settingsFetch, standOf as settingsOf } from "../../test/settings/settings-stand.ts";
 import { writerRun } from "../new-ticket/new-ticket-fixtures.ts";
 import { ShellFrame } from "./ShellFrame.tsx";

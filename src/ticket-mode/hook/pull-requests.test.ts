@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { main, publishConnectors, publisherSkills, toolVerdict } from "../hook.ts";
 import { buildCatalog, defaultCatalog } from "../../plugins/registry.ts";
-import { OPENED_FILE, READY_FILE } from "../worker-files.ts";
+import { OPENED_FILE, READY_FILE } from "../worker-files/worker-files.ts";
 import { bash } from "./tool-call-fixture.ts";
 
 const SLACK = /^mcp__plugin_slack_slack__slack_send_message$/;

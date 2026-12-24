@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { readDialogLines } from "../../src/sessions/pane-dialog-read.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
-import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { DIALOG_TEXT_CHARS, MAX_TRUST_ANSWERS, answerDialog, readPaneDialog } from "./reviewer-dialog.ts";

@@ -3,7 +3,7 @@
  * WHAT THE DOCTOR ASKS OF THE MACHINE: the readings and programs every row is made from. Types only.
  */
 
-import type { PreflightExec } from "../../ticket-mode/preflight.ts";
+import type { PreflightExec } from "../../ticket-mode/pool/preflight.ts";
 import type { GitRead } from "../settings-uncommitted.ts";
 import type { Env } from "../paths.ts";
 import type { ServiceName, ServiceState, RunResult } from "../service.ts";
@@ -20,17 +20,17 @@ import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.
 import type { LongWait } from "../../ticket-mode/board-view/long-waits.ts";
 import type { WaitDaysRead } from "./doctor-wait-days.ts";
 import type { SpansRead } from "./doctor-spans.ts";
-import type { HealthFigures } from "../../ticket-mode/health-figures.ts";
+import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.ts";
-import type { WatchdogView } from "../../ticket-mode/watchdog-record.ts";
+import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.ts";
 import type { DeclaredRepository } from "../../project/declared-clone.ts";
-import type { FlakesView } from "../../ticket-mode/flakes.ts";
+import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.ts";
 import type { FolderPaths } from "../migration/folder-move.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { EventTunnelReading } from "./doctor-event-tunnel.ts";
-import type { HostFacts } from "../../ticket-mode/plugin-contract.ts";
-import type { PluginProblems } from "../../ticket-mode/plugins.ts";
-import type { Providers, ProviderBlock } from "../../ticket-mode/providers.ts";
+import type { HostFacts } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
+import type { PluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
+import type { Providers, ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { MessagingState } from "../../plugins/view.ts";
 import type { Check } from "./rows/check-row.ts";

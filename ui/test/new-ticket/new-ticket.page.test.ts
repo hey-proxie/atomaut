@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { captureName } from "../../../src/ticket-mode/capture.ts";
+import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { serveInstance, type Asked } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";

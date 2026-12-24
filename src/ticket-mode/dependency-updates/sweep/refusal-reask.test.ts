@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RETRY_MS } from "../sweep.ts";
 import { withRefusal } from "../request.ts";
-import { WRITER_REQUEST_CHARS } from "../../writer-limits.ts";
+import { WRITER_REQUEST_CHARS } from "../../run-filing/writer-limits.ts";
 import { board } from "./board-fixture.ts";
 
 /**

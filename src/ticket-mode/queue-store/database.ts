@@ -10,7 +10,7 @@ import { renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { SavedQueue } from "../queue.ts";
+import type { SavedQueue } from "./queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /** The version of the tables below, kept in the file: a database of a later one is refused, not misread. */

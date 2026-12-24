@@ -4,14 +4,14 @@
  */
 import type { BoardLoad, BoardLoadView } from "./board-load/board-load.ts";
 import type { EventSourceRow } from "./change-hints/event-source.ts";
-import { startLoopMonitor, type LoopMonitor, type LoopMonitorDeps, type LoopReading } from "./loop-delay.ts";
-import { createBlockingLedger, type BlockingLedger, type BlockingSite } from "./blocking-ledger.ts";
-import { addCallFigures, callOutcomes, totalOf, type CallFigures, type CallLedger } from "./call-outcomes.ts";
-import { HOLD_MS, HOLD_WINDOW_MS, type HealthFigures, type MeasuredFigures } from "./health-figures.ts";
-import { rollingCount, type RollingCount } from "./rolling-count.ts";
+import { startLoopMonitor, type LoopMonitor, type LoopMonitorDeps, type LoopReading } from "./instance-health/loop-delay.ts";
+import { createBlockingLedger, type BlockingLedger, type BlockingSite } from "./instance-health/blocking-ledger.ts";
+import { addCallFigures, callOutcomes, totalOf, type CallFigures, type CallLedger } from "./outside-calls/call-outcomes.ts";
+import { HOLD_MS, HOLD_WINDOW_MS, type HealthFigures, type MeasuredFigures } from "./instance-health/health-figures.ts";
+import { rollingCount, type RollingCount } from "./outside-calls/rolling-count.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardSnapshot } from "./thread-messages.ts";
-import type { WatchdogView } from "./watchdog-record.ts";
+import type { WatchdogView } from "./instance-health/watchdog-record.ts";
 
 /**
  * How long the last hour's reading is kept before it is worked out again, in ms. The hour merges sixty histograms, and the snapshot is read at every queue change, so the reading is kept this long.

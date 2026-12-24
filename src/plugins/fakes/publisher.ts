@@ -1,6 +1,6 @@
 // @ts-check
-import { publishResult } from "../../ticket-mode/pool-outcome.ts";
-import { publishBriefText } from "../../ticket-mode/worker-files.ts";
+import { publishResult } from "../../ticket-mode/pool-settle/pool-outcome.ts";
+import { publishBriefText } from "../../ticket-mode/worker-files/worker-files.ts";
 import type { PublishedPull, Publisher, PublishResult } from "../contracts/publisher.ts";
 
 /**

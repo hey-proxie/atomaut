@@ -1,7 +1,7 @@
 /**
  * The pages the board answers with when it has no page of its own to show: an ended run's page for a worker link, the page of a missing build and the page of an update in progress.
  */
-import { type TerminalRun } from "../terminal-pair.ts";
+import { type TerminalRun } from "../remote-access/terminal-pair.ts";
 
 /** A run that has ended, as the instance answers a worker link's terminal (`terminal-pair.ts` `terminalRunOf`). */
 export type EndedRun = Extract<TerminalRun, { state: "ended" }>;

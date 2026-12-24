@@ -4,8 +4,8 @@ import { earlierPullsOf, mergedUrlsOf, partOfStepOf, repeatingStepOf, stepNamed,
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { declarationOf, pullsNamedIn, saysCompletesOnMerge, saysNothingRemains, type Declaration } from "../ticket-references.ts";
-import type { Keywords } from "../source.ts";
+import { declarationOf, pullsNamedIn, saysCompletesOnMerge, saysNothingRemains, type Declaration } from "../ticket-source/ticket-references.ts";
+import type { Keywords } from "../ticket-source/source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** One merged pull request's body, read: its address, what the body declares of the ticket (null for nothing), and the step its `Part-of:` line names (HEY-353). */

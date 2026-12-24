@@ -13,7 +13,7 @@
 import { type FilingLedger, loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
 import { readSearch } from "../../mcp/board-reads.ts";
 import type { BoardClient } from "../../mcp/board-client.ts";
-import { firstLine } from "../decision-route.ts";
+import { firstLine } from "../decisions/decision-route.ts";
 import type { OperatorItem } from "./items.ts";
 
 /** How long a key the search did not find open is left alone. */

@@ -4,9 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ciClosesReport, closesDeclarationReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { WORKER_NOTES } from "../install/host/house-notes.ts";
-import { closingMentionsIn, ticketClosesReport } from "./ticket-references.ts";
-import { DEFAULT_KEYWORDS, type Ticket } from "./source.ts";
-import { briefText } from "./worker-files.ts";
+import { closingMentionsIn, ticketClosesReport } from "./ticket-source/ticket-references.ts";
+import { DEFAULT_KEYWORDS, type Ticket } from "./ticket-source/source.ts";
+import { briefText } from "./worker-files/worker-files.ts";
 
 const KEY = "NBF-1";
 const ticket = { key: KEY, title: "Two steps", description: "Do it in two steps.", url: "https://linear.app/x/issue/NBF-1", branch: "nbf-1-two", status: "Backlog",

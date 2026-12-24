@@ -2,8 +2,8 @@
 // no-token: none -- the board and the page are fakes, in memory or on 127.0.0.1; no instance, exposure or network is reached
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
-import type { PageAddress } from "../ticket-mode/page-address-route.ts";
+import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
+import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.ts";
 import { boardClientOf, PAGE_SERVICE } from "./board-client.ts";
 import { CONCISE_BYTES } from "./cap.ts";
 import { fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";

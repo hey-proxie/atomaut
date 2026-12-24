@@ -1,4 +1,4 @@
-import { inScope, type Person } from "../../../src/ticket-mode/assignee-filter.ts";
+import { inScope, type Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { recalledJson, rememberedJson } from "../shell/storage.ts";
 import type { Match, OpenTicket } from "./search-model.ts";
 

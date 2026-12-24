@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseKey, switchesOf, withKey } from "./key.ts";
-import { SCHEMA } from "../ticket-mode/config-schema.ts";
+import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 
 test("the switches a run may set are the host file's switches the eval hands its worker, and no other key", () => {
   assert.deepEqual(switchesOf(SCHEMA), ["tickets.drafts", "tickets.lessons", "tickets.localReview"], "tickets.capture is a switch, but the eval's brief offers no screenshot whatever it says");

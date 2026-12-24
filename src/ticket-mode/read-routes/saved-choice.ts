@@ -3,7 +3,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import { EFFORTS, MODELS } from "../settings-read.ts";
+import { EFFORTS, MODELS } from "../settings-view/settings-read.ts";
 
 /**
  * The settings' choices: the model and effort a ticket queued from now on runs with, those a ticket planned first is planned with, and those a

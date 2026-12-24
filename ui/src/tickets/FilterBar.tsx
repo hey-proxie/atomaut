@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
-import { NO_VIEWER } from "../../../src/ticket-mode/assignee-filter.ts";
+import { NO_VIEWER } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { MenuChevron, SearchIcon } from "./icons.tsx";
 import type { Menu, Segment } from "./tickets-model.ts";
 import { useDismiss } from "./use-dismiss.ts";

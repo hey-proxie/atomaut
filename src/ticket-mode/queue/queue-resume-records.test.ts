@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, find, replace, type Queue } from "./queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, resumeQueue } from "./queue-transitions.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { lostBeforeThisStart, loseInRestart } from "./queue-readopt.ts";
 import { requeueForUpdate } from "./queue-pins.ts";
 import { resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
-import { lostText } from "../brief-ticket-text.ts";
-import type { Ticket } from "../source.ts";
+import { lostText } from "../brief-text/brief-ticket-text.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

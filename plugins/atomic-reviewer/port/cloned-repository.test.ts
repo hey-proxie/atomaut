@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { INSIDE } from "../../../src/review/review-trust.ts";
 import { cloneKeys } from "../../../src/derived-name.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { homeProjectDeclaration } from "../../../src/project/project-config.ts";
 import { HOST_CONFIG_ENV, hostConfigPath } from "../../../src/host/host-config.ts";
 import { clonedSeatOf } from "../port.ts";

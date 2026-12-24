@@ -6,7 +6,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { loadState, saveState, type DependencyState, type Entry } from "./filed.ts";
 import { watchGroup } from "./red-group.ts";
 import { requestTicket, type Filing, type TicketRequest } from "./request.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { settleRequests } from "./settle.ts";
 import { majorRequest } from "./ticket-request.ts";
 

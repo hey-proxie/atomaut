@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { attempt } from "../../lib/attempt.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { ClosedPull, MergedPull } from "../outcome.ts";
+import type { ClosedPull, MergedPull } from "../ticket-source/outcome.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 

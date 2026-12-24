@@ -11,7 +11,7 @@ import { currentVersionName } from "./tool-copy/tool-install.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { fakePluginDeps } from "../plugins/fakes/deps.ts";
 import type { PluginDeps } from "../plugins/manifest.ts";
-import { parseTicketSettings } from "../ticket-mode/settings.ts";
+import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { installed } from "./update/installed-rig-fixture.ts";
 
 test("update moves to the newest release by numeric order, and restarts only the service that was running", () => {

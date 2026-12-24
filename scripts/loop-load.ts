@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signalGroup, stopGroup } from "../src/lib/stop-child.ts";
 import type { HealthView, RequestHealthView } from "../src/ticket-mode/health-route.ts";
-import type { LoopReading } from "../src/ticket-mode/loop-delay.ts";
-import { HOLD_MS } from "../src/ticket-mode/health-figures.ts";
+import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.ts";
+import { HOLD_MS } from "../src/ticket-mode/instance-health/health-figures.ts";
 import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, throwaway } from "./loop-load-stand-ins.ts";
 export { HOLD_LOG, type GhHold } from "./loop-load-stand-ins.ts";
 

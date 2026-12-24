@@ -12,17 +12,17 @@
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
-import { createSettledPool } from "../pool-settled-fixture.ts";
+import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "../pool.ts";
-import { claimantOf, parseTicketSettings } from "../settings.ts";
-import { loadReviewerGate, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port.ts";
-import type { TicketSource } from "../source.ts";
+import { herdrName, ticketDir } from "./pool.ts";
+import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
+import { loadReviewerGate, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";

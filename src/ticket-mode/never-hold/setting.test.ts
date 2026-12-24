@@ -3,8 +3,8 @@
 /** module: HEY-319 -- `tickets.neverHold`: what is accepted, what is refused, and how a pass stamps it on the queue */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { poolFixture } from "../pool-fixture.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 
 const clones = { "agent-org": "/repos/agent-org" };
 const read = (neverHold: unknown) => parseTicketSettings({ clones, tickets: { neverHold } }, { home: "/home/me" }).neverHold;

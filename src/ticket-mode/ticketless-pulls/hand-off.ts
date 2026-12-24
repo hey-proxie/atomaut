@@ -18,7 +18,7 @@ const SHORT_HEAD = 7;
 /** The most characters of a review's body a ticket quotes. */
 const REVIEW_CHARS = 10_000;
 
-/** The most characters of a ticket's title: the limit of the tracker write route (`TITLE_CHARS` in `../tracker-write-route.ts`, which this pure module does not import, since that module and the board filing import each other). */
+/** The most characters of a ticket's title: the limit of the tracker write route (`TITLE_CHARS` in `../board-routes/tracker-write-route.ts`, which this pure module does not import, since that module and the board filing import each other). */
 const TITLE_CHARS = 200;
 
 /** The time the ticket gives its worker. */

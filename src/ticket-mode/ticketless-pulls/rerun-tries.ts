@@ -9,7 +9,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { CancelledTries } from "../pr-state-machine.ts";
+import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 
 /** The reruns taken and refused for one pull request at one head, whether the board stopped, and when it did (ms). */
 export type PullTries = CancelledTries & Readonly<{ head: string; stoppedAt?: number }>;

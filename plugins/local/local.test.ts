@@ -9,7 +9,7 @@ import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../src/install/doctor/doctor-repair.ts";
 import type { ProbeRequest } from "../../src/plugins/manifest.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import { resolveProviders } from "../../src/ticket-mode/providers.ts";
+import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { localChecks } from "./checks.ts";
 import { createExposure, LOOPBACK_ONLY } from "./exposure.ts";
 import { create, doctorChecks, onboardSteps } from "./index.ts";

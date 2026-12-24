@@ -27,7 +27,7 @@ import { declarationRefusal } from "../failures/hand-fix-ledger.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { gh as ghRead } from "../board/board-data.ts";
 import { lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check.ts";
-import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "../ticket-mode/pr-open-ticket.ts";
+import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
 
@@ -53,7 +53,7 @@ const writeOut = (line: string) => {
 
 /**
  * THE CLI'S SEAMS, WIRED FOR WHAT RUNS IT. A row's checks read GitHub. A ticket-mode run (`ATOMAUT_TICKET`, which the pool sets for every worker)
- * reads its ticket from the tracker first, and its checks read no row, claim or session: they are `ticket-mode/pr-open-ticket.ts`'s (A11-74).
+ * reads its ticket from the tracker first, and its checks read no row, claim or session: they are `ticket-mode/pull-opening/pr-open-ticket.ts`'s (A11-74).
  * An unreadable ticket refuses the create before anything is sent, as an unreadable row does.
  * It checks only the bodies that `gh pr create` and `gh pr edit` send from a script: a body typed into the web UI is not checked.
  * A host with no project has no CI that reads an acceptance file, so its workers are not asked for one.

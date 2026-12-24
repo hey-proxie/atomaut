@@ -7,11 +7,11 @@
  */
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { messageOf } from "../pool-state.ts";
+import { messageOf } from "../pool/pool-state.ts";
 import { readChoice } from "../read-routes.ts";
 import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
-import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write-route.ts";
+import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../board-routes/tracker-write-route.ts";
 import type { HoldReason } from "./agent-hold.ts";
 import { type Covering, coveredBy } from "./covering.ts";
 import { withLine } from "./descent/line.ts";
@@ -23,7 +23,7 @@ import type { Holding, PassState } from "./pass-state.ts";
 import { type Filing, type HeldPending, membersOf, type Pending, type PendingDetector, type PendingFinding, type PendingGroup, type PendingRequest, severityField } from "./pending.ts";
 import { coveringOf, foundTooComment } from "./same-defect.ts";
 import { type AgentQueue, queueAsked } from "./writer-requests.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 
 /** How long a held group is left before it is compared with the tracker again, and the most held groups one pass compares. */
 const COMPARE_EVERY_MS = 24 * 60 * 60 * 1000;

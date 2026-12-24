@@ -1,5 +1,5 @@
 // @ts-check
-import { type SchemaEntry } from "../ticket-mode/config-schema.ts";
+import { type SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import { EVAL_SWITCHES } from "./worker.ts";
 
 /** A key named for a run: its dotted name in the host file and whether it is on. */

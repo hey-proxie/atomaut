@@ -12,17 +12,17 @@
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
-import { createSettledPool } from "../pool-settled-fixture.ts";
+import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDir, ticketFolder } from "../pool.ts";
-import { emptyQueue } from "../queue.ts";
+import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDir, ticketFolder } from "./pool.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
-import { replacedLine } from "../fallback-once.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { replacedLine } from "../outside-calls/fallback-once.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { setup, source, TRUST, approvedPr, promptsSent } from "./run-setup-fixture.test.support.ts";
 

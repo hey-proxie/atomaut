@@ -3,8 +3,8 @@
  * Whether a ticket covers what the board is about to file (A11-554): a search of the tracker for an open ticket that names it, then for one closed in the last 7 days that does. A search that fails is an unknown, not a clear:
  * nothing is filed for it, and the next pass asks again.
  */
-import { messageOf } from "../pool-state.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import { messageOf } from "../pool/pool-state.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.ts";
 import { namesTarget } from "./detectors.ts";
 import { WINDOW_MS } from "./ledger.ts";

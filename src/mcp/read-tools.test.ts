@@ -3,17 +3,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
-import { hostShapedQueue } from "../ticket-mode/queue-view-fixture.ts";
+import { hostShapedQueue } from "../ticket-mode/queue-view/queue-view-fixture.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
-import type { SessionAsk } from "../ticket-mode/session-asks.ts";
+import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
 import { BoardUnreachable } from "./board-client.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
-import type { HostRead } from "../ticket-mode/host-route.ts";
+import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
 import type { UpdateStatus } from "../install/update/update-safety.ts";
 import type { BoardClient } from "./board-client.ts";
 

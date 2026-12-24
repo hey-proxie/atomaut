@@ -10,14 +10,14 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { answerCall, RESTART_WINDOW_MS, RESTARTS, restartBudget, SNAPSHOT_MS, snapshotOf, startBoardThread, type RequestThread } from "./board-thread.ts";
-import { measuredOver } from "./health-fixture.ts";
+import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { HealthView } from "./health-route.ts";
 import type { WaitingAsk } from "./jobserver/waiting.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";
-import { claimantOf, parseTicketSettings } from "./settings.ts";
-import type { Ticket } from "./source.ts";
+import { claimantOf, parseTicketSettings } from "./settings/settings.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { copiesOf, type Known, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
 
 const KEY = "a".repeat(48);

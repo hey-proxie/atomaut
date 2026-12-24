@@ -9,7 +9,7 @@ import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { repoPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { ACT, cloneRepositories, NO_ERROR_TEXT, READ_EVERY_MS, RUNS_READ, syncWorkflowStartups } from "./sweep.ts";
 import { workflowStartupsPath } from "./state.ts";
 import { readFileSync, writeFileSync } from "node:fs";

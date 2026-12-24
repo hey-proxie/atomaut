@@ -2,6 +2,6 @@ A new `disarm` tool takes a pull request out of the merge queue, says its place 
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/mcp/disarm-tool.test.ts src/ticket-mode/pull-disarm-route.test.ts src/ticket-mode/merge-holds/by-hand.test.ts src/ticket-mode/pull-arm-route.test.ts plugins/github/pulls/pull-record.test.ts plugins/github/merge-flow/merge-queue.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/mcp/disarm-tool.test.ts src/ticket-mode/pull-routes/pull-disarm-route.test.ts src/ticket-mode/merge-holds/by-hand.test.ts src/ticket-mode/pull-arm-route.test.ts plugins/github/pulls/pull-record.test.ts plugins/github/merge-flow/merge-queue.test.ts
 grep -n '^| .disarm. |' README.md
 ```

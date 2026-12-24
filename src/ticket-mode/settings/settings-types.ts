@@ -2,9 +2,9 @@
 import type { ReviewCommentMatcher } from "../../plugins/contracts/review-comments.ts";
 import type { PublishWhen } from "../board-view/publish-when.ts";
 import type { EventSourceSetting } from "../change-hints/event-source.ts";
-import type { MonitoringSettings } from "../monitoring-settings.ts";
-import type { Preflight } from "../preflight.ts";
-import type { Providers } from "../providers.ts";
+import type { MonitoringSettings } from "./monitoring-settings.ts";
+import type { Preflight } from "../pool/preflight.ts";
+import type { Providers } from "../providers/providers.ts";
 
 /**
  * A command this machine's workers may not run: a regular expression matched against the whole Bash command, and the reason the worker is told. A rule with `readsCalls`, which only the built-in

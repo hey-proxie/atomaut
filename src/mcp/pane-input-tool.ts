@@ -5,8 +5,8 @@
  * THE PERSON'S, NEVER A RUN'S. It drives a worker as the worker's terminal does, so it is one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`), the server does not start in a
  * run, and each call needs `confirm: true`. The board types, records and redacts (`pool-pane-input.ts`): this server sends exactly one of `text`, `keys` or `choice`, and answers what the board did and the screen after.
  */
-import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS } from "../ticket-mode/pane-input-limits.ts";
-import type { PaneTyped } from "../ticket-mode/pool-pane-input.ts";
+import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS } from "../ticket-mode/pane-screen/pane-input-limits.ts";
+import type { PaneTyped } from "../ticket-mode/pane-screen/pool-pane-input.ts";
 import { actionTool, type ActionDeps, DESTROYS } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema } from "./args.ts";
 import { newestLines } from "./cap.ts";

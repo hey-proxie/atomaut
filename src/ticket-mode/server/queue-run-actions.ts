@@ -1,13 +1,13 @@
 /**
  * The actions on one queued run: the verbs that answer at once, a person's override of the overlap wait, and the answer a person gives the run waiting on them.
  */
-import { AnswerNotDelivered } from "../pool.ts";
-import { decisionWritingRoute, writesDecisions } from "../decision-writing-route.ts";
+import { AnswerNotDelivered } from "../pool/pool.ts";
+import { decisionWritingRoute, writesDecisions } from "../decisions/decision-writing-route.ts";
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
 import { approve, startAnyway } from "../queue/queue-transitions.ts";
-import type { Json } from "../local-http.ts";
-import { paneInputRoute } from "../pane-input-route.ts";
-import { queueView } from "../queue-view.ts";
+import type { Json } from "../board-routes/local-http.ts";
+import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
+import { queueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.ts";
 import { validChange } from "./saved-choice.ts";
 

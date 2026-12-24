@@ -8,7 +8,7 @@ import type { WorkflowRunBrief, WorkflowStanding } from "../../plugins/contracts
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { UNREAD_LINE } from "../release-runs/sweep.ts";
 import { loadScheduledRuns, scheduledRunsPath } from "./state.ts";
 import { scheduledFixRequests } from "./fix-request.ts";

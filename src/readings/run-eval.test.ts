@@ -8,10 +8,10 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL } from "../review/review-eval.ts";
 import { compareMain, evaluateTicket, failureOf, main, report, setFile, WORKER_FAILED_FILE, ticketReviewPrompt, type RunEvalDeps, type StoreOptions, type TicketResult } from "./run-eval.ts";
 import { runPath, type StoredRun } from "../run-eval/store.ts";
-import { SCHEMA } from "../ticket-mode/config-schema.ts";
+import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { PULL_BODY_FILE, type Git } from "../run-eval/sandbox.ts";
 import { type EvalEntry } from "../run-eval/set.ts";
-import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/source.ts";
+import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { memoryGit } from "../run-eval/git-memory.ts";
 
 const TICKET: Ticket = { key: "A11-1", title: "Fix the thing", description: "It works.", url: "https://linear.app/a11ign/issue/A11-1", branch: "admin/a11-1-fix",

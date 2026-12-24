@@ -6,7 +6,7 @@ import { CONCERN_OF_BLOCK, type ProviderBlock } from "../../plugins/concerns.ts"
 import type { Catalog } from "../../plugins/manifest.ts";
 import { blockSettings, pluginNamed, pluginsOfConcern } from "../../plugins/registry.ts";
 import { enableRefusal, onlyOneSentence, quoted } from "../../plugins/rules.ts";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 
 /** The provider a block with no block of its own, and no alias, is: what a machine with no `tickets.providers` runs today. */
 export const DEFAULT_PROVIDER: Readonly<Record<ProviderBlock, string>> = {

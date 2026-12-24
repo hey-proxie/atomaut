@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { board } from "./board-fixture.ts";
 
-type PluginsView = Awaited<ReturnType<import("../plugins-api.ts").PluginsApi["read"]>>;
+type PluginsView = Awaited<ReturnType<import("../plugin-settings/plugins-api.ts").PluginsApi["read"]>>;
 type Acted = { said: string; changed: boolean; inForce: string[] };
 
 const FRESH_BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };

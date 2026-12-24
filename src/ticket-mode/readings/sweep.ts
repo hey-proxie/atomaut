@@ -11,8 +11,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log, messageOf } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { servedRepositories } from "../workflow-startups/sweep.ts";
 import { announceReadings, readingKey } from "./announce.ts";
 import { parseReadingText, periodStart, READING_ARTIFACT, READING_FILE, READINGS_DIRECTORY, type Reading } from "./reading.ts";

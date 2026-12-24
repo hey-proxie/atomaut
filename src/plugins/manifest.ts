@@ -10,9 +10,9 @@
  * A PLUGIN IMPORTS CORE'S TYPES ONLY (ADR 0001). Every runtime helper reaches it through `create(settings, deps)`.
  */
 import type { Secret } from "../messaging/providers/secret.ts";
-import type { SchemaEntry } from "../ticket-mode/config-schema.ts";
-import type { CallOptions } from "../ticket-mode/outside-client.ts";
-import type { PickScope } from "../ticket-mode/settings.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { CallOptions } from "../ticket-mode/outside-calls/outside-client.ts";
+import type { PickScope } from "../ticket-mode/settings/settings.ts";
 import type { Concern } from "./concerns.ts";
 import type { CodeHost, HostPlace, ReviewTrust } from "./contracts/code-host.ts";
 import type { RowsHelpers } from "./contracts/code-host-rows.ts";
@@ -20,8 +20,8 @@ import type { MessagingPair } from "./contracts/messaging.ts";
 import type { PublishResult, PublishedPull } from "./contracts/publisher.ts";
 import type { TrackerWriting } from "./contracts/tracker.ts";
 import type { RenamedTools } from "./renamed-tools.ts";
-import type { EscalationId } from "../ticket-mode/escalation.ts";
-import type { Edit } from "../ticket-mode/json-edit.ts";
+import type { EscalationId } from "../ticket-mode/decisions/escalation.ts";
+import type { Edit } from "../ticket-mode/settings-view/json-edit.ts";
 import type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.ts";
 
 export type { ReviewDiff };

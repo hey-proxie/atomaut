@@ -473,7 +473,7 @@ reliability watch or open After-merge check, and after 7 days. While the tracker
 1 day and a done one 2. The pass then records and logs how many tickets are open, closed and closed but kept. Agents' filings (the board's own, a run's findings and writer requests, `write_tickets` and the hand-offs of pull requests) fill the tracker up
 to 96% of its limit, the last 4% being kept for people, most severe first; what is past that is held, and `filing_release` says so. A tracker with no limit holds nothing for it.
 
-**Only the escalation list reaches a person** (A11-257, `src/ticket-mode/escalation.ts`). A planner, a worker and a reviewer settle everything else themselves, from the plan, the ticket's Decisions, the code and the ADRs, taking the
+**Only the escalation list reaches a person** (A11-257, `src/ticket-mode/decisions/escalation.ts`). A planner, a worker and a reviewer settle everything else themselves, from the plan, the ticket's Decisions, the code and the ADRs, taking the
 option they would have recommended. The list: anything outward-facing (a message, a post, publishing, contacting anyone outside the organisation); money, accounts, permissions, secrets, credentials or security settings; discarding or
 deleting work; changing anything a policy freezes; legal and licensing; a product decision the person reserved (a new visual design, naming, pricing); and anything that contradicts a recorded decision of the person. Each has an id. A `needs-human`
 outcome names its item in `escalation`, and a `QUESTION.md` starts with `**Escalation:** <id>`; the Stop hook refuses a stop that names none (at most twice, like every refusal), and the card starts with the item's words, or with "Off the escalation

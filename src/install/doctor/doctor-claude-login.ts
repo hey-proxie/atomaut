@@ -2,11 +2,11 @@
 /**
  * The doctor's two rows for the host's Claude login (HEY-120): `claude login`, whether the login works and how long it lasts, and `claude token`, whether an unattended host has a token that outlives an interactive login.
  *
- * THE LOGIN ROW READS `claude auth status --json` THROUGH THE DOCTOR'S `exec` SEAM and judges it as the board does (`ticket-mode/claude-login.ts`, `loginFromStatus`): the same words for the same login, so a host the doctor passes is one
+ * THE LOGIN ROW READS `claude auth status --json` THROUGH THE DOCTOR'S `exec` SEAM and judges it as the board does (`ticket-mode/claude-account/claude-login.ts`, `loginFromStatus`): the same words for the same login, so a host the doctor passes is one
  * the board would not hold. THE TOKEN ROW NEVER PUTS THE TOKEN INTO ITS TEXT: it reads the file's lines only to match the name before the `=`, and says nothing of what follows it. It is a warning, never a failure: an interactive
  * login works until it runs out.
  */
-import { AUTH_STATUS_ARGS, loginFromStatus, type LoginRead } from "../../ticket-mode/claude-login.ts";
+import { AUTH_STATUS_ARGS, loginFromStatus, type LoginRead } from "../../ticket-mode/claude-account/claude-login.ts";
 import type { Check } from "./rows/check-row.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
 

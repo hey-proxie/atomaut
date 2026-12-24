@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { runActions, runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import { enqueue, retry } from "./queue-entries-and-outcomes.ts";
 import { recordPathsFailure, startAnyway, feedbackRound, finish, markRunning, markStarting, recordBlockers, resumeQueue, pathsUnread, recordPaths, recordPullFiles, unreadPaths } from "./queue-transitions.ts";
-import { emptyQueue, nextStarts } from "../queue.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { choice, endedWith, entryOfA, pr, queuedA, readyToMerge, ticket } from "./queue-fixture.ts";
 
 test("A11-82: runs that share a path in one repository start in turn: the earlier one starts and the later waits for it, while disjoint and other-repository runs start together", () => {

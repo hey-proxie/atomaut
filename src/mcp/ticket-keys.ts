@@ -5,7 +5,7 @@
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { pullsOf, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { TicketTextRead } from "../ticket-mode/tracker-read-route.ts";
+import type { TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
 import { type Args, keysArg, optionalFlag, wantsDetail } from "./args.ts";
 import { type BoardClient, failureText } from "./board-client.ts";
 import { type EntryRead, runOrNone } from "./board-reads.ts";

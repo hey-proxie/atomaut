@@ -5,16 +5,16 @@
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "./pool-fixture.ts";
+import { poolFixture } from "./pool/pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./source.ts";
+import type { PullState, TicketSource } from "./ticket-source/source.ts";
 import type { Entry, Outcome, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish } from "./queue/queue-transitions.ts";
 import { declare, declarationsDue, recordDeclared, type ReadDeclaration } from "./queue/queue-declarations.ts";
-import { emptyQueue } from "./queue.ts";
-import { declarationOf } from "./ticket-references.ts";
-import { DEFAULT_KEYWORDS } from "./source.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
+import { declarationOf } from "./ticket-source/ticket-references.ts";
+import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";

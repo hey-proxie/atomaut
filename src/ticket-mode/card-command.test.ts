@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { cardOf, type Card } from "./card-command.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
-import { listEntry } from "./queue-view.ts";
+import { listEntry } from "./queue-view/queue-view.ts";
 import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { statusWordOf } from "../../ui/src/run-detail/run-detail-model.ts";
 import { noteOf } from "../../ui/src/runs/runs-model.ts";

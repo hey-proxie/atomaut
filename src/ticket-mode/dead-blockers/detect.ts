@@ -15,7 +15,7 @@ import { find, type Entry, type Queue } from "../queue/queue-entries-and-outcome
 import { queueToContinue } from "../queue/queue-next-step.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { leftToAPersonBy } from "../queue/run-log.ts";
-import type { Blocker, PullState, Ticket } from "../source.ts";
+import type { Blocker, PullState, Ticket } from "../ticket-source/source.ts";
 import { isFollowed } from "../unblocked/detect.ts";
 
 /** The target of every signal of a dead blocker starts with this: what tells its `long-wait` items from another source's. */

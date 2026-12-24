@@ -6,12 +6,12 @@
 import { narrowReservationOf } from "../board-view/overlap-reserve.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { repoOfProject } from "../project-repo.ts";
-import { nextStarts } from "../queue.ts";
+import { repoOfProject } from "../ticket-picking/project-repo.ts";
+import { nextStarts } from "../queue-store/queue.ts";
 import { byIdentifier, type Entry, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
-import { regionClaimsOf } from "../region-claims.ts";
-import type { Blocker, Ticket } from "../source.ts";
+import { regionClaimsOf } from "../plan-claims/region-claims.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { priorityRank } from "../start-order/order.ts";
 
 /** The label that keeps a ticket off the idle fill, matched whatever its case. */

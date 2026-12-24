@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
 import { depsFor } from "../../src/plugins/loader.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import { createCallLedger } from "../../src/ticket-mode/call-outcomes.ts";
-import { BREAKER_FAILURES, RETRY_WAITS_MS, ServiceUnavailable, createOutsideClient, isTransient } from "../../src/ticket-mode/outside-client.ts";
+import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
+import { BREAKER_FAILURES, RETRY_WAITS_MS, ServiceUnavailable, createOutsideClient, isTransient } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import { GH_TIMEOUT_MS, GhFailure, accountRunner, asyncAccountRunner, asyncGhRunner, ghRunner, isRead } from "./gh.ts";
 
 type Call = { file: string; args: readonly string[]; options: unknown };

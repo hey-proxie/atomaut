@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { STALLING_COMMANDS } from "../ticket-mode/brief-common.ts";
+import { STALLING_COMMANDS } from "../ticket-mode/brief-text/brief-common.ts";
 
 test("HEY-139: AGENTS.md says to guard a variable rm target, and names the warnings the rule prevents", () => {
   const guidance = readFileSync(new URL("../../AGENTS.md", import.meta.url), "utf8");

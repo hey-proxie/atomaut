@@ -2,8 +2,8 @@
 import { dirname, join } from "node:path";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { loadAnswers, sessionAnswersPath, unansweredRuns } from "../session-answers.ts";
-import type { TicketSource } from "../source.ts";
+import { loadAnswers, sessionAnswersPath, unansweredRuns } from "../session-asks/session-answers.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { fixRunning } from "./running.ts";
 import { unroutedWaitSweep, type WaitSweep } from "./sweep.ts";
 import { waitsPathOf } from "./state.ts";

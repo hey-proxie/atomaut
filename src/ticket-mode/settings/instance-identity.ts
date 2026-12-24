@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import type { TicketSettings } from "./settings-types.ts";
 
 /**

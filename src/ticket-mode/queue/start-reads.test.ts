@@ -4,8 +4,8 @@ import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS, blockersFailureNote, blockersHold, 
 import { recordBlockers, recordPaths, recordPathsFailure } from "./queue-transitions.ts";
 import { dueBlockerKeys, duePaths, recordBlockersFailure } from "./queue-start-reads.ts";
 import { enqueue } from "./queue-entries-and-outcomes.ts";
-import { emptyQueue, nextStarts } from "../queue.ts";
-import type { Ticket } from "../source.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 const NOW = Date.UTC(2026, 9, 27, 22, 5);
 const queued: ReadState = { phase: "queued", blockers: [], blockersReadAt: NOW, paths: [] };

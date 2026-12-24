@@ -3,8 +3,8 @@
 /** HEY-271: a stall in starting where a run is startable only now and then is listed once runs could start for 20 minutes in all */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FillLog } from "../../ticket-mode/fill-log.ts";
-import { noStartForMs } from "../../ticket-mode/no-start.ts";
+import { FillLog } from "../../ticket-mode/instance-health/fill-log.ts";
+import { noStartForMs } from "../../ticket-mode/instance-health/no-start.ts";
 import { HOUR, MINUTE, NOW, healthOf, queueOf } from "../board-cases.test.support.ts";
 import type { HealthRead } from "../board-reads.ts";
 import { attentionItems } from "../needs-attention.ts";

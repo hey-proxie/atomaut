@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { log, messageOf } from "../pool-state.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import type { Holds } from "./decide.ts";
 
 /** Where the record is, in the board's state at `stateDir`. */

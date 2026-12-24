@@ -2,7 +2,7 @@
 // no-token: none -- herdr, git and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
 
 /**

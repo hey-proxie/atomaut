@@ -1,4 +1,4 @@
-import type { Row } from "../../../src/ticket-mode/settings-view.ts";
+import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { baselineOf } from "./settings-model.ts";
 
 /** What a provider's row says of how it is changed: a provider is chosen by `atomaut onboard`, which may need secrets or installs, so it is changed from the Plugins page or the CLI. */

@@ -1,8 +1,8 @@
 /**
  * Every function here is pure.
  */
-import { goalNames, projectNames, safeHref, WRITER_PRIORITY_LABEL, writerBody, writerChoiceLabel, type WriterRunView, type WriterTicketView } from "../../../src/ticket-mode/board-view.ts";
-import type { Placement } from "../../../src/ticket-mode/writer-placement.ts";
+import { goalNames, projectNames, safeHref, WRITER_PRIORITY_LABEL, writerBody, writerChoiceLabel, type WriterRunView, type WriterTicketView } from "../../../src/ticket-mode/queue-view/board-view.ts";
+import type { Placement } from "../../../src/ticket-mode/run-filing/writer-placement.ts";
 import type { ConfigView, QueueView, TicketView, WritersView } from "../api/types.ts";
 
 /** The form as the dialog holds it. A Manual choice left on "Not set" is "", which sends nothing, so the writer chooses it. */

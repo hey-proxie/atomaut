@@ -7,12 +7,12 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { boardGuard } from "../missing-tickets/board.ts";
 import { GONE, isGone, postOnTicket } from "../missing-tickets/post.ts";
-import { log, messageOf, update } from "../pool-state.ts";
-import type { PoolContext } from "../pool-context.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { namedOwner, recordsOfListed, runnerPhrase, type ChecksFile } from "./checks.ts";
 import { seedListedChecks } from "./sweep.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 
 /**
  * List the After-merge checks of each Completed run of `ctx` whose pull requests merged (A11-173): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's

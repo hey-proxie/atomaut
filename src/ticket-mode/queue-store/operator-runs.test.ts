@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, test } from "node:test";
 import { KEEP_DAYS, ledgerPath, type RunRecord } from "../operator/ledger.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "./queue.ts";
 import { QueueDatabase } from "./database.ts";
 import { recordRun, runsAfter, type RunsPlace } from "./operator-runs.ts";
 

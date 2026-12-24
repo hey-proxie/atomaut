@@ -1,7 +1,7 @@
 /**
  * The shapes every hook check shares: the verdict a hook call returns, the refusal a Bash command is matched against, and the first line of an error.
  */
-import { mayRun, readCommand, type Reading } from "../unread-commands.ts";
+import { mayRun, readCommand, type Reading } from "../shell-reading/unread-commands.ts";
 
 /** The result of a hook call: exit code 2 refuses the call, and `say` is what Claude Code hands back to the model on stderr. */
 export type HookResult = Readonly<{ code: 0 | 2; say: readonly string[] }>;

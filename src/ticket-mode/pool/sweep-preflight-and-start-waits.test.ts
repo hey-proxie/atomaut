@@ -12,17 +12,17 @@
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
-import type { PreflightExec } from "../preflight.ts";
+import type { PreflightExec } from "./preflight.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import { DECISIONS_FILE } from "../writer.ts";
-import { WRITER_FILE } from "../worker-files.ts";
+import { DECISIONS_FILE } from "../run-filing/writer.ts";
+import { WRITER_FILE } from "../worker-files/worker-files.ts";
 import { ghFor, feedbackPull, readyPrRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { withBlockerOn, planTracker, endWith, sentBackWords, leaveOutcome, writerSettled, trackerOf, writing, WRITER } from "./tracker-and-writer-fixture.test.support.ts";
 import { approvedPr, setup, PLANNER, settled, agentIs } from "./run-setup-fixture.test.support.ts";

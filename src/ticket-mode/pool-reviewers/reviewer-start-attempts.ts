@@ -1,30 +1,30 @@
 /**
  * The first start of a reviewer for a pull request's head, and the start attempts that follow it: what a start is given as its brief, how a refusal or a claim is answered, and the pool's memory of the reviewers it started.
  */
-import { type Look, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewState, reviewPostedAt, writeReviewerMemory } from "../reviewer-port.ts";
-import { log, messageOf } from "../pool-state.ts";
-import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../claim-retry.ts";
-import { recordStart } from "../reviewer-restarts.ts";
+import { type Look, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewState, reviewPostedAt, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../outside-calls/claim-retry.ts";
+import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { diffLines } from "../board-view/ticket-change.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { holdingClaim, type Wait, waitKept } from "../host-pressure/pool-fit.ts";
 import { ticketRunKeys } from "../host-pressure/run-keys.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
-import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../ticket-decisions.ts";
-import { recordsLinksOnly } from "../decisions-change.ts";
-import { heldBy } from "../pool-standoff.ts";
-import { asksNothingOfReviewer } from "../standoff-words.ts";
+import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decisions/ticket-decisions.ts";
+import { recordsLinksOnly } from "../decisions/decisions-change.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { asksNothingOfReviewer } from "../round-limits/standoff-words.ts";
 import type { StartHow } from "../../plugins/contracts/reviewer.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerRef, ReviewerReply } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { startsOnFallback } from "../reviewer-stall/record.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 import { bodyOf, briefOf } from "./review-brief.ts";
 
 export { bodyOf, briefOf } from "./review-brief.ts";

@@ -1,4 +1,4 @@
-import { runChoiceLabel, safeHref } from "../../../src/ticket-mode/board-view.ts";
+import { runChoiceLabel, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { pullsOf, type PullRef, type RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { publishable, repoLabel, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { QueueView, RunAction } from "../api/types.ts";

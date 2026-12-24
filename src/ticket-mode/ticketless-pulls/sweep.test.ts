@@ -8,11 +8,11 @@ import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-hos
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { syncTicketlessPulls } from "./sweep.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
-import { MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "../pr-state-machine.ts";
+import { MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import { declaredIdentities, reviewTrustOf } from "../../review/review-trust.ts";
 import { loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
 

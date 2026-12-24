@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
-import { pngSize } from "../../src/ticket-mode/capture.ts";
+import { pngSize } from "../../src/ticket-mode/ui-server/capture.ts";
 import { boardSizedStand, HERE, PERSONAL, queueOf, ticket, config, OTHER, type Stand } from "./fixtures.ts";
 import { serveInstance, type Serving } from "./instance-routes.ts";
 import { captureScreens, look, SCREENS, SCREENSHOT_DIR } from "./screenshots.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 import { basename, join } from "node:path";
 import { writeFileSync } from "node:fs";
-import type { PickScope } from "../../src/ticket-mode/settings.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketSource, TicketText, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
 import { type Client, PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
 import { type IssueJson, type Repository, CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepoPath, repoPath, ticketOf } from "./issues.ts";

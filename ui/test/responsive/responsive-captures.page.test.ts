@@ -1,5 +1,5 @@
 import type { Browser, Page } from "playwright-core";
-import { captureName } from "../../../src/ticket-mode/capture.ts";
+import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { overflowProblem } from "../screenshots.ts";
 import { launchBrowser, startSite, type Site } from "../site.ts";
 import { compareWithBaseline } from "./baselines.ts";

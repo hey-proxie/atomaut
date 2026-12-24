@@ -12,13 +12,13 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { serveFakeBoard } from "../../mcp/fake-board.test.support.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { Connection } from "../connections.ts";
+import type { Connection } from "../remote-access/connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { planDone } from "../queue/queue-transitions.ts";
-import type { ForwardAnswer, ForwardRequest } from "../remote-proxy.ts";
+import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings.ts";
-import type { TicketSource } from "../source.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { moveRoute, type MoveRouteDeps } from "./move-route.ts";
 
 const NOW = new Date(2026, 11, 16, 12).getTime();

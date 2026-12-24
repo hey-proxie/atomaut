@@ -8,9 +8,9 @@ import { DAYS_KEPT, countFix, countNeedsYou, dayOf, interventionsView } from "./
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, observe } from "./queue/queue-transitions.ts";
 import { logEvent } from "./queue/run-log.ts";
-import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
-import { passedOn } from "./remote-proxy.ts";
-import type { Ticket } from "./source.ts";
+import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
+import { passedOn } from "./remote-access/remote-proxy.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 
 const DAY = 86_400_000;
 const NOON = Date.UTC(2026, 9, 26, 12);

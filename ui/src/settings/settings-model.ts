@@ -1,7 +1,7 @@
 /** No React and no browser. The words of a refusal, of what is in force and of a dangerous key are the backend's: this file only chooses between them. */
 import type { Change, EditFile, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../api/types.ts";
-import { searchGroups } from "../../../src/ticket-mode/settings-search.ts";
-import { settingsPageOf, type Row, type SettingsPage } from "../../../src/ticket-mode/settings-view.ts";
+import { searchGroups } from "../../../src/ticket-mode/settings-view/settings-search.ts";
+import { settingsPageOf, type Row, type SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 
 /** The subtitle each page of the split has under its h1, as the boards word it. */
 export const PAGE_WORDS: Readonly<Record<SettingsPage, string>> = {

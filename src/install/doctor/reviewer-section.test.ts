@@ -8,7 +8,7 @@ import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
-import { writeReviewerMemory, reviewerMemoryPath, noReviewerMemory } from "../../ticket-mode/reviewer-port.ts";
+import { writeReviewerMemory, reviewerMemoryPath, noReviewerMemory } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
 import { defaultDoctorDeps } from "./machine-deps.ts";
 import { join } from "node:path";
 

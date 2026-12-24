@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { emptyQueue } from "../ticket-mode/queue.ts";
+import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { ticketHolds } from "./ticket-drain.ts";
 

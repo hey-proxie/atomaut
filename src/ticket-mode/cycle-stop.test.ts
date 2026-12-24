@@ -6,7 +6,7 @@ import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
-import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./cycle-files.ts";
+import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./round-limits/cycle-files.ts";
 
 const EDGES = [{ from: "A11-1", to: "A11-2" }, { from: "A11-2", to: "A11-1" }];
 const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));

@@ -7,8 +7,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { memoryDrain, poolFixture } from "./pool-fixture.ts";
-import { herdrName } from "./pool.ts";
+import { memoryDrain, poolFixture } from "./pool/pool-fixture.ts";
+import { herdrName } from "./pool/pool.ts";
 import { logOf } from "./queue/run-log.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 

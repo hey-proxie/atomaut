@@ -4,7 +4,7 @@
  * stricter threshold, since a wrong match here joins a finding to a ticket somebody wrote and not to another finding. A match by likeness therefore keeps the finding's text: it is written on the ticket as a comment
  * ({@link foundTooComment}), so a wrong match costs a misplaced comment and not a lost defect.
  */
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { type Covering, coveredBy, type Tracker } from "./covering.ts";
 import { joins, type Likeness, tokensOf, weightsOf } from "./held.ts";
 

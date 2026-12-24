@@ -7,7 +7,7 @@ import { testEach } from "../lib/test-each.ts";
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
+import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf, CALL_MS } from "./board-client.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { type Call, fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
@@ -148,7 +148,7 @@ test("A11-477 done-when, before merge: close_pr goes MCP to HTTP to the board's 
 });
 
 test("A11-477: the only way to GitHub is the board's code host: the MCP server and the pull route run no program and import no GitHub plugin", () => {
-  for (const file of ["./pull-tools.ts", "./server.ts", "./board-client.ts", "../ticket-mode/pull-route.ts", "../ticket-mode/pull-close-decision.ts"]) {
+  for (const file of ["./pull-tools.ts", "./server.ts", "./board-client.ts", "../ticket-mode/pull-routes/pull-route.ts", "../ticket-mode/pull-routes/pull-close-decision.ts"]) {
     const source = readFileSync(new globalThis.URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /from "node:child_process"|plugins\/github|\bgh\(/, `${file} reaches GitHub only through the board's code host`);
   }

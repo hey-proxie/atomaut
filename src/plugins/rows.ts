@@ -1,5 +1,5 @@
 // @ts-check
-import { providersOfText } from "../ticket-mode/providers.ts";
+import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import { loadedCodeHost, hostFileTextForRows, PluginActivationRefusal, registerRowsReadHelpers } from "./code-host-slot.ts";
 import type { CodeHostRows, RowsRun } from "./contracts/code-host-rows.ts";
 import { defaultCatalog } from "./registry.ts";

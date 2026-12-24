@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { PageReport } from "../../../src/ticket-mode/page-reports.ts";
+import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import type { Client } from "../api/client.ts";
 import type { ViewConnection } from "../api/types.ts";
 import type { Page } from "../shell/routes.ts";

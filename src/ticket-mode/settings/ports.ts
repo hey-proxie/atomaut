@@ -1,6 +1,6 @@
 /** The ports a machine listens on: the instance's and the page's loopback ports, and the tailnet ports an exposure serves on. */
-import { resolveProviders, type BlockReport, type Setting } from "../providers.ts";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { resolveProviders, type BlockReport, type Setting } from "../providers/providers.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { isObject, positiveInteger, settingOf } from "./value-readers.ts";
 
 const HIGHEST_PORT = 65_535;

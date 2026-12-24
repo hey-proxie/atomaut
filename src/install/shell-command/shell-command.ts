@@ -5,7 +5,7 @@ import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:pa
 import { compareWithInstalled, type CopyComparison } from "../tool-copy/tool-copy.ts";
 import { currentLink, toolDir } from "../tool-copy/tool-versions.ts";
 import { agentOrgHome, readOrNull, type Env } from "../paths.ts";
-import { hasTicketOnlyShape } from "../../ticket-mode/ticket-only-shape.ts";
+import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 
 export const COMMAND_CHECK_NAME = "atomaut command";
 

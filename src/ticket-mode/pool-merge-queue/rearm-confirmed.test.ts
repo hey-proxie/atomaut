@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { NOT_ARMED_WHY } from "../board-view/not-merging.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
-import { answerQueue } from "../pool-merge-queue.ts";
-import type { PoolContext } from "../pool-context.ts";
+import { answerQueue } from "./pool-merge-queue.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ARMED, entryWith, feedback, HEAD, PUSHED, removal, removedFrom, REPO, RUN, URL, world } from "./merge-queue-fixture.ts";
 

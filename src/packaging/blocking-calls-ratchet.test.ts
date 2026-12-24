@@ -29,10 +29,10 @@ const FIRST_BASELINE: readonly string[] = [
   "plugins/linear/key.ts",
   "src/ticket-mode/hook.ts",
   "src/ticket-mode/pair-command.ts",
-  "src/ticket-mode/plugin-contract.ts",
-  "src/ticket-mode/pool-herdr.ts",
-  "src/ticket-mode/pool-resume.ts",
-  "src/ticket-mode/reviewer-port.ts",
+  "src/ticket-mode/plugin-settings/plugin-contract.ts",
+  "src/ticket-mode/pool/pool-herdr.ts",
+  "src/ticket-mode/pool-resume/pool-resume.ts",
+  "src/ticket-mode/reviewer-port/reviewer-port.ts",
   "src/ticket-mode/ui-server.ts",
 ];
 
@@ -72,25 +72,25 @@ const FORMS: Readonly<Record<string, string>> = {
 
 function eslintFailureOnPoolStart(): { status: number; stdout: string } | undefined {
   try {
-    execFileSync(process.execPath, [eslintEntryOf(ROOT), "--stdin", "--stdin-filename", "src/ticket-mode/pool-start.ts"], { cwd: ROOT, env: eslintEnv(), input: IMPORTED_CALL, encoding: "utf8" });
+    execFileSync(process.execPath, [eslintEntryOf(ROOT), "--stdin", "--stdin-filename", "src/ticket-mode/pool-start/pool-start.ts"], { cwd: ROOT, env: eslintEnv(), input: IMPORTED_CALL, encoding: "utf8" });
     return undefined;
   } catch (error) {
     return error as { status: number; stdout: string };
   }
 }
 
-test("ACCEPTANCE: an execFileSync added to src/ticket-mode/pool-start.ts fails `eslint` and the output names the file", { timeout: ESLINT_TIMEOUT_MS }, () => {
+test("ACCEPTANCE: an execFileSync added to src/ticket-mode/pool-start/pool-start.ts fails `eslint` and the output names the file", { timeout: ESLINT_TIMEOUT_MS }, () => {
   const failed = eslintFailureOnPoolStart();
   assert.ok(failed !== undefined, "eslint passed a synchronous spawn in pool-start.ts");
   assert.equal(failed.status, 1, "a lint error, not a crash");
-  assert.match(failed.stdout, /src\/ticket-mode\/pool-start\.ts/);
+  assert.match(failed.stdout, /src\/ticket-mode\/pool-start\/pool-start\.ts/);
   assert.match(failed.stdout, /A11-433: a synchronous spawn or herdr call holds the board loop/);
 });
 
 test("every form is refused in a file of src/ticket-mode/ and of plugins/, and none is refused in a test file, outside the folders, in a baselined file or in a named command", { timeout: ESLINT_TIMEOUT_MS }, () => {
   const baseline = baselineIn(ROOT);
   const command = Object.keys(baseline.commands)[0]!;
-  const where = { board: "src/ticket-mode/pool-start.ts", plugin: "plugins/github/pull-view.ts", test: "src/ticket-mode/pool-start.test.ts", outside: "src/lib/pool-start.ts", baselined: baseline.files[0]!, command };
+  const where = { board: "src/ticket-mode/pool-start/pool-start.ts", plugin: "plugins/github/pull-view.ts", test: "src/ticket-mode/pool-start.test.ts", outside: "src/lib/pool-start.ts", baselined: baseline.files[0]!, command };
   const cases = Object.entries(FORMS).flatMap(([form, text]) => Object.entries(where).map(([place, filePath]) => ({ form, place, filePath, text })));
   const reports = restrictedSyntaxReports(cases);
   for (const [index, { form, place, filePath }] of cases.entries()) {
@@ -136,10 +136,10 @@ function branchOffBaseline(box: GitSandbox, files: readonly string[]): (files: r
 test("NEGATIVE CONTROL: a branch that adds a file to the baseline is refused against its base, naming the file, and one that drops a file is not", () => {
   withGitSandbox((box) => {
     const writeBaseline = branchOffBaseline(box, FIRST_BASELINE);
-    writeBaseline([...FIRST_BASELINE, "src/ticket-mode/pool-start.ts"]);
+    writeBaseline([...FIRST_BASELINE, "src/ticket-mode/pool-start/pool-start.ts"]);
     const added = growthAgainstBase(box.dir, {});
     assert.equal(added.judged, "against the base", "the base was read, so the refusal is the base's and not the first baseline's");
-    assert.deepEqual(added.grown, ["src/ticket-mode/pool-start.ts"]);
+    assert.deepEqual(added.grown, ["src/ticket-mode/pool-start/pool-start.ts"]);
     writeBaseline(FIRST_BASELINE.slice(1));
     assert.deepEqual(growthAgainstBase(box.dir, {}).grown, [], "CONTROL: a file dropped is a shrink, which passes");
   });
@@ -162,9 +162,9 @@ test("a base with no baseline file yet is judged against the first baseline, as 
     box.commit("no baseline");
     box.run(["update-ref", "refs/remotes/origin/main", "main"]);
     box.run(["checkout", "-q", "-b", "adds-the-ratchet"]);
-    writeFileSync(join(box.dir, BASELINE_FILE), JSON.stringify({ files: [...FIRST_BASELINE, "src/ticket-mode/pool-start.ts"], commands: {} }));
+    writeFileSync(join(box.dir, BASELINE_FILE), JSON.stringify({ files: [...FIRST_BASELINE, "src/ticket-mode/pool-start/pool-start.ts"], commands: {} }));
     const first = growthAgainstBase(box.dir, {});
     assert.equal(first.judged, "against the base");
-    assert.deepEqual(first.grown, ["src/ticket-mode/pool-start.ts"], "the first baseline stands in for the missing one, so even the first pull request cannot list more");
+    assert.deepEqual(first.grown, ["src/ticket-mode/pool-start/pool-start.ts"], "the first baseline stands in for the missing one, so even the first pull request cannot list more");
   });
 });

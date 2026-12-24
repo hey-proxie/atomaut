@@ -7,7 +7,7 @@
  * ticket with no open blocker on a first read would start work nobody asked for.
  */
 import { isOpenBlocker } from "../idle-fill/detect.ts";
-import type { Blocker, Ticket } from "../source.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 
 /** How long a ticket whose blockers are all done may sit neither queued nor running before `needs_attention` lists it, in ms: the ticket's own 15 minutes. It is not a setting. */
 export const UNBLOCKED_IDLE_MS = 15 * 60_000;

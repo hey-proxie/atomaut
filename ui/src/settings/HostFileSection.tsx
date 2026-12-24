@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { EditFile, SettingsView } from "../api/types.ts";
-import type { SettingsPage } from "../../../src/ticket-mode/settings-view.ts";
+import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { SearchIcon } from "./icons.tsx";
 import { SettingRow } from "./SettingRow.tsx";
 import { EDIT_FILES, idOf, matchCount, pageGroups, searchWords, visibleGroups, type Drafts, type RowGroup, type Staged } from "./settings-model.ts";

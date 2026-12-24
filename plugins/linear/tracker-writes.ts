@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove, TicketSource } from "../../src/plugins/contracts/tracker.ts";
-import type { PickScope } from "../../src/ticket-mode/settings.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 
 /** A create that is safe to try again: its mutation, whose input names an id of its own, what its answer made (null for none), and how the thing is asked for by that id. */
 export type Create<T> = Readonly<{ text: string; variables: Record<string, unknown>; made: (data: unknown) => T | null; find: () => Promise<T | null> }>;

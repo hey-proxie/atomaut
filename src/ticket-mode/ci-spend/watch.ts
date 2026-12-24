@@ -1,11 +1,11 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { sendToAgentAsync } from "../pool-resume.ts";
-import { closedOrGone } from "../pool-drain.ts";
-import { forgetRun, log, runPlace, update } from "../pool-state.ts";
+import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { closedOrGone } from "../pool-start/pool-drain.ts";
+import { forgetRun, log, runPlace, update } from "../pool/pool-state.ts";
 import { find, isLive, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { budgetStep, holdDue, holdReason, warnPrompt } from "./budget.ts";
 import { requeueForCiHold, tellFinishedRun } from "./hold.ts";
 import { liveCiSettings, type CiSettings } from "./live-settings.ts";

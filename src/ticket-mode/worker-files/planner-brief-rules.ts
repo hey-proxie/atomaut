@@ -4,7 +4,7 @@
  * The planning brief's rules: what a planner does with a ticket that is only a parent, with a decision it must settle itself, and with the paths its plan files name.
  */
 
-import { ESCALATION_RULE } from "../escalation.ts";
+import { ESCALATION_RULE } from "../decisions/escalation.ts";
 
 /**
  * What a planner does with a ticket that is only a parent: an epic whose work is all in the tickets under it is not work for one run, so its plan

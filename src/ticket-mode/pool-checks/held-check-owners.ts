@@ -10,11 +10,11 @@ import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-ho
 import type { FixOwner, FixReads } from "../main-red/fix-owners.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
-import { type ForeignRedsRead } from "../pool-foreign-checks.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { log } from "../pool-state.ts";
+import { type ForeignRedsRead } from "./pool-foreign-checks.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { log } from "../pool/pool-state.ts";
 import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { ownerOfRed } from "../ticket-references.ts";
+import { ownerOfRed } from "../ticket-source/ticket-references.ts";
 import { heldNote } from "./held-pull-update.ts";
 import { readCheck } from "./check-log-reading.ts";
 

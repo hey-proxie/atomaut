@@ -3,7 +3,7 @@
  * lines age out. The board asks the log store which units that service's update removed, and leaves their alerts out.
  * @module
  */
-import { log, messageOf } from "../pool-state.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { lastFailures, removals, type UnitAt } from "../units-down/store.ts";
 import { isName } from "./errors.ts";
 import type { Alert } from "./grafana.ts";

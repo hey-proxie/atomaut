@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { captureName } from "../../../src/ticket-mode/capture.ts";
+import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { RUNS, REQUEST, writingStand, type Run } from "../new-ticket/new-ticket-stand.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";

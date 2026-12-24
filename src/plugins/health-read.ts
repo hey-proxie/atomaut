@@ -3,7 +3,7 @@ import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { liveToolVersion } from "../lib/tool-version.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { versionNameOf } from "../install/tool-copy/tool-versions.ts";
-import type { Providers } from "../ticket-mode/providers.ts";
+import type { Providers } from "../ticket-mode/providers/providers.ts";
 import { blockOf, type ProviderBlock } from "./concerns.ts";
 import { type Failure, pluginHealth, type PluginHealth } from "./health.ts";
 import { type LoadResult, settingsOfBlock } from "./loader.ts";

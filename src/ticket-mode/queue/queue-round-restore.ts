@@ -3,7 +3,7 @@ import { find, replace, SETTLED, type Entry, type Queue } from "./queue-entries-
 import { isRoundBelow } from "./queue-stacked-step.ts";
 import { logEvent } from "./run-log.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 
 /**
  * Queues again the step a conflict round held back, once that round has pushed: the stashed step replaces the round's entry, keeping the rounds the board started since.

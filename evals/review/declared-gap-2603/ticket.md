@@ -5,11 +5,11 @@
 Two guards match plain text, so a harmless read is refused and the worker loses turns.
 
 * `PULL_REQUEST` in `src/ticket-mode/hook.ts` holds `grep -rn "gh pr create" docs`, or a heredoc that names it, until the review has run.
-* `PLANNING_DENY` in `src/ticket-mode/worker-files.ts` refuses a planner's `git grep -n "git push"` with "a planning run changes no repository". HEY-197's planner hit it.
+* `PLANNING_DENY` in `src/ticket-mode/worker-files/worker-files.ts` refuses a planner's `git grep -n "git push"` with "a planning run changes no repository". HEY-197's planner hit it.
 
 ## Wanted
 
-Both read the calls that the shell would run, as `src/ticket-mode/git-commands.ts` does: quoted words whole, heredoc bodies dropped unless a shell reads them. Sibling of HEY-197.
+Both read the calls that the shell would run, as `src/ticket-mode/shell-reading/git-commands.ts` does: quoted words whole, heredoc bodies dropped unless a shell reads them. Sibling of HEY-197.
 
 ## Acceptance
 

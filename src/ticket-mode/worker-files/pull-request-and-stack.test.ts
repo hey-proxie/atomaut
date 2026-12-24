@@ -3,10 +3,10 @@
 /** The pull request a worker opens: draft or ready, its closing keyword, its pre-PR review and lint, the version of the ticket it was worked against, and the stack it builds on. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outcomeExamples } from "../outcome.ts";
-import { briefText, reviewBriefText } from "../worker-files.ts";
-import type { Blocker } from "../source.ts";
-import { ticketReadOf } from "../ticket-read.ts";
+import { outcomeExamples } from "../ticket-source/outcome.ts";
+import { briefText, reviewBriefText } from "./worker-files.ts";
+import type { Blocker } from "../ticket-source/source.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { ticket, clones, reviewed, PR_REVIEW, briefWith, READ } from "./brief-fixture.ts";
 
 test("a run stacked on its blockers is told to branch from one, link its pull request onto it, and say which, and they leave the waited-on list", () => {

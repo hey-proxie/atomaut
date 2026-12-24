@@ -3,7 +3,7 @@ import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { isParked, runActions } from "../board-view/pull-status-and-notes.ts";
-import { conflictLine, conflictsIn } from "../worker-files.ts";
+import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
 import { conflictingPulls } from "../board-view/pull-conflict.ts";
 import type { RunWorker } from "./queue-run-detail.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";

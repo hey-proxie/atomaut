@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { toolRootsInUse } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue, loadQueue, queueWriter, saveQueue } from "../queue.ts";
+import { emptyQueue, loadQueue, queueWriter, saveQueue } from "./queue.ts";
 import { QueueDatabase } from "./database.ts";
 import { openQueueFiles, type QueueFiles } from "./files.ts";
 import { outsideText } from "./outside-file.ts";

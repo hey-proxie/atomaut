@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { toolVerdict } from "./hook.ts";
-import { boardKeyPath } from "./board-key.ts";
+import { boardKeyPath } from "./remote-access/board-key.ts";
 
 const KEY_PATH = boardKeyPath("/home/agent/.local/state/atomaut");
 const bash = (command: string) => toolVerdict("Bash", { command }).code;

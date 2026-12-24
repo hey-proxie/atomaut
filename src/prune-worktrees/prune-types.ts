@@ -2,7 +2,7 @@
  * The shapes the prune passes between its modules: the report a run fills, what a tree is known to hold, and the context one run is made in.
  */
 import type { OpenPullHeads } from "../ticket-port/open-pull-heads.ts";
-import type { TicketHold } from "../ticket-mode/worktree-hold.ts";
+import type { TicketHold } from "../ticket-mode/worktree-ready/worktree-hold.ts";
 import { claimRefusal, recordRemoval, rowsClosed } from "../worktree/worktree-removal.ts";
 import type { WorktreeGit } from "./worktree-git.ts";
 

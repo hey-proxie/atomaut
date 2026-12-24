@@ -6,13 +6,13 @@ The record decides how far atomaut goes into plugins, and for each of the ten ti
 
 ## 1. Status and scope
 
-The ten keys are `brief`, `review`, `deny`, `connectors`, `plugins`, `preflight`, `planner`, `writer`, `publish` and `prReview`. "Ticket mode" is the board's worker runs. The reader of each key is in `src/ticket-mode/settings.ts`, and the file is `host.json`'s `tickets` block.
+The ten keys are `brief`, `review`, `deny`, `connectors`, `plugins`, `preflight`, `planner`, `writer`, `publish` and `prReview`. "Ticket mode" is the board's worker runs. The reader of each key is in `src/ticket-mode/settings/settings.ts`, and the file is `host.json`'s `tickets` block.
 
 This record does not wait for A11-131. Where its Plugins section has not landed, the failures below are measured from the code the worker reads now, and the page rows in section 6 use A11-131's ticket text as the specification.
 
 ## 2. Today's failures, from the code
 
-**2.1 Enabled but not loaded.** `src/ticket-mode/plugins.ts:4-7` records the case: measured 2026-10-14, with a plugin installed for another folder, `claude plugin list` in a ticket's folder reported it enabled while the worker's session loaded none of its skills. The enabling is unconditional. `src/ticket-mode/worker-files.ts:741` writes `enabledPlugins` for every entry of `tickets.plugins`, and `pluginList` (`settings.ts:183-189`) accepts any `name@marketplace`. Nothing reads the install record until a run starts. Then `unreachablePlugins` (`plugins.ts:54-67`) reads Claude Code's install record (`plugins.ts:13`) and accepts a user install, or one whose `projectPath` is the ticket's folder, with its files in the cache (`plugins.ts:33-47`). The open gaps, all in the same code:
+**2.1 Enabled but not loaded.** `src/ticket-mode/plugin-settings/plugins.ts:4-7` records the case: measured 2026-10-14, with a plugin installed for another folder, `claude plugin list` in a ticket's folder reported it enabled while the worker's session loaded none of its skills. The enabling is unconditional. `src/ticket-mode/worker-files/worker-files.ts:741` writes `enabledPlugins` for every entry of `tickets.plugins`, and `pluginList` (`settings.ts:183-189`) accepts any `name@marketplace`. Nothing reads the install record until a run starts. Then `unreachablePlugins` (`plugins.ts:54-67`) reads Claude Code's install record (`plugins.ts:13`) and accepts a user install, or one whose `projectPath` is the ticket's folder, with its files in the cache (`plugins.ts:33-47`). The open gaps, all in the same code:
 
 - It runs only at run start. `clearRunDir` throws (`pool-prepare.ts:105-109`), and it is called from `prepare` (`pool-prepare.ts:76`), from `prepareBatch` (`:153`), and before the board's own runs (`pool-start.ts:420` and `:451`). A person sees a refused run, not a row on the page.
 - An unreadable record proves nothing and returns no problem (`plugins.ts:59-65`). An entry of a shape it does not know returns no problem either (`plugins.ts:36`).

@@ -18,10 +18,10 @@ import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "
 import { join } from "node:path";
 import { stopVerdict } from "../hook.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import type { PullState, TicketSource } from "../source.ts";
+import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import { originAndClone, ghFor, parkedReview, feedbackPull } from "./pull-and-reviewer-fixture.test.support.ts";
 import { source, setup, identity, approvedPr, closes, endedOn } from "./run-setup-fixture.test.support.ts";
 import { endWith } from "./tracker-and-writer-fixture.test.support.ts";

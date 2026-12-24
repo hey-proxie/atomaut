@@ -1,10 +1,10 @@
 /**
  * The start dialogs Claude Code raises on a new run's folder, which the pool answers as they appear after a start (`settleStart`, `answerStartDialog`).
  */
-import type { PoolContext } from "../pool-context.ts";
-import type { RunPlace } from "../pool-paths.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import type { RunPlace } from "../pool/pool-paths.ts";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { agentTargetAsync } from "../pool-resume.ts";
+import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { readRunner, START_READ_MS } from "./agent-pane-start.ts";
 

@@ -4,7 +4,7 @@
  * The review brief's rules: what a review round does with its own processes, with checks that have not started, and with a finding it cannot meet or a decision it disputes.
  */
 
-import { DISPUTE_PHRASES } from "../standoff-dispute.ts";
+import { DISPUTE_PHRASES } from "../round-limits/standoff-dispute.ts";
 
 /**
  * How a review round waits on its own processes. It never waits on CI or on the review ({@link END_AT_PUSH}). A worker that ended its turn to wait on a process it started was read as a run that stopped: the Stop hook let the third stop through, the

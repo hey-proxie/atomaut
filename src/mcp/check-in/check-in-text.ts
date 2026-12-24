@@ -1,9 +1,9 @@
 // @ts-check
 /** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
-import type { HostRead, PressureRead } from "../../ticket-mode/host-route.ts";
+import type { HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
-import type { RunChange } from "../../ticket-mode/run-changes-route.ts";
+import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
 import { agoWords, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
 import type { LanedItem } from "../needs-attention.ts";

@@ -2,10 +2,10 @@
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "./pool-fixture.ts";
+import { poolFixture } from "./pool/pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./source.ts";
+import type { PullState, TicketSource } from "./ticket-source/source.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf } from "./board-view/run-reason.ts";

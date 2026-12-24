@@ -7,7 +7,7 @@
 import { isOldCheck, lastCheckOf, type StatusFile } from "../../install/update/update-safety.ts";
 import { agoWords } from "../../lib/ago-words.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { AutoUpdateSeams, UpdaterState } from "./reads.ts";
 
 const MINUTE_MS = 60_000;

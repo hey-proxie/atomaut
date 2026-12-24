@@ -7,7 +7,7 @@
  */
 import { parsePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { readReviewerMemory, type ReviewerMemory, writeReviewerMemory } from "../reviewer-port.ts";
+import { readReviewerMemory, type ReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { isMoved, movedAddress, type RepoMoves } from "./moves.ts";
 
 /** A pull request's address, led by nothing or by `unheld ` (the base-merge memory's key for a pull request no run holds) and followed by nothing or by `@` and the rest of a `url@head` key. */

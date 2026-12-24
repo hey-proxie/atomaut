@@ -14,7 +14,7 @@
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../reviewer-port.ts";
+import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { fakePluginDeps } from "../../plugins/fakes/deps.ts";

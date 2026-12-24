@@ -6,10 +6,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
-import type { Connection, ConnectionsRead } from "../connections.ts";
+import type { Connection, ConnectionsRead } from "../remote-access/connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import { Unreachable } from "../remote.ts";
-import type { Forward } from "../remote-proxy.ts";
+import { Unreachable } from "../remote-access/remote.ts";
+import type { Forward } from "../remote-access/remote-proxy.ts";
 import { fileOnOwningBoard, movedRepoNamed, movedRepoOfRepository, movedRunOf, type OwningBoardDeps, owningConnection } from "./owning-board.ts";
 
 const MOVED_TO = "hey-proxie/atomaut";

@@ -1,7 +1,7 @@
 // @ts-check
-import { STOPPED_ON_THE_BOARD, writerOf } from "../queue.ts";
+import { STOPPED_ON_THE_BOARD, writerOf } from "../queue-store/queue.ts";
 import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { firstLine, releaseOf, sayOnce, type SweepContext } from "./context.ts";
 import { reaskOf, type Failed, type Filed, type Requested } from "./filed.ts";
 

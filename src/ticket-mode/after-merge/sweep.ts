@@ -5,12 +5,12 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { realExecAsync } from "../../plugins/active.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
-import { log, messageOf } from "../pool-state.ts";
-import { toolPinOf } from "../pool-pin.ts";
-import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-check-runs.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
+import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-tracker/pool-check-runs.ts";
 import type { BranchCiRun, CodeHost, StackSettle } from "../../plugins/contracts/code-host.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { planTexts } from "../pool-ticket-text.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { planTexts } from "../pool-ticket-text/pool-ticket-text.ts";
 import { ciDaysPath, emptyLedger, loadLedger, type CiLedger } from "../ci-spend/ledger.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
@@ -24,7 +24,7 @@ import { plannedChecksLeniently } from "./plan-section.ts";
 import { stackSettlesSaid, type KeptSettles } from "./stack-settles-read.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks, loadLoopReadings, saveChecks } from "./store.ts";
 import { adoptChecks } from "./adopted.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 
 /**
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's

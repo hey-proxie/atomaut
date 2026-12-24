@@ -1,6 +1,6 @@
 // @ts-check
 import { PRICES, type PriceRow } from "./prices.ts";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 
 /** The key the prices are read from. */
 export const PRICES_KEY = "tickets.prices";

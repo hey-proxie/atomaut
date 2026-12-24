@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { defaultGit } from "../worktree.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 
 /** An origin, a clone of it that is the project's `checkout`, and a function that commits a file to origin's `main` and answers that commit's time in ms. */
 export type CheckoutFixture = Readonly<{ origin: string; checkout: string; pushCommit: (name: string) => number }>;

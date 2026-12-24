@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { codexTokensOf } from "./codex-reviewer.ts";
-import { hostFilePath } from "../ticket-mode/settings.ts";
+import { hostFilePath } from "../ticket-mode/settings/settings.ts";
 import { countingReview, LOCAL_REVIEW_TOKENS_FILE, localReviewsOf, reviewerProgram } from "./local-review.ts";
 import { offlineEnv } from "./sandbox.ts";
 

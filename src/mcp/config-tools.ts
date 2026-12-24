@@ -1,6 +1,6 @@
 // @ts-check
-import type { Applies } from "../ticket-mode/config-schema.ts";
-import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-key-route.ts";
+import type { Applies } from "../ticket-mode/config-schema/config-schema.ts";
+import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-view/settings-key-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";

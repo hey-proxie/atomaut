@@ -9,13 +9,13 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { createPool, herdrName } from "../pool.ts";
-import { fakeHerdr } from "../pool-fixture.ts";
-import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue.ts";
+import { createPool, herdrName } from "../pool/pool.ts";
+import { fakeHerdr } from "../pool/pool-fixture.ts";
+import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue-store/queue.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "../queue/queue-transitions.ts";
-import { parseTicketSettings } from "../settings.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { startPlaces } from "./start-place.ts";
 
 const START = Date.UTC(2026, 11, 22, 15, 3);

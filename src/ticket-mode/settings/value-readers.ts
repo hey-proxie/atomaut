@@ -1,7 +1,7 @@
 /** Readers of one value of a host file: each returns the value, or its default, and refuses the host file by the name and place of the value when the value has the wrong shape. */
 import { isAbsolute } from "node:path";
-import type { BlockReport, Setting } from "../providers.ts";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import type { BlockReport, Setting } from "../providers/providers.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 

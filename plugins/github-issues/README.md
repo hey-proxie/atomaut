@@ -87,5 +87,5 @@ GitHub's issue dependencies are Linear's "blocked by". `addBlockers` adds a depe
 ## What is not there yet
 
 - `people` and `scoped`: the Pick view lists the token holder's open issues, the milestone picker and search reach the rest.
-- The writer tooling (`agentOrg.tooling.writer`): a new-ticket run cannot file a GitHub issue yet. It needs the plugin to declare GitHub's MCP issue tools as its filing tools, and core to read a created key that is an issue number (`createdKeyOf`, `src/ticket-mode/writer.ts`) as `<prefix>-<number>`. A11-447 left it out: queueing, working and closing an existing issue need none of it.
+- The writer tooling (`agentOrg.tooling.writer`): a new-ticket run cannot file a GitHub issue yet. It needs the plugin to declare GitHub's MCP issue tools as its filing tools, and core to read a created key that is an issue number (`createdKeyOf`, `src/ticket-mode/run-filing/writer.ts`) as `<prefix>-<number>`. A11-447 left it out: queueing, working and closing an existing issue need none of it.
 - Onboard steps.

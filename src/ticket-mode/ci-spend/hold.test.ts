@@ -3,12 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, find, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue, nextStarts } from "../queue.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { markRunning, markStarting, resumeQueue, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
 import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { ageHolds, isCiHeld, requeueForCiHold, tellFinishedRun } from "./hold.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

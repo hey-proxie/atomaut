@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { baseOf } from "../ticket-mode/settings-edit.ts";
+import { baseOf } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { PluginCliDeps } from "./cli.ts";
 import { actionRequestOf, runAction } from "./page-actions.ts";
 import { defaultCatalog } from "./registry.ts";

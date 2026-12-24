@@ -1,14 +1,14 @@
 /**
  * Records a review the board sees in the outcome record of the run that holds its pull request: the reviewer's Codex tokens for that review, read from its sessions, and the record appended.
  */
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { holdsReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter, type SeenReview } from "../outcomes/review-end.ts";
 import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
 import { type TranscriptRead } from "../outcomes/round-tokens.ts";
 import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();

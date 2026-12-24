@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { liveRuns } from "../allowance-fixture.ts";
-import { agentStarted, shellEnded, shellStarted } from "../background-transcript-fixture.ts";
+import { liveRuns } from "../claude-account/allowance-fixture.ts";
+import { agentStarted, shellEnded, shellStarted } from "../background-work/background-transcript-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import { ticketDir } from "../ticket-paths.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 const KEY = "NBF-1";
 const UNIT = runUnitName(KEY);

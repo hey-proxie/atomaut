@@ -1,19 +1,19 @@
 /** A working run's idle clock, its stall note, the reads of its declared wait, and its background work, as one pass sees them. */
 // @ts-check
 
-import { log, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { watchWorking } from "../queue/queue-transitions.ts";
 import { type Background, BACKGROUND_GONE, BACKGROUND_GONE_MS, type Entry, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
-import { sessionResultsFrom } from "../session-answers.ts";
+import { sessionResultsFrom } from "../session-asks/session-answers.ts";
 import { fleetJobStatusVia, fleetLeasesVia, type WaitSeams } from "../wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "../wait-on/wait-watch.ts";
 import { type Judged } from "../wait-on/wait-verdict.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
 import { readsFleetClient, subjectOf, type Wait, type Woke } from "../wait-on/wait-types.ts";
-import { paneShowsBackground } from "../background-work.ts";
-import { transcriptBackground } from "../transcript-background.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { paneShowsBackground } from "../background-work/background-work.ts";
+import { transcriptBackground } from "../background-work/transcript-background.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { stoppedWorking } from "./run-state.ts";
 import { promptBackgroundGone, wakeWorker } from "./run-wake.ts";
 import { HERDR_READ_MS } from "./herdr-listing.ts";

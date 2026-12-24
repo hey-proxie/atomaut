@@ -2,11 +2,11 @@
  * What the page left open writes down of the update it shows: the one record it sends at Back (PURE, no React).
  *
  * A VERIFIER RUN CANNOT HOLD A PAGE OPEN, so this page is the witness of "Updating, then Back" (HEY-22). It follows the `UpdateView`s the shell already computes (`update-model.ts`) and makes one `PageReport`
- * (`src/ticket-mode/page-reports.ts`, the shape `ticket:ui` accepts) when it shows Back. While Updating the board is down, so nothing is sent then; a page closed while Updating, or whose outage ended on the same
+ * (`src/ticket-mode/page-reports/page-reports.ts`, the shape `ticket:ui` accepts) when it shows Back. While Updating the board is down, so nothing is sent then; a page closed while Updating, or whose outage ended on the same
  * version, sends nothing, and so no half record exists. A Back the page did not see begin (the instance moved, but its last good read did not say an update was under way) is recorded as Back alone: the honest
  * record, which says Updating was not shown.
  */
-import type { PageName, PageReport } from "../../../src/ticket-mode/page-reports.ts";
+import type { PageName, PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { TITLES, type Page } from "../shell/routes.ts";
 import type { UpdateView } from "./update-model.ts";
 

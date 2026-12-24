@@ -15,12 +15,12 @@ import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
 import type { PullRead } from "../board-view/pull-review-state.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
-import { newPoolContext, type PoolContext } from "../pool-context.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { reviewNewHeads } from "../pool-reviewers.ts";
+import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
 import { defaultGitAsync, prepareReviewCheckoutAsync } from "../reviewer-gate/reviewer-start-async.ts";
 import { remoteWithoutPullRef } from "../reviewer-gate/review-head.test.support.ts";
-import { loadReviewerGate } from "../reviewer-port.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { CHECKOUT_REFUSED_MS, syncReviewCheckouts } from "./sweep.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";

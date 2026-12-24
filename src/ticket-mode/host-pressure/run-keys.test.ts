@@ -3,7 +3,7 @@
 /** HEY-143: a live run's scope is named by its role, its repository and each label of its ticket */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { herdrName } from "../pool-herdr.ts";
+import { herdrName } from "../pool/pool-herdr.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { runKeysOf, ticketRunKeys } from "./run-keys.ts";

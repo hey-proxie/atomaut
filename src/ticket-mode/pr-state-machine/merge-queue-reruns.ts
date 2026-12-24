@@ -5,7 +5,7 @@
 import { levelLine } from "../../lib/level-line.ts";
 import type { CiRun, QueueFailure } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
-import { failedTestOf } from "../failure-words.ts";
+import { failedTestOf } from "./failure-words.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { RERUN_SETTLE_MS } from "./red-check-transitions.ts";
 import type { FailedRead, On, QueuePull, QueueStep, ReadJob } from "./merge-queue-types.ts";

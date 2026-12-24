@@ -13,7 +13,7 @@
     // `yaml` is mapped the same way: `src/ticket-mode/workflow-startups/detect.ts`, which the UI's types reach, parses a workflow file's `on:` with it (HEY-112).
     "paths": { "typescript": ["./node_modules/typescript"], "yaml": ["./node_modules/yaml"] }
   },
-  // The program reaches `../src/` by import only: the screenshot helper takes `captureName` and `pngSize` from `../src/ticket-mode/capture.ts` (A11-151), and `src/api/` imports the instance API's types and `apiBase` from the server's
+  // The program reaches `../src/` by import only: the screenshot helper takes `captureName` and `pngSize` from `../src/ticket-mode/ui-server/capture.ts` (A11-151), and `src/api/` imports the instance API's types and `apiBase` from the server's
   // modules (A11-189), so `tsc` checks every file those reach with these options, and a server change that breaks a page fails here. A server file these options reject is fixed or its import narrowed, never copied into `ui/`.
   "include": [".astro/types.d.ts", "astro.config.ts", "rstest.config.ts", "dev/**/*", "src/**/*", "test/**/*"],
   "exclude": ["dist", "node_modules", "screenshots"]

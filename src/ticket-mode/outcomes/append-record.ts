@@ -1,7 +1,7 @@
 // @ts-check
 
 import { attempt } from "../../lib/attempt.ts";
-import { log, messageOf } from "../pool-state.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { appendOutcome, type OutcomeRecord, outcomesPath } from "./outcome-record.ts";
 
 /**

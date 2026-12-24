@@ -13,11 +13,11 @@
  */
 import type { CodeHost, PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { parsePull } from "../board-view/pull-url.ts";
-import { log, messageOf } from "../pool-state.ts";
-import { heldBy } from "../pool-standoff.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { answerCancelledGate, type GateAnswer } from "./cancelled-gate.ts";
 import { repositoryLead, ticketlessLead, ticketlessSignal, type GateStop } from "./detect.ts";
 import { loadRerunTries, saveRerunTries, type PullTries, type RerunTries } from "./rerun-tries.ts";

@@ -11,9 +11,9 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { PluginModule } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readJson } from "./local-http.ts";
+import { readJson } from "./board-routes/local-http.ts";
 import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 
 const TOKEN = "lin_api_feedfacecafeROUTE";
 const LINEAR = defaultCatalog().plugins.find(({ name }) => name === "linear")!;

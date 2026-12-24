@@ -3,7 +3,7 @@
 /** HEY-28: the doctor's new rows are what a run reads instead of the board's figures, and the board's key stays the person's (A11-250). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardKeyPath } from "./board-key.ts";
+import { boardKeyPath } from "./remote-access/board-key.ts";
 import { toolVerdict } from "./hook.ts";
 
 const KEY_FILE = boardKeyPath("/home/someone/.local/state/atomaut");

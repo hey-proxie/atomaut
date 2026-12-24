@@ -3,8 +3,8 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { outcomeWritten, parseOutcome } from "../pool-outcome.ts";
-import { OUTCOME_FILE } from "../worker-files.ts";
+import { outcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /**

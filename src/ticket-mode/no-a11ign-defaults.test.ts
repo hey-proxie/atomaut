@@ -8,14 +8,14 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
 import { dependencyUpdateSweep } from "./dependency-updates/sweep.ts";
-import { emptyQueue, writerEnded } from "./queue.ts";
+import { emptyQueue, writerEnded } from "./queue-store/queue.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "./settings.ts";
-import type { Ticket } from "./source.ts";
+import type { TicketSettings } from "./settings/settings.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 import { unroutedWaitSweep } from "./unrouted-waits/sweep.ts";
 import { waitsPathOf } from "./unrouted-waits/state.ts";
-import { defectRequests } from "./watchdog-defect.ts";
-import { HOUR_MS, type WatchdogRecord } from "./watchdog-record.ts";
+import { defectRequests } from "./instance-health/watchdog-defect.ts";
+import { HOUR_MS, type WatchdogRecord } from "./instance-health/watchdog-record.ts";
 
 const MINUTE = 60_000;
 /** The start of a whole hour. */

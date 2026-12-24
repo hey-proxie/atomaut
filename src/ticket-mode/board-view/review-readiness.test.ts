@@ -6,7 +6,7 @@ import { selectable, type ViewEntry, type PullHead } from "./view-types-and-filt
 import { runActions, runStatus, isWatched, publishable } from "./pull-status-and-notes.ts";
 import { isPullReadyToMerge, isReadyToMerge, mergeWaitLine } from "./pull-readiness.ts";
 import { checkNote, reasonOf } from "./run-reason.ts";
-import { reviewLinesOf, unlistedPulls } from "../board-view.ts";
+import { reviewLinesOf, unlistedPulls } from "../queue-view/board-view.ts";
 import { claimWarning, pullReviewText, type PullRead } from "./pull-review-state.ts";
 import { GREEN_HEAD, TICKETS, run, read } from "./view-entries-fixture.ts";
 

@@ -1,26 +1,26 @@
 /**
  * The route table: each request is answered by the first route group that names its method and path, and a path none names is a 404.
  */
-import { mcpRoutes } from "../mcp-routes.ts";
+import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { repoHoldRoute } from "../repo-holds/release-route.ts";
 import { moveRoute, type MoveRequest } from "../repo-holds/move-route.ts";
-import { warmOrigins } from "../reviewer-port.ts";
-import { hostFilePath } from "../settings.ts";
-import { type Change, type EditFile, previewEdit, restoreBackup, saveEdit } from "../settings-edit.ts";
+import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { hostFilePath } from "../settings/settings.ts";
+import { type Change, type EditFile, previewEdit, restoreBackup, saveEdit } from "../settings-view/settings-edit.ts";
 import { PluginCommandRefusal } from "../../plugins/manage.ts";
-import { SecretRefusal } from "../secrets.ts";
-import { isObject } from "../json-value.ts";
-import type { Json } from "../local-http.ts";
-import { budgetRoute } from "../budget-route.ts";
+import { SecretRefusal } from "../settings-view/secrets.ts";
+import { isObject } from "../settings-view/json-value.ts";
+import type { Json } from "../board-routes/local-http.ts";
+import { budgetRoute } from "../board-routes/budget-route.ts";
 import { lessonsRoute } from "../retro/lessons-route.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
-import { sessionAnswerRoute } from "../session-answers.ts";
-import { sessionAsksRoute } from "../session-asks.ts";
+import { sessionAnswerRoute } from "../session-asks/session-answers.ts";
+import { sessionAsksRoute } from "../session-asks/session-asks.ts";
 import { boardSignalsRoute } from "../board-signals/route.ts";
 import { filingsRoute } from "../board-filing/route.ts";
 import { readinessAnswer, readRoute, terminalRunFor } from "../read-routes.ts";
-import { queueView } from "../queue-view.ts";
-import { boardWrites } from "../person-writes.ts";
+import { queueView } from "../queue-view/queue-view.ts";
+import { boardWrites } from "../outside-calls/person-writes.ts";
 import { onceSaved, type SavingStore } from "../queue-store/store.ts";
 import type { Board } from "./board-types.ts";
 import { keysOnBoard, queueChildrenRoute, queueRoute } from "./queue-requests.ts";

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { actionRequestOf, runAction } from "../../../src/plugins/page-actions.ts";
 import { defaultCatalog } from "../../../src/plugins/registry.ts";
-import { baseOf } from "../../../src/ticket-mode/settings-edit.ts";
+import { baseOf } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { CONFLICT_SENTENCE, isConflict } from "../../src/settings/settings-model.ts";
 
 const HOST = { clones: { "nbl-ui-netbox": "/r/netbox" }, tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } } } };

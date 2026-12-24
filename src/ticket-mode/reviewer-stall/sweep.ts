@@ -7,11 +7,11 @@
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { restartLostRereview, restartLostReviewer } from "../pool-review-by-hand.ts";
-import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers.ts";
-import { log } from "../pool-state.ts";
-import { earlierBlock, reviewPostedAt, reviewPostedSince, splitHeadKey, type ReviewerPort, type ReviewState } from "../reviewer-port.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
+import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
+import { log } from "../pool/pool-state.ts";
+import { earlierBlock, reviewPostedAt, reviewPostedSince, splitHeadKey, type ReviewerPort, type ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { decide, MAX_CONTINUES, type Decision } from "./decide.ts";
 import { readStalls, writeStall, type StallRecord } from "./record.ts";
 import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";

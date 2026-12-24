@@ -10,9 +10,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict, toolVerdict } from "../hook.ts";
-import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files.ts";
-import { lineForm } from "../blocker-findings-check.ts";
-import { outcomeWritten } from "../pool-outcome.ts";
+import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
+import { lineForm } from "../plan-claims/blocker-findings-check.ts";
+import { outcomeWritten } from "../pool-settle/pool-outcome.ts";
 import { bash } from "./tool-call-fixture.ts";
 
 const PULL_A = "https://github.com/a11ign/agent-org/pull/1841";

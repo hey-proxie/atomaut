@@ -7,10 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { descriptionHash } from "../ticket-read.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { heldRepoOf, releaseRepo } from "./holds.ts";
 
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };

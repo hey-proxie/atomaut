@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { rebootHoldPath, rebootHoldStore } from "../install/update/reboot-hold.ts";
-import { poolFixture } from "./pool-fixture.ts";
+import { poolFixture } from "./pool/pool-fixture.ts";
 
 const NOW = 1_000_000;
 const BOOT = "boot-1";

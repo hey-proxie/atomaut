@@ -2,7 +2,7 @@
 /**
  * Kept apart from `pull-status-and-notes.ts`, whose public API is at its limit. Like the rest of `board-view/`, it is sent to the browser.
  */
-import { recentRestarts, restartFreeAt } from "../crash-retry.ts";
+import { recentRestarts, restartFreeAt } from "../outside-calls/crash-retry.ts";
 import { retryTime } from "../queue/start-reads.ts";
 import type { ViewBlocker, ViewEntry } from "./view-types-and-filters.ts";
 import { isStoppedFor, neverFinishes } from "./waits-on.ts";

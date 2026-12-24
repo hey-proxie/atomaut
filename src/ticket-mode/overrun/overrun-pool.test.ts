@@ -8,11 +8,11 @@ import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.t
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { checkNote } from "../board-view/run-reason.ts";
 import type { CheckHead, ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { readFlakes, flakesPath } from "../flakes.ts";
-import { finishedWith } from "../kept-pulls-fixture.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { wokenPassFinished } from "../pool-settled-fixture.ts";
-import { MAX_REFUSALS } from "../pr-state-machine.ts";
+import { readFlakes, flakesPath } from "../pull-reading/flakes.ts";
+import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
+import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 afterEach(wokenPassFinished);

@@ -5,7 +5,7 @@
 import { isRed } from "../../mcp/check-state.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.ts";
-import { instanceLeakPatterns } from "../pane-redact.ts";
+import { instanceLeakPatterns } from "../pane-screen/pane-redact.ts";
 import { type ExcerptLimits, logExcerpt } from "./log-excerpt.ts";
 
 /** A red check and why it failed: the excerpt of its log, or why there is none. */

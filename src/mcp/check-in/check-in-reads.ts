@@ -1,8 +1,8 @@
 // @ts-check
 /** What `check_in` reads: every source at once, each given {@link PART_MS}, so one that hangs or fails costs only its own part. */
 import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
-import type { HostRead } from "../../ticket-mode/host-route.ts";
-import type { RunChangesRead } from "../../ticket-mode/run-changes-route.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
+import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.ts";
 import type { BoardClient } from "../board-client.ts";
 import { type AsksRead, type HealthRead, type QueueRead, readAsks, readBoardSignals, readFilings, readHealth, readHost, readQueue } from "../board-reads.ts";
 import { askErrors } from "../errors-tool.ts";

@@ -2,12 +2,12 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { batchDir, batchFolder, herdrName, ticketDir } from "../pool.ts";
+import { batchDir, batchFolder, herdrName, ticketDir } from "./pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
-import { OUTCOME_SENT_BACK_FILE } from "../pool-outcome-send-back.ts";
-import type { Blocker, Ticket, TicketSource } from "../source.ts";
-import { descriptionHash } from "../ticket-read.ts";
-import { stampedPlan } from "../plan-stamp.ts";
+import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
+import type { Blocker, Ticket, TicketSource } from "../ticket-source/source.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
+import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { at, World, settled, endedOn, ticket, source, setup, PLANNER, blocks, BATCH_PLANNER, BATCH, put } from "./run-setup-fixture.test.support.ts";

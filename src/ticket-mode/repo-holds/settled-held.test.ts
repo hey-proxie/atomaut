@@ -9,9 +9,9 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const ticketOf = (key: string, statusType: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: statusType, statusOrder: 0, team: "NBF", project: null, priority: 0, statusType }) as Ticket;

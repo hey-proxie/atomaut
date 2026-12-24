@@ -2,19 +2,19 @@
  * The types the board is made from and the routes act on: `BoardDeps`, which a test may replace part of, and `Board`, the reads and writes the routes take.
  */
 import { type KeeperDeps } from "../accepted-writes/keeper.ts";
-import { type TerminalMint } from "../terminal-pair.ts";
-import { createPool, type PoolDeps } from "../pool.ts";
+import { type TerminalMint } from "../remote-access/terminal-pair.ts";
+import { createPool, type PoolDeps } from "../pool/pool.ts";
 import { type QueuedChoice } from "../queue/queue-rechoose.ts";
 import { type QueuedOrigin } from "../queue/run-log.ts";
 import { type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import { type TicketSettings } from "../settings.ts";
-import { type PluginsApi, type PluginsSeam } from "../plugins-api.ts";
-import type { Ticket, TicketSource } from "../source.ts";
+import { type TicketSettings } from "../settings/settings.ts";
+import { type PluginsApi, type PluginsSeam } from "../plugin-settings/plugins-api.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
-import { type BudgetView } from "../budget-route.ts";
-import { type PressureRead } from "../host-route.ts";
-import { type Readiness, type ReadinessDeps } from "../readiness.ts";
+import { type BudgetView } from "../board-routes/budget-route.ts";
+import { type PressureRead } from "../board-routes/host-route.ts";
+import { type Readiness, type ReadinessDeps } from "../readiness/readiness.ts";
 import { type ReadBoard } from "../read-routes.ts";
 import type { Sweeping } from "./feedback-sweeps.ts";
 

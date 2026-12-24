@@ -5,10 +5,10 @@
 import { availableParallelism, hostname, loadavg } from "node:os";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
 import { reviewersUnderWay } from "../host-pressure/pool-fit.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { isDraining, isRebootHeld } from "../pool-drain.ts";
-import { PREFLIGHT_FAILING } from "../pool-start.ts";
-import { log, messageOf } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { isDraining, isRebootHeld } from "../pool-start/pool-drain.ts";
+import { PREFLIGHT_FAILING } from "../pool-start/pool-start.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { boardFigures, type FigureReads } from "./figures.ts";
 
 /** The boards whose last send failed, so a failure is logged once until one gets through. */

@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
 import { OPEN_PR_HOLD_FLAG } from "../lib/open-pr-hold-flag.ts";
-import { ticketWorktreeHold, type TicketHold } from "../ticket-mode/worktree-hold.ts";
+import { ticketWorktreeHold, type TicketHold } from "../ticket-mode/worktree-ready/worktree-hold.ts";
 
 /** The canary state file's name: `CANARY_STATE_FILE` in org-health.ts. The open-PR test writes that name and reads it back through `openPrHoldOn`. */
 const CANARY_FILE = "machinery-canary.json";
@@ -26,7 +26,7 @@ export async function ticketHoldFrom(env: Record<string, string | undefined> = p
 
 /** The ticket settings of the host file `env` names, or the first line of why they cannot be read. */
 async function ticketSettingsIn(env: Record<string, string | undefined>) {
-  const { readTicketSettings } = await import("../ticket-mode/settings.ts");
+  const { readTicketSettings } = await import("../ticket-mode/settings/settings.ts");
   try {
     return { settings: readTicketSettings(env) };
   } catch (error) {

@@ -2,31 +2,31 @@
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
-import { type CallLedger } from "../call-outcomes.ts";
-import { type DrainStore } from "../pool-drain.ts";
-import { type Git } from "../worktree.ts";
-import { type Herdr, type HerdrAsync, type HerdrService } from "../pool-herdr.ts";
-import { type HookCommand } from "../worker-files.ts";
-import { type HostAlertReads } from "../host-alerts.ts";
-import { type LegacyTmp } from "../legacy-tmp.ts";
-import { type PaneClaudeStart } from "../claude-process-start.ts";
-import { type PaneEnv } from "../run-env.ts";
-import { type PreflightExec } from "../preflight.ts";
-import { type TicketSettings } from "../settings.ts";
-import { type TicketSource } from "../source.ts";
-import type { Answerer } from "../auto-answer.ts";
+import { type CallLedger } from "../outside-calls/call-outcomes.ts";
+import { type DrainStore } from "../pool-start/pool-drain.ts";
+import { type Git } from "../worktree-ready/worktree.ts";
+import { type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
+import { type HookCommand } from "../worker-files/worker-files.ts";
+import { type HostAlertReads } from "../run-environment/host-alerts.ts";
+import { type LegacyTmp } from "../run-environment/legacy-tmp.ts";
+import { type PaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import { type PaneEnv } from "../run-environment/run-env.ts";
+import { type PreflightExec } from "./preflight.ts";
+import { type TicketSettings } from "../settings/settings.ts";
+import { type TicketSource } from "../ticket-source/source.ts";
+import type { Answerer } from "../decisions/auto-answer.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.ts";
 import type { BoardLoadView } from "../board-load/board-load.ts";
-import type { ClaudeLoginReads } from "../claude-login.ts";
+import type { ClaudeLoginReads } from "../claude-account/claude-login.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { HealthFigures } from "../health-figures.ts";
+import type { HealthFigures } from "../instance-health/health-figures.ts";
 import type { HerdrEvents } from "../herdr-events/subscription.ts";
 import type { LookTiming } from "../herdr-events/looks.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import type { ProcessSeams } from "../run-scope/end-left-processes.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
-import type { RestartReads } from "../pool-resume.ts";
+import type { RestartReads } from "../pool-resume/pool-resume.ts";
 import type { Reviewer } from "../../plugins/contracts/reviewer.ts";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { ScopeSeams } from "../run-scope/scope.ts";

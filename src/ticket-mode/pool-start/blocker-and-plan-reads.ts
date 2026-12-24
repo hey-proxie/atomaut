@@ -3,22 +3,22 @@
  */
 import { type Entry, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordPlannedAgainst } from "../queue/queue-ticket-text.ts";
-import { plannedAgainstIn, planFiles } from "../pool-ticket-text.ts";
-import { log, messageOf, update } from "../pool-state.ts";
-import type { PoolContext } from "../pool-context.ts";
+import { plannedAgainstIn, planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { withinTime } from "../../install/time-limit.ts";
-import { type Blocker, type Ticket, type TicketSource } from "../source.ts";
-import { repoOfProject } from "../project-repo.ts";
-import { remoteHead } from "../stack-rebase.ts";
+import { type Blocker, type Ticket, type TicketSource } from "../ticket-source/source.ts";
+import { repoOfProject } from "../ticket-picking/project-repo.ts";
+import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import { repoOf } from "../board-view/pull-status-and-notes.ts";
-import { type TicketSettings } from "../settings.ts";
+import { type TicketSettings } from "../settings/settings.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos } from "../queue/queue-transitions.ts";
 import { basename } from "node:path";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { parsePaths } from "../overlap.ts";
-import { stepPathsOf } from "../plan-step-sections.ts";
-import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
+import { parsePaths } from "../plan-claims/overlap.ts";
+import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
+import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 
 type ProjectSummaries = NonNullable<TicketSource["projectSummaries"]>;
 type BlockersAsk = NonNullable<TicketSource["blockers"]>;

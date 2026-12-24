@@ -2,7 +2,7 @@
 // no-token: none -- herdr, git and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { CI_COST_RULE } from "../ci-rule.ts";
 import { SEARCH_RULE } from "../search-rule.ts";
 import { BLOCKED_RULE, closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_TICKET_LINE, POST_MERGE_RULE, RATCHET_RULE, reviewDiffRule, reviewDiffWords, unrequiredRedWords } from "../prompt.ts";

@@ -26,7 +26,7 @@ const { HostConfigRefusal, parseHostConfig, readHostConfig, renderTemplate, temp
 const { tmpDir } = await import("./lib/tmp-fixture.ts");
 const { EventTunnelFailure, READY_POLL_MS, READY_WAIT_MS, SUBSCRIBED_EVENTS, changeFunnel, changeTunnel, declaredTunnel, deliveryLine, ensureSecretFile, main, pathIsServed, recentDeliveries, registerWebhook } = await import("./event-tunnel.ts");
 const { createFakeExposure } = await import("./plugins/fakes/exposure.ts");
-const { TicketSettingsRefusal } = await import("./ticket-mode/settings-refusal.ts");
+const { TicketSettingsRefusal } = await import("./ticket-mode/settings/settings-refusal.ts");
 const { PluginActivationRefusal } = await import("./plugins/code-host-slot.ts");
 
 const TEMPLATE = "event-tunnel.service.in";

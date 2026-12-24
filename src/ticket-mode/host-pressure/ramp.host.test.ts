@@ -24,7 +24,7 @@ import { connectJobserver } from "../jobserver/client.ts";
 import { ordinaryFloor } from "../jobserver/floor.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { jobserverSocket } from "../jobserver/socket.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { liveScopeSeams } from "../run-scope/live.ts";
 import { scopeShell } from "../run-scope/scope.ts";
 import { Relief } from "./relief.ts";

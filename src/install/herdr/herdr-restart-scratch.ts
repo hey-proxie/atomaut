@@ -14,7 +14,7 @@ import { herdrAnswer } from "../../agents/herdr-agents.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { HERDR_CALL_MS, type ExecAsync, type HerdrAsync } from "../../ticket-mode/pool-herdr.ts";
+import { HERDR_CALL_MS, type ExecAsync, type HerdrAsync } from "../../ticket-mode/pool/pool-herdr.ts";
 
 /** What a caller hands the check. A test replaces the programs (`systemd-run`, `systemctl`, `herdr`, `tailscale`), the environment, the waits and the read of `/proc`; aborting `stopped` ends the check. */
 export type RestartCheckSeams = Readonly<{

@@ -1,7 +1,7 @@
 /** The ticket, repositories, review and blocker values, and the brief builders, that the worker-files tests share. */
-import { briefText, reviewBriefText } from "../worker-files.ts";
-import type { Blocker, Ticket } from "../source.ts";
-import { ticketReadOf } from "../ticket-read.ts";
+import { briefText, reviewBriefText } from "./worker-files.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 
 export const ticket = { key: "NBF-1270", title: "Refresh Data gives no feedback", description: "Clicking does nothing visible.", url: "https://linear.app/x/issue/NBF-1270",
   branch: "nbf-1270-refresh", status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 3, parent: "NBF-1200" } as Ticket;

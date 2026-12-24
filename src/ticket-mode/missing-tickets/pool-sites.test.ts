@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { TicketSource } from "../source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { refusingWrite } from "./refusing-fixture.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1";

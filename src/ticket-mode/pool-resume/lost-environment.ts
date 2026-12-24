@@ -1,10 +1,10 @@
 /**
  * The environment a restored pane lost (A11-279): what the run's Claude process lacks of what the board set at start, read from the pane.
  */
-import { type PoolContext } from "../pool-context.ts";
-import { type RunPlace } from "../pool-paths.ts";
-import { log } from "../pool-state.ts";
-import { lostKeys, runEnvOf } from "../run-env.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { type RunPlace } from "../pool/pool-paths.ts";
+import { log } from "../pool/pool-state.ts";
+import { lostKeys, runEnvOf } from "../run-environment/run-env.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { agentTargetAsync } from "./agent-pane.ts";
 

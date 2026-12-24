@@ -7,13 +7,13 @@
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { personHoldWords } from "../../holds/person-hold.ts";
-import { failedTestOf } from "../failure-words.ts";
+import { failedTestOf } from "../pr-state-machine/failure-words.ts";
 import { readPersonHold } from "../merge-holds/person-read.ts";
 import { handHoldWords } from "../merge-holds/person.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { armBotRefusal, readFailed } from "../pool-merge-queue.ts";
-import { log } from "../pool-state.ts";
-import type { ReadJob } from "../pr-state-machine.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { armBotRefusal, readFailed } from "../pool-merge-queue/pool-merge-queue.ts";
+import { log } from "../pool/pool-state.ts";
+import type { ReadJob } from "../pr-state-machine/pr-state-machine.ts";
 import type { FollowedRead } from "./problem.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { ejectionOf, ejections, notedRemoval, type QueueLook, type QueueWatch, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";

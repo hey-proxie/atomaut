@@ -6,7 +6,7 @@
  * is created only when a person consented (`doctor --fix`, or onboarding).
  */
 import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker.ts";
-import type { PickScope } from "../../src/ticket-mode/settings.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import { createIssueOnce, type LinearCalls, type Team, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
 
 /** Linear requires a colour of a new state: its own grey for work not started, and its yellow for work under way. */

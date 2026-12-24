@@ -32,15 +32,15 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import type { Exposure, ServedPorts } from "../../plugins/contracts/exposure.ts";
 import { hostExposure } from "../../plugins/host-exposure.ts";
 import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
-import { newPoolContext, type PoolContext, type PoolDeps } from "../../ticket-mode/pool-context.ts";
-import { HERDR_CALL_MS } from "../../ticket-mode/pool-herdr.ts";
-import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../../ticket-mode/pool-resume.ts";
-import { runPlace } from "../../ticket-mode/pool-state.ts";
-import { emptyQueue } from "../../ticket-mode/queue.ts";
+import { newPoolContext, type PoolContext, type PoolDeps } from "../../ticket-mode/pool/pool-context.ts";
+import { HERDR_CALL_MS } from "../../ticket-mode/pool/pool-herdr.ts";
+import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../../ticket-mode/pool-resume/pool-resume.ts";
+import { runPlace } from "../../ticket-mode/pool/pool-state.ts";
+import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { enqueue, replace, type Entry, type Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import { livePaneEnv, runEnvOf } from "../../ticket-mode/run-env.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings.ts";
-import type { Ticket } from "../../ticket-mode/source.ts";
+import { livePaneEnv, runEnvOf } from "../../ticket-mode/run-environment/run-env.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import type { Ticket } from "../../ticket-mode/ticket-source/source.ts";
 import { directoryOf, replaceFile } from "../shell-command/dir-command.ts";
 import {
   asked, awaitAnswer, CheckFailed, lookFor, LOOK_MS, poolHerdr, refusalFrom, restartUnit, runProgram, scratchIn, STARTED, startUnit, stopUnit, unitStart, prepare, reasonOf,

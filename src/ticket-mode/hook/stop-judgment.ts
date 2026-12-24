@@ -2,14 +2,14 @@
  * The judgment of one stop: what the outcome file found says, and the checks that answer it (the working outcome's wake, a new-ticket run's contract, a decision round).
  */
 import { dirname, join } from "node:path";
-import { decisionsStop } from "../decisions-stop.ts";
-import { liveBackgroundWork, lastAssistantText, liveCount } from "../background-work.ts";
-import { checkOutcome, isStale } from "../outcome.ts";
+import { decisionsStop } from "../decisions/decisions-stop.ts";
+import { liveBackgroundWork, lastAssistantText, liveCount } from "../background-work/background-work.ts";
+import { checkOutcome, isStale } from "../ticket-source/outcome.ts";
 import { attachmentProblem } from "../run-filing/tickets.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import type { Wait } from "../wait-on/wait-types.ts";
-import { parseWriterOutcome } from "../writer.ts";
-import { STALE_OUTCOME_FILE, WORKING_STOP_FILE, WRITER_FILE } from "../worker-files.ts";
+import { parseWriterOutcome } from "../run-filing/writer.ts";
+import { STALE_OUTCOME_FILE, WORKING_STOP_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 import { ALLOW, type HookResult } from "./refusal.ts";
 import { cycleStop, standoffStop } from "./decision-stops.ts";
 import { offListStop } from "./escalation-stops.ts";

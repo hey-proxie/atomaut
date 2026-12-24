@@ -1,16 +1,16 @@
 /**
  * Opening a run's herdr workspace and starting Claude in its pane, and making sure the session's herdr server answers before a start.
  */
-import { closesOut, closesSettled } from "../pool-close.ts";
+import { closesOut, closesSettled } from "../pool/pool-close.ts";
 import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool-herdr.ts";
+import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool/pool-herdr.ts";
 import { defaultServiceDeps } from "../../install/service.ts";
-import { refuseUnreadableHostFile } from "../host-file-check.ts";
+import { refuseUnreadableHostFile } from "../run-environment/host-file-check.ts";
 import { capPane } from "../run-scope/cap-pane.ts";
 import { RUN_UNIT_ENV, runUnitName } from "../run-scope/scope.ts";
-import type { PoolContext } from "../pool-context.ts";
-import type { RunPlace } from "../pool-paths.ts";
-import { log, messageOf } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import type { RunPlace } from "../pool/pool-paths.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 
 /** herdr waits on Claude's start; a slow one has been measured past 30 s (`wake.ts`'s start budget), so a start gets 90. */
 const START_TIMEOUT_MS = 90_000;

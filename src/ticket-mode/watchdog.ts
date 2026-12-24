@@ -5,12 +5,12 @@
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { uptime } from "node:os";
-import type { HealthFigures } from "./health-figures.ts";
-import { NO_START_MS, noStartForMs } from "./no-start.ts";
+import type { HealthFigures } from "./instance-health/health-figures.ts";
+import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { attempt } from "../lib/attempt.ts";
 import { reportPressure } from "./host-memory/report.ts";
 import { liveSampleSeams, type Sample, takeSample } from "./host-pressure/sample.ts";
-import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, emptyRecord } from "./watchdog-record.ts";
+import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, emptyRecord } from "./instance-health/watchdog-record.ts";
 
 /** Queued runs could start and nothing has started for this long, in ms. Defined with the stall (`no-start.ts`), and still exported from here. */
 export { NO_START_MS };
@@ -86,7 +86,7 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 async function runCommand(): Promise<number> {
-  const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings.ts"), import("../install/service.ts"), import("./board-key.ts")]);
+  const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings/settings.ts"), import("../install/service.ts"), import("./remote-access/board-key.ts")]);
   const settings = readTicketSettings();
   const deps = service.defaultServiceDeps();
   const log = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);

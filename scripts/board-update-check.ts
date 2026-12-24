@@ -14,11 +14,11 @@ import { withoutKeys } from "../src/lib/without-keys.ts";
 import { buildVersion, fetchMirror, mirrorGit, seedMirror, swapCurrent, withUpdateLock, type Exec } from "../src/install/tool-copy/tool-install.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";
 import { update, type UpdateDeps } from "../src/install/update.ts";
-import { captureHost } from "../src/ticket-mode/capture.ts";
-import type { PageReport } from "../src/ticket-mode/page-reports.ts";
-import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports-file.ts";
+import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
+import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.ts";
+import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports/page-reports-file.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { layoutOf, liveRuns, portsOf, servicesEnv, startServices, stopServices, type Layout } from "./board-update-check-run.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");

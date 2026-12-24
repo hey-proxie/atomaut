@@ -9,7 +9,7 @@ import { testEach } from "../lib/test-each.ts";
 import type { RepoPathRead } from "../plugins/contracts/code-host-repo-path.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { repoPathKey } from "../plugins/fakes/code-host-repo-path.ts";
-import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
+import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { type Call, fakeBoard } from "./fake-board.test.support.ts";
 import { rangeOf, repoFileTools } from "./repo-file-tool.ts";

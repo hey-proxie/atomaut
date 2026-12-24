@@ -7,9 +7,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { boardKey, boardKeyPath } from "./board-key.ts";
-import { browserSessions, browserSessionsPath } from "./browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "./connections.ts";
+import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
+import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
+import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
 import { main, type UiServed } from "./ui-served-command.ts";
 import { createUi } from "./ui-server.ts";
 

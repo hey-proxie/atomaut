@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
-import { createSettledPool } from "./pool-settled-fixture.ts";
+import { createSettledPool } from "./pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,15 +8,15 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { herdrName, type QueueStore } from "./pool.ts";
-import { fakeHerdr } from "./pool-fixture.ts";
+import { herdrName, type QueueStore } from "./pool/pool.ts";
+import { fakeHerdr } from "./pool/pool-fixture.ts";
 import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
-import { emptyQueue } from "./queue.ts";
-import { parseTicketSettings } from "./settings.ts";
-import type { Ticket, TicketSource } from "./source.ts";
-import { ticketDir } from "./ticket-paths.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./path-claims.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
+import type { Ticket, TicketSource } from "./ticket-source/source.ts";
+import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
 
 const fake = createFakeTracker();
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

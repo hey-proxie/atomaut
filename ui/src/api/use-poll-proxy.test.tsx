@@ -1,8 +1,8 @@
 /** usePoll against the proxy's real answers: unreachable, reconnecting and the last known data. */
 import { renderHook } from "@testing-library/react";
-import { type Connection, type Connections } from "../../../src/ticket-mode/connections.ts";
-import { Unreachable } from "../../../src/ticket-mode/remote.ts";
-import { proxy, type Forward } from "../../../src/ticket-mode/remote-proxy.ts";
+import { type Connection, type Connections } from "../../../src/ticket-mode/remote-access/connections.ts";
+import { Unreachable } from "../../../src/ticket-mode/remote-access/remote.ts";
+import { proxy, type Forward } from "../../../src/ticket-mode/remote-access/remote-proxy.ts";
 import { createClient } from "./client.ts";
 import { usePoll } from "./use-poll.ts";
 import { type ViewConnection } from "./types.ts";

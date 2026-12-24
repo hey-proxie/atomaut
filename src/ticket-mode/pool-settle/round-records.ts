@@ -2,14 +2,14 @@
 
 /** The record of a run's round end: its outcome log entries, the tokens it spent, and the report of a transcript that could not be read. */
 import { type Entry, replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { log, update } from "../pool-state.ts";
+import { log, update } from "../pool/pool-state.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
-import { findTranscript } from "../pool-transcripts.ts";
+import { findTranscript } from "../pool/pool-transcripts.ts";
 import { readTurns } from "../outcomes/round-tokens.ts";
 import { type RoundEnd, roundEndsOf } from "../outcomes/round-end.ts";
 import { type OutcomeRun } from "../outcomes/outcome-record.ts";
 import { appendOutcomeSaying } from "../outcomes/append-record.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 
 /**
  * Record the round of the running `entry`, whose agent the board is replacing with a fresh one (A11-490), as any round's end is recorded: its turns go in the outcome log, and the run carries the round, so the fresh

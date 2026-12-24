@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker and herdr are injected; the one server listens on 127.0.0.1 for the length of a test
-import { createSettledPool } from "./pool-settled-fixture.ts";
+import { createSettledPool } from "./pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request, type Server } from "node:http";
@@ -8,13 +8,13 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { createPool } from "./pool.ts";
-import { fakeHerdr } from "./pool-fixture.ts";
+import { createPool } from "./pool/pool.ts";
+import { fakeHerdr } from "./pool/pool-fixture.ts";
 import { enqueue, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "./queue.ts";
+import { emptyQueue } from "./queue-store/queue.ts";
 import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings.ts";
-import type { Ticket, TicketSource } from "./source.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
+import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 
 const KEY = "a".repeat(48);
 const QUESTION = "Which wording should the round cap use?";

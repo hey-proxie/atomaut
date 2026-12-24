@@ -1,6 +1,6 @@
 /** The herdr stand-in and the pool started over it that the run tests share. */
-import { createSettledPool } from "../pool-settled-fixture.ts";
-import { createPool } from "../pool.ts";
+import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import { createPool } from "./pool.ts";
 import { type Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /**

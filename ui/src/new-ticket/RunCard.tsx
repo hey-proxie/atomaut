@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { safeHref, terminalOpenHref, WRITER_STATUS_LABEL, writerRunActions } from "../../../src/ticket-mode/board-view.ts";
+import { safeHref, terminalOpenHref, WRITER_STATUS_LABEL, writerRunActions } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
 import type { WritersView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";

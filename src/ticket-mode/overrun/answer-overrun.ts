@@ -8,10 +8,10 @@ import type { PullFeedback, RunningCheck } from "../../plugins/contracts/code-ho
 import type { OverlongCheck } from "../board-view/check-rerun-record.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
-import { headIsBusy } from "../pool-cancelled-gate.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log, messageOf, update } from "../pool-state.ts";
-import { MAX_REFUSALS } from "../pr-state-machine.ts";
+import { headIsBusy } from "../pool-checks/pool-cancelled-gate.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { keepCheckHeads } from "../queue/queue-transitions.ts";
 import { endedByItself, isAmongFailures, isLate, isOverlong, isRerunGoing, isUnsettled, overrunFound, overrunHead, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun, type OverrunHead, type StopStep } from "./overrun-step.ts";

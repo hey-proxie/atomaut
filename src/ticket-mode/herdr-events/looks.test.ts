@@ -5,12 +5,12 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName, type PoolDeps } from "../pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName, type PoolDeps } from "../pool/pool.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
-import { ASK_USER, DANGEROUS_RM } from "../safety-prompt-fixture.ts";
-import { ticketDir } from "../ticket-paths.ts";
-import { OUTCOME_FILE } from "../worker-files.ts";
+import { ASK_USER, DANGEROUS_RM } from "../pane-screen/safety-prompt-fixture.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { closedLine, exitedLine, fakeSocket, statusLine, within } from "./fake-socket.ts";
 import { herdrEvents } from "./subscription.ts";
 

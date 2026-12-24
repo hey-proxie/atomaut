@@ -6,9 +6,9 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { PersonHold } from "../../holds/person-hold.ts";
-import { log, messageOf } from "../pool-state.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { joinRunning } from "../pool-reads.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { joinRunning } from "../pool-settle/pool-reads.ts";
 import { holdChanges, type HoldChanges } from "./decide.ts";
 import { readPersonHold, type PersonHoldRead } from "./person-read.ts";
 import { amendHolds, recordedHolds, without } from "./store.ts";

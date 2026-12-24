@@ -3,8 +3,8 @@
 /** HEY-141, HEY-143: the pool puts each run's pane in a scope before its agent starts, and the panes it finds open when it starts up */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 import { liftCapsArgs } from "./scope.ts";

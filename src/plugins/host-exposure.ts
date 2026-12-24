@@ -1,6 +1,6 @@
 // @ts-check
 import { homedir } from "node:os";
-import { readTicketSettings } from "../ticket-mode/settings.ts";
+import { readTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { activatePlugins, realPluginDeps } from "./active.ts";
 import type { Exposure } from "./contracts/exposure.ts";
 import { exposureSettings } from "./exposure-settings.ts";

@@ -10,7 +10,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { startThrowawayInstance, type Throwaway, waitFor } from "../../scripts/loop-load.ts";
 import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
 import type { CheckRecord } from "./after-merge/checks.ts";
-import { emptyQueue, queueWriter, saveQueue } from "./queue.ts";
+import { emptyQueue, queueWriter, saveQueue } from "./queue-store/queue.ts";
 import { readQueueAt } from "./queue-store/read.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
 

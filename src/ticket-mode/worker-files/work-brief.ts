@@ -4,26 +4,26 @@
  * The work brief: the brief of a run that builds a ticket in its worktrees, opens its pull requests and writes the outcome file the board reads.
  */
 
-import { DEFAULT_KEYWORDS, type Blocker, type Keywords, type Ticket } from "../source.ts";
+import { DEFAULT_KEYWORDS, type Blocker, type Keywords, type Ticket } from "../ticket-source/source.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
 import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
 import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
-import type { TicketRead } from "../ticket-read.ts";
-import type { CommentsRead } from "../ticket-comments.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
-import { type Finding, lostText, type OpenedPull, openedText, readLine } from "../brief-ticket-text.ts";
-import { closedWorkText, type KeptClosedWork } from "../closed-work-account.ts";
+import { type Finding, lostText, type OpenedPull, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
+import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
 import { lessonsText, type RepoLessons } from "../retro/lessons-brief.ts";
-import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
-import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-decisions.ts";
-import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-scope.ts";
-import { END_AT_PUSH } from "../ci-wait.ts";
-import { EVIDENCE_BUDGET_RULE } from "../evidence-budget.ts";
-import { LIVE_HOST_RULE } from "../live-host-rule.ts";
-import { localReviewStep } from "../local-review-record.ts";
-import { OUTCOME_FILE, outcomeExamples } from "../outcome.ts";
+import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
+import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
+import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
+import { END_AT_PUSH } from "../hook/ci-wait.ts";
+import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
+import { LIVE_HOST_RULE } from "../brief-text/live-host-rule.ts";
+import { localReviewStep } from "../pull-opening/local-review-record.ts";
+import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
 import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
 import { DESIGN_CHECK_DECLINED, DESIGN_CHECK_DONE, DONE_CHECKED_OR_NEEDS_HUMAN, PLAN_DEVIATION, PROPOSE_EDIT, STEP_NOTES, WORKER_DECISIONS, WORKING_OR_NEEDS_HUMAN } from "./worker-brief-rules.ts";

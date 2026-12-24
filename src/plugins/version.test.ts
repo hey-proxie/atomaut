@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONCERNS } from "./concerns.ts";
 import { CONTRACT_VERSION, majorOf, READ_MAJORS, readsConcernContract, readsMajor, unreadMajorRefusal } from "./version.ts";
-import { READ_CONTRACT_MAJORS, readsContract } from "../ticket-mode/plugin-contract.ts";
+import { READ_CONTRACT_MAJORS, readsContract } from "../ticket-mode/plugin-settings/plugin-contract.ts";
 
 test("a contract version is <major>.<minor>, and nothing else", () => {
   for (const version of ["1.0", "1.12", "10.3"]) assert.match(version, CONTRACT_VERSION, version);

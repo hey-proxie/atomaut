@@ -15,7 +15,7 @@ import { currentLink, versionNameOf } from "./tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { replaceOldTerminal } from "../terminal-holder/after-update.ts";
-import { hasTicketOnlyShape } from "../../ticket-mode/ticket-only-shape.ts";
+import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
 
 /** A unit that was rewritten, with the name of the service it runs. */

@@ -1,7 +1,7 @@
 /**
  * THE PUBLISHER'S HELPERS REACH A LEAF, NOT THE POOL (HEY-92). `publishing-helpers.ts` is imported by `code-host-slot.ts`, `fakes/deps.ts` and the install programs, so every test that reaches one of those selects on every change to
  * whatever the helpers import. They once imported all of `worker-files.ts` (1,300 lines, 83 modules) for `publishBriefText`, and `pool-outcome.ts` for `publishResult`: a change to either selected 67% of the suite.
- * The two functions live in `ticket-mode/publish-protocol.ts`, which imports neither.
+ * The two functions live in `ticket-mode/brief-text/publish-protocol.ts`, which imports neither.
  *
  * The walk follows imports forward from the helpers and reads only the files it reaches, so it is no tree reader and `check:changed` selects it by its imports like any other test.
  */
@@ -14,9 +14,9 @@ import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const HELPERS = "src/plugins/publishing-helpers.ts";
 /** The leaf the helpers must reach instead. It is the control: a walk that read nothing would otherwise pass. */
-const PROTOCOL = "src/ticket-mode/publish-protocol.ts";
+const PROTOCOL = "src/ticket-mode/brief-text/publish-protocol.ts";
 /** The two modules the publish protocol once sat in, and that no plugin helper may reach again. */
-const POOL_SIDE = ["src/ticket-mode/worker-files.ts", "src/ticket-mode/pool-outcome.ts"] as const;
+const POOL_SIDE = ["src/ticket-mode/worker-files/worker-files.ts", "src/ticket-mode/pool-settle/pool-outcome.ts"] as const;
 
 /** The repo-relative files that `path` imports at run time. A file with no source on disk imports nothing. */
 const importsOf = (path: string): string[] => loadSources(ROOT, [path]).flatMap((source) => readImportsOf(ROOT, source));

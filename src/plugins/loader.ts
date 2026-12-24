@@ -3,12 +3,12 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { type Concern, PROVIDER_BLOCKS, type ProviderBlock } from "./concerns.ts";
-import { type BlockReport, DEFAULT_PROVIDER, type Providers } from "../ticket-mode/providers.ts";
+import { type BlockReport, DEFAULT_PROVIDER, type Providers } from "../ticket-mode/providers/providers.ts";
 import type { Catalog, CatalogPlugin, LoadedPlugin, PluginDeps, PluginModule, PluginSettings } from "./manifest.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
 import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
-import { outsideClient, type OutsideClient, type OutsideService } from "../ticket-mode/outside-client.ts";
+import { outsideClient, type OutsideClient, type OutsideService } from "../ticket-mode/outside-calls/outside-client.ts";
 
 /**
  * What loading found: the plugins that loaded, and one refusal for each that did not, naming it. A plugin whose module imported but whose `create` threw is a refusal and also

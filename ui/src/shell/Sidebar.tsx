@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { ViewConnection } from "../api/types.ts";
-import { connectionLabel } from "../../../src/ticket-mode/board-view.ts";
+import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { NotificationCentre } from "../notifications/NotificationCentre.tsx";
 import { TicketSearch } from "../search/TicketSearch.tsx";
 import { LessonsIcon, Mark, OutcomesIcon, RunsIcon, SettingsIcon, TicketsIcon } from "./icons.tsx";

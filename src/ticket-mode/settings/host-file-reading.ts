@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { HOST_FILE_ENV, hostFilePath } from "../jobserver/ticket-state-dir.ts";
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
 import type { TicketSettings } from "./settings-types.ts";
 

@@ -1,31 +1,31 @@
 /** The feedback watch: each finished run's open pull requests are read, what the reads say is recorded, answered, and merged from the base. */
 // @ts-check
 
-import { log, messageOf } from "../pool-state.ts";
-import { mergeBaseInto } from "../pool-base-merge.ts";
-import { feedbackSince } from "../pool-outcome.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { mergeBaseInto } from "../pool-base-merge/pool-base-merge.ts";
+import { feedbackSince } from "../pool-settle/pool-outcome.ts";
 import { isWatched, mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { blockRoundLine, type StaleBlock } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers.ts";
-import { prepareStandoff } from "../pool-deciding.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { readFeedbackOf } from "../read-feedback.ts";
-import { settleQueuedRounds } from "../pool-round-pulls.ts";
+import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers/pool-reviewers.ts";
+import { prepareStandoff } from "../pool/standoff/pool-deciding.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
+import { settleQueuedRounds } from "../pool-settle/pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "../decision-rounds/settled-by-approval.ts";
 import { settleApprovedVerdictRounds } from "../decision-rounds/approved-verdict-rounds.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
-import { readEach } from "../pool-reads.ts";
+import { readEach } from "../pool-settle/pool-reads.ts";
 import { isPullIn, isRunIn, runsComparedWith, unstackedOf } from "../change-hints/watch-scope.ts";
 import { takeTurn } from "../change-hints/watch-turns.ts";
-import { answerChecks, type CheckAnswer } from "../pool-checks.ts";
-import { answerQueue, type QueueAnswer } from "../pool-merge-queue.ts";
+import { answerChecks, type CheckAnswer } from "../pool-checks/pool-checks.ts";
+import { answerQueue, type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { watchPersonHolds } from "../merge-holds/person.ts";
-import { foreignRedsOf, type ForeignReds } from "../pool-foreign-checks.ts";
-import { noteUnreadPulls, syncUnreadPulls } from "../pool-unread-pulls.ts";
+import { foreignRedsOf, type ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
+import { noteUnreadPulls, syncUnreadPulls } from "../pool/waiting/pool-unread-pulls.ts";
 import { type EndedPull, flagRecorded, clearOverStaleBlocks, noteEnded } from "./feedback-flags.ts";
 import { tick } from "./pass-loop.ts";
 import { type ReadRunPass, answerReadPulls, resumeUnwatched, blocksToAskNow, startsAnotherRound, routeStandoff, queueFeedbackRound } from "./feedback-rounds.ts";

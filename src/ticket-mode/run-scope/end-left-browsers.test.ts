@@ -5,8 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { logged } from "../pool-blocker-cleared.test.support.ts";
-import type { PoolContext } from "../pool-context.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { endLeftBrowsers } from "./end-left-browsers.ts";
 import { endLeftProcesses, type ProcInfo, type ProcessSeams } from "./end-left-processes.ts";
 import { fakeHost } from "./scope-fixture.ts";

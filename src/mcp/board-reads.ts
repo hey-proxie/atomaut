@@ -4,19 +4,19 @@ import type { IdleFillFigure } from "../ticket-mode/board-view/idle-fill-text.ts
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RepoHold, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { LiveRun } from "../ticket-mode/queue/live-runs.ts";
-import type { LogKind } from "../ticket-mode/board-log-kinds.ts";
-import type { BoardLogRead } from "../ticket-mode/board-log.ts";
+import type { LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
+import type { BoardLogRead } from "../ticket-mode/board-log/board-log.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import { eventSourcesLine, type EventSourceRow } from "../ticket-mode/change-hints/event-source.ts";
-import type { HostRead } from "../ticket-mode/host-route.ts";
+import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
 import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
-import type { PaneRead } from "../ticket-mode/pane-route.ts";
-import type { HealthFigures } from "../ticket-mode/health-figures.ts";
+import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.ts";
+import type { HealthFigures } from "../ticket-mode/instance-health/health-figures.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
-import type { SessionAsk } from "../ticket-mode/session-asks.ts";
+import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
 import type { BoardSignalsView } from "../ticket-mode/board-signals/route.ts";
 import type { FilingsView, FilingState } from "../ticket-mode/board-filing/route.ts";
-import type { WatchdogView } from "../ticket-mode/watchdog-record.ts";
+import type { WatchdogView } from "../ticket-mode/instance-health/watchdog-record.ts";
 
 /**
  * What `GET /api/queue` answers that the tools read: the runs as the list sends them, whether the queue is paused, its cap, why runs are held (`tickets.preflight`), and the version; and every live run by the board's own

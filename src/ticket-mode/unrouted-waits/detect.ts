@@ -1,12 +1,12 @@
 // @ts-check
-import { escalationItem, type EscalationItem } from "../escalation.ts";
+import { escalationItem, type EscalationItem } from "../decisions/escalation.ts";
 import { verdictNote, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { holderMove, waitTarget } from "../board-view/long-waits.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
-import type { WaitingRun } from "../session-answers.ts";
+import type { WaitingRun } from "../session-asks/session-answers.ts";
 
 /** The health signal's name: one name, so the pool bar and the health page show the same thing. */
 export const UNROUTED_WAIT_SIGNAL = "unrouted-human-wait";

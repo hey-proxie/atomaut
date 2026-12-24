@@ -3,20 +3,20 @@
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { capPlanBriefText } from "../cap-brief.ts";
-import { standoffPlanBriefText } from "../standoff-brief.ts";
-import { cycleBriefText } from "../cycle-brief.ts";
-import { attachesPlans } from "../pool-cap.ts";
-import { feedbackAfterReplaced } from "../fallback-once.ts";
-import { planFiles } from "../pool-ticket-text.ts";
+import { capPlanBriefText } from "../round-limits/cap-brief.ts";
+import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
+import { cycleBriefText } from "../round-limits/cycle-brief.ts";
+import { attachesPlans } from "../pool/standoff/pool-cap.ts";
+import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
+import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { logOf } from "../queue/run-log.ts";
 import { type CycleRound } from "../queue/queue-cycle.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { waitEndsIn } from "../board-view/waits-on.ts";
-import { type TicketRead } from "../ticket-read.ts";
-import { type Ticket } from "../source.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { BRIEF_FILE, PLAN_DIR } from "../worker-files.ts";
+import { type TicketRead } from "../ticket-source/ticket-read.ts";
+import { type Ticket } from "../ticket-source/source.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { BRIEF_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 
 /**
  * The brief of the planner's round for a stand-off (A11-290): the plan's files are downloaded again first, so the planner reads the plan as the tracker holds it, and its own plan folder is made empty for the amended files it may write. A download the tracker refuses is

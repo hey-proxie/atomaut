@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { claimantOf } from "../settings.ts";
+import { claimantOf } from "../settings/settings.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadLedger, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { FEEDBACK_MS, idleBlockersOf, REVIEW_START_MS, retroOf, startFeedbackSweeps, type BoardDeps } from "../server.ts";

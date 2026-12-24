@@ -1,5 +1,5 @@
 // @ts-check
-import type { HealthFigures } from "../health-figures.ts";
+import type { HealthFigures } from "../instance-health/health-figures.ts";
 import { breaches, FIGURE_NAMES, readFigure, sayReading, saySpec } from "./figures.ts";
 import { owesReopen, type Watch } from "./watch.ts";
 

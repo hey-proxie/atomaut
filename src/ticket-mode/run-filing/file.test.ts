@@ -10,7 +10,7 @@ import { basename, join } from "node:path";
 import type { RunFiling, TicketSource } from "../../plugins/contracts/tracker.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { readCreatedKeys } from "../writer.ts";
+import { readCreatedKeys } from "./writer.ts";
 import { fileRunTickets } from "./file.ts";
 import { writtenTicketsOf, type WrittenTicket } from "./tickets.ts";
 

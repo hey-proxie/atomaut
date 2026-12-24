@@ -2,8 +2,8 @@
 import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
 import { singleQuoted } from "../lib/single-quoted.ts";
-import type { Change, EditFile } from "../ticket-mode/settings-edit.ts";
-import { concernSettingsOf, DEFAULT_PROVIDER, isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
+import type { Change, EditFile } from "../ticket-mode/settings-view/settings-edit.ts";
+import { concernSettingsOf, DEFAULT_PROVIDER, isActive, type BlockReport, type Providers } from "../ticket-mode/providers/providers.ts";
 import { blockOf, CONCERN_LABEL, type Concern, type ProviderBlock } from "./concerns.ts";
 import type { Catalog, CatalogPlugin, PluginSettings } from "./manifest.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";

@@ -4,10 +4,10 @@
  *
  * A HOST NOBODY HAS LOOKED AT HOLDS NOTHING BACK: a pool given no `hostView`, as in every test that names none, starts as before.
  */
-import { tellFromBoard } from "../pool-pane-input.ts";
-import type { PoolContext } from "../pool-context.ts";
+import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
-import { log, messageOf, updateEach } from "../pool-state.ts";
+import { log, messageOf, updateEach } from "../pool/pool-state.ts";
 import type { PullRead } from "../board-view/pull-review-state.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { liveRunCount } from "../queue/live-runs.ts";

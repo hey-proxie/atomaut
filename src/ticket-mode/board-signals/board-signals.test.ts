@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "./store.ts";
 import { boardSignalsRoute } from "./route.ts";
 import { syncBoardSignals, type BoardSignalSourceRun } from "./sweep.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 
 const FULL: BoardSignal = { kind: "tracker-full", key: null, reason: "the tracker holds 248 of its 250 issues", since: 1, act: "archive closed issues" };

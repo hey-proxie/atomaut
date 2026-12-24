@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { parseTicketSettings } from "../settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import { main, TICKET_ENV } from "../worktree-command.ts";
 import { installDependencies, type PnpmResult } from "./install.ts";
 

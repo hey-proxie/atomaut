@@ -9,9 +9,9 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { RepoPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
 import { type BoardSignal, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log } from "../pool-state.ts";
-import { type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log } from "../pool/pool-state.ts";
+import { type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { type DeclaredEvents, type DeclaredIn, declaredEvents, STARTUP_FAILURE, type StuckWorkflow, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
 import { loadStartups, saveStartups, type StartupsRecord } from "./state.ts";
 

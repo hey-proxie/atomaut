@@ -3,7 +3,7 @@
 /** A worker's settings and command-line flags: its permissions, hooks, plugins and host file, and the git and gh commands a planning run is refused. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstPrompt, workerFlags, workerSettings } from "../worker-files.ts";
+import { firstPrompt, workerFlags, workerSettings } from "./worker-files.ts";
 import { clones } from "./brief-fixture.ts";
 
 test("a machine's plugins are enabled in the worker's own settings, and none are named when it has none", () => {
@@ -40,7 +40,7 @@ test("a run with a host file is given it in one --settings, before --disallowedT
 });
 
 test("a planning run is refused git's writes, a pull request and a worktree, and keeps git's reads", async () => {
-  const { PLANNING_DENY } = await import("../worker-files.ts");
+  const { PLANNING_DENY } = await import("./worker-files.ts");
   const refused = (command: string) => PLANNING_DENY.some(({ pattern }) => new RegExp(pattern).test(command));
   for (const command of ["git commit -m x", "git -C /repos/a push origin b", "git --no-pager add .", "git -c core.x=y stash", "git checkout develop", "git rebase main",
     "gh pr create --draft", "gh pr edit 3", "node /tool/src/bin.ts ticket:worktree nbl-ui-netbox"]) assert.equal(refused(command), true, command);

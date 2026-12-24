@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { boardKey, boardKeyPath } from "./board-key.ts";
+import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { remoteInfo } from "./remote-info-command.ts";
-import { parseTicketSettings } from "./settings.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 
 const settingsWith = (tickets: Record<string, unknown>) => parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-remote-info-"), tickets });
 

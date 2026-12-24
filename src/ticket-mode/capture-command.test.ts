@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { chromiumProblems, type ChromiumReport } from "../install/programs/chromium.ts";
-import { boardKey, boardKeyPath } from "./board-key.ts";
-import { CaptureRefusal } from "./capture.ts";
+import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
+import { CaptureRefusal } from "./ui-server/capture.ts";
 import { type CaptureDeps, type CaptureRequest, type Running, type Shot, captureFile, captureRoute, checkoutAround, copyQueue } from "./capture-command.ts";
-import { emptyQueue, loadQueue } from "./queue.ts";
+import { emptyQueue, loadQueue } from "./queue-store/queue.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
 
 const READY: ChromiumReport = {

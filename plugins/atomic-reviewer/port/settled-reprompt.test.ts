@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { PR_URL, H2, verdictPort } from "./port-fixture.ts";
 
 test("settled reads the reviewer for its head: working while its agent works, still working on one idle read or an unknown one, and gone when herdr lists none for the head", async () => {

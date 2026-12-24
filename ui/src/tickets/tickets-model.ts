@@ -1,10 +1,10 @@
 /**
  * The rules (today's, from `ui.html`'s Pick tab) are imported from `board-view.ts`, `assignee-filter.ts` and `label-filters.ts`, never restated here.
  */
-import { inScope, scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU, type Held, type ScopeChip } from "../../../src/ticket-mode/assignee-filter.ts";
+import { inScope, scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU, type Held, type ScopeChip } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { PRIORITY_NAMES, selectable, type TicketNode, flatten, groupByStatus, parentKeys, planCounts, priorityCounts, visibleTickets, type PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { batchChoice, isDefaultBatch, unplannedCount } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { clearedRow, labelRows, withLabels, type LabelRow } from "../../../src/ticket-mode/label-filters.ts";
+import { clearedRow, labelRows, withLabels, type LabelRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import type { ConfigView, QueueView, TicketView } from "../api/types.ts";
 import { ticketsOfGoal } from "../shell/shell-model.ts";
 

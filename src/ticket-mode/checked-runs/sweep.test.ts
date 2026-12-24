@@ -8,12 +8,12 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { ticketDir } from "../ticket-paths.ts";
-import { emptyQueue } from "../queue.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../source.ts";
-import { ticketReadOf } from "../ticket-read.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");

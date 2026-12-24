@@ -1,6 +1,6 @@
 // @ts-check
 /** module: `tickets.eventSources`, the source of change hints of each repository (HEY-287), read from the host file and refused by name. PURE. */
-import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { EVENT_SOURCE_SETTINGS, type EventSourceSetting } from "./event-source.ts";
 
 const FIELD = "tickets.eventSources";

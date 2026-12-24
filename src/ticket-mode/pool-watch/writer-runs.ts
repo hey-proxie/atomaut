@@ -1,18 +1,18 @@
 /** The new-ticket runs' watch: a run ends on its outcome, waits for the person, or is overdue, and a finished one is handed on. */
 // @ts-check
 
-import { missedAgain, missedByLook, update, writerPlace } from "../pool-state.ts";
-import { type RunPlace } from "../pool-paths.ts";
+import { missedAgain, missedByLook, update, writerPlace } from "../pool/pool-state.ts";
+import { type RunPlace } from "../pool/pool-paths.ts";
 import { join } from "node:path";
-import { OUTCOME_FILE, WAITING_FILE } from "../worker-files.ts";
+import { OUTCOME_FILE, WAITING_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { QUESTION_CHARS } from "../pool-outcome.ts";
+import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
 import { type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { endWriter, finishWriter } from "../pool-board-runs.ts";
-import { finishCheckRun } from "../pool-check-runs.ts";
+import { endWriter, finishWriter } from "../pool-tracker/pool-board-runs.ts";
+import { finishCheckRun } from "../pool-tracker/pool-check-runs.ts";
 import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merge/verify.ts";
-import { observeWriter, writerResumed, writerWaiting } from "../queue.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { observeWriter, writerResumed, writerWaiting } from "../queue-store/queue.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { dialogAnswered } from "./run-dialogs.ts";
 import { type Listed, stoppedWorking } from "./run-state.ts";
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { FleetClientAbsent } from "./read.ts";
 import { FAILING_FOR_MS, READ_EVERY_MS, RECORD_TARGET, spanOf, syncFleetBoxes } from "./sweep.ts";
 

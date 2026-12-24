@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { noReviewerMemory } from "../reviewer-port.ts";
+import { noReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { movedKey, moveQueuePulls, moveReviewerMemory } from "./rewrite.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";

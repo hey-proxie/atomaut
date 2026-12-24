@@ -1,17 +1,17 @@
 /** What a feedback watch records of a finished run's pull requests: the files they change, their heads, and the records a pass keeps for a run that moved on. */
 // @ts-check
 
-import { log, update } from "../pool-state.ts";
-import { headCommitsOf, pullFilesOf, pullHeadsOf } from "../pool-settle.ts";
+import { log, update } from "../pool/pool-state.ts";
+import { headCommitsOf, pullFilesOf, pullHeadsOf } from "../pool-settle/pool-settle.ts";
 import { keepCheckHeads, recordCheckHeads, recordPullFiles } from "../queue/queue-transitions.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { moveOutcomeHeads, recordOutcomeHeads, recordPullHeads } from "../queue/queue-pull-heads.ts";
 import { stampedBlocks } from "../board-view/stale-block.ts";
 import { type PullHead } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { type CheckAnswer } from "../pool-checks.ts";
-import { type QueueAnswer } from "../pool-merge-queue.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { type CheckAnswer } from "../pool-checks/pool-checks.ts";
+import { type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { keepQueueHeads, recordQueueHeads } from "../queue/queue-merge-queue.ts";
 import { isPersonHeld } from "../merge-holds/person.ts";
 import { markedHeads } from "../board-view/not-merging.ts";

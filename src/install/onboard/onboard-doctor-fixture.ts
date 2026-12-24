@@ -8,7 +8,7 @@ import { type ShellReading } from "../shell-command/shell-command.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { editHostFile, type RepairSeams } from "../doctor/doctor-repair.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
-import { editProjectDeclaration } from "../../ticket-mode/settings-edit.ts";
+import { editProjectDeclaration } from "../../ticket-mode/settings-view/settings-edit.ts";
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
 import { type ExecResult } from "../../plugins/manifest.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";

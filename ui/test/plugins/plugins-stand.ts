@@ -5,7 +5,7 @@ import type { PluginCheck } from "../../../src/plugins/manifest.ts";
 import { defaultCatalog } from "../../../src/plugins/registry.ts";
 import type { MessagingState } from "../../../src/plugins/view.ts";
 import { defaultSchema } from "../../../src/plugins/schema.ts";
-import { resolveProviders } from "../../../src/ticket-mode/providers.ts";
+import { resolveProviders } from "../../../src/ticket-mode/providers/providers.ts";
 import type { Fetch } from "../../src/api/request.ts";
 import type { PluginActionDone, PluginsAnswer, SecretDone } from "../../src/api/types.ts";
 import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";

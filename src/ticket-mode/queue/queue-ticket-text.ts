@@ -3,8 +3,8 @@
  * The three types sit apart from the queue so each of those modules stays within the public API a module may have.
  */
 import type { BlockerPullDeclared } from "../board-view/pull-declared.ts";
-import type { PlanStamp } from "../plan-stamp.ts";
-import type { TicketRead } from "../ticket-read.ts";
+import type { PlanStamp } from "../plan-claims/plan-stamp.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { find, replace, type Queue, type RunChoice } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";

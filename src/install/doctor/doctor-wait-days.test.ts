@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { boardKeyPath } from "../../ticket-mode/board-key.ts";
+import { boardKeyPath } from "../../ticket-mode/remote-access/board-key.ts";
 import { saveWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";
 import { emptyWaitDays, heldWaits, recordDay, type WaitDays } from "../../ticket-mode/wait-days/record.ts";
 import { at, holderAndWaiter } from "../../ticket-mode/wait-days/wait-days-fixture.ts";

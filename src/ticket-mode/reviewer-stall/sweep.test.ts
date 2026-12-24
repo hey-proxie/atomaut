@@ -7,12 +7,12 @@ import { test } from "node:test";
 import { paneProgress } from "../../../plugins/atomic-reviewer/progress.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { boardLogOf } from "../board-log-capture.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { reviewerPostsAs } from "../pool-standoff-fixture.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port.ts";
+import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { stallsPath } from "./record.ts";
 
 const HEAD = "h1";

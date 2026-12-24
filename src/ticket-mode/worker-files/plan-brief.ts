@@ -4,27 +4,27 @@
  * The planning brief: the brief of a run that plans one ticket, and of a batch of tickets planned together, with the repositories, claims and lessons it is given.
  */
 
-import type { DenyRule } from "../settings.ts";
-import { repoOfProject } from "../project-repo.ts";
-import type { Blocker, Ticket } from "../source.ts";
-import { claimsText, type HeldClaim } from "../path-claims.ts";
-import { closedWorkText, type KeptClosedWork } from "../closed-work-account.ts";
-import { quoted, connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
-import { PLANNER_SCOPE_RULE } from "../brief-scope.ts";
-import { PLANNER_TICKET_DECISIONS } from "../brief-decisions.ts";
-import { PLANNER_EVIDENCE_BUDGET_RULE } from "../evidence-budget.ts";
-import { BLOCKED_BY_RULE } from "../plan-blockers.ts";
-import { MOVE_RULE } from "../after-merge-move.ts";
+import type { DenyRule } from "../settings/settings.ts";
+import { repoOfProject } from "../ticket-picking/project-repo.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import { claimsText, type HeldClaim } from "../plan-claims/path-claims.ts";
+import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
+import { quoted, connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
+import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";
+import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
+import { PLANNER_EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
+import { BLOCKED_BY_RULE } from "../plan-claims/plan-blockers.ts";
+import { MOVE_RULE } from "../pool-ticket-text/after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
-import { OUTCOME_FILE, outcomeExamples } from "../outcome.ts";
+import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { lessonsText, type RepoLessons } from "../retro/lessons-brief.ts";
-import { findingsText, readLine, replanText, type Finding, type Replan } from "../brief-ticket-text.ts";
-import type { TicketRead } from "../ticket-read.ts";
-import type { CommentsRead } from "../ticket-comments.ts";
+import { findingsText, readLine, replanText, type Finding, type Replan } from "../brief-text/brief-ticket-text.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
 import { ORDER_FILE, QUESTION_FILE } from "./run-file-names.ts";
 import { PARENT_ONLY_PLAN, PATHS_RULE, PLANNER_DECISIONS } from "./planner-brief-rules.ts";
 import { filesText, parentText, replacedText, reposText, ticketCommentsText, type ParentTicket } from "./brief-sections.ts";
-import { instructionText } from "../instruction-text.ts";
+import { instructionText } from "../brief-text/instruction-text.ts";
 
 export type PlanBriefInputs = {
   ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket | null;

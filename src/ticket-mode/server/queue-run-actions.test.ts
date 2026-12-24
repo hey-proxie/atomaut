@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { logEvent } from "../queue/run-log.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { flakesPath, recordFlakes } from "../flakes.ts";
+import { flakesPath, recordFlakes } from "../pull-reading/flakes.ts";
 import { ticket, queueFinished, board } from "./board-fixture.ts";
 
 test("A11-257: /api/interventions answers the last 7 days and today's total, from the Needs-you cards and the fixes recorded", async () => {

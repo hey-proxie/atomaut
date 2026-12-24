@@ -12,7 +12,7 @@ import { approve, finish, markRunning, markStarting, planDone, recordPullStates,
 import { clearPartial, nextStepRuns, planStepsUnread, queueNextStep, recordPlanSteps } from "./queue-next-step.ts";
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "./queue-after-merge.ts";
 import { talk } from "./talk.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { choice, queuedA, ticket } from "./queue-fixture.ts";
 

@@ -1,5 +1,5 @@
 // @ts-check
-import type { Json } from "../local-http.ts";
+import type { Json } from "../board-routes/local-http.ts";
 import { deleteLesson, editLesson, type Lesson, LessonRefusal, readLessons, reposWithLessons } from "./lessons-store.ts";
 
 /** One repository's lessons, or why its file cannot be read. */

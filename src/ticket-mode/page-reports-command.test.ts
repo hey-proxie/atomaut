@@ -8,10 +8,10 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { boardKeyPath } from "./board-key.ts";
-import { browserSessionsPath } from "./browser-sessions.ts";
-import { EMPTY_REPORTS, withReport, type PageReport, type PageReportsFile } from "./page-reports.ts";
-import { pageReportsPath } from "./page-reports-file.ts";
+import { boardKeyPath } from "./remote-access/board-key.ts";
+import { browserSessionsPath } from "./remote-access/browser-sessions.ts";
+import { EMPTY_REPORTS, withReport, type PageReport, type PageReportsFile } from "./page-reports/page-reports.ts";
+import { pageReportsPath } from "./page-reports/page-reports-file.ts";
 import { answerOf, main, type PageReportsAnswer } from "./page-reports-command.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));

@@ -16,7 +16,7 @@ import { loadMarks, saveMarks } from "../board-filing/marks.ts";
 import { filingsRoute } from "../board-filing/route.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { RoundCause, RunEvent } from "../queue/run-log.ts";
-import { takeWorkersLogin } from "../reviewer-port.ts";
+import { takeWorkersLogin } from "../reviewer-port/reviewer-port.ts";
 import { syncDroppedRounds } from "./sweep.ts";
 
 const REPOSITORY = "example/app";

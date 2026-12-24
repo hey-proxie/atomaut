@@ -10,7 +10,7 @@ import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
 import type { CatalogPlugin, OnboardStep, OnboardStepDeps, PluginDeps, PluginSettings, StepResult } from "../../plugins/manifest.ts";
-import { type BlockReport, type Providers } from "../../ticket-mode/providers.ts";
+import { type BlockReport, type Providers } from "../../ticket-mode/providers/providers.ts";
 import { agentOrgHome } from "../paths.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
 import { type OnboardOptions, OnboardRefusal, type Session } from "./run-inputs.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { enqueue, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { eventLine, isStuck, report, verdicts, type ScenarioResult } from "./stuck-runs.ts";
 

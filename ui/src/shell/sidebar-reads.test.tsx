@@ -1,5 +1,5 @@
 import { render, waitFor } from "@testing-library/react";
-import { PAGE_NAMES } from "../../../src/ticket-mode/page-reports.ts";
+import { PAGE_NAMES } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { SIDEBAR_PAGE_READS, type SidebarPage } from "../../../src/ticket-mode/after-merge/sidebar-reads.ts";
 import { HERE, standFetch, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
 import { lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";

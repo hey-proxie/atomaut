@@ -2,7 +2,7 @@
 
 ## Context
 
-Step 3 of A11-160 moves the reviewer's GitHub calls and ticket mode's reads of a red check into `plugins/github`. Four things were still `gh` in core: the log of the job behind a failing check and the rerun of its failed jobs (`ticket-port/ci-reads.ts`, called from `ticket-mode/pool-checks.ts` through the pool's raw `gh`), the review claim, a commit status that says which instance is reviewing a head (`ticket-port/review-claim.ts`'s `claimEntriesOf` and `writeClaimStatus`, called by the atomic reviewer through `ReviewerBoard.gh` and `ghWith`), and the verdict door, the shell program a reviewer posts its verdict with (`src/reviewer/pr-review-verdict.sh`, ten `gh` calls). A plugin imports core's types only (ADR 0001), and core imports no plugin (A11-159's boundary test).
+Step 3 of A11-160 moves the reviewer's GitHub calls and ticket mode's reads of a red check into `plugins/github`. Four things were still `gh` in core: the log of the job behind a failing check and the rerun of its failed jobs (`ticket-port/ci-reads.ts`, called from `ticket-mode/pool-checks/pool-checks.ts` through the pool's raw `gh`), the review claim, a commit status that says which instance is reviewing a head (`ticket-port/review-claim.ts`'s `claimEntriesOf` and `writeClaimStatus`, called by the atomic reviewer through `ReviewerBoard.gh` and `ghWith`), and the verdict door, the shell program a reviewer posts its verdict with (`src/reviewer/pr-review-verdict.sh`, ten `gh` calls). A plugin imports core's types only (ADR 0001), and core imports no plugin (A11-159's boundary test).
 
 ## Decision
 
@@ -25,5 +25,5 @@ A generic `gh(args)` would keep GitHub's command language in core (ADR 0002). Re
 
 - `atomaut:plugins/github/`
 - `atomaut:src/plugins/contracts/code-host.ts`
-- `atomaut:src/ticket-mode/pool-checks.ts`
+- `atomaut:src/ticket-mode/pool-checks/pool-checks.ts`
 - `atomaut:plugins/atomic-reviewer/port.ts`

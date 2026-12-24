@@ -2,7 +2,7 @@
 // no-token: none -- an injected loader and stand-in plugin modules: no plugin is imported and no program runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PROVIDER_BLOCKS, providersOfText } from "../ticket-mode/providers.ts";
+import { PROVIDER_BLOCKS, providersOfText } from "../ticket-mode/providers/providers.ts";
 import { checkEnabled, checkPlugins, type HealthSources, loadPlugins, readPluginHealth } from "./health-read.ts";
 import type { PluginCheck, PluginDeps, PluginModule } from "./manifest.ts";
 import { defaultCatalog } from "./registry.ts";

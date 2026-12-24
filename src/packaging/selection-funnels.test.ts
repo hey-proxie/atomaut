@@ -32,7 +32,7 @@ const GRAPH_FILE = /^(src|plugins|scripts)\/.*\.(ts|tsx|mjs|js)$/;
 const NOT_RUNTIME = /\.test\.|(?:^|\/)(?:fixtures|fakes)\/|-fixture\.ts$|(?:^|\/)fake-[^/]*$/;
 
 const GATE_DIRECTORY = "src/ticket-mode/reviewer-gate/";
-const GATE_PORT = "src/ticket-mode/reviewer-port.ts";
+const GATE_PORT = "src/ticket-mode/reviewer-port/reviewer-port.ts";
 const GATE_SYNC = "src/reviewer/reviewer-gate-sync.ts";
 /** Row mode's `rows` contract, and the directory of its claim readings. */
 const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
@@ -42,7 +42,7 @@ const QUEUE_FILES = ["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
-  ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/outcome.ts"], ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
+  ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/ticket-source/outcome.ts"], ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
   ["src/commands.ts", "src/command-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tracker-writing.ts", "src/plugins/built-in.ts"],
   ["src/plugins/fakes/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner.ts"],
   ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
@@ -88,7 +88,7 @@ test("the reviewer gate reaches no module of row mode's `rows` or claim readings
 });
 
 test("the outcome file and ticket references reach neither the queue's entry module nor its run log", () => {
-  const chains = chainsFrom(forward, ["src/ticket-mode/outcome.ts", "src/ticket-mode/ticket-references.ts"], (path) => QUEUE_FILES.some((file) => file === path));
+  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts"], (path) => QUEUE_FILES.some((file) => file === path));
   assert.deepEqual(chains, [], `these chains bring the queue into every test of the outcome file:\n${chains.join("\n")}`);
 });
 
@@ -97,7 +97,7 @@ test("the command table reaches no file: its plugin programs are named by `plugi
 });
 
 test("the code host slot and the plugin fake reach neither the publish protocol, the outcome file nor the messaging files", () => {
-  const isHelperSource = (path: string): boolean => path === "src/ticket-mode/publish-protocol.ts" || path === "src/ticket-mode/outcome.ts" || path.startsWith("src/messaging/");
+  const isHelperSource = (path: string): boolean => path === "src/ticket-mode/brief-text/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/messaging/");
   const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/deps.ts"], isHelperSource);
   assert.deepEqual(chains, [], `these chains bring the helpers' modules into every plugin's test:\n${chains.join("\n")}`);
 });

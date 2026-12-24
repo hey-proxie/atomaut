@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { toolVersionAt, versionNameOf } from "../install/tool-copy/tool-versions.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { findBuild, locate, movedFromNext, servedCandidates } from "./ui-build.ts";
+import { findBuild, locate, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
 import { noBuildOf } from "./ui-server.ts";
 
 /** The page a build's root page sends the browser to, and that page's `<title>`, or null when the build has no such page. */

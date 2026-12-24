@@ -19,13 +19,13 @@ import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
 import { syncDeadBlockers } from "../dead-blockers/sweep.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { DO_NOT_QUEUE } from "../idle-fill/detect.ts";
-import { inWork, takenState } from "../pick-taken.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log } from "../pool-state.ts";
+import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log } from "../pool/pool-state.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { leftToAPersonBy, markQueuedBy, type QueuedOrigin } from "../queue/run-log.ts";
-import { claimantOf } from "../settings.ts";
-import type { Blocker, Ticket } from "../source.ts";
+import { claimantOf } from "../settings/settings.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { idleTooLong, observe, queued, READ_EVERY_MS, type Listed, type Reading, type Seen } from "./detect.ts";
 import { load, save } from "./store.ts";
 

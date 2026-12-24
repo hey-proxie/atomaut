@@ -6,9 +6,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
-import { outcomeWritten } from "./pool-outcome.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type HeldClaim } from "./path-claims.ts";
-import { FINDINGS_GIVEN_FILE, ORDER_FILE, QUESTION_FILE } from "./worker-files.ts";
+import { outcomeWritten } from "./pool-settle/pool-outcome.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type HeldClaim } from "./plan-claims/path-claims.ts";
+import { FINDINGS_GIVEN_FILE, ORDER_FILE, QUESTION_FILE } from "./worker-files/worker-files.ts";
 
 const PLANNED = { kind: "planned" };
 const SHELL_RUN: HeldClaim = { key: "A11-196", state: "running", paths: ["atomaut:ui/src/shell/App.tsx", "atomaut:ui/test/fixtures.ts"] };

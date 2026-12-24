@@ -8,14 +8,14 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { plannedStepsOf } from "../pool-plan-steps.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { isPlanning, messageOf, update } from "../pool-state.ts";
-import { recordClosedByBoard } from "../queue.ts";
+import { plannedStepsOf } from "../pool-ticket-text/pool-plan-steps.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { isPlanning, messageOf, update } from "../pool/pool-state.ts";
+import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { shortReason } from "../queue/run-log.ts";
-import type { PullState, Ticket, TicketSource } from "../source.ts";
-import { descriptionHash } from "../ticket-read.ts";
+import type { PullState, Ticket, TicketSource } from "../ticket-source/source.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { type CheckedRun, checkedRuns, earlierItem, isCheckedRunSignal, itemOf } from "./detect.ts";
 
 /** Where a line is said: the board's log. */

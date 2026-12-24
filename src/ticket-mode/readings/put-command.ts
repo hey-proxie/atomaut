@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../../lib/cli-flags.ts";
-import { readTicketSettings } from "../settings.ts";
+import { readTicketSettings } from "../settings/settings.ts";
 import { parseReadingText, READINGS_DIRECTORY } from "./reading.ts";
 
 const USAGE = "usage: reading:put --file=<path to a reading.json>";
