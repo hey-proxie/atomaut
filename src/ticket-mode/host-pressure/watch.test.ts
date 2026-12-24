@@ -339,7 +339,7 @@ test("HEY-351: what an ended command moved within the hold is counted once", asy
   host.put(...pane(FIRST, 10, { diskBytes: 5 * GB }), ...pane(SECOND, 20));
   await host.looks(11, () => move(host, 13, GB), IO_FULL);
   reap(host, 13);
-  await host.looks(5 * MINUTE_LOOKS - 10, () => {}, IO_FULL);
+  await host.looks(5 * MINUTE_LOOKS + 1 - 11, () => {}, IO_FULL);
   assert.equal(host.signals()[0]!.reason, "HEY-1 caused it (10.0 GB in 5 min while io full held 1 start), and no command of it runs that may be stopped");
 });
 
@@ -355,12 +355,12 @@ test("HEY-351: after the board stops a command, the parent that reaps it is not 
 test("HEY-351: a parent's own CPU time is counted in full while its children end, as the kernel keeps theirs apart", async () => {
   const host = rig();
   host.put(...pane(FIRST, 10, { cpuTicks: 450 }), ...pane(SECOND, 20));
-  let child = 13;
+  let childPid = 13;
   const grow = (): void => {
     const shell = host.table.get(12)!;
-    host.table.delete(child);
-    child += 100;
-    host.put({ ...shell, cpuTicks: shell.cpuTicks + 450 }, proc({ pid: child, ppid: 12, unit: FIRST, cpuTicks: 450 }));
+    host.table.delete(childPid);
+    childPid += 100;
+    host.put({ ...shell, cpuTicks: shell.cpuTicks + 450 }, proc({ pid: childPid, ppid: 12, unit: FIRST, cpuTicks: 450 }));
   };
   await host.looks(10 * MINUTE_LOOKS + 1, grow, CPU_SOME);
   assert.deepEqual(host.sent, ["SIGTERM 12"]);
