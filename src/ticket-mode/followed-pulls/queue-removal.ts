@@ -47,12 +47,15 @@ export function watchAt(kept: QueueWatch | undefined, head: string): QueueWatch 
 }
 
 /**
- * `record` with whether the newest removal at this head was a throw-out, which a later head is owed a place for.
+ * `record` with whether a later head is owed a place: the newest removal at this head was a throw-out. A head with no removal that is already on its way owes none, so that auto-merge a person turns off again stays off.
  * @param record the record at this head
- * @param queue what the merge queue did since the head last moved
+ * @param feedback what the look read, its merge queue included
  */
-export const notedRemoval = (record: QueueWatch, queue: PullQueue): QueueWatch =>
-  (queue.removals.length === 0 ? record : { ...record, thrownOut: ejectionOf(queue) !== null });
+export function notedRemoval(record: QueueWatch, feedback: PullFeedback): QueueWatch {
+  const queue = feedback.queue!;
+  if (queue.removals.length > 0) return { ...record, thrownOut: ejectionOf(queue) !== null };
+  return isOnItsWay(feedback) ? { ...record, thrownOut: false } : record;
+}
 
 /** The newest of the `removals` when it is the queue's own for failed checks, else null: a person's, and one for another reason, are not answered with a requeue. */
 export function ejectionOf({ removals }: PullQueue): QueueRemoval | null {

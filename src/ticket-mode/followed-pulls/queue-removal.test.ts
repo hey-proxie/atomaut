@@ -208,3 +208,14 @@ test("a record kept before the merge queue was recorded loads", async () => {
   await run.sweep();
   assert.equal(asks(run), 1);
 });
+
+test("a new head seen armed by someone else is not armed again once that is turned off", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  Object.assign(run.pull, { head: "h2", reviews: [approval("h2")], queue: { queued: false, removals: [] }, feedback: { armed: true } });
+  await run.sweep();
+  run.pull.feedback = { armed: false };
+  await run.sweep();
+  assert.equal(asks(run), 1);
+});

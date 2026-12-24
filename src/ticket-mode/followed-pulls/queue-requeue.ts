@@ -34,7 +34,7 @@ export async function watchQueue(ctx: PoolContext, url: string, { read, kept, re
   const { queue } = read.feedback;
   if (queue === undefined) return kept;
   const watch: Watch = { ctx, url, retryMs, look: { read, canAsk: ctx.codeHost.requestStackMerge !== undefined, now: ctx.now() } };
-  return withTold(await answered(watch, notedRemoval(watchAt(kept, read.state.head), queue)), watch.look);
+  return withTold(await answered(watch, notedRemoval(watchAt(kept, read.state.head), read.feedback)), watch.look);
 }
 
 /** The record after the reads and the ask that `watch` owes, from the `record` at this head. */

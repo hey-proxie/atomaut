@@ -166,7 +166,7 @@ function namedNote({ reason, actor }: QueueRemoval): string {
 export function rearmStep(pull: QueuePull, record: QueueHead, because: string): QueueStep {
   const blocked = noArmBecause(pull, record);
   if (blocked === null) return { do: "ask-arm-bot", record, because };
-  const rest = withoutKeys(record, "refused", "rearmAskedAt");
+  const rest = withoutKeys(record, "refused");
   const note = `removed from the merge queue: ${because}; not armed again: ${blocked}`;
   const kept = record.step === "held" && record.note !== undefined ? record.note : note;
   return answer({ ...rest, step: record.step === "held" ? "held" : "named", ...(startedRound(record) ? { roundEnded: true } : {}), note: kept }, [`${pull.url} was ${note}`]);
@@ -242,13 +242,14 @@ function onNeverRemoved(pull: QueuePull, known: QueueHead | undefined): QueueSte
  * A removal at a head the board already answered. It starts no second round, however often it repeats (A11-154), with one exception: a head answered with a re-arm that no round was started at (A11-295), whose next removal is answered as a first one is. The removals are counted, and
  * the {@link HOLD_AFTER}th for failed checks with no push between holds the pull request from the arm bot (a hold the code host refused is asked for again), naming the jobs of the newest removal's run. PURE.
  * @param pull the pull request, as the watch read it
- * @param known the record the entry holds for the head
+ * @param recorded the record the entry holds for the head; a removal since its ask of the arm bot shows that the ask armed it
  */
 
-function onRepeated(pull: QueuePull, known: QueueHead): QueueStep {
+function onRepeated(pull: QueuePull, recorded: QueueHead): QueueStep {
   const queue = queueOf(pull);
   const newest = queue.removals.at(-1)!;
   const count = failedCount(queue);
+  const known = count > recorded.removals ? withoutKeys(recorded, "rearmAskedAt") : recorded;
   if (known.step === "rearmed" && !startedRound(known)) return onRearmedWithoutRound({ pull, known, newest, count });
   if (count < HOLD_AFTER) return repeatedRest(pull, known, known.removals === count ? known : { ...known, removals: count });
   if (known.held === true && known.removals === count) return repeatedRest(pull, known, known);
@@ -274,7 +275,15 @@ function confirmStep(pull: QueuePull, record: QueueHead): QueueStep {
   if (pull.read.armed === true) return answer(withoutKeys(record, "rearmAskedAt"));
   const newest = queueOf(pull).removals.at(-1)!;
   const isDue = pull.read.armed === false && isFailedChecks(newest) && isByQueue(newest) && pull.now - rearmAskedAt >= ARM_CONFIRM_MS;
-  return isDue ? rearmStep(pull, record, ASKED_TO_NO_EFFECT) : answer(record);
+  return isDue ? secondAsk(pull, record) : answer(record);
+}
+
+/** The second ask of `pull`, or why it is not made. The `record` stays `rearmed` then, so that a removal which follows is still read and answered. */
+function secondAsk(pull: QueuePull, record: QueueHead): QueueStep {
+  const blocked = noArmBecause(pull, record);
+  if (blocked === null) return rearmStep(pull, record, ASKED_TO_NO_EFFECT);
+  const note = `removed from the merge queue: ${ASKED_TO_NO_EFFECT}; not armed again: ${blocked}`;
+  return answer({ ...withoutKeys(record, "rearmAskedAt"), note }, [`${pull.url} was ${note}`]);
 }
 
 /**

@@ -91,3 +91,26 @@ test("a new head after a removal is asked for once when it has been approved and
   await answerQueue(ctx, { ...entry, queueHeads: first }, [{ url: URL, read }]);
   assert.deepEqual(run.host.stackMerges.requests, [ARMED, ARMED]);
 });
+
+test("a removal after the last ask armed nothing is still read and answered, and the card is cleared once it is queued", async () => {
+  const { run, heads } = await rerunPassed();
+  run.clock.at += TEN_MINUTES;
+  const second = await watch(run, heads);
+  run.clock.at += TEN_MINUTES;
+  const spent = await watch(run, second);
+  const queued = await watch(run, spent, feedback({ queued: true, removals: [removal(0)] }, { armed: false }));
+  assert.equal(queued[URL]?.note, undefined);
+  const again = await answerQueue(run.ctx, entryWith(spent), [{ url: URL, read: outAt([removal(0), removal(1)]) }]);
+  assert.notEqual(again.feedback, null, "the second removal starts a round");
+});
+
+test("a removal that follows the ask is not taken for an ask that armed nothing", async () => {
+  const run = world();
+  const afterRound: QueueHead = { head: HEAD, step: "round", removals: 1, jobs: ["middleware"], roundStarted: true };
+  const asked = await watch(run, { [URL]: afterRound });
+  const roundAtWork = { ...entryWith(asked), outcome: { kind: "needs-human", reason: "?" } } as unknown as Entry;
+  const removed = (await answerQueue(run.ctx, roundAtWork, [{ url: URL, read: outAt([removal(0), removal(1)]) }])).heads;
+  run.clock.at += TEN_MINUTES;
+  await watch(run, removed, outAt([removal(0), removal(1)]));
+  assert.deepEqual(run.host.stackMerges.requests, [ARMED]);
+});
