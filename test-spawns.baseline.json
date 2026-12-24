@@ -187,7 +187,6 @@
     "src/packaging/suite-slot-ceiling.test.ts",
     "src/packaging/suite-slot-hold.test.ts",
     "src/packaging/suite-slot-refused.test.ts",
-    "src/packaging/suite-slot-signal.test.ts",
     "src/packaging/suite-slot-waiting.test.ts",
     "src/packaging/suite-slots.test.ts",
     "src/packaging/survey-helper.test.ts",
