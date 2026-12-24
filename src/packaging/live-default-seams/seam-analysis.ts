@@ -2,7 +2,7 @@
  * The AST analysis behind the live default seam guard: every defaulted spawn seam of the tool's scripts, whether it is live, the carriers that reach a live seam, and every test call that reaches one uninjected.
  */
 import ts from "typescript";
-import { dirname, join, normalize } from "node:path";
+import { homeOf, linksOf, starsOf, type Home, type Linked, type Links } from "./name-homes.ts";
 
 /** The one command name this guard is about, assembled so that this guard's own text never spells a spawn of it. */
 export const GH = ["g", "h"].join("");
@@ -10,7 +10,8 @@ export const GH = ["g", "h"].join("");
 type Source = { path: string; text: string };
 type FunctionLike = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 type Functions = Map<string, { node: FunctionLike; exported: boolean }>;
-type Module = { file: string; sf: ts.SourceFile; fns: Functions };
+type Module = Linked & { file: string; sf: ts.SourceFile; fns: Functions };
+type Modules = Map<string, Module>;
 type Seam = {
   file: string; fn: string; line: number; key: string; dflt: string;
   shape: "destructured" | "positional" | "body-destructured" | "alias" | "nullish"; index?: number; live?: boolean;
@@ -19,7 +20,6 @@ type Seam = {
 };
 type Carrier = { file: string; fn: string; calls: string; key: string };
 type Finding = { test: string; line: number; fn: string; via: string };
-type Imported = Map<string, { file: string; name: string }>;
 
 const parse = (source: Source) => ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true,
   source.path.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS);
@@ -40,6 +40,9 @@ const passesKeyByName = (arg: ts.Expression, key: string) => ts.isObjectLiteralE
   && arg.properties.some((p) => ts.isSpreadAssignment(p)
     || ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && p.name.getText() === key));
 
+/** The names a function gives the object of seams its own caller handed it: passing one on injects whatever that caller injected. */
+const HANDED_ON = /^(deps|options|opts|collaborators)$/;
+
 /** What a default named `name` reaches: the machine through a live root, `gh` (or any program) through a module function that spawns, or nothing (null). */
 type ReachOf = (name: string) => Seam["reach"] | null;
 
@@ -55,12 +58,12 @@ const spendKey = (file: string, fn: string, name: string) => `${file}::${fn}::${
 export function liveSeamFindings({ scripts, tests }: { scripts: Source[]; tests: Source[] }) {
   const modules = modulesOf(scripts);
   const list = [...modules.values()];
-  const seams = list.flatMap(seamsOf);
-  const spends = propagateSpends(list, directSpends(list));
+  const seams = list.flatMap((mod) => seamsOf(modules, mod));
+  const spends = propagateSpends(modules, directSpends(list));
   classifySeams(seams, spends);
   const live = seams.filter((s) => s.live);
   const carriers = findCarriers(modules, live);
-  return { seams, live, carriers, ...findTestCalls(tests, live, carriers) };
+  return { seams, live, carriers, ...findTestCalls({ tests, modules, live, carriers }) };
 }
 
 function classifySeams(seams: Seam[], spends: Set<string>): void {
@@ -70,10 +73,11 @@ function classifySeams(seams: Seam[], spends: Set<string>): void {
   }
 }
 
-function modulesOf(scripts: Source[]): Map<string, Module> {
+function modulesOf(scripts: Source[]): Modules {
   return new Map(scripts.map((script) => {
     const sf = parse(script);
-    return [script.path, { file: script.path, sf, fns: topLevel(sf) }];
+    const fns = topLevel(sf);
+    return [script.path, { file: script.path, sf, fns, declares: (name) => fns.has(name), links: linksOf(sf, script.path), stars: starsOf(sf, script.path) }];
   }));
 }
 
@@ -87,37 +91,45 @@ function reachAfterSpends(seam: Seam, spends: Set<string>): Seam["reach"] {
   return spends.has(spendKey(seam.file, seam.fn, seam.key)) ? "gh" : seam.reach;
 }
 
+/** What a scan of the tests reads: the tests, the modules they import, the live seams, and the functions that call one uninjected. */
+type TestScan = { tests: Source[]; modules: Modules; live: Seam[]; carriers: Carrier[] };
+
 /**
  * Every test call to a live seam's function or a carrier, and which of them reach it uninjected.
- * @param tests the test files
- * @param live the live seams
- * @param carriers the functions that call a live seam's function without injecting it
+ * @param given what the scan reads
+ * @param given.tests the test files
+ * @param given.scan the modules the tests import, and the live seams and carriers looked for
  */
-function findTestCalls(tests: Source[], live: Seam[], carriers: Carrier[]): { findings: Finding[]; examined: number } {
+function findTestCalls({ tests, ...scan }: TestScan): { findings: Finding[]; examined: number } {
   const findings: Finding[] = [];
   let examined = 0;
-  for (const testFile of tests) examined += scanTestFile({ testFile, live, carriers, findings });
+  for (const testFile of tests) examined += scanTestFile(testFile, scan, findings);
   return { findings, examined };
 }
 
-function scanTestFile({ testFile, live, carriers, findings }: { testFile: Source; live: Seam[]; carriers: Carrier[]; findings: Finding[] }): number {
+function scanTestFile(testFile: Source, scan: Omit<TestScan, "tests">, findings: Finding[]): number {
   const sf = parse(testFile);
-  const imported = importsOf(sf, testFile.path);
+  const imported = linksOf(sf, testFile.path);
   let examined = 0;
   callsUnder(sf).forEach((call) => {
-    examined += scanCall({ call, sf, testFile, imported, live, carriers, findings });
+    const reached = callReach(call, imported, scan);
+    const at = { test: testFile.path, line: lineOf(sf, call) };
+    findings.push(...reached.uninjected.map((found) => ({ ...at, ...found })));
+    examined += reached.examined;
   });
   return examined;
 }
 
-function scanCall({ call, sf, testFile, imported, live, carriers, findings }: { call: ts.CallExpression; sf: ts.SourceFile; testFile: Source; imported: Imported; live: Seam[]; carriers: Carrier[]; findings: Finding[] }): number {
-  const target = imported.get(call.expression.getText());
-  if (!target) return 0;
+function callReach(call: ts.CallExpression, imported: Links, { modules, live, carriers }: Omit<TestScan, "tests">): { examined: number; uninjected: { fn: string; via: string }[] } {
+  const link = imported.get(call.expression.getText());
+  const target = link === undefined ? null : homeOf(modules, link);
+  if (target === null) return { examined: 0, uninjected: [] };
   const seams = live.filter((s) => s.file === target.file && s.fn === target.name);
   const via = carriers.filter((k) => k.file === target.file && k.fn === target.name);
-  seams.filter((s) => !injects(call, s)).forEach((seam) => findings.push({ test: testFile.path, line: lineOf(sf, call), fn: seam.fn, via: `${seam.key} (${seam.shape})` }));
-  via.forEach((k) => findings.push({ test: testFile.path, line: lineOf(sf, call), fn: k.fn, via: `carrier of ${k.calls}` }));
-  return seams.length + via.length;
+  return { examined: seams.length + via.length, uninjected: [
+    ...seams.filter((s) => !injects(call, s)).map((s) => ({ fn: s.fn, via: `${s.key} (${s.shape})` })),
+    ...via.map((k) => ({ fn: k.fn, via: `carrier of ${k.calls}` })),
+  ] };
 }
 
 function callsUnder(node: ts.Node): ts.CallExpression[] {
@@ -133,30 +145,10 @@ function injects(call: ts.CallExpression, seam: Seam): boolean {
   if (seam.shape === "positional") return call.arguments.length > (seam.index ?? 0);
   if (seam.shape === "nullish") {
     const arg = call.arguments[seam.index ?? 0];
-    return arg !== undefined && (ts.isSpreadElement(arg) || /^(deps|options|opts)$/.test(identifierText(arg) ?? "") || passesKeyByName(arg, seam.key));
+    return arg !== undefined && (ts.isSpreadElement(arg) || HANDED_ON.test(identifierText(arg) ?? "") || passesKeyByName(arg, seam.key));
   }
-  return call.arguments.some((a) => ts.isSpreadElement(a) || /^(deps|options|opts)$/.test(identifierText(a) ?? "")
+  return call.arguments.some((a) => ts.isSpreadElement(a) || HANDED_ON.test(identifierText(a) ?? "")
     || passesKeyByName(a, seam.key));
-}
-
-/**
- * A test's relative named imports: local name -> the repo-relative file and exported name.
- * @param sf the test file's parsed source
- * @param testPath the test file's path
- */
-function importsOf(sf: ts.SourceFile, testPath: string): Imported {
-  const imported: Imported = new Map();
-  for (const st of sf.statements) addImportsOf(st, testPath, imported);
-  return imported;
-}
-
-function addImportsOf(st: ts.Statement, testPath: string, imported: Imported): void {
-  const bindings = ts.isImportDeclaration(st) ? st.importClause?.namedBindings : undefined;
-  if (!bindings || !ts.isNamedImports(bindings)) return;
-  const spec = (st as ts.ImportDeclaration).moduleSpecifier.getText().slice(1, -1);
-  if (!spec.startsWith(".")) return;
-  const file = normalize(join(dirname(testPath), spec));
-  for (const e of bindings.elements) imported.set(e.name.text, { file, name: (e.propertyName ?? e.name).text });
 }
 
 /**
@@ -176,7 +168,7 @@ function findCarriers(modules: Map<string, Module>, live: Seam[]): Carrier[] {
  * @param modules the modules whose functions are read
  * @param spends the names that spend so far
  */
-function propagateSpends(modules: Module[], spends: Set<string>): Set<string> {
+function propagateSpends(modules: Modules, spends: Set<string>): Set<string> {
   let grew = true;
   while (grew) grew = propagateOnce(modules, spends);
   return spends;
@@ -187,9 +179,9 @@ function propagateSpends(modules: Module[], spends: Set<string>): Set<string> {
  * @param modules the modules whose functions are read
  * @param spends the names that spend so far
  */
-function propagateOnce(modules: Module[], spends: Set<string>): boolean {
-  const added = modules.flatMap((mod) => [...mod.fns].flatMap(([fn, { node }]) => namesIn(node)
-    .filter((name) => !spends.has(spendKey(mod.file, fn, name)) && handsOnToSpender({ mod, node, name, spends }))
+function propagateOnce(modules: Modules, spends: Set<string>): boolean {
+  const added = [...modules.values()].flatMap((mod) => [...mod.fns].flatMap(([fn, { node }]) => namesIn(node)
+    .filter((name) => !spends.has(spendKey(mod.file, fn, name)) && handsOnToSpender({ modules, file: mod.file, node, name, spends }))
     .map((name) => spendKey(mod.file, fn, name))));
   for (const key of added) spends.add(key);
   return added.length > 0;
@@ -198,19 +190,27 @@ function propagateOnce(modules: Module[], spends: Set<string>): boolean {
 /**
  * Does `node` hand `name` on to a module function that spends GH through what it receives?
  * @param options the call's module, function, name and the spending names
- * @param options.mod the module the function is in
+ * @param options.modules the modules the callee is looked up in
+ * @param options.file the module the function is in
  * @param options.node the function that hands the name on
  * @param options.name the name handed on
  * @param options.spends the names that spend so far
  */
-function handsOnToSpender({ mod, node, name, spends }: { mod: Module; node: FunctionLike; name: string; spends: Set<string> }): boolean {
+function handsOnToSpender({ modules, file, node, name, spends }: { modules: Modules; file: string; node: FunctionLike; name: string; spends: Set<string> }): boolean {
   return callsUnder(node).some((call) => {
-    const callee = call.expression.getText();
-    const target = mod.fns.get(callee);
-    if (!target) return false;
-    const received = namesReceived(call, name, target.node);
-    return received.some((r) => spends.has(spendKey(mod.file, callee, r)));
+    const target = functionNamed(modules, { file, name: call.expression.getText() });
+    return target !== null && namesReceived(call, name, target.node).some((r) => spends.has(spendKey(target.file, target.name, r)));
   });
+}
+
+/**
+ * The function a name means where it is used: its home and its node, or null for a name that is no function of the tool's.
+ * @param modules the modules it is looked up in
+ * @param from the name, and the module it is used in
+ */
+function functionNamed(modules: Modules, from: Home): (Home & { node: FunctionLike }) | null {
+  const home = homeOf(modules, from);
+  return home === null ? null : { ...home, node: modules.get(home.file)!.fns.get(home.name)!.node };
 }
 
 /** The names `callee` receives when `call` hands it `name`: as a property or shorthand, or positionally. */
@@ -285,10 +285,13 @@ function kindAfterCall(call: ts.CallExpression, kind: string | null): string | n
   return first && ts.isStringLiteralLike(first) && kind !== "generic" ? first.text : "generic";
 }
 
-function seamsOf(mod: Module): Seam[] {
-  const machine = machineFunctions(mod);
-  const reachOf: ReachOf = (name) => (LIVE_ROOTS.has(name) || machine.has(name) ? "machine"
-    : mod.fns.has(name) && spawnKind(mod.fns.get(name)!.node) !== null ? "gh" : null);
+function seamsOf(modules: Modules, mod: Module): Seam[] {
+  const machine = new Set([...machineFunctions(mod), ...importedMachineNames(modules, mod)]);
+  const reachOf: ReachOf = (name) => {
+    if (LIVE_ROOTS.has(name) || machine.has(name)) return "machine";
+    const dflt = functionNamed(modules, { file: mod.file, name });
+    return dflt !== null && spawnKind(dflt.node) !== null ? "gh" : null;
+  };
   return [...mod.fns].flatMap(([fn, { node }]) =>
     [...parameterSeams({ mod, fn, node, reachOf }), ...bodySeams({ mod, fn, node, reachOf }), ...nullishSeams({ mod, fn, node, machine })]);
 }
@@ -410,6 +413,18 @@ function machineFunctions(mod: Module): Set<string> {
   let grew = true;
   while (grew) grew = addMachineRound(mod, machine);
   return machine;
+}
+
+/**
+ * The names `mod` imports for functions that reach the machine in the module that declares them.
+ * @param modules the modules the names are looked up in
+ * @param mod the module that imports them
+ */
+function importedMachineNames(modules: Modules, mod: Module): string[] {
+  return [...mod.links.keys()].filter((name) => {
+    const home = mod.declares(name) ? null : homeOf(modules, { file: mod.file, name });
+    return home !== null && machineFunctions(modules.get(home.file)!).has(home.name);
+  });
 }
 
 function addMachineRound(mod: Module, machine: Set<string>): boolean {

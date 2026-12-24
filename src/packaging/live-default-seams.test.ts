@@ -47,7 +47,7 @@
  *    `const { run = defaultRun } = snapshotDeps` where `snapshotDeps` is `...snapshotDeps` of `deps`
  *    (`board-snapshot.ts`). The body-default rule reads only a destructure of a parameter.
  * 3. **A call through a renamed local** (`const f = imported; f()`), a dynamic `import()`, or a package-specifier
- *    import. Imports are resolved by relative path only.
+ *    import. Imports and re-exports are followed by relative path only (`live-default-seams/name-homes.ts`).
  * 4. **An injected value that is itself live**, such as a test passing `{ run: defaultRun }` it imported.
  * 5. **A nullish default read off anything but a positional parameter**, such as `pluginsApi`'s `seam.deps ?? ...`, where
  *    `seam` is destructured from its options. The refusal in `realExec` (`src/plugins/real-seams.ts`) is what stops a
@@ -147,6 +147,24 @@ test("A11-279 POSITIVE CONTROL: a nullish default to a function that builds the 
   assert.deepEqual(live.map((seam) => `${seam.fn} ${seam.key} ${seam.reach}`), ["writePlan outgoing machine", "probe exec machine"]);
 });
 
+/** The shapes a split file takes: the default, the helper it is handed to and the machine function each in a module of their own, and an entry that only re-exports, which is what the test imports. */
+const SPLIT_FIXTURE = {
+  scripts: [
+    { path: "src/split.ts", text: `export { readSplit } from "./split/reads.ts";\nexport * from "./split/probes.ts";` },
+    { path: "src/split/runner.ts", text: `import { execFileSync } from "node:child_process";\nexport const defaultRun = (cmd, args) => execFileSync(cmd, args);\nexport const machineRun = (args) => realExec("tailscale", args);` },
+    { path: "src/split/page.ts", text: `export function pageOf({ run }) { return run("${GH}", ["api"]); }` },
+    { path: "src/split/reads.ts", text: `import { defaultRun as spawned } from "./runner.ts";\nimport { pageOf } from "./page.ts";\nexport function readSplit({ run = spawned } = {}) { return pageOf({ run }); }` },
+    { path: "src/split/probes.ts", text: `import { machineRun } from "./runner.ts";\nexport function probeSplit(run = machineRun) { return run(["status"]); }` },
+  ],
+  tests: [{ path: "src/split.test.ts", text: `import { readSplit, probeSplit } from "./split.ts";\nreadSplit();\nreadSplit({ run: stub });\nprobeSplit();\nprobeSplit(stub);` }],
+};
+
+test("POSITIVE CONTROL: a default, a helper and a machine function in modules of their own are still found, through an entry that only re-exports them", () => {
+  const { findings, live } = liveSeamFindings(SPLIT_FIXTURE);
+  assert.deepEqual(live.map((seam) => `${seam.file} ${seam.fn} ${seam.reach}`), ["src/split/reads.ts readSplit gh", "src/split/probes.ts probeSplit machine"]);
+  assert.deepEqual(findings.map((f) => `${f.line}:${f.fn}`), ["2:readSplit", "4:probeSplit"], "the uninjected calls, and not the injected ones (lines 3 and 5)");
+});
+
 test("#1401 THE LIVE ASSERTION: no test in the tree calls a live default seam without injecting it", () => {
   const { findings, live } = liveSeamFindings(realTree());
   assert.deepEqual(live.filter((seam) => seam.reach === "gh").map((seam) => `${seam.file} ${seam.fn}`), [], "a live default seam is back in the tree: a `gh` spawn belongs in plugins/github, behind the code host");
@@ -161,7 +179,7 @@ test("#1401 POPULATION CONTROL: named seams from the enumeration are classified 
   const expectedLive: Array<[string, string, string]> = [
   ];
   for (const [file, fn, why] of expectedLive) assert.ok(isLive(file, fn), `${file} ${fn} should be live: ${why}`);
-  assert.ok(seams.some((s) => s.file === "src/prune-worktrees.ts" && s.fn === "pruneWorktrees" && !s.live),
+  assert.ok(seams.some((s) => s.file === "src/lib/worktree-git.ts" && s.fn === "cleanliness" && !s.live),
     "and a seam that spawns only git is collected but not live");
   assert.ok(live.some((s) => s.file === "src/plugins/cli.ts" && s.fn === "writePlan" && s.key === "outgoing" && s.shape === "nullish" && s.reach === "machine"),
     "A11-279: writePlan's `deps.outgoing ?? loadOutgoing`, the seam a test took the agents host's serves off through, is a live machine seam");
