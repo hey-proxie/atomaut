@@ -20,6 +20,12 @@ const BEFORE = "Rework the merge flow.";
 
 type Reads = { changedSince: number[]; stateTypes: string[][]; texts: string[][] };
 
+async function plainStateAfterRefresh(over: Partial<TicketSource>): Promise<string | undefined> {
+  const { refresh, entry } = board(over);
+  await refresh();
+  return entry(PLAIN).trackerState;
+}
+
 /** A board of two finished runs, over a fake tracker whose reads are counted, and can be failed or followed by a change. `over` replaces reads of the tracker; `isPlainFinished` false leaves the second run queued. */
 function board(over: Partial<TicketSource> = {}, { isPlainFinished = true }: Readonly<{ isPlainFinished?: boolean }> = {}) {
   const clock = { ms: 60 * MINUTE };
@@ -168,8 +174,6 @@ test("HEY-288: a tracker whose reads are methods of its own object is read throu
         return new Map(keys.map((key) => [key, this.type]));
       },
     };
-    const { refresh, entry } = board(own);
-    await refresh();
-    assert.equal(entry(PLAIN).trackerState, "started");
+    assert.equal(await plainStateAfterRefresh(own), "started");
   }
 });

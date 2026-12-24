@@ -11,7 +11,7 @@ import { log } from "../pool-state.ts";
 import type { TextsRead } from "../start-order/follow-priority.ts";
 
 /** How far before the last good refresh's start the changes are asked from: it covers a host clock that differs from the tracker's, and one missed refresh. */
-export const CHANGE_OVERLAP_MS = 5 * 60_000;
+const CHANGE_OVERLAP_MS = 5 * 60_000;
 const FULL_READ_MS = DEFAULT_RECONCILE_MINUTES * 60_000;
 
 /** What was read of the tickets, by key. A full read starts a new one, so a slower read of before it cannot write into it. */
@@ -96,9 +96,12 @@ export async function beginTrackerPass(ctx: PoolContext): Promise<TrackerPass> {
 }
 
 function passThrough(source: TicketSource): TrackerPass {
-  const { texts } = source;
-  return { states: source.stateTypes?.bind(source), texts: texts && ((keys) => texts(keys)), finish: () => {} };
+  const { texts, stateTypes } = boundReads(source);
+  return { states: stateTypes, texts: texts && ((keys) => texts(keys)), finish: () => {} };
 }
+
+/** The reads of `source`, each still called on it. */
+const boundReads = (source: TicketSource): Pick<TicketSource, "stateTypes" | "texts"> => ({ stateTypes: source.stateTypes?.bind(source), texts: source.texts?.bind(source) });
 
 function memoryOf(ctx: PoolContext): TicketMemory {
   const memory = MEMORIES.get(ctx) ?? new TicketMemory();
@@ -108,17 +111,14 @@ function memoryOf(ctx: PoolContext): TicketMemory {
 
 /** The reads of the refresh that started at `startedAt`, answered from `memory` where it can, else by the reads of `source`. `isQueried` is false when the tracker could not say what changed. */
 function passOver(source: TicketSource, memory: TicketMemory, { startedAt, isQueried }: Readonly<{ startedAt: number; isQueried: boolean }>): TrackerPass {
-  const stateTypes = source.stateTypes?.bind(source);
-  const { texts } = source;
+  const { texts, stateTypes } = boundReads(source);
   let succeeded = isQueried;
   const { held, updatedAt } = memory.reads();
   const failed = (): void => { succeeded = false; };
   return {
     states: stateTypes && ((keys) => readChanged(keys, { held: held.states, updatedAt, read: stateTypes, failed })),
     texts: texts && ((keys, unfinished) => readChanged(keys, { held: held.texts, updatedAt, read: texts, failed, always: unfinished })),
-    finish: () => {
-      if (succeeded) memory.succeededFrom(startedAt);
-    },
+    finish: () => { if (succeeded) memory.succeededFrom(startedAt); },
   };
 }
 
