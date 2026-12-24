@@ -66,7 +66,7 @@ async function placed(ctx: PoolContext, { url, key }: { url: string; key: string
 
 /** Drop the record of `ctx` on the merged pull request at `url`, telling a person first when a review's hold did not take. */
 async function forgetMerged(ctx: PoolContext, url: string): Promise<void> {
-  if (recordedHolds(ctx.settings.stateDir)?.[url]?.review !== undefined) await tellIfMergedSentBack(ctx, url);
+  if (recordedHolds(ctx.settings.stateDir)?.[url]?.review !== undefined && !(await tellIfMergedSentBack(ctx, url))) return;
   amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
 }
 

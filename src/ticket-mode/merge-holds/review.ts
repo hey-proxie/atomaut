@@ -11,7 +11,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { accountNameOf, isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { reviewHoldLine, type Hold, type ReviewHold } from "./decide.ts";
 import { reviewHeldPulls, sentBackBy, tellIfMergedSentBack, trustedVerdictsAt, writeReviewHoldSignals } from "./review-told.ts";
 import { amendHolds, recordedHolds } from "./store.ts";
@@ -22,7 +22,7 @@ export async function reconcileReviewHold(ctx: PoolContext, url: string, state: 
   if (ctx.codeHost.holdFromQueue === undefined) return;
   const held = recordedHolds(ctx.settings.stateDir);
   if (held === null) return;
-  if (await recordedReview(ctx, url, { state, known: held[url] })) await follow(ctx);
+  if (await changedReview(ctx, url, { state, known: held[url] })) await follow(ctx);
 }
 
 /** Have the code host of `ctx` follow what was just recorded, and bring the items a person sees up to date. */
@@ -31,12 +31,12 @@ async function follow(ctx: PoolContext): Promise<void> {
   writeReviewHoldSignals(ctx);
 }
 
-/** Bring the record of `url` on `ctx`, `known` until now, to what its review wants by `state`, and answer whether a review's hold is, or was until now, on it. */
-async function recordedReview(ctx: PoolContext, url: string, { state, known }: Readonly<{ state: ReviewState; known: Hold | undefined }>): Promise<boolean> {
+/** Bring the record of `url` on `ctx`, `known` until now, to what its review wants by `state`, and answer whether the record changed. */
+async function changedReview(ctx: PoolContext, url: string, { state, known }: Readonly<{ state: ReviewState; known: Hold | undefined }>): Promise<boolean> {
   const wanted = sentBackBy(ctx, url, state) ?? rereviewOf(ctx, url, state);
-  if (wanted !== null) return isRecorded(known, wanted) || recordHold(ctx, url, { wanted, known });
-  if (known?.review === undefined) return false;
-  if (isEnded(ctx, url, state)) dropReview(ctx, url);
+  if (wanted !== null) return !isRecorded(known, wanted) && recordHold(ctx, url, { wanted, known });
+  if (known?.review === undefined || !isEnded(ctx, url, { state, held: known.review })) return false;
+  dropReview(ctx, url);
   return true;
 }
 
@@ -50,10 +50,17 @@ function rereviewOf(ctx: PoolContext, url: string, { head, reviews }: ReviewStat
   return wasApproved ? { head, by: null } : null;
 }
 
-/** Whether what held `url` has been answered at the head of `state`, given that no block stands there: the reviewer approved it, or the approval carried to it on `ctx`, or a person dismissed the review. A push alone ends nothing. */
-function isEnded(ctx: PoolContext, url: string, state: ReviewState): boolean {
-  return reviewVerdict(state.reviews, state.head) === "convinced" || ctx.reviewerMemory.carried.has(`${url}@${state.head}`)
-    || trustedVerdictsAt(state, state.head).some((review) => review.state === "DISMISSED");
+/** Whether the `held` reason of `url` has been answered at the head of `state`, given that no block stands there: the reviewer approved it or the approval carried to it on `ctx`, or whoever blocked has answered. A push alone ends nothing. */
+function isEnded(ctx: PoolContext, url: string, { state, held }: Readonly<{ state: ReviewState; held: ReviewHold }>): boolean {
+  return reviewVerdict(state.reviews, state.head) === "convinced" || ctx.reviewerMemory.carried.has(`${url}@${state.head}`) || isAnsweredByBlocker(state, held);
+}
+
+/** Whether who blocked at `head`, `by`, approved the head of `state`, or a person dismissed that review and no other block stands where it was. A re-review, which nobody blocked, ends with a dismissal of the reviewer's at `head`. */
+function isAnsweredByBlocker(state: ReviewState, { head, by }: ReviewHold): boolean {
+  const isTheirs = (author: string): boolean => (by === null ? isReviewerAuthor(author) : accountNameOf(author) === accountNameOf(by));
+  const verdicts = trustedVerdictsAt(state, head);
+  const isDismissed = verdicts.some((review) => isTheirs(review.author) && review.state === "DISMISSED") && !verdicts.some((review) => review.state === "CHANGES_REQUESTED");
+  return isDismissed || (by !== null && trustedVerdictsAt(state, state.head).some((review) => isTheirs(review.author) && review.state === "APPROVED"));
 }
 
 /** Record the `wanted` hold on `url`, `known` until now, on the board `ctx`, and answer whether it was: one the board holds for nothing yet is recorded only while it is queued or armed. */
@@ -68,7 +75,6 @@ async function recordHold(ctx: PoolContext, url: string, { wanted, known }: Read
 
 /** Whether the pull request at `url` is in the merge queue or armed to enter it, by the code host of `ctx`. One that cannot be read may be, so it counts; one that has merged is told and does not. */
 async function isOnItsWay(ctx: PoolContext, url: string): Promise<boolean> {
-  ctx.codeHost.refreshPull?.(url);
   const read = await attemptAsync(async () => ctx.codeHost.readPullRecord?.(url));
   if (!read.ok || !read.value) return true;
   if (read.value.state === "merged") await tellIfMergedSentBack(ctx, url);
@@ -81,18 +87,27 @@ function dropReview(ctx: PoolContext, url: string): void {
   log(`${url}: its review holds it from the merge queue no more`);
 }
 
-/** The end of the review's hold on the pull request at `url`, which is `state` now, on `ctx`: a merge is told when its review had asked for changes, and the reason goes. */
-export async function settleClosedReviewHold(ctx: PoolContext, url: string, state: string): Promise<void> {
-  if (state === "MERGED") await tellIfMergedSentBack(ctx, url);
-  if (recordedHolds(ctx.settings.stateDir)?.[url]?.review === undefined) return;
-  dropReview(ctx, url);
-  await follow(ctx);
+/** The end of the review's hold on the pull request at `url`, which is `state` now, on `ctx`: a merge is told when its review had asked for changes, and the reason goes. False when the merge could not be read, so it is asked again. */
+export async function settleClosedReviewHold(ctx: PoolContext, url: string, state: string): Promise<boolean> {
+  if (state === "MERGED" && !(await tellIfMergedSentBack(ctx, url))) return false;
+  if (recordedHolds(ctx.settings.stateDir)?.[url]?.review !== undefined) {
+    dropReview(ctx, url);
+    await follow(ctx);
+  }
+  return true;
 }
 
-/** End every review's hold on `ctx`, a board with no reviewer to answer one. */
+/** Once a pass on `ctx`: ask again for any review's hold the code host refused, and bring the items a person sees up to date. */
+export async function retryReviewHolds(ctx: PoolContext): Promise<void> {
+  const holds = Object.values(recordedHolds(ctx.settings.stateDir) ?? {});
+  if (holds.some(({ review, refused }) => review !== undefined && refused === true)) await sweepAfterRunning(ctx);
+  writeReviewHoldSignals(ctx);
+}
+
+/** End every review's hold on `ctx` when the board has no reviewer configured to answer one. A reviewer that is required and cannot start ends none. */
 export async function endReviewHolds(ctx: PoolContext): Promise<void> {
   const held = reviewHeldPulls(ctx.settings.stateDir);
-  if (held.length === 0) return;
+  if (ctx.reviewerState !== "none" || held.length === 0) return;
   for (const url of held) dropReview(ctx, url);
   await follow(ctx);
 }

@@ -29,17 +29,17 @@ const VERDICT_STATES: ReadonlySet<string> = new Set(["APPROVED", "CHANGES_REQUES
 /** The pull requests a review holds, by the record in `stateDir`. */
 export const reviewHeldPulls = (stateDir: string): string[] => Object.entries(recordedHolds(stateDir) ?? {}).flatMap(([url, hold]) => (hold.review === undefined ? [] : [url]));
 
-/** Tell a person when the pull request at `url`, which the code host of `ctx` says has merged, was sent back at the head it merged at. */
-export async function tellIfMergedSentBack(ctx: PoolContext, url: string): Promise<void> {
+/** Tell a person when the pull request at `url`, which the code host of `ctx` says has merged, was sent back at the head it merged at. False when that could not be read. */
+export async function tellIfMergedSentBack(ctx: PoolContext, url: string): Promise<boolean> {
   const read = await attemptAsync(async () => ({ state: await ctx.codeHost.readReviewState(url), merge: await ctx.codeHost.readPullMerge?.(url) }));
-  if (!read.ok || read.value.state === null) {
-    log(`${url}: it has merged, and whether its review had asked for changes could not be read`);
-    return;
+  if (!read.ok || read.value.state === null || read.value.merge === null) {
+    log(`${url}: it has merged, and its review or its merge commit could not be read, so it is asked again`);
+    return false;
   }
   const { state, merge } = read.value;
   const block = sentBackBy(ctx, url, state);
-  if (block === null) return;
-  writeReviewHoldSignals(ctx, mergedSignal({ url, block, commit: merge?.mergeCommit, now: ctx.now() }));
+  if (block !== null) writeReviewHoldSignals(ctx, mergedSignal({ url, block, commit: merge?.mergeCommit, now: ctx.now() }));
+  return true;
 }
 
 /** The item for the pull request at `url`, merged as `commit` at `now` though `block` stood against it. PURE. */

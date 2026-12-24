@@ -12,6 +12,7 @@ import { followBoard } from "../followed-pulls/fixture.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
+import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { holdNoteOf } from "./person.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
@@ -220,7 +221,55 @@ test("HEY-371: a followed pull request a review holds is not queued again after 
 
 test("HEY-371: a board with no reviewer ends every review's hold", async () => {
   const run = await takenOut(await pushed([block("h2")]));
-  const ctx = { codeHost: run.host, reviewer: undefined, settings: { stateDir: run.stateDir }, store: run.fixture.store, now: () => 1 } as unknown as PoolContext;
-  await startGreenReviewers(ctx);
+  await startGreenReviewers(boardWithoutReviewer(run, "off-required"));
+  assert.deepEqual(holds(run), [], "a reviewer that is required and cannot start ends nothing");
+  await startGreenReviewers(boardWithoutReviewer(run, "none"));
   assert.deepEqual([holds(run), readHolds(run.stateDir)[run.url]], [[false], undefined]);
+});
+
+/** The parts of the board of `run` a pass with no reviewer reads, in the reviewer state `reviewerState`. */
+const boardWithoutReviewer = (run: Run, reviewerState: string): PoolContext =>
+  ({ codeHost: run.host, reviewer: undefined, reviewerState, settings: { stateDir: run.stateDir }, store: run.fixture.store, now: () => 1 } as unknown as PoolContext);
+
+test("HEY-371: a dismissal of the block at an earlier head lets it in, and one of another account's review does not", async () => {
+  const run = await takenOut(await pushed([block("h2")]));
+  run.pull.head = "h3";
+  run.pull.reviews = [approval("h1"), block("h2"), review("DISMISSED", "h3", { at: 300, author: CHAIRMAN_LOGINS[0] })];
+  assert.deepEqual(await sweep(run), []);
+  run.pull.reviews = [approval("h1"), review("DISMISSED", "h2", { at: 200 })];
+  assert.deepEqual(await sweep(run), [false]);
+});
+
+test("HEY-371: a declared person's own approval ends their block", async () => {
+  const [person] = CHAIRMAN_LOGINS;
+  const run = await takenOut(await pushed([block("h2", 200, person)]));
+  run.pull.head = "h3";
+  run.pull.reviews = [...run.pull.reviews, review("APPROVED", "h3", { at: 300, author: person })];
+  assert.deepEqual(await sweep(run), [false]);
+});
+
+test("HEY-371: a blocked pull request that is not on its way drops no snapshot of its repository", async () => {
+  const run = await pushed([block("h2")], IDLE);
+  await run.sweep();
+  assert.deepEqual(run.host.calls.filter((call) => call === `refreshPull ${run.url}`), []);
+});
+
+test("HEY-371: a merge that cannot be read is told on a later pass", async () => {
+  const run = await takenOut(await pushed([block("h2")]));
+  Object.assign(run.pull, { state: "merged", ended: { mergeCommit: "abc1234def" } });
+  const { readPullMerge } = run.host;
+  run.host.readPullMerge = async () => null;
+  await run.pool.releaseReviewers();
+  assert.deepEqual(items(run), []);
+  run.host.readPullMerge = readPullMerge;
+  await run.pool.releaseReviewers();
+  assert.match(items(run)[0]?.reason ?? "", /merged at abc1234def/);
+});
+
+test("HEY-371: disarm puts a hand hold on top of a review's, though nothing is queued or armed", async () => {
+  const run = await takenOut(await pushed([block("h2")]));
+  run.pull.record = IDLE;
+  const deps = { codeHost: run.host, stateDir: run.stateDir, queue: () => run.fixture.store.get(), now: () => 1, repositories: async () => [run.repo], source: {} as never };
+  const answer = await pullDisarmRoute(deps, { method: "POST", path: "/api/pulls/disarm", body: { pull: run.url, confirm: true } });
+  assert.deepEqual([answer?.[0], readHolds(run.stateDir)[run.url]?.byHand !== undefined], [200, true]);
 });

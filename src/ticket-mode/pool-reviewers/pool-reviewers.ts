@@ -14,8 +14,8 @@ import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
 import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { endReviewHolds, reconcileReviewHold, settleClosedReviewHold } from "../merge-holds/review.ts";
-import { reviewHeldPulls, writeReviewHoldSignals } from "../merge-holds/review-told.ts";
+import { endReviewHolds, reconcileReviewHold, retryReviewHolds, settleClosedReviewHold } from "../merge-holds/review.ts";
+import { reviewHeldPulls } from "../merge-holds/review-told.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
@@ -284,7 +284,7 @@ export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
       for (const url of (await codeHost.openPullUrlsOf(repository)) ?? []) await take(url, () => reviewGreenHead(ctx, url));
     }
   });
-  writeReviewHoldSignals(ctx);
+  await retryReviewHolds(ctx);
 }
 
 async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
@@ -457,7 +457,7 @@ async function retireIfClosed({ ctx, reviewer, url }: Readonly<{ ctx: PoolContex
     return;
   }
   if (state === "OPEN") return;
-  await settleClosedReviewHold(ctx, url, state);
+  if (!(await settleClosedReviewHold(ctx, url, state))) return;
   await retireReviewerOf({ ctx, reviewer, url });
 }
 
