@@ -31,7 +31,7 @@ import { EFFORTS, MODELS, readSettingsView } from "./settings-read.ts";
 import { hostFilePath, type TicketSettings } from "./settings/settings.ts";
 import type { ScopePage, Ticket, TicketSource, TrackerProject } from "./ticket-source/source.ts";
 import { suggestionView } from "./ticket-picking/suggest-model.ts";
-import { type Readiness, readinessRoute } from "./readiness.ts";
+import { type Readiness, readinessRoute } from "./readiness/readiness.ts";
 import { type TerminalRun, terminalRunOf } from "./remote-access/terminal-pair.ts";
 import { PRIORITIES } from "./run-filing/writer.ts";
 import { type TrackerReads, trackerReads } from "./read-routes/tracker-reads.ts";

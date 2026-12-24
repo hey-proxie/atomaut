@@ -29,7 +29,7 @@ import { pluginsApi } from "../plugins-api.ts";
 import type { Json } from "../local-http.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { findingKeys } from "../board-filing/descent/chains.ts";
-import { instanceReadiness } from "../readiness.ts";
+import { instanceReadiness } from "../readiness/readiness.ts";
 import { type Api, answerKeyed, plansOf, readChoice, trackerReads } from "../read-routes.ts";
 import { openQueueFiles } from "../queue-store/files.ts";
 import { createQueueStore } from "../queue-store/store.ts";

@@ -14,7 +14,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import { type BudgetView } from "../budget-route.ts";
 import { type PressureRead } from "../host-route.ts";
-import { type Readiness, type ReadinessDeps } from "../readiness.ts";
+import { type Readiness, type ReadinessDeps } from "../readiness/readiness.ts";
 import { type ReadBoard } from "../read-routes.ts";
 import type { Sweeping } from "./feedback-sweeps.ts";
 

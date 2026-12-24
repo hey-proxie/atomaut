@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { OutcomeRecord } from "./outcomes/outcome-record.ts";
-import type { RunEvent } from "./queue/run-log.ts";
+import type { OutcomeRecord } from "../outcomes/outcome-record.ts";
+import type { RunEvent } from "../queue/run-log.ts";
 import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf, type CheckedTicket, type CheckResult, type PublicResult } from "./readiness-check.ts";
-import { SCHEMA } from "./config-schema/config-schema.ts";
-import { DEFAULT_READINESS, parseTicketSettings } from "./settings/settings.ts";
+import { SCHEMA } from "../config-schema/config-schema.ts";
+import { DEFAULT_READINESS, parseTicketSettings } from "../settings/settings.ts";
 
 /**
  * A run's latest record, its run started at `since`: `rounds` rounds, `needsYou` of them handed to a person, written at `at`.
@@ -97,7 +97,7 @@ test("A11-443: the check asks the model in the state directory, as the board doe
   });
 });
 
-const stored = JSON.parse(readFileSync(new URL("../../evals/readiness/result.json", import.meta.url), "utf8")) as PublicResult;
+const stored = JSON.parse(readFileSync(new URL("../../../evals/readiness/result.json", import.meta.url), "utf8")) as PublicResult;
 
 test("A11-443: the key is on by default exactly when the stored check meets the bar, and the stored score and verdict are the ones its tickets give", () => {
   assert.deepEqual(stored.score, linkOf(stored.tickets), "the stored score is its tickets' score");

@@ -1,7 +1,7 @@
 // @ts-check
-import type { OutcomeRecord } from "./outcomes/outcome-record.ts";
-import { latestOutcomes } from "./outcomes/outcome-record.ts";
-import type { RunEvent } from "./queue/run-log.ts";
+import type { OutcomeRecord } from "../outcomes/outcome-record.ts";
+import { latestOutcomes } from "../outcomes/outcome-record.ts";
+import type { RunEvent } from "../queue/run-log.ts";
 import { join } from "node:path";
 import { LOW_READINESS } from "./readiness.ts";
 

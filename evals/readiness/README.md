@@ -1,6 +1,6 @@
 # The readiness score's offline test
 
-`result.json` is the latest check of the readiness score (A11-443, `src/ticket-mode/readiness.ts`) against how past tickets' runs went. It scores the tickets with the board's own scorer (the same prompt, model and bounds), and sets each score beside the ticket's history: its runs and their rounds and Needs-you rounds from M1's outcome records (`<stateDir>/tickets/outcomes.jsonl`), and its re-plans from the queue's run log. It is the public part of the result: ticket keys, scores and those counts. The tickets' text and the model's reasons stay on the host that ran it, in `<stateDir>/evals/readiness/`, because this repository is public.
+`result.json` is the latest check of the readiness score (A11-443, `src/ticket-mode/readiness/readiness.ts`) against how past tickets' runs went. It scores the tickets with the board's own scorer (the same prompt, model and bounds), and sets each score beside the ticket's history: its runs and their rounds and Needs-you rounds from M1's outcome records (`<stateDir>/tickets/outcomes.jsonl`), and its re-plans from the queue's run log. It is the public part of the result: ticket keys, scores and those counts. The tickets' text and the model's reasons stay on the host that ran it, in `<stateDir>/evals/readiness/`, because this repository is public.
 
 The set is the 10 tickets whose first recorded run is oldest (A11-429's cap of 10 tickets per eval set).
 

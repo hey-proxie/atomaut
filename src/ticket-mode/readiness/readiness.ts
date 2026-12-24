@@ -1,13 +1,13 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ExecResult } from "../plugins/manifest.ts";
-import type { Json } from "./local-http.ts";
-import { objectIn, replyOf } from "./retro/retro-prompt.ts";
+import type { ExecResult } from "../../plugins/manifest.ts";
+import type { Json } from "../local-http.ts";
+import { objectIn, replyOf } from "../retro/retro-prompt.ts";
 import { askHeadless, type ClaudeBounds } from "./headless-claude.ts";
-import { realExecAsync } from "../plugins/real-seams.ts";
-import type { Ticket } from "./ticket-source/source.ts";
-import { descriptionHash } from "./ticket-source/ticket-read.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 
 /** The longest one score may take before its run is cut. */
 const READINESS_TIMEOUT_MS = 120_000;

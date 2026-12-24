@@ -8,8 +8,8 @@ import type { RunEvent } from "../queue/run-log.ts";
 import { RETRO_DAYS, retroEvidence, type RetroItem } from "./evidence.ts";
 import { type Lesson, mergeLessons, type Proposal, readLessons, reposWithLessons, writeLessons } from "./lessons-store.ts";
 import { proposalsOf, replyOf, retroPrompt } from "./retro-prompt.ts";
-import { askHeadless, type ClaudeBounds, type HeadlessExec, headlessArgs } from "../headless-claude.ts";
-export { HEADLESS_ENV as RETRO_ENV } from "../headless-claude.ts";
+import { askHeadless, type ClaudeBounds, type HeadlessExec, headlessArgs } from "../readiness/headless-claude.ts";
+export { HEADLESS_ENV as RETRO_ENV } from "../readiness/headless-claude.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

@@ -2,7 +2,7 @@
 /**
  * The headless `claude` a board feature asks one question of. The request thread can ask it without the retro's imports, so this file must stay a leaf.
  */
-import type { ExecResult } from "../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.ts";
 
 /** The model a headless run asks, the most it may spend in dollars, and how long it may run before it is cut. */
 export type ClaudeBounds = Readonly<{ model: string; maxBudgetUsd: number; timeoutMs: number }>;

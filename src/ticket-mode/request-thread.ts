@@ -19,7 +19,7 @@ import { sendJson } from "./local-http.ts";
 import { pluginsApi } from "./plugins-api.ts";
 import type { ProblemOptions } from "./plugins.ts";
 import { type Api, answerKeyed, plansOf, type ReadBoard, readinessAnswer, readRoute, terminalRunFor, trackerReads } from "./read-routes.ts";
-import { instanceReadiness } from "./readiness.ts";
+import { instanceReadiness } from "./readiness/readiness.ts";
 import { hostFilePath, type TicketSettings } from "./settings/settings.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
 import { onListenFailure } from "./server/start-exit.ts";
