@@ -7,7 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { dirname, join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { repointUnitHomes } from "./unit-home-references.ts";
-import { migrateInstall } from "../tool-migrate.ts";
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import type { ServiceDeps } from "../service.ts";
 import { COMMANDS } from "../../commands.ts";
 

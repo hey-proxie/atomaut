@@ -37,7 +37,7 @@ import { parseHostConfig } from "../host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { update } from "../install/update.ts";
-import { currentVersionName } from "../install/tool-install.ts";
+import { currentVersionName } from "../install/tool-copy/tool-install.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-prune.service";

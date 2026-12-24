@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { hasMoved } from "../folder-move.ts";
-import { NEW_HOME, OLD_HOME, toolHomeFolder } from "../tool-home-migration.ts";
+import { NEW_HOME, OLD_HOME, toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import type { ServiceDeps } from "../service.ts";
 
 /** systemd's specifier for the person's home directory. */

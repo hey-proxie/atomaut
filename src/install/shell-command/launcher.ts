@@ -1,7 +1,7 @@
 // @ts-check
 import { dirname } from "node:path";
 import { writeAtomic } from "../write-atomic.ts";
-import { currentLink } from "../tool-versions.ts";
+import { currentLink } from "../tool-copy/tool-versions.ts";
 
 const LAUNCHER_MODE = 0o755;
 

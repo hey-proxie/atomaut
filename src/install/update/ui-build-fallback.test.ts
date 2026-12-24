@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { pruneVersions } from "../tool-install.ts";
+import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
 import { healBuildOf } from "../../ticket-mode/ui-server.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";

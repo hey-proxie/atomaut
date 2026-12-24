@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import { reloadService, restartService, startService, unitFor, type ServiceDeps } from "../service.ts";
-import { migrateInstall } from "../tool-migrate.ts";
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";
-import { currentLink } from "../tool-versions.ts";
+import { currentLink } from "../tool-copy/tool-versions.ts";
 import { fakePortHost, LAUNCHER, oldCopy, SERVER, UID } from "./port-host-fixture.ts";
 
 const HOME = "/home/alice";

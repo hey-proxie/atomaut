@@ -13,7 +13,7 @@ import { installHerdr, realHerdrInstallDeps } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
 import { defaultServiceDeps } from "../service.ts";
-import { fetchMissingUiBuild } from "../tool-install.ts";
+import { fetchMissingUiBuild } from "../tool-copy/tool-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
 
 /** A repair that has something to run: every one but those that name an escalation item. */

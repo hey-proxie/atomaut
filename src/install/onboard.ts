@@ -20,7 +20,7 @@ import { onboardOutput, type OnboardOutput } from "./onboard/onboard-output.ts";
 import { shimTextFor, writeLauncher } from "./shell-command/launcher.ts";
 import { checkCommand, fixDepsFor } from "./shell-command-cli.ts";
 import { COMMAND_CHECK_NAME, shellContext, type ShellContext } from "./shell-command/shell-command.ts";
-import { currentLink } from "./tool-versions.ts";
+import { currentLink } from "./tool-copy/tool-versions.ts";
 import { houseNotes, type HouseNotes } from "./house-notes.ts";
 import { askProfile, parseProfile, profilePathOf, type Profile, type ProfileRepo, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
 import type { ConventionsStep } from "./plugin-install.ts";

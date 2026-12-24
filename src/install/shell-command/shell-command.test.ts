@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { shimTextFor } from "./launcher.ts";
-import type { CopyComparison } from "../tool-copy.ts";
+import type { CopyComparison } from "../tool-copy/tool-copy.ts";
 import { checkCommand, outcomeLines } from "../shell-command-cli.ts";
 import { fixShellCommand, type FixDeps } from "./shell-command-fix.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, type ShellDeps } from "./shell-command.ts";

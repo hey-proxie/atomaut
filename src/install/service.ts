@@ -12,7 +12,7 @@ import { readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
 import type { UnitEnvironment } from "./service/unit-environment.ts";
 import type { MoveDeps } from "./herdr/herdr-move.ts";
 import { procPortHost } from "./terminal-holder/proc-host.ts";
-import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-versions.ts";
+import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { ServiceRefusal } from "./service/service-refusal.ts";
 import { defaultRun } from "./service/command-runs.ts";

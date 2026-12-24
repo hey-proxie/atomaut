@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ioWeightWarning, keepRunsSlice, startService, unitFor, type ServiceName } from "../service.ts";
 import { IO_NOT_DELEGATED, memoryLines, RUNS_SLICE_TEXT, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
-import { migrateInstall } from "../tool-migrate.ts";
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { runsSliceWiring, update } from "../update.ts";
 import { stubServices, updateFixture } from "../update/update-fixture.ts";
 

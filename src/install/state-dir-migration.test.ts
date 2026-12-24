@@ -9,7 +9,7 @@ import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { type ServiceDeps } from "./service.ts";
 import { migrateStateDirs } from "./state-dir-migration.ts";
-import { migrateInstall } from "./tool-migrate.ts";
+import { migrateInstall } from "./tool-copy/tool-migrate.ts";
 
 /** A host that moved before a link was left, whose live run then recreated `path` under the old ticket directory. */
 function recreatedByARun(path: string) {

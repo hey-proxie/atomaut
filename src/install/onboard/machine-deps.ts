@@ -24,7 +24,7 @@ import { type Env, readOrNull } from "../paths.ts";
 import { type ServiceDeps, startService } from "../service.ts";
 import { realShellDeps } from "../shell-command/shell-command.ts";
 import { herdrConfigDir } from "../terminal.ts";
-import { toolDir } from "../tool-versions.ts";
+import { toolDir } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import type { OnboardDeps } from "./run-inputs.ts";
 import { startEach } from "./service-starts.ts";

@@ -11,7 +11,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { moveFolder, type MovableFolder } from "./folder-move.ts";
 import { migrateStateDirs } from "./state-dir-migration.ts";
-import { migrateInstall } from "./tool-migrate.ts";
+import { migrateInstall } from "./tool-copy/tool-migrate.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
 function oldFolder() {

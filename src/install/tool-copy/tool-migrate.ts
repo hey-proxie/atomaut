@@ -1,22 +1,22 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
-import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "./folder-move.ts";
-import { hostFileRefusal, rewriteHostFilePaths } from "./host-file-paths.ts";
-import { readQueue } from "./instance-queue.ts";
-import { removeOldLauncher } from "./shell-command/old-launcher.ts";
-import { migrateStateDirs, stateFolders } from "./state-dir-migration.ts";
+import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "../service.ts";
+import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "../folder-move.ts";
+import { hostFileRefusal, rewriteHostFilePaths } from "../host-file-paths.ts";
+import { readQueue } from "../instance-queue.ts";
+import { removeOldLauncher } from "../shell-command/old-launcher.ts";
+import { migrateStateDirs, stateFolders } from "../state-dir-migration.ts";
 import { envAfterHomeMove, hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths } from "./tool-home-migration.ts";
-import { agentOrgHome, type Env } from "./paths.ts";
-import { unitEnvironment } from "./service/unit-environment.ts";
-import { repointUnitHomes } from "./service/unit-home-references.ts";
+import { agentOrgHome, type Env } from "../paths.ts";
+import { unitEnvironment } from "../service/unit-environment.ts";
+import { repointUnitHomes } from "../service/unit-home-references.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
-import { writeAtomic } from "./write-atomic.ts";
-import { attempt } from "../lib/attempt.ts";
-import { replaceOldTerminal } from "./terminal-holder/after-update.ts";
-import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
-import { toolRootsInUse } from "../ticket-mode/queue/queue-pins.ts";
+import { writeAtomic } from "../write-atomic.ts";
+import { attempt } from "../../lib/attempt.ts";
+import { replaceOldTerminal } from "../terminal-holder/after-update.ts";
+import { hasTicketOnlyShape } from "../../ticket-mode/ticket-only-shape.ts";
+import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
 
 /** A unit that was rewritten, with the name of the service it runs. */
 type Rewritten = Readonly<{ name: ServiceName; unit: Unit }>;

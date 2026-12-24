@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { oldUnitNames, type RunResult, type ServiceDeps, UPDATER_NAMES, unitFor, UPDATER } from "../../install/service.ts";
 import { cutShortHost, type OldHost } from "../../install/update/update-cut-short-fixture.ts";
-import { isUpdateRunning } from "../../install/tool-install.ts";
+import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { readUpdateStatus, updatesOffPath, updateStatusPath } from "../../install/update/update-safety.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";

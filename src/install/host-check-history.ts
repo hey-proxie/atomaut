@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { agentOrgHome, hostFilePath, readOrNull, type Env } from "./paths.ts";
 import { runProgram, type ConventionsUpdate } from "./plugin-install.ts";
 import type { RunResult } from "./service.ts";
-import { currentLink } from "./tool-versions.ts";
+import { currentLink } from "./tool-copy/tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { attempt } from "../lib/attempt.ts";
 

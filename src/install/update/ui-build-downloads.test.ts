@@ -7,10 +7,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { update, UpdateRefusal } from "../update.ts";
-import { currentVersionName } from "../tool-install.ts";
+import { currentVersionName } from "../tool-copy/tool-install.ts";
 import { updateFixture } from "./update-fixture.ts";
 import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
-import { swapCurrent, uiBuildReleased } from "../tool-install.ts";
+import { swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
 
 /** A release that ships its UI build: update fetches it, verifies it and unpacks it into the version folder before the version becomes current. */
 const SHIPS = { shipsUiBuild: true };

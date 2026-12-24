@@ -6,7 +6,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { listenUntilReplaced, NOTE_FRESH_MS, RESTART_NOTE_FILE, restartsItself } from "../../messaging/release-watch.ts";
 import type { ListenOptions } from "../../messaging/provider-contract.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import { pruneVersions } from "../tool-install.ts";
+import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { versionsInUse } from "../update.ts";
 
 const EMPTY_QUEUE: Queue = { entries: [], max: 1, paused: false };

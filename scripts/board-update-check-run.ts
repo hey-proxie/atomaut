@@ -4,7 +4,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { toolDir } from "../src/install/tool-versions.ts";
+import { toolDir } from "../src/install/tool-copy/tool-versions.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings.ts";
 
 /**

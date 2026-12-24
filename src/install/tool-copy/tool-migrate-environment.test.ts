@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { COMMANDS } from "../commands.ts";
-import { unitFor, type ServiceDeps, type ServiceName } from "./service.ts";
+import { COMMANDS } from "../../commands.ts";
+import { unitFor, type ServiceDeps, type ServiceName } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import { currentLink } from "./tool-versions.ts";
 

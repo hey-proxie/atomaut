@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { pinnedPnpm } from "./pnpm.ts";
-import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
-import { declaresUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached, type UiAttached, type UiSource } from "./update/ui-asset.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { pinnedPnpm } from "../pnpm.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import { declaresUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached, type UiAttached, type UiSource } from "../update/ui-asset.ts";
 import { pathAfterHomeMove } from "./tool-home-migration.ts";
 import { currentLink, mirrorPath, versionFolder, versionNameOf, versionsDir } from "./tool-versions.ts";
 

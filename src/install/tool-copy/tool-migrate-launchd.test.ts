@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { COMMANDS } from "../commands.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { unitFor, type RunResult, type ServiceDeps, type ServiceName } from "./service.ts";
+import { COMMANDS } from "../../commands.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { unitFor, type RunResult, type ServiceDeps, type ServiceName } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });

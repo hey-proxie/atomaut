@@ -5,7 +5,7 @@ import { programRepair } from "../doctor-repair.ts";
 import { TOOL_ROOT } from "../../paths.ts";
 import { isReleaseTag } from "../../../lib/release-tag.ts";
 import type { UiSource } from "../../update/ui-asset.ts";
-import { fetchMissingUiBuild } from "../../tool-install.ts";
+import { fetchMissingUiBuild } from "../../tool-copy/tool-install.ts";
 
 /**
  * The board UI's build (A11-191). It is `ok` when the build `/` serves is there (A11-190's own lookup, so the two cannot disagree), and `ok` when this version ships none; it FAILS when the running

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pinnedVersion, update, UpdateRefusal } from "../update.ts";
 import { breakingLines } from "./breaking-release.ts";
-import { currentVersionName } from "../tool-install.ts";
+import { currentVersionName } from "../tool-copy/tool-install.ts";
 import { readDrain, writeDrain } from "./update-drain.ts";
 import { HOUR, NOW, updateFixture } from "./update-fixture.ts";
 

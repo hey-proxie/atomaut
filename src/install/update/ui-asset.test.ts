@@ -9,7 +9,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { assetName } from "../../../scripts/ui-asset.ts";
 import { bsdtarLikeExec, startReleaseServer, publishUiAsset, tarFailure, type ReleaseServer } from "../fixtures/release-server.ts";
 import { declaresUiBuild, declaresUiBuildIn, ensureUiBuild, hasUiBuild, releasesUrl, uiAssetName, uiBuildAttached, type UiSource } from "./ui-asset.ts";
-import { swapCurrent } from "../tool-install.ts";
+import { swapCurrent } from "../tool-copy/tool-install.ts";
 
 /**
  * A built UI as `astro build` leaves it: a page and a hashed file.

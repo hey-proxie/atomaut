@@ -19,7 +19,7 @@ import { realShellDeps, shellContext } from "./shell-command/shell-command.ts";
 import { shimTextFor } from "./shell-command/launcher.ts";
 import type { Prompts } from "./prompts.ts";
 import { unitFor, type RunResult, type ServiceDeps } from "./service.ts";
-import { migrateInstall } from "./tool-migrate.ts";
+import { migrateInstall } from "./tool-copy/tool-migrate.ts";
 import type { ChromiumReport } from "./chromium.ts";
 
 const TICKETS = { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" }, exposure: { provider: "local", port: 4800, uiPort: 4801 } } };

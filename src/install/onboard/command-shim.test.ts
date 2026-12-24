@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { onboard, type OnboardDeps } from "../onboard.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../shell-command/shell-command.ts";
-import { type CopyComparison } from "../tool-copy.ts";
+import { type CopyComparison } from "../tool-copy/tool-copy.ts";
 import { type Prompts } from "../prompts.ts";
 import { KEY, options, deps, NO_PROMPTS } from "./onboard-world-fixture.ts";
 

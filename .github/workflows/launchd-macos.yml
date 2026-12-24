@@ -26,7 +26,7 @@ on:
       - src/install/service/service-cli.ts
       - src/install/service/service-refusal.ts
       - src/install/paths.ts
-      - src/install/tool-versions.ts
+      - src/install/tool-copy/tool-versions.ts
       - src/install/shell-command/command-guard.ts
       - src/bin.ts
       - .github/scripts/launchd-macos-check.ts

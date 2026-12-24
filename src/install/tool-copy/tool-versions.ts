@@ -1,7 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { agentOrgHome, TOOL_ROOT, type Env } from "./paths.ts";
+import { agentOrgHome, TOOL_ROOT, type Env } from "../paths.ts";
 
 /** How often `auto-update` runs `atomaut update`: an update applies within minutes, and one with nothing new is a tag fetch that restarts nothing. Lives here, a leaf, so the version agreement can read it without `service.ts`'s plugin and terminal graph. */
 export const UPDATE_INTERVAL_SECONDS = 600;

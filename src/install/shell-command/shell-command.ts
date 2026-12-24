@@ -2,8 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import { compareWithInstalled, type CopyComparison } from "../tool-copy.ts";
-import { currentLink, toolDir } from "../tool-versions.ts";
+import { compareWithInstalled, type CopyComparison } from "../tool-copy/tool-copy.ts";
+import { currentLink, toolDir } from "../tool-copy/tool-versions.ts";
 import { agentOrgHome, readOrNull, type Env } from "../paths.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/ticket-only-shape.ts";
 

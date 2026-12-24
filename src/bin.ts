@@ -12,7 +12,7 @@ import { guardCopy, isGuarded, type Guarded } from "./install/shell-command/comm
 import { hostFilePath, hostGhConfigDir, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
 import { shellContext } from "./install/shell-command/shell-command.ts";
-import { compareWithInstalled } from "./install/tool-copy.ts";
+import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
 
 const SIGNAL_EXIT_BASE = 128;
 const SRC = dirname(fileURLToPath(import.meta.url));

@@ -6,11 +6,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { update } from "./update.ts";
+import { update } from "../update.ts";
 import { toolEntryOf, toolVersionAt, versionNameOf } from "./tool-versions.ts";
 import { currentVersionName, withUpdateLock } from "./tool-install.ts";
-import { unitFor, type ServiceName } from "./service.ts";
-import { updateFixture } from "./update/update-fixture.ts";
+import { unitFor, type ServiceName } from "../service.ts";
+import { updateFixture } from "../update/update-fixture.ts";
 
 /**
  * An install at v0.1.0 in version folders, with the process running from it, and v0.2.0 cut since.
@@ -137,7 +137,7 @@ test("the first update from a checkout builds the first folder and rewrites the 
 test("node started through current has TOOL_ROOT = the version folder, and a unit and the hook path name the folder, not the link", () => {
   const rig = installedAtFirst();
   update({ version: undefined, channel: "release" }, rig.deps());
-  const real = readFileSync(fileURLToPath(new URL("./paths.ts", import.meta.url)), "utf8");
+  const real = readFileSync(fileURLToPath(new URL("../paths.ts", import.meta.url)), "utf8");
   const expression = "export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));";
   assert.ok(real.includes(expression), "paths.ts still derives TOOL_ROOT from its own real path");
   const folder = join(rig.tool, "versions", "v0.2.0");

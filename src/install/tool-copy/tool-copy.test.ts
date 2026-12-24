@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { compareWithInstalled, copyVersion, realCopySeams, type CopyComparison, type CopySeams } from "./tool-copy.ts";
 
 const GIT_ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });

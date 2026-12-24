@@ -2,8 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 import { currentLink, mirrorPath, toolVersionAt, versionNameOf } from "./tool-versions.ts";
 
 const GIT_TIMEOUT_MS = 10_000;
