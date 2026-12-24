@@ -126,16 +126,6 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
   "src/work-gate/reads.ts":
     '`git` is passed to an injected `run` (`run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS])`); the scrubbed default is `defaultSpawn` in `./reads/read-memo-and-exit.ts`, which spawns '
     + "with `sandboxGitEnv()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
-};
-
-/**
- * FILES WHOSE SPAWN COMMAND IS NOT A LITERAL AND CANNOT BE SHOWN TO BE GIT -- classified, never silently skipped.
- *
- * A command the file does not show (a parameter, a member read, a template with a substitution) is treated as a possible git spawn, because
- * skipping what cannot be read is the hole this guard exists to close. Most of these are the caller's command (`gh`, `node`, `pnpm`), so
- * the entry names where the value comes from. The verdict stays with the file: an exempted file must not spawn anything that can be git.
- */
-export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/prune-worktrees.ts":
     "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `./prune-worktrees/git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn",
   "src/prune-worktrees/dirty-recovery.ts":
@@ -152,6 +142,16 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
     "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
   "src/prune-worktrees/worktree-verdicts.ts":
     "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
+};
+
+/**
+ * FILES WHOSE SPAWN COMMAND IS NOT A LITERAL AND CANNOT BE SHOWN TO BE GIT -- classified, never silently skipped.
+ *
+ * A command the file does not show (a parameter, a member read, a template with a substitution) is treated as a possible git spawn, because
+ * skipping what cannot be read is the hole this guard exists to close. Most of these are the caller's command (`gh`, `node`, `pnpm`), so
+ * the entry names where the value comes from. The verdict stays with the file: an exempted file must not spawn anything that can be git.
+ */
+export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/monitoring/install.ts": "`seams.run` is called only with the literals \"docker\", \"sh\", \"ssh-keygen\" and \"systemctl\", `seams.output` with \"ssh\", \"ssh-keygen\" and \"ip\", and the Vector binary the installer has just put at `<dir>/vector.new`; none is git",
   "src/monitoring/tunnel.host.test.ts": "a host test nothing runs without ATOMAUT_HOST_TESTS; the one command that is not a literal is a shell script the test itself writes, or /bin/sleep",
   "src/monitoring/vector.host.test.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run as `vector test <file>`; a host test nothing runs without it",
