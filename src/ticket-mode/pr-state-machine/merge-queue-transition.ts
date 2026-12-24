@@ -120,8 +120,9 @@ function onFirstAsk({ url }: QueuePull, { record, because, refused, now }: On<"a
  * @param event.record the record the entry holds for the head
  * @param event.because what the ask is for
  * @param event.refused why the code host refused the ask, or null
+ * @param event.now the caller's clock, kept as when the ask was made
  */
-function onRearmed(pull: QueuePull, { record, because, refused }: On<"armed">): QueueStep {
+function onRearmed(pull: QueuePull, { record, because, refused, now }: On<"armed">): QueueStep {
   const { refused: earlier, ...rest } = record;
   if (refused !== null) {
     const note = `removed from the merge queue: ${because}; the arm bot could not be asked to arm it again (${refused}), asked again next watch`;
@@ -129,5 +130,5 @@ function onRearmed(pull: QueuePull, { record, because, refused }: On<"armed">): 
   }
   const rearms = (record.rearms ?? 0) + 1;
   const note = `removed from the merge queue: ${because}; the arm bot was asked to arm it again (${rearms} of ${MAX_REARMS})`;
-  return answer({ ...rest, step: "rearmed", rearms, ...(startedRound(record) ? { roundEnded: true } : {}), note }, [`${pull.url} was ${note}`]);
+  return answer({ ...rest, step: "rearmed", rearms, rearmAskedAt: now, ...(startedRound(record) ? { roundEnded: true } : {}), note }, [`${pull.url} was ${note}`]);
 }

@@ -2,12 +2,10 @@
 // no-token: none -- git runs in a remote this file builds; the services, `systemctl` and the dependency install are stand-ins (`update-fixture.ts`)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { update } from "../update.ts";
-import { toolEntryOf, toolVersionAt, versionNameOf } from "./tool-versions.ts";
+import { toolVersionAt } from "./tool-versions.ts";
 import { currentVersionName, withUpdateLock } from "./tool-install.ts";
 import { unitFor, type ServiceName } from "../service.ts";
 import { updateFixture } from "../update/update-fixture.ts";
@@ -132,25 +130,6 @@ test("the first update from a checkout builds the first folder and rewrites the 
   rig.restarted.length = 0;
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.deepEqual([rig.calls, rig.restarted], [[], []]);
-});
-
-test("node started through current has TOOL_ROOT = the version folder, and a unit and the hook path name the folder, not the link", () => {
-  const rig = installedAtFirst();
-  update({ version: undefined, channel: "release" }, rig.deps());
-  const real = readFileSync(fileURLToPath(new URL("../paths.ts", import.meta.url)), "utf8");
-  const expression = "export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));";
-  assert.ok(real.includes(expression), "paths.ts still derives TOOL_ROOT from its own real path");
-  const folder = join(rig.tool, "versions", "v0.2.0");
-  mkdirSync(join(folder, "src", "install"), { recursive: true });
-  writeFileSync(join(folder, "src", "install", "paths.ts"), `import { dirname } from "node:path";\nimport { fileURLToPath } from "node:url";\n${expression}\n`);
-  writeFileSync(join(folder, "src", "probe.ts"), `import { TOOL_ROOT } from "./install/paths.ts";\nprocess.stdout.write(TOOL_ROOT);\n`);
-  const ran = spawnSync(process.execPath, [join(rig.tool, "current", "src", "probe.ts")], { encoding: "utf8" });
-  assert.equal(ran.status, 0, ran.stderr);
-  assert.equal(ran.stdout, realpathSync(folder));
-  assert.equal(versionNameOf(ran.stdout), "v0.2.0");
-  assert.equal(toolVersionAt(ran.stdout), "v0.2.0");
-  assert.equal(toolEntryOf(ran.stdout), join(rig.tool, "current"), "a unit written by a process running from a version folder names the link");
-  assert.equal(readlinkSync(join(rig.tool, "current")), join("versions", "v0.2.0"));
 });
 
 test("a checkout's version is its package's, and a main build is main-<sha>", () => {

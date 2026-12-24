@@ -13,6 +13,9 @@ export const HOLD_AFTER = 3;
 /** How many times the board asks the arm bot to arm a pull request again at one head, for a removal the change did not cause or a round that pushed nothing: the ticket says "at most two re-arms per head". */
 export const MAX_REARMS = 2;
 
+/** How long the arm bot is given to arm a pull request it was asked about, before the board takes it that the ask armed nothing (HEY-361): room for it to wait for a runner. */
+export const ARM_CONFIRM_MS = 10 * 60_000;
+
 /** How many times the failed jobs of a merge group are rerun at one head before a worker is asked (A11-371): once, and a second removal goes to the run. */
 export const QUEUE_RERUNS_PER_HEAD = 1;
 
@@ -21,11 +24,12 @@ export const RETRY_WAIT_MS = 30 * 60_000;
 
 /**
  * One open pull request as the queue rules read it: its address, the code host's read of it, whether the code host can ask the arm bot (`canRearm`) and read a run's conclusion (`canReadRuns`), since when the watch has found it approved, green and unarmed for too long in a repository with a merge flow (`unarmedSince`, HEY-56), and whether the round the board started for it is over
- * and left it where it was (`roundOver`: the run is finished with a worker neither waiting on a person's answer nor handed back at the round cap, both of which are a person's to decide).
+ * and left it where it was (`roundOver`: the run is finished with a worker neither waiting on a person's answer nor handed back at the round cap, both of which are a person's to decide). `now` is the caller's clock at the watch.
  */
 export type QueuePull = Readonly<{
   url: string;
-  read: Pick<PullFeedback, "head" | "queue" | "approvedAtHead" | "verdictAtHead" | "reviewDecision" | "conflicting">;
+  read: Pick<PullFeedback, "head" | "queue" | "approvedAtHead" | "verdictAtHead" | "reviewDecision" | "conflicting" | "armed">;
+  now: number;
   canRearm: boolean;
   canReadRuns: boolean;
   roundOver: boolean;

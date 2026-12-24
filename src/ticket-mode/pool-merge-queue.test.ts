@@ -50,7 +50,7 @@ test("A11-264: the brief says its own head is red too when it is, and leaves the
 test("A11-264: every failed job failing for an infrastructure reason starts no round and reruns nothing; a code host that cannot ask the arm bot names it on the card", async () => {
   const plain = world({ logs: { [MIDDLEWARE]: RUNNER_LOST }, runs: [failure([{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }])] });
   const host = { ...plain.host, requestStackMerge: undefined } as unknown as PoolContext["codeHost"];
-  const answer = await answerQueue({ codeHost: host, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const answer = await answerQueue({ codeHost: host, now: () => 0, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
   assert.equal(answer.feedback, null);
   assert.deepEqual(answer.heads[URL], { head: HEAD, step: "named", removals: 1, jobs: ["middleware"], note: "removed from the merge queue: middleware failed for an infrastructure reason (a runner was lost or a rate limit was hit)" });
   assert.deepEqual(answer.withoutRound, answer.heads, "and the record is kept without a round, so the card names it");
@@ -85,7 +85,7 @@ test("A11-264: two removals hold nothing, and the count on the record follows th
   const answered: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"] } };
   const second = await answerQueue(ctx, entryWith(answered), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
   assert.deepEqual([second.feedback, host.queues.holds], [null, []]);
-  assert.deepEqual(second.heads[URL], { head: HEAD, step: "rearmed", removals: 2, jobs: ["middleware"], roundStarted: true, roundEnded: true, rearms: 1,
+  assert.deepEqual(second.heads[URL], { head: HEAD, step: "rearmed", removals: 2, jobs: ["middleware"], roundStarted: true, roundEnded: true, rearms: 1, rearmAskedAt: 1_000_000,
     note: "removed from the merge queue: its round ended with no push and it is still out of the queue; the arm bot was asked to arm it again (1 of 2)" }, "a record written before A11-295 is a round the board started: its end is handled once, here");
 });
 
@@ -111,7 +111,7 @@ test("A11-264: a hold the code host refuses is said on the card and asked for ag
   const retried = await answerQueue(ctx, entryWith(refused.heads), [{ url: URL, read }]);
   assert.deepEqual([retried.heads[URL]?.held, retried.heads[URL]?.note, host.queues.holds], [true, "removed from the merge queue 3 times: middleware", [{ url: URL, on: true }]]);
   const plain = { ...host, holdFromQueue: undefined } as unknown as PoolContext["codeHost"];
-  assert.match((await answerQueue({ codeHost: plain, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(answered), [{ url: URL, read }])).heads[URL]?.note ?? "", /could not be held from the queue \(the code host cannot hold a pull request\)/, "a code host that cannot hold says so");
+  assert.match((await answerQueue({ codeHost: plain, now: () => 0, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(answered), [{ url: URL, read }])).heads[URL]?.note ?? "", /could not be held from the queue \(the code host cannot hold a pull request\)/, "a code host that cannot hold says so");
 });
 
 test("A11-264: the hold lifts when the head changes", async () => {

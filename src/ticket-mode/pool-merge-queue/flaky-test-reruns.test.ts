@@ -47,7 +47,7 @@ test("A11-371: while the rerun runs the record stays; when it passes the test is
   assert.equal(passed.feedback, null, "no round");
   assert.deepEqual(host.stackMerges.requests, [ARMED], "the pull request is armed again");
   assert.deepEqual(recorded, [{ test: FLAKY_TEST, check: "middleware", run: MIDDLEWARE, head: HEAD, pull: URL, at: 1_000_000 + 4 * MINUTE }], "the failing test is in the flake log, with its run and head");
-  assert.deepEqual(passed.heads[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], retried: true, rerunPassed: true, rearms: 1,
+  assert.deepEqual(passed.heads[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], retried: true, rerunPassed: true, rearms: 1, rearmAskedAt: 1_000_000 + 4 * MINUTE,
     note: "removed from the merge queue: middleware passed on rerun; the arm bot was asked to arm it again (1 of 2)" });
   const later = await answerQueue(ctx, entryWith(passed.heads), [{ url: URL, read }]);
   assert.deepEqual([later.heads, host.stackMerges.requests.length, recorded.length, host.checksAndClaims.reruns.length], [passed.heads, 1, 1, 1], "the next watch arms nothing, records nothing and reruns nothing again");
