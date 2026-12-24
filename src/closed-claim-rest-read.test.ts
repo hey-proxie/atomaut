@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows answer from a world held in memory; nothing here reaches `gh` or the network (A11-160, step 6)
 /**
  * The closed-claim read goes over REST, not GraphQL: the GraphQL pool of the account that runs the tick can run dry, while REST (`core`) on the same token does not. Every case calls `readClosedClaimedRows` itself.

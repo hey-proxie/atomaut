@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: REPO
 /**
  * Nothing here calls or spawns `gh`. The closure of board-report.ts reads REPO from board-data.ts, which is why the no-token line names it.

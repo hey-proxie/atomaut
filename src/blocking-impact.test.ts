@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` call is made here; the tick is handed its blocked list, a resolver and a scratch directory (a11ign/a11ign#4602)
 /**
  * Five rows shelved for 30 minutes is a ledger incident, which is why the gate's thresholds are those.

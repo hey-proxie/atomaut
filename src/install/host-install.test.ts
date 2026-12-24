@@ -1,6 +1,6 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the program the install runs is a stand-in function; nothing here starts a process or reads the host.
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
 /**
  * A11-354: THE UPDATE RUNS THE HOST INSTALL FROM THE INSTALLED RELEASE.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a recording fake (a `run` seam, or a `herdr` program on a temporary PATH); nothing reaches a real herdr, `gh` or a Claude process
 /**
  * tidyRoster keeps its told-once memory in the state directory, so the test stands a shadow copy in for it and no run touches the real one.
@@ -189,7 +189,7 @@ function tidyRosterQuietly(ledger: string): void {
   try {
     tidyRoster([{ label: LONG, status: "blocked" }], ledger, meter);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // the tear-downs after the tell need a project; only the tell is read
   }
 }

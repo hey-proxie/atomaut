@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ledger reads files and a throwaway local git repository, and `orgHealthNow` is handed fake readers for everything else; nothing reaches `gh`, the fleet or the network
 /**
  * agent-org#1135: A FLAG THE CODE SHIPS OFF AND A11IGN NEVER SET IS COUNTED BY THE TICK.

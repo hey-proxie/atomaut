@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 9): THE QUERY AND THE READING OF THE CLOSED-ROW PAGE `settle-closed-rows.ts` WALKS, which core's test of the pass used to assert (`src/packaging/settle-closed-status.test.ts`) and which are the plugin's now

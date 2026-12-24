@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git runs in disposable repositories `withGitSandbox` builds and the installed units are files in a temp directory; nothing reaches the network, `gh` or a clock.
 /**
  * The cases run real git, because a fake answers any argv, and the `host-units-project.ts` import comes first: it makes a fixture project the tool's, so this runs from a bare clone with no `ATOMAUT_HOST`.

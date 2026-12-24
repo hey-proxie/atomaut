@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the token is a fixture string, the chat ids are made up, and no process is started
 /**
  * Nothing here reaches the network, `gh`, `herdr` or `git`. An ask names a row or declares why it has none, so without `rowLess` the core refuses it before the destination is in question.

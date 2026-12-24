@@ -36,7 +36,7 @@ npm run typecheck # the whole program
 
 ## The rules that only shrink
 
-- ESLint with `eslint-plugin-clean-code-book` over `src/`, `scripts/`, `plugins/` and `ui/`. What the tree already broke is in `eslint-suppressions.json`, **which only shrinks**: new code passes every rule. Fix a rule's reports, then run `npx eslint --prune-suppressions src scripts plugins ui` to drop the entries they leave.
+- ESLint with `@hey-proxie/clean-code-lint` over `src/`, `scripts/`, `plugins/` and `ui/`. What the tree already broke is in `eslint-suppressions.json`, **which only shrinks**: new code passes every rule. Fix a rule's reports, then run `npx eslint --prune-suppressions src scripts plugins ui` to drop the entries they leave.
 - **Suite slots**: the host runs two test suites at a time, and every run that loads a test config holds one of the two until it ends. `node src/suite-slot-hold.ts report` says who holds them.
 
 ## Landing a change

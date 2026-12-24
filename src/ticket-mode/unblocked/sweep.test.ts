@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker, the queue add and the clock are stubs; nothing reaches Linear or GitHub
 /**
  * HEY-171: a ticket the board saw blocked is queued by itself once its last blocker is done, unless a person parked it; a refusal is logged once and the ticket is listed after 15 minutes; a ticket on the board is not queued again; and what

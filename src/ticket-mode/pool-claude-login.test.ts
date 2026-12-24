@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock and the host's Claude login reads are fakes in a temporary folder; the pool is driven over them and nothing is spawned
 /** HEY-120: an expired Claude login makes the board hold every start and every run at the login screen, raise ONE needs-you item naming the host and the command, and resume the runs when a read says the login works. */
 import { test } from "node:test";

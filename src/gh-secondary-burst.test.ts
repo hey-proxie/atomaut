@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wrapper is RUN against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network.
 /**
  * (#1518) AN INSTALLATION REFUSED WHILE ITS HOURLY POOL HAS CALLS LEFT IS A SECONDARY (per-minute) LIMIT, and the installation's calls are PACED.

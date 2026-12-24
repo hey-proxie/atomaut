@@ -164,7 +164,7 @@ function rememberShareLine(path: string, value: Record<string, unknown>) {
   try {
     writeJsonObject(path, value);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // The memory is unwritable, so it will not hold: print, which is the direction that cannot hide the empty shelf.
   }
 }
@@ -184,7 +184,7 @@ function clearShareLine(path: string) {
   try {
     writeJsonObject(path, {});
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Unwritable: the old line stays remembered, and a recurrence of the SAME text within a day stays quiet. The cost is one missed repeat, never a throw.
   }
 }

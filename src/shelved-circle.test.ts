@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure readings over fixtures; nothing here reaches GitHub, a runner or the fleet.
 /**
  * The host file is set first and the tool is imported after it, dynamically: the `await import` lines below stay after the `ATOMAUT_HOST` assignment.

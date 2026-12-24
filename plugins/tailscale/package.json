@@ -1,6 +1,9 @@
 {
   "name": "@agent-org/plugin-tailscale",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "version": "0.0.0",
   "description": "The Tailscale exposure: the board's page and the worker terminal are served on the tailnet over HTTPS with `tailscale serve`, never on Funnel.",
   "type": "module",

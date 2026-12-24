@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: messaging:selftest -- send ONE synthetic inbound through the chairman's path (listen, queue, seat, back) and judge the result.
 
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";

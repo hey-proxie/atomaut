@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a server on a loopback port the system picks, and errors this test emits itself
 /** HEY-123: only a failure to listen, or a host file the settings refuse, is a refused start; what happens to a server after it listens is a crash, which its service manager restarts. */
 import assert from "node:assert/strict";

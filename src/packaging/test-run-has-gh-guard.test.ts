@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: GH_CREDENTIAL_ENV -- only the names of the variables are read; resolves `gh` with `command -v` and never runs it
 /**
  * HEY-178: the suite as configured has the `gh` guard (`src/test-run-gh.ts`). Inside a real run, `gh` in a child process is the shim in the directory

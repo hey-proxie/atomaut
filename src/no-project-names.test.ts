@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads the tracked source tree (`git ls-files`) and the files in it; nothing here runs a unit or reaches a remote.
 /**
  * (#1591) agent-org STANDS ALONE: no non-test source names the project it serves. The name is read from `.agent-org/project.json` (through

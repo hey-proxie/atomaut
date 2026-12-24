@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `partitionUnclaimed` and `decide` are pure: the wait facts are handed in, and no read is made
 /**
  * #1075: A READY ROW WHOSE BODY `Waiting-for:` IS NOT YET TRUE IS SHELVED, NOT OFFERED. The shelving reason names the line.

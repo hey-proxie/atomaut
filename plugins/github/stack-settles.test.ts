@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a stub that answers from a table and records each call: no network
 /**
  * HEY-23: the stacked pull requests a repository settled, read from each pull request's issue timeline, so the board can tell a stacked merge a bot made from one a person made

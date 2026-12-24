@@ -6,9 +6,9 @@ import type { FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
 import { prRow, renderOpenPRs, armedState, queueEntries, openPRs, requiredContexts } from "../../queue-table.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { NOW, pr, tableWorld } from "./queue-table-fixture.ts";
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: git
 
 afterEach(() => forgetActivation());

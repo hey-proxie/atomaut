@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 5): WHAT THE MERGE GUARD'S TESTS-FIRST RULE READS OFF A PULL REQUEST (a11ign#5109) -- the test files the rows it closes name, the files of its first commit, what changed since, and who approved a

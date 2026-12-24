@@ -1,7 +1,7 @@
 /**
  * The fake code host and a fake decision state only: no network, no real key, no corpus.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `redCheck` here seeds the fake code host with the red check `readCiFailure` reads (A11-160, step 9); nothing reaches the real `gh`
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";

@@ -2,7 +2,7 @@
  * Every read that reaches the board names the reviewer's accounts and the host file's review comments. A read that left the comments out would lose the card's clause for them without a word.
  */
 
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: a recording code host in, the arguments it was read with out
 import { test } from "node:test";
 import assert from "node:assert/strict";

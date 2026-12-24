@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` is reached; the referenced item's state is a fixture
 /**
  * `claimStallsWithFacts` runs the stall tick over the open rows, and `withClosedClaims` adds a closed row's release beside them.

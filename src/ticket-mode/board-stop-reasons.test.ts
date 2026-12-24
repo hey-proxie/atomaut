@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- queues built with the board's own transitions, and a pool over a fake git, herdr and clock
 /**
  * module: HEY-136 -- every Needs-you card says which item of the escalation list it is, or that it is off the list. The board's own stops (the feedback cap, a stuck pull request, a failed blocker merge, a dialog) wrote bare

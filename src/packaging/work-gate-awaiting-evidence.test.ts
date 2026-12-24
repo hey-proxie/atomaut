@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here is the fake code host's rows (A11-160, step 6), seeded by the test; nothing imported reaches the real `gh`
 /**
  * Keep this file apart from `work-gate.test.ts`, which reaches `gh`: the token-less acceptance job refuses that file and would verify nothing here. Every read here is answered by the fake code host's rows.

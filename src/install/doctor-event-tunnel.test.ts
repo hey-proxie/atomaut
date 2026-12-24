@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- the host and its exposure are handed in, and no `gh` runs
 /** HEY-340: `doctor` says in one row why a tunnel the host asks for is off, and what setting turns it on */
 import { test } from "node:test";

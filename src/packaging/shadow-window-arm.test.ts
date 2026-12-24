@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
  * Nothing here reaches the network, a real `gh`, the fleet or the lab: every directory is a temp one this file builds and deletes, `systemctl` is a stub wherever the code under test would call it, and the rendered units are read, not installed.

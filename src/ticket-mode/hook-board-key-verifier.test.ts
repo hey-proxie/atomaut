@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; nothing is run
 /** HEY-28: the doctor's new rows are what a run reads instead of the board's figures, and the board's key stays the person's (A11-250). */
 import { test } from "node:test";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the alert's reading over real temporary git repositories; no network and no `gh`
 /** HEY-247: a project checkout more than an hour behind origin, whose command failed, or that could not be fetched for an hour, is told on the board, and the alert clears when the checkout has moved. */
 import { test } from "node:test";

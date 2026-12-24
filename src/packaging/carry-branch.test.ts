@@ -14,7 +14,7 @@
  * The tree-wide guard population is declared here, never inferred from source text.
  * `carryBranch` writes the host's worktree-removal log, so that log is pointed at a scratch directory before any test runs.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
@@ -273,7 +273,7 @@ test("#1128: the carry STAMPS the worktree it creates, because a failed cleanup 
       try {
         git(primary, ["worktree", "remove", "--force", workDir]);
       } catch {
-        // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+        // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
         // best effort
       }
       rmSync(workDir, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: GH_READS -- #3045. Importing anything from `work-gate.ts` reaches `defaultRun`, and this file never lets it run: every read is answered by the fake code host's rows (A11-160, step 6), which `install` seeds. Measured 2026-10-02 with `gh` off `PATH` and `GH_TOKEN`/`GITHUB_TOKEN`/`GH_CONFIG_DIR` unset.
 /**
  * The gate decides whether two heads are the same work by their patch alone, never by the commit headline or by ancestry.

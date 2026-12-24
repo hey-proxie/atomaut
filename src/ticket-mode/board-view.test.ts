@@ -1,5 +1,5 @@
 /** A review run that ended needs-human keeps its pull requests in `review`, as `pullsOf` reads them for an outcome that is not a result. */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions, and a fake storage
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the route is pure
 /** HEY-143: `GET /api/budget` answers the budget, its state and the leases, and nothing else does */
 import assert from "node:assert/strict";

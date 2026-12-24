@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- systemd, the ports and the caller's scope are a machine in memory; nothing of this host is started or stopped
 /** HEY-261: `atomaut process` starts, lists, restarts and stops the processes of the caller's own ticket, and of no other */
 import assert from "node:assert/strict";

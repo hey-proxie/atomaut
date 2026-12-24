@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the cache is a temporary directory this file builds, and no program or network is reached
 /**
  * Core and the GitHub plugin spell four facts twice: the roles, the App-token cache's file format, the App's JWT and the authoring switch's names. This is the only file that imports both sides, until the code that needs them moves into the plugin.

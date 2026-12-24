@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the tracker, herdr and the clock are fakes, and the clones' origins are read through a stub or from a throwaway repository; nothing reaches GitHub
 /**
  * HEY-109: after a11ign/agent-org moved to hey-proxie/atomaut the a11ign board kept starting its tickets, each of which failed its push. The board now asks the code host what a clone's origin is called today, and holds a clone whose origin names another repository, saying where it went.

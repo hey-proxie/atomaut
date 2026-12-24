@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
  * The shadow pair's shipped units, as the host would read and install them: the two templates, the live work-tick unit whose bytes must not move, the two services' coupling, and the caps the shadow service carries.

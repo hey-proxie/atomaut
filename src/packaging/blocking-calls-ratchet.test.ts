@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs this tree's ESLint over text it hands it, reads JSON and source off disk, and runs `git` in a sandbox repository; nothing reaches `gh`, `herdr` or the network
 /**
  * The command check reads the whole tree and so stays in its own file, because `check:changed` selects a tree reader for every source change and this file starts ESLint.

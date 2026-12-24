@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the host file, the project declaration and git are all fakes or a temporary directory; nothing is spawned and no pull request is read (A11-292)
 /**
  * The project and the host file are temporary copies, never a11ign's live files.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- runs real `git` against local repositories in temporary directories and the eval's own stand-ins; nothing here reaches GitHub, the tracker or a model
 import { test } from "node:test";
 import assert from "node:assert/strict";

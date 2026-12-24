@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the processes, the disk totals and the clock are made up; nothing is read, spawned or signalled
 /** HEY-326: 20 s into a pressed disk the run that reads most is told, once, and pressure from outside the runs names none */
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ticket port and the create's runner are fakes and nothing here spawns `gh`
 /**
  * agent-org#1229 (a11ign#5275): THE TICK'S STANDING RECORD ROW REACHES PROJECT 1. The row is created through the tick's own `createTickRecordRow` against a fake runner, the

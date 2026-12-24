@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- the reading is a function of values handed in; the one disk read (`readAutoOffRefusal`) is given a fake `read` or a temporary directory, and nothing here calls `gh`, ssh or the fleet.
 /**
  * `src/org-health.ts`, #3853 (incident #3846, 2b): A FLEET WHOSE AUTO-OFF HAS REFUSED FOR OVER FIFTEEN MINUTES IS RAISED, because a safety refusal nobody reads is an outage.

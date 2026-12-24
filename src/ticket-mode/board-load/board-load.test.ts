@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the counters are made up; nothing is spawned
 /** HEY-274: each minute keeps what the board's threads wrote in it and the longest its loop was held */
 import assert from "node:assert/strict";

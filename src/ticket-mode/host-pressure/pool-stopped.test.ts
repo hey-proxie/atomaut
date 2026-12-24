@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the reviewer are injected; the pool is driven over fakes and its state is in a throwaway folder
 /** HEY-159: a command the board stopped is in the log of the run it belonged to, and of no other */
 import assert from "node:assert/strict";

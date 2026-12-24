@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` is run: the failure ledger's text and the row are fixtures, and the messenger is the fake provider
 /**
  * #5032, change 4: the chairman is told, once, each time the gate honours `priority:emergency`, with the row, the incident and `ceo`'s reason.

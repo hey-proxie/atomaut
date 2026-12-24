@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- each program runs as a child process on a temporary host file, a temporary HOME and a `gh` stand-in that only writes its arguments to a log; nothing reaches GitHub
 /**
  * HEY-149: A TICKET-ONLY HOST'S BLANK ROOT IS REFUSED, BY NAME, AND NEVER REACHES A PATH OR `gh`.

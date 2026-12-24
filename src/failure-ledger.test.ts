@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` call is made here; the recorders are handed their readings and a scratch directory (a11ign/a11ign#4450)
 /**
  * The failure-class index is the project's file, merged before this tool's pull request, so until a host's checkout has it the test reads only the fixture.

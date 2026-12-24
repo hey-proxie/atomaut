@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the probes and the incident rows are the fake code host's (A11-160, step 9); no program is ever run
 /**
  * Every test drives `refreshTickSnapshot` against the fake code host with the filer injected, so no `gh` is reached.

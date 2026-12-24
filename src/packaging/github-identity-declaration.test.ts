@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a source test of the host file's reader: nothing reaches `gh`, a program or the network
 /**
  * `host-config.ts` resolves the project's checkout at import, and this file may run from a directory in no project: the dynamic imports of `host-config.ts` and `project-config.ts` below must stay after the host file is written, because a static import is hoisted above it and refused.

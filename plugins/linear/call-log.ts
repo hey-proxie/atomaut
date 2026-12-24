@@ -94,7 +94,7 @@ function writeWherePossible(stateDir: string, counts: CallCounts, write: typeof 
   try {
     writeCounts(join(stateDir, CALLS_FILE), counts, write);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // the count is for a person to read: a state folder that cannot be written does not fail a call
   }
 }

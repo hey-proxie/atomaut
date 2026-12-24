@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here spawns `gh`: the git spawns only build two temporary checkouts and read their HEAD, and the install stubs every write and every removal
 /**
  * (#1505) `host:check` AND `host:install` NAME WHAT THEY READ. Two directories on one host gave one reading `1 problem` and another `14 files not

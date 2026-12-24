@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: name the armed, green PRs that can never merge because they are behind and conflicting
 /**
  * The entry guard compares realpaths, since a bare file:// comparison misreads a path with a space in it or a symlinked checkout.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: GH_READS -- #3384. Importing anything from `work-gate.ts` reaches `defaultRun`, and this file never lets it run: `rowCallCountSignals` is handed an injected `waitClearedAt` and `readWaitClearedAt` reads a row's history from the fake code host's rows (A11-160, step 6).
 /**
  * #3384: THE CALL-COUNT SIGNAL AUDITS A ROW THAT IS ONLY WAITING. #2905's one open item was a word from the chairman, and a standing seat

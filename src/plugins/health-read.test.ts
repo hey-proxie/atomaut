@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- an injected loader and stand-in plugin modules: no plugin is imported and no program runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -98,7 +98,7 @@ test("A11-270: why the board runs the checks out of its process: a synchronous c
   const busy = (ms: number, name: string) => () => {
     const until = Date.now() + ms;
     while (Date.now() < until) {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty loop gives its reason (no-empty)
+      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty loop gives its reason (no-empty)
       // what `spawnSync` does to this process while a program runs
     }
     return [row(name)];

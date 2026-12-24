@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: compare main's before/after state on a merge and refuse one that silently deletes prior work
 /**
  * Nothing reverts a merge: the org fixes forward, so the remedy for a refusal is a new pull request, never `git revert`.

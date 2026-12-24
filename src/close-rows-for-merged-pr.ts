@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: close the issues a merged PR declared, because a bot merge does not close them itself
 /**
  * Imports must be relative, never a package specifier: this job runs with `actions/checkout` and no install or build, so a package would resolve to a `dist/` that does not exist.

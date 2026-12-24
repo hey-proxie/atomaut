@@ -1,6 +1,10 @@
 {
   "name": "fixture-project",
   "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "worktrees:prune": "atomaut worktrees:prune",
     "corpus:release-nightly": "node scripts/release-nightly.ts",

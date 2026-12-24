@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gatherChanges` and `main` here take `git` as a seam and read the code host's rows, which are the fake code host's (A11-160, step 9), so nothing reaches the real `gh`; the default runner (`hostRun`) is never called from this file.
 /**
  * #2939 (chairman, 2026-10-01): a hand fix by the chairman's session is an org defect, and the count has a home.

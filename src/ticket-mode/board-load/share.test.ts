@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure
 /** HEY-274: the board is the main cause of a stall from half of the disk's writes, or of the CPU used, over the last half minute */
 import assert from "node:assert/strict";

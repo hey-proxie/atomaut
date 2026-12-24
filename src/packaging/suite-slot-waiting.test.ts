@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearBeforeOrder -- starts only `flock`, `sleep` and `sh` on slot directories this file makes; nothing here prompts or clears a session
 /**
  * HEY-244: a run that waits for a slot says so in the slot directory (`waiting-<pid>`), so that the board can name the holder of a slot that someone has waited on for too long. A record of a dead waiter is skipped, and

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the code host, the reviewer and the clock are injected fakes; nothing is spawned
 /**
  * HEY-287: a stored delivery has its pull request read at once. It is only a hint: what is recorded comes from the code host, the timers stay, and a host with no receiver starts nothing.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table or a stub: no GitHub CLI runs
 /**
  * A11-160, step 9: WHAT `pr-open`, `pr-hold`, `carry-branch`, `stranded-branches` AND THE WORKER'S `Stop` HOOK ASK OF GITHUB, in GitHub's own words. Each caller DECIDES (which body to refuse, who holds a

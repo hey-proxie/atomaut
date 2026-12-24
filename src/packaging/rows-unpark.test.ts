@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `unpark-satisfied.ts` reaches GitHub only through the `UnparkIo` it is given or the code host's rows, and every one this file builds is a fake over an in-memory tracker (the fake code host's world, A11-160 step 9), so nothing here writes a row (a11ign/agent-org#5177, under a11ign/a11ign#5177).
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the child of `pr-hold-cli.test.support.ts`: the real `pr:hold` over the fake code host, and no `gh` anywhere
 import { readFileSync, writeFileSync } from "node:fs";
 import { substituteCodeHost } from "../active.ts";

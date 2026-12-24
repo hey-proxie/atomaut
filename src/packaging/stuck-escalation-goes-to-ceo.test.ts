@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the labels `escalateStuck` puts on rows are written to the fake code host's rows (A11-160, step 7), and `deliver` is handed a `run` that throws; nothing imported reaches `gh`
 /**
  * #2636: A STUCK ROW IS `ceo`'S TO UNSTICK, NOT THE CHAIRMAN'S. `escalateStuck` labelled every cause that six deliveries

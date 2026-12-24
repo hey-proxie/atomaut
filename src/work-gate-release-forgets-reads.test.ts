@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: a stub `gh` is put first on PATH and counts the calls it is asked.
 /**
  * agent-org#1145: A READ AFTER A HOLD IS RELEASED IN A CHILD PROCESS IS ASKED OF GITHUB AGAIN.

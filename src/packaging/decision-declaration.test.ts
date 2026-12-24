@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- nothing here clears a session or calls gh; every herdr/gh call is absent or injected
 /**
  * This is its own file because the acceptance job has no gh token and refuses any test whose imports reach wake.ts's gh runner, so nothing here may call route or clearContext.

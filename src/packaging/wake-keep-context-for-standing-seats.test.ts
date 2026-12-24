@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; the clock, the transcripts and the roster are injected too, so nothing here reaches gh
 /**
  * A standing lead's context is kept when its previous order was at most 30 minutes ago (KEEP_WITHIN_MS) and its window is at most the fill threshold (KEEP_FILL_TOKENS, 50% of 200k); it is compacted when the order was recent and the window is over the threshold; otherwise, and whenever either fact cannot be read, it is cleared.

@@ -1,5 +1,5 @@
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- every GitHub answer is a function this file writes, and no `gh` runs
 /** HEY-340: a source the project does not have is "not applicable" and no failure; a source that should have answered and did not fails the run */
 import { after, test } from "node:test";

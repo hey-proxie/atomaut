@@ -1,5 +1,5 @@
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the scenarios run on fixture instances of in-memory fakes; nothing is spawned and no account is reached
 import { runScenario, SCENARIOS, type Scenario } from "./scenarios.ts";
 import { report, stuckOf, type ScenarioResult } from "./stuck-runs.ts";

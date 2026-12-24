@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `main` call below is handed `git`, `prHead`, `runAcceptance` and `write` as seams, so nothing reaches the real `gh`
 /**
  * The classifier refuses `gh pr merge` for want of a credential this job does not have, so a command read from a Dependabot body meets the same refusal as one read from a file.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:pull-now -- print a pull request's head and description as JSON: `ticket:pull-now <pull request url>` (A11-290)
 /**
  * A call to GitHub belongs in plugins/github/ (ADR 0012), so this program reads the pull request only through the enabled code host. The read passes no review comments, because the stop hook wants only the head and the description, and nothing of this read reaches the card.

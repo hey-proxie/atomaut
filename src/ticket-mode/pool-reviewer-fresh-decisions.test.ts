@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr, the tracker and the clock are all injected fakes; nothing is spawned
 /**
  * module: a reviewer is briefed with the ticket's Decisions as the tracker holds them now (HEY-207): several sections, added while the run was running, by `add_decision` or by hand in the tracker.

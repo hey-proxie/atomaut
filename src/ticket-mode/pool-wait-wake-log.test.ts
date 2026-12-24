@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host, the `fleet` job service and the clock are injected; nothing is spawned
 /** HEY-43: each prompt the board sends a worker for its wait, taken or refused by herdr, is a `wake` event in the run's log, so it can be read after the run and from another host */
 import { test } from "node:test";

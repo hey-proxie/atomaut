@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the transcripts are fixtures in a temporary folder; nothing is read from the machine
 /** HEY-94: the board reads a run's background work from its transcript, once per change of the file. */
 import { test } from "node:test";

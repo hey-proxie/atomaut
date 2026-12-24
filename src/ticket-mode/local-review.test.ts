@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git, the reviewer and the clock are injected fakes, the pool's herdr and code host are the fixture's; nothing is spawned and nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";

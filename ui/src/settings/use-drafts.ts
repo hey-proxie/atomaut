@@ -50,7 +50,7 @@ function storeInClearedRoom(key: string, drafts: Drafts): void {
     clearCached();
     store(key, drafts);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // The drafts are still held by the page; only moving to another page forgets them.
   }
 }
