@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { COMMANDS } from "../commands.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps, type ServiceName } from "./service.ts";
+import { COMMANDS } from "../../commands.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps, type ServiceName } from "../service.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 /** What launchctl says when the label is not in the domain. It answers a bootout 113 too when a print found the label just before it went. */

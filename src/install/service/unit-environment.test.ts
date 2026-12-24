@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMMANDS } from "../commands.ts";
-import { unitFor, type ServiceDeps, type ServiceName } from "./service.ts";
+import { COMMANDS } from "../../commands.ts";
+import { unitFor, type ServiceDeps, type ServiceName } from "../service.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 
 const NASTY_PATH = "/opt/a&b:/opt/<c>:/opt/\"d\":/opt/100%:/opt/$HOME:/opt/back\\slash:/opt/with space:/usr/bin";

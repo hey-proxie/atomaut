@@ -4,11 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { COMMANDS } from "../commands.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { COMMANDS } from "../../commands.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stableNode } from "./listener-service.ts";
-import { onboardServices } from "./onboard.ts";
-import { main, SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "./service.ts";
+import { onboardServices } from "../onboard.ts";
+import { main, SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "../service.ts";
 
 const CELLAR_NODE = "/opt/homebrew/Cellar/node/25.1.0/bin/node";
 const STABLE_NODE = "/opt/homebrew/opt/node/bin/node";

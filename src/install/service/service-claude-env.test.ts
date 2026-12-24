@@ -3,9 +3,9 @@
 /** HEY-120: the systemd units of herdr and the instance read the host's Claude token from an optional EnvironmentFile, and the token is never written into a unit, an argument or an Environment= line. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMMANDS } from "../commands.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { CLAUDE_ENV_LINE, SERVICE_NAMES, unitFor, type ServiceDeps, type ServiceName } from "./service.ts";
+import { COMMANDS } from "../../commands.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { CLAUDE_ENV_LINE, SERVICE_NAMES, unitFor, type ServiceDeps, type ServiceName } from "../service.ts";
 
 function assertOneLineInService(name: "herdr" | "instance"): void {
   const text = textOf(name, machine("linux"))!;

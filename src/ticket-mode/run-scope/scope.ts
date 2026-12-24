@@ -7,7 +7,7 @@
  * its scope and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
  */
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
-import { RUNS_SLICE } from "../../install/service-memory.ts";
+import { RUNS_SLICE } from "../../install/service/service-memory.ts";
 import type { UnitSeams } from "../ticket-process/machine.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */

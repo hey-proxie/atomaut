@@ -6,7 +6,7 @@
  * rewrite and restart every service for that reason alone, so `tool-migrate.ts` reads them back from the unit on disk and writes them again. This file reads what `unitFor` writes (`escapeXml` and
  * `systemdQuoted` in `service/unit-files.ts`); `unit-environment.test.ts` round-trips one through the other, so a change to either quoting fails there.
  */
-import type { Unit } from "./service.ts";
+import type { Unit } from "../service.ts";
 
 /** The variables a unit sets. */
 export type UnitEnvironment = Readonly<Record<string, string>>;

@@ -5,12 +5,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { COMMANDS } from "../commands.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { migrateRenamedUnits, startService, type RunResult, type ServiceDeps } from "./service.ts";
-import { migrateInstall } from "./tool-migrate.ts";
-import { updatesOffPath } from "./update-safety.ts";
-import { herdrServiceOf } from "../ticket-mode/pool-herdr.ts";
+import { COMMANDS } from "../../commands.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { migrateRenamedUnits, startService, type RunResult, type ServiceDeps } from "../service.ts";
+import { migrateInstall } from "../tool-migrate.ts";
+import { updatesOffPath } from "../update-safety.ts";
+import { herdrServiceOf } from "../../ticket-mode/pool-herdr.ts";
 
 /** The machine's stand-in answers: every call succeeds unless the test says otherwise. */
 type Answer = (file: string, args: readonly string[]) => RunResult;

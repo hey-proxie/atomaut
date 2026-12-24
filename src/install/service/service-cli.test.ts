@@ -4,9 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 
-const BIN = new URL("../bin.ts", import.meta.url).pathname;
+const BIN = new URL("../../bin.ts", import.meta.url).pathname;
 
 function agentOrg(args: string[]) {
   const home = tmpDir("service-cli-");

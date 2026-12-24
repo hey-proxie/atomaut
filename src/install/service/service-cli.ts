@@ -4,8 +4,8 @@
 // command: start, stop and status -- run an atomaut service (`herdr`, `instance`, `ui`, `terminal` or `auto-update`) as a launchd user agent on macOS or a systemd user unit on Linux
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { runCommand } from "./command-exit.ts";
-import { main } from "./service.ts";
+import { runCommand } from "../command-exit.ts";
+import { main } from "../service.ts";
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   const argv = process.argv.slice(2);

@@ -1,11 +1,11 @@
 /** module: re-point the systemd units that still name a path in the tool's old home, once that path is gone and stands in the new one (HEY-258) */
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { nameStamp, replaceKeepingCopy } from "./write-atomic.ts";
-import { attempt, messageOf } from "../lib/attempt.ts";
-import { hasMoved } from "./folder-move.ts";
-import { NEW_HOME, OLD_HOME, toolHomeFolder } from "./tool-home-migration.ts";
-import type { ServiceDeps } from "./service.ts";
+import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
+import { hasMoved } from "../folder-move.ts";
+import { NEW_HOME, OLD_HOME, toolHomeFolder } from "../tool-home-migration.ts";
+import type { ServiceDeps } from "../service.ts";
 
 /** systemd's specifier for the person's home directory. */
 const HOME_SPECIFIER = "%h";

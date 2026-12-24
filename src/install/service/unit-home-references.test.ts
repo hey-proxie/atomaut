@@ -5,11 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { repointUnitHomes } from "./unit-home-references.ts";
-import { migrateInstall } from "./tool-migrate.ts";
-import type { ServiceDeps } from "./service.ts";
-import { COMMANDS } from "../commands.ts";
+import { migrateInstall } from "../tool-migrate.ts";
+import type { ServiceDeps } from "../service.ts";
+import { COMMANDS } from "../../commands.ts";
 
 type Rig = ReturnType<typeof movedHome>;
 

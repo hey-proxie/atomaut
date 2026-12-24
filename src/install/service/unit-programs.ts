@@ -3,9 +3,9 @@
 import { join } from "node:path";
 import { findBun } from "../bun.ts";
 import { TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
-import { stableNode } from "../listener-service.ts";
+import { stableNode } from "./listener-service.ts";
 import { agentOrgHome, hostFilePath, hostGhConfigDir, type Env } from "../paths.ts";
-import { ServiceRefusal } from "../service-refusal.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
 import { herdrConfigDir, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
 import { missingSourceBuild, pluginRelease, stagedReleaseDir, type PluginRelease } from "../terminal-release.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../tool-versions.ts";
