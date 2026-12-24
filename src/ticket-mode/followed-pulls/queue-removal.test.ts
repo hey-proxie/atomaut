@@ -1,0 +1,210 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the code host, the reviewer, herdr and the clock are injected fakes; nothing is spawned
+/** module: HEY-361 -- a followed pull request the merge queue throws out is told, and put back once */
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port.ts";
+import { followBoard } from "./fixture.ts";
+import { RETRY_MS } from "./look.ts";
+import { FOLLOWED_FILE } from "./store.ts";
+
+type Run = Awaited<ReturnType<typeof followBoard>>;
+
+const TEN_MINUTES = 10 * 60_000;
+const JOB = "https://github.com/o/r/actions/runs/7/job/8";
+const RUN_URL = "https://github.com/o/r/actions/runs/7";
+const CAUSE = "`ui` failed, first failing test: `opens the board`";
+
+const removal = (n: number, over: Partial<QueueRemoval> = {}): QueueRemoval => ({ at: 100 + n, reason: "failed_checks", actor: "github-merge-queue", groupCommit: `group${n}`, ...over });
+const approval = (head: string): Run["pull"]["reviews"][number] => ({ author: REVIEWER_LOGIN, state: "APPROVED", commit: head, at: 500, body: "Fine." });
+
+/** A followed, approved, green pull request at `h1` that is in no queue, whose merge group runs name a failing UI test. */
+async function approved(): Promise<Run> {
+  const run = await followBoard({ settled: true, reviews: [approval("h1")], queue: { queued: false, removals: [] } });
+  run.host.checksAndClaims.logs.set(JOB, "not ok 1 - opens the board\n##[error]Process completed with exit code 1.");
+  for (const n of [1, 2, 3]) run.host.queues.failures.set(queueFailureKey(run.url, `group${n}`), { runId: 7, runUrl: RUN_URL, jobs: [{ name: "ui", step: "Test", detailsUrl: JOB }] });
+  await run.follow();
+  await run.sweep();
+  return run;
+}
+
+const removedBy = (run: Run, ...removals: QueueRemoval[]): void => { Object.assign(run.pull, { queue: { queued: false, removals } }); };
+const asks = (run: Run): number => run.host.stackMerges.requests.length;
+const reasons = (run: Run): string[] => run.items().map(({ reason }) => reason.replace(/^.+? at \w+ /, ""));
+
+test("a removal for failed checks is an item that names the job and its first failing test, and one requeue of the head", async () => {
+  const run = await approved();
+  assert.deepEqual([asks(run), reasons(run)], [0, []], "nothing removed: no item and no ask");
+  removedBy(run, removal(1));
+  await run.sweep();
+  assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${CAUSE}; the board queued it once more`]);
+  assert.match(run.items()[0].act, /^nothing is needed unless it is thrown out again; /);
+  await run.sweep();
+  run.restartPool();
+  await run.sweep();
+  run.pull.queue = { queued: true, removals: [removal(1)] };
+  await run.sweep();
+  assert.equal(asks(run), 1, "one ask across sweeps and a restart");
+  assert.equal(reasons(run).length, 1, "the item stays after the requeue");
+});
+
+test("a second removal of the head asks nothing and leaves it to the person, even while a person has queued it", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  removedBy(run, removal(1), removal(2));
+  await run.sweep();
+  run.restartPool();
+  await run.sweep();
+  assert.equal(asks(run), 1);
+  assert.deepEqual(reasons(run), [`was thrown out of the merge queue twice at this head: ${CAUSE}; it is left to you`]);
+  assert.match(run.items()[0].act, /^push a fix, or queue it again if the failure is not the change's; /);
+  run.pull.queue = { queued: true, removals: [removal(1), removal(2)] };
+  await run.sweep();
+  assert.deepEqual(reasons(run), []);
+});
+
+test("a removal by a person is never undone: a manual removal, and a failed one the person then drafted or dequeued", async () => {
+  const manual = await approved();
+  removedBy(manual, removal(1, { reason: "manual", actor: "someone", groupCommit: null }));
+  await manual.sweep();
+  assert.deepEqual([asks(manual), reasons(manual)], [0, []]);
+  const after = await approved();
+  removedBy(after, removal(1), removal(2, { reason: "manual", actor: "someone", groupCommit: null }));
+  await after.sweep();
+  Object.assign(after.pull, { head: "h2", reviews: [approval("h2")], queue: { queued: false, removals: [] } });
+  await after.sweep();
+  assert.equal(asks(after), 0, "nor at the head that follows");
+  const drafted = await approved();
+  drafted.pull.record = { holdEvents: [{ __typename: "ConvertToDraftEvent", actor: { login: "someone" }, createdAt: "2026-12-24T14:00:00Z" }] };
+  removedBy(drafted, removal(1));
+  await drafted.sweep();
+  assert.equal(asks(drafted), 0);
+  assert.deepEqual(reasons(drafted), [`was thrown out of the merge queue: ${CAUSE}; not queued again: held by someone (made a draft at 2026-12-24T14:00:00Z)`]);
+});
+
+test("a new head after a thrown-out one is asked for once, when it is approved and green", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  Object.assign(run.pull, { head: "h2", reviews: [], settled: false, queue: { queued: false, removals: [] } });
+  await run.sweep();
+  run.pull.settled = true;
+  await run.sweep();
+  assert.equal(asks(run), 1, "not approved yet");
+  run.pull.reviews = [approval("h2")];
+  await run.sweep();
+  await run.sweep();
+  assert.deepEqual([asks(run), reasons(run)], [2, []]);
+});
+
+test("a head nothing was thrown out of is not queued by the board", async () => {
+  const run = await approved();
+  Object.assign(run.pull, { head: "h2", reviews: [approval("h2")] });
+  await run.sweep();
+  assert.equal(asks(run), 0);
+});
+
+test("the new head is owed its own requeue when it is thrown out in turn", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  Object.assign(run.pull, { head: "h2", reviews: [approval("h2")], queue: { queued: false, removals: [] } });
+  await run.sweep();
+  removedBy(run, removal(2));
+  await run.sweep();
+  assert.equal(asks(run), 3);
+});
+
+test("an ask that armed nothing is told after ten minutes, and not made again", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  run.clock.now += TEN_MINUTES - 1;
+  await run.sweep();
+  assert.match(reasons(run)[0], /the board queued it once more$/);
+  run.clock.now += 1;
+  await run.sweep();
+  assert.match(reasons(run)[0], /; the board asked for it to be queued at 1970-01-01T00:00:01Z and it is still out: queue it by hand$/);
+  assert.equal(asks(run), 1);
+});
+
+test("a head that is not approved, not green or in conflict is told why it is not queued again, and is queued once it can be", async () => {
+  const run = await approved();
+  Object.assign(run.pull, { reviews: [], feedback: {} });
+  removedBy(run, removal(1));
+  await run.sweep();
+  assert.match(reasons(run)[0], /not queued again: it is not approved at this head$/);
+  Object.assign(run.pull, { reviews: [approval("h1")], settled: false });
+  await run.sweep();
+  assert.match(reasons(run)[0], /not queued again: its own checks are not green$/);
+  Object.assign(run.pull, { settled: true, feedback: { conflicting: true } });
+  await run.sweep();
+  assert.match(reasons(run)[0], /not queued again: it conflicts with its base$/);
+  assert.equal(asks(run), 0);
+  run.pull.feedback = {};
+  await run.sweep();
+  assert.equal(asks(run), 1);
+});
+
+test("a refused ask is told, and made again after the retry time", async () => {
+  const run = await approved();
+  run.host.stackMerges.requestRefusal = "HTTP 404";
+  removedBy(run, removal(1));
+  await run.sweep();
+  assert.match(reasons(run)[0], /not queued again: the arm bot could not be asked \(HTTP 404\)$/);
+  run.host.stackMerges.requestRefusal = null;
+  await run.sweep();
+  assert.equal(asks(run), 0, "refused just now");
+  run.clock.now += RETRY_MS;
+  await run.sweep();
+  assert.equal(asks(run), 1);
+  assert.match(reasons(run)[0], /the board queued it once more$/);
+});
+
+test("a failure that cannot be read is said at once, asked for anyway, and read again after the retry time", async () => {
+  const run = await approved();
+  const read = run.host.queues.failures.get(queueFailureKey(run.url, "group1"))!;
+  run.host.queues.failures.clear();
+  removedBy(run, removal(1));
+  await run.sweep();
+  assert.deepEqual([asks(run), reasons(run)], [1, ["was thrown out of the merge queue: the failed job could not be read; the board queued it once more"]]);
+  run.host.queues.failures.set(queueFailureKey(run.url, "group1"), read);
+  run.clock.now += RETRY_MS;
+  run.pull.queue = { queued: true, removals: [removal(1)] };
+  await run.sweep();
+  assert.match(reasons(run)[0], new RegExp(`: ${CAUSE.replaceAll("`", "\\`")}; `));
+});
+
+test("another removal the queue itself made is named, and nothing is queued", async () => {
+  const run = await approved();
+  removedBy(run, removal(1, { reason: "merge_conflict" }));
+  await run.sweep();
+  assert.deepEqual([asks(run), reasons(run)], [0, ["was removed from the merge queue: merge_conflict"]]);
+});
+
+test("a following ended while the look is made asks nothing", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  const { readQueueFailure } = run.host;
+  run.host.readQueueFailure = async (...asked) => {
+    await run.follow({ stop: true });
+    return readQueueFailure!(...asked);
+  };
+  await run.sweep();
+  assert.deepEqual([asks(run), run.followed()], [0, []]);
+});
+
+test("a record kept before the merge queue was recorded loads", async () => {
+  const run = await approved();
+  const path = join(run.stateDir, FOLLOWED_FILE);
+  const kept = JSON.parse(readFileSync(path, "utf8")) as { look: Record<string, unknown> }[];
+  writeFileSync(path, JSON.stringify(kept.map((pull) => ({ ...pull, look: { ...pull.look, queue: undefined } }))));
+  removedBy(run, removal(1));
+  await run.sweep();
+  assert.equal(asks(run), 1);
+});

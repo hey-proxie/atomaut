@@ -19,11 +19,12 @@ const TITLE_LINE = /^(?:#|\W*(?:re-)?(?:review|read) of\b)/i;
 const LINE_MARKS = /^(?:[-*+>]\s+|\d+[.)]\s+)*[*_]*/;
 
 /**
- * The causes that wait on a person at the head of `read`, joined, or null when there is none: a conflict, red checks by name, a review that asks for changes, with its first sentence, and one that asks for a decision.
+ * The causes that wait on a person at the head of `read`, joined, or null when there is none: a conflict, red checks by name, a review that asks for changes, with its first sentence, one that asks for a decision, and a removal from the merge queue.
  * @param read the look's reads
+ * @param removal what is said of the merge queue's removals, or null
  */
-export function problemWords(read: FollowedRead): string | null {
-  const causes = [conflictWords(read), redWords(read), changesWords(read.state), decisionWords(read.state)].filter((words): words is string => words !== null);
+export function problemWords(read: FollowedRead, removal: string | null = null): string | null {
+  const causes = [conflictWords(read), redWords(read), changesWords(read.state), decisionWords(read.state), removal].filter((words): words is string => words !== null);
   return causes.length === 0 ? null : causes.join("; ");
 }
 

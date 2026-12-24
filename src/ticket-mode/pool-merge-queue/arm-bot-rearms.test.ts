@@ -27,7 +27,7 @@ test("A11-295: an ETARGET install failure behind a removal puts the approved pul
   assert.deepEqual(run.host.stackMerges.requests, [ARMED], "the arm workflow is dispatched once for the pull request");
   noRound(run);
   assert.match(log, /NBF-1: https:\/\/github\.com\/a11ign\/announcement-emulator\/pull\/18 was removed from the merge queue: middleware failed for an infrastructure reason \(the package registry did not serve a version the install asked for\); the arm bot was asked to arm it again \(1 of 2\)/, "the removal and the re-arm are logged");
-  assert.deepEqual(run.entry().queueHeads?.[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], rearms: 1,
+  assert.deepEqual(run.entry().queueHeads?.[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], rearms: 1, rearmAskedAt: NOW,
     note: "removed from the merge queue: middleware failed for an infrastructure reason (the package registry did not serve a version the install asked for); the arm bot was asked to arm it again (1 of 2)" });
   await watching(run.pool);
   assert.deepEqual(run.host.stackMerges.requests, [ARMED], "the same removal is not answered again by the next watch");
@@ -113,7 +113,7 @@ test("A11-295: a round that ends with no push and the pull request still out of 
   const log = await watchedWithLog(run);
   assert.deepEqual(run.host.stackMerges.requests, [ARMED], "the arm bot is asked");
   assert.match(log, /NBF-1: https:\/\/github\.com\/a11ign\/announcement-emulator\/pull\/18 was removed from the merge queue: its round ended with no push and it is still out of the queue; the arm bot was asked to arm it again \(1 of 2\)/);
-  assert.deepEqual(run.entry().queueHeads?.[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], roundStarted: true, roundEnded: true, rearms: 1,
+  assert.deepEqual(run.entry().queueHeads?.[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], roundStarted: true, roundEnded: true, rearms: 1, rearmAskedAt: NOW,
     note: "removed from the merge queue: its round ended with no push and it is still out of the queue; the arm bot was asked to arm it again (1 of 2)" });
   noRound(run);
   await watching(run.pool);
@@ -179,7 +179,7 @@ test("A11-295: a round handed back at the cap, and one that ended asking a perso
 test("A11-295: a code host that cannot ask the arm bot keeps the round for a registry error, and a brief promises a re-arm only when the board will make one", async () => {
   const plain = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] });
   const host = { ...plain.host, requestStackMerge: undefined } as unknown as PoolContext["codeHost"];
-  const answer = await answerQueue({ codeHost: host, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const answer = await answerQueue({ codeHost: host, now: () => 0, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
   assert.match(answer.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n  npm error code ETARGET$/m, "as before A11-295: the code's round");
   assert.doesNotMatch(answer.feedback ?? "", /push nothing/, "and it is not told the board will arm the pull request again");
   const asks = world();
