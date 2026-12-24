@@ -35,14 +35,14 @@ const PLUGINS = { read: async () => { throw new Error("the Plugins section is no
 
 test("the request thread's reads over a snapshot answer what the board's own routes answer, and the snapshot and its start data survive the structured clone", async () => {
   const { board, tracker, data } = boardOver();
-  await board.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high" });
-  await board.api("POST", "/api/writer", { request: "a page that says hello" }).catch(() => undefined);
+  await board.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
+  await board.api("POST", "/api/writer", { body: { request: "a page that says hello" } }).catch(() => undefined);
   const snapshot = structuredClone(snapshotOf(board, await board.terminalAddress(), HEALTH, 7));
   const reads = readBoardOf(structuredClone({ ...data, snapshot }), { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
   for (const path of ["/api/queue", "/api/config", "/api/writer", "/api/pick", "/api/parents"]) {
-    assert.deepEqual(await localRoute(reads, "GET", path, {}, new URLSearchParams()), await board.api("GET", path, {}), path);
+    assert.deepEqual(await localRoute(reads, "GET", path, { body: {} }), await board.api("GET", path, { body: {} }), path);
   }
-  const [, queue] = await localRoute(reads, "GET", "/api/queue", {}, new URLSearchParams()) as [number, { entries: { ticket: { key: string } }[]; held: unknown; pulls: unknown; claimWarning: unknown; hostAlerts: unknown }];
+  const [, queue] = await localRoute(reads, "GET", "/api/queue", { body: {} }) as [number, { entries: { ticket: { key: string } }[]; held: unknown; pulls: unknown; claimWarning: unknown; hostAlerts: unknown }];
   assert.deepEqual(queue.entries.map((entry) => entry.ticket.key), ["NBF-1"], "the queue is the snapshot's");
   assert.deepEqual([queue.held, queue.pulls, queue.claimWarning], [{ name: "npm run preflight", reason: "red", since: 5 }, { "https://github.com/a11ign/agent-org/pull/1": "Reviewer approved" }, "GitHub refuses the review claims"]);
   assert.deepEqual(queue.hostAlerts, [{ id: "tmp-entries", sentence: "/tmp holds 19,960 entries", since: 5 }], "the host's alerts cross to the request thread in the snapshot (A11-279)");
@@ -60,9 +60,9 @@ test("a read that uses the terminal address asks the board thread to work it out
   const snapshot = snapshotOf(board, "https://agents.example/w/{name}", HEALTH, 7);
   let asked = 0;
   const reads = readBoardOf({ ...data, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => { asked += 1; } });
-  const [, config] = await localRoute(reads, "GET", "/api/config", {}, new URLSearchParams()) as [number, { terminal: string | null }];
+  const [, config] = await localRoute(reads, "GET", "/api/config", { body: {} }) as [number, { terminal: string | null }];
   assert.equal(config.terminal, "https://agents.example/w/{name}");
-  await localRoute(reads, "GET", "/api/queue", {}, new URLSearchParams());
+  await localRoute(reads, "GET", "/api/queue", { body: {} });
   assert.equal(asked, 1, "only the read that used it asked");
 });
 
@@ -71,8 +71,8 @@ test("A11-443: the request thread answers POST /api/readiness itself, from its o
   const snapshot = snapshotOf(board, null, HEALTH, 7);
   const settings = { ...data.settings, readiness: true };
   const reads = readBoardOf({ ...data, settings, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
-  await localRoute(reads, "GET", "/api/tickets", {}, new URLSearchParams());
-  assert.deepEqual(await localRoute(reads, "POST", "/api/readiness", { keys: ["NBF-1"] }, new URLSearchParams()),
+  await localRoute(reads, "GET", "/api/tickets", { body: {} });
+  assert.deepEqual(await localRoute(reads, "POST", "/api/readiness", { body: { keys: ["NBF-1"] } }),
     [200, { on: true, scores: { "NBF-1": { state: "scored", score: 0, reasons: ["The ticket has no description."], low: true } } }]);
   assert.equal(board.known.tickets.size, 0, "the board thread holds no copy of the listed tickets");
 });
@@ -81,9 +81,9 @@ test("the request thread answers the terminal's run itself, from the snapshot, a
   const { board, tracker, data } = boardOver();
   const snapshot = snapshotOf(board, null, HEALTH, 7);
   const reads = readBoardOf({ ...data, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
-  assert.deepEqual(await localRoute(reads, "POST", "/api/terminal-run", { link: "https://agents.example/w/NBF-1" }, new URLSearchParams()), [200, { state: "unknown" }]);
+  assert.deepEqual(await localRoute(reads, "POST", "/api/terminal-run", { body: { link: "https://agents.example/w/NBF-1" } }), [200, { state: "unknown" }]);
   for (const [method, path] of [["POST", "/api/queue"], ["POST", "/api/paused"], ["GET", "/api/session-asks"], ["POST", "/api/after-merge/NBF-1/1"]]) {
-    assert.equal(await localRoute(reads, method, path, {}, new URLSearchParams()), undefined, `${method} ${path} goes to the board thread`);
+    assert.equal(await localRoute(reads, method, path, { body: {} }), undefined, `${method} ${path} goes to the board thread`);
   }
 });
 
@@ -215,7 +215,7 @@ test("the request thread starts with the board's snapshot, and is posted another
   const { board, thread, threads, started, ticks } = startedThread();
   assert.equal(started[0].snapshot.terminal, null, "the stored address, until the board has worked it out");
   assert.deepEqual(started[0].snapshot.loop, HEALTH.loop.board);
-  await board.api("POST", "/api/paused", { paused: false });
+  await board.api("POST", "/api/paused", { body: { paused: false } });
   thread.queueChanged();
   assert.deepEqual(queuesTold(threads[0]).map(({ paused }) => paused), [false], "the started queue is posted");
   const before = threads[0].told().length;
@@ -226,7 +226,7 @@ test("the request thread starts with the board's snapshot, and is posted another
 
 test("HEY-274: a queue that did not change is not posted again, a request thread that starts again gets it, and one it could not be told is posted with the next", async () => {
   const { board, thread, threads, started, ticks } = startedThread();
-  await board.api("POST", "/api/paused", { paused: false });
+  await board.api("POST", "/api/paused", { body: { paused: false } });
   thread.queueChanged();
   ticks[0]();
   thread.queueChanged();
@@ -236,7 +236,7 @@ test("HEY-274: a queue that did not change is not posted again, a request thread
   ticks[0]();
   assert.equal(queuesTold(threads[1]).length, 0);
   threads[1].refuseNext();
-  await board.api("POST", "/api/max", { max: 5 });
+  await board.api("POST", "/api/max", { body: { max: 5 } });
   thread.queueChanged();
   ticks[0]();
   assert.deepEqual(queuesTold(threads[1]).map(({ max }) => max), [5]);
@@ -245,7 +245,7 @@ test("HEY-274: a queue that did not change is not posted again, a request thread
 test("HEY-306: the snapshot's queue says what a run's command waits for, and is not posted again while that reads the same", async () => {
   let waits: readonly WaitingAsk[] = [];
   const { board, thread, threads, ticks } = startedThread(() => waits);
-  await board.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high" });
+  await board.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
   board.store.set({ ...board.store.get(), entries: board.store.get().entries.map((entry) => ({ ...entry, phase: "running" as const })) });
   thread.queueChanged();
   waits = [{ name: "replay", unit: "agent-org-run-NBF_1", jobs: 6, freeJobs: 4, since: 0, waitedMs: 60_000, reason: "waits for CPU" }];

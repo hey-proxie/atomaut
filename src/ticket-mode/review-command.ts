@@ -97,7 +97,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   const path = reviewerMemoryPath(settings.stateDir);
   const { memory } = readReviewerMemory(path);
   const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, tmpBase: privateBase() });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), undefined, ["codeHost", "reviewer"]);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), blocks: ["codeHost", "reviewer"] });
   activated(active);
   const chosen = await reviewerToStart(active, settings.providers, defaultCatalog());
   if ("refusal" in chosen) {

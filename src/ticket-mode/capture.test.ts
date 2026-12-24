@@ -14,7 +14,7 @@ const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir:
 
 test("the throwaway host file loads through the settings reader, with the two ports, a local exposure and the state folder it names", () => {
   const host = captureHost(FACTS);
-  const settings = parseTicketSettings(host, "/home/me");
+  const settings = parseTicketSettings(host, { home: "/home/me" });
   assert.equal(settings.port, 47901);
   assert.equal(settings.uiPort, 47902);
   assert.equal(settings.stateDir, "/tmp/cap/state");
@@ -32,7 +32,7 @@ test("the throwaway host file is read by readTicketSettings from the path the en
 });
 
 test("the two ports the throwaway host uses must differ, and the reader refuses the host file when they do not", () => {
-  assert.throws(() => parseTicketSettings(captureHost({ ...FACTS, uiPort: FACTS.port }), "/home/me"), /must differ/);
+  assert.throws(() => parseTicketSettings(captureHost({ ...FACTS, uiPort: FACTS.port }), { home: "/home/me" }), /must differ/);
 });
 
 test("HEY-350: the Settings page reads the throwaway host with no refusal, as a machine that declares no project", async () => {
@@ -41,7 +41,7 @@ test("HEY-350: the Settings page reads the throwaway host with no refusal, as a 
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, JSON.stringify(host));
   const view = await readSettingsView({
-    hostPath, settings: parseTicketSettings(host, dir), queuePath: join(dir, "queue.json"), queueMax: 3, choicePath: join(dir, "choice.json"), pluginRecord: join(dir, "none.json"),
+    hostPath, settings: parseTicketSettings(host, { home: dir }), queuePath: join(dir, "queue.json"), queueMax: 3, choicePath: join(dir, "choice.json"), pluginRecord: join(dir, "none.json"),
   });
   assert.deepEqual(view.refusals, []);
   assert.ok(view.notes.some((note) => note.includes("declares no project")), view.notes.join("\n"));

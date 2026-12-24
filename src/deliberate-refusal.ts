@@ -61,18 +61,21 @@ export function deliberateRefusalVerdict({ number, repo, run, author: knownAutho
   number: number | string; repo: string; run: (args: string[]) => string; author?: string | null; reads?: DeliberateRefusalReads;
 }): DeliberateRefusal {
   if (outsideAuthor(knownAuthor)) return { kind: "clear" };
-  let pull: any;
-  try {
-    pull = JSON.parse(pullTextOf(repo, number, run));
-  } catch (cause) {
-    return { kind: "cannot-ask", why: `could not read #${number} to ask whether it may merge: ${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}` };
-  }
-  const author = authorOf(pull);
-  if (needsNoRefusal(pull, author)) return { kind: "clear" };
-  const { sha: headSha, ref: headRef } = headOf(pull);
+  const read = pullOrRefusal(repo, number, run);
+  if (read.refusal !== undefined) return read.refusal;
+  if (needsNoRefusal(read.pull, authorOf(read.pull))) return { kind: "clear" };
+  const { sha: headSha, ref: headRef } = headOf(read.pull);
   if (headSha === "" || headRef === "") return { kind: "cannot-ask", why: `#${number} names no head commit or branch, so whether it may merge is unknown` };
-  const body = typeof pull.body === "string" ? pull.body : "";
-  return verdictOf({ number, repo, run, headSha, headRef, prLabels: labelNames(pull), author, body, reads });
+  const body = typeof read.pull.body === "string" ? read.pull.body : "";
+  return verdictOf({ number, repo, run, headSha, headRef, prLabels: labelNames(read.pull), author: authorOf(read.pull), body, reads });
+}
+
+function pullOrRefusal(repo: string, number: number | string, run: (args: string[]) => string) {
+  try {
+    return { pull: JSON.parse(pullTextOf(repo, number, run)), refusal: undefined };
+  } catch (cause) {
+    return { refusal: { kind: "cannot-ask", why: `could not read #${number} to ask whether it may merge: ${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}` } satisfies DeliberateRefusal };
+  }
 }
 
 /**
@@ -94,7 +97,7 @@ function verdictOf(need: { number: number | string; repo: string; run: (args: st
   const safety = safetyVerdictOf(need);
   if (safety.code !== 0) return { kind: safety.code === 1 ? "refused" : "cannot-ask", why: safety.reasons.join("\n") };
   const pullFacts: PullFacts = { number: Number(number), repo, headSha, headRef, author };
-  const closes = closesVerdictOf(body, Number(number), repo, (reads.facts ?? ((text, facts) => hostFacts(run, text, facts)))(body, pullFacts));
+  const closes = closesVerdictOf(body, Number(number), { prRepo: repo, facts: (reads.facts ?? ((text, facts) => hostFacts(run, text, facts)))(body, pullFacts) });
   if (closes.exit === 0) return { kind: "clear" };
   return { kind: closes.exit === 1 ? "refused" : "cannot-ask", why: closes.lines.join("\n") };
 }
@@ -182,27 +185,37 @@ function labelNames(pull: any): string[] | null {
 function hostFacts(run: (args: string[]) => string, body: string, pull: PullFacts): ClosesFacts {
   return {
     resolved: () => lookupClosingIssues(pull.number, pull.repo, run),
-    claimed: {
-      head: () => ({ branch: pull.headRef, fork: false }),
-      rows: (repo) => lookupClaimedRowsOfTrackers(trackerReposFor(repo), (tracker) => lookupOpenClaimedRows(tracker, run)),
-    },
-    acceptance: () => {
-      let added: string[] | undefined;
-      try {
-        added = addedFilesTextOf(pull.repo, pull.number, run)
-          .split("\n").filter(Boolean);
-      } catch {
-        // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-        // an unread diff resolves the body's own block, which is what `resolveAcceptanceSource` does for an absent list
-      }
-      const source = acceptanceSourceOf({
-        body, run: () => 0, diff: added === undefined ? { ok: false, why: "the changed files could not be read" } : { ok: true, files: added, added },
-        readFile: (path) => fileAtTextOf(pull.repo, path, pull.headSha, run),
-        author: pull.author ?? undefined,
-      });
-      return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };
-    },
+    claimed: claimedFactsOf(run, pull),
+    acceptance: () => acceptanceFactsOf(run, pull, body),
     consumerFile: (repo, path) => lookup(() => defaultBranchFileTextOf(repo, path, run)),
     recent: () => lookupRecentClosesPrs(run),
   };
+}
+
+function claimedFactsOf(run: (args: string[]) => string, pull: PullFacts): ClosesFacts["claimed"] {
+  return {
+    head: () => ({ branch: pull.headRef, fork: false }),
+    rows: (repo) => lookupClaimedRowsOfTrackers(trackerReposFor(repo), (tracker) => lookupOpenClaimedRows(tracker, run)),
+  };
+}
+
+function acceptanceFactsOf(run: (args: string[]) => string, pull: PullFacts, body: string) {
+  const added = addedFilesOf(run, pull);
+  const source = acceptanceSourceOf({
+    body, run: () => 0, diff: added === undefined ? { ok: false, why: "the changed files could not be read" } : { ok: true, files: added, added },
+    readFile: (path) => fileAtTextOf(pull.repo, path, pull.headSha, run),
+    author: pull.author ?? undefined,
+  });
+  return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };
+}
+
+function addedFilesOf(run: (args: string[]) => string, pull: PullFacts): string[] | undefined {
+  try {
+    return addedFilesTextOf(pull.repo, pull.number, run)
+      .split("\n").filter(Boolean);
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // an unread diff resolves the body's own block, which is what `resolveAcceptanceSource` does for an absent list
+    return undefined;
+  }
 }

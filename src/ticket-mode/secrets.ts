@@ -1,5 +1,5 @@
 // @ts-check
-import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, type Stats, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createSecret, type Secret } from "../messaging/secret.ts";
@@ -91,33 +91,58 @@ const placeWords = (found: SecretPlace, absolute: string): string => (found.kind
  */
 export async function storeSecret(request: SecretRequest, deps: SecretDeps): Promise<Stored> {
   const context = await planContextOf(deps);
-  const { plugin, report } = targetOf(request.name, context);
-  if (report.provider !== plugin.name || report.from !== "block") refuse(`${plugin.name} is not installed: install it first, then set its secret`);
-  const found = secretPlace(plugin, request.setting, report, deps.platform);
-  if (!isPlace(found)) return refuse(found.why);
-  const place = found.kind === "path" ? absolutePlace(found.place, deps.home) : found.place;
-  const plan = await pointerPlan(request, plugin, found, place, context, deps);
-  await putSecret(found, place, request.value, deps);
+  const { plugin, found, place } = secretTargetOf(request, context, deps);
+  const plan = await pointerPlan({ request, plugin, found, place, context, deps });
+  await putSecret({ found, place, value: request.value, deps });
   const stored = `stored ${request.setting} of ${plugin.name} in ${placeWords(found, place)}`;
   if (plan === null) return { said: stored, inForce: [], backup: null };
   const { key } = pointerOf(plugin, request.setting, place);
-  let written;
-  try {
-    written = await writePlan(plan, { ...deps, log: () => undefined, error: () => undefined }, [key], request.base);
-  } catch (error) {
-    return refuse(`${stored}, but ${key} was not pointed at it, so ${plugin.name} does not read it yet: ${error instanceof Error ? error.message : String(error)}`);
-  }
+  const written = await writePointer({ plan, key, base: request.base, deps, failure: `${stored}, but ${key} was not pointed at it, so ${plugin.name} does not read it yet` });
   return { said: `${stored}, and pointed ${key} at it`, ...written };
 }
 
 /**
- * Puts the value in the place: a mode-600 file, or the Keychain.
- * @param found where the secret is stored
- * @param place the place, as an absolute path or a Keychain service name
- * @param value the secret to store
- * @param deps the files and security command the store uses
+ * The plugin the request names, and where its secret is stored: refused when the plugin is not installed or its setting has no place.
+ * @param request what the page asks to store
+ * @param context the plan context the files are read in
+ * @param deps the platform and home folder the place is read for
  */
-async function putSecret(found: SecretPlace, place: string, value: Secret, deps: SecretDeps): Promise<void> {
+function secretTargetOf(request: SecretRequest, context: PlanContext, deps: SecretDeps) {
+  const { plugin, report } = targetOf(request.name, context);
+  if (report.provider !== plugin.name || report.from !== "block") refuse(`${plugin.name} is not installed: install it first, then set its secret`);
+  const found = secretPlace(plugin, request.setting, { report, platform: deps.platform });
+  if (!isPlace(found)) return refuse(found.why);
+  return { plugin, found, place: found.kind === "path" ? absolutePlace(found.place, deps.home) : found.place };
+}
+
+/**
+ * Writes the pointer to the secret's place into the plugin's file. A write that fails is refused after `failure`, saying the setting was not pointed.
+ * @param options the plan, the key, the file's base, the deps, and the sentence the refusal begins with
+ * @param options.plan the change that points the setting at the place
+ * @param options.key the setting that is pointed
+ * @param options.base the hash of the file as the page read it
+ * @param options.deps the files the plan is written with
+ * @param options.failure the sentence the refusal begins with
+ */
+async function writePointer(options: { plan: Plan; key: string; base: string; deps: SecretDeps; failure: string; }) {
+  const { plan, key, base, deps, failure } = options;
+  try {
+    return await writePlan(plan, { ...deps, log: () => undefined, error: () => undefined }, { confirmed: [key], base });
+  } catch (error) {
+    return refuse(`${failure}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Puts the value in the place: a mode-600 file, or the Keychain.
+ * @param options the place and the value, and the deps the store uses
+ * @param options.found where the secret is stored
+ * @param options.place the place, as an absolute path or a Keychain service name
+ * @param options.value the secret to store
+ * @param options.deps the files and security command the store uses
+ */
+async function putSecret(options: { found: SecretPlace; place: string; value: Secret; deps: SecretDeps; }): Promise<void> {
+  const { found, place, value, deps } = options;
   if (found.kind === "keychain") return storeInKeychain(place, value, deps);
   refuseUnsafeFile(place, deps);
   writeSecretFile(place, value);
@@ -132,12 +157,20 @@ function refuseUnsafeFile(path: string, deps: SecretDeps): void {
   const folders = [join(deps.home, ".config", "agent-org"), resolve(deps.agentOrgHome)];
   if (!folders.includes(dirname(path))) refuse(`${path} is not directly in ${folders.join(" or ")}, the only folders this page writes a secret to: set it with its command`);
   if (!SECRET_FILE_NAME.test(basename(path))) refuse(`${path} is not named as a secret file (*.key, *.token or *-token), so this page does not write it: set it with its command`);
-  let stats;
+  const stats = statOrNull(path);
+  if (stats === null) return;
+  refuseUnsafeStats(path, stats, deps);
+}
+
+function statOrNull(path: string): Stats | null {
   try {
-    stats = lstatSync(path);
+    return lstatSync(path);
   } catch {
-    return;
+    return null;
   }
+}
+
+function refuseUnsafeStats(path: string, stats: Stats, deps: SecretDeps): void {
   if (stats.isSymbolicLink()) refuse(`${path} is a symbolic link, and a secret is written to the file itself`);
   if (!stats.isFile()) refuse(`${path} is not a regular file`);
   if (stats.uid !== deps.uid) refuse(`${path} is owned by uid ${stats.uid}, not the running user (uid ${deps.uid})`);
@@ -154,15 +187,42 @@ function writeSecretFile(path: string, value: Secret): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   const descriptor = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, SECRET_MODE);
-  let open = true;
+  syncSecret(descriptor, value, temporary);
+  commitSecret(descriptor, temporary, path);
+}
+
+/**
+ * Writes the value into the open temporary file and syncs it; a failure closes and removes the temporary file, then rethrows.
+ * @param descriptor the open temporary file
+ * @param value the secret to write
+ * @param temporary the temporary file's path
+ */
+function syncSecret(descriptor: number, value: Secret, temporary: string): void {
   try {
     writeSync(descriptor, `${value.reveal()}\n`);
     fsyncSync(descriptor);
-    open = false;
+  } catch (error) {
+    abandonOpened(descriptor, temporary);
+    throw error;
+  }
+}
+
+function abandonOpened(descriptor: number, temporary: string): void {
+  closeSync(descriptor);
+  rmSync(temporary, { force: true });
+}
+
+/**
+ * Closes the synced temporary file and renames it over `path`; a failure removes the temporary file, then rethrows. The descriptor is not closed again here.
+ * @param descriptor the synced temporary file
+ * @param temporary the temporary file's path
+ * @param path the file the secret is written to
+ */
+function commitSecret(descriptor: number, temporary: string, path: string): void {
+  try {
     closeSync(descriptor);
     renameSync(temporary, path);
   } catch (error) {
-    if (open) closeSync(descriptor);
     rmSync(temporary, { force: true });
     throw error;
   }
@@ -187,14 +247,16 @@ async function storeInKeychain(service: string, value: Secret, deps: SecretDeps)
  * The change that points the setting at the place, when the file names none yet, planned and previewed so a plan the CLI or the readers refuse, or a file changed since the page read
  * it, refuses before anything is stored. Null when the setting already names the place.
  * The plugin reads the place only once the setting names it, so the setting is pointed at it after the value is stored.
- * @param request what the page asks to store
- * @param plugin the plugin the secret is for
- * @param found where the secret is stored
- * @param place the place, as an absolute path or a Keychain service name
- * @param context the plan context the files are read in
- * @param deps the files the plan is previewed against
+ * @param options what the page asks to store, the plugin, where the secret is stored, the plan context and the deps
+ * @param options.request what the page asks to store
+ * @param options.plugin the plugin the secret is for
+ * @param options.found where the secret is stored
+ * @param options.place the place, as an absolute path or a Keychain service name
+ * @param options.context the plan context the files are read in
+ * @param options.deps the files the plan is previewed against
  */
-async function pointerPlan(request: SecretRequest, plugin: CatalogPlugin, found: SecretPlace, place: string, context: PlanContext, deps: SecretDeps): Promise<Plan | null> {
+async function pointerPlan(options: { request: SecretRequest; plugin: CatalogPlugin; found: SecretPlace; place: string; context: PlanContext; deps: SecretDeps; }): Promise<Plan | null> {
+  const { request, plugin, found, place, context, deps } = options;
   if (found.held) return null;
   const pointer = pointerOf(plugin, request.setting, place);
   const plan = planConfig(request.name, { sets: [`${pointer.setting}=${JSON.stringify(pointer.value)}`], unsets: [] }, context);

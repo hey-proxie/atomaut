@@ -132,7 +132,7 @@ test("HEY-348: a talk session on a run that can still get its round on another p
 /** A round `feedbackRound` queues on a run that holds a decision, of the `kind` given, is dropped by a merge before it starts: one item that names the decision. */
 function assertDroppedRoundNamesDecision(kind: Readonly<{ stateOnly: boolean }>): void {
   const watched = replace(held(), KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined, watched: true }));
-  const queued = feedbackRound(watched, KEY, "the gate is red", HELD + 1, undefined, kind);
+  const queued = feedbackRound(watched, KEY, { feedback: "the gate is red", now: HELD + 1, options: kind });
   const [item, ...rest] = signalsOf(settleRoundPulls(queued, KEY, { [PULL]: "merged" }, MERGED));
   assert.deepEqual(rest, []);
   assert.match(item.reason, new RegExp(`the decisions round was dropped .*"${DECISION}"`));

@@ -57,23 +57,23 @@ const idOf: PatchIdOf = async (diff) => (diff.trim() === "" ? null : `pid:${diff
 
 test("A11-482: the reviewer's approval at an earlier commit with the head's patch stands, named by the commit its opener names", async () => {
   const { gh } = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z" })], { [HEAD]: "the patch", [OLD]: "the patch" });
-  assert.deepEqual(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, gh, idOf), { commit: OLD.slice(0, 8), review: `${URL_7}#r-2026-12-04T20:43:00Z`, at: Date.parse("2026-12-04T20:43:00Z") },
+  assert.deepEqual(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }), { commit: OLD.slice(0, 8), review: `${URL_7}#r-2026-12-04T20:43:00Z`, at: Date.parse("2026-12-04T20:43:00Z") },
     "the opener names 59e434ec; GitHub attached the review to the head, which is not what was reviewed (#3640)");
 });
 
 test("A11-482: the reviewer posting as its GitHub App, whose REST login is `a11ign-reviewer[bot]`, is the reviewer", async () => {
   const { gh } = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z", login: `${REVIEWER}[bot]` })], { [HEAD]: "p", [OLD]: "p" });
-  assert.equal((await readEqualPatchApproval(URL_7, HEAD, REVIEWER, gh, idOf) as { commit: string }).commit, OLD.slice(0, 8));
+  assert.equal((await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }) as { commit: string }).commit, OLD.slice(0, 8));
 });
 
 test("A11-482: a verdict that names no commit is at the commit GitHub attached it to", async () => {
   const { gh } = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z", body: "**Review of #7 at the old head, by reviewer: convinced.**", commit: OLD })], { [HEAD]: "p", [OLD]: "p" });
-  assert.equal((await readEqualPatchApproval(URL_7, HEAD, REVIEWER, gh, idOf) as { commit: string }).commit, OLD);
+  assert.equal((await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }) as { commit: string }).commit, OLD);
 });
 
 test("A11-482: an approval whose patch differs from the head's is none", async () => {
   const { gh } = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z" })], { [HEAD]: "new work", [OLD]: "the patch" });
-  assert.equal(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, gh, idOf), "none");
+  assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }), "none");
 });
 
 test("A11-482: only the reviewer's verdicts count: another account's approval, and one that does not open as a verdict, are none, and no diff is read for them", async () => {
@@ -81,13 +81,13 @@ test("A11-482: only the reviewer's verdicts count: another account's approval, a
     review({ state: "APPROVED", at: "2026-12-04T20:43:00Z", login: "a-person" }),
     review({ state: "APPROVED", at: "2026-12-04T20:44:00Z", body: "approved for the workflow change only" }),
   ], { [HEAD]: "p", [OLD]: "p" });
-  assert.equal(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, gh, idOf), "none");
+  assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }), "none");
   assert.deepEqual(calls.filter((args) => args.some((arg) => arg.includes("/compare/"))), []);
 });
 
 test("A11-482: an approval the same account's later dismissal lapsed does not stand (#4029)", async () => {
   const { gh } = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z" }), review({ state: "DISMISSED", at: "2026-12-04T21:00:00Z", body: "" })], { [HEAD]: "p", [OLD]: "p" });
-  assert.equal(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, gh, idOf), "none");
+  assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }), "none");
 });
 
 test("A11-482: the newest verdict at an equal patch decides: a block after the approval carries nothing", async () => {
@@ -95,23 +95,23 @@ test("A11-482: the newest verdict at an equal patch decides: a block after the a
     review({ state: "APPROVED", at: "2026-12-04T20:43:00Z" }),
     review({ state: "CHANGES_REQUESTED", at: "2026-12-04T21:00:00Z", body: verdict(OTHER, "not convinced") }),
   ], { [HEAD]: "p", [OLD]: "p", [OTHER]: "p" });
-  assert.equal(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, gh, idOf), "none");
+  assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }), "none");
 });
 
 test("A11-482: a review at the head itself is not an earlier commit: none, and nothing is compared", async () => {
   const { gh, calls } = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z", body: verdict(HEAD) })], {});
-  assert.equal(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, gh, idOf), "none");
+  assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }), "none");
   assert.equal(calls.length, 1, "only the reviews were read");
 });
 
 test("A11-482: an empty diff, a diff that would not read, and reviews that would not read are null: never read as equal", async () => {
   const empty = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z" })], { [HEAD]: "", [OLD]: "" });
-  assert.equal(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, empty.gh, idOf), null, "two empty diffs are not one patch");
+  assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: empty.gh, patchIdOf: idOf }), null, "two empty diffs are not one patch");
   const unread = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z" })], { [HEAD]: "p" });
-  assert.equal(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, unread.gh, idOf), null, "the approval's diff would not read");
+  assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: unread.gh, patchIdOf: idOf }), null, "the approval's diff would not read");
   const failed = stubGh([], {}, { failReviews: true });
-  assert.equal(await readEqualPatchApproval(URL_7, HEAD, REVIEWER, failed.gh, idOf), null);
-  assert.equal(await readEqualPatchApproval("https://example.com/7", HEAD, REVIEWER, failed.gh, idOf), null, "an address that is no pull request");
+  assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: failed.gh, patchIdOf: idOf }), null);
+  assert.equal(await readEqualPatchApproval("https://example.com/7", HEAD, { reviewer: REVIEWER, run: failed.gh, patchIdOf: idOf }), null, "an address that is no pull request");
 });
 
 test("A11-482: `git patch-id --stable` is given the diff on its input, its first field is the id, and an empty diff or a failed git has none", async () => {

@@ -84,6 +84,19 @@ function offered(readyRows: Row[], extra: Partial<Parameters<typeof decide>[0]> 
 }
 const chairmanOf = (...rows: number[]) => ({ chairmanRows: new Set(rows) });
 
+function withStderrWrite<T>(write: (chunk: string) => boolean, body: () => T): T {
+  const restore = replaceStderrWrite(write);
+  try {
+    return body();
+  } finally { restore(); }
+}
+
+function replaceStderrWrite(write: (chunk: string) => boolean) {
+  const original = process.stderr.write;
+  process.stderr.write = write as typeof original;
+  return () => { process.stderr.write = original; };
+}
+
 test("a priority:chairman org row is offered while the product share is 2/10, and the same row without the chairman is not", () => {
   const org = ready(20, { labels: [LABEL] });
   assert.deepEqual(offered([org, PRODUCT], { offerHierarchy: chairmanOf(20) }).subjects, ["row-20", "row-30"], "the chairman's org row, ahead of the product row the floor is waiting for");
@@ -102,11 +115,8 @@ test("the label from a non-chairman actor is ignored, logged, and reported to ce
   const rows = [ready(20, { labels: [LABEL] }), ready(21, { labels: [LABEL] })];
   const history = (login: string) => (n: number) => (n === 21 ? `${CHAIRMAN}\n` : `${login}\n`);
   const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  let read: ReturnType<typeof readChairmanPriority>;
   holdHistory(rows, history("a11ign-bot"));
-  try { read = readChairmanPriority(rows, noGh); } finally { process.stderr.write = write; }
+  const read = withStderrWrite((chunk: string) => { lines.push(String(chunk)); return true; }, () => readChairmanPriority(rows, noGh));
   assert.deepEqual([...read.chairmanRows], [21], "the chairman's label counts; the bot's does not");
   assert.deepEqual(read.ignored, [{ number: 20, actor: "a11ign-bot" }]);
   assert.match(lines.join(""), /IGNORED the `priority:chairman` on #20: a11ign-bot added it/);
@@ -117,7 +127,7 @@ test("the label from a non-chairman actor is ignored, logged, and reported to ce
 
 test("a label whose history cannot be read, or shows no labeller, is not the chairman's (it fails closed)", () => {
   const rows = [ready(20, { labels: [LABEL] })];
-  const quiet = (fn: () => ReturnType<typeof readChairmanPriority>) => { const w = process.stderr.write; process.stderr.write = (() => true) as typeof w; try { return fn(); } finally { process.stderr.write = w; } };
+  const quiet = (fn: () => ReturnType<typeof readChairmanPriority>) => withStderrWrite(() => true, fn);
   const reading = (who: (n: number) => string) => { holdHistory(rows, who); return quiet(() => readChairmanPriority(rows, noGh)); };
   assert.deepEqual(reading(() => { throw new Error("rate limited"); }).unread, [20]);
   assert.equal(reading(() => "").chairmanRows.size, 0, "no labeled event: not the chairman's");

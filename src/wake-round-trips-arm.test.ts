@@ -71,14 +71,18 @@ test("#4182 the paragraph has no word of four or more capitals, and states its r
   assert.match(ROUND_TRIPS_PARAGRAPH, /one script that prints a summary/);
 });
 
+function assertFollowUpCarriesNoFirstContact(row: number) {
+  const text = addressed({ ...readyOrder(row), cause: "pr-checks-failing" }, `worker-${row}`,
+    { followUp: true, orderId: `wake:worker-${row}:${AT}` });
+  assert.equal(occurrences(text, FIRST_SENTENCE), 0, `row ${row}'s follow-up`);
+  assert.equal(occurrences(text, "No one watches this session live."), 0);
+}
+
 test("#4182 an order that is not a row's first contact carries neither paragraph, in any cell", () => {
   const standing = addressed(readyOrder(CELLS.calmBatched), "worker-capture", { engineers: ["worker-capture"] });
   assert.equal(occurrences(standing, FIRST_SENTENCE), 0, "a standing seat's first order is not a new per-row worker's");
   for (const row of Object.values(CELLS)) {
-    const text = addressed({ ...readyOrder(row), cause: "pr-checks-failing" }, `worker-${row}`,
-      { followUp: true, orderId: `wake:worker-${row}:${AT}` });
-    assert.equal(occurrences(text, FIRST_SENTENCE), 0, `row ${row}'s follow-up`);
-    assert.equal(occurrences(text, "No one watches this session live."), 0);
+    assertFollowUpCarriesNoFirstContact(row);
   }
 });
 
@@ -104,20 +108,31 @@ const fakeClaimer = { claim: (order: { causeKey: string }) => claimed(Number(ord
 
 test("#4182 through deliver: the typed order ends as addressed says, and the arm record carries both arms for a claimed row, once", () => {
   for (const [name, row] of Object.entries(CELLS)) {
-    const dir = mkdtempSync(join(tmpdir(), "wake-round-trips-arm-"));
-    try {
-      const fakeHerdr = herdr();
-      const got = deliver([readyOrder(row)], [], [], { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
-        now: () => AT, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: () => {} });
-      assert.deepEqual(got.refused, [], name);
-      const typed = fakeHerdr.typed(`worker-${row}`)[0];
-      assert.ok(typed, `THE POSITIVE CONTROL: the order for ${name} WAS typed`);
-      assert.equal(typed.endsWith(ROUND_TRIPS_PARAGRAPH), tripsArmOf(row) === TRIPS_ARM.BATCHED, name);
-      const path = join(dir, "claim-orders");
-      const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
-      assert.deepEqual(lines, [{ kind: "arm", at: AT, session: `worker-${row}`, row, arm: armOf(row), tripsArm: tripsArmOf(row), model: "sonnet" }], name);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    assertArmsForRow(name, row);
   }
 });
+
+function assertArmsForRow(name: string, row: number) {
+  const dir = mkdtempSync(join(tmpdir(), "wake-round-trips-arm-"));
+  try {
+    assertDeliveredArms({ dir, name, row });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function assertDeliveredArms({ dir, name, row }: { dir: string; name: string; row: number }) {
+  const fakeHerdr = herdr();
+  const got = deliver([readyOrder(row)], { agents: [], roster: [] }, { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
+    now: () => AT, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: () => {} });
+  assert.deepEqual(got.refused, [], name);
+  const typed = fakeHerdr.typed(`worker-${row}`)[0];
+  assert.ok(typed, `THE POSITIVE CONTROL: the order for ${name} WAS typed`);
+  assert.equal(typed.endsWith(ROUND_TRIPS_PARAGRAPH), tripsArmOf(row) === TRIPS_ARM.BATCHED, name);
+  assert.deepEqual(claimOrderLinesIn(dir), [{ kind: "arm", at: AT, session: `worker-${row}`, row, arm: armOf(row), tripsArm: tripsArmOf(row), model: "sonnet" }], name);
+}
+
+function claimOrderLinesIn(dir: string) {
+  const path = join(dir, "claim-orders");
+  return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+}

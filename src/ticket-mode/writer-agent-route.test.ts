@@ -34,7 +34,7 @@ function writerBoard(dailyCap = 3) {
 }
 
 type Served = ReturnType<typeof writerBoard>;
-const post = async (served: Served, body: Record<string, unknown>) => (await served.api("POST", "/api/writer", body)) as [number, any];
+const post = async (served: Served, body: Record<string, unknown>) => (await served.api("POST", "/api/writer", { body })) as [number, any];
 
 test("HEY-161: a request with agent is queued stamped with who asked, quick and auto placed, and the answer carries the id of the run it made", async () => {
   const served = writerBoard();
@@ -151,7 +151,7 @@ test("HEY-285: a request that failed for good is asked again with its own text, 
   served.store.set(queueWriter(served.store.get(), { id: "w1", request: "Add a button", mode: "quick", placement: "manual", form: { priority: "high" }, model: "m", effort: "e" }, NOW));
   const fail = (id: string) => served.store.set({ ...served.store.get(), writers: served.writers().map((run) => (run.id === id ? { ...run, phase: "finished" as const, failure: "refused" } : run)) });
   fail("w1");
-  const retry = async (id: string) => (await served.api("POST", `/api/writer/${id}/retry`, { agent: "mcp" })) as [number, any];
+  const retry = async (id: string) => (await served.api("POST", `/api/writer/${id}/retry`, { body: { agent: "mcp" } })) as [number, any];
   const [status, answer] = await retry("w1");
   const again = served.writers().find(({ id }) => id === answer.id)!;
   assert.equal(status, 200);
@@ -166,16 +166,16 @@ test("HEY-285: a request that failed for good is asked again with its own text, 
 test("HEY-285: a request that filed a ticket is not asked again whole, and a full tracker holds the retry", async () => {
   const served = writerBoard();
   served.store.set({ ...served.store.get(), writers: [{ id: "w1", request: "r", mode: "quick", placement: "auto", form: {}, phase: "finished", queuedAt: NOW, tickets: [{ key: "A11-9", url: null, inPick: null }], failure: "f" }] });
-  await assert.rejects(async () => served.api("POST", "/api/writer/w1/retry", { agent: "mcp" }), /filed A11-9/);
+  await assert.rejects(async () => served.api("POST", "/api/writer/w1/retry", { body: { agent: "mcp" } }), /filed A11-9/);
   served.trackerFull();
-  assert.equal(((await served.api("POST", "/api/writer/w1/retry", { agent: "mcp" })) as [number, unknown])[0], 429);
+  assert.equal(((await served.api("POST", "/api/writer/w1/retry", { body: { agent: "mcp" } })) as [number, unknown])[0], 429);
 });
 
 test("HEY-293: a retry past the 90% mark is queued while room is left, and takes one place of it", async () => {
   const served = writerBoard();
   served.trackerHolds(239);
   served.store.set({ ...served.store.get(), writers: [{ id: "w1", request: "r", mode: "quick", placement: "auto", form: {}, phase: "finished", queuedAt: NOW, tickets: [], failure: "f" }] });
-  const [status] = (await served.api("POST", "/api/writer/w1/retry", { agent: "mcp" })) as [number, unknown];
+  const [status] = (await served.api("POST", "/api/writer/w1/retry", { body: { agent: "mcp" } })) as [number, unknown];
   assert.equal(status, 200);
   assert.equal(loadUpkeep(served.dir).queued, 1);
 });

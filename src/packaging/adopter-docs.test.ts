@@ -138,7 +138,7 @@ test("the 60% product share is NOT widened: productRegionsOf is deepEqual with a
 test("no module but the milestone rule reads adopterDocs (a marker that notices the one reader, then finds the others empty)", () => {
   const src = join(import.meta.dirname, "..");
   const reads = (file: string) => readFileSync(join(src, file), "utf8").includes("adopterDocs");
-  assert.equal(reads("work-gate/org-health.ts"), true, "positive control: the marker recognises the one reader");
+  assert.equal(reads("work-gate/org-health/milestone-clock-rows.ts"), true, "positive control: the marker recognises the one reader");
   for (const file of ["dora.ts", "release-behind-main.ts", "work-gate.ts"]) assert.equal(reads(file), false, `${file} never reads adopterDocs`);
 });
 

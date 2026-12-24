@@ -19,7 +19,7 @@ const day = (weighted: number): DayCi => ({ weighted, minutes: weighted, jobs: 1
 /** The answer of `GET /api/ci-weeks` on the request thread, over the state directory `stateDir`. */
 async function answerOf(stateDir: string): Promise<[number, unknown]> {
   const board = { settings: { stateDir }, now: () => NOW, store: { get: () => ({ entries: [] }) }, paths: {}, known: { tickets: new Map() } } as unknown as ReadBoard;
-  return (await localRoute(board, "GET", "/api/ci-weeks", {}, new URLSearchParams()))!;
+  return (await localRoute(board, "GET", "/api/ci-weeks", { body: {} }))!;
 }
 
 /** What `use` makes of a state directory of its own. */

@@ -31,8 +31,8 @@ const noSettle = () => {};
  * host's real `~/.claude/projects`, so the verdict would depend on who has been working on the host (#3549). */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
 const deliverHandoffs: typeof settlingDeliverHandoffs = (...args) => {
-  const [handoffs, agents, roster, deps] = args;
-  return settlingDeliverHandoffs(handoffs, agents, roster, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+  const [handoffs, seats, deps] = args;
+  return settlingDeliverHandoffs(handoffs, seats, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 };
 
 const HOUR = 3_600_000;
@@ -160,10 +160,10 @@ test("a LIVE target is never touched, busy or idle: #1966 still holds", () => sc
     assert.deepEqual(out.settled, [], status);
   }
   assert.equal(readFileSync(path, "utf8"), before);
-  const busy = deliverHandoffs([mine], agents({ "worker-11": "working" }), ["worker-11"], { run: () => "", now: NOW });
+  const busy = deliverHandoffs([mine], { agents: agents({ "worker-11": "working" }), roster: ["worker-11"] }, { run: () => "", now: NOW });
   assert.deepEqual(busy.ids, [], "a busy session is still refused, and the order stays");
   assert.match(busy.refused.join(""), /"worker-11" is working/);
-  const idle = deliverHandoffs([mine], agents({ "worker-11": "idle" }), ["worker-11"], { run: () => "", now: NOW });
+  const idle = deliverHandoffs([mine], { agents: agents({ "worker-11": "idle" }), roster: ["worker-11"] }, { run: () => "", now: NOW });
   assert.deepEqual(idle.ids, [mine.id], "and an idle one still receives it");
 }));
 
@@ -360,8 +360,8 @@ function overThresholdHome(): string {
 
 
 test("#3549 THE WRAPPER DOES NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS through the default", () => {
-  assert.equal(compactsFromHostTranscript((run) => deliverHandoffs([order({ session: "worker-11", text: "a report" })], agents({ "worker-11": "idle" }), ["worker-11"], { run, now: NOW })), false, "the wrapper's empty root: nothing to compact");
-  assert.equal(compactsFromHostTranscript((run) => settlingDeliverHandoffs([order({ session: "worker-11", text: "a report" })], agents({ "worker-11": "idle" }), ["worker-11"], { run, now: NOW, sleep: noSettle })), true,
+  assert.equal(compactsFromHostTranscript((run) => deliverHandoffs([order({ session: "worker-11", text: "a report" })], { agents: agents({ "worker-11": "idle" }), roster: ["worker-11"] }, { run, now: NOW })), false, "the wrapper's empty root: nothing to compact");
+  assert.equal(compactsFromHostTranscript((run) => settlingDeliverHandoffs([order({ session: "worker-11", text: "a report" })], { agents: agents({ "worker-11": "idle" }), roster: ["worker-11"] }, { run, now: NOW, sleep: noSettle })), true,
     "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
 });
 

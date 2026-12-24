@@ -76,11 +76,10 @@ export type OutcomeSubject = Readonly<{ ticket: string; model: string; effort: s
 export function outcomeRecordOf(subject: OutcomeSubject, run: OutcomeRun): OutcomeRecord {
   const last = run.rounds.at(-1);
   if (last === undefined) throw new Error(`${subject.ticket}'s run has no round to record`);
-  const { batch } = run;
   const reviews = run.reviews ?? [];
   const reviewed = reviews.length === 0 ? {} : { reviews, reviewerTokens: addModelTokens(reviews.flatMap(({ tokens }) => (tokens === undefined ? [] : [tokens]))) };
   return {
-    v: 1, run: `${subject.ticket}@${run.since}`, ...subject, ...(batch === undefined ? {} : { batch }), at: last.endedAt, rounds: run.rounds, ...reviewed, final: last.outcome,
+    v: 1, run: `${subject.ticket}@${run.since}`, ...subject, ...(run.batch === undefined ? {} : { batch: run.batch }), at: last.endedAt, rounds: run.rounds, ...reviewed, final: last.outcome,
     needsYou: run.rounds.filter(({ outcome }) => outcome === "needs-human").length,
     wallMs: run.rounds.reduce((sum, { startedAt, endedAt }) => sum + (startedAt === null ? 0 : Math.max(0, endedAt - startedAt)), 0),
     tokens: addModelTokens(run.rounds.flatMap(({ tokens }) => (tokens === undefined ? [] : [tokens]))),
@@ -111,17 +110,23 @@ export function readOutcomes(path: string): OutcomeRecord[] {
   if (!existsSync(path)) return [];
   const records: OutcomeRecord[] = [];
   for (const [index, line] of readFileSync(path, "utf8").split("\n").entries()) {
-    if (line.trim() === "") continue;
-    let value: unknown;
-    try {
-      value = JSON.parse(line);
-    } catch {
-      throw new Error(`line ${index + 1} of the outcome log ${path} is not JSON`);
-    }
-    if (!isRecord(value)) throw new Error(`line ${index + 1} of the outcome log ${path} is not an outcome record`);
-    records.push(value);
+    if (line.trim() !== "") records.push(recordOfLine(line, index + 1, path));
   }
   return records;
+}
+
+function recordOfLine(line: string, lineNumber: number, path: string): OutcomeRecord {
+  const value = parseOutcomeLine(line, lineNumber, path);
+  if (!isRecord(value)) throw new Error(`line ${lineNumber} of the outcome log ${path} is not an outcome record`);
+  return value;
+}
+
+function parseOutcomeLine(line: string, lineNumber: number, path: string): unknown {
+  try {
+    return JSON.parse(line);
+  } catch {
+    throw new Error(`line ${lineNumber} of the outcome log ${path} is not JSON`);
+  }
 }
 
 /**

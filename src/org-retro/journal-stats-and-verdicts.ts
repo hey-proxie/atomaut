@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brokenChecks, redChecks as redChecksOf, isBrokenRed, isHeldRed, holdsOn } from "../red-pr.ts";
 import { attempt } from "../lib/attempt.ts";
 import { gatherChanges, readLedger as readHandFixLedger } from "../hand-fix-ledger.ts";
-import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND, parseFailureLedger, type FailureEntry, type FailureEvent } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE } from "../failure-ledger.ts";
 import { incidentSummary, type IdleClaimIncident } from "../claims/idle-claim-incident.ts";
 import type { Agent } from "../claims/idle-claimant.ts";
 import { safetyCheckDenialSummary, type SafetyCheckDenialReading } from "../safety-check-denial-incident.ts";
@@ -17,8 +16,16 @@ import { readDora, doraNumbers } from "../dora.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
 import { unwaitedStockRows, ghTrackerReader } from "../unwaited-stock-rows.ts";
 import { untieredReadyRows, ghReadyReader } from "../untiered-ready-rows.ts";
-import { UNNAMED_FIELD, type UnderspecifiedReading } from "../spec-lint.ts";
-import { IDLE_OFFER, JOURNAL_LINE, MS_PER_MINUTE, RELEASE, TICK_MINUTES, TICK_START, WINDOW_MS, attemptDora, freshRetroReads, ghJson, median, mergedStats, pauseOf, readAccountLimitLog, readClosedSharedRows, readDeclaredDora, readIdleClaimedHours, readIdleClaims, readInertOptions, readJournal, readMerged, readMergedRowOpen, readSafetyCheckDenials, readText, readTurns, readUnderspecified, recordedRefs, type IdleClaimedHours, type PausedInterval, type Reading, type RetroReads, utcDate } from "./retro-window-and-journal-patterns.ts";
+import type { UnderspecifiedReading } from "../spec-lint.ts";
+import { IDLE_OFFER, JOURNAL_LINE, MS_PER_MINUTE, RELEASE, TICK_MINUTES, TICK_START, WINDOW_MS, attemptDora, freshRetroReads, ghJson, median, mergedStats, pauseOf, readAccountLimitLog, readClosedSharedRows, readDeclaredDora, readIdleClaimedHours, readIdleClaims, readInertOptions, readJournal, readMerged, readMergedRowOpen, readSafetyCheckDenials, readText, readTurns, readUnderspecified, recordedRefs, type IdleClaimedHours, type PausedInterval, type RetroReads, utcDate } from "./retro-window-and-journal-patterns.ts";
+import { READINGS_FILE, previousReading, readReadings, type Readings } from "./readings-file.ts";
+export { PAUSED_SHARE, READINGS_FILE, parseReadings, previousReading, readReadings, verdictFor } from "./readings-file.ts";
+export type { Readings, Verdict } from "./readings-file.ts";
+import { notSameFailureClosures, sharedFailureWakes, type SharedFailures } from "./shared-failure-reading.ts";
+export { SHARED_FAILURE_HELD_KIND, SHARED_FAILURE_NOT_SAME_KIND, notSameFailureClosures, sharedFailureEvents, sharedFailureWakes } from "./shared-failure-reading.ts";
+export type { NotSameFailureClosure, SharedFailureWake, SharedFailures } from "./shared-failure-reading.ts";
+import { emergencyPriorityOf, parsedFailureLedger, specLintRefusalsOf } from "./failure-ledger-counts.ts";
+export { emergencyPriorityLines, specLintRefusedLines } from "./failure-ledger-counts.ts";
 
 /**
  * What a `RELEASED #N (session, reason)` line's reason means for the retro (#4689). Keyed by `ReleaseRequest["why"]` in `claim-stall.ts`,
@@ -29,70 +36,6 @@ import { IDLE_OFFER, JOURNAL_LINE, MS_PER_MINUTE, RELEASE, TICK_MINUTES, TICK_ST
 export const RELEASE_REASON_KINDS: Record<string, "voiding" | "released"> = {
   stalled: "voiding", gone: "voiding", merged: "released", closed: "released", blocked: "released", wait: "released",
 };
-
-/** The gate's `ci-shared-failure: holding N red order(s) of a shared failure: <subjects>` line (`ci-failure-class.ts`), whose subjects are space-separated. */
-const SHARED_HOLD = /^ci-shared-failure: holding \d+ red order\(s\) of a shared failure:((?: \S+)*)$/;
-/** The gate's `ci-shared-failure: released N red order(s), their hold is over: <subject> (<why>)...` line. */
-const SHARED_RELEASE = /^ci-shared-failure: released \d+ red order\(s\), their hold is over:((?: \S+ \((?:closed|expired|unrecorded)\))*)$/;
-const RELEASED_SUBJECT = /(\S+) \((?:closed|expired|unrecorded)\)/g;
-/** The failure-ledger class keys of the two shared-failure counts (agent-org#997). Not in `FAILURE_KINDS`, for the reason `CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND` (`failure-ledger.ts`) states. */
-export const SHARED_FAILURE_HELD_KIND = "shared-failure-held-then-released";
-export const SHARED_FAILURE_NOT_SAME_KIND = "shared-failure-not-same";
-
-/** One red PR the gate held for a shared-failure incident and then released, at the release line's time. */
-export type SharedFailureWake = { subject: string; at: number };
-/** One shared-failure incident row closed as "not the same failure", at its closing time. */
-export type NotSameFailureClosure = { number: number; closedAt: number };
-
-/** The two counts the report prints. `null` is a read nobody could make (`unknown`, never 0). */
-export type SharedFailures = { wakes: SharedFailureWake[] | null; notSameFailure: NotSameFailureClosure[] | null };
-
-/**
- * The ledger events of the two counts: one per wake (a PR and the day it was released) and one per closure (the row), so each is one incident.
- * @param given the two shared-failure counts
- * @param given.wakes the red PRs held then released, or null when unread
- * @param given.notSameFailure the incidents closed as not the same failure, or null when unread
- */
-export function sharedFailureEvents({ wakes, notSameFailure }: SharedFailures): FailureEvent[] {
-  return [
-    ...(wakes ?? []).map(({ subject, at }) => ({ classKey: SHARED_FAILURE_HELD_KIND, ref: `${subject} ${utcDate(at)}` })),
-    ...(notSameFailure ?? []).map(({ number }) => ({ classKey: SHARED_FAILURE_NOT_SAME_KIND, ref: `#${number}` })),
-  ];
-}
-
-/** The spec lint's refusals in a window (agent-org#1017): the DISTINCT rows, and the lines by field. A line's ref is `#<row> <field> <rule>`. */
-type SpecLintRefusalReading = { rows: number; total: number; byField: Record<string, number> };
-
-/**
- * The report's line beside the underspecified-stops line. `null` is `unknown`, never `0`.
- * @param reading the spec lint's refusals in the window, or null when the ledger was not read
- */
-export function specLintRefusedLines(reading: SpecLintRefusalReading | null | undefined): string[] {
-  const label = "- Rows refused by the spec lint (24h)";
-  if (reading === null || reading === undefined) return [`${label}: unknown (the failure ledger could not be read)`];
-  if (reading.total === 0) return [`${label}: 0`];
-  const counts = Object.entries(reading.byField).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([field, count]) => `${field} ${count}`).join(", ");
-  return [`${label}: ${reading.rows} ${reading.rows === 1 ? "row" : "rows"} (${reading.total} ${reading.total === 1 ? "finding" : "findings"} refused: ${counts})`];
-}
-
-/**
- * The emergency-priority lines in a window (a11ign#5032, agent-org#990): `emergency-priority-used` is a label the gate HONOURED and
- * `emergency-priority-not-honoured` is a misuse. The gate writes one line per row and incident, so a DISTINCT ref is one use or one misuse, however many lines carry it.
- */
-type EmergencyPriorityReading = { used: number; notHonoured: number };
-
-/**
- * The two emergency-priority lines beside the spec-lint line. `null` is `unknown`, never `0`.
- * @param reading the honoured and misused counts in the window, or null when the ledger was not read
- */
-export function emergencyPriorityLines(reading: EmergencyPriorityReading | null | undefined): string[] {
-  const unknown = "unknown (the failure ledger could not be read)";
-  if (reading === null || reading === undefined) return [`- Emergency-priority honoured uses (24h): ${unknown}`, `- Emergency-priority misuses (24h): ${unknown}`];
-  return [`- Emergency-priority honoured uses (24h): ${reading.used}`, `- Emergency-priority misuses (24h): ${reading.notHonoured}`];
-}
-
-/** The file the report keeps its own readings in, one JSON line per UTC date, beside the wake ledger. */
-export const READINGS_FILE = "org-retro-readings.jsonl";
 
 /** @param n @returns {number | null} whole units, `null` staying `null` */
 const wholeOrNull = (n: number | null | undefined): number | null => (n === null || n === undefined ? null : Math.round(n));
@@ -122,37 +65,6 @@ export const NUMBERS: readonly { id: string; label: string; better: "lower" | "h
 /** @param numbers @returns {string[]} the ids in `numbers` the table gives no direction: a defect, never a default */
 export function undeclaredDirections(numbers: Record<string, unknown>): string[] {
   return Object.keys(numbers).filter((id) => !NUMBERS.some((n) => n.id === id));
-}
-/**
- * What the readings file said: `none` is a file that is absent or empty (a first day), `unreadable` is one that could not be read or holds no line that parses, and the two NEVER share a verdict. `ioError` marks the unreadable that is the disk's, where appending could write a second line for a date.
- */
-export type Readings = { status: "none" | "read" | "unreadable", entries: Reading[], ioError: boolean, text: string };
-
-/**
- * `undefined` is a metric with nothing to measure today (no regression opened), which is neither a failure to read nor a 0
- */
-export type Verdict = "better" | "worse" | "same" | "no baseline" | "unknown" | "undefined" | "paused";
-
-/** A `worse` read on a day the Claude allowance held work for more than half of is `paused`: the org was not the cause, so it is not filed as a regression. */
-export const PAUSED_SHARE = 0.5;
-
-/**
- * `unknown` is a number or a previous file that could not be read; `no baseline` is a read that found nothing earlier. Neither is `same`, and
- * neither is a delta against 0: a comparison needs two numbers that were READ.
- * @param given the metric to compare, with its earlier reading and today's number
- * @param given.better which way is better for this metric
- * @param given.previous the earlier reading file as read, or its refusal
- * @param given.previous.status whether the earlier file was read, is absent, or is unreadable
- * @param given.previous.numbers the earlier file's numbers, by metric id
- * @param given.id the metric's id in the earlier reading's numbers
- * @param given.current today's number, or null when it was not read
- */
-export function verdictFor({ better, previous, id, current }: { better: "lower" | "higher"; previous: { status: string; numbers?: Record<string, number | null>; }; id: string; current: number | null; }): Verdict {
-  if (previous.status === "unreadable" || current === null) return "unknown";
-  const before = previous.numbers?.[id];
-  if (previous.status === "none" || before === null || before === undefined) return "no baseline";
-  if (current === before) return "same";
-  return (current < before) === (better === "lower") ? "better" : "worse";
 }
 
 /** @param counts @returns {string} `a x2, b x1`, or `none` */
@@ -249,44 +161,12 @@ export function retroClasses({ now, stateDir, unit = "a11ign-work-tick.service",
   ];
 }
 
-/** @param path @returns {Readings} an absent file is a first day; any other failure to read is `unreadable`, never a first day */
-export function readReadings(path: string): Readings {
-  try {
-    return parseReadings(readFileSync(path, "utf8"));
-  } catch (err: any) {
-    return err?.code === "ENOENT" ? { status: "none", entries: [], ioError: false, text: "" } : { status: "unreadable", entries: [], ioError: true, text: "" };
-  }
-}
-
-/** @param text @returns {Readings} */
-export function parseReadings(text: string): Readings {
-  const entries: Reading[] = [];
-  for (const line of text.split("\n")) {
-    const parsed = line.trim() === "" ? null : readLine(line);
-    if (parsed !== null) entries.push(parsed);
-  }
-  if (text.trim() === "") return { status: "none", entries, ioError: false, text };
-  return { status: entries.length === 0 ? "unreadable" : "read", entries, ioError: false, text };
-}
-
-/**
- * A line that is not JSON is skipped; a file where no line reads is `unreadable` in `parseReadings`.
- * @param line one line of the readings file
- */
-function readLine(line: string): Reading | null {
-  try {
-    const parsed = JSON.parse(line);
-    return isReading(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-/** @param value @returns {value is Reading} */
-function isReading(value: unknown): value is Reading {
-  const entry = (value as any);
-  return typeof entry?.date === "string" && /^\d{4}-\d\d-\d\d$/.test(entry.date) && typeof entry.numbers === "object" && entry.numbers !== null;
-}
+type ReportReads = {
+        merged: any[] | null; mergedRepositories?: ReturnType<typeof readMerged> | null; openPrs: any[] | null; journal: string | null; ledger: string | null;
+        turns: any[] | null; handFixes: ReturnType<typeof readHandFixLedger> | null; readings?: Readings; dora?: ReturnType<typeof readDora> | null;
+        unwaited?: ReturnType<typeof unwaitedStockRows> | null; untiered?: ReturnType<typeof untieredReadyRows> | null; failureLedger?: string | null; blockingRecord?: string | null; idleClaims?: IdleClaimIncident[] | null; idleClaimedHours?: IdleClaimedHours | null; mergedRowOpen?: MergedRowOpenIncident[] | null; inertOptions?: InertOptionReading | null; safetyDenials?: SafetyCheckDenialReading | null;
+        underspecified?: UnderspecifiedReading | null; closedSharedRows?: any[] | null; accountLimitLog?: string | null;
+    };
 
 /**
  * Every number, each `unknown` when its source was refused. `reads` holds the RAW reads (`null` for a refused one), so what is
@@ -329,48 +209,47 @@ function isReading(value: unknown): value is Reading {
  * @param reads.accountLimitLog the Claude pause log's text, or null when not read
  * @param now the time the report is for, in epoch ms
  */
-export function buildReport(reads: {
-        merged: any[] | null; mergedRepositories?: ReturnType<typeof readMerged> | null; openPrs: any[] | null; journal: string | null; ledger: string | null;
-        turns: any[] | null; handFixes: ReturnType<typeof readHandFixLedger> | null; readings?: Readings; dora?: ReturnType<typeof readDora> | null;
-        unwaited?: ReturnType<typeof unwaitedStockRows> | null; untiered?: ReturnType<typeof untieredReadyRows> | null; failureLedger?: string | null; blockingRecord?: string | null; idleClaims?: IdleClaimIncident[] | null; idleClaimedHours?: IdleClaimedHours | null; mergedRowOpen?: MergedRowOpenIncident[] | null; inertOptions?: InertOptionReading | null; safetyDenials?: SafetyCheckDenialReading | null;
-        underspecified?: UnderspecifiedReading | null; closedSharedRows?: any[] | null; accountLimitLog?: string | null;
-    }, now: number) {
+export function buildReport(reads: ReportReads, now: number) {
   const window = { since: now - WINDOW_MS, until: now };
-  const lines = reads.journal === null ? null : journalLines(reads.journal, window);
-  const pause = pauseOf(reads.accountLimitLog, now);
-  const closed = reads.closedSharedRows ?? null;
-  const across = reads.mergedRepositories === undefined ? undefined : mergedAcross(reads.mergedRepositories ?? [], window);
-  const stock = stockReads(reads);
-  const report = {
-    date: utcDate(now),
-    window,
-    merged: across === undefined ? mergedStats(reads.merged, window) : across.total,
-    mergedRepositories: across?.byRepository,
-    mergedPrimaryOnly: mergedStats(reads.merged, window),
-    idle: lines === null ? null : idleStats(lines, pause?.intervals ?? []),
-    pause,
-    releases: lines === null ? null : releaseStats(lines),
-    stalls: reads.ledger === null ? null : ledgerStats(ledgerEntries(reads.ledger, window)),
-    red: redPrStats(reads.openPrs, now),
-    tokens: tokenStats(reads.turns, window),
-    handFixes: reads.handFixes,
-    corrections: correctionsPerDay(parsedFailureLedger(reads.failureLedger), new Date(now)),
-    unwaited: stock.unwaited,
-    untiered: stock.untiered,
-    blocking: topBlockerOf(reads.blockingRecord, now),
-    circularWaits: circularWaitsOf(reads.blockingRecord, now),
-    idleClaims: incidentSummary(reads.idleClaims),
-    idleClaimedHours: stock.idleClaimedHours,
-    mergedRowOpen: mergedRowOpenSummary(reads.mergedRowOpen),
-    inertOptions: inertOptionSummary(reads.inertOptions),
-    safetyDenials: safetyCheckDenialSummary(reads.safetyDenials),
-    sharedFailures: { wakes: lines === null ? null : sharedFailureWakes(lines), notSameFailure: closed === null ? null : notSameFailureClosures(closed, window) } satisfies SharedFailures,
-    underspecified: stock.underspecified,
-    specLintRefused: specLintRefusalsOf(parsedFailureLedger(reads.failureLedger), window),
-    emergencyPriority: emergencyPriorityOf(parsedFailureLedger(reads.failureLedger), window),
-    dora: reads.dora,
-  };
+  const readings = readingsOf(reads, now, window);
+  const report = { ...journalFigures({ reads, now, window, readings }), ...stockFigures({ reads, now, window, readings }) };
   return { ...report, numbers: { ...readingNumbers(report), ...doraNumbers(report.dora) }, previous: previousReading(reads.readings, report.date) };
+}
+
+function readingsOf(reads: ReportReads, now: number, window: { since: number; until: number; }) {
+  return {
+    lines: reads.journal === null ? null : journalLines(reads.journal, window),
+    pause: pauseOf(reads.accountLimitLog, now),
+    closed: reads.closedSharedRows ?? null,
+    across: reads.mergedRepositories === undefined ? undefined : mergedAcross(reads.mergedRepositories ?? [], window),
+    stock: stockReads(reads),
+  };
+}
+
+function journalFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: { since: number; until: number; }; readings: ReturnType<typeof readingsOf>; }) {
+  const { lines, pause, across } = readings;
+  return {
+    date: utcDate(now), window,
+    merged: across === undefined ? mergedStats(reads.merged, window) : across.total, mergedRepositories: across?.byRepository,
+    mergedPrimaryOnly: mergedStats(reads.merged, window), idle: lines === null ? null : idleStats(lines, pause?.intervals ?? []),
+    pause, releases: lines === null ? null : releaseStats(lines),
+    stalls: reads.ledger === null ? null : ledgerStats(ledgerEntries(reads.ledger, window)), red: redPrStats(reads.openPrs, now),
+    tokens: tokenStats(reads.turns, window), handFixes: reads.handFixes,
+    corrections: correctionsPerDay(parsedFailureLedger(reads.failureLedger), new Date(now)),
+  };
+}
+
+function stockFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: { since: number; until: number; }; readings: ReturnType<typeof readingsOf>; }) {
+  const { lines, closed, stock } = readings;
+  return {
+    unwaited: stock.unwaited, untiered: stock.untiered,
+    blocking: topBlockerOf(reads.blockingRecord, now), circularWaits: circularWaitsOf(reads.blockingRecord, now),
+    idleClaims: incidentSummary(reads.idleClaims), idleClaimedHours: stock.idleClaimedHours,
+    mergedRowOpen: mergedRowOpenSummary(reads.mergedRowOpen), inertOptions: inertOptionSummary(reads.inertOptions),
+    safetyDenials: safetyCheckDenialSummary(reads.safetyDenials), sharedFailures: { wakes: lines === null ? null : sharedFailureWakes(lines), notSameFailure: closed === null ? null : notSameFailureClosures(closed, window) } satisfies SharedFailures,
+    underspecified: stock.underspecified, specLintRefused: specLintRefusalsOf(parsedFailureLedger(reads.failureLedger), window),
+    emergencyPriority: emergencyPriorityOf(parsedFailureLedger(reads.failureLedger), window), dora: reads.dora,
+  };
 }
 
 /**
@@ -406,19 +285,6 @@ function topBlockerOf(text: string | null | undefined, now: number): TopBlocker 
   if (text === null || text === undefined) return undefined;
   const blocker = attempt(() => topBlocker(parseBlockingRecord(text), now));
   return blocker.ok ? blocker.value : undefined;
-}
-
-/**
- * The reading to compare against: the latest line from BEFORE `date`. A line for `date` itself is today's own (the offer repeating until it is
- * delivered) and is never its own baseline. `readings` absent is a read nobody made, which says `unknown` and never `no baseline`: only a read that found no file may say that.
- * @param readings the readings file as read, or absent when nobody read it
- * @param date the report's UTC date, as YYYY-MM-DD
- */
-export function previousReading(readings: Readings | undefined, date: string): { status: "none" | "unreadable"; } | { status: "read"; date: string; numbers: Record<string, number | null>; mergedRepositories?: string[]; } {
-  if (readings === undefined || readings.status === "unreadable") return { status: "unreadable" };
-  const earlier = readings.entries.filter((e) => e.date < date).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const latest = earlier[earlier.length - 1];
-  return latest === undefined ? { status: "none" } : { status: "read", date: latest.date, numbers: latest.numbers, ...(latest.mergedRepositories && { mergedRepositories: latest.mergedRepositories }) };
 }
 
 /** @param report the report before `numbers` is attached @returns {Record<string, number | null>} */
@@ -514,45 +380,6 @@ function countRelease({ byReason, otherReleases }: { byReason: Map<string, numbe
 }
 
 /**
- * THE RED-PR WAKES HELD THEN RELEASED (agent-org#997, split from #5098): a red PR the gate HELD for a shared-failure incident and later RELEASED, read from the gate's own
- * log lines, which `ci-failure-class.ts` writes as the hold happens. The journal is the record of what the gate SAID, so the count is what the org did.
- * A PR is counted ONCE per window, however many holds it had: a PR held, released and held again is one red PR. A release with no hold before it inside the
- * window is not counted, because its hold began before the window and this window did not see it held.
- * @param lines @returns {SharedFailureWake[]} in the order they were released
- */
-export function sharedFailureWakes(lines: { at: number; message: string; }[]): SharedFailureWake[] {
-  const held = new Set<string>();
-  const wakes: SharedFailureWake[] = [];
-  for (const { at, message } of lines) {
-    for (const subject of SHARED_HOLD.exec(message)?.[1].split(" ").filter(Boolean) ?? []) held.add(subject);
-    for (const [, subject] of SHARED_RELEASE.exec(message)?.[1].matchAll(RELEASED_SUBJECT) ?? []) recordRelease({ subject, at }, { held, wakes });
-  }
-  return wakes;
-}
-
-function recordRelease(wake: SharedFailureWake, { held, wakes }: { held: Set<string>; wakes: SharedFailureWake[]; }): void {
-  if (!held.delete(wake.subject)) return;
-  if (!wakes.some((counted) => counted.subject === wake.subject)) wakes.push(wake);
-}
-
-/**
- * THE SHARED-FAILURE INCIDENTS CLOSED AS "NOT THE SAME FAILURE" (agent-org#997): a closed `ci-shared-failure` row whose closing comment says so, closed inside the window.
- * NOTHING IN THE CODE WRITES THAT SENTENCE: the closer writes it by hand, so the match is on its words, case-blind. A row with no readable closing time is not counted.
- * @param rows the closed rows, each with its comments
- * @param window the window the closings must fall in
- * @param window.since the window's start, in epoch ms
- * @param window.until the window's end, in epoch ms
- * @returns the closings, each with its row number and closing time
- */
-export function notSameFailureClosures(rows: { number: number; closedAt?: string | null; comments?: { body?: string; }[]; }[], { since, until }: { since: number; until: number; }): NotSameFailureClosure[] {
-  return rows.flatMap((row) => {
-    const closedAt = Date.parse(row.closedAt ?? "");
-    if (!(closedAt >= since && closedAt <= until)) return [];
-    return (row.comments ?? []).some((comment) => /not the same failure/i.test(comment.body ?? "")) ? [{ number: row.number, closedAt }] : [];
-  });
-}
-
-/**
  * What the wake ledger says was DELIVERED in the window: `<epochMs>\t<causeKey>[\t...]`, with the three marker lines
  * (`RESET`, `ESCALATED`, `VOIDED`) carrying their key second. THE LEDGER'S FORMAT IS `wake.ts`'s, which this leaf cannot
  * import (`wake` imports the gate), so the shape is read here and `org-retro.test.ts` pins it with a fixture.
@@ -585,10 +412,7 @@ export function ledgerStats(entries: { at: number; key: string; marker: string |
     const [, cause, subject = ""] = key.split("/");
     if (cause === "org-stalled") orgStalled += 1;
     else if (cause === "claim-stalled") claimStalled += 1;
-    else if (cause === "org-health") {
-      const signal = subject.split(":")[0];
-      healthBySignal[signal] = (healthBySignal[signal] ?? 0) + 1;
-    }
+    else if (cause === "org-health") healthBySignal[subject.split(":")[0]] = (healthBySignal[subject.split(":")[0]] ?? 0) + 1;
   }
   return { orgStalled, claimStalled, healthBySignal };
 }
@@ -605,14 +429,19 @@ export function redPrStats(openPrs: { number: number; labels?: any[]; statusChec
     held: { number: number; holders: string[]; minutes: number | null; }[];
 } | null {
   if (openPrs === null) return null;
+  const reds = brokenRedsOf(openPrs, now);
+  const held = openPrs.filter(isHeldRed).map((pr) => ({ number: pr.number, holders: holdsOn(pr), minutes: minutesRed(redChecksOf(pr), now) }));
+  const oldest = reds.reduce((top, red) => (top === null || red.minutes > top.minutes ? red : top), (null as typeof reds[number] | null));
+  return { count: reds.length, medianMinutes: median(reds.map((r) => r.minutes)), oldest, held };
+}
+
+function brokenRedsOf(openPrs: NonNullable<Parameters<typeof redPrStats>[0]>, now: number): { number: number; minutes: number; }[] {
   const reds: { number: number; minutes: number; }[] = [];
   for (const pr of openPrs.filter(isBrokenRed)) {
     const minutes = minutesRed(brokenChecks(pr), now);
     if (minutes !== null) reds.push({ number: pr.number, minutes });
   }
-  const held = openPrs.filter(isHeldRed).map((pr) => ({ number: pr.number, holders: holdsOn(pr), minutes: minutesRed(redChecksOf(pr), now) }));
-  const oldest = reds.reduce((top, red) => (top === null || red.minutes > top.minutes ? red : top), (null as typeof reds[number] | null));
-  return { count: reds.length, medianMinutes: median(reds.map((r) => r.minutes)), oldest, held };
+  return reds;
 }
 
 /**
@@ -640,41 +469,3 @@ export function tokenStats(turns: { at: number; fresh: number; cacheRead: number
   return { turns: inWindow.length, total: inWindow.reduce((sum, t) => sum + t.fresh + t.cacheRead + t.cacheWrite + t.output + t.thinking, 0) };
 }
 
-/** @param text @returns {FailureEntry[] | null} `null` when the ledger was not read or a line of it does not parse: a ledger read wrong is not a count */
-function parsedFailureLedger(text: string | null | undefined): FailureEntry[] | null {
-  if (text === null || text === undefined) return null;
-  const parsed = attempt(() => parseFailureLedger(text));
-  return parsed.ok ? parsed.value : null;
-}
-
-/**
- * @param entries the failure ledger's entries, or null when it was not read
- * @param window the window the refusals must fall in
- * @param window.since the window's start, in epoch ms
- * @param window.until the window's end, in epoch ms
- * @returns `null` when the ledger was not read or does not parse: a refusal count nobody could read is not a quiet day
- */
-function specLintRefusalsOf(entries: FailureEntry[] | null, { since, until }: { since: number; until: number; }): SpecLintRefusalReading | null {
-  if (entries === null) return null;
-  const refusals = entries.filter((entry) => entry.classKey === SPEC_LINT_REFUSED_KIND && entry.at >= since && entry.at <= until);
-  const byField: Record<string, number> = {};
-  for (const { ref } of refusals) {
-    const field = ref.split(" ")[1] ?? UNNAMED_FIELD;
-    byField[field] = (byField[field] ?? 0) + 1;
-  }
-  return { rows: new Set(refusals.map(({ ref }) => ref.split(" ")[0])).size, total: refusals.length, byField };
-}
-
-/**
- * @param entries the failure ledger's entries, or null when it was not read
- * @param window the window the lines must fall in
- * @param window.since the window's start, in epoch ms
- * @param window.until the window's end, in epoch ms
- * @returns `null` when the ledger was not read or does not parse: a count nobody could read is not a quiet day
- */
-function emergencyPriorityOf(entries: FailureEntry[] | null, { since, until }: { since: number; until: number; }): EmergencyPriorityReading | null {
-  if (entries === null) return null;
-  const inWindow = entries.filter((entry) => entry.at >= since && entry.at <= until);
-  const distinctRefs = (classKey: string) => new Set(inWindow.filter((entry) => entry.classKey === classKey).map(({ ref }) => ref)).size;
-  return { used: distinctRefs(EMERGENCY_PRIORITY_USED_KIND), notHonoured: distinctRefs(EMERGENCY_PRIORITY_NOT_HONOURED_KIND) };
-}

@@ -89,24 +89,33 @@ export function waitingBreakdown(rows: any[], today: string = todayIso()): {
     dates: { date: string; numbers: number[]; }[]; blocked: { number: number; on: number[]; }[];
     answers: { session: string; numbers: number[]; }[]; total: number;
 } {
-  const byDate = new Map();
-  const bySession = new Map();
-  const blocked = [];
+  const groups = waitingGroupsOf(rows, today);
+  const dates = [...groups.byDate.entries()].sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, numbers]) => ({ date, numbers }));
+  const answers = [...groups.bySession.entries()].sort(([a], [b]) => a.localeCompare(b))
+    .map(([session, numbers]) => ({ session, numbers }));
+  return { dates, blocked: groups.blocked, answers, total: dates.reduce((n, d) => n + d.numbers.length, 0) + groups.blocked.length
+    + answers.reduce((n, a) => n + a.numbers.length, 0) };
+}
+
+function waitingGroupsOf(rows: Parameters<typeof waitingBreakdown>[0], today: string) {
+  const byDate = new Map<string, number[]>();
+  const bySession = new Map<string, number[]>();
+  const blocked: { number: number; on: number[]; }[] = [];
   for (const row of rows ?? []) {
     const waiting = waitingOn(row, today);
-    if (waiting === null) continue;
-    if (waiting.kind === "date") byDate.set(waiting.date, [...(byDate.get(waiting.date) ?? []), Number(row.number)]);
-    else if (waiting.kind === "answer") {
-      bySession.set(waiting.session, [...(bySession.get(waiting.session) ?? []), Number(row.number)]);
-    } else blocked.push({ number: Number(row.number), on: waiting.numbers });
+    if (waiting !== null) addWaitingRow({ row, waiting, byDate, bySession, blocked });
   }
-  const dates = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, numbers]) => ({ date, numbers }));
-  const answers = [...bySession.entries()].sort(([a], [b]) => a.localeCompare(b))
-    .map(([session, numbers]) => ({ session, numbers }));
-  return { dates, blocked, answers,
-    total: dates.reduce((n, d) => n + d.numbers.length, 0) + blocked.length
-      + answers.reduce((n, a) => n + a.numbers.length, 0) };
+  return { byDate, bySession, blocked };
+}
+
+function addWaitingRow({ row, waiting, byDate, bySession, blocked }: {
+  row: Parameters<typeof waitingBreakdown>[0][number]; waiting: NonNullable<ReturnType<typeof waitingOn>>;
+  byDate: Map<string, number[]>; bySession: Map<string, number[]>; blocked: { number: number; on: number[]; }[];
+}): void {
+  if (waiting.kind === "date") byDate.set(waiting.date, [...(byDate.get(waiting.date) ?? []), Number(row.number)]);
+  else if (waiting.kind === "answer") bySession.set(waiting.session, [...(bySession.get(waiting.session) ?? []), Number(row.number)]);
+  else blocked.push({ number: Number(row.number), on: waiting.numbers });
 }
 
 /**
@@ -172,27 +181,37 @@ export function stalledOrder({ orders, openRows, waiting = null, leftOut = 0 }: 
     }) {
   if (orders.length > 0) return null;
   if (openRows === null || openRows === 0) return null;
+  return stalledCause({ openRows, leftOut, waiting });
+}
+
+function stalledCause({ openRows, leftOut, waiting }: { openRows: number; leftOut: number; waiting: ReturnType<typeof waitingBreakdown> | null; }) {
   return {
     session: "ceo",
     cause: "org-stalled",
     subject: "org",
     discriminator: String(openRows),
-    prompt: `NOTHING IS REACHABLE. The work gate found no cause of any kind this tick and ${openRows} `
-      + "row(s) are open and could move, so every session is idle and will stay idle: no draft needs a "
-      + "verdict, no row is claimable, no check is red, nothing is promotable.\n"
-      + "That is NOT the org being finished. It means every one of those rows carries something that "
-      + `stops it -- \`${BLOCKED_LABEL}\`, \`fleet-gated\`, \`epic\`, a lane, a claim -- and no cause can see past it.\n`
-      + leftOutParagraph(leftOut)
-      + waitingParagraph(waiting, openRows)
-      + "READ THE BACKLOG AND SAY WHY, then act. Shapes measured here in the last two days: a gate whose "
-      + "condition became TRUE and nobody lifted the label; a row waiting on a capability that has since "
-      + "recovered; a runbook step that exists only as prose, so no cause can name it; a session stopped "
-      + "on a question, which `herdr --session org agent list` shows as `blocked` and which no wake will "
-      + "ever reach.\n"
-      + "You are the only session asked this. Every minute the org is stalled is capacity nobody is "
-      + "using, and until now the only thing that noticed was the chairman reading a terminal.",
+    prompt: stalledPrompt({ openRows, leftOut, waiting }),
     causeKey: `ceo/org-stalled/${openRows}`,
   };
+}
+
+const STALLED_READ_BACKLOG = "READ THE BACKLOG AND SAY WHY, then act. Shapes measured here in the last two days: a gate whose "
+  + "condition became TRUE and nobody lifted the label; a row waiting on a capability that has since "
+  + "recovered; a runbook step that exists only as prose, so no cause can name it; a session stopped "
+  + "on a question, which `herdr --session org agent list` shows as `blocked` and which no wake will "
+  + "ever reach.\n"
+  + "You are the only session asked this. Every minute the org is stalled is capacity nobody is "
+  + "using, and until now the only thing that noticed was the chairman reading a terminal.";
+
+function stalledPrompt({ openRows, leftOut, waiting }: { openRows: number; leftOut: number; waiting: ReturnType<typeof waitingBreakdown> | null; }): string {
+  return `NOTHING IS REACHABLE. The work gate found no cause of any kind this tick and ${openRows} `
+    + "row(s) are open and could move, so every session is idle and will stay idle: no draft needs a "
+    + "verdict, no row is claimable, no check is red, nothing is promotable.\n"
+    + "That is NOT the org being finished. It means every one of those rows carries something that "
+    + `stops it -- \`${BLOCKED_LABEL}\`, \`fleet-gated\`, \`epic\`, a lane, a claim -- and no cause can see past it.\n`
+    + leftOutParagraph(leftOut)
+    + waitingParagraph(waiting, openRows)
+    + STALLED_READ_BACKLOG;
 }
 
 /**
@@ -222,30 +241,38 @@ function waitingParagraph(waiting: ReturnType<typeof waitingBreakdown> | null | 
     + `${reachable + waiting.total} open row(s) carry a machine-readable waiting condition, which this `
     + "gate read on this tick. They are filtered out of the count above because they genuinely are not "
     + "startable -- but they are why the pool is empty, and nothing has ever said so.\n"];
-  if (waiting.dates.length > 0) {
-    lines.push(`  ${waiting.dates.reduce((n, d) => n + d.numbers.length, 0)} on a date: `
-      + `${waiting.dates.map((d) => `${d.numbers.length} ${describeWaiting({ kind: "date", date: d.date })} `
-        + `(${nameRows(d.numbers)})`).join("; ")}. THE EARLIEST IS ${waiting.dates[0].date}.\n`);
-  }
-  if (waiting.blocked.length > 0) {
-    lines.push(`  ${waiting.blocked.length} on another row: ${waiting.blocked
-      .slice(0, WAITING_ROWS_NAMED)
-      .map((b) => `#${b.number} ${describeWaiting({ kind: "row", numbers: b.on })}`).join("; ")}`
-      + `${waiting.blocked.length > WAITING_ROWS_NAMED ? ` +${waiting.blocked.length - WAITING_ROWS_NAMED} more` : ""}.\n`);
-  }
-  if (waiting.answers.length > 0) {
-    lines.push(`  ${waiting.answers.reduce((n, a) => n + a.numbers.length, 0)} on a session's answer: `
-      + `${waiting.answers.map((a) => `${a.numbers.length} `
-        + `${describeWaiting({ kind: "answer", session: a.session })} (${nameRows(a.numbers)})`).join("; ")}`
-      + ". THAT SESSION REMOVING THE LABEL IS THE ACT OF ANSWERING, and it is the only thing that "
-      + "releases these rows.\n");
-  }
-  lines.push("\"The org is waiting until <date>\" is a SCHEDULE and a valid answer -- say it and stop, "
-    + "rather than reading twenty rows to re-derive it. But check the earliest date actually clears "
-    + "something: a date-parked row whose done-when needs a merge cannot close while nothing is "
-    + "claimable, so a stall can sustain itself across a date boundary.\n");
+  if (waiting.dates.length > 0) lines.push(datesLine(waiting.dates));
+  if (waiting.blocked.length > 0) lines.push(blockedLine(waiting.blocked));
+  if (waiting.answers.length > 0) lines.push(answersLine(waiting.answers));
+  lines.push(WAITING_READ_NOTE);
   return lines.join("");
 }
+
+function datesLine(dates: ReturnType<typeof waitingBreakdown>["dates"]): string {
+  return `  ${dates.reduce((n, d) => n + d.numbers.length, 0)} on a date: `
+    + `${dates.map((d) => `${d.numbers.length} ${describeWaiting({ kind: "date", date: d.date })} `
+      + `(${nameRows(d.numbers)})`).join("; ")}. THE EARLIEST IS ${dates[0].date}.\n`;
+}
+
+function blockedLine(blocked: ReturnType<typeof waitingBreakdown>["blocked"]): string {
+  return `  ${blocked.length} on another row: ${blocked
+    .slice(0, WAITING_ROWS_NAMED)
+    .map((b) => `#${b.number} ${describeWaiting({ kind: "row", numbers: b.on })}`).join("; ")}`
+    + `${blocked.length > WAITING_ROWS_NAMED ? ` +${blocked.length - WAITING_ROWS_NAMED} more` : ""}.\n`;
+}
+
+function answersLine(answers: ReturnType<typeof waitingBreakdown>["answers"]): string {
+  return `  ${answers.reduce((n, a) => n + a.numbers.length, 0)} on a session's answer: `
+    + `${answers.map((a) => `${a.numbers.length} `
+      + `${describeWaiting({ kind: "answer", session: a.session })} (${nameRows(a.numbers)})`).join("; ")}`
+    + ". THAT SESSION REMOVING THE LABEL IS THE ACT OF ANSWERING, and it is the only thing that "
+    + "releases these rows.\n";
+}
+
+const WAITING_READ_NOTE = "\"The org is waiting until <date>\" is a SCHEDULE and a valid answer -- say it and stop, "
+  + "rather than reading twenty rows to re-derive it. But check the earliest date actually clears "
+  + "something: a date-parked row whose done-when needs a merge cannot close while nothing is "
+  + "claimable, so a stall can sustain itself across a date boundary.\n";
 
 /**
  * `#1 #2 #3 +4 more` -- exact count, capped enumeration.
@@ -295,27 +322,52 @@ function leftOutParagraph(leftOut: number) {
  * @param log where each action's outcome is written, stderr by default
  */
 export function performActions(orders: any[], run: (args: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): { delivered: any[]; performed: number; } {
-  const delivered = [];
+  const delivered: ReturnType<typeof performActions>["delivered"] = [];
   let performed = 0;
   for (const order of orders) {
-    const { action, ...rest } = order;
-    if (!action) { delivered.push(order); continue; }
-    const held = draftHeldBy(action, run);
-    if (held !== null) {
-      log(`HELD pr-${action.pr} (${order.cause}), not marked ready and no session asked to: ${held}\n`);
-      continue;
-    }
-    try {
-      rows().markPullReady({ number: action.pr, repo: action.repo, run });
-      performed += 1;
-      log(`DID ${action.kind} pr-${action.pr} (${order.cause}) -- no session woken\n`);
-    } catch (error: any) {
-      log(`COULD NOT ${action.kind} pr-${action.pr}: ${error?.message ?? error} `
-        + `-- delivering to ${rest.session} instead\n`);
-      delivered.push(rest);
-    }
+    performed += performOrder({ order, run, log, delivered });
   }
   return { delivered, performed };
+}
+
+function performOrder({ order, run, log, delivered }: { order: Parameters<typeof performActions>[0][number]; run: (args: string[]) => string; log: (line: string) => void; delivered: ReturnType<typeof performActions>["delivered"]; }): number {
+  const { action, ...rest } = order;
+  if (!action) {
+    delivered.push(order);
+    return 0;
+  }
+  if (refuseHeldDraft({ action, order, run, log })) return 0;
+  return markReadyOrReport({ action, order, rest, run, log, delivered });
+}
+
+function refuseHeldDraft({ action, order, run, log }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; run: (args: string[]) => string; log: (line: string) => void; }): boolean {
+  const held = draftHeldBy(action, run);
+  if (held === null) return false;
+  log(`HELD pr-${action.pr} (${order.cause}), not marked ready and no session asked to: ${held}\n`);
+  return true;
+}
+
+function markReadyOrReport({ action, order, rest, run, log, delivered }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; rest: Parameters<typeof performActions>[0][number]; run: (args: string[]) => string; log: (line: string) => void; delivered: ReturnType<typeof performActions>["delivered"]; }): number {
+  let performed = 0;
+  try {
+    markReadyAndSay({ action, order, run, log, counted: () => { performed += 1; } });
+    return performed;
+  } catch (error: any) {
+    reportNotMarked({ action, rest, reason: error?.message ?? error, log, delivered });
+    return performed;
+  }
+}
+
+function reportNotMarked({ action, rest, reason, log, delivered }: { action: Parameters<typeof performActions>[0][number]; rest: Parameters<typeof performActions>[0][number]; reason: unknown; log: (line: string) => void; delivered: ReturnType<typeof performActions>["delivered"]; }): void {
+  log(`COULD NOT ${action.kind} pr-${action.pr}: ${reason} `
+    + `-- delivering to ${rest.session} instead\n`);
+  delivered.push(rest);
+}
+
+function markReadyAndSay({ action, order, run, log, counted }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; run: (args: string[]) => string; log: (line: string) => void; counted: () => void; }): void {
+  rows().markPullReady({ number: action.pr, repo: action.repo, run });
+  counted();
+  log(`DID ${action.kind} pr-${action.pr} (${order.cause}) -- no session woken\n`);
 }
 
 /**

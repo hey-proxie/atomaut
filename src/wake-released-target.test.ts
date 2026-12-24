@@ -44,7 +44,7 @@ function herdr(dead: string[] = []) {
  * @param herdrRun the herdr runner the deliveries call
  */
 const send = (herdrRun: (args: string[]) => string) => (orders: object[], agents: object[], deps: object = {}) =>
-  deliver(orders as never, agents as never, ROSTER, { run: herdrRun, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps } as never);
+  deliver(orders as never, { agents: agents as never, roster: ROSTER }, { run: herdrRun, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps } as never);
 
 /**
  * A pool order is for one row and is typed to the spare of that row (#459: one instance, one row).
@@ -88,7 +88,7 @@ test("#3568 an AUTHORED order for the released seat is LEFT QUEUED, not delivere
   const now = 10 * 60 * 60 * 1000;
   const queued = [{ id: `handoff/${RELEASED}/0001`, session: RELEASED, prompt: "the check failed", queuedAt: now - 60_000 }];
   const dropped: string[][] = [];
-  const out = deliverHandoffs(queued as never, idle(RELEASED, LIVE) as never, ROSTER, { run: fakeHerdr.run, now, goneSeats: GONE, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, drop: (_path: string, ids: string[]) => dropped.push(ids) , queuePath: "/q" } as never);
+  const out = deliverHandoffs(queued as never, { agents: idle(RELEASED, LIVE) as never, roster: ROSTER }, { run: fakeHerdr.run, now, goneSeats: GONE, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, drop: (_path: string, ids: string[]) => dropped.push(ids) , queuePath: "/q" } as never);
   assert.deepEqual(fakeHerdr.about(RELEASED), [], "no herdr call");
   assert.deepEqual(out.ids, [], "nothing was carried, so the caller retires nothing");
   assert.deepEqual(dropped, [[]], "and the queue is told to drop NO id: the order is still there for the next tick");
@@ -133,7 +133,7 @@ test("#3568 the second delivery of a tick inherits what the first found: a hando
   const fakeHerdr = herdr([RELEASED]);
   const now = 10 * 60 * 60 * 1000;
   const queued = [{ id: `handoff/${RELEASED}/0001`, session: RELEASED, prompt: "the check failed", queuedAt: now - 60_000 }];
-  const handed = deliverHandoffs(queued as never, idle(RELEASED, LIVE) as never, ROSTER, { run: fakeHerdr.run, now, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, drop: () => {}, queuePath: "/q" } as never);
+  const handed = deliverHandoffs(queued as never, { agents: idle(RELEASED, LIVE) as never, roster: ROSTER }, { run: fakeHerdr.run, now, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, drop: () => {}, queuePath: "/q" } as never);
   const callsAfterHandoff = fakeHerdr.about(RELEASED).length;
   assert.ok(callsAfterHandoff >= 1 && handed.goneSeats.has(RELEASED), "the handoff paid the one refusal");
   const got = send(fakeHerdr.run)([poolOrder(3536), namedOrder(RELEASED)], idle(RELEASED, LIVE), { goneSeats: handed.goneSeats });

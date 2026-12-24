@@ -80,7 +80,10 @@ export function afterMergeLines(description: string | null | undefined): AfterMe
   const lines = section.split("\n");
   const from = lines.findIndex((line) => AFTER_MERGE_HEADING.test(line.trimEnd()));
   if (from === -1) return [];
-  const rest = lines.slice(from + 1);
+  return bulletsUnder(lines.slice(from + 1)).filter((line) => line !== "" && !NONE.test(line)).map((line) => ({ line, owner: ownerOf(line) }));
+}
+
+function bulletsUnder(rest: string[]): string[] {
   const next = rest.findIndex((line) => ANY_HEADING.test(line));
   const bullets: string[] = [];
   for (const text of next === -1 ? rest : rest.slice(0, next)) {
@@ -88,7 +91,7 @@ export function afterMergeLines(description: string | null | undefined): AfterMe
     if (bullet !== null) bullets.push(bullet[1].trim());
     else if (continuesBullet(text) && bullets.length > 0) bullets[bullets.length - 1] += ` ${text.trim()}`;
   }
-  return bullets.filter((line) => line !== "" && !NONE.test(line)).map((line) => ({ line, owner: ownerOf(line) }));
+  return bullets;
 }
 
 /**

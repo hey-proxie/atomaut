@@ -30,14 +30,18 @@ export function compareTable(before: StoredRun, after: StoredRun): string {
   const shared = before.results.filter(({ entry }) => afterOf.has(entry.ticket));
   const pairs: Pair[] = shared.map((result) => ({ ticket: result.entry.ticket, a: result.scores, b: (afterOf.get(result.entry.ticket) as TicketResult).scores }));
   const table = layOut([[...COLUMNS], ...pairs.map(({ ticket, a, b }) => ticketCells(ticket, a, b)), totalCells(pairs)]);
+  const unshared = onlyOneRunNotes(before, after, afterOf);
+  return [`worker eval of ${before.set}, A → B`, runLine("A", before), runLine("B", after), "", ...table, ...(unshared.length === 0 ? [] : ["", ...unshared])].join("\n") + "\n";
+}
+
+function onlyOneRunNotes(before: StoredRun, after: StoredRun, afterOf: ReadonlyMap<string, TicketResult>): string[] {
   const onlyIn = (run: StoredRun, other: ReadonlyMap<string, unknown>) => run.results.map(({ entry }) => entry.ticket).filter((ticket) => !other.has(ticket));
   const onlyBefore = onlyIn(before, afterOf);
   const onlyAfter = onlyIn(after, new Map(before.results.map((result) => [result.entry.ticket, result])));
-  const unshared = [
+  return [
     ...(onlyBefore.length === 0 ? [] : [`only in A, not in the totals: ${onlyBefore.join(", ")}`]),
     ...(onlyAfter.length === 0 ? [] : [`only in B, not in the totals: ${onlyAfter.join(", ")}`]),
   ];
-  return [`worker eval of ${before.set}, A → B`, runLine("A", before), runLine("B", after), "", ...table, ...(unshared.length === 0 ? [] : ["", ...unshared])].join("\n") + "\n";
 }
 
 /**
@@ -61,19 +65,21 @@ function totalCells(pairs: readonly Pair[]): string[] {
   const passed = (scores: Scores) => scores.tests === true;
   const convinced = (scores: Scores) => scores.verdict === "convinced";
   const seconds = (side: "a" | "b") => Math.round(sum(pairs.map((pair) => pair[side].wallMs)) / 1000);
-  return ["total", `${numberCell(count("a", passed), count("b", passed))} of ${pairs.length}`, `${numberCell(count("a", convinced), count("b", convinced))} convinced`,
-    knownCell(pairs, ({ similarity }) => similarity, mean, 2), numberCell(sum(pairs.map(({ a }) => a.outside.length)), sum(pairs.map(({ b }) => b.outside.length))),
-    knownCell(pairs, ({ tokens }) => tokens, sum), numberCell(seconds("a"), seconds("b"), 0, "s")];
+  return ["total", `${numberCell({ before: count("a", passed), after: count("b", passed) })} of ${pairs.length}`, `${numberCell({ before: count("a", convinced), after: count("b", convinced) })} convinced`,
+    knownCell({ pairs, score: ({ similarity }) => similarity, total: mean, digits: 2 }), numberCell({ before: sum(pairs.map(({ a }) => a.outside.length)), after: sum(pairs.map(({ b }) => b.outside.length)) }),
+    knownCell({ pairs, score: ({ tokens }) => tokens, total: sum }), numberCell({ before: seconds("a"), after: seconds("b"), unit: "s" })];
 }
 
 /**
  * `before → after (change)` of two numbers, `?` for an unknown and no change when either is unknown. PURE.
- * @param before the number in A, or null when unknown
- * @param after the number in B, or null when unknown
- * @param digits how many decimals it shows
- * @param unit the unit written after each number
+ * @param cell the numbers and how they show
+ * @param cell.before the number in A, or null when unknown
+ * @param cell.after the number in B, or null when unknown
+ * @param cell.digits how many decimals it shows
+ * @param cell.unit the unit written after each number
  */
-function numberCell(before: number | null, after: number | null, digits = 0, unit = ""): string {
+function numberCell(cell: { before: number | null; after: number | null; digits?: number; unit?: string }): string {
+  const { before, after, digits = 0, unit = "" } = cell;
   const shown = (value: number | null) => (value === null ? "?" : `${value.toFixed(digits)}${unit}`);
   const change = before === null || after === null ? "" : ` (${signed(after - before, digits)}${unit})`;
   return `${shown(before)} → ${shown(after)}${change}`;
@@ -82,15 +88,22 @@ function numberCell(before: number | null, after: number | null, digits = 0, uni
 /**
  * `before → after (change)` of a score totalled over the pairs where it is known on both sides, so an unknown on one side never reads as a change; how many pairs were left out is
  * said after it. PURE.
- * @param pairs the tickets both runs have
- * @param score reads one score from a side's scores, or null when unknown
- * @param total adds the known values up, or means them
- * @param digits how many decimals it shows
+ * @param options the tickets and how their scores are read and totalled
+ * @param options.pairs the tickets both runs have
+ * @param options.score reads one score from a side's scores, or null when unknown
+ * @param options.total adds the known values up, or means them
+ * @param options.digits how many decimals it shows
  */
-function knownCell(pairs: readonly Pair[], score: (scores: Scores) => number | null, total: (values: readonly number[]) => number | null, digits = 0): string {
+function knownCell(options: {
+  pairs: readonly Pair[];
+  score: (scores: Scores) => number | null;
+  total: (values: readonly number[]) => number | null;
+  digits?: number;
+}): string {
+  const { pairs, score, total, digits = 0 } = options;
   const known = pairs.filter(({ a, b }) => score(a) !== null && score(b) !== null);
   const left = pairs.length - known.length;
-  const cell = numberCell(total(known.map(({ a }) => score(a) as number)), total(known.map(({ b }) => score(b) as number)), digits);
+  const cell = numberCell({ before: total(known.map(({ a }) => score(a) as number)), after: total(known.map(({ b }) => score(b) as number)), digits });
   return left === 0 ? cell : `${cell} (${left} unknown left out)`;
 }
 
@@ -102,6 +115,6 @@ function knownCell(pairs: readonly Pair[], score: (scores: Scores) => number | n
  */
 function ticketCells(ticket: string, before: Scores, after: Scores): string[] {
   return [ticket, `${testsWord(before.tests)} → ${testsWord(after.tests)}`, `${before.verdict ?? "?"} → ${after.verdict ?? "?"}`,
-    numberCell(before.similarity, after.similarity, 2), numberCell(before.outside.length, after.outside.length), numberCell(before.tokens, after.tokens),
-    numberCell(Math.round(before.wallMs / 1000), Math.round(after.wallMs / 1000), 0, "s")];
+    numberCell({ before: before.similarity, after: after.similarity, digits: 2 }), numberCell({ before: before.outside.length, after: after.outside.length }), numberCell({ before: before.tokens, after: after.tokens }),
+    numberCell({ before: Math.round(before.wallMs / 1000), after: Math.round(after.wallMs / 1000), unit: "s" })];
 }

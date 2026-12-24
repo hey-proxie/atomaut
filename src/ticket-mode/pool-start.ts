@@ -716,7 +716,7 @@ async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?:
   const run = readRunner(ctx);
   const opened = await openCappedPane(ctx, place, { env, label: what });
   try {
-    await startOnceShellReady(ctx, agentStartArgs(place.name, "claude", opened.pane, [...tail], session));
+    await startOnceShellReady(ctx, agentStartArgs(place.name, "claude", { pane: opened.pane, agentTail: [...tail], ...session }));
   } catch (err) {
     const listed = (await readAgentsAsync(run, session))?.find((agent) => agent.label === place.name);
     if (listed === undefined || listed.status === "unknown") {
@@ -736,7 +736,7 @@ async function openCappedPane(ctx: PoolContext, place: RunPlace & Readonly<{ run
   const { env, label } = shell;
   const unit = runUnitName(place.runId ?? place.name);
   const paneEnv = ctx.deps.runScopes === undefined ? env : { ...env, [RUN_UNIT_ENV]: unit };
-  const opened = await openPaneAsync(readRunner(ctx), place.name, paneEnv, place.folder, { ...ctx.session, tmpBase: ctx.runTmpBase });
+  const opened = await openPaneAsync(readRunner(ctx), place.name, { env: paneEnv, cwd: place.folder, ...ctx.session, tmpBase: ctx.runTmpBase });
   if ("refusal" in opened) throw new Error(opened.refusal, { cause: opened.cause });
   await capPane(ctx, { label, unit, pane: opened.pane });
   return opened;
@@ -971,7 +971,7 @@ async function roundToStart(ctx: PoolContext, entry: Entry): Promise<{ round: En
   const merge = queuedRun.review !== undefined && queuedRun.stackBase !== undefined ? await mergeBeforeRound(ctx, queuedRun) : NO_MERGE;
   const held = merge.held;
   const feedback = held === null ? merge.feedback : heldMergeOnce(ctx, queuedRun, held);
-  if (held !== null && feedback === null) { update(ctx, (queue) => finish(queue, entry.ticket.key, { kind: "needs-human", reason: held }, ctx.now())); return null; }
+  if (held !== null && feedback === null) { update(ctx, (queue) => finish(queue, entry.ticket.key, { outcome: { kind: "needs-human", reason: held }, now: ctx.now() })); return null; }
   const round = feedback === null ? queuedRun : withConflict(queuedRun, feedback);
   return { round, queuedRun };
 }

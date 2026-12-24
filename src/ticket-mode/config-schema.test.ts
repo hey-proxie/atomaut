@@ -137,7 +137,7 @@ function hostReads(): Set<string> {
   const text = JSON.stringify(HOST);
   const quiet = { path: "/host.json", log: () => {} };
   readsOf(reads, () => parseHostConfig(text, "host.json"));
-  parseTicketSettings(recording(HOST, "", reads) as typeof HOST, "/home/a");
+  parseTicketSettings(recording(HOST, "", reads) as typeof HOST, { home: "/home/a" });
   keySource(recording(HOST.tickets.providers.tracker.key, "tickets.providers.tracker.key", reads));
   issuesSettings(recording(GITHUB_ISSUES_TRACKER, "tickets.providers.tracker", reads) as typeof GITHUB_ISSUES_TRACKER);
   fallbackOf(recording({ fallbackModel: "a-model" }, "tickets.providers.reviewer", reads) as { fallbackModel: string });
@@ -187,13 +187,18 @@ function recording(value: unknown, path: string, into: Set<string>): unknown {
  * @param path the path the parsed value sits at in the file, empty for the whole file
  */
 function readsOf(into: Set<string>, run: () => void, path = ""): void {
-  const parse = JSON.parse;
-  JSON.parse = ((text: string) => recording(parse(text), path, into)) as typeof JSON.parse;
+  const parse = swapInRecorder(into, path);
   try {
     run();
   } finally {
     JSON.parse = parse;
   }
+}
+
+function swapInRecorder(into: Set<string>, path: string): typeof JSON.parse {
+  const parse = JSON.parse;
+  JSON.parse = ((text: string) => recording(parse(text), path, into)) as typeof JSON.parse;
+  return parse;
 }
 
 function projectReads(): Set<string> {
@@ -236,14 +241,16 @@ test("the host file's readers accept exactly the keys the schema describes, and 
   assertDescribes("project.json", projectReads());
 });
 
+function assertEntryWellFormed(entry: SchemaEntry): void {
+  const where = `${entry.file} ${entry.key}`;
+  for (const field of ["key", "type", "explanation", "breaks"] as const) assert.ok(entry[field].trim() !== "", `${where}: ${field} is empty`);
+  assert.ok((GROUPS as readonly string[]).includes(entry.group), `${where}: group ${entry.group} is not one the page shows`);
+  assert.equal(entry.absent === "default", entry.default !== null, `${where}: a default is named exactly when the absent state is default`);
+  assert.ok(!entry.key.split(".").some((segment) => segment.startsWith("_")), `${where}: a key that starts with _ is prose, not described`);
+}
+
 test("every entry says what the key is, what it defaults to, what breaks, and which group shows it", () => {
-  for (const entry of SCHEMA) {
-    const where = `${entry.file} ${entry.key}`;
-    for (const field of ["key", "type", "explanation", "breaks"] as const) assert.ok(entry[field].trim() !== "", `${where}: ${field} is empty`);
-    assert.ok((GROUPS as readonly string[]).includes(entry.group), `${where}: group ${entry.group} is not one the page shows`);
-    assert.equal(entry.absent === "default", entry.default !== null, `${where}: a default is named exactly when the absent state is default`);
-    assert.ok(!entry.key.split(".").some((segment) => segment.startsWith("_")), `${where}: a key that starts with _ is prose, not described`);
-  }
+  for (const entry of SCHEMA) assertEntryWellFormed(entry);
 });
 
 test("each secret path and key is flagged, so the page never shows its contents", () => {

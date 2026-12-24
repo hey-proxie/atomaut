@@ -44,6 +44,16 @@ function refusalOf(key: string, declaration: { tracker: { key: string; repo: str
   return found.ok ? "" : found.reason;
 }
 
+/** The message the claim throws when the row read is refused, or "" when the read succeeds. */
+function refusalOfRowRead(): string {
+  try {
+    fetchLabels(1538, { repo: "a11ign/a11ign", declaration: PROJECT });
+    return "";
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
 test("#1562 (1) a repository OWNER used as the key names the declared key of the one repository it owns", () => {
   const reason = refusalOf("acme", ONE_OWNER);
   assert.match(reason, /^no tracker with key `acme` is declared/, "the refusal still says what IS declared");
@@ -101,13 +111,7 @@ test("#1562 (6) CONTROL: an undeclared key no declared repository matches gets n
 test("#1562 (7) the 404 stays claim-refused: GitHub answers 404 for a token that cannot see a repository too, so it is not a guard working", () => {
   const logPath = join(SCRATCH, "404.ledger");
   refuseRead(Object.assign(new Error("Command failed: gh api\ngh: Not Found (HTTP 404)"), { status: 1, stderr: "gh: Not Found (HTTP 404)" }));
-  let refusal = "";
-  try {
-    fetchLabels(1538, { repo: "a11ign/a11ign", declaration: PROJECT });
-  } catch (error) {
-    refusal = (error as Error).message;
-  }
-  recordClaimRefusal(refusal, { logPath, now: Date.UTC(2026, 9, 16, 9, 0) });
+  recordClaimRefusal(refusalOfRowRead(), { logPath, now: Date.UTC(2026, 9, 16, 9, 0) });
   const [kind] = readFileSync(logPath, "utf8").split("\t");
   assert.equal(kind, CLAIM_REFUSED_KIND);
 });

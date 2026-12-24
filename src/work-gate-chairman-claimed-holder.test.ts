@@ -36,6 +36,18 @@ function offeredOver(claimedHolder: ReturnType<typeof holder>, labeller: (n: num
   return { read, orders, subjects: orders.filter((o) => o.cause === "ready-row-unclaimed").map((o) => o.subject) };
 }
 
+function withStderrSilenced(body: () => void) {
+  const restore = silenceStderr();
+  try {
+    body();
+  } finally { restore(); }
+}
+
+function silenceStderr() {
+  const quiet = process.stderr.write; process.stderr.write = (() => true) as typeof quiet;
+  return () => { process.stderr.write = quiet; };
+}
+
 test("a Ready chairman row over a claimed chairman row is shelved, and A11-499: no order asks ceo to tell the chairman", () => {
   const { read, orders, subjects } = offeredOver(holder([LABEL]), () => CHAIRMAN);
   assert.deepEqual([...read.chairmanRows].sort(), [20, 40], "the claimed holder is in the verified set");
@@ -50,23 +62,21 @@ test("control: the same over a claimed PLAIN row is offered", () => {
 });
 
 test("a claimed holder's label added by another login is ignored, and the row is offered", () => {
-  const quiet = process.stderr.write; process.stderr.write = (() => true) as typeof quiet;
-  try {
+  withStderrSilenced(() => {
     const { read, subjects } = offeredOver(holder([LABEL]), (n) => (n === 40 ? "somebody-else" : CHAIRMAN));
     assert.deepEqual([...read.chairmanRows], [20]);
     assert.deepEqual(read.ignored, [{ number: 40, actor: "somebody-else" }]);
     assert.deepEqual(subjects, ["row-20"]);
-  } finally { process.stderr.write = quiet; }
+  });
 });
 
 test("an unreadable history of the claimed holder fails closed, and a Ready row also carrying in-progress is read once", () => {
-  const quiet = process.stderr.write; process.stderr.write = (() => true) as typeof quiet;
-  try {
+  withStderrSilenced(() => {
     const read = readChairmanPriorityOfOffer([candidate], [holder([LABEL])], (args) => { if (args[1].includes("/40/")) throw new Error("rate limited"); return `${CHAIRMAN}\n`; });
     assert.deepEqual(read.unread, [40]);
     assert.deepEqual([...read.chairmanRows], [20]);
     let calls = 0;
     readChairmanPriorityOfOffer([candidate], [{ ...candidate, labels: [...candidate.labels, { name: "in-progress" }] }], () => { calls += 1; return `${CHAIRMAN}\n`; });
     assert.equal(calls, 1);
-  } finally { process.stderr.write = quiet; }
+  });
 });

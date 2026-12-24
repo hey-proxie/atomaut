@@ -34,30 +34,30 @@ const on = (base: string | null, url = URL_A) => ({ [url]: { base } });
 
 test("A11-374: a conflict round does not use up the cap: a run at its 3 rounds still gets one, and its rounds are as they were", () => {
   const spent = { rounds: MAX_FEEDBACK_ROUNDS, freeRounds: 2 };
-  const unwatched = conflictRound(queueOf(parked(spent)), "A11-1", "Conflict.", 9, on("base-1"));
+  const unwatched = conflictRound(queueOf(parked(spent)), "A11-1", { feedback: "Conflict.", now: 9, on: on("base-1") });
   assert.equal(at(unwatched).phase, "queued", "conflictRound queues the round");
   assert.deepEqual([at(unwatched).rounds, at(unwatched).freeRounds], [MAX_FEEDBACK_ROUNDS, 2], "conflictRound: neither moved");
-  const asked = feedbackRound(queueOf(watched(spent)), "A11-1", "A conflict.", 9, undefined, { conflictOnly: on("base-1") });
+  const asked = feedbackRound(queueOf(watched(spent)), "A11-1", { feedback: "A conflict.", now: 9, heads: undefined, options: { conflictOnly: on("base-1") } });
   assert.equal(at(asked).phase, "queued", "feedbackRound with a conflict alone queues the round");
   assert.deepEqual([at(asked).rounds, at(asked).freeRounds, at(asked).handedBack], [MAX_FEEDBACK_ROUNDS, 2, undefined], "and hands nothing back");
   assert.equal(roundsLeft(at(asked)), false, "the cap is where it was");
 });
 
 test("A11-374: any other round at the cap goes where the cap sends it, to the deciding agent (A11-495): a round that answers a review counts", () => {
-  const capped = feedbackRound(queueOf(watched({ rounds: MAX_FEEDBACK_ROUNDS })), "A11-1", "New review feedback on x.", 9);
+  const capped = feedbackRound(queueOf(watched({ rounds: MAX_FEEDBACK_ROUNDS })), "A11-1", { feedback: "New review feedback on x.", now: 9 });
   assert.deepEqual([at(capped).handedBack, at(capped).capRound, at(capped).rounds], [undefined, { latest: "New review feedback on x." }, MAX_FEEDBACK_ROUNDS]);
-  const counted = feedbackRound(queueOf(watched({ rounds: 1 })), "A11-1", "New review feedback on x.\nA conflict.", 9);
+  const counted = feedbackRound(queueOf(watched({ rounds: 1 })), "A11-1", { feedback: "New review feedback on x.\nA conflict.", now: 9 });
   assert.equal(at(counted).rounds, 2, "a round for a review and a conflict together counts");
 });
 
 test("A11-374: a conflict at the base the last conflict round was started at counts, and at the cap it goes where any other trigger goes", () => {
-  const first = conflictRound(queueOf(parked({ rounds: 2 })), "A11-1", "Conflict.", 9, on("base-1"));
+  const first = conflictRound(queueOf(parked({ rounds: 2 })), "A11-1", { feedback: "Conflict.", now: 9, on: on("base-1") });
   assert.deepEqual([at(first).rounds, at(first).conflictBase], [2, { [URL_A]: "base-1" }], "a new base is uncounted, and recorded");
-  const again = conflictRound(queueOf({ ...at(first), phase: "finished", review: [PULL] } as Entry), "A11-1", "Conflict.", 10, on("base-1"));
+  const again = conflictRound(queueOf({ ...at(first), phase: "finished", review: [PULL] } as Entry), "A11-1", { feedback: "Conflict.", now: 10, on: on("base-1") });
   assert.equal(at(again).rounds, 3, "the same base again is the worker's own failure to resolve it, and counts");
-  const stuck = conflictRound(queueOf({ ...at(first), phase: "finished", review: [PULL], rounds: MAX_FEEDBACK_ROUNDS } as Entry), "A11-1", "Conflict.", 11, on("base-1"));
+  const stuck = conflictRound(queueOf({ ...at(first), phase: "finished", review: [PULL], rounds: MAX_FEEDBACK_ROUNDS } as Entry), "A11-1", { feedback: "Conflict.", now: 11, on: on("base-1") });
   assert.equal(at(stuck).phase, "finished", "and at the cap no round is queued");
-  const capped = feedbackRound(queueOf({ ...watched({ rounds: MAX_FEEDBACK_ROUNDS, conflictBase: { [URL_A]: "base-1" } }) }), "A11-1", "A conflict.", 12, undefined, { conflictOnly: on("base-1") });
+  const capped = feedbackRound(queueOf({ ...watched({ rounds: MAX_FEEDBACK_ROUNDS, conflictBase: { [URL_A]: "base-1" } }) }), "A11-1", { feedback: "A conflict.", now: 12, heads: undefined, options: { conflictOnly: on("base-1") } });
   assert.deepEqual([at(capped).handedBack, at(capped).capRound?.latest], [undefined, "A conflict."], "a watched run goes to the cap round's deciding agent there (A11-495)");
   assert.equal(conflictRoundLeft(at(first), on("base-2")), true, "a base that moved earns one");
   const atCap = { ...at(first), rounds: MAX_FEEDBACK_ROUNDS } as Entry;
@@ -66,12 +66,16 @@ test("A11-374: a conflict at the base the last conflict round was started at cou
   assert.equal(conflictRoundLeft({ ...atCap, rounds: 0 } as Entry, on(null)), true, "while it has rounds left");
 });
 
+function assertRoundNamed(queue: Queue, round: number): void {
+  assert.match(at(queue).feedback ?? "", new RegExp(`^Conflict ${round} on #21:\\nConflict\\.$`), `round ${round}`);
+  assert.equal((queue.runLog?.["A11-1"]?.at(-1) as { reason?: string }).reason, `Conflict ${round} on #21:`, "the run log's reason keeps the prefix");
+}
+
 test("A11-374: every conflict round's reason starts with its number on the pull request, and counts are per pull request", () => {
   let queue = queueOf(parked());
   for (const [round, base] of [[1, "b1"], [2, "b2"], [3, "b3"]] as const) {
-    queue = conflictRound({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", review: [PULL] }) as Entry) }, "A11-1", "Conflict.", 10 + round, on(base));
-    assert.match(at(queue).feedback ?? "", new RegExp(`^Conflict ${round} on #21:\\nConflict\\.$`), `round ${round}`);
-    assert.equal((queue.runLog?.["A11-1"]?.at(-1) as { reason?: string }).reason, `Conflict ${round} on #21:`, "the run log's reason keeps the prefix");
+    queue = conflictRound({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", review: [PULL] }) as Entry) }, "A11-1", { feedback: "Conflict.", now: 10 + round, on: on(base) });
+    assertRoundNamed(queue, round);
   }
   assert.deepEqual(at(queue).conflictRounds, { [URL_A]: 3 });
   assert.equal(at(queue).rounds ?? 0, 0, "none of them counted");
@@ -89,6 +93,6 @@ test("A11-374: from the 4th conflict on one pull request, the round's feedback n
   const text = conflictRoundFeedback({ ...queue, entries: [fourth, colliding, unrelated] } as Queue, fourth, { [URL_A]: { base: "b4", files: ["src/a.ts"] } }, "Conflict.");
   assert.match(text, /^Conflict 4 on #21:\nConflict\.\n\nThis pull request keeps colliding with A11-2 #22 \(src\/a\.ts\): it has conflicted 4 times\. Stack on the one most recently updated, A11-2 #22, or merge its branch in/);
   assert.equal(text.includes("A11-3"), false, "a pull request that shares no conflicting file is not named");
-  const sent = conflictRound({ ...queue, entries: [fourth, colliding, unrelated] } as Queue, "A11-1", "Conflict.", 30, { [URL_A]: { base: "b4", files: ["src/a.ts"] } });
+  const sent = conflictRound({ ...queue, entries: [fourth, colliding, unrelated] } as Queue, "A11-1", { feedback: "Conflict.", now: 30, on: { [URL_A]: { base: "b4", files: ["src/a.ts"] } } });
   assert.match(at(sent).feedback ?? "", /keeps colliding with A11-2 #22/, "the round still runs, with it as its feedback");
 });

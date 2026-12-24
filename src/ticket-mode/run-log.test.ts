@@ -41,7 +41,7 @@ const bodies = (queue: Queue, key = "A") => logOf(queue, key).map(({ at: _at, ..
 /** Ticket A queued at 1 on a queue of two slots, started at 2 with the worker, and finished at 3 on `outcome`. */
 function finishedA(outcome: Outcome = ready): Queue {
   const queued = enqueue(emptyQueue(2), [ticket("A")], choice, 1, null);
-  return finish(markRunning(markStarting(queued, "A", 2, worker), "A", "w1", "w1:p1"), "A", outcome, 3);
+  return finish(markRunning(markStarting(queued, "A", 2, worker), "A", "w1", "w1:p1"), "A", { outcome, now: 3 });
 }
 
 test("a ticket's life is logged as it happens: each event once, in order, with its time", () => {
@@ -49,10 +49,10 @@ test("a ticket's life is logged as it happens: each event once, in order, with i
   queue = markStarting(queue, "A", 2, worker);
   queue = planDone(markRunning(queue, "A", "w1", "w1:p1"), "A", { now: 3 });
   queue = markStarting(queue, "A", 4, worker);
-  queue = finish(markRunning(queue, "A", "w2", "w2:p1"), "A", ready, 5);
+  queue = finish(markRunning(queue, "A", "w2", "w2:p1"), "A", { outcome: ready, now: 5 });
   queue = recordPullHeads(queue, "A", { [FIRST]: { head: "h1", approved: false, review: "changes-requested" } }, 6);
-  queue = feedbackRound(recordPullStates(queue, new Map([["A", { [FIRST]: "open" }]]), 6), "A", "the title is wrong\nand the body", 7);
-  queue = finish(markRunning(markStarting(queue, "A", 8, worker), "A", "w3", "w3:p1"), "A", { kind: "reviewed", prs: PRS }, 9);
+  queue = feedbackRound(recordPullStates(queue, new Map([["A", { [FIRST]: "open" }]]), 6), "A", { feedback: "the title is wrong\nand the body", now: 7 });
+  queue = finish(markRunning(markStarting(queue, "A", 8, worker), "A", "w3", "w3:p1"), "A", { outcome: { kind: "reviewed", prs: PRS }, now: 9 });
   queue = recordPullStates(queue, new Map([["A", { [FIRST]: "merged", [SECOND]: "open" }]]), 10);
   queue = dismiss(queue, "A", 11);
   assert.equal(queue.entries.length, 0, "the entry is gone, and its log is not");
@@ -141,9 +141,9 @@ test("a log survives every way the board rebuilds a run, and a ticket queued aga
 });
 
 test("a pull request the log has seen opened is not logged again when a later round names it", () => {
-  const queue = finish(markRunning(markStarting(retry(finishedA(), "A", 4), "A", 5, worker), "A", "w", "w:p"), "A", { kind: "reviewed", prs: PRS }, 6);
+  const queue = finish(markRunning(markStarting(retry(finishedA(), "A", 4), "A", 5, worker), "A", "w", "w:p"), "A", { outcome: { kind: "reviewed", prs: PRS }, now: 6 });
   assert.equal(logOf(queue, "A").filter((event) => event.kind === "pr-opened").length, 2);
-  const again = finish(queue, "A", { kind: "reviewed", prs: PRS }, 7);
+  const again = finish(queue, "A", { outcome: { kind: "reviewed", prs: PRS }, now: 7 });
   assert.equal(logOf(again, "A").length, logOf(queue, "A").length, "finishing a run on the outcome it has already finished on is one ending");
 });
 
@@ -168,7 +168,7 @@ test("a start that is put back on the queue before its agent opens is not logged
   const queued = enqueue(emptyQueue(1), [ticket("A")], choice, 1);
   const abandoned = planDone(markStarting(queued, "A", 2, worker), "A", { unattended: false, now: 3 });
   assert.deepEqual(kinds(abandoned), ["queued", "planned"], "its plan had reached the ticket, so the run went back on the queue");
-  const refused = finish(markStarting(queued, "A", 2, worker), "A", { kind: "needs-human", reason: "a decision is open" }, 3);
+  const refused = finish(markStarting(queued, "A", 2, worker), "A", { outcome: { kind: "needs-human", reason: "a decision is open" }, now: 3 });
   assert.deepEqual(kinds(refused), ["queued", "finished", "needs-you"], "an open decision refuses the start before an agent opens");
   const opened = markRunning(markStarting(queued, "A", 2, worker), "A", "w1", "w1:p1");
   assert.deepEqual(logOf(opened, "A").at(-1), { at: 2, kind: "started", model: "opus", effort: "high", instance: "agents" });
@@ -184,9 +184,9 @@ test("the board's hand-back at its cap of rounds (of a run it does not watch, he
   const asking = finishedA({ kind: "needs-human", reason: "which?" });
   const parked: Queue = { ...asking, entries: asking.entries.map((entry) => ({ ...entry, rounds: MAX_FEEDBACK_ROUNDS, review: PRS, pullStates: { [PRS[0].url]: "open" as const } })) };
   const needsYou = (queue: Queue): number => kinds(queue).filter((kind) => kind === "needs-you").length;
-  const handed = checkRound(parked, "A", "still red", 9, {});
+  const handed = checkRound(parked, "A", { feedback: "still red", now: 9, heads: {} });
   assert.deepEqual([kinds(handed).slice(-1), needsYou(handed)], [["needs-you"], needsYou(parked) + 1]);
-  assert.equal(needsYou(checkRound(handed, "A", "still red", 10, {})), needsYou(handed), "the same words again is no new event");
+  assert.equal(needsYou(checkRound(handed, "A", { feedback: "still red", now: 10, heads: {} })), needsYou(handed), "the same words again is no new event");
   const noted = recordStaleBlock(finishedA(), "A", "changes requested at h1 for 90 minutes with no push", 9);
   assert.deepEqual(bodies(noted).slice(-1), [{ kind: "needs-you", reason: "Off the escalation list: changes requested at h1 for 90 minutes with no push" }]);
   assert.equal(logOf(recordStaleBlock(noted, "A", "changes requested at h1 for 90 minutes with no push", 10), "A").length, logOf(noted, "A").length);
@@ -197,16 +197,16 @@ test("A11-343, A11-495: at its cap a watched run goes to the cap round's decidin
     const queue = finishedA(outcome);
     return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, rounds: MAX_FEEDBACK_ROUNDS })) };
   };
-  const routed = feedbackRound(capped(), "A", "still red", 9);
+  const routed = feedbackRound(capped(), "A", { feedback: "still red", now: 9 });
   assert.deepEqual(bodies(routed).slice(-1), [{ kind: "round", cause: "cap-planner", reason: "still red" }]);
   assert.equal(kinds(routed).includes("needs-you"), false);
   const round = routed.entries.find((entry) => entry.ticket.key === "A");
   assert.deepEqual([round?.phase, round?.rounds, round?.handedBack, round?.capRound], ["queued", MAX_FEEDBACK_ROUNDS, undefined, { latest: "still red" }]);
   const asking = capped({ kind: "needs-human", reason: "which?" });
   const open = { ...asking, entries: asking.entries.map((entry) => ({ ...entry, review: PRS, pullStates: { [PRS[0].url]: "open" as const } })) };
-  const parked = checkRound(open, "A", "test failed", 9, {});
+  const parked = checkRound(open, "A", { feedback: "test failed", now: 9, heads: {} });
   assert.match(parked.entries.find((entry) => entry.ticket.key === "A")?.handedBack ?? "", /keep getting feedback/, "a run parked on a question is not routed to the planner: it already asks a person");
-  const uncounted = feedbackRound(capped(), "A", "capture is red", 9, undefined, { uncounted: true });
+  const uncounted = feedbackRound(capped(), "A", { feedback: "capture is red", now: 9, heads: undefined, options: { uncounted: true } });
   assert.deepEqual([uncounted.entries.find((entry) => entry.ticket.key === "A")?.rounds, uncounted.entries.find((entry) => entry.ticket.key === "A")?.capRound], [MAX_FEEDBACK_ROUNDS, undefined], "an uncounted round is the worker's, and counts nothing");
 });
 

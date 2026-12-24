@@ -131,7 +131,7 @@ interface Reason { file: string; call: string; kind: Kind; reason: string }
  * closure of the tick was computed by regular expression and its string-reference edges checked by hand, not by a full parse.
  */
 const UNNAMED_CALLS: Reason[] = [
-  { file: "src/acceptance-commands/suite-and-checkout-commands.ts", call: '"ls-files"', kind: "session", reason: "reached only by `unresolvedAcceptancePaths`, whose one caller is `row-file`, which an author runs in their own worktree" },
+  { file: "src/acceptance-commands/suite-and-checkout-commands/acceptance-path-existence.ts", call: '"ls-files"', kind: "session", reason: "reached only by `unresolvedAcceptancePaths`, whose one caller is `row-file`, which an author runs in their own worktree" },
   { file: "src/branch-inventory-report.ts", call: '"git"', kind: "session", reason: "the `branches:inventory` CLI, run by an operator standing in the project tree; no unit or workflow runs it" },
   { file: "src/ticket-mode/local-review-command.ts", call: '"git"', kind: "session", reason: "the `ticket:review-local` CLI, run by a ticket worker standing in its own worktree, whose diff is the one reviewed; no importer" },
   { file: "src/control-plane-hygiene.ts", call: '"git"', kind: "session", reason: "the `hygiene:report` CLI derives `this checkout` from where the operator runs it; no importer" },
@@ -140,7 +140,7 @@ const UNNAMED_CALLS: Reason[] = [
   { file: "src/mark-primary-checkout.ts", call: '"git"', kind: "session", reason: "`primary:mark` marks THIS checkout by design: the directory the operator runs it in" },
   { file: "src/merge-guard/lookups.ts", call: '"ls-remote"', kind: "session", reason: "`lookupBranchTip` is called only by the merge-guard CLI, which CI and the pre-push hook run in the project checkout" },
   { file: "src/merge-guard/reconciliation.ts", call: '"--git-common-dir"', kind: "param", reason: "the checkout is the spawner's `cwd`: CI, the pre-push hook, or the `row-claim` child whose `cwd` the tick sets (`wake.ts` `launch.dir`)" },
-  { file: "src/pr-open.ts", call: '"git"', kind: "session", reason: "`pr:open`/`pr:edit` read the diff of the branch tree the author stands in; no importer" },
+  { file: "src/pr-open/git-and-row-reads.ts", call: '"git"', kind: "session", reason: "`pr:open`/`pr:edit` read the diff of the branch tree the author stands in; no importer" },
   { file: "src/queue-stalled.ts", call: '"git"', kind: "session", reason: "a CLI CI runs in the project checkout (`auto-arm.yml`), and a helper injected into `queue-table`" },
   { file: "src/queue-table.ts", call: '"git"', kind: "session", reason: "the `queue:table` CLI for the orchestrator and `product-manager`, run from their project tree; no unit runs it" },
   { file: "src/ready-label-audit.ts", call: '"git"', kind: "session", reason: "`ready:audit`, run nightly by CI in the project checkout; `row-claim` imports only its label constants" },
@@ -150,6 +150,9 @@ const UNNAMED_CALLS: Reason[] = [
   { file: "src/rescue-hunk.ts", call: '"git", args', kind: "session", reason: "the `rescue:hunk` CLI reads and writes the tree it is run in; no importer" },
   { file: "src/rescue-hunk.ts", call: '"merge-file"', kind: "param", reason: "`merge-file` works on absolute temp-directory paths and reads no repository" },
   { file: "src/row-claim.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: `wake.ts` passes `cwd: launch.dir` (a project worktree) and an author runs it from theirs; the tick never imports it" },
+  { file: "src/row-claim/claim-worktree-creation.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: `wake.ts` passes `cwd: launch.dir` (a project worktree) and an author runs it from theirs; the tick never imports it" },
+  { file: "src/row-claim/claim-worktree-removal.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: `wake.ts` passes `cwd: launch.dir` (a project worktree) and an author runs it from theirs; the tick never imports it" },
+  { file: "src/row-claim/worktree-git-readings.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: `wake.ts` passes `cwd: launch.dir` (a project worktree) and an author runs it from theirs; the tick never imports it" },
   { file: "src/row-reachability.ts", call: '"git"', kind: "session", reason: "spawned only by `row-claim check` (author-run) and inherits that `cwd`; `wake` runs `claim` and `decline`, never `check`" },
   { file: "src/stash-whose.ts", call: '"git"', kind: "session", reason: "the `stash:whose` CLI reads the stash of the repository the operator stands in; no importer" },
   { file: "src/stranded-branches.ts", call: '"git"', kind: "session", reason: "the `branches:stranded` CLI, run by an operator in the project tree; no importer" },

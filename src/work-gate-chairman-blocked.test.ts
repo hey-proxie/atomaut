@@ -80,6 +80,13 @@ test("between windows the order is ABSENT, so the ledger sees the cause stop and
   assert.equal(chairmanReminderWindow(MIDNIGHT)?.day, MIDNIGHT / DAY);
 });
 
+function assertOneTtlWindowPerKey(key: string, at: number[]) {
+  const span = at[at.length - 1] - at[0];
+  assert.ok(span < JUDGMENT_TTL_MS, `${key} is emitted over ${span / MIN} min, inside one TTL, so wake delivers it ONCE`);
+  const deliveries = Math.floor(span / JUDGMENT_TTL_MS) + 1;
+  assert.ok(deliveries < MAX_DELIVERIES, `${key}: ${deliveries} delivery(ies) against a cap of ${MAX_DELIVERIES}`);
+}
+
 test("six consecutive days of ticks never reach MAX_DELIVERIES: one key a day, each held no longer than the TTL", () => {
   const tickEvery = 2 * MIN;
   const emissions = new Map<string, number[]>();
@@ -87,12 +94,7 @@ test("six consecutive days of ticks never reach MAX_DELIVERIES: one key a day, e
     for (const order of orderAt(now, rows(now))) emissions.set(order.causeKey, [...(emissions.get(order.causeKey) ?? []), now]);
   }
   assert.equal(emissions.size, 6, "six days, six keys: the positive control that ticks DID emit, so the bounds below are not vacuous");
-  for (const [key, at] of emissions) {
-    const span = at[at.length - 1] - at[0];
-    assert.ok(span < JUDGMENT_TTL_MS, `${key} is emitted over ${span / MIN} min, inside one TTL, so wake delivers it ONCE`);
-    const deliveries = Math.floor(span / JUDGMENT_TTL_MS) + 1;
-    assert.ok(deliveries < MAX_DELIVERIES, `${key}: ${deliveries} delivery(ies) against a cap of ${MAX_DELIVERIES}`);
-  }
+  for (const [key, at] of emissions) assertOneTtlWindowPerKey(key, at);
 });
 
 test("the key names no row, so the stuck escalator cannot mistake a day number for one", () => {

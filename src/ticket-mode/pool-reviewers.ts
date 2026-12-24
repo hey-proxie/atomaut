@@ -310,7 +310,7 @@ export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readon
   const { said, retryAt } = notPostedOf(unposted);
   if (said !== entry.verdictNotPosted || retryAt !== entry.verdictRetryAt) {
     if (said !== undefined && said !== entry.verdictNotPosted) log(`${entry.ticket.key}: ${said}`);
-    update(ctx, (queue) => recordVerdictNotPosted(queue, entry.ticket.key, said, retryAt));
+    update(ctx, (queue) => recordVerdictNotPosted(queue, entry.ticket.key, { reason: said, retryAt }));
   }
   return lines;
 }

@@ -109,7 +109,7 @@ export function pullOf(url: string): { owner: string; repo: string; number: numb
 async function flowRequiresOf(reading: { snapshots: PullSnapshots; repository: string; pr: Record<string, any>; flow: RepoFlow }): Promise<string[]> {
   const { snapshots, repository, pr, flow } = reading;
   const { checks, cut } = rollupOf(pr);
-  return cut || checks.some((check: Check | null) => check?.isRequired === true) ? [] : await flowGateOf(snapshots, repository, pr, flow);
+  return cut || checks.some((check: Check | null) => check?.isRequired === true) ? [] : await flowGateOf(snapshots, repository, { node: pr, flow });
 }
 
 /** A page of changed files as GitHub gives it: its paths, and whether another page follows. Any other shape is not a page. */

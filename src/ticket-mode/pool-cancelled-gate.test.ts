@@ -15,7 +15,7 @@ import { reasonOf } from "./board-view/run-reason.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 import { cancelledRerunWords } from "./board-view/cancelled-rerun-words.ts";
 import { cancelledGateRuns, MAX_CANCELLED_RUNS, MAX_REFUSALS } from "./pool-cancelled-gate.ts";
-import { replace } from "./queue/queue-entries-and-outcomes.ts";
+import { replace, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 
 const NOW = 1_000_000;
@@ -32,6 +32,16 @@ const OTHER_CANCELLED_RUN = `https://github.com/${REPOSITORY}/actions/runs/40438
 const incident = (over: FakePull["feedback"] = {}): FakePull["feedback"] => ({
   verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true, cancelledRequired: [{ name: "gate", detailsUrl: CANCELLED_RUN }], ...over,
 });
+
+/**
+ * The world with `feedback` after one watch, with the reruns and the logged events it made.
+ * @param feedback what the host says of pull request #32
+ */
+async function watchedWith(feedback: FakePull["feedback"]) {
+  const { pool, reruns, events } = world({ feedback });
+  await pool.watchFeedback();
+  return { reruns, events };
+}
 
 /**
  * The pool over a world with pull request #32, the ticket finished on it. Its host file is there, since the CI sweep says in the log, which these tests read, when it cannot read one.
@@ -60,14 +70,24 @@ const UNLISTED_LINE = /^.*no ticket holds could not be listed.*\n/m;
 /** What the board said to its own log while `run` ran. */
 async function logged(run: () => Promise<void>): Promise<string> {
   const said: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
+  await runWithStderrSaidTo(said, run);
+  return said.join("");
+}
+
+async function runWithStderrSaidTo(said: string[], run: () => Promise<void>): Promise<void> {
+  const write = captureStderr(said);
   try {
     await run();
   } finally {
     process.stderr.write = write;
   }
-  return said.join("");
+}
+
+/** Makes the process's stderr write into `said`, and returns the write it replaced. */
+function captureStderr(said: string[]): typeof process.stderr.write {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
+  return write;
 }
 
 test("HEY-287: a hinted watch asks for no rerun, whose refusals are counted by watch; the timed watch does", async () => {
@@ -200,16 +220,14 @@ test("A11-342: a new head is a new case: the run that is cancelled at it is reru
 
 test("A11-342: a pull request that is not approved at its head has nothing rerun", async () => {
   for (const [what, over] of [["no verdict", { verdictAtHead: null }], ["changes requested", { verdictAtHead: "changes-requested" as const }], ["a review decision that still asks for a review", { reviewDecision: "review-required" as const }]] as const) {
-    const { pool, reruns, events } = world({ feedback: incident(over) });
-    await pool.watchFeedback();
+    const { reruns, events } = await watchedWith(incident(over));
     assert.deepEqual([what, reruns(), events()], [what, [], []]);
   }
 });
 
 test("A11-342: a pull request that is not armed, not blocked, or blocked on something other than cancelled runs has nothing rerun", async () => {
   for (const [what, over] of [["not armed", { armed: false }], ["armed is not said", { armed: undefined }], ["not blocked", { blocked: false }], ["blocked on something else", { cancelledRequired: [] }]] as const) {
-    const { pool, reruns, events } = world({ feedback: incident(over) });
-    await pool.watchFeedback();
+    const { reruns, events } = await watchedWith(incident(over));
     assert.deepEqual([what, reruns(), events()], [what, [], []]);
   }
 });
@@ -238,13 +256,23 @@ test("A11-342: a rerun that is refused every time is asked three times for a hea
 
 test("A11-342: a run a person stopped, and one the tracker settled, have nothing rerun, as they have no base merged", async () => {
   for (const [what, outcome, tracker] of [["stopped", { kind: "stopped" }, undefined], ["settled by the tracker", { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: URL }] }, "completed"]] as const) {
-    const { fixture, pool, reruns, events } = world();
-    fixture.store.set(finishedWith(KEY, { ...outcome, prs: [{ repo: "announcement-emulator", url: URL }] } as Parameters<typeof finishedWith>[1], NOW - 10));
-    if (tracker !== undefined) fixture.store.set(replace(fixture.store.get(), KEY, (entry) => ({ ...entry, trackerState: tracker })));
-    await pool.watchFeedback();
-    assert.deepEqual([what, reruns(), events()], [what, [], []]);
+    await assertNothingRerunFor(what, { ...outcome, prs: [{ repo: "announcement-emulator", url: URL }] } as Outcome, tracker);
   }
 });
+
+/**
+ * A run that finished with `outcome` has nothing rerun, in a ticket the tracker says `tracker` of, when it says one.
+ * @param what the case's name, for the assertion's message
+ * @param outcome how the run finished
+ * @param tracker the tracker's state of the ticket, when it has one
+ */
+async function assertNothingRerunFor(what: string, outcome: Outcome, tracker: string | undefined): Promise<void> {
+  const { fixture, pool, reruns, events } = world();
+  fixture.store.set(finishedWith(KEY, outcome, NOW - 10));
+  if (tracker !== undefined) fixture.store.set(replace(fixture.store.get(), KEY, (entry) => ({ ...entry, trackerState: tracker })));
+  await pool.watchFeedback();
+  assert.deepEqual([what, reruns(), events()], [what, [], []]);
+}
 
 test("A11-342: a code host that cannot rerun a whole run is left alone: nothing is recorded, and nothing throws", async () => {
   const { pool, events, cardLine } = world({ rerunnable: false });

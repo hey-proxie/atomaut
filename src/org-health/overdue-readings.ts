@@ -36,6 +36,10 @@ export function redPrReading({ now, redPrs }: { now: number; redPrs: RedPr[] | n
     return undated.length === 0 ? clear(SIGNALS.RED_PR)
       : unknown(SIGNALS.RED_PR, `${undated.length} red PR(s) carried no check time, so how long they have been red is not known`);
   }
+  return redPrTrip(tripped, now);
+}
+
+function redPrTrip(tripped: RedPr[], now: number): Reading {
   const first = (tripped[0].redSince as number) + RED_PR_MINUTES * MS_PER_MINUTE;
   const named = tripped.slice(0, MAX_NAMED).map((pr) => `#${pr.number} (red ${ageText((pr.redSince as number), now)}, `
     + `${pr.owner === null ? "NO OWNER" : `owner ${pr.owner}`})`);
@@ -72,6 +76,10 @@ export function reviewGatedUnaskedReading({ now, prs }: { now: number; prs: Revi
     return undated.length === 0 ? clear(SIGNALS.REVIEW_GATED_UNASKED)
       : unknown(SIGNALS.REVIEW_GATED_UNASKED, `${undated.length} review-gated red PR(s) carried no check time, so how long they have been red is not known`);
   }
+  return reviewGatedTrip(tripped, now);
+}
+
+function reviewGatedTrip(tripped: ReviewGatedPr[], now: number): Reading {
   const first = (tripped[0].redSince as number) + REVIEW_GATED_MINUTES * MS_PER_MINUTE;
   const named = tripped.slice(0, MAX_NAMED).map((pr) => `#${pr.number} (red ${ageText(pr.redSince as number, now)}, no reviewer ordered at its head)`);
   const more = tripped.length > MAX_NAMED ? `, and ${tripped.length - MAX_NAMED} more` : "";
@@ -140,6 +148,10 @@ export function fleetIdleReading({ now, fleet, waiting }: { now: number; fleet: 
   if (waiting === null) return unknown(SIGNALS.FLEET_IDLE, "the fleet has captured nothing for over the threshold, but what waits for it was not read");
   const waits = waiting.rows.length + waiting.labJobs.length;
   if (waits === 0) return clear(SIGNALS.FLEET_IDLE);
+  return fleetIdleTrip({ now, fleet, waiting, waits, windowMs });
+}
+
+function fleetIdleTrip({ now, fleet, waiting, waits, windowMs }: { now: number; fleet: FleetCaptures; waiting: FleetWaiting; waits: number; windowMs: number; }): Reading {
   const last = fleet.lastCaptureAt;
   const first = last === null ? null : last + windowMs;
   const named = [...waiting.rows.slice(0, MAX_NAMED).map((row) => `#${row}`), ...waiting.labJobs.slice(0, MAX_NAMED)].join(", ");
@@ -177,13 +189,17 @@ export function overdueReading({ now, items, unread = [] }: { now: number; items
   const crossedAt = (item: OverdueCandidate) => (item.since as number) + boundOf(item) * MS_PER_MINUTE;
   const overdue = items.filter((item) => item.since !== null && now >= crossedAt(item)).sort((a, b) => crossedAt(a) - crossedAt(b));
   if (overdue.length === 0) return noneOverdueReading(items, unread);
-  const named = overdue.slice(0, MAX_NAMED).map((item) => `#${item.number} (${item.kind === "pr" ? "PR" : "row"}, ${item.reason}, open `
-    + `${openFor(Math.round((now - (item.since as number)) / MS_PER_MINUTE))}, ${item.owner === null ? "NO OWNER" : `owner ${item.owner}`}`
-    + `${item.boundMinutes === undefined ? "" : `, bound ${item.boundMinutes} min`})`);
+  const named = overdueNamed(overdue, now);
   const more = overdue.length > MAX_NAMED ? `, and ${overdue.length - MAX_NAMED} more` : "";
   const key = overdue.map((item) => `${item.kind}#${item.number}:${item.reason}`).sort().join(",");
   return { signal: SIGNALS.OVERDUE, status: "tripped", firstTrippedAt: crossedAt(overdue[0]), discriminator: `${SIGNALS.OVERDUE}@${key}`,
     detail: `${overdue.length} open item(s) not merged or closed within ${OVERDUE_PR_MINUTES} min (a PR) or ${OVERDUE_ROW_MINUTES} min (a claimed row): ${named.join("; ")}${more}` };
+}
+
+function overdueNamed(overdue: OverdueCandidate[], now: number): string[] {
+  return overdue.slice(0, MAX_NAMED).map((item) => `#${item.number} (${item.kind === "pr" ? "PR" : "row"}, ${item.reason}, open `
+    + `${openFor(Math.round((now - (item.since as number)) / MS_PER_MINUTE))}, ${item.owner === null ? "NO OWNER" : `owner ${item.owner}`}`
+    + `${item.boundMinutes === undefined ? "" : `, bound ${item.boundMinutes} min`})`);
 }
 
 function noneOverdueReading(items: OverdueCandidate[], unread: string[]): Reading {
@@ -208,11 +224,17 @@ export function staleWaitReading({ now, stale }: {
   if (stale === null) return unknown(SIGNALS.STALE_WAIT, "the rows and pull requests carrying waits could not be read");
   const over = stale.filter((s) => s.resolvedAt !== null && pastGrace(s.resolvedAt, now))
     .sort((a, b) => (a.resolvedAt as number) - (b.resolvedAt as number));
-  if (over.length === 0) {
-    const undated = stale.filter((s) => s.resolvedAt === null);
-    return undated.length === 0 ? clear(SIGNALS.STALE_WAIT)
-      : unknown(SIGNALS.STALE_WAIT, `${undated.length} wait(s) have a true condition that nothing dated, so how long they have stood is not known`);
-  }
+  if (over.length === 0) return staleWaitNone(stale);
+  return staleWaitTrip(over, now);
+}
+
+function staleWaitNone(stale: { resolvedAt: number | null }[]): Reading {
+  const undated = stale.filter((s) => s.resolvedAt === null);
+  return undated.length === 0 ? clear(SIGNALS.STALE_WAIT)
+    : unknown(SIGNALS.STALE_WAIT, `${undated.length} wait(s) have a true condition that nothing dated, so how long they have stood is not known`);
+}
+
+function staleWaitTrip(over: { item: { kind: string; number: number; repoKey?: string; }; wait: { text: string; key: string; }; setter: string; resolvedAt: number | null; }[], now: number): Reading {
   const first = (over[0].resolvedAt as number) + STALE_WAIT_GRACE_MINUTES * MS_PER_MINUTE;
   const named = over.slice(0, MAX_NAMED).map((s) => `${s.item.repoKey ?? ""}#${s.item.number} (\`Waiting-for: ${s.wait.text}\` true for `
     + `${ageText((s.resolvedAt as number), now)}, setter ${s.setter})`);
@@ -235,11 +257,17 @@ export function waitWithoutReasonReading({ now, bare, manual = 0 }: { now: numbe
     const trippedAt = bareTrippedAt(wait, now);
     return trippedAt === null ? [] : [{ ...wait, trippedAt }];
   }).sort((a, b) => a.trippedAt - b.trippedAt);
-  if (quiet.length === 0) {
-    const undated = bare.filter((b) => b.quietSince === null);
-    return undated.length === 0 ? clear(SIGNALS.WAIT_WITHOUT_REASON)
-      : unknown(SIGNALS.WAIT_WITHOUT_REASON, `${undated.length} wait(s) with no reason carried no activity time, so how long they have stood is not known`);
-  }
+  if (quiet.length === 0) return waitWithoutReasonNone(bare);
+  return waitWithoutReasonTrip(quiet, manual, now);
+}
+
+function waitWithoutReasonNone(bare: { quietSince: number | null }[]): Reading {
+  const undated = bare.filter((b) => b.quietSince === null);
+  return undated.length === 0 ? clear(SIGNALS.WAIT_WITHOUT_REASON)
+    : unknown(SIGNALS.WAIT_WITHOUT_REASON, `${undated.length} wait(s) with no reason carried no activity time, so how long they have stood is not known`);
+}
+
+function waitWithoutReasonTrip(quiet: { item: { kind: string; number: number; repoKey?: string; }; fields: string[]; quietSince: number | null; atOnce?: boolean; trippedAt: number; }[], manual: number, now: number): Reading {
   const named = quiet.slice(0, MAX_NAMED).map((b) => `${b.item.repoKey ?? ""}#${b.item.number} (${b.fields.join(", ")}, ${b.atOnce ? "no reason given" : "quiet "
     + ageText((b.quietSince as number), now)})`);
   const more = quiet.length > MAX_NAMED ? `, and ${quiet.length - MAX_NAMED} more` : "";
@@ -331,6 +359,11 @@ export function autoOffRefusalReading({ now, autoOff }: { now: number; autoOff: 
     return unknown(signal, `the auto-off mirror was last read off the control plane ${ageText(readAt, now)} ago (limit ${AUTO_OFF_MIRROR_STALE_MINUTES} min), so whether fleet auto-off is refusing is not known`);
   }
   if (refusal === null) return clear(signal);
+  return autoOffRecordReading({ now, refusal, readAt });
+}
+
+function autoOffRecordReading({ now, refusal, readAt }: { now: number; refusal: AutoOffRefusal; readAt: number }): Reading {
+  const signal = SIGNALS.AUTO_OFF_REFUSING;
   if (readAt - refusal.at > AUTO_OFF_RECORD_STALE_MINUTES * MS_PER_MINUTE) {
     return unknown(signal, `the record's last refusal (${refusal.reason}) was written ${ageText(refusal.at, readAt)} before the mirror read it, so the timer had stopped and whether it still refuses is not known`);
   }

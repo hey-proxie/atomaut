@@ -1,17 +1,19 @@
 // @ts-check
-// module: the web terminal ticket mode links each run to -- herdr web ui, serving the `tickets.herdrSession` herdr session on 127.0.0.1
-//
-// THE BOARD LINKS A RUN TO ITS LIVE WORKER ONLY WHEN `tickets.terminal` IS SET AND SOMETHING SERVES IT (A11-66). Until this module, a person did
-// that by hand: install bun, `herdr plugin install devswha/herdr-web-ui`, write a unit that runs the plugin's supervisor against the tickets session,
-// and write `tickets.terminal`. On the agents host, on 2026-10-17, that took one unit and one wrong variable: the plugin reads `HERDR_SOCKET`, and a
-// unit that set only `HERDR_SOCKET_PATH` attached to herdr's DEFAULT session, failed its own health check and restarted in a loop. So the variable is
-// named here once, and a test pins it.
-//
-// One service per machine, for the one session ticket mode runs in, on loopback only: another machine's board reaches it through the SSH tunnel
-// `ticket:ui` already opens (docs/guide/other-machines.md, "Connect a second machine over SSH"). The plugin's state and config directories carry the session's name, so
-// they never share a file with a web ui a person runs for herdr's default session.
-//
-// PURE: what is installed is read by the caller and passed in.
+/**
+ * module: the web terminal ticket mode links each run to -- herdr web ui, serving the `tickets.herdrSession` herdr session on 127.0.0.1
+ *
+ * THE BOARD LINKS A RUN TO ITS LIVE WORKER ONLY WHEN `tickets.terminal` IS SET AND SOMETHING SERVES IT (A11-66). Until this module, a person did
+ * that by hand: install bun, `herdr plugin install devswha/herdr-web-ui`, write a unit that runs the plugin's supervisor against the tickets session,
+ * and write `tickets.terminal`. On the agents host, on 2026-10-17, that took one unit and one wrong variable: the plugin reads `HERDR_SOCKET`, and a
+ * unit that set only `HERDR_SOCKET_PATH` attached to herdr's DEFAULT session, failed its own health check and restarted in a loop. So the variable is
+ * named here once, and a test pins it.
+ *
+ * One service per machine, for the one session ticket mode runs in, on loopback only: another machine's board reaches it through the SSH tunnel
+ * `ticket:ui` already opens (docs/guide/other-machines.md, "Connect a second machine over SSH"). The plugin's state and config directories carry the session's name, so
+ * they never share a file with a web ui a person runs for herdr's default session.
+ *
+ * PURE: what is installed is read by the caller and passed in.
+ */
 import { isAbsolute, join } from "node:path";
 import type { Env } from "./paths.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
@@ -22,10 +24,19 @@ import { pluginEntries } from "./herdr-plugins.ts";
 export const TERMINAL_PLUGIN = "devswha/herdr-web-ui";
 export const DEFAULT_TERMINAL_PORT = 7318;
 
-/** The socket of the herdr session `session`: `<herdr>/sessions/<session>/herdr.sock`. */
+/**
+ * The socket of the herdr session `session`: `<herdr>/sessions/<session>/herdr.sock`.
+ * @param env The process environment, where `XDG_CONFIG_HOME` is read.
+ * @param home The user's home directory.
+ * @param session The herdr session's name.
+ */
 export const herdrSocket = (env: Env, home: string, session: string) => join(herdrConfigDir(env, home), "sessions", session, "herdr.sock");
 
-/** herdr's own directory: `$XDG_CONFIG_HOME/herdr` when that is absolute, `~/.config/herdr` otherwise, on macOS as on Linux. */
+/**
+ * herdr's own directory: `$XDG_CONFIG_HOME/herdr` when that is absolute, `~/.config/herdr` otherwise, on macOS as on Linux.
+ * @param env The process environment, where `XDG_CONFIG_HOME` is read.
+ * @param home The user's home directory.
+ */
 export function herdrConfigDir(env: Env, home: string): string {
   const xdg = env.XDG_CONFIG_HOME;
   return join(xdg !== undefined && isAbsolute(xdg) ? xdg : join(home, ".config"), "herdr");
@@ -34,6 +45,7 @@ export function herdrConfigDir(env: Env, home: string): string {
 /**
  * The plugin's installed directory, from the text of herdr's `plugins.json`: the root of the current copy of `TERMINAL_PLUGIN` (the newest release when a renamed id left two), or null when it is
  * not installed or the file is not herdr's.
+ * @param pluginsJson The text of herdr's `plugins.json`, or null when there is none.
  */
 export const pluginRoot = (pluginsJson: string | null): string | null => pluginEntries(pluginsJson, TERMINAL_PLUGIN)?.current.root ?? null;
 
@@ -60,7 +72,10 @@ function defaultPortOnTailnet(terminal: string, tailnetName: string): number | n
   }
 }
 
-/** The port of a `tickets.terminal` on this machine's loopback, or null for one served anywhere else (or not a web address at all). */
+/**
+ * The port of a `tickets.terminal` on this machine's loopback, or null for one served anywhere else (or not a web address at all).
+ * @param template The value of `tickets.terminal`, of any type.
+ */
 export function loopbackPort(template: unknown): number | null {
   if (typeof template !== "string") return null;
   const match = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)(?:[/?]|$)/.exec(template.replace(/\{[a-z]+\}/g, "x"));
@@ -70,6 +85,8 @@ export function loopbackPort(template: unknown): number | null {
 /**
  * `tickets.terminal` as the board hands it to the page. Served on the tailnet, a stored address on this machine's loopback, or none, is replaced by
  * the tailnet's address, and another machine's address is kept. The stored value itself stays as it is: `terminalTarget` reads the port from it.
+ * @param stored The `tickets.terminal` stored in the host file, or null.
+ * @param tailnetAddress The address of the terminal on the tailnet, or null when the board is not on it.
  */
 export function effectiveTerminal(stored: string | null, tailnetAddress: string | null): string | null {
   const keepStored = tailnetAddress === null || (stored !== null && loopbackPort(stored) === null);
@@ -77,7 +94,10 @@ export function effectiveTerminal(stored: string | null, tailnetAddress: string 
   return tailnetAddress;
 }
 
-/** The session and port the terminal service serves, from the host file's JSON: `tickets.herdrSession`, and the port `tickets.terminal` names. */
+/**
+ * The session and port the terminal service serves, from the host file's JSON: `tickets.herdrSession`, and the port `tickets.terminal` names.
+ * @param host The host file's JSON, parsed.
+ */
 export function terminalTarget(host: unknown): { session: string; port: number } {
   const tickets = typeof host === "object" && host !== null && !Array.isArray(host) ? (host as Record<string, unknown>).tickets : undefined;
   const block = typeof tickets === "object" && tickets !== null && !Array.isArray(tickets) ? (tickets as Record<string, unknown>) : {};
@@ -85,7 +105,10 @@ export function terminalTarget(host: unknown): { session: string; port: number }
   return { session, port: loopbackPort(exposureTerminal(host)) ?? DEFAULT_TERMINAL_PORT };
 }
 
-/** The terminal address the host file names, where the exposure block holds it (A11-144) or the old `tickets.terminal` still does; undefined when neither can be read. */
+/**
+ * The terminal address the host file names, where the exposure block holds it (A11-144) or the old `tickets.terminal` still does; undefined when neither can be read.
+ * @param host The host file's JSON, parsed.
+ */
 function exposureTerminal(host: unknown): unknown {
   try {
     return resolveProviders(host).blocks.exposure.settings.terminal?.value;
@@ -94,7 +117,11 @@ function exposureTerminal(host: unknown): unknown {
   }
 }
 
-/** The directory herdr web ui keeps its settings in for `session`: `HERDR_PLUGIN_CONFIG_DIR`, where its token and `pair` read them. */
+/**
+ * The directory herdr web ui keeps its settings in for `session`: `HERDR_PLUGIN_CONFIG_DIR`, where its token and `pair` read them.
+ * @param home The user's home directory.
+ * @param session The herdr session's name.
+ */
 export const pluginConfigDir = (home: string, session: string) => join(home, ".config", `herdr-web-ui-${session}`);
 
 /** How a person pairs a new device, for the board and for the worker terminal: `onboard`'s last message, `doctor`'s `pairing` check and docs/guide/ticket-mode.md say it. */
@@ -116,6 +143,7 @@ const hasNoRelease = (options: TerminalOptions): options is Extract<TerminalOpti
  * The plugin's own `pair` command, run under the terminal service's environment, so the plugin reads the same directories, token and port the
  * service runs with and no path is typed (A11-93). A release has no `node_modules` to run `scripts/plugin.ts` with, and its server holds that script as its `plugin` entry. PURE: its environment is
  * `terminalProgram`'s, so the two cannot drift.
+ * @param options What the terminal's program is built from.
  */
 export function terminalPairProgram(options: TerminalOptions): TerminalProgram {
   const { environment, workingDirectory } = terminalProgram(options);
@@ -126,6 +154,7 @@ export function terminalPairProgram(options: TerminalOptions): TerminalProgram {
 /**
  * What the terminal service runs, on loopback, attached to `session`'s socket: the prebuilt release under its launcher, or as its own supervisor where it has none; for a plugin with no release, its
  * supervisor under bun. PURE.
+ * @param options What the terminal's program is built from.
  */
 export function terminalProgram(options: TerminalOptions): TerminalProgram {
   const environment = terminalEnvironment(options);
@@ -142,17 +171,22 @@ export function terminalProgram(options: TerminalOptions): TerminalProgram {
  * is first on `PATH`.
  */
 function terminalEnvironment({ env, home, session, port, root, path, release, bun }: TerminalOptions): Record<string, string> {
-  const socket = herdrSocket(env, home, session);
   return {
     PORT: String(port),
     HOST: "127.0.0.1",
-    HERDR_SOCKET: socket,
+    HERDR_SOCKET: herdrSocket(env, home, session),
     HERDR_PLUGIN_ROOT: release || root,
-    ...(release ? { HERDR_SOCKET_PATH: socket, OVIS_SOURCE_ROOT: release, OVIS_PLUGIN_CHECKOUT: root } : {}),
-    HERDR_PLUGIN_STATE_DIR: join(home, ".local", "state", `herdr-web-ui-${session}`),
-    HERDR_PLUGIN_CONFIG_DIR: pluginConfigDir(home, session),
+    ...(release ? { HERDR_SOCKET_PATH: herdrSocket(env, home, session), OVIS_SOURCE_ROOT: release, OVIS_PLUGIN_CHECKOUT: root } : {}),
+    ...pluginDirectoryVariables(home, session),
     HERDR_WEB_TELEMETRY: "0",
     PATH: bun === null ? path : withBunFirst(bun, path),
+  };
+}
+
+function pluginDirectoryVariables(home: string, session: string): Record<string, string> {
+  return {
+    HERDR_PLUGIN_STATE_DIR: join(home, ".local", "state", `herdr-web-ui-${session}`),
+    HERDR_PLUGIN_CONFIG_DIR: pluginConfigDir(home, session),
   };
 }
 

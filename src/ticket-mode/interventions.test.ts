@@ -55,9 +55,9 @@ test("A11-257: a run that goes to Needs you through the queue's own transitions 
   let queue = observe(running("A"), "A", "blocked", "Allow this command?", NOON);
   queue = observe(queue, "A", "blocked", "Allow this command?", NOON + 1);
   assert.deepEqual(queue.interventions, { "2026-10-26": { needsYou: 1, fixes: 0 } });
-  const ended = finish(running("B"), "B", { kind: "needs-human", reason: "post the note?", escalation: "outward" }, NOON);
+  const ended = finish(running("B"), "B", { outcome: { kind: "needs-human", reason: "post the note?", escalation: "outward" }, now: NOON });
   assert.deepEqual(ended.interventions, { "2026-10-26": { needsYou: 1, fixes: 0 } });
-  assert.deepEqual(finish(ended, "B", { kind: "needs-human", reason: "post the note?", escalation: "outward" }, NOON + 5).interventions, ended.interventions, "finishing on the same outcome is one ending");
+  assert.deepEqual(finish(ended, "B", { outcome: { kind: "needs-human", reason: "post the note?", escalation: "outward" }, now: NOON + 5 }).interventions, ended.interventions, "finishing on the same outcome is one ending");
 });
 
 test("A11-257: the view is the last 7 days, oldest first, a day with none shown as 0, and today's total", () => {

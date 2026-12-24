@@ -273,7 +273,7 @@ function programDeps(home: string): Pick<OnboardDeps, "exec" | "run" | "which" |
 function pluginDeps(home: string): Pick<OnboardDeps, "catalog" | "loadPlugins" | "codeHost" | "ensureBun" | "installHerdr" | "putOnPath" | "newestPluginTag"> {
   const host = codeHostWith(home);
   return {
-    catalog: defaultCatalog, loadPlugins: (providers, deps) => loadEnabled(providers, defaultCatalog(), deps), codeHost: () => host,
+    catalog: defaultCatalog, loadPlugins: (providers, deps) => loadEnabled(providers, defaultCatalog(), { deps }), codeHost: () => host,
     ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: false }), newestPluginTag: () => "v0.4.13",
     installHerdr: async () => { throw new Error("must not be asked: herdr is on PATH"); }, putOnPath: () => { throw new Error("must not be asked: nothing was installed"); },
   };

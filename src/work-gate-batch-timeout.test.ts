@@ -20,6 +20,17 @@ import { BATCH_OUTER_GRACE_MS, GH_READ_TIMEOUT_MS, readWithFirstWaveTogether, ru
 const CALL_MS = 500;
 const STALL_SECONDS = 30;
 
+function assertHungWorkerIsKilled(dir: string) {
+  const hang = join(dir, "hang.cjs");
+  writeFileSync(hang, `setTimeout(() => {}, ${STALL_SECONDS * 1000});\n`);
+  withStub("echo fine", (env) => {
+    const began = Date.now();
+    assert.throws(() => runBatch([{ args: ["x"], repo: undefined }], { ...env, NODE_OPTIONS: `--require=${hang}` }, CALL_MS), { code: "ETIMEDOUT" });
+    const waited = Date.now() - began;
+    assert.ok(waited < CALL_MS + BATCH_OUTER_GRACE_MS + 3000, `waited ${waited} ms`);
+  });
+}
+
 /**
  * Runs `body` with a stub `gh` first on PATH. `exec sleep` replaces the shell, so the kill reaches the sleeper and not an orphan holding the pipe.
  * @param script the shell lines the stub `gh` runs
@@ -28,12 +39,16 @@ const STALL_SECONDS = 30;
 function withStub<T>(script: string, body: (env: NodeJS.ProcessEnv) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "batch-timeout-"));
   try {
-    writeFileSync(join(dir, "gh"), `#!/bin/sh\n${script}\n`);
-    chmodSync(join(dir, "gh"), 0o755);
+    writeStubGh(dir, script);
     return body({ ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function writeStubGh(dir: string, script: string) {
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\n${script}\n`);
+  chmodSync(join(dir, "gh"), 0o755);
 }
 const STALLS_FIRST = `if [ "$1" = stall ]; then exec sleep ${STALL_SECONDS}; fi\necho "$1"`;
 
@@ -66,8 +81,8 @@ test("through readWithFirstWaveTogether the cut call is a thrown refusal and its
       }
       return outcome;
     };
-    const seen = readWithFirstWaveTogether(read, () => assert.fail("a call the batch answered must not run on its own"),
-      (calls) => runBatch(calls, env, CALL_MS), () => undefined);
+    const seen = readWithFirstWaveTogether(read, { run: () => assert.fail("a call the batch answered must not run on its own"),
+      batch: (calls) => runBatch(calls, env, CALL_MS), log: () => undefined });
     assert.deepEqual(seen, ["refused:ETIMEDOUT", "fine\n"]);
   });
 });
@@ -80,15 +95,9 @@ test("the batch's default bound is the one a single `gh` gets, and the worker's 
 test("a worker that does not finish is killed at the outer bound, and `runBatch` throws rather than waiting on it", () => {
   const dir = mkdtempSync(join(tmpdir(), "batch-hang-"));
   try {
-    const hang = join(dir, "hang.cjs");
-    writeFileSync(hang, `setTimeout(() => {}, ${STALL_SECONDS * 1000});\n`);
-    withStub("echo fine", (env) => {
-      const began = Date.now();
-      assert.throws(() => runBatch([{ args: ["x"], repo: undefined }], { ...env, NODE_OPTIONS: `--require=${hang}` }, CALL_MS), { code: "ETIMEDOUT" });
-      const waited = Date.now() - began;
-      assert.ok(waited < CALL_MS + BATCH_OUTER_GRACE_MS + 3000, `waited ${waited} ms`);
-    });
+    assertHungWorkerIsKilled(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+

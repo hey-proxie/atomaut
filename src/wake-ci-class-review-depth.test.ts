@@ -76,26 +76,26 @@ const run = (over: Record<string, unknown>) => ({ name: "CI", conclusion: "failu
 
 test("readCiFailure: the facts are CODE's reading of GitHub, each with its own control", () => {
   const pr = { repo: REPO, number: 77, head8: "abcdef12" };
-  const plain = readCiFailure(pr, fakeGh(redWorld()), NOW)!;
+  const plain = readCiFailure(pr, fakeGh(redWorld()), { now: NOW })!;
   assert.deepEqual([plain.redOnMain, plain.redOnOtherPrs, plain.rateLimitOrRunnerLost, plain.readsOutsideRepository, plain.rerunAlready], [false, false, false, false, false]);
   assert.deepEqual(plain.errorLines, ["AssertionError: expected 1 to equal 2"], "the log's noise is not quoted");
 
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({})] })), NOW)!.redOnMain, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ conclusion: "success" }), run({})] })), NOW)!.redOnMain, false, "the newest run on main decides: a green run since is a repair");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ updated_at: "2026-10-01T00:00:00Z" })] })), NOW)!.redOnMain, false, "a week-old red is not 'at the same time'");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/y-78" })] })), NOW)!.redOnOtherPrs, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/x-77" })] })), NOW)!.redOnOtherPrs, false, "its own branch is not 'another pull request'");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: API rate limit exceeded for user\n" })), NOW)!.rateLimitOrRunnerLost, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: getaddrinfo ENOTFOUND registry.npmjs.org\n" })), NOW)!.readsOutsideRepository, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ attempt: 2 })), NOW)!.rerunAlready, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({})] })), { now: NOW })!.redOnMain, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ conclusion: "success" }), run({})] })), { now: NOW })!.redOnMain, false, "the newest run on main decides: a green run since is a repair");
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ updated_at: "2026-10-01T00:00:00Z" })] })), { now: NOW })!.redOnMain, false, "a week-old red is not 'at the same time'");
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/y-78" })] })), { now: NOW })!.redOnOtherPrs, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/x-77" })] })), { now: NOW })!.redOnOtherPrs, false, "its own branch is not 'another pull request'");
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: API rate limit exceeded for user\n" })), { now: NOW })!.rateLimitOrRunnerLost, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: getaddrinfo ENOTFOUND registry.npmjs.org\n" })), { now: NOW })!.readsOutsideRepository, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ attempt: 2 })), { now: NOW })!.rerunAlready, true);
 });
 
 test("readCiFailure: a head that moved, or a red check that is not an Actions job, is `null` (could not determine), and an unreadable GitHub throws for the caller to name", () => {
   const pr = { repo: REPO, number: 77, head8: "abcdef12" };
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ sha: "99999999".padEnd(40, "0") })), NOW), null);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ sha: "99999999".padEnd(40, "0") })), { now: NOW }), null);
   const external = { ...redWorld(), [`commits/${SHA}/check-runs`]: { check_runs: [{ name: "vercel", conclusion: "failure", details_url: "https://vercel.com/x" }] } };
-  assert.equal(readCiFailure(pr, fakeGh(external), NOW), null);
-  assert.throws(() => readCiFailure(pr, fakeGh({}), NOW), /unexpected gh/);
+  assert.equal(readCiFailure(pr, fakeGh(external), { now: NOW }), null);
+  assert.throws(() => readCiFailure(pr, fakeGh({}), { now: NOW }), /unexpected gh/);
 });
 
 afterEach(() => forgetActivation());
@@ -227,6 +227,13 @@ test("withReviewDepth: an engineer's order is never read, and an unreadable diff
   assert.equal(thrown[0].prompt, REVIEW_ORDER.prompt);
 });
 
+function tickOverFiles(dir: string, files: string[]) {
+  stubs(dir, ghAnswer("pulls/9/files", files.map((filename) => ({ filename })))
+    + ghAnswer("pulls/9", { changed_files: files.length, additions: 3, deletions: 1, title: "a change", body: "Closes: none -- test" }));
+  const ran = tick(dir, REVIEW_ORDER);
+  return { stdout: ran.stdout, stderr: ran.stderr, herdr: readFileSync(join(dir, "herdr-calls"), "utf8") };
+}
+
 /**
  * A herdr that has no workspaces and opens one, as `wake-reviewer-instance.test.ts`'s entry test does.
  * @param dir the directory the stub commands are written into
@@ -258,10 +265,7 @@ test("#4888 THE WAKE ENTRY, review-depth: a reviewer for a pull request that cha
   const run = (files: string[]) => {
     const dir = mkdtempSync(join(tmpdir(), "wake-depth-"));
     try {
-      stubs(dir, ghAnswer("pulls/9/files", files.map((filename) => ({ filename })))
-        + ghAnswer("pulls/9", { changed_files: files.length, additions: 3, deletions: 1, title: "a change", body: "Closes: none -- test" }));
-      const ran = tick(dir, REVIEW_ORDER);
-      return { stdout: ran.stdout, stderr: ran.stderr, herdr: readFileSync(join(dir, "herdr-calls"), "utf8") };
+      return tickOverFiles(dir, files);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -275,18 +279,22 @@ test("#4888 THE WAKE ENTRY, review-depth: a reviewer for a pull request that cha
   assert.doesNotMatch(docs.herdr, /Review depth:/, "no provider and no risky path: the order as the gate wrote it");
 });
 
+function assertSettledRedIsClassified(dir: string): void {
+  stubs(dir, ghAnswer("pulls/77", { head: { sha: SHA, ref: "agent/x-77" } })
+    + ghAnswer("/check-runs", { check_runs: [{ name: "ts", conclusion: "failure", details_url: "https://github.com/a/b/actions/runs/555/job/666" }] })
+    + ghAnswer("actions/runs/555", { name: "CI", run_attempt: 1 })
+    + `  *'actions/jobs/666/logs'*) printf '%s\\n' 'API rate limit exceeded' ;;\n`
+    + ghAnswer("actions/runs?", { workflow_runs: [] }));
+  const ran = tick(dir, RED_ORDER);
+  assert.match(ran.stderr, /wake: worker-4\/pr-checks-failing\/pr-77\/abcdef12 CI failure class: infrastructure -> rerun-after-reset \(rule:/, ran.stderr);
+  const checkless = tick(dir, { ...RED_ORDER, causeKey: "worker-4/pr-checks-failing/pr-77/checkless/abcdef12" });
+  assert.doesNotMatch(checkless.stderr, /CI failure class/, "the control: the same tick with an order that is not a settled red");
+}
+
 test("#4888 THE WAKE ENTRY, ci-failure-class: a settled-red order is classified before delivery and the class and route are in the journal; a checkless one is not read", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-class-"));
   try {
-    stubs(dir, ghAnswer("pulls/77", { head: { sha: SHA, ref: "agent/x-77" } })
-      + ghAnswer("/check-runs", { check_runs: [{ name: "ts", conclusion: "failure", details_url: "https://github.com/a/b/actions/runs/555/job/666" }] })
-      + ghAnswer("actions/runs/555", { name: "CI", run_attempt: 1 })
-      + `  *'actions/jobs/666/logs'*) printf '%s\\n' 'API rate limit exceeded' ;;\n`
-      + ghAnswer("actions/runs?", { workflow_runs: [] }));
-    const ran = tick(dir, RED_ORDER);
-    assert.match(ran.stderr, /wake: worker-4\/pr-checks-failing\/pr-77\/abcdef12 CI failure class: infrastructure -> rerun-after-reset \(rule:/, ran.stderr);
-    const checkless = tick(dir, { ...RED_ORDER, causeKey: "worker-4/pr-checks-failing/pr-77/checkless/abcdef12" });
-    assert.doesNotMatch(checkless.stderr, /CI failure class/, "the control: the same tick with an order that is not a settled red");
+    assertSettledRedIsClassified(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

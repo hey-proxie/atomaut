@@ -25,14 +25,14 @@ const entryOf = (queue: Queue): Entry => find(queue, KEY)!;
 const said = (queue: Queue): string[] => logOf(queue, KEY).flatMap((event) => (event.kind === "round" ? [event.cause] : event.kind === "needs-you" ? ["needs-you"] : []));
 
 test("A11-495: new feedback on a watched run at its cap starts the deciding agent's round, not Needs you, with no planner option given", () => {
-  const routed = feedbackRound(capped(), KEY, "still red", NOW);
+  const routed = feedbackRound(capped(), KEY, { feedback: "still red", now: NOW });
   const round = entryOf(routed);
   assert.deepEqual([round.phase, round.handedBack, round.capRound, round.capPlans, round.rounds], ["queued", undefined, { latest: "still red" }, 1, MAX_FEEDBACK_ROUNDS]);
   assert.deepEqual(said(routed), ["cap-planner"]);
 });
 
 test("A11-495: a red check on a watched run at its cap starts the deciding agent's round too", () => {
-  const routed = checkRound(capped(), KEY, "test failed", NOW, {});
+  const routed = checkRound(capped(), KEY, { feedback: "test failed", now: NOW, heads: {} });
   assert.deepEqual([entryOf(routed).handedBack, entryOf(routed).capRound], [undefined, { latest: "test failed" }]);
   assert.deepEqual(said(routed), ["cap-planner"]);
 });
@@ -45,7 +45,7 @@ test("A11-495: a block answered on a watched run with no round left starts the d
 
 test("A11-495 kept: a run the board does not watch is still handed to a person at its cap, by feedback and by an answered block", () => {
   const parked = capped({ kind: "needs-human", reason: "which word?" });
-  const checked = checkRound(parked, KEY, "test failed", NOW, {});
+  const checked = checkRound(parked, KEY, { feedback: "test failed", now: NOW, heads: {} });
   assert.match(entryOf(checked).handedBack ?? "", /^The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped\./);
   assert.deepEqual([entryOf(checked).capRound, said(checked).slice(-1), said(checked).includes("cap-planner")], [undefined, ["needs-you"], false]);
   const answered = rereviewAtCap(parked, KEY, "answered", NOW);

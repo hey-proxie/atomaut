@@ -80,7 +80,7 @@ export function endSettledRound(queue: Queue, key: string, settlement: Settlemen
   if (!openPulls(entry).every((pull) => approved.some(({ url }) => url === pull.url))) return queue;
   const settled = replace(moved, key, () => ({ ...unheld(entry), briefedAgainst: read, decisionsSettled: { pulls: approved } }));
   const logged = logEvent(settled, key, now, { kind: "round-dropped", ...droppedCause(moved, entry), approved });
-  return finish(logged, key, { kind: "reviewed", prs: entry.review ?? [] }, read.readAt);
+  return finish(logged, key, { outcome: { kind: "reviewed", prs: entry.review ?? [] }, now: read.readAt });
 }
 
 /**
@@ -117,7 +117,7 @@ export const lastEndOf = (queue: Queue, key: string) => logOf(queue, key).findLa
 function drop(queue: Queue, entry: Entry, states: Readonly<Record<string, PullState>>, now: number): Queue {
   const review = entry.review ?? [];
   const dropped = logRoundDropped(replace(queue, entry.ticket.key, () => unheld(entry)), entry, { states, now });
-  const ended = finish(dropped, entry.ticket.key, { kind: "reviewed", prs: review }, now);
+  const ended = finish(dropped, entry.ticket.key, { outcome: { kind: "reviewed", prs: review }, now });
   const read = review.flatMap(({ url }) => (states[url] === undefined ? [] : [[url, states[url]] as const]));
   return recordPullStates(ended, new Map([[entry.ticket.key, Object.fromEntries(read)]]), now);
 }

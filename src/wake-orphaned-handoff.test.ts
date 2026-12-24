@@ -37,18 +37,26 @@ const agents = (...labels: string[]) => labels.map((label) => ({ label, status: 
  */
 function resolve(queued: ReturnType<typeof order>, deps: { live: string[]; ended?: [string, number][]; rows: Record<number, Facts> }) {
   const dir = mkdtempSync(join(tmpdir(), "orphaned-handoff-"));
+  return resolveInDirectory({ dir, queued, deps });
+}
+
+function resolveInDirectory({ dir, queued, deps }: { dir: string; queued: ReturnType<typeof order>; deps: { live: string[]; ended?: [string, number][]; rows: Record<number, Facts> } }) {
   try {
-    const queuePath = join(dir, "prompt-session-handoffs");
-    writeFileSync(queuePath, `${JSON.stringify(queued)}\n`);
-    const asked: number[] = [];
-    const holder = (ref: number): Facts => { asked.push(ref); return ref in deps.rows ? deps.rows[ref] : null; };
-    const out = resolveEndedHandoffs([queued], { agents: agents(...deps.live), ended: new Map(deps.ended ?? []), holder,
-      queuePath, now: NOW });
-    const records = readFileSync(queuePath, "utf8").trim().split("\n").slice(1).map((line) => JSON.parse(line));
-    return { out, records, asked };
+    return resolveQueue({ dir, queued, deps });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function resolveQueue({ dir, queued, deps }: { dir: string; queued: ReturnType<typeof order>; deps: { live: string[]; ended?: [string, number][]; rows: Record<number, Facts> } }) {
+  const queuePath = join(dir, "prompt-session-handoffs");
+  writeFileSync(queuePath, `${JSON.stringify(queued)}\n`);
+  const asked: number[] = [];
+  const holder = (ref: number): Facts => { asked.push(ref); return ref in deps.rows ? deps.rows[ref] : null; };
+  const out = resolveEndedHandoffs([queued], { agents: agents(...deps.live), ended: new Map(deps.ended ?? []), holder,
+    queuePath, now: NOW });
+  const records = readFileSync(queuePath, "utf8").trim().split("\n").slice(1).map((line) => JSON.parse(line));
+  return { out, records, asked };
 }
 
 /**

@@ -6,7 +6,7 @@ import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { accountLimitFlag, type AccountLimit } from "../account-limit.ts";
 
-// The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names.
+/** The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names. */
 export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../account-limit-message.ts";
 import { isLimitMenu } from "../worker-state.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
@@ -44,17 +44,16 @@ export const EXIT = { QUIET: 0, ATTENTION: 1, CANNOT_ASK: 2 };
  * disappear silently. This makes it loud.
  *
  *
+ * @param agents the agents herdr lists, by label and status
  * @returns the labels, in the order herdr gave them
  */
 export function blockedSessions(agents: { label: string; status: string; }[]): string[] {
   return agents.filter((a) => a.status === "blocked").map((a) => a.label);
 }
 
-// --- #2256: A SESSION OUT OF ALLOWANCE CANNOT ANSWER, SO A PROMPT SENT TO IT IS NOT A DELIVERY ---
-
 /**
  * agent-org#1307 and #1412, THE TICK'S WHOLE LIMIT STEP: the account's pause for this tick (`accountPauseTick`), and, with no pause in force, the seats parked
- * on the limit menu freed (`freeLimitMenuSeats`). `main` takes its pause from here, so the test that drives this drives the tick's own step.
+ * on the limit menu freed (`freeLimitMenuSeats`). `main` takes its pause from here, so the test that drives this drives the tick's own step. `agents` are the seats the tick reads, and `deps` the seams of `accountPauseTick`.
  */
 export function limitMenuTick(agents: readonly { label: string; status: string; }[], deps: LimitTickDeps = {}): AccountLimit | null {
   const pause = accountPauseTick(agents.map((a) => a.label), deps);
@@ -67,42 +66,56 @@ export function limitMenuTick(agents: readonly { label: string; status: string; 
  * stuck even after the allowance is back, and it holds the org. `esc` is the one key sent: it dismisses the menu without choosing an option, and never
  * `enter` or a digit, which would pick one. A seat is freed only when ALL of these hold: the flag is not off, the seat is `blocked`, its pane shows the menu
  * ({@link isLimitMenu}), and the allowance message it last said has a reset that has passed. A menu seat whose reset has not come is left alone, and is not
- * told anything. A read that fails frees nothing (fail closed: the next tick asks again). Says once, when at least one seat is freed.
+ * told anything. A read that fails frees nothing (fail closed: the next tick asks again). Says once, when at least one seat is freed. `agents` are the seats read, `run` is herdr's runner, `home` the home folder the allowance messages are
+ * read from, `now` the clock, `say` prints the line and `state` is the canary state `accountLimitFlag` reads.
  */
 export function freeLimitMenuSeats(agents: readonly { label: string; status: string; }[], { run = defaultRun, home = homedir(), now = Date.now(),
   say = (line: string) => process.stdout.write(`${line}\n`), state }: { run?: (args: string[]) => string; home?: string; now?: number; say?: (line: string) => void;
   state?: CanaryState; } = {}): string[] {
   if (accountLimitFlag(REVIEWER_STATE_DIR, state) === "off") return [];
-  const read = paneReader(run);
-  const freed: string[] = [];
-  for (const { label, status } of agents) {
-    if (status !== "blocked" || !isLimitMenu(read(label)) || !resetPassed(label, { run, home, now })) continue;
-    try {
-      run(["--session", "org", "agent", "send-keys", herdrAgentName(label), "esc"]);
-      freed.push(label);
-    } catch {
-      // not freed: the next tick asks again
-    }
-  }
+  const freed = dismissLimitMenuSeats(agents, { run, home, now });
   if (freed.length > 0) say(`freed ${freed.length} seats from the limit menu: ${freed.join(", ")}`);
   return freed;
 }
 
-/** Whether the allowance message a seat last said has a reset that has passed. Anything that cannot be read says no. */
-function resetPassed(label: string, { run, home, now }: { run: (args: string[]) => string; home: string; now: number; }): boolean {
+function dismissLimitMenuSeats(agents: readonly { label: string; status: string; }[], { run, home, now }: { run: (args: string[]) => string; home: string; now: number; }): string[] {
+  const read = paneReader(run);
+  const freed: string[] = [];
+  for (const { label, status } of agents) {
+    if (status !== "blocked" || !isLimitMenu(read(label)) || !resetPassed(label, { run, home, now })) continue;
+    if (dismissLimitMenu(label, run)) freed.push(label);
+  }
+  return freed;
+}
+
+function dismissLimitMenu(label: string, run: (args: string[]) => string): boolean {
   try {
-    const agent = JSON.parse(run(["--session", "org", "agent", "get", herdrAgentName(label)]))?.result?.agent;
-    if (agent?.agent !== "claude") return false;
-    const id = String(agent?.agent_session?.value ?? "");
-    if (!SESSION_ID.test(id)) return false;
-    const spent = limitSaidBy(id, home);
-    return spent !== null && spent.until <= now;
+    run(["--session", "org", "agent", "send-keys", herdrAgentName(label), "esc"]);
+    return true;
   } catch {
     return false;
   }
 }
 
-/** `gh`, for the escalation half -- a different binary from `herdr`, so a different runner: the code host's own, which runs the program as the process's account and cuts a call at 30 s. */
+/** Whether the allowance message the seat `label` last said has a reset that has passed by `now`, read with `run` and `home`. Anything that cannot be read says no. */
+function resetPassed(label: string, { run, home, now }: { run: (args: string[]) => string; home: string; now: number; }): boolean {
+  try {
+    return allowanceResetPassed(label, { run, home, now });
+  } catch {
+    return false;
+  }
+}
+
+function allowanceResetPassed(label: string, { run, home, now }: { run: (args: string[]) => string; home: string; now: number; }): boolean {
+  const agent = JSON.parse(run(["--session", "org", "agent", "get", herdrAgentName(label)]))?.result?.agent;
+  if (agent?.agent !== "claude") return false;
+  const id = String(agent?.agent_session?.value ?? "");
+  if (!SESSION_ID.test(id)) return false;
+  const spent = limitSaidBy(id, home);
+  return spent !== null && spent.until <= now;
+}
+
+/** `gh` with `args`, for the escalation half -- a different binary from `herdr`, so a different runner: the code host's own, which runs the program as the process's account and cuts a call at 30 s. */
 export const defaultGh = (args: string[]) => rows().ownRun(args);
 
 /** The command the leak guard is keyed on (`assertNoLeakInArgv` judges the argument list of this command and no other): the tracker's CLI, which the code host starts. */
@@ -110,7 +123,7 @@ const TRACKER_COMMAND = "gh";
 
 /**
  * `gh` for the one call in this file that SENDS A BODY -- the comment a release leaves on its row (#2470) -- refused before it is spawned if
- * the body would leak (#1053: "guarded in the SPAWN HELPER"). Every other `gh` call here is a read or a label edit, which send none.
+ * the body in `args` would leak (#1053: "guarded in the SPAWN HELPER"). Every other `gh` call here is a read or a label edit, which send none.
  */
 export const guardedGh = (args: string[]) => {
   assertNoLeakInArgv(TRACKER_COMMAND, args);
@@ -130,6 +143,8 @@ export const guardedGh = (args: string[]) => {
  *
  * `fallbackOnlyIfAbsent` NARROWS "refused" to "no workspace carries the label" (#3078): a `pr-checks-failing` owner that is merely
  * WORKING is mid-turn on its own pull request and must not be bypassed, because the fallback's prompt says the owner is gone.
+ *
+ * `order` is the order, `agents` the seats and `roster` the engineers, and `ineligibleReason` is as {@link route} takes it.
  */
 export function routeWithFallback(order: { session: string; fallback?: string; fallbackOnlyIfAbsent?: boolean; }, agents: { label: string; status: string; }[], roster: string[], ineligibleReason?: (label: string) => string | null): { label: string; } | { refusal: string; } {
   const first = route(order.session, agents, roster, ineligibleReason);
@@ -164,30 +179,39 @@ export function routeWithFallback(order: { session: string; fallback?: string; f
  *
  * @param agents the workspace's agents, by label and status
  * @param roster engineer labels, in the order they should be offered work
- * @param [ineligibleReason] why this engineer may not claim, or `null`
+ * @param [ineligibleReason] why this engineer may not claim, or `null`. It is asked only of an IDLE engineer, and once: a lookup costs API calls a working
+ * one never earns. An engineer skipped for eligibility is named by its reason, not its liveness: `worker-judge=idle` beside a refusal would read as
+ * the very thing that was NOT the problem, and an order that reaches nobody and says nothing is #2049's shape one level up.
  */
 export function route(session: string, agents: { label: string; status: string; }[], roster: string[], ineligibleReason: (label: string) => string | null = () => null): { label: string; } | { refusal: string; } {
-  const statusOf = (label: string) => agents.find((a) => a.label === label)?.status;
-  if (session !== "engineers") {
-    const status = statusOf(session);
-    if (status === undefined) return { refusal: `no workspace labelled "${session}"` };
-    if (!WAKEABLE.includes(status)) return { refusal: `"${session}" is ${status}` };
-    return { label: session };
-  }
-  /** Asked only of an IDLE engineer, and once: a lookup costs API calls a working one never earns. */
+  if (session !== "engineers") return routeToSeat(session, agents);
   const skipped: Map<string, string> = new Map();
-  const free = roster.find((label) => {
-    if (!WAKEABLE.includes(String(statusOf(label)))) return false;
+  const free = firstFreeEngineer({ roster, agents, ineligibleReason, skipped });
+  if (free) return { label: free };
+  const seen = roster.map((label) => `${label}=${skipped.get(label) ?? statusIn(agents, label) ?? "absent"}`).join(", ");
+  return { refusal: `no engineer is idle${skipped.size > 0 ? " and allowed to claim" : ""} (${seen})` };
+}
+
+function routeToSeat(session: string, agents: { label: string; status: string; }[]): { label: string; } | { refusal: string; } {
+  const status = statusIn(agents, session);
+  if (status === undefined) return { refusal: `no workspace labelled "${session}"` };
+  if (!WAKEABLE.includes(status)) return { refusal: `"${session}" is ${status}` };
+  return { label: session };
+}
+
+function firstFreeEngineer({ roster, agents, ineligibleReason, skipped }: {
+  roster: string[]; agents: { label: string; status: string; }[]; ineligibleReason: (label: string) => string | null; skipped: Map<string, string>;
+}): string | undefined {
+  return roster.find((label) => {
+    if (!WAKEABLE.includes(String(statusIn(agents, label)))) return false;
     const reason = ineligibleReason(label);
     if (reason !== null) skipped.set(label, reason);
     return reason === null;
   });
-  if (free) return { label: free };
-  // AN ENGINEER SKIPPED FOR ELIGIBILITY IS NAMED BY ITS REASON, not its liveness: `worker-judge=idle` beside
-  // a refusal would read as the very thing that was NOT the problem, and an order that reaches nobody and
-  // says nothing is #2049's shape one level up.
-  const seen = roster.map((label) => `${label}=${skipped.get(label) ?? statusOf(label) ?? "absent"}`).join(", ");
-  return { refusal: `no engineer is idle${skipped.size > 0 ? " and allowed to claim" : ""} (${seen})` };
+}
+
+function statusIn(agents: { label: string; status: string; }[], label: string): string | undefined {
+  return agents.find((a) => a.label === label)?.status;
 }
 
 /**
@@ -213,7 +237,7 @@ export function route(session: string, agents: { label: string; status: string; 
  * @param seams.live the workspace's agents, by label and status
  * @param seams.roster the engineer labels, in the order they should be offered work
  * @param [seams.ineligibleReason] why an engineer may not claim, or `null`, as {@link route} takes it
- * @param [seams.goneSeats] (#3568) the seats this tick found ended: an order declared `mayRelane` for one goes to a free engineer at once
+ * @param [seams.goneSeats] (#3568) the seats this tick found ended: an order declared `mayRelane` for one goes to a free engineer at once, since a seat that has ended has no turn to wait out, so the bound does not apply to it: nothing will ever free it
  * @returns `null` when this order is not re-laned: undeclared, not yet over the bound, or not deferred
  */
 export function relaneTarget(order: { session: string; causeKey: string; prompt: string; mayRelane?: boolean; }, { deferredSince, now, live, roster, ineligibleReason, goneSeats }: {
@@ -222,14 +246,20 @@ export function relaneTarget(order: { session: string; causeKey: string; prompt:
     }): { label: string; order: { prompt: string; }; } | { refusal: string; } | null {
   if (order.mayRelane !== true || order.session === "engineers") return null;
   const since = deferredSince?.get(order.causeKey);
-  // #3568: A SEAT THAT HAS ENDED HAS NO TURN TO WAIT OUT, so the bound does not apply to it: nothing will ever free it.
   const ended = goneSeats?.has(order.session) === true;
-  const seatStillHeld = !ended && (since === undefined || now - since <= BUSY_SEAT_DEFERRAL_MS);
-  if (seatStillHeld) return null;
+  if (seatStillHeld({ ended, since, now })) return null;
   const free = route("engineers", live, withSpareInstances(roster, live), ineligibleReason);
   if ("refusal" in free) return free;
-  const why = ended ? `"${order.session}" has ended` : `"${order.session}" has been busy for ${Math.round((now - (since ?? now)) / 60_000)} minutes (the bound is ${ORDER_STALL_MINUTES})`;
-  return { label: free.label, order: { prompt: `RE-LANED TO YOU: ${why} and this is a finishing act any session can carry out.\n\n${order.prompt}` } };
+  return { label: free.label, order: { prompt: `RE-LANED TO YOU: ${deferralReason({ session: order.session, ended, since, now })} and this is a finishing act any session can carry out.\n\n${order.prompt}` } };
+}
+
+function seatStillHeld({ ended, since, now }: { ended: boolean; since: number | undefined; now: number; }): boolean {
+  if (ended) return false;
+  return since === undefined || now - since <= BUSY_SEAT_DEFERRAL_MS;
+}
+
+function deferralReason({ session, ended, since, now }: { session: string; ended: boolean; since: number | undefined; now: number; }): string {
+  return ended ? `"${session}" has ended` : `"${session}" has been busy for ${Math.round((now - (since ?? now)) / 60_000)} minutes (the bound is ${ORDER_STALL_MINUTES})`;
 }
 
 /**
@@ -267,6 +297,9 @@ export function relaneTarget(order: { session: string; causeKey: string; prompt:
  *   `drained` is the roles the drain holds back NOW ({@link activeDrain}) -- already empty once a cycle failed;
  *   `spare` is the roster's mark ({@link isSpareRole}) and `instances` the registry ({@link readSpareRegistry}).
  *   ABSENT MEANS NONE of either, so a caller that does not say is asked about B2 alone
+ *
+ * `lookup` reads the rows a session holds, and `warn` says when they could not be read. No row is excluded from that lookup: the order's row is
+ * unclaimed, so it is not one of the session's held rows.
  */
 export function engineerEligibility({ lookup = lookupHeldRows, drained = [], spare = () => false, persistent = () => false,
   instances = {}, warn = (line) => { process.stderr.write(`${line}\n`); } }: {
@@ -274,18 +307,28 @@ export function engineerEligibility({ lookup = lookupHeldRows, drained = [], spa
         spare?: (label: string) => boolean; persistent?: (label: string) => boolean; instances?: Record<string, SpareInstance>;
     } = {}): (label: string) => string | null {
   const memo: Map<string, string | null> = new Map();
-  return (label) => {
-    if (persistent(label)) return PERSISTENT_SEEN;
-    if (drained.includes(label)) return DRAINED_SEEN;
-    if (memo.has(label)) return memo.get(label) ?? null;
-    const recorded = spare(label) ? instances[label]?.rows ?? [] : [];
-    if (recorded.length > 0) return remember(memo, label, spentSeen(recorded));
-    // No row is excluded: the order's row is unclaimed, so it is not one of the session's held rows.
-    const rows = lookup(label, 0, {});
-    if (rows === null) warn(`wake: could not read the rows "${label}" holds -- offering it the order anyway (B2 fails open).`);
-    if (rows !== null && spare(label) && rows.length > 0) return remember(memo, label, spentSeen(rows.map((r) => r.number)));
-    return remember(memo, label, rows === null ? null : b2Verdict(rows));
-  };
+  return (label) => eligibilityOf(label, { memo, persistent, drained, spare, instances, lookup, warn });
+}
+
+type EligibilityDeps = {
+  memo: Map<string, string | null>; persistent: (label: string) => boolean; drained: readonly string[]; spare: (label: string) => boolean;
+  instances: Record<string, SpareInstance>; lookup: typeof lookupHeldRows; warn: (line: string) => void;
+};
+
+function eligibilityOf(label: string, deps: EligibilityDeps): string | null {
+  if (deps.persistent(label)) return PERSISTENT_SEEN;
+  if (deps.drained.includes(label)) return DRAINED_SEEN;
+  if (deps.memo.has(label)) return deps.memo.get(label) ?? null;
+  return remember(deps.memo, label, eligibilityVerdictOf(label, deps));
+}
+
+function eligibilityVerdictOf(label: string, deps: EligibilityDeps): string | null {
+  const recorded = deps.spare(label) ? deps.instances[label]?.rows ?? [] : [];
+  if (recorded.length > 0) return spentSeen(recorded);
+  const rows = deps.lookup(label, 0, {});
+  if (rows === null) deps.warn(`wake: could not read the rows "${label}" holds -- offering it the order anyway (B2 fails open).`);
+  if (rows !== null && deps.spare(label) && rows.length > 0) return spentSeen(rows.map((r) => r.number));
+  return rows === null ? null : b2Verdict(rows);
 }
 
 /**
@@ -312,12 +355,12 @@ export function remember(memo: Map<string, string | null>, label: string, verdic
   return verdict;
 }
 
-/** What `route`'s refusal calls a spare that holds or has held a row -- short enough to sit in a `seen` list. */
+/** What `route`'s refusal calls a spare that holds or has held the rows `rows` names -- short enough to sit in a `seen` list. */
 export function spentSeen(rows: readonly number[]) {
   return `has held ${rows.map((n) => `#${n}`).join(", ")}: one instance, one row (#2407)`;
 }
 
-/** What `route`'s refusal calls an idle spare offered a row it was not started for (agent-org#459) -- the same shape as {@link spentSeen}, so it reads as a loaded seat. */
+/** What `route`'s refusal calls an idle spare offered a row it was not started for (agent-org#459) -- the same shape as {@link spentSeen}, so it reads as a loaded seat. `member` names the row the spare was started for. */
 export function spareForOtherRow(member: { key: string; number: number; }) {
   return `is for ${rowMention(member)} only: one instance, one row (#2407)`;
 }
@@ -355,7 +398,7 @@ export const SPAWN_CAUSES = Object.freeze(["ready-row-unclaimed"]);
 export const PULL_REQUEST_SPAWN_CAUSES = Object.freeze(["pr-checks-failing"]);
 
 /**
- * The pull request a red-check order is about, as a {@link RowRef} (`key` is `""` for the first tracker, as a row's is), or `null`.
+ * The pull request that `order` is about, as a {@link RowRef} (`key` is `""` for the first tracker, as a row's is), or `null`.
  * Read by {@link redPullRequestOf}, the one reader of {@link RED_CHECK_KEY}, so a key it cannot parse, or one naming a repository the declaration
  * does not list, is not a pull request this spawns for.
  */
@@ -372,13 +415,15 @@ export function pullRequestOfOrder(order: { cause?: string; causeKey: string; })
  * tick's roster held no `worker-9` and an instance that had started (and was idle, waiting for its order after
  * a refused prompt) could never be offered one -- the very case `deliver` says the ordinary path handles.
  * Present instances only: an absent address is {@link spareLabelForRow}'s to name, never `route`'s to offer.
+ *
+ * `roster` is the addresses the file names, `agents` the live seats and `families` the spare families. The first tracker's instances come first,
+ * then each other tracker's by key, so a keyed spare (`worker-agent-org-481`, #4685) is offered work too and the order stays the one a tick has
+ * always had for the primary's.
  */
 export function withSpareInstances(roster: string[], agents: { label: string; }[], families: readonly { prefix: string; from: number; }[] = SPARE_FAMILIES): string[] {
   const numbered = agents
     .map((a) => ({ label: a.label, member: familyMember(a.label, families) }))
     .filter((a) => a.member !== null && !roster.includes(a.label));
-  // THE FIRST TRACKER'S INSTANCES FIRST, then each other tracker's by key, so a keyed spare (`worker-agent-org-481`, #4685) is offered work too
-  // and the order stays the one a tick has always had for the primary's.
   const ordered = numbered.sort((a, b) => (a.member?.key ?? "").localeCompare(b.member?.key ?? "") || Number(a.member?.number) - Number(b.member?.number));
   return [...roster, ...ordered.map((a) => a.label)];
 }
@@ -412,7 +457,7 @@ export const PERSISTENT_SEEN = "persistent (#3415)";
 const RED_CHECK_KEY = /\/pr-checks-failing\/pr-([a-z0-9][a-z0-9-]*#)?([1-9][0-9]*)\/([0-9a-f]{8})(?:\/conflicting)?(\/refail-[1-9][0-9]*)?$/;
 export type Enrichable = { session: string; causeKey: string; prompt: string; cause?: string };
 
-/** The pull request a settled-red order is about, or `null` for a key naming none or a repository the declaration does not list (never the primary's by default). */
+/** The pull request the settled-red `order` is about, or `null` for a key naming none or a repository the declaration does not list (never the primary's by default). */
 export function redPullRequestOf(order: Pick<Enrichable, "cause" | "causeKey">): { key: string; repo: string; number: number; head8: string; refail: boolean } | null {
   const match = order.cause === "pr-checks-failing" ? RED_CHECK_KEY.exec(order.causeKey) : null;
   const key = (match?.[1] ?? "").replace(/#$/, "");
@@ -423,7 +468,7 @@ export function redPullRequestOf(order: Pick<Enrichable, "cause" | "causeKey">):
 /**
  * A pane's recent OUTPUT, or `null` for anything herdr will not say. `herdr agent read <name>` is the reading, and it is what the row asked
  * to be read FIRST: it addresses the agent by its label (no workspace-and-pane walk), returns the terminal's own recent scrollback, and costs
- * one process per idle session. `--source recent` and not `detection`, which is herdr's classifier's own excerpt and says `idle`.
+ * one process per idle session. `--source recent` and not `detection`, which is herdr's classifier's own excerpt and says `idle`. `run` is the runner the reading goes through.
  */
 export function paneReader(run: (args: string[]) => string): (label: string) => string | null {
   return (label) => {

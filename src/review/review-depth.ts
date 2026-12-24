@@ -1,14 +1,16 @@
-// #4635: REVIEW DEPTH. A pull request's reviewer is told how hard to look: `light` for a docs or test-only change, `normal` for the ordinary case, `full` for anything risky.
-// THIS MODULE ROUTES NOTHING AND ACTS ON NOTHING: `reviewDepth` returns the depth as DATA, and the reviewer's order (`wake.ts`, not here) puts `depthLine(depth)` in its text.
-//
-// CODE DECIDES FIRST. A workflow, an auth or token path, `SECURITY.md`, `.claude/rules/` or a closed row's gate-bearing path is `full` with no question asked, so the provider
-// cannot lower a risky diff and is never shown one. The provider only classifies the rest, by three atomic questions over a trimmed state (paths, line counts, title: never a body).
-//
-// THE PROVIDER IS OPTIONAL (chairman, #4627). No provider, no key, the use switched off, a refusal, a timeout or a confidence under the floor all answer `normal`, which is the
-// reviewer's order as it was before this module. A reviewer may raise the depth and never lower it (`raiseDepth`).
-//
-// THE CALLER IS `wake.ts` (#4888), where a reviewer's order is delivered and its instance started: {@link readDepthState} reads the diff there (REST, the core pool), and {@link depthEffort}
-// is the effort the reviewer is started with. The gate is synchronous and a provider call is not, so the gate cannot be the caller.
+/**
+ * #4635: REVIEW DEPTH. A pull request's reviewer is told how hard to look: `light` for a docs or test-only change, `normal` for the ordinary case, `full` for anything risky.
+ * THIS MODULE ROUTES NOTHING AND ACTS ON NOTHING: `reviewDepth` returns the depth as DATA, and the reviewer's order (`wake.ts`, not here) puts `depthLine(depth)` in its text.
+ *
+ * CODE DECIDES FIRST. A workflow, an auth or token path, `SECURITY.md`, `.claude/rules/` or a closed row's gate-bearing path is `full` with no question asked, so the provider
+ * cannot lower a risky diff and is never shown one. The provider only classifies the rest, by three atomic questions over a trimmed state (paths, line counts, title: never a body).
+ *
+ * THE PROVIDER IS OPTIONAL (chairman, #4627). No provider, no key, the use switched off, a refusal, a timeout or a confidence under the floor all answer `normal`, which is the
+ * reviewer's order as it was before this module. A reviewer may raise the depth and never lower it (`raiseDepth`).
+ *
+ * THE CALLER IS `wake.ts` (#4888), where a reviewer's order is delivered and its instance started: {@link readDepthState} reads the diff there (REST, the core pool), and {@link depthEffort}
+ * is the effort the reviewer is started with. The gate is synchronous and a provider call is not, so the gate cannot be the caller.
+ */
 import { decide, recordOutcome, type DecisionDeps, type Question } from "../decision-provider.ts";
 import { regionEntries } from "../engineer-route.ts";
 import { splitRegionEntry } from "../region-paths.ts";
@@ -39,10 +41,10 @@ export const gateBearing = (path: string): boolean => FULL_BY_CODE.some((re) => 
 const docOrTest = (path: string): boolean => DOC_OR_TEST.some((re) => re.test(path));
 const rank = (depth: Depth): number => DEPTHS.indexOf(depth);
 
-/** The deeper of two depths: what a reviewer's own reading may do to the order's, and the only thing it may do. */
+/** The deeper of `given` and `requested`: what a reviewer's own reading may do to the order's, and the only thing it may do. */
 export const raiseDepth = (given: Depth, requested: Depth): Depth => (rank(requested) > rank(given) ? requested : given);
 
-/** The one line the reviewer's order carries. */
+/** The one line the reviewer's order carries for `depth`. */
 export const depthLine = (depth: Depth): string => `Review depth: ${depth}${depth === "full" ? " (a risky path: read every changed line)" : ""}. You may raise it, never lower it.`;
 
 const YES_NO = { yes: "it is so.", no: "it is not so." } as const;
@@ -60,11 +62,13 @@ const trimmed = (state: DepthState) => ({
   title: state.title.slice(0, MAX_TEXT),
 });
 
-/** A claim the provider cannot make: it says docs-only of a diff that holds a path code knows is not. The answer is dropped, so the depth falls to `normal`. */
+/** A claim the provider cannot make about `state`: it says `docsOrTestsOnly` of a diff that holds a path code knows is not. The answer is dropped, so the depth falls to `normal`. */
 const contradicted = (state: DepthState, docsOrTestsOnly: unknown): boolean => docsOrTestsOnly === "yes" && !state.paths.every(docOrTest);
 
 /**
- * HOW HARD SHOULD THE REVIEWER LOOK? Never throws; asks nobody for a path code already made `full`.
+ * HOW HARD SHOULD THE REVIEWER LOOK? Never throws; asks nobody for a path code already made `full`. `state` is the diff and `deps`
+ * the provider's wiring. A low confidence, a refusal or a missing provider on ANY question is `normal`: a router that is unsure must not
+ * lighten a review.
  */
 export async function reviewDepth(state: DepthState, deps: DecisionDeps): Promise<ReviewDepth> {
   const risky = fullByCode(state);
@@ -74,37 +78,35 @@ export async function reviewDepth(state: DepthState, deps: DecisionDeps): Promis
   }
   const decision = await decide(USE, trimmed(state), QUESTIONS, deps);
   const answers = Object.fromEntries(Object.entries(decision.answers).map(([name, a]) => [name, a.value])) as Parameters<typeof compose>[0];
-  // Low confidence, a refusal or a missing provider on ANY question is `normal`: a router that is unsure must not lighten a review.
   if (decision.via === "none" || decision.fellBack) return { depth: "normal", by: "none", reason: decision.reason ?? "a question fell back, so the depth is normal" };
   if (contradicted(state, answers.docsOrTestsOnly)) return { depth: "normal", by: "none", reason: "the provider said docs or tests only of a diff that holds other paths" };
   return { depth: compose(answers), by: "jev", reason: "answered by the provider" };
 }
 
-/** Light only when the provider says docs or tests only AND no observable change; a deletion that changes behaviour is the risky case. Code, not the provider, composes the depth. */
+/** Light only when the provider says docs or tests only AND no observable change; a deletion that changes behaviour is the risky case. Code, not the provider, composes the depth. `answers` holds each question's answer. */
 function compose(answers: Record<"docsOrTestsOnly" | "changesBehaviour" | "deletesCode", unknown>): Depth {
   if (answers.docsOrTestsOnly === "yes" && answers.changesBehaviour === "no") return "light";
   if (answers.changesBehaviour === "yes" && answers.deletesCode === "yes") return "full";
   return "normal";
 }
 
-/** The first path that sends this diff to `full`, or `undefined`. */
+/** The first of `paths` or `closesPaths` that sends this diff to `full`, or `undefined`. */
 export function fullByCode({ paths, closesPaths = [] }: Pick<DepthState, "paths" | "closesPaths">): string | undefined {
   return [...paths, ...closesPaths].find(gateBearing);
 }
-
-// THE STATE AND THE EFFORT (#4888).
 
 /** `gh pr`'s `files` endpoint pages at 100; a diff past that has paths this read did not see, so it is not read at all. */
 const FILES_PAGE = 100;
 /** A row a body closes, in the full form a pull request is held to (`Closes a11ign/a11ign#4888`, #2995) or the bare `#n`, which is a row of the pull request's OWN repository. */
 const CLOSES = /\bcloses?:?\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)/gi;
 
-/** The paths a row's Region names, without the repository prefix (`atomaut:src/x.ts` is `src/x.ts`). */
+/** The paths a row's Region names in `body`, without the repository prefix (`atomaut:src/x.ts` is `src/x.ts`). */
 const regionPaths = (body: string): string[] => regionEntries(body).map((entry) => splitRegionEntry(entry).path);
 
 /**
  * WHAT THE DIFF IS, or `null` when it could not be read whole. `null` is "could not determine", and the caller then asks nobody and sends today's order: a diff whose files or closed rows
  * were not all read could hide the one gate-bearing path that makes it `full`, and the provider must never be asked to lighten a review it has seen part of.
+ * `repo` and `number` name the pull request, and `gh` reads it.
  */
 export function readDepthState({ repo, number }: { repo: string; number: number }, gh: Gh): DepthState | null {
   const code = rows();

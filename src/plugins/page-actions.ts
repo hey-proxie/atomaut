@@ -60,7 +60,7 @@ export async function runAction(request: ActionRequest, deps: PluginCliDeps): Pr
   if (plan.changes.length > 0 && !request.confirmed && needsConfirmation(request, context)) {
     throw new PluginCommandRefusal(`${request.action} ${request.name} needs the person's confirmation first: ask again with it`);
   }
-  const { inForce, backup } = await writePlan(plan, { ...deps, log: () => undefined }, [], request.base);
+  const { inForce, backup } = await writePlan(plan, { ...deps, log: () => undefined }, { confirmed: [], base: request.base });
   return { said: plan.said, changed: plan.changes.length > 0, inForce, backup };
 }
 

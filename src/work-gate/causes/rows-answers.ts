@@ -1,12 +1,10 @@
-import { readFileSync } from "node:fs";
-import { waitingOn, todayIso, ANSWER_PREFIX, answersOwedBy, bareAnswerLabel, answersGiven, ANSWER_GIVEN_WINDOW_MS } from "../../waiting-condition.ts";
+import { waitingOn, todayIso, ANSWER_PREFIX, answersOwedBy, bareAnswerLabel } from "../../waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL, BLOCKED_LABEL } from "../../project-vocabulary.ts";
 import { readUnlessRefused } from "../../ticket-port/rows-by-label.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { type ConditionalReads, conditionalFor, defaultRun, isGhRun, keptClosedAnswers, readWithFirstWaveTogether, repoNow, runBatch } from "../reads/read-memo-and-exit.ts";
-import { herdrRun } from "../reads.ts";
-import { MAX_ROW_ORDERS_PER_TICK, REFUSAL_REASON_CHARS, REVIEWER_REGISTRY_FILE, REVIEWER_STATE_DIR, labelsOf, sessionOf } from "../vocabulary.ts";
+import { type ConditionalReads, conditionalFor, defaultRun, isGhRun, keptClosedAnswers } from "../reads/read-memo-and-exit.ts";
+import { MAX_ROW_ORDERS_PER_TICK, REFUSAL_REASON_CHARS, labelsOf, sessionOf } from "../vocabulary.ts";
 
 /**
  * Why a `gh` call threw, in one line: `gh`'s own first line of stderr when it was captured (`err.stderr`, or the lines after the first of
@@ -65,31 +63,61 @@ let closedRowsRefusal: string | null = null;
  */
 export function readClosedAnswerRows(run: (args: string[]) => string = defaultRun, goneTest: (() => ((session: string) => boolean) | null) | null = null,
   conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null): any[] | null {
-  closedRowsRefusal = null;
-  let asking = "";
+  let verb = "";
+  const reading: ClosedRowsRead = { run, goneTest, conditional, setVerb: (next: string) => (verb = next) };
   try {
-    const names = readUnlessRefused({ what: "the answer: label names", run, read: () => { asking = "label list"; return codeHostRows().labelNamesWithPrefix({ prefix: ANSWER_PREFIX, run }); } });
-    if (names === null) return refusedClosedRows(asking, "answered something that is not a list");
-    if (names.length === 0) return [];
-    const isGone = goneTest === null ? null : goneTest();
-    const asked = isGone === null ? names : names.filter((name) => !isGone(name.slice(ANSWER_PREFIX.length)));
-    if (asked.length === 0) return [];
-    const merged = keptClosedAnswers(asked.join(","), () => {
-      asking = "issue list";
-      const closedIssues = closedRowsCarrying(asked, { kind: "issues", run });
-      asking = "pr list";
-      const closedPrs = closedRowsCarrying(asked, { kind: "pullRequests", run });
-      if (closedIssues === null || closedPrs === null) {
-        refusedClosedRows(closedIssues === null ? "issue list" : "pr list", "answered something that is not a list");
-        return null;
-      }
-      return [...closedIssues, ...closedPrs];
-    }, conditional);
-    if (merged === null) return null;
-    return withAnswerLabel(merged);
+    return readClosedRowsWith(reading);
   } catch (err) {
-    return refusedClosedRows(asking, reasonOf(err));
+    return refusedClosedRows(verb, reasonOf(err));
   }
+}
+
+/** What one read of the closed rows is asked with, and `setVerb` names the call it is at, which a refusal names. */
+type ClosedRowsRead = {
+  run: (args: string[]) => string;
+  goneTest: (() => ((session: string) => boolean) | null) | null;
+  conditional: ConditionalReads | null;
+  setVerb: (verb: string) => void;
+};
+
+function readClosedRowsWith(reading: ClosedRowsRead): any[] | null {
+  closedRowsRefusal = null;
+  const names = readAnswerLabelNames(reading);
+  if (names === null) return refusedClosedRows("label list", "answered something that is not a list");
+  if (names.length === 0) return [];
+  const asked = namesOfLiveSessions(names, reading.goneTest);
+  if (asked.length === 0) return [];
+  const merged = keptClosedAnswers(asked.join(","), () => closedRowsAskedFor(asked, reading), reading.conditional);
+  if (merged === null) return null;
+  return withAnswerLabel(merged);
+}
+
+function readAnswerLabelNames(reading: ClosedRowsRead): string[] | null {
+  return readUnlessRefused({
+    what: "the answer: label names",
+    run: reading.run,
+    read: () => {
+      reading.setVerb("label list");
+      return codeHostRows().labelNamesWithPrefix({ prefix: ANSWER_PREFIX, run: reading.run });
+    },
+  });
+}
+
+function namesOfLiveSessions(names: string[], goneTest: (() => ((session: string) => boolean) | null) | null): string[] {
+  const isGone = goneTest === null ? null : goneTest();
+  return isGone === null ? names : names.filter((name) => !isGone(name.slice(ANSWER_PREFIX.length)));
+}
+
+function closedRowsAskedFor(asked: string[], reading: ClosedRowsRead): any[] | null {
+  reading.setVerb("issue list");
+  const closedIssues = closedRowsCarrying(asked, { kind: "issues", run: reading.run });
+  reading.setVerb("pr list");
+  const closedPrs = closedRowsCarrying(asked, { kind: "pullRequests", run: reading.run });
+  if (closedIssues === null || closedPrs === null) {
+    refusedClosedRows(closedIssues === null ? "issue list" : "pr list", "answered something that is not a list");
+    return null;
+  }
+  return [...closedIssues, ...closedPrs];
 }
 
 /**
@@ -136,151 +164,8 @@ export function closedAnswerRows(rows: any[] | null): any[] {
   return withoutEndedAnswerSessions(rows);
 }
 
-/**
- * #2609: A CLOSED ROW'S `answer:<session>` FOR A SESSION THAT HAS ENDED HAS NO ADDRESSEE (#2459's second producer).
- * The close path keeps the label on purpose (#2202), so a question closed unanswered still wakes the session that owes
- * the answer -- and that is right for a LIVE session and wrong for one torn down with its row: engineer instances are
- * one per row, and `worker-8` on #2116 was ordered `UNDELIVERED ... no workspace labelled` seven ticks running.
- *
- * WHAT ESTABLISHES `ended`, AND WHAT IT COSTS. The label is absent from `herdr workspace list` AND a teardown wrote it
- * down: `endedSessionLabels` reads the spare-cycle ledger and the reviewer-endings ledger, two local files and no API
- * call. Absent WITHOUT that record is not ended (`reviewer-<n>` is started after its order can exist, #2459 done-when 4),
- * and a herdr that does not answer classifies NOTHING: a blip read as every session gone would silence every question.
- * The herdr call is made only when a closed row carries an `answer:` label at all, so a quiet tracker pays nothing.
- *
- * Only the ENDED session's label is taken off the row COPY; another session's `answer:` on the same row still orders.
- * @param rows the closed rows, with their labels
- * @param options the herdr listing, the ended-session reader and where a note is written
- * @param options.agents the labels herdr lists, `null` when it will not say
- * @param options.ended the sessions the ledgers say ended, with the time each ended
- * @param options.say where a note is written
- */
-export function withoutEndedAnswerSessions(rows: any[], { agents = liveWorkspaceLabels, ended = endedSessionLabels,
-  say = (line) => process.stderr.write(line) }: { agents?: () => string[] | null; ended?: () => Map<string, number>; say?: (line: string) => void; } = {}): any[] {
-  const owed = rows.filter((r) => labelsOf(r).some((n) => n.startsWith(ANSWER_PREFIX)));
-  if (owed.length === 0) return rows;
-  const isGone = endedSessionTest({ agents, ended }, say);
-  return isGone === null ? rows : rows.map((row) => dropGoneLabels(row, isGone, say));
-}
-
-/**
- * `endedSessionTest` said nowhere: the read of the rows asks only for the labels of sessions this does not name. `listing` is a herdr listing the caller already holds (the gate reads
- * herdr ONCE per tick, so the follow-ups hand theirs and this does not read it again, nor from another moment); without one it reads the live herdr. `null` is a listing that failed.
- * @param listing herdr's listing of the live sessions, read here when omitted, `null` when it failed
- * @param ended the sessions the ledgers say ended, with the time each ended
- */
-export const endedAnswerSessionTest = (listing?: { label: string; }[] | null, ended: () => Map<string, number> = endedSessionLabels) =>
-  endedSessionTest({ agents: listing === undefined ? liveWorkspaceLabels : () => (listing === null ? null : listing.map((a) => a.label)), ended }, () => {});
-
-/**
- * Has this session ENDED (see above)? `null` when herdr or the ledgers will not say, which classifies NOTHING as gone and says so through `say`.
- * @param options the herdr listing and the ended-session reader
- * @param options.agents the labels herdr lists, `null` when it will not say
- * @param options.ended the sessions the ledgers say ended, with the time each ended
- * @param say where a note is written
- */
-function endedSessionTest({ agents, ended }: { agents: () => string[] | null; ended: () => Map<string, number>; }, say: (line: string) => void): ((session: string) => boolean) | null {
-  const live = agents();
-  if (live === null) {
-    say(`NOTE: herdr did not answer, so no closed row's \`${ANSWER_PREFIX}\` label was classed as gone this tick -- every one `
-      + "still orders (#2609).\n");
-    return null;
-  }
-  let gone;
-  try {
-    gone = ended();
-  } catch (err) {
-    say(`NOTE: the ended-session ledgers could not be read (${String((err as any)?.message ?? err).split("\n")[0]}) -- no closed row's \`${ANSWER_PREFIX}\` label was classed as gone this tick (#2609).\n`);
-    return null;
-  }
-  return (session) => session !== "engineers" && !live.includes(session) && gone.has(session);
-}
-
-/**
- * `row` without its `answer:<session>` labels for sessions `isGone` names, saying each one -- as GONE, never as busy.
- * @param row the closed row, with its labels
- * @param isGone whether a session has ended
- * @param say where each dropped label is said
- */
-function dropGoneLabels(row: any, isGone: (session: string) => boolean, say: (line: string) => void) {
-  const goneLabels = labelsOf(row).filter((n) => n.startsWith(ANSWER_PREFIX) && isGone(n.slice(ANSWER_PREFIX.length)));
-  for (const label of goneLabels) {
-    say(`SKIPPED answer-owed for ${label.slice(ANSWER_PREFIX.length)} on closed row #${row.number}: that session has ENDED `
-      + "(it is absent from herdr and a teardown recorded its ending), so the order would have no addressee (#2609).\n");
-  }
-  return goneLabels.length === 0 ? row
-    : { ...row, labels: (row.labels ?? []).filter((label: any) => !goneLabels.includes(label?.name ?? label)) };
-}
-
-/**
- * Every workspace label herdr knows, or `null` when it would not say -- never `[]`, which would read as "nobody is
- * live" and class every session gone.
- */
-export function liveWorkspaceLabels(): string[] | null {
-  try {
-    const workspaces = JSON.parse(herdrRun(["--session", "org", "workspace", "list"]))?.result?.workspaces;
-    return Array.isArray(workspaces) ? workspaces.map((w: any) => String(w.label ?? "")) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * WHICH LABELS A TEARDOWN RECORDED AS ENDED, and when (ms) -- the same reading as `wake.ts`'s `endedSessions`, which this
- * file cannot import (it imports this one). Two ledgers name an ending (`spare-cycles`, one line per engineer instance
- * closed; `reviewer-endings`) and two registries name what STARTED and has not ended: an entry stamped at or after the
- * ending is a later instance under the same name, and the label is not ended. THROWS on a file that exists and cannot be
- * read, so the caller drops nothing on a reading it could not make.
- * @param options the state directory and the file reader
- * @param options.dir the directory the ledgers and registries are in, the reviewer state directory by default
- * @param options.read the file reader, `readFileSync` by default
- */
-export function endedSessionLabels({ dir = REVIEWER_STATE_DIR, read = readFileSync }: { dir?: string; read?: typeof readFileSync; } = {}): Map<string, number> {
-  const ended: Map<string, number> = new Map();
-  const note = (label: unknown, at: number) => {
-    if (typeof label !== "string" || label === "?" || !Number.isFinite(at)) return;
-    if (at > (ended.get(label) ?? -Infinity)) ended.set(label, at);
-  };
-  for (const cycle of evidenceLines(`${dir}/spare-cycles`, read)) note(cycle.role, Number(cycle.at));
-  for (const ending of evidenceLines(`${dir}/reviewer-endings`, read)) note(ending.session, Date.parse(ending.at));
-  for (const file of ["spare-instances.json", REVIEWER_REGISTRY_FILE]) {
-    const text = evidenceText(`${dir}/${file}`, read);
-    const registry = text === "" ? {} : JSON.parse(text);
-    (Object.entries(registry ?? {}) as [string, any][]).forEach(([label, started]) => {
-      if (Number(started?.spawnedAt) >= (ended.get(label) ?? Infinity)) ended.delete(label);
-    });
-  }
-  return ended;
-}
-
-/**
- * @param path the file to read
- * @param read the file reader
- * @returns `""` for a file that is not there; THROWS otherwise
- */
-function evidenceText(path: string, read: typeof readFileSync): string {
-  try {
-    return String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return "";
-    throw err;
-  }
-}
-
-/**
- * @param path the file whose lines are read
- * @param read the file reader
- * @returns an unparseable line is skipped: it cannot establish an ending
- */
-function evidenceLines(path: string, read: typeof readFileSync): any[] {
-  return evidenceText(path, read).split("\n").filter((line) => line.trim() !== "").flatMap((line) => {
-    try {
-      return [JSON.parse(line)];
-    } catch {
-      return [];
-    }
-  });
-}
+import { withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
+export { endedAnswerSessionTest, endedSessionLabels, liveWorkspaceLabels, withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
 
 /**
  * The rows that owe someone an answer.
@@ -331,26 +216,34 @@ export function blockedReferentOrders(rows: any[], readyRows: any[], today: stri
       cause: "blocked-unexaminable",
       subject: `row-${subjectRef(row.repoKey, row.number)}`,
       discriminator: subjectRef(row.repoKey, row.number),
-      prompt: `${subjectMention(row)}${row.title ? ` (${row.title})` : ""} is labelled \`${BLOCKED_LABEL}\` and names NOTHING a `
-        + "machine can check -- no `blockedBy` edge, no `Not-before:` line. NOTHING IN THIS ORG CAN SEE "
-        + `IT: \`${BLOCKED_LABEL}\` is filtered out before any cause runs, so only a person re-reading the row can `
-        + "ever lift it.\n"
-        + "Read it and do ONE of three things: record the real blocker as data "
-        + "(`gh issue edit " + `${row.number}` + " --add-blocked-by <n>`, or a `Not-before: YYYY-MM-DD` "
-        + `line in the body); or REMOVE the \`${BLOCKED_LABEL}\` label if the condition has already become true; `
-        + "or, if the wait is real and neither of those two can express it, say on the row IN ONE LINE "
-        + "what would clear it and who would notice, AND ADD A `Not-before:` FOR WHEN IT SHOULD NEXT BE "
-        + "RE-CHECKED -- a week out is usually right.\n"
-        + "THE `Not-before:` IS NOT OPTIONAL ON THAT LAST OPTION: nothing can record that the question "
-        + "was answered, so an explanation with no horizon is not a terminal state; it is a loop the org "
-        + "has been instructed to run.\n"
-        + "A HORIZON IS ALSO THE HONEST ANSWER TO ROT. An unexaminable wait is exactly the kind that "
-        + "quietly becomes true -- so it should go quiet for a while and then be asked ONCE more, not go "
-        + "quiet forever and not be asked every two hours. Pick the date by when you would want to know "
-        + "if nothing had changed.\n"
-        + "THE CONDITION HAS OFTEN ALREADY CLEARED: check that first.",
+      prompt: blockedOrderPrompt(row),
       causeKey: `product-manager/blocked-unexaminable/row-${subjectRef(row.repoKey, row.number)}`,
     }));
+}
+
+const BLOCKED_ORDER_BEFORE_NUMBER = "machine can check -- no `blockedBy` edge, no `Not-before:` line. NOTHING IN THIS ORG CAN SEE "
+  + `IT: \`${BLOCKED_LABEL}\` is filtered out before any cause runs, so only a person re-reading the row can `
+  + "ever lift it.\n"
+  + "Read it and do ONE of three things: record the real blocker as data "
+  + "(`gh issue edit ";
+
+const BLOCKED_ORDER_AFTER_NUMBER = " --add-blocked-by <n>`, or a `Not-before: YYYY-MM-DD` "
+  + `line in the body); or REMOVE the \`${BLOCKED_LABEL}\` label if the condition has already become true; `
+  + "or, if the wait is real and neither of those two can express it, say on the row IN ONE LINE "
+  + "what would clear it and who would notice, AND ADD A `Not-before:` FOR WHEN IT SHOULD NEXT BE "
+  + "RE-CHECKED -- a week out is usually right.\n"
+  + "THE `Not-before:` IS NOT OPTIONAL ON THAT LAST OPTION: nothing can record that the question "
+  + "was answered, so an explanation with no horizon is not a terminal state; it is a loop the org "
+  + "has been instructed to run.\n"
+  + "A HORIZON IS ALSO THE HONEST ANSWER TO ROT. An unexaminable wait is exactly the kind that "
+  + "quietly becomes true -- so it should go quiet for a while and then be asked ONCE more, not go "
+  + "quiet forever and not be asked every two hours. Pick the date by when you would want to know "
+  + "if nothing had changed.\n"
+  + "THE CONDITION HAS OFTEN ALREADY CLEARED: check that first.";
+
+function blockedOrderPrompt(row: any): string {
+  return `${subjectMention(row)}${row.title ? ` (${row.title})` : ""} is labelled \`${BLOCKED_LABEL}\` and names NOTHING a `
+    + BLOCKED_ORDER_BEFORE_NUMBER + `${row.number}` + BLOCKED_ORDER_AFTER_NUMBER;
 }
 
 /**
@@ -416,26 +309,32 @@ export function blockedWithoutReferent(rows: any[], today: string = todayIso()) 
 export function answerOrders(rows: any[]) {
   const orders = [];
   for (const [session, owed] of answersOwed(rows)) {
-    for (const row of owed.slice(0, MAX_ROW_ORDERS_PER_TICK)) {
-      const subject = isPullRequest(row) ? "pull request" : "row";
-      orders.push({
-        session,
-        cause: "answer-owed",
-        subject: `row-${subjectRef(row.repoKey, row.number)}`,
-        discriminator: subjectRef(row.repoKey, row.number),
-        prompt: `${subjectMention(row)} ${isPullRequest(row) ? "IS A PULL REQUEST " : "IS "}WAITING ON AN ANSWER FROM YOU. `
-          + `Another session asked you something there and cannot move until you reply -- read that ${subject}'s `
-          + "most recent comments for the question.\n"
-          + closedNote(row, subject)
-          + `ANSWER ON THE ${subject.toUpperCase()}, then remove its \`${ANSWER_PREFIX}${session}\` label: taking the label `
-          + "off IS the act of answering, and it is the only thing that stops this being asked again.\n"
-          + "\"I cannot answer this\" is an answer -- say so, say who can, and re-label it to them. "
-          + "What is not an answer is silence: nothing in this org reads comments, so the asker cannot move.",
-        causeKey: `${session}/answer-owed/row-${subjectRef(row.repoKey, row.number)}`,
-      });
-    }
+    for (const row of owed.slice(0, MAX_ROW_ORDERS_PER_TICK)) orders.push(answerOwedOrder(session, row));
   }
   return orders;
+}
+
+function answerOwedOrder(session: string, row: any) {
+  const subject = isPullRequest(row) ? "pull request" : "row";
+  return {
+    session,
+    cause: "answer-owed",
+    subject: `row-${subjectRef(row.repoKey, row.number)}`,
+    discriminator: subjectRef(row.repoKey, row.number),
+    prompt: answerOwedPrompt(row, session, subject),
+    causeKey: `${session}/answer-owed/row-${subjectRef(row.repoKey, row.number)}`,
+  };
+}
+
+function answerOwedPrompt(row: any, session: string, subject: string): string {
+  return `${subjectMention(row)} ${isPullRequest(row) ? "IS A PULL REQUEST " : "IS "}WAITING ON AN ANSWER FROM YOU. `
+    + `Another session asked you something there and cannot move until you reply -- read that ${subject}'s `
+    + "most recent comments for the question.\n"
+    + closedNote(row, subject)
+    + `ANSWER ON THE ${subject.toUpperCase()}, then remove its \`${ANSWER_PREFIX}${session}\` label: taking the label `
+    + "off IS the act of answering, and it is the only thing that stops this being asked again.\n"
+    + "\"I cannot answer this\" is an answer -- say so, say who can, and re-label it to them. "
+    + "What is not an answer is silence: nothing in this org reads comments, so the asker cannot move.";
 }
 
 /**
@@ -483,99 +382,8 @@ export function answersOwed(rows: any[]): Map<string, any[]> {
   return owed;
 }
 
-export const answerGivenOrdersOrNone = (orders: ReturnType<typeof answerGivenOrders> | undefined) => orders ?? [];
-
-/**
- * #3632: THE CLAIMANT WHOSE QUESTION WAS JUST ANSWERED -- `answer-owed`'s other half. That cause wakes the
- * ANSWERER while the label stands; nothing woke the ASKER when it came off, so an answered claimant that had
- * gone idle waited for `claim-stalled`'s next nudge, up to 120 minutes (#3566 sat 44 past its answer).
- *
- * PAID ONLY BY A CLAIMED ROW TOUCHED INSIDE THE WINDOW: removing a label writes `updatedAt`, so a row not
- * updated since `ANSWER_GIVEN_WINDOW_MS` cannot hold a removal in it and is never read, and the per-row
- * timeline is the same read the bare-label cause makes. `null` for a refused timeline, never an order from
- * a guess. NO ORDER FOR A CLAIMANT HERDR SAYS IS NOT LIVE (`liveWorkspaceLabels`), the same reading
- * `withoutEndedAnswerSessions` uses; when herdr will not say (`null`), the order is made, as there.
- *
- * (#3566, slice 3) THE TIMELINES ARE ASKED TOGETHER (`readWithFirstWaveTogether`): the lane cost the SUM of its per-row reads, 11 calls and 11.9 s of a
- * 46.6 s gate in one run at load 45.5. EVERY touched live row is read, even when `MAX_ROW_ORDERS_PER_TICK` would have stopped the old loop early,
- * because a row's order count is known only after its timeline is read, so no smaller set is provably enough; the orders are still the first
- * `MAX_ROW_ORDERS_PER_TICK`, in the order the rows came. herdr is asked ONCE, before the read, because the rehearsal runs the read twice.
- *
- *
- * @param openRows the tracker's open rows, as this tick read them
- * @param run the `gh` seam the row timelines are read through
- * @param nowMs the gate's clock, for the touched window (`ANSWER_GIVEN_WINDOW_MS`)
- * @param agents herdr's live sessions, or `null` when herdr will not say
- *  @param [batch] the default is `runBatch` for `gh` itself and none for a `run` handed in
- */
-export function answerGivenOrders(openRows: any[], run: (args: string[]) => string = defaultRun, nowMs: number = Date.now(), agents: () => string[] | null = liveWorkspaceLabels, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
-  const touched = (openRows ?? []).filter((row) => sessionOf(row) !== null
-    && nowMs - Date.parse(String(row.updatedAt)) <= ANSWER_GIVEN_WINDOW_MS);
-  if (touched.length === 0) return [];
-  const live = agents();
-  const askable = touched.filter((row) => live === null || live.includes((sessionOf(row) as string)));
-  return readWithFirstWaveTogether((read) => answerGivenOrdersFromTimelines(askable, read, nowMs), run, batch);
-}
-
-/**
- * @param rows touched, claimed and live
- * @param run how `gh` is run, for the row timelines
- * @param nowMs the gate's clock, in milliseconds
- */
-function answerGivenOrdersFromTimelines(rows: any[], run: (args: string[]) => string, nowMs: number) {
-  const orders = [];
-  for (const row of rows) {
-    const claimant = (sessionOf(row) as string);
-    const timeline = readRowTimeline(Number(row.number), run);
-    for (const given of answersGiven(timeline, claimant, nowMs)) orders.push(answerGivenOrder(row, claimant, given));
-    if (orders.length >= MAX_ROW_ORDERS_PER_TICK) return orders.slice(0, MAX_ROW_ORDERS_PER_TICK);
-  }
-  return orders;
-}
-
-/**
- * This row/PR's own `labeled`, `unlabeled` and `commented` timeline events, projected to the fields
- * `bareAnswerLabel` and `answersGiven` read -- never the whole payload, which on a long-lived row carries
- * every review, commit and cross-reference too. `actor` is the account that wrote the event and `id` is a
- * comment's own id (#3632).
- *
- * `null` ON A REFUSED READ, NEVER `[]`: an empty timeline would read every outstanding `answer:` label on
- * it as bare, which is the false-positive direction a refused read must not produce (`readCommitShas`'s
- * own rule, applied here).
- * @param number the row's or pull request's number
- * @param run how `gh` is run, `defaultRun` by default
- */
-export function readRowTimeline(number: number, run: (args: string[]) => string = defaultRun): { event: string; label?: { name: string; }; actor?: string; id?: number; created_at: string; }[] | null {
-  try {
-    return codeHostRows().rowTimelineOf({ repo: repoNow(), number, run });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * One order: tell `claimant` that `answered`'s question on `row` was answered, with where the answer is.
- * @param row the row or pull request the question was on
- * @param claimant the session that claimed the row and is told
- * @param given the answer's author, the removal and the answering comment, from `answersGiven`
- */
-function answerGivenOrder(row: any, claimant: string, given: ReturnType<typeof answersGiven>[number]) {
-  const { answered, removedAt, removedBy, commentId } = given;
-  const where = commentId === null
-    ? `${removedBy ?? "the account that removed it"} posted no comment before removing it, so read the row's most recent comments`
-    : `the answer is comment ${commentId}, the newest by ${removedBy} at or before the removal -- \`gh api repos/${repoNow()}/issues/comments/${commentId} --jq .body\``;
-  return {
-    session: claimant,
-    cause: "answer-given",
-    subject: `row-${subjectRef(row.repoKey, row.number)}`,
-    discriminator: `${answered}/${removedAt}`,
-    prompt: `${subjectMention(row)}: YOUR QUESTION WAS ANSWERED. \`${ANSWER_PREFIX}${answered}\` was removed at ${removedAt} by ${removedBy ?? "an unknown account"}, `
-      + `and removing it IS ${answered}'s answer -- ${where}.\n`
-      + "Act on it: the row is yours again, and nothing else will tell you it moved.",
-    causeKey: `${claimant}/answer-given/row-${subjectRef(row.repoKey, row.number)}/${answered}/${removedAt}`,
-  };
-}
-
+import { readRowTimeline } from "../cause-parts/answer-given-orders.ts";
+export { answerGivenOrders, answerGivenOrdersOrNone, readRowTimeline } from "../cause-parts/answer-given-orders.ts";
 export const bareAnswerOrdersOrNone = (orders: ReturnType<typeof bareAnswerLabelOrders> | undefined) => orders ?? [];
 
 /**
@@ -620,7 +428,7 @@ function bareAnswerLabelOrdersForRow(row: any, run: (args: string[]) => string, 
   const orders = [];
   for (const owed of owedSessions) {
     const bare = bareAnswerLabel(timeline, owed, nowMs);
-    if (bare) orders.push(bareAnswerLabelOrder(row, holder, owed, bare.labelledAt));
+    if (bare) orders.push(bareAnswerLabelOrder({ row, holder, owed, labelledAt: bare.labelledAt }));
   }
   return orders;
 }
@@ -628,18 +436,22 @@ function bareAnswerLabelOrdersForRow(row: any, run: (args: string[]) => string, 
 /**
  * One order: wake `holder` because `owed`'s `answer:` label has nothing said on `row` since `labelledAt`.
  */
-function bareAnswerLabelOrder(row: any, holder: string, owed: string, labelledAt: string) {
-  const subject = isPullRequest(row) ? "pull request" : "row";
+function bareAnswerLabelOrder({ row, holder, owed, labelledAt }: { row: any; holder: string; owed: string; labelledAt: string; }) {
   return {
     session: holder,
     cause: "answer-label-unexplained",
     subject: `row-${subjectRef(row.repoKey, row.number)}`,
     discriminator: `${owed}/${labelledAt}`,
-    prompt: `${subjectMention(row)} carries \`${ANSWER_PREFIX}${owed}\`, applied at ${labelledAt}, with `
-      + `NOTHING posted on this ${subject} since -- so ${owed} cannot tell a real question from a label `
-      + "applied out of habit or by mistake (#2711).\n"
-      + `POST THE QUESTION ${owed} is meant to answer, or remove the label if it no longer applies -- `
-      + "leaving it as it is asks the addressee to clear a label that means nothing.",
+    prompt: bareAnswerPrompt(row, owed, labelledAt),
     causeKey: `${holder}/answer-label-unexplained/row-${subjectRef(row.repoKey, row.number)}/${owed}/${labelledAt}`,
   };
+}
+
+function bareAnswerPrompt(row: any, owed: string, labelledAt: string): string {
+  const subject = isPullRequest(row) ? "pull request" : "row";
+  return `${subjectMention(row)} carries \`${ANSWER_PREFIX}${owed}\`, applied at ${labelledAt}, with `
+    + `NOTHING posted on this ${subject} since -- so ${owed} cannot tell a real question from a label `
+    + "applied out of habit or by mistake (#2711).\n"
+    + `POST THE QUESTION ${owed} is meant to answer, or remove the label if it no longer applies -- `
+    + "leaving it as it is asks the addressee to clear a label that means nothing.";
 }

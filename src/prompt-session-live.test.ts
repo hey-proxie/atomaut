@@ -88,7 +88,7 @@ test("a live order says how many orders queued before it are still to come, so t
 
 test("an order whose text cannot be built is reported as a refused prompt, not thrown", () => {
   const unbuildable = { toString: () => { throw new Error("no roster"); } } as unknown as string;
-  const { report } = promptWithContext(() => "", "liaison", unbuildable, { sleep: () => {}, contextRoot: scratch });
+  const { report } = promptWithContext(() => "", { label: "liaison", text: unbuildable }, { sleep: () => {}, contextRoot: scratch });
   assert.equal(report, `${PROMPT_REFUSED_PREFIX}no roster`);
 });
 

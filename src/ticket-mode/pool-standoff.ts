@@ -14,7 +14,7 @@ import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { type PlannerDecision } from "./queue/standoff-types.ts";
 import { type Decided, decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "./queue/queue-standoff.ts";
 import { logHas } from "./queue/run-log.ts";
-import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock, type ReviewerPort, type ReviewState } from "./reviewer-port.ts";
+import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock, type Look, type ReviewerPort, type ReviewState } from "./reviewer-port.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
 import { parseStandoffDecision } from "./standoff-decision.ts";
@@ -93,33 +93,77 @@ type RefusedBlock = Readonly<{ at: number; over?: string }>;
  * @param seams.keepAsk keeps the refused verdict's text
  * @param seams.markRefusedOver marks a refusal over a block at an earlier commit
  */
-export async function recordRefusedRereview(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, { repliesSince, keepAsk, markRefusedOver }: RefusalSeams): Promise<void> {
+export async function recordRefusedRereview(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, seams: RefusalSeams): Promise<void> {
   const { head } = state;
   const block = await refusedBlockOf({ ctx, reviewer }, url, state);
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
   if (block === null || look === undefined) return;
-  const ref = { pr: url, head };
-  const held = heldBy(ctx, url);
-  const began = { url, head, since: look.at };
-  const mark = (): void => { if (block.over !== undefined) markRefusedOver(block.over); };
-  if (wasRecorded(ctx, held, began)) {
-    if (block.over !== undefined && refusedNotConvincedSince(reviewer, ref, look.at)) mark();
-    return;
-  }
-  const refused = refusedVerdictOf(reviewer, ref, look.at);
-  if (refused === null || !recordsNow(block, refused.verdict, held)) return;
-  const said = await repliesSince(block.at);
+  await recordRefusal({ ctx, reviewer, url, state, block, look, seams });
+}
+
+/** A re-review of a blocked head that was looked at, with what the sweep knows of it. */
+type Pending = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; block: RefusedBlock; look: Look; seams: RefusalSeams }>;
+
+/** The refused verdict of a re-review that is to be recorded, with the run that holds the pull request and the re-review's replies. */
+type Found = Readonly<{ refused: Readonly<{ text: string; verdict: Verdict }>; held: Entry | undefined; began: ReReview; said: readonly Reply[] }>;
+
+/**
+ * Record the refused re-review of `rereview` once, when the door refused its verdict and the worker's replies can be read.
+ * @param rereview what the sweep knows of the re-review
+ */
+async function recordRefusal(rereview: Pending): Promise<void> {
+  const held = heldBy(rereview.ctx, rereview.url);
+  const began = { url: rereview.url, head: rereview.state.head, since: rereview.look.at };
+  if (wasRecorded(rereview.ctx, held, began)) return markIfNotConvinced(rereview);
+  const refused = refusedVerdictOf(rereview.reviewer, { pr: rereview.url, head: rereview.state.head }, rereview.look.at);
+  if (refused === null || !recordsNow(rereview.block, refused.verdict, held)) return;
+  const said = await rereview.seams.repliesSince(rereview.block.at);
   if (said === null) return;
-  keepAsk(refused.text);
-  ctx.refusedHeads.add(memoOf(began));
-  if (held === undefined && recordedOnPull(said, look.at)) return mark();
+  await recordAnswered(rereview, { refused, held, began, said });
+}
+
+/**
+ * Mark the head's look over an earlier block, when the door's refusal over it is a not-convinced one.
+ * @param rereview what the sweep knows of the re-review
+ */
+function markIfNotConvinced(rereview: Pending): void {
+  if (rereview.block.over !== undefined && refusedNotConvincedSince(rereview.reviewer, { pr: rereview.url, head: rereview.state.head }, rereview.look.at)) markBlockOver(rereview);
+}
+
+/**
+ * Keep the refused verdict's text and record the re-review, unless a comment on the pull request says it was recorded already.
+ * @param rereview what the sweep knows of the re-review
+ * @param found the refused verdict, the run that holds the pull request, and the replies
+ */
+async function recordAnswered(rereview: Pending, found: Found): Promise<void> {
+  rereview.seams.keepAsk(found.refused.text);
+  rereview.ctx.refusedHeads.add(memoOf(found.began));
+  if (found.held === undefined && recordedOnPull(found.said, rereview.look.at)) return markBlockOver(rereview);
+  await recordNew(rereview, found);
+}
+
+/**
+ * Log the re-review as recorded, on the run that holds the pull request and on the pull request, and mark the look.
+ * @param rereview what the sweep knows of the re-review
+ * @param found the refused verdict, the run that holds the pull request, and the replies
+ */
+async function recordNew(rereview: Pending, found: Found): Promise<void> {
+  const { held, refused, said } = found;
   const replies = said.filter(({ text }) => !isRereviewComment(text));
   const reply = replies.length === 0 ? null : replies.map(({ text }) => text.trim()).join("\n\n").slice(-REPLIES_KEPT);
-  log(`${url}: the re-review at ${head.slice(0, 8)} ended ${ENDED_AS[refused.verdict]}; recorded`);
-  const blockAt = block.over === undefined ? {} : { blockAt: block.over };
-  if (held !== undefined) update(ctx, (queue) => recordRereview(queue, held.ticket.key, { url, head, ...blockAt, review: blockTextOf(state), verdict: refused.verdict, reasons: refused.text, reply, decisions: look.decided ?? null }, ctx.now()));
-  await commentRefused(ctx, url, rereviewComment({ head, ...blockAt }, refused.verdict, refused.text));
-  mark();
+  log(`${rereview.url}: the re-review at ${rereview.state.head.slice(0, 8)} ended ${ENDED_AS[refused.verdict]}; recorded`);
+  const blockAt = rereview.block.over === undefined ? {} : { blockAt: rereview.block.over };
+  if (held !== undefined) update(rereview.ctx, (queue) => recordRereview(queue, held.ticket.key, { url: rereview.url, head: rereview.state.head, ...blockAt, review: blockTextOf(rereview.state), verdict: refused.verdict, reasons: refused.text, reply, decisions: rereview.look.decided ?? null }, rereview.ctx.now()));
+  await commentRefused(rereview.ctx, rereview.url, rereviewComment({ head: rereview.state.head, ...blockAt }, refused.verdict, refused.text));
+  markBlockOver(rereview);
+}
+
+/**
+ * Mark the head's look as refused over the block at its earlier commit, when the block is at one.
+ * @param rereview what the sweep knows of the re-review
+ */
+function markBlockOver(rereview: Pending): void {
+  if (rereview.block.over !== undefined) rereview.seams.markRefusedOver(rereview.block.over);
 }
 
 /**
@@ -158,14 +202,20 @@ const recordsNow = (block: RefusedBlock, verdict: Verdict, held: Entry | undefin
  * @param comment the record to post
  */
 async function commentRefused(ctx: PoolContext, url: string, comment: string): Promise<void> {
-  const { codeHost, refusedHeads } = ctx;
-  if (codeHost.commentOnPull === undefined) {
-    if (!refusedHeads.has("no-commentOnPull")) log("the code host cannot comment on a pull request, so a refused re-review is recorded in the run's log alone");
-    refusedHeads.add("no-commentOnPull");
-    return;
-  }
+  const { codeHost } = ctx;
+  if (codeHost.commentOnPull === undefined) return noteNoCommentOnPull(ctx);
   const commented = await attemptAsync(() => codeHost.commentOnPull?.(url, comment));
   if (!commented.ok) log(`${url}: the result of the refused re-review could not be commented on the pull request (${messageOf(commented.error).split("\n")[0]}); it is in the run's log`);
+}
+
+/**
+ * Say once in the log that the code host cannot comment on a pull request, and mark it said.
+ * @param ctx the pool
+ */
+function noteNoCommentOnPull(ctx: PoolContext): void {
+  const { refusedHeads } = ctx;
+  if (!refusedHeads.has("no-commentOnPull")) log("the code host cannot comment on a pull request, so a refused re-review is recorded in the run's log alone");
+  refusedHeads.add("no-commentOnPull");
 }
 
 /** Whether the door refused a verdict of the `reviewer` for `ref` that was written since `since`: the head is then the stand-off's, and no unposted verdict of it (HEY-145). */
@@ -185,15 +235,32 @@ export const refusedNotConvincedSince = (reviewer: ReviewerPort, ref: { pr: stri
  */
 function refusedVerdictOf(reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): { text: string; verdict: Verdict } | null {
   const file = reviewer.verdictFileOf(ref);
-  if (file === null || !basename(file).startsWith(REFUSED_PREFIX)) return null;
+  return file === null || !basename(file).startsWith(REFUSED_PREFIX) ? null : readRefusedVerdict(file, since);
+}
+
+/**
+ * The verdict in a refused verdict file written since `since`, or null when it is unreadable, too old, or carries none.
+ * @param file the refused verdict file
+ * @param since when the re-review began
+ */
+function readRefusedVerdict(file: string, since: number): { text: string; verdict: Verdict } | null {
   try {
-    if (statSync(file).mtimeMs < since) return null;
-    const text = readFileSync(file, "utf8");
-    const { verdict } = readVerdict(text);
-    return verdict === "unrecognised" || verdict === "none" ? null : { text, verdict };
+    return verdictWrittenSince(file, since);
   } catch {
     return null;
   }
+}
+
+/**
+ * The verdict in the file when it was written since `since` and carries one, else null.
+ * @param file the refused verdict file
+ * @param since when the re-review began
+ */
+function verdictWrittenSince(file: string, since: number): { text: string; verdict: Verdict } | null {
+  if (statSync(file).mtimeMs < since) return null;
+  const text = readFileSync(file, "utf8");
+  const { verdict } = readVerdict(text);
+  return verdict === "unrecognised" || verdict === "none" ? null : { text, verdict };
 }
 
 /**
@@ -279,7 +346,14 @@ export async function settlePlannerRound(ctx: PoolContext, entry: Entry, attachA
  */
 function decisionOf(dir: string): PlannerDecision | string {
   const path = join(dir, STANDOFF_DECISION_FILE);
-  if (!existsSync(path)) return `the planner's round wrote no ${STANDOFF_DECISION_FILE}`;
+  return existsSync(path) ? parsedDecision(path) : `the planner's round wrote no ${STANDOFF_DECISION_FILE}`;
+}
+
+/**
+ * The decision the file holds, or why it cannot be read.
+ * @param path the decision file
+ */
+function parsedDecision(path: string): PlannerDecision | string {
   try {
     return parseStandoffDecision(readFileSync(path, "utf8"), path);
   } catch (err) {

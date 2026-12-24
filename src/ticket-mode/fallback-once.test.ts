@@ -53,7 +53,7 @@ test("A11-490: only the start the board queued with a fresh agent is told of it,
 });
 
 test("A11-490: the board's requeues carry the fallbacks taken, and a person's Retry starts the ticket with none", () => {
-  const ended = finish(replace(running(), "NBF-1", (entry) => ({ ...entry, fallbacks: ["no-outcome"], review: [PR] })), "NBF-1", { kind: "no-outcome" }, 900);
+  const ended = finish(replace(running(), "NBF-1", (entry) => ({ ...entry, fallbacks: ["no-outcome"], review: [PR] })), "NBF-1", { outcome: { kind: "no-outcome" }, now: 900 });
   assert.equal(find(retry(ended, "NBF-1", 1_000), "NBF-1")!.fallbacks, undefined, "a person's Retry");
   for (const why of ["crash-retry", "network-recovered", "rerouted", "replan"] as const) assert.deepEqual(find(retry(ended, "NBF-1", 1_000, why), "NBF-1")!.fallbacks, ["no-outcome"], why);
   assert.deepEqual(reviewRound(find(ended, "NBF-1")!, [PR], 1_000).fallbacks, ["no-outcome"], "a review round");

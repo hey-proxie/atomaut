@@ -52,13 +52,13 @@ test("GET /api/health answers the instance's health view, read fresh on every re
   let reads = 0;
   const viewAt = (p99Ms: number): HealthView => ({ loop: { board: { ...READING, p99Ms } }, blocking: SITES.slice(0, 3), measured: measuredOver({ ...READING, p99Ms }), githubCalls: GH_CALLS });
   const board = boardWith(() => { reads += 1; return viewAt(reads); });
-  assert.deepEqual(await board.api("GET", "/api/health", {}), [200, viewAt(1)]);
-  const [, again] = await board.api("GET", "/api/health", {});
+  assert.deepEqual(await board.api("GET", "/api/health", { body: {} }), [200, viewAt(1)]);
+  const [, again] = await board.api("GET", "/api/health", { body: {} });
   assert.equal((again as HealthView).loop.board.p99Ms, 2);
 });
 
 test("a board made without health does not serve the route, as an instance from before it", async () => {
-  assert.deepEqual(await boardWith().api("GET", "/api/health", {}), [404, { error: "no route GET /api/health" }]);
+  assert.deepEqual(await boardWith().api("GET", "/api/health", { body: {} }), [404, { error: "no route GET /api/health" }]);
 });
 
 test("an interval override is a whole number of ms above 0 in ATOMAUT_<name>, and anything else keeps the constant", () => {

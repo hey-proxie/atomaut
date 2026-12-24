@@ -98,14 +98,19 @@ function dialogPrompt(pane: string): PanePrompt | null {
   if (read === null) return null;
   const { dialog, paragraph, above } = read;
   const firstLine = paragraph[0].slice(0, FIRST_LINE_CHARS);
-  const asked = paragraph.findIndex((line) => QUESTION.test(line));
-  if (asked >= 0) {
-    const { boxed, ...what } = whatIsAsked(above, paragraph.slice(0, asked));
-    const declinable = dialog.choices.some((choice) => NO_CHOICE_ESC.test(choice)) || (boxed && dialog.choices.some((choice) => NO_CHOICE.test(choice)));
-    if (declinable) return { kind: "safety", ...what, firstLine };
-  }
+  const safety = safetyPromptOf(read, firstLine);
+  if (safety !== null) return safety;
   const box = dialogBox(above);
   return trustPrompt([...box, ...paragraph]) ?? { kind: "unrecognised", firstLine, text: [...box, ...paragraph, ...dialog.choices].join("\n").slice(0, DIALOG_TEXT_CHARS) };
+}
+
+function safetyPromptOf(read: NonNullable<ReturnType<typeof readDialogLines>>, firstLine: string): PanePrompt | null {
+  const { dialog, paragraph, above } = read;
+  const asked = paragraph.findIndex((line) => QUESTION.test(line));
+  if (asked < 0) return null;
+  const { boxed, ...what } = whatIsAsked(above, paragraph.slice(0, asked));
+  const declinable = dialog.choices.some((choice) => NO_CHOICE_ESC.test(choice)) || (boxed && dialog.choices.some((choice) => NO_CHOICE.test(choice)));
+  return declinable ? { kind: "safety", ...what, firstLine } : null;
 }
 
 /**
@@ -220,12 +225,16 @@ function blocksOf(above: readonly string[]): Block[] {
   let blanks = 0;
   for (const line of above) {
     if (RULE.test(line) && open !== undefined && blanks <= 1) open.ruled = true;
-    if (line === "" || isFrame(line) || RULE.test(line)) blocks.push({ lines: [], ruled: false });
-    else blocks[blocks.length - 1].lines.push(line);
-    blanks = line === "" ? blanks + 1 : 0;
-    if (line !== "") open = blocks[blocks.length - 1].lines.length > 0 ? blocks[blocks.length - 1] : undefined;
+    ({ open, blanks } = takeBlockLine({ blocks, line, open, blanks }));
   }
   return blocks.filter((block) => block.lines.length > 0);
+}
+
+function takeBlockLine({ blocks, line, open, blanks }: { blocks: Block[]; line: string; open: Block | undefined; blanks: number }): { open: Block | undefined; blanks: number } {
+  if (line === "" || isFrame(line) || RULE.test(line)) blocks.push({ lines: [], ruled: false });
+  else blocks[blocks.length - 1].lines.push(line);
+  const current = blocks[blocks.length - 1];
+  return { open: line === "" ? open : (current.lines.length > 0 ? current : undefined), blanks: line === "" ? blanks + 1 : 0 };
 }
 
 /**
@@ -250,11 +259,15 @@ function askedDir(lines: readonly string[]): string | null {
   const inline = NEW_DIRECTORY.exec(lines[heading])?.[1].trim() ?? "";
   if (inline !== "") parts.push(inline);
   for (const line of lines.slice(heading + 1)) {
-    if (line === "" && parts.length === 0) continue;
-    if (line === "" || /\s/.test(line) || isFrame(line)) break;
-    parts.push(line);
+    if (directoryStep(line, parts.length) === "take") parts.push(line);
+    else if (directoryStep(line, parts.length) === "stop") break;
   }
   return parts.length === 0 ? null : parts.join("");
+}
+
+function directoryStep(line: string, taken: number): "skip" | "take" | "stop" {
+  if (line === "" && taken === 0) return "skip";
+  return line === "" || /\s/.test(line) || isFrame(line) ? "stop" : "take";
 }
 
 const GUARD_ADVICE = 'Guard variable paths with ${VAR:?}, for example rm -rf "${DIR:?}/x", run it again that way, and carry on.';

@@ -43,16 +43,16 @@ const NO_TRANSCRIPTS = join(tmpdir(), "a11y-2688-no-transcripts");
 const FAKE_HEAD = "d".repeat(40);
 const FAKE_CHECKOUT = { git: () => `${FAKE_HEAD}\n`, exists: () => true, link: () => null, root: "/fake-reviews", repoRoot: "/fake-primary" };
 const deliver: typeof settlingDeliver = (...args) => {
-  const [orders, agents, roster, deps] = args;
-  return settlingDeliver(orders, agents, roster, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps, sleep: noSettle });
+  const [orders, { agents, roster }, deps] = args;
+  return settlingDeliver(orders, { agents, roster }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps, sleep: noSettle });
 };
 const deliverHandoffs: typeof settlingDeliverHandoffs = (...args) => {
-  const [handoffs, agents, roster, deps] = args;
-  return settlingDeliverHandoffs(handoffs, agents, roster, { contextRoot: NO_TRANSCRIPTS, ...deps, sleep: noSettle });
+  const [handoffs, seats, deps] = args;
+  return settlingDeliverHandoffs(handoffs, seats, { contextRoot: NO_TRANSCRIPTS, ...deps, sleep: noSettle });
 };
 const clearThenPrompt: typeof settlingClearThenPrompt = (...args) => {
-  const [run, label, text, options] = args;
-  return settlingClearThenPrompt(run, label, text, { contextRoot: NO_TRANSCRIPTS, ...options, sleep: noSettle });
+  const [run, order, options] = args;
+  return settlingClearThenPrompt(run, order, { contextRoot: NO_TRANSCRIPTS, ...options, sleep: noSettle });
 };
 
 function assertCacheReadFromTranscript(): void {
@@ -90,14 +90,14 @@ const agents = (labels: string[]) => labels.map((label) => ({ label, status: "id
 
 function assertPromptedWithoutClear(label: string): void {
   const recording = recorder();
-  assert.equal(clearThenPrompt(recording.run, label, "the check failed", { sender: "worker-5" }), null);
+  assert.equal(clearThenPrompt(recording.run, { label, text: "the check failed" }, { sender: "worker-5" }), null);
   assert.deepEqual(recording.cleared(), [], `${label} was not cleared`);
   assert.equal(recording.typed().length, 1, `${label}: the text was typed`);
 }
 
 function assertClearedFirstWhenPrompted(label: string): void {
   const recording = recorder();
-  assert.equal(clearThenPrompt(recording.run, label, "a ruling", { sender: "worker-5" }), null);
+  assert.equal(clearThenPrompt(recording.run, { label, text: "a ruling" }, { sender: "worker-5" }), null);
   assert.deepEqual(recording.cleared(), [label], `${label} was cleared`);
   assert.equal(recording.typed()[0], `${label}: /clear`, `${label}: first`);
 }
@@ -122,8 +122,8 @@ test("#2483 the predicate: an instance by either reader is one; every standing s
 test("#2483 deliver: an order to a spawned worker or a reviewer instance sends no /clear, and the line says so", () => {
   const recording = recorder();
   const ledgerRecords: [string, boolean | undefined][] = [];
-  const record = (key: string, _who?: string, { noClear }: { noClear?: boolean; } = {}) => ledgerRecords.push([key, noClear]);
-  const got = deliver(INSTANCES.map(order), agents(INSTANCES), ROSTER, { run: recording.run, record });
+  const record = (key: string, { noClear }: { noClear?: boolean; } = {}) => ledgerRecords.push([key, noClear]);
+  const got = deliver(INSTANCES.map(order), { agents: agents(INSTANCES), roster: ROSTER }, { run: recording.run, record });
   assert.deepEqual(got.refused, [], `all delivered: ${JSON.stringify(got)}`);
   assert.deepEqual(ledgerRecords, INSTANCES.map((s) => [`${s}/changes-requested/pr-2456/k`, true]), "the ledger is told no clear was sent");
   assert.deepEqual(recording.cleared(), [], "no /clear reached any instance");
@@ -140,8 +140,7 @@ function assertClearedBeforeOrder(typed: string[], label: string): void {
 test("#2483 deliver CONTROL: ceo, product-manager, orchestrator and worker-tooling are still cleared, before their order", () => {
   const recording = recorder();
   const ledgerRecords: (boolean | undefined)[] = [];
-  const got = deliver(STANDING.map(order), agents(STANDING), ROSTER,
-    { run: recording.run, record: (_key: string, _who?: string, { noClear }: { noClear?: boolean; } = {}) => ledgerRecords.push(noClear) });
+  const got = deliver(STANDING.map(order), { agents: agents(STANDING), roster: ROSTER }, { run: recording.run, record: (_key: string, { noClear }: { noClear?: boolean; } = {}) => ledgerRecords.push(noClear) });
   assert.deepEqual(got.refused, []);
   assert.deepEqual(ledgerRecords, STANDING.map(() => false), "and the ledger is told a clear WAS sent");
   assert.deepEqual(recording.cleared(), STANDING, "each was cleared");
@@ -154,12 +153,12 @@ test("#2483 a queued handoff to a spawned worker is delivered without a clear; o
   const handoff = (session: string) =>
     [{ id: `handoff/${session}/0001`, session, prompt: "the check failed", queuedAt: now - 60_000 }];
   const inst = recorder();
-  const out = deliverHandoffs(handoff("worker-4"), agents(["worker-4"]), ROSTER, { run: inst.run, now });
+  const out = deliverHandoffs(handoff("worker-4"), { agents: agents(["worker-4"]), roster: ROSTER }, { run: inst.run, now });
   assert.equal(out.ids.length, 1, "it landed");
   assert.deepEqual(inst.cleared(), []);
   assert.equal(inst.typed().length, 1);
   const ceo = recorder();
-  assert.equal(deliverHandoffs(handoff("ceo"), agents(["ceo"]), ROSTER, { run: ceo.run, now }).ids.length, 1);
+  assert.equal(deliverHandoffs(handoff("ceo"), { agents: agents(["ceo"]), roster: ROSTER }, { run: ceo.run, now }).ids.length, 1);
   assert.deepEqual(ceo.cleared(), ["ceo"], "the control: a standing seat's queued order is cleared");
 });
 
@@ -227,11 +226,11 @@ test("#2483 prompt:session to a reviewer instance sends no /clear and does not c
 test("#2483 the ledger line records no-clear after the recipient, and the key and the dedupe are untouched", () => {
   const at = Date.now();
   const key = "worker-4/changes-requested/k";
-  assert.equal(ledgerLine(at, key, undefined, { noClear: true }), `${at}\t${key}\t\tno-clear\n`);
-  assert.equal(ledgerLine(at, key, "worker-9", { noClear: true }), `${at}\t${key}\tworker-9\tno-clear\n`);
+  assert.equal(ledgerLine(at, key, { noClear: true }), `${at}\t${key}\t\tno-clear\n`);
+  assert.equal(ledgerLine(at, key, { recipient: "worker-9", noClear: true }), `${at}\t${key}\tworker-9\tno-clear\n`);
   assert.equal(ledgerLine(at, key), `${at}\t${key}\n`, "the ordinary line is unchanged");
   assert.equal(ledgerKeyOf(`${key}\t\tno-clear`), key);
-  const read = readLedger("x", (() => ledgerLine(at, key, undefined, { noClear: true })) as never, at);
+  const read = readLedger("x", { read: (() => ledgerLine(at, key, { noClear: true })) as never, now: at });
   assert.deepEqual([...read], [key], "the reader still counts it as one delivered cause");
 });
 
@@ -335,8 +334,8 @@ test("#2688 clearBeforeOrder passes a refused /compact through, and the caller s
 function assertCompactedBeforeOrder(dir: string): void {
   const recording = recorder();
   const ledgerRecords: [string, boolean | undefined][] = [];
-  const record = (key: string, _who?: string, { noClear }: { noClear?: boolean; } = {}) => ledgerRecords.push([key, noClear]);
-  const got = deliver([order("worker-11")], agents(["worker-11"]), ROSTER, { run: recording.run, record, contextRoot: dir });
+  const record = (key: string, { noClear }: { noClear?: boolean; } = {}) => ledgerRecords.push([key, noClear]);
+  const got = deliver([order("worker-11")], { agents: agents(["worker-11"]), roster: ROSTER }, { run: recording.run, record, contextRoot: dir });
   assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
   assertCompactThenOrder(recording.typed());
   assert.deepEqual(recording.cleared(), [], "never a /clear");
@@ -361,7 +360,7 @@ test("#2688 deliver: an over-threshold instance is compacted before its order; a
 
 function assertCompactedNotClearedBeforeText(dir: string): void {
   const recording = recorder();
-  assert.equal(clearThenPrompt(recording.run, "reviewer-2456", "the check failed", { sender: "worker-5", contextRoot: dir }), null);
+  assert.equal(clearThenPrompt(recording.run, { label: "reviewer-2456", text: "the check failed" }, { sender: "worker-5", contextRoot: dir }), null);
   assert.deepEqual(recording.cleared(), []);
   assert.equal(recording.typed()[0], "reviewer-2456: /compact");
   assert.equal(recording.typed().length, 2, "the compact, then the text");

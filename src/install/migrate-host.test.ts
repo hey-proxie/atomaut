@@ -131,8 +131,14 @@ test("a connector list with no Linear pattern stays in tickets.connectors, and n
 
 test("the backup is kept beside the host file, mode 0600, under the UTC time the move was made, before the new file replaces it", async () => {
   const calls: Array<[string, unknown, number]> = [];
-  const backup = writeHostFix("/home/agent/.agent-org/host.json", "old", "new", 0o644, new Date("2026-10-20T21:30:05.123Z"),
-    (path, body, mode) => { calls.push([path, body, mode]); });
+  const backup = writeHostFix("/home/agent/.agent-org/host.json", "old", {
+    after: "new",
+    mode: 0o644,
+    now: new Date("2026-10-20T21:30:05.123Z"),
+    write: (path, body, mode) => {
+      calls.push([path, body, mode]);
+    },
+  });
   assert.equal(backup, "/home/agent/.agent-org/host.json.before-providers-2026-10-20T21-30-05-123Z");
   assert.deepEqual(calls, [
     [backup, "old", 0o600],

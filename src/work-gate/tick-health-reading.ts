@@ -1,0 +1,23 @@
+/**
+ * The tick's own health, read from the cost file and the wake ledger: how long the tick takes and how many of its wakes overran, for the org-health reads.
+ */
+import { readFileSync } from "node:fs";
+import { stateEntryPath } from "../host-config.ts";
+import { TICK_COST_FILE, tickHealthOf, type TickHealth } from "../work-tick-health.ts";
+
+/**
+ * agent-org#1208: THE TICK WALL'S p50/p95 AND THE `tick-overran` WAKES OF THE LAST 24 h, from the cost file and the wake ledger the tick keeps beside each other. `null` is a cost
+ * file that could not be read (a stated unknown, never a clean window); an unreadable ledger leaves the wakes "not read", never 0.
+ */
+export function tickHealthNow(): TickHealth | null {
+  const text = (path: string): string | null => {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      return null;
+    }
+  };
+  const costText = text(stateEntryPath(TICK_COST_FILE));
+  if (costText === null) return null;
+  return tickHealthOf({ costText, ledgerText: text(stateEntryPath("wake-ledger")), now: Date.now() });
+}

@@ -32,16 +32,20 @@ const isAccount = (login: string, reviewer: string): boolean => login === review
  * A stacked pull request rebased onto main after the one below it merged has a new head with the same patch. The verdict door refuses a second review at an equal patch, so a reviewer started for that head can only end refused, and the board read that as a reviewer with no verdict and started another. This reads the same fact the door reads, from the same places, so the board and the door cannot disagree.
  * @param url the pull request's address
  * @param head the commit the pull request is at
- * @param reviewer the account whose verdict is read
- * @param gh the runner that executes `gh` asynchronously
- * @param patchIdOf the way to read the patch id of a diff
+ * @param options the account, the runner and the patch reader, each named below
+ * @param options.reviewer the account whose verdict is read
+ * @param options.run the runner that executes `gh` asynchronously
+ * @param options.patchIdOf the way to read the patch id of a diff
  */
-export async function readEqualPatchApproval(url: string, head: string, reviewer: string, gh: AsyncGh, patchIdOf: PatchIdOf): Promise<EqualPatchApproval | "none" | null> {
+export async function readEqualPatchApproval(url: string, head: string, { reviewer, run, patchIdOf }: EqualPatchReads): Promise<EqualPatchApproval | "none" | null> {
   const pull = pullOf(url);
   if (pull === null) return null;
   const ask = { repository: `${pull.owner}/${pull.repo}`, number: pull.number, head, reviewer };
-  return readApprovalOrNull(ask, gh, patchIdOf);
+  return readApprovalOrNull(ask, run, patchIdOf);
 }
+
+/** What {@link readEqualPatchApproval} is asked besides the pull request's address and head: the reviewer's account, the runner and the patch reader. */
+type EqualPatchReads = { reviewer: string; run: AsyncGh; patchIdOf: PatchIdOf };
 
 /** What `readEqualPatchApproval` asks: the pull request `number` of `repository`, its `head` commit and the `reviewer` account. */
 type Ask = { repository: string; number: number; head: string; reviewer: string };

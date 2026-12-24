@@ -89,12 +89,20 @@ export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: strin
   const waiting = waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
   const asked = namedWhenStop(entry, once(askedReason(entry, now)));
+  return reasonOfAsked({ entry, asked, once });
+}
+
+function reasonOfAsked({ entry, asked, once }: { entry: ViewEntry; asked: string | null; once: (text: string | null) => string | null }): Readonly<{ line: string | null; question: string | null }> {
   const rereviewing = rereviewingLine(entry);
   if (rereviewing !== null) return { line: rereviewing, question: asked };
   const first = needsYouFirstLine(entry, asked);
   if (first !== null) return first;
   const answer = pullAnswer(entry);
   if (answer !== null) return { line: answerLine(entry, answer), question: asked };
+  return reasonOfRest({ entry, asked, once });
+}
+
+function reasonOfRest({ entry, asked, once }: { entry: ViewEntry; asked: string | null; once: (text: string | null) => string | null }): Readonly<{ line: string | null; question: string | null }> {
   const asking = entry.handedBack !== undefined && entry.outcome?.kind === "needs-human" ? namedWhenStop(entry, once(entry.outcome.reason ?? null)) : null;
   const completed = completedLine(entry);
   if (completed !== null) return { line: ticketChangeLine(entry) ?? completed, question: asking ?? asked };
@@ -241,7 +249,6 @@ function completedEarlyLine(entry: ViewEntry): string {
  * @param now the time the card is drawn at, in milliseconds, when given
  */
 function askedReason(entry: ViewEntry, now?: number): string | null {
-  const outcome = entry.outcome;
   const note = workingNote(entry, now);
   const resumed = resumeLine(entry);
   if (entry.handedBack) return entry.handedBack;
@@ -251,6 +258,10 @@ function askedReason(entry: ViewEntry, now?: number): string | null {
   if (allowance !== null) return allowance;
   if (note !== null && !note.stalled) return resumed === null ? note.text : `${resumed}; ${note.text}`;
   if (resumed !== null) return resumed;
+  return outcomeAsked(entry.outcome);
+}
+
+function outcomeAsked(outcome: ViewEntry["outcome"]): string | null {
   if (outcome === undefined) return null;
   if (outcome.kind === "wrong-repo") return `Belongs in: ${outcome.where}`;
   if (outcome.kind === "no-outcome") return "Stopped without writing an outcome";

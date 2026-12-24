@@ -155,7 +155,7 @@ async function answerTextAsync(run: AsyncGh, query: string): Promise<string> {
  * @param repositories the repositories, each as `owner/name`
  * @param run the `gh` runner the query goes through
  */
-export const readMergeFlows = (repositories: readonly string[], run: Gh): Readonly<Record<string, MergeFlow | null>> => readAliased(repositories, FLOW_FIELDS, flowOf, run);
+export const readMergeFlows = (repositories: readonly string[], run: Gh): Readonly<Record<string, MergeFlow | null>> => readAliased(repositories, FLOW_FIELDS, { read: flowOf, run });
 
 /**
  * One repository's answer as a merge flow, or null when it says neither whether auto-merge is allowed nor a default branch (a repository GitHub could not read).
@@ -172,13 +172,14 @@ function flowOf(answer: any): MergeFlow | null {
  * GitHub would not read, an answer `read` refuses, and every one of them when the call fails.
  * @param repositories the repositories, each as `owner/name`
  * @param fields the fields asked of each repository
- * @param read turns one repository's answer into its value, or null when it refuses it
- * @param run the `gh` runner the query goes through
+ * @param options the reader of one repository's answer and the `gh` runner the query goes through, each named below
+ * @param options.read turns one repository's answer into its value, or null when it refuses it
+ * @param options.run the `gh` runner the query goes through
  */
-function readAliased<T>(repositories: readonly string[], fields: string, read: (answer: any) => T | null, run: Gh): Readonly<Record<string, T | null>> {
+function readAliased<T>(repositories: readonly string[], fields: string, { read, run }: AliasedRead<T>): Readonly<Record<string, T | null>> {
   const { named, none } = aliasesOf<T>(repositories);
   if (named.length === 0) return none;
-  return orElse(() => answeredBy(named, none, dataOf(run, queryOf(named, fields)), read), none);
+  return orElse(() => answeredBy(named, { none, data: dataOf(run, queryOf(named, fields)), read }), none);
 }
 
 /** The repositories that are `owner/name`, with the parts, and the answer of each of `repositories` before any is read: null. */
@@ -190,14 +191,21 @@ function aliasesOf<T>(repositories: readonly string[]): { named: { repository: s
   return { named, none: Object.fromEntries(repositories.map((repository): [string, T | null] => [repository, null])) };
 }
 
+/** What {@link readAliased} is asked besides the repositories and their fields: the reader of one repository's answer and the `gh` runner. */
+type AliasedRead<T> = { read: (answer: any) => T | null; run: Gh };
+
+/** What {@link answeredBy} is asked besides the named repositories: every repository's null, the answer's `data` and the reader of one repository's answer. */
+type AnsweredBy<T> = { none: Record<string, T | null>; data: Record<string, unknown> | null; read: (answer: any) => T | null };
+
 /**
  * Each named repository's alias in `data`, read by `read`; every repository is null where the call gave no `data`.
  * @param named the repositories that are `owner/name`, with their parts
- * @param none every repository, each null
- * @param data the answer's `data`, or null when there is none
- * @param read turns one repository's answer into its value, or null when it refuses it
+ * @param options the answer and the readers, each named below
+ * @param options.none every repository, each null
+ * @param options.data the answer's `data`, or null when there is none
+ * @param options.read turns one repository's answer into its value, or null when it refuses it
  */
-function answeredBy<T>(named: readonly { repository: string }[], none: Record<string, T | null>, data: Record<string, unknown> | null, read: (answer: any) => T | null): Readonly<Record<string, T | null>> {
+function answeredBy<T>(named: readonly { repository: string }[], { none, data, read }: AnsweredBy<T>): Readonly<Record<string, T | null>> {
   return data === null ? none : { ...none, ...Object.fromEntries(named.map(({ repository }, n): [string, T | null] => [repository, read(data[`r${n}`])])) };
 }
 
@@ -216,7 +224,7 @@ export const readMergeFlow = (repository: string, run: Gh): MergeFlow | null => 
 export async function readMergeFlowAsync(repository: string, run: AsyncGh): Promise<MergeFlow | null> {
   const { named, none } = aliasesOf<MergeFlow>([repository]);
   if (named.length === 0) return null;
-  return orElseAsync(async () => answeredBy(named, none, await dataOfAsync(run, queryOf(named, FLOW_FIELDS)), flowOf)[repository] ?? null, null);
+  return orElseAsync(async () => answeredBy(named, { none, data: await dataOfAsync(run, queryOf(named, FLOW_FIELDS)), read: flowOf })[repository] ?? null, null);
 }
 
 /**
@@ -374,7 +382,7 @@ const listedByName = (repositories: readonly string[], read: Readonly<Record<str
  * @param run the `gh` runner the query goes through
  */
 export function readRepositoryFlows(repositories: readonly string[], run: Gh): Readonly<Record<string, ListedRepository | null>> {
-  return listedByName(repositories, readAliased(repositories, REPOSITORY_FIELDS, archivedFlowOf, run));
+  return listedByName(repositories, readAliased(repositories, REPOSITORY_FIELDS, { read: archivedFlowOf, run }));
 }
 
 /**
@@ -394,5 +402,5 @@ function archivedFlowOf(answer: any): { archived: boolean; flow: RepositoryFlow 
 export async function readRepositoryFlowsAsync(repositories: readonly string[], run: AsyncGh): Promise<Readonly<Record<string, ListedRepository | null>>> {
   const { named, none } = aliasesOf<{ archived: boolean; flow: RepositoryFlow }>(repositories);
   if (named.length === 0) return listedByName(repositories, none);
-  return orElseAsync(async () => listedByName(repositories, answeredBy(named, none, await dataOfAsync(run, queryOf(named, REPOSITORY_FIELDS)), archivedFlowOf)), listedByName(repositories, none));
+  return orElseAsync(async () => listedByName(repositories, answeredBy(named, { none, data: await dataOfAsync(run, queryOf(named, REPOSITORY_FIELDS)), read: archivedFlowOf })), listedByName(repositories, none));
 }

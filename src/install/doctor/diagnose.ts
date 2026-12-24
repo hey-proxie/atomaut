@@ -51,10 +51,10 @@ async function readServices(deps: DoctorDeps) {
   const { check: host, settings, noProject } = hostCheck(deps);
   const [launcher, herdr] = [deps.which("atomaut"), deps.which("herdr")];
   const instanceState = deps.serviceState("instance");
-  const instance = await serviceChecks("instance", settings?.port ?? 4747, instanceState, deps);
+  const instance = await serviceChecks("instance", settings?.port ?? 4747, { state: instanceState, deps });
   const boardFigures = await boardFiguresWhenRunning(instanceState, settings, deps);
   const herdrPlace = herdrPlaceOf(settings, instanceState, deps);
-  const ui = await serviceChecks("ui", settings?.uiPort ?? 4748, deps.serviceState("ui"), deps);
+  const ui = await serviceChecks("ui", settings?.uiPort ?? 4748, { state: deps.serviceState("ui"), deps });
   return { host, settings, noProject, launcher, herdr, instance, boardFigures, herdrPlace, ui };
 }
 

@@ -61,13 +61,13 @@ test("#3639 POSITIVE CONTROL: a stamped tree labels from its stamp and never rea
     { mode: "create", body: BODY_CLOSING("#1"), rest: [], err: () => {} });
   assert.equal(owner(), "product-manager");
   assert.deepEqual(reads, []);
-  assert.deepEqual(labelAfterCreate("create", [], owner()), [["fake-label", "session:product-manager", ""]]);
+  assert.deepEqual(labelAfterCreate("create", [], { owner: owner() }), [["fake-label", "session:product-manager", ""]]);
 });
 
 test("#3639 an unstamped tree + a row naming one owner -> that owner's label", () => {
   assert.equal(rowOwnerLabel(BODY_CLOSING("#1"), [], rowLabels), "ceo");
   const owner = ownerOfPr({ owner: () => null, rowLabels }, { mode: "create", body: BODY_CLOSING("#1"), rest: [], err: () => {} });
-  assert.deepEqual(labelAfterCreate("create", [], owner()), [["fake-label", "session:ceo", ""]]);
+  assert.deepEqual(labelAfterCreate("create", [], { owner: owner() }), [["fake-label", "session:ceo", ""]]);
 });
 
 test("#3639 the same owner on two rows is still one owner; a row named only in the title counts", () => {

@@ -328,8 +328,7 @@ const ndjson = (events: unknown[]) => () => events.map((e) => JSON.stringify(e))
 const live = (...names: string[]) => () => names;
 
 test("answered-and-claimed orders the claimant, with who removed the label and the comment that carries the answer", () => {
-  const orders = answerGivenOrders([claimedRow(3566, "worker-3566")], ndjson(answeredTimeline) as never, T0 + 60_000,
-    live("worker-3566")) as { session: string, cause: string, subject: string, causeKey: string, prompt: string }[];
+  const orders = answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(answeredTimeline) as never, nowMs: T0 + 60_000, agents: live("worker-3566") }) as { session: string, cause: string, subject: string, causeKey: string, prompt: string }[];
   assert.equal(orders.length, 1);
   const [order] = orders;
   assert.equal(order.session, "worker-3566", "the claimant, never the answerer");
@@ -342,18 +341,17 @@ test("answered-and-claimed orders the claimant, with who removed the label and t
 
 test("a removal with no earlier comment by the remover still orders, and says there is no comment to quote", () => {
   const silent = answeredTimeline.filter((e) => e.id !== 111 && e.id !== 333);
-  const [order] = answerGivenOrders([claimedRow(3566, "worker-3566")], ndjson(silent) as never, T0, live("worker-3566")) as { prompt: string }[];
+  const [order] = answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(silent) as never, nowMs: T0, agents: live("worker-3566") }) as { prompt: string }[];
   assert.match(order.prompt, /posted no comment before removing it/);
 });
 
 test("one answer is one order: the next tick re-builds the same key, and the ledger already holds it", () => {
-  const read = (at: number) => answerGivenOrders([claimedRow(3566, "worker-3566")], ndjson(answeredTimeline) as never, at,
-    live("worker-3566")) as { causeKey: string }[];
+  const read = (at: number) => answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(answeredTimeline) as never, nowMs: at, agents: live("worker-3566") }) as { causeKey: string }[];
   const first = read(T0 + 60_000), next = read(T0 + 25 * 60_000);
   assert.deepEqual(next.map((o) => o.causeKey), first.map((o) => o.causeKey), "byte-identical, which is what lets the ledger dedupe");
-  const delivered = readLedger("/ledger", (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, T0 + 25 * 60_000, new Set(JUDGMENT_CAUSES));
+  const delivered = readLedger("/ledger", { read: (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, now: T0 + 25 * 60_000, judgment: new Set(JUDGMENT_CAUSES) });
   assert.ok(delivered.has(first[0].causeKey), "25 minutes on, past a plain action cause's TTL: only the judgment TTL keeps it quiet");
-  assert.ok(!readLedger("/ledger", (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, T0 + 25 * 60_000, new Set()).has(first[0].causeKey),
+  assert.ok(!readLedger("/ledger", { read: (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, now: T0 + 25 * 60_000, judgment: new Set() }).has(first[0].causeKey),
     "as an ACTION cause it would be re-sent: the group is what makes this ONE order");
 });
 
@@ -363,7 +361,7 @@ test("the window closes before the ledger's TTL does, so a removal can never be 
   assert.ok(ANSWER_GIVEN_WINDOW_MS < JUDGMENT_TTL_MS);
   const past = T0 + ANSWER_GIVEN_WINDOW_MS + 1;
   const row = { ...claimedRow(3566, "worker-3566"), updatedAt: "2026-10-05T07:14:32Z" };
-  assert.deepEqual(answerGivenOrders([row], ndjson(answeredTimeline) as never, past, live("worker-3566")), []);
+  assert.deepEqual(answerGivenOrders({ openRows: [row], run: ndjson(answeredTimeline) as never, nowMs: past, agents: live("worker-3566") }), []);
   assert.deepEqual(answersGiven(answeredTimeline, "worker-3566", past), [], "and the pure reader agrees");
   assert.equal(answersGiven(answeredTimeline, "worker-3566", T0 + ANSWER_GIVEN_WINDOW_MS).length, 1, "the last instant inside it still counts");
 });
@@ -384,12 +382,12 @@ test("a label re-applied and removed again is a SECOND order; a label re-applied
 test("no claimant, a claimant that is not live, or an answer that is not the claimant's: nobody is woken", () => {
   const read = ndjson(answeredTimeline) as never;
   const unclaimed = { number: 3566, updatedAt: "2026-10-05T07:14:32Z", labels: [{ name: "in-progress" }] };
-  assert.deepEqual(answerGivenOrders([unclaimed], read, T0, live("worker-3566")), [], "no claimant");
-  assert.deepEqual(answerGivenOrders([claimedRow(3566, "worker-3566")], read, T0, live("worker-1")), [], "not live");
-  assert.equal(answerGivenOrders([claimedRow(3566, "worker-3566")], read, T0, (() => null)).length, 1,
+  assert.deepEqual(answerGivenOrders({ openRows: [unclaimed], run: read, nowMs: T0, agents: live("worker-3566") }), [], "no claimant");
+  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: read, nowMs: T0, agents: live("worker-1") }), [], "not live");
+  assert.equal(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: read, nowMs: T0, agents: (() => null) }).length, 1,
     "herdr silent is not 'nobody is live': the order is made, as `withoutEndedAnswerSessions` does");
   const own = answeredTimeline.map((e) => e.label?.name === "answer:product-manager" ? { ...e, label: { name: "answer:worker-3566" } } : e);
-  assert.deepEqual(answerGivenOrders([claimedRow(3566, "worker-3566")], ndjson(own) as never, T0, live("worker-3566")), [], "the claimant is not waiting on itself");
+  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(own) as never, nowMs: T0, agents: live("worker-3566") }), [], "the claimant is not waiting on itself");
   const before = answeredTimeline.map((e) => e.label?.name === "session:worker-3566" ? { ...e, created_at: "2026-10-05T07:20:00Z" } : e);
   assert.deepEqual(answersGiven(before, "worker-3566", T0), [], "taken after the removal: the question was somebody else's");
 });
@@ -398,15 +396,15 @@ test("a claimed row not touched inside the window is never read, and a refused r
   let calls = 0;
   const counting = (() => { calls += 1; return ndjson(answeredTimeline)(); }) as never;
   const stale = { ...claimedRow(3566, "worker-3566"), updatedAt: "2026-10-05T01:00:00Z" };
-  assert.deepEqual(answerGivenOrders([stale], counting, T0, live("worker-3566")), []);
+  assert.deepEqual(answerGivenOrders({ openRows: [stale], run: counting, nowMs: T0, agents: live("worker-3566") }), []);
   assert.equal(calls, 0, "removing a label writes `updatedAt`, so a quiet row costs no call");
-  assert.deepEqual(answerGivenOrders([claimedRow(3566, "worker-3566")], (() => { throw new Error("HTTP 502"); }) as never, T0, live("worker-3566")), []);
-  assert.equal(answerGivenOrders([claimedRow(3566, "worker-3566")], counting, T0, live("worker-3566")).length, 1);
+  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: (() => { throw new Error("HTTP 502"); }) as never, nowMs: T0, agents: live("worker-3566") }), []);
+  assert.equal(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: counting, nowMs: T0, agents: live("worker-3566") }).length, 1);
   assert.equal(calls, 1, "and the touched row pays exactly one");
 });
 
 test("`decide` delivers the order ahead of any offer of new work, and with none given it adds nothing", () => {
-  const [order] = answerGivenOrders([claimedRow(3566, "worker-3566")], ndjson(answeredTimeline) as never, T0, live("worker-3566"));
+  const [order] = answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(answeredTimeline) as never, nowMs: T0, agents: live("worker-3566") });
   const base = { prs: [], readyRows: [] };
   assert.ok((decide({ ...base, answerGiven: [order] } as never) as { cause: string }[]).some((o) => o.cause === "answer-given"));
   assert.ok(!(decide(base as never) as { cause: string }[]).some((o) => o.cause === "answer-given"));

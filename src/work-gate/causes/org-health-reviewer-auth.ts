@@ -84,9 +84,19 @@ export function reviewerAuthTick({ orders, dir = REVIEWER_STATE_DIR, authFile = 
   const lastRefresh = readLastRefresh(authFile);
   const failures = reviewerAuthFailures({ instances, owing: sessionsOwingVerdict(orders), lastRefresh,
     paneText: Object.keys(instances).length > 0 ? herdrPaneReader(run) : () => null, now });
+  recordRefreshLedger({ dir, lastRefresh, live: Object.keys(instances), failures, now, log });
+  return reviewerAuthOrders(failures, lastRefresh);
+}
+
+function recordRefreshLedger({ dir, lastRefresh, live, failures, now, log }: {
+  dir: string; lastRefresh: number | null; live: string[]; failures: { session: string; signals: string[]; }[]; now: number; log: (line: string) => void;
+}): void {
   const ledgerPath = `${dir}/${REVIEWER_REFRESH_LEDGER_FILE}`;
-  const lines = refreshLedgerLines({ ledger: readRefreshLedger(ledgerPath), lastRefresh,
-    live: Object.keys(instances), failures, now });
+  const lines = refreshLedgerLines({ ledger: readRefreshLedger(ledgerPath), lastRefresh, live, failures, now });
+  appendLedgerLines({ ledgerPath, lines, log });
+}
+
+function appendLedgerLines({ ledgerPath, lines, log }: { ledgerPath: string; lines: object[]; log: (line: string) => void; }): void {
   const appended = attempt(() => {
     if (lines.length > 0) {
       mkdirSync(dirname(ledgerPath), { recursive: true });
@@ -94,7 +104,6 @@ export function reviewerAuthTick({ orders, dir = REVIEWER_STATE_DIR, authFile = 
     }
   });
   if (!appended.ok) log(`reviewer-auth: could not append ${ledgerPath} (${String((appended.error as any)?.message ?? appended.error).split("\n")[0]}) -- the order below is unaffected.\n`);
-  return reviewerAuthOrders(failures, lastRefresh);
 }
 
 /**
@@ -109,16 +118,20 @@ export function reviewerAuthTick({ orders, dir = REVIEWER_STATE_DIR, authFile = 
 export function herdrPaneReader(run: (args: string[]) => string): (session: string) => string | null {
   return (session) => {
     try {
-      const workspaces = JSON.parse(run(["--session", "org", "workspace", "list"]))?.result?.workspaces ?? [];
-      const workspace = workspaces.find((w: any) => w.label === session)?.workspace_id;
-      if (typeof workspace !== "string") return null;
-      const panes = JSON.parse(run(["--session", "org", "pane", "list", "--workspace", workspace]))?.result?.panes ?? [];
-      const pane = panes[0]?.pane_id;
-      return typeof pane === "string" ? run(["--session", "org", "pane", "read", pane, "--lines", "60"]) : null;
+      return paneTextOf(run, session);
     } catch {
       return null;
     }
   };
+}
+
+function paneTextOf(run: (args: string[]) => string, session: string): string | null {
+  const workspaces = JSON.parse(run(["--session", "org", "workspace", "list"]))?.result?.workspaces ?? [];
+  const workspace = workspaces.find((w: any) => w.label === session)?.workspace_id;
+  if (typeof workspace !== "string") return null;
+  const panes = JSON.parse(run(["--session", "org", "pane", "list", "--workspace", workspace]))?.result?.panes ?? [];
+  const pane = panes[0]?.pane_id;
+  return typeof pane === "string" ? run(["--session", "org", "pane", "read", pane, "--lines", "60"]) : null;
 }
 
 function readRefreshLedger(path: string, read: (path: string, enc: "utf8") => string = readFileSync) {
@@ -152,11 +165,23 @@ export function refreshLedgerLines({ ledger, lastRefresh, live, failures, now }:
   if (lastRefresh === null) return [];
   const iso = new Date(lastRefresh).toISOString();
   const at = new Date(now).toISOString();
-  const lines = [];
+  return [...refreshLineOf({ ledger, iso, at, live }), ...failureLines({ ledger, failures, iso, at })];
+}
+
+function refreshLineOf({ ledger, iso, at, live }: {
+  ledger: Parameters<typeof refreshLedgerLines>[0]["ledger"]; iso: string; at: string; live: string[];
+}): object[] {
   const known = ledger.some((entry) => entry.type === "refresh" && entry.lastRefresh === iso);
+  if (known) return [];
   const hadOtherRefresh = ledger.some((entry) => entry.type === "refresh");
-  if (!known) lines.push({ type: "refresh", at, lastRefresh: iso, live: live.length, liveSessions: live,
-    firstRecorded: !hadOtherRefresh });
+  return [{ type: "refresh", at, lastRefresh: iso, live: live.length, liveSessions: live,
+    firstRecorded: !hadOtherRefresh }];
+}
+
+function failureLines({ ledger, failures, iso, at }: {
+  ledger: Parameters<typeof refreshLedgerLines>[0]["ledger"]; failures: { session: string; signals: string[]; }[]; iso: string; at: string;
+}): object[] {
+  const lines: object[] = [];
   for (const failure of failures) {
     if (ledger.some((entry) => entry.type === "failure" && entry.lastRefresh === iso && entry.session === failure.session)) continue;
     lines.push({ type: "failure", at, lastRefresh: iso, session: failure.session, signals: failure.signals });
@@ -180,17 +205,21 @@ export function reviewerAuthOrders(failures: { session: string; signals: string[
     cause: "reviewer-auth-failed",
     subject: "reviewer-auth",
     discriminator: key,
-    prompt: `${failures.length} reviewer instance(s) have FAILED TO AUTHENTICATE with codex:\n`
-      + failures.map((f) => `  ${f.session}  (${f.signals.join(" + ")})`).join("\n") + "\n"
-      + "`pane` is codex's own auth-failure text in the instance's pane; `refresh-silence` is the credential's "
-      + "`last_refresh` moving after the instance started while it still owes a verdict for more than "
-      + `${REVIEWER_SILENCE_MS / MS_PER_MINUTE} minutes.\n`
-      + "THE REMEDY IS A RE-LOGIN OF THE REVIEWER'S CODEX ACCOUNT, and only the chairman can do it (`codex "
-      + "login`, interactive). Afterwards close each failed workspace (`herdr --session org workspace close "
-      + "<id>`): the gate starts a fresh instance for a pull request that still needs a verdict on its next tick. "
-      + "The reading is `reviewer-refreshes`, beside the wake ledger (every refresh, with the live-instance count).",
+    prompt: reviewerAuthPrompt(failures),
     causeKey: `ceo/reviewer-auth-failed/${key}`,
   }];
+}
+
+function reviewerAuthPrompt(failures: { session: string; signals: string[]; }[]): string {
+  return `${failures.length} reviewer instance(s) have FAILED TO AUTHENTICATE with codex:\n`
+    + failures.map((f) => `  ${f.session}  (${f.signals.join(" + ")})`).join("\n") + "\n"
+    + "`pane` is codex's own auth-failure text in the instance's pane; `refresh-silence` is the credential's "
+    + "`last_refresh` moving after the instance started while it still owes a verdict for more than "
+    + `${REVIEWER_SILENCE_MS / MS_PER_MINUTE} minutes.\n`
+    + "THE REMEDY IS A RE-LOGIN OF THE REVIEWER'S CODEX ACCOUNT, and only the chairman can do it (`codex "
+    + "login`, interactive). Afterwards close each failed workspace (`herdr --session org workspace close "
+    + "<id>`): the gate starts a fresh instance for a pull request that still needs a verdict on its next tick. "
+    + "The reading is `reviewer-refreshes`, beside the wake ledger (every refresh, with the live-instance count).";
 }
 
 /**

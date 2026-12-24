@@ -16,24 +16,37 @@ export function epicOrders(epics: any[], readyRows: any[]): {
 }[] {
   if (readyRows.length > 0) return [];
   const unfiled = unfiledEpics(epics);
-  return unfiled.slice(0, MAX_ROW_ORDERS_PER_TICK).map((epic: any) => ({
+  return unfiled.slice(0, MAX_ROW_ORDERS_PER_TICK).map(unfiledEpicOrder);
+}
+
+function unfiledEpicOrder(epic: any) {
+  return {
     session: "product-manager",
     cause: "epic-unfiled",
     subject: `epic-${subjectRef(epic.repoKey, epic.number)}`,
     discriminator: subjectRef(epic.repoKey, epic.number),
-    prompt: `NOTHING IS READY AND ${subjectMention(epic)}${epic.title ? ` (${epic.title})` : ""} IS AN OPEN EPIC WITH NO `
-      + "SUB-ISSUES. An epic with no children is not a container -- it is work nobody has filed, and it "
-      + "is invisible to every other cause because `epic` means NOT PICKABLE.\n"
-      + "Split it into rows an engineer can claim (a Region, an Acceptance, a done-when), using "
-      + `\`gh issue edit <child> --parent ${epic.number}\` so the link is DATA rather than prose. An epic `
-      + "waiting on a decision or a release is correctly whole: say so on it and move on -- leaving it "
-      + "whole and recording why is a valid answer, and READ ITS OWN RECENT COMMENTS FIRST -- a durable "
-      + "reason recorded there stands until something about this epic itself changes, not just until the "
-      + "next unrelated epic gets filed.\n"
-      + "PREFER THE ONES THE FLEET CAN ALREADY SERVE. The fleet is the org's scarcest resource and it "
-      + "sits idle when capture work is unfiled; a `fleet-gated` epic is where the idle capacity is.",
+    prompt: unfiledEpicPrompt(epic),
     causeKey: `product-manager/epic-unfiled/epic-${subjectRef(epic.repoKey, epic.number)}`,
-  }));
+  };
+}
+
+const UNFILED_EPIC_SPLIT = "SUB-ISSUES. An epic with no children is not a container -- it is work nobody has filed, and it "
+  + "is invisible to every other cause because `epic` means NOT PICKABLE.\n"
+  + "Split it into rows an engineer can claim (a Region, an Acceptance, a done-when), using ";
+
+const UNFILED_EPIC_RULES = " so the link is DATA rather than prose. An epic "
+  + "waiting on a decision or a release is correctly whole: say so on it and move on -- leaving it "
+  + "whole and recording why is a valid answer, and READ ITS OWN RECENT COMMENTS FIRST -- a durable "
+  + "reason recorded there stands until something about this epic itself changes, not just until the "
+  + "next unrelated epic gets filed.\n"
+  + "PREFER THE ONES THE FLEET CAN ALREADY SERVE. The fleet is the org's scarcest resource and it "
+  + "sits idle when capture work is unfiled; a `fleet-gated` epic is where the idle capacity is.";
+
+function unfiledEpicPrompt(epic: Parameters<typeof unfiledEpicOrder>[0]): string {
+  return `NOTHING IS READY AND ${subjectMention(epic)}${epic.title ? ` (${epic.title})` : ""} IS AN OPEN EPIC WITH NO `
+    + UNFILED_EPIC_SPLIT
+    + `\`gh issue edit <child> --parent ${epic.number}\``
+    + UNFILED_EPIC_RULES;
 }
 
 /**
@@ -68,26 +81,39 @@ export function finishedEpicOrders(epics: any[]): {
     session: string; cause: string; subject: string; discriminator: string;
     prompt: string; causeKey: string;
 }[] {
-  return finishedEpics(epics).slice(0, MAX_ROW_ORDERS_PER_TICK).map((epic: any) => ({
+  return finishedEpics(epics).slice(0, MAX_ROW_ORDERS_PER_TICK).map(finishedEpicOrder);
+}
+
+function finishedEpicOrder(epic: any) {
+  return {
     session: "product-manager",
     cause: "epic-finished",
     subject: `epic-${subjectRef(epic.repoKey, epic.number)}`,
     discriminator: subjectRef(epic.repoKey, epic.number),
-    prompt: `${subjectMention(epic)}${epic.title ? ` (${epic.title})` : ""} IS AN OPEN EPIC WHOSE EVERY CHILD IS CLOSED `
-      + `(${epic?.subIssuesSummary?.completed ?? 0} of ${epic?.subIssuesSummary?.total ?? 0}).\n`
-      + doneWhenNote(epic.body)
-      + "TWO ANSWERS, AND THE ORDER DOES NOT PRESUME WHICH. Either the line of work is FINISHED -- close "
-      + "the epic -- or the next tranche of children has simply never been filed, which is the more "
-      + "valuable answer because it is unfiled WORK, invisible to every other cause since `epic` means "
-      + "NOT PICKABLE. File those rows (a Region, an Acceptance, a done-when) with "
-      + `\`gh issue edit <child> --parent ${epic.number}\`.\n`
-      + "WHY THIS IS NOT BOOKKEEPING: a finished epic left open is counted as backlog by everything that "
-      + "counts backlog, so the backlog reads deeper than it is -- which is how the org runs out of "
-      + "work without anyone noticing.\n"
-      + "RECORD THE ANSWER ON THE EPIC either way, and READ ITS OWN RECENT COMMENTS FIRST: a durable "
-      + "reason recorded there stands until something about THIS epic changes.",
+    prompt: finishedEpicPrompt(epic),
     causeKey: `product-manager/epic-finished/epic-${subjectRef(epic.repoKey, epic.number)}`,
-  }));
+  };
+}
+
+const FINISHED_EPIC_ASK = "TWO ANSWERS, AND THE ORDER DOES NOT PRESUME WHICH. Either the line of work is FINISHED -- close "
+  + "the epic -- or the next tranche of children has simply never been filed, which is the more "
+  + "valuable answer because it is unfiled WORK, invisible to every other cause since `epic` means "
+  + "NOT PICKABLE. File those rows (a Region, an Acceptance, a done-when) with ";
+
+const FINISHED_EPIC_ANSWERS = ".\n"
+  + "WHY THIS IS NOT BOOKKEEPING: a finished epic left open is counted as backlog by everything that "
+  + "counts backlog, so the backlog reads deeper than it is -- which is how the org runs out of "
+  + "work without anyone noticing.\n"
+  + "RECORD THE ANSWER ON THE EPIC either way, and READ ITS OWN RECENT COMMENTS FIRST: a durable "
+  + "reason recorded there stands until something about THIS epic changes.";
+
+function finishedEpicPrompt(epic: Parameters<typeof finishedEpicOrder>[0]): string {
+  return `${subjectMention(epic)}${epic.title ? ` (${epic.title})` : ""} IS AN OPEN EPIC WHOSE EVERY CHILD IS CLOSED `
+    + `(${epic?.subIssuesSummary?.completed ?? 0} of ${epic?.subIssuesSummary?.total ?? 0}).\n`
+    + doneWhenNote(epic.body)
+    + FINISHED_EPIC_ASK
+    + `\`gh issue edit <child> --parent ${epic.number}\``
+    + FINISHED_EPIC_ANSWERS;
 }
 
 /**

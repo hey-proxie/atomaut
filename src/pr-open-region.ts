@@ -38,14 +38,16 @@ const OUTSIDE_REGION_SHAPE = /^`?([^\s`]+)`?\s+—\s+(\S.*)$/;
 export function outsideRegionDeclarations(body: string):{ declared: { path: string; reason: string; }[]; malformed: string[]; } {
   const declared: { path: string; reason: string; }[] = [];
   const malformed: string[] = [];
-  for (const line of body.split(/\r\n|\r|\n/)) {
-    const named = OUTSIDE_REGION_LINE.exec(line);
-    if (!named) continue;
-    const shape = OUTSIDE_REGION_SHAPE.exec(named[1].trim());
-    if (shape) declared.push({ path: shape[1], reason: shape[2].trim() });
-    else malformed.push(line.trim());
-  }
+  for (const line of body.split(/\r\n|\r|\n/)) recordEscapeLine(line, declared, malformed);
   return { declared, malformed };
+}
+
+function recordEscapeLine(line: string, declared: { path: string; reason: string; }[], malformed: string[]): void {
+  const named = OUTSIDE_REGION_LINE.exec(line);
+  if (!named) return;
+  const shape = OUTSIDE_REGION_SHAPE.exec(named[1].trim());
+  if (shape) declared.push({ path: shape[1], reason: shape[2].trim() });
+  else malformed.push(line.trim());
 }
 
 /**

@@ -63,7 +63,7 @@ test("HEY-107: Remove still takes a queued run off, and a key with no run stays 
 test("HEY-107: POST /api/queue/<key>/remove answers 409 with the pool's sentence for a finished run, and the run stays", async () => {
   const made = answerFixture();
   await made.endsOn(ASKED);
-  const [status, answer] = await boardOver(made).api("POST", "/api/queue/NBF-1/remove", {}) as [number, { error: string }];
+  const [status, answer] = await boardOver(made).api("POST", "/api/queue/NBF-1/remove", { body: {} }) as [number, { error: string }];
   assert.equal(status, 409);
   assert.equal(answer.error, FINISHED_REFUSAL.message);
   assert.equal(made.entry("NBF-1").phase, "finished", "the run is still on the board");
@@ -76,7 +76,7 @@ test("HEY-107: Dismiss through the board's route takes a parked finished Needs-y
   assert.deepEqual(needsYou(made).map(({ key }) => key), ["NBF-1"], "POSITIVE CONTROL: needs_attention lists it before");
   const closed = () => made.herdr.calls.filter((args) => args.includes("close") && args.includes("w1")).length;
   assert.equal(closed(), 0);
-  const [status] = await boardOver(made).api("POST", "/api/queue/NBF-1/dismiss", {}) as [number, unknown];
+  const [status] = await boardOver(made).api("POST", "/api/queue/NBF-1/dismiss", { body: {} }) as [number, unknown];
   assert.equal(status, 200);
   assert.deepEqual(made.store.get().entries, [], "the run left the board");
   assert.equal(closed(), 1, "its parked workspace was closed first");

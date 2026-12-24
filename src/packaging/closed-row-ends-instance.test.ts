@@ -217,7 +217,7 @@ const CLAIM = ["in-progress", "started", "session:worker-3535"];
  * `readOpenRowFollowUps` over whatever code host is installed, with herdr's listing handed in; the `run` it is given is one that throws, since the code host answers.
  * @param agents herdr's listing handed in, or null when herdr could not be read
  */
-const followUpsOn = (agents: Agent[] | null) => readOpenRowFollowUps(OPEN_ROWS, noGh as never, undefined, () => agents) as { closedClaims: ReturnType<typeof closedClaimsWhenWorkerListed>; closedClaimLabels: unknown };
+const followUpsOn = (agents: Agent[] | null) => readOpenRowFollowUps(OPEN_ROWS, { run: noGh as never, listWorkspaces: () => agents }) as { closedClaims: ReturnType<typeof closedClaimsWhenWorkerListed>; closedClaimLabels: unknown };
 
 const callKey = (call: Call) => JSON.stringify([call.args, call.repo]);
 
@@ -242,7 +242,7 @@ function census(agents: Agent[] | null) {
   let listings = 0;
   const batch = (calls: Call[]) => { batched.push(...calls); return calls.map(() => ({ stdout: "[]" })); };
   const run = (args: string[], repo?: string) => { solo.push({ args, repo }); return "[]"; };
-  readOpenRowFollowUps(OPEN_ROWS, run as never, batch as never, () => { listings += 1; return agents; });
+  readOpenRowFollowUps(OPEN_ROWS, { run: run as never, batch: batch as never, listWorkspaces: () => { listings += 1; return agents; } });
   return { batched, solo, listings };
 }
 
@@ -323,7 +323,7 @@ test("#3535 (5) the read is counted in GH_READS as conditional on a listed worke
 test("#3535 the gate's `main` hands the follow-ups' closed claims to the orders: the read is not dropped between the wave and `decide`", () => {
   const main = workGateSource();
   assert.match(main, /const \{[^}]*\bclosedClaims\b[^}]*\} = readOpenRowFollowUps\(allOpen\)/, "read in the follow-ups' wave");
-  assert.match(main, /withClosedClaims\(claimStallsWithFacts\(openRowsRead, claimedComments, prs, otherScopes, \{ openRowsPaced: !primaryRead \}, waitReads\?\.facts \?\? null\), closedClaims\)/, "and handed to the orders");
+  assert.match(main, /withClosedClaims\(claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, lanes\.prs, lanes\.otherScopes, \{ openRowsPaced: !lanes\.primaryRead \}, lanes\.waitReads\?\.facts \?\? null\), lanes\.closedClaims\)/, "and handed to the orders");
   assert.match(main, /\.\.\.closedClaimsNow\(closedClaims, \{ trackerRepo: repoNow\(\), stateDir: REVIEWER_STATE_DIR \}\)/, "which turns them into orders beside the open claims' own");
 });
 
@@ -339,6 +339,6 @@ test("#3883 (7) the follow-ups' wave makes the read once, from the SAME listing 
   const { batched, listings } = addedBy(org("worker-3535"));
   assert.equal(listings, 1, "herdr is listed ONCE for the claims and the labels together");
   assert.equal(batched.filter((c) => c.repo !== undefined).length, declaredTrackerRepos().length - 1, "once per declared tracker (agent-org#745), never twice for one");
-  const got = readOpenRowFollowUps(OPEN_ROWS, (() => "[]") as never, undefined as never, undefined as never) as { closedClaimLabels: unknown };
+  const got = readOpenRowFollowUps(OPEN_ROWS, { run: (() => "[]") as never }) as { closedClaimLabels: unknown };
   assert.equal(got.closedClaimLabels, null, "a test's `gh` stub carries no herdr listing: not asked, so not 'unlisted'");
 });

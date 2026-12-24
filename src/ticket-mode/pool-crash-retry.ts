@@ -56,7 +56,7 @@ function againWords(crashRetry: CrashRetry | undefined, at: number): string {
 export function finishCrashed(queue: Queue, key: string, err: unknown, now: number): Queue {
   const entry = find(queue, key);
   const next = entry?.phase === "starting" ? retryAfterCrash(entry, err, now) : undefined;
-  const ended = finish(queue, key, crashed(err), now);
+  const ended = finish(queue, key, { outcome: crashed(err), now });
   return next === undefined ? ended : replace(ended, key, (entry) => ({ ...entry, crashRetry: next }));
 }
 

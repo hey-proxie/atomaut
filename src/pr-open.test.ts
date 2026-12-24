@@ -88,14 +88,16 @@ test("#4898: follow-ups that cannot travel with the entry are SAID, with the one
 });
 
 test("#4898: POSITIVE CONTROL -- any other failure of the create is still exit 1, nothing sent, with the cause, and attaches nothing", () => {
-  for (const status of [1, 4, undefined]) {
-    const outcome = send("create", ["--head", "agent/x"], { status });
-    assert.equal(outcome.code, EXIT_NOTHING_SENT, `status ${status}`);
-    assert.doesNotMatch(outcome.said, /QUEUED/);
-    assert.match(outcome.said, /gh refused/);
-    assert.deepEqual(outcome.attached, []);
-  }
+  for (const status of [1, 4, undefined]) assertOtherFailureSendsNothing(status);
 });
+
+function assertOtherFailureSendsNothing(status: number | undefined): void {
+  const outcome = send("create", ["--head", "agent/x"], { status });
+  assert.equal(outcome.code, EXIT_NOTHING_SENT, `status ${status}`);
+  assert.doesNotMatch(outcome.said, /QUEUED/);
+  assert.match(outcome.said, /gh refused/);
+  assert.deepEqual(outcome.attached, []);
+}
 
 test("#4898: the queued entry the wrapper leaves is read back; no file, or a torn one, is 'not held' and never a guess", () => {
   const dir = tmpDir("pr-open-queued-");
@@ -168,7 +170,7 @@ test("#4968: edit never arms, draft or not", () => {
   assert.deepEqual(outcome.ran.map((a) => a[1]), ["edit"]);
   assert.deepEqual(armAfterCreate("edit", ["--head", "agent/x"]), []);
   assert.equal(armAfterCreate("create", ["--head", "agent/x"]).length, 1, "positive control: a plain create does arm");
-  assert.deepEqual(labelAfterCreate("edit", ["--head", "agent/x"], "ceo"), [], "nor does an edit label");
+  assert.deepEqual(labelAfterCreate("edit", ["--head", "agent/x"], { owner: "ceo" }), [], "nor does an edit label");
 });
 
 const SECOND = "a11ign/second-half";
@@ -306,13 +308,13 @@ test("a11ign#5036 (NEGATIVE CONTROL): a create without --draft, and an edit, are
 const ATOMAUT_REPO = "a11ign/agent-org";
 test("#952: the arm and the label are built from the tree's branch AND the arguments the author gave, which is the code host's to turn into the steps (the real argument lists: plugins/github/rows/pullwork-rows.test.ts)", () => {
   assert.deepEqual(armAfterCreate("create", ["--repo", ATOMAUT_REPO, "--title", "t"], "agent/x"), [["fake-arm", "agent/x", "--repo", ATOMAUT_REPO, "--title", "t"]]);
-  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], "ceo", "agent/x"), [["fake-label", "session:ceo", "agent/x", "--repo", ATOMAUT_REPO]]);
+  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], { owner: "ceo", branch: "agent/x" }), [["fake-label", "session:ceo", "agent/x", "--repo", ATOMAUT_REPO]]);
 });
 
 test("#952 (NEGATIVE CONTROL): --draft arms nothing with --repo, and an owner who is not a live session labels nothing", () => {
   assert.deepEqual(armAfterCreate("create", ["--draft", "--repo", ATOMAUT_REPO], "agent/x"), []);
-  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], null, "agent/x"), [], "a tree nobody stamped");
-  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], "nobody-lives-here", "agent/x"), [], "an owner no live session answers for");
+  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], { owner: null, branch: "agent/x" }), [], "a tree nobody stamped");
+  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], { owner: "nobody-lives-here", branch: "agent/x" }), [], "an owner no live session answers for");
 });
 
 test("#952 THROUGH sendToGitHub: the arm and the label of a `--repo` create reach `run` naming the branch", () => {

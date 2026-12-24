@@ -243,13 +243,15 @@ export function earlyCompletionComment(entry: Entry): string {
 function mergedWork(entry: Entry): Readonly<{ prs: string[]; step: PlanStep | null; remaining: string }> {
   const { partial, steps = [] } = entry;
   const last = steps.at(-1);
-  if (partial !== undefined && settledByPulls(entry) === "completed") {
-    const after = afterDeclaredMerge({ partial, part: mergedPartOf(entry) }, steps, entry.planSteps);
-    if ("again" in after) return { prs: mergedLabels(entry), step: null, remaining: stepsFrom(after.again.step, after.again.of) };
-    const step = "next" in after ? { step: after.next.step - 1, of: after.next.of } : stepNamed(partial);
-    return { prs: mergedLabels(entry), step, remaining: "next" in after ? stepsFrom(after.next.step, after.next.of) : partial };
-  }
+  if (partial !== undefined && settledByPulls(entry) === "completed") return partialMergedWork(entry, partial, steps);
   return { prs: (last?.prs ?? []).map(pullLabel), step: last ?? null, remaining: last === undefined ? "the rest of the plan" : stepsFrom(last.step + 1, last.of) };
+}
+
+function partialMergedWork(entry: Entry, partial: string, steps: readonly MergedStep[]): Readonly<{ prs: string[]; step: PlanStep | null; remaining: string }> {
+  const after = afterDeclaredMerge({ partial, part: mergedPartOf(entry) }, steps, entry.planSteps);
+  if ("again" in after) return { prs: mergedLabels(entry), step: null, remaining: stepsFrom(after.again.step, after.again.of) };
+  const step = "next" in after ? { step: after.next.step - 1, of: after.next.of } : stepNamed(partial);
+  return { prs: mergedLabels(entry), step, remaining: "next" in after ? stepsFrom(after.next.step, after.next.of) : partial };
 }
 
 /**

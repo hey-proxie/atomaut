@@ -41,9 +41,14 @@ afterEach(() => forgetActivation());
  */
 function withDir<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "work-gate-chairman-label-ledger-"));
+  const write = silenceStderr();
+  try { return body(dir); } finally { process.stderr.write = write; rmSync(dir, { recursive: true, force: true }); }
+}
+
+function silenceStderr() {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = (() => true) as typeof process.stderr.write;
-  try { return body(dir); } finally { process.stderr.write = write; rmSync(dir, { recursive: true, force: true }); }
+  return write;
 }
 
 /**
@@ -85,6 +90,15 @@ function holdHistory(rows: Row[], who: (n: number) => string): void {
 
 const entriesIn = (dir: string) => existsSync(join(dir, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8")) : [];
 
+function assertOrderSaysAlreadyRecorded(ignoredOrders: { session: unknown; causeKey: string; prompt: string }[]) {
+  assert.deepEqual(ignoredOrders.map((order) => [order.session, order.causeKey]), [["ceo", "ceo/chairman-label-ignored/4885-a11ign-ai-leads"]],
+    "the order still goes to ceo each tick: the recording replaces the hand-typed line and not the order");
+  const prompt = ignoredOrders[0].prompt;
+  assert.match(prompt, /already (been )?recorded/i);
+  assert.doesNotMatch(prompt, /record it as one/, "the order no longer asks ceo to type the line");
+  assert.match(prompt, /take the label off/i);
+}
+
 test("a label somebody else added is ONE ledger line across three ticks, and ceo is told every tick that it is already written", () => withDir((dir) => {
   const rows = [ready(4885)];
   const run = history(() => "a11ign-ai-leads\n");
@@ -92,14 +106,7 @@ test("a label somebody else added is ONE ledger line across three ticks, and ceo
   assert.deepEqual(entriesIn(dir), [{ classKey: CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, at: T0, ref: `${REPO}#4885:a11ign-ai-leads` }],
     "one line, dated by the tick that first saw it, whose ref is <repo>#<number>:<actor>");
   assert.equal(CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, "chairman-label-not-chairman");
-  for (const { ignoredOrders } of ticks) {
-    assert.deepEqual(ignoredOrders.map((order) => [order.session, order.causeKey]), [["ceo", "ceo/chairman-label-ignored/4885-a11ign-ai-leads"]],
-      "the order still goes to ceo each tick: the recording replaces the hand-typed line and not the order");
-    const prompt = ignoredOrders[0].prompt;
-    assert.match(prompt, /already (been )?recorded/i);
-    assert.doesNotMatch(prompt, /record it as one/, "the order no longer asks ceo to type the line");
-    assert.match(prompt, /take the label off/i);
-  }
+  for (const { ignoredOrders } of ticks) assertOrderSaysAlreadyRecorded(ignoredOrders);
 }));
 
 test("the chairman's own label records nothing and orders nothing (the negative control of the test above)", () => withDir((dir) => {

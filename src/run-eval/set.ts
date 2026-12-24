@@ -32,12 +32,16 @@ export function parseSet(text: string): readonly EvalEntry[] {
   if (value.length === 0) throw new Error("the set is empty");
   if (value.length > MAX_SET_SIZE) throw new Error(`the set holds ${value.length} tickets, and a set holds at most ${MAX_SET_SIZE}`);
   const entries = value.map(entryOf);
+  refuseRepeatedTickets(entries);
+  return entries;
+}
+
+function refuseRepeatedTickets(entries: readonly EvalEntry[]): void {
   const seen = new Set<string>();
   for (const { ticket } of entries) {
     if (seen.has(ticket)) throw new Error(`${ticket} is listed twice`);
     seen.add(ticket);
   }
-  return entries;
 }
 
 function jsonOfSet(text: string): unknown {

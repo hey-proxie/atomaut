@@ -39,14 +39,23 @@ export type WriterOutcome = Readonly<{ kind: "created"; created: readonly string
  * @param mode the run's mode, `quick` when absent
  */
 export function parseWriterOutcome(text: string, mode: WriterMode = "quick"): WriterOutcome | string {
-  let outcome: unknown;
-  try {
-    outcome = JSON.parse(text);
-  } catch {
-    return "its outcome is not valid JSON";
-  }
+  const read = jsonOf(text);
+  if (read === null) return "its outcome is not valid JSON";
+  const outcome = read.value;
   if (!isObject(outcome) || typeof outcome.kind !== "string") return "its outcome names no kind";
   return outcomeOf(outcome, mode);
+}
+
+/**
+ * The text parsed as JSON, boxed so that a text of `null` is told from a text that is not JSON. PURE.
+ * @param text the outcome file's text
+ */
+function jsonOf(text: string): { value: unknown } | null {
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -217,12 +226,13 @@ function childrenOf(value: unknown): unknown[] {
 function textsOf(response: unknown): string[] {
   if (typeof response === "string") return [response];
   if (Array.isArray(response)) return response.flatMap(textsOf);
-  if (isObject(response)) {
-    if (typeof response.text === "string") return [response.text];
-    if ("content" in response) return textsOf(response.content);
-    return [JSON.stringify(response)];
-  }
-  return [];
+  return isObject(response) ? textsInObject(response) : [];
+}
+
+function textsInObject(response: Record<string, unknown>): string[] {
+  if (typeof response.text === "string") return [response.text];
+  if ("content" in response) return textsOf(response.content);
+  return [JSON.stringify(response)];
 }
 
 /**
@@ -251,7 +261,10 @@ export function readCreatedKeys(dir: string, read: (path: string) => string = (p
  */
 export function readCreated(dir: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): CreatedTicket[] | null {
   const file = join(dir, CREATED_FILE);
-  if (!existsSync(file)) return [];
+  return existsSync(file) ? readRecord(file, read) : [];
+}
+
+function readRecord(file: string, read: (path: string) => string): CreatedTicket[] | null {
   try {
     return createdOf(read(file));
   } catch {

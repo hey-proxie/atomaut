@@ -50,10 +50,11 @@ export function registeredCheck(name: ServiceName, deps: DoctorDeps, { what = ""
  * registered, and saying nothing answers then sends the person after a problem they do not have. A service started by hand answers on the port, and which process to stop is not known here, so that row has no repair.
  * @param name the service to check
  * @param port the port the service answers on
- * @param state the service's state as the row read it
- * @param deps the machine
+ * @param options the state the row read and the machine
+ * @param options.state the service's state as the row read it
+ * @param options.deps the machine
  */
-export async function serviceChecks(name: ServiceName, port: number, state: ServiceState, deps: DoctorDeps): Promise<Check[]> {
+export async function serviceChecks(name: ServiceName, port: number, { state, deps }: { state: ServiceState; deps: DoctorDeps }): Promise<Check[]> {
   const problem = deps.unitProblem(name);
   const answering = await deps.answers(port);
   return [

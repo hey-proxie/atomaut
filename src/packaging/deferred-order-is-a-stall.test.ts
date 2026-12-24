@@ -75,7 +75,7 @@ function assertOneOrderFromRecord(dir: string): void {
 
 function recordedTick(dir: string) {
   const ledgerPath = join(dir, "wake-ledger");
-  deferralAges(join(dir, "wake-deferred"), [KEY], T0);
+  deferralAges(join(dir, "wake-deferred"), { keys: [KEY], now: T0 });
   const lines: string[] = [];
   const tick = (minutes: number, over: Record<string, unknown> = {}) => orderStallOrdersNow({ ledgerPath, emitted: new Set([KEY]), backlog: [], now: T0 + minutes * MINUTE,
     log: (line: string) => lines.push(line), standingSeats: () => ["ceo"], ...over });

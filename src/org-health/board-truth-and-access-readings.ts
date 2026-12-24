@@ -28,15 +28,19 @@ export function stateLabelReading({ rows, now }: { rows: { number: number; state
   if (rows === null) return unknown(SIGNALS.STATE_LABEL, "the open rows could not be read, so no row is known to be in exactly one state");
   const found = stateLabelFindings(rows, { now }).sort((a, b) => a.number - b.number);
   if (found.length === 0) return clear(SIGNALS.STATE_LABEL);
-  const none = found.filter((f) => f.kind === "NONE");
-  const many = found.filter((f) => f.kind === "MANY");
-  const parts = [
-    ...(none.length > 0 ? [`${none.length} carry NO state label: ${none.map((f) => `#${f.number}`).join(", ")}`] : []),
-    ...(many.length > 0 ? [`${many.length} carry MORE THAN ONE: ${many.map((f) => `#${f.number} (${f.labels.join(", ")})`).join(", ")}`] : []),
-  ];
+  const parts = stateLabelParts(found);
   return { signal: SIGNALS.STATE_LABEL, status: "tripped", firstTrippedAt: null,
     discriminator: `${SIGNALS.STATE_LABEL}@${found.map((f) => `${f.number}${f.kind === "NONE" ? "n" : "m"}`).join(",")}`,
     detail: `${found.length} open row(s) are not in exactly one of ${STATE_LABELS.join(", ")}; ${parts.join("; ")}` };
+}
+
+function stateLabelParts(found: { number: number; labels: string[]; kind: "NONE" | "MANY" }[]): string[] {
+  const none = found.filter((f) => f.kind === "NONE");
+  const many = found.filter((f) => f.kind === "MANY");
+  return [
+    ...(none.length > 0 ? [`${none.length} carry NO state label: ${none.map((f) => `#${f.number}`).join(", ")}`] : []),
+    ...(many.length > 0 ? [`${many.length} carry MORE THAN ONE: ${many.map((f) => `#${f.number} (${f.labels.join(", ")})`).join(", ")}`] : []),
+  ];
 }
 
 /**
@@ -332,13 +336,21 @@ export type TeamAccessFact = { teams: TeamAccess[] } | { unreadable: string };
 export function teamAccessReading({ access }: { access: TeamAccessFact; }): Reading {
   if ("unreadable" in access) return unknown(SIGNALS.TEAM_ACCESS, access.unreadable);
   if (access.teams.length === 0) return unknown(SIGNALS.TEAM_ACCESS, "the declaration names no team, so no team's level was compared");
-  const unread = access.teams.flatMap((t) => (t.reached === null ? [`${t.team} (${t.why})`]
-    : t.reached.length === 0 ? [`${t.team} (it reaches no repository, which is a read that saw nothing: CANNOT_TELL)`] : []));
+  const unread = unreadTeams(access.teams);
   const found = access.teams.flatMap(teamDifferences);
   if (found.length === 0) {
     return unread.length === 0 ? clear(SIGNALS.TEAM_ACCESS)
       : unknown(SIGNALS.TEAM_ACCESS, `CANNOT_TELL: the team's repositories could not be read: ${unread.join("; ")}`);
   }
+  return teamAccessTrip(found);
+}
+
+function unreadTeams(teams: TeamAccess[]): string[] {
+  return teams.flatMap((t) => (t.reached === null ? [`${t.team} (${t.why})`]
+    : t.reached.length === 0 ? [`${t.team} (it reaches no repository, which is a read that saw nothing: CANNOT_TELL)`] : []));
+}
+
+function teamAccessTrip(found: { key: string; text: string; }[]): Reading {
   const named = found.slice(0, MAX_NAMED).map((f) => f.text).join("; ");
   const more = found.length > MAX_NAMED ? `, and ${found.length - MAX_NAMED} more` : "";
   return { signal: SIGNALS.TEAM_ACCESS, status: "tripped", firstTrippedAt: null,
@@ -369,8 +381,12 @@ function teamDifferences({ team, layer, exceptions = {}, declared, reached }: Te
     const expected = exceptions[repo] ?? layer;
     if (levelOn(repo) !== expected) found.set(repo, `${repo}: the ${team} team holds ${levelOn(repo)}, declared ${expected}`);
   }
+  addAdminFindings({ found, held, team, declared });
+  return [...found].map(([repo, text]) => ({ key: `${team}:${repo}`, text }));
+}
+
+function addAdminFindings({ found, held, team, declared }: { found: Map<string, string>; held: Map<string, string>; team: string; declared: string[] }): void {
   for (const [repo, level] of held) {
     if (level === "admin" && !found.has(repo)) found.set(repo, `${repo}: the ${team} team holds admin${declared.includes(repo) ? "" : " and is not declared"}`);
   }
-  return [...found].map(([repo, text]) => ({ key: `${team}:${repo}`, text }));
 }

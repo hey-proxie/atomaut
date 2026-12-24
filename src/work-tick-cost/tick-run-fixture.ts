@@ -1,0 +1,104 @@
+/**
+ * Runs `work-tick.ts` from a temporary copy of `src/`, with its gate and wake replaced by stubs, for the tests that read what a tick records.
+ * Only erasable TypeScript may be used (no enum, namespace or parameter property), because node strips the types itself.
+ */
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { tickCostPath } from "../work-tick.ts";
+
+export const SRC = fileURLToPath(new URL("..", import.meta.url));
+const PRELOAD = join(SRC, "lib", "crash-exit.ts");
+
+/**
+ * A `node -e` script that runs until the CHILD has used `ms` of its own CPU. Looping on `Date.now()` times the wall clock, and a child descheduled on a
+ * loaded runner gets less CPU than wall: a 400 ms wall loop read 260 ms of CPU. `process.cpuUsage()` is in microseconds.
+ * @param ms the CPU time the child must use, in milliseconds
+ */
+export const burnCpu = (ms: number): string =>
+  `const budget = ${ms * 1000}; while (process.cpuUsage().user + process.cpuUsage().system < budget);`;
+
+export type Tick = { gate: string; wake?: string; costIsADirectory?: boolean; ticks?: number };
+
+/**
+ * The same checkout-of-one-file's-worth as `packaging/work-tick-completion-record.test.ts`, returning the cost lines the tick left beside its ledger.
+ * It runs the tick from a temporary `src/` whose `work-gate.ts` and `wake.ts` are stubs, with PATH set to an empty directory.
+ * The copy's `package.json` marks it a module: tsx reads a loose `.ts` as CommonJS without it, and a `.mjs` would fail on its top-level await.
+ * `INVOCATION_ID` is removed so a test run under systemd does not make the tick ask systemd about its own unit, and `GH_CONFIG_DIR` is removed because with none the tick's snapshot refresh says SNAPSHOT OFF and starts nothing, which these tests count.
+ * @param given the tick's gate and wake sources, and the options of the run
+ * @param given.gate the source of the gate stub, written as `work-gate.ts`
+ * @param given.wake the body run when the wake stub is the entry point
+ * @param given.costIsADirectory whether the cost file is made a directory, so the line cannot be written
+ * @param given.ticks how many ticks run in a row
+ */
+export function runTick(given: Tick) {
+  return withTempDir("tick-cost-", (dir) => runTickInFolder(dir, given));
+}
+
+function runTickInFolder(dir: string, { gate, wake = "process.exit(0);", costIsADirectory = false, ticks = 1 }: Tick) {
+  const src = writeTickCopy(dir, gate, wake);
+  const ledger = join(dir, "ledger.jsonl");
+  const cost = tickCostPath(ledger);
+  if (costIsADirectory) mkdirSync(cost);
+  const env = tickEnv(dir);
+  const run = () => spawnSync(process.execPath, [`--import=${PRELOAD}`, join(src, "work-tick.ts"), `--ledger=${ledger}`], { encoding: "utf8", cwd: dir, env });
+  let ran = run();
+  for (let tick = 1; tick < ticks; tick += 1) ran = run();
+  const lines = !costIsADirectory && existsSync(cost) ? readFileSync(cost, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+  return { ran, lines };
+}
+
+function writeTickCopy(dir: string, gate: string, wake: string): string {
+  const src = join(dir, "src");
+  mkdirSync(src);
+  writeFileSync(join(src, "package.json"), '{"type":"module"}');
+  linkSharedSources(src);
+  writeFileSync(join(src, "work-tick.ts"), readFileSync(join(SRC, "work-tick.ts"), "utf8"));
+  writeFileSync(join(src, "work-gate.ts"), gate);
+  writeFileSync(join(src, "wake.ts"), wakeStub(wake));
+  mkdirSync(join(dir, "empty"));
+  return src;
+}
+
+function linkSharedSources(src: string): void {
+  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
+  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
+}
+
+function wakeStub(wake: string): string {
+  return `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
+    + `import { fileURLToPath } from "node:url";\n`
+    + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  ${wake}\n}\n`;
+}
+
+function tickEnv(dir: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: join(dir, "empty") };
+  delete env.INVOCATION_ID;
+  delete env.GH_CONFIG_DIR;
+  return env;
+}
+
+export function withTempDir<T>(prefix: string, use: (dir: string) => T): T {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    return use(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A clock and a CPU meter that read from a script, so a "tick" of two phases has numbers a test can state.
+ * @param readings the wall-clock and CPU readings, in the order they are read
+ * @param readings.wall the wall-clock readings in milliseconds, one per read
+ * @param readings.cpu the CPU readings in milliseconds, one per read
+ */
+export function scripted(readings: { wall: number[]; cpu: number[] }) {
+  const wall = [...readings.wall];
+  const cpu = [...readings.cpu];
+  return { clock: () => wall.shift() as number, cpu: () => ({ selfMs: cpu.shift() as number, childrenMs: 0 }) };
+}
+
+export const gateSaying = (...lines: string[]) => `${lines.map((line) => `process.stderr.write(${JSON.stringify(`${line}\n`)});`).join(" ")} process.exit(0);`;

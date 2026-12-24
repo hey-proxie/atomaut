@@ -53,7 +53,7 @@ test("shipped ON: the flag is true, so a 5xx red is rerun by default; the explic
 test("ON: a 5xx red is a rerun, and the ledger line names the repo, the run and the head", () => {
   const decision = rerunRedOn5xx({ log: LOG_5XX, ...DECIDE }, { enabled: true });
   assert.equal(decision.action, "rerun");
-  assert.match(rerunLedgerLine("a11ign/a11ign", 38249729992, "abcdef12", decision), /^checks rerun on 5xx: a11ign\/a11ign run 38249729992 head abcdef12: the last error is a GitHub 5xx: /);
+  assert.match(rerunLedgerLine("a11ign/a11ign", 38249729992, { head8: "abcdef12", decision }), /^checks rerun on 5xx: a11ign\/a11ign run 38249729992 head abcdef12: the last error is a GitHub 5xx: /);
 });
 
 test("ON: a second red on the head is the owner's", () => {

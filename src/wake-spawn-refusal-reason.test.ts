@@ -30,13 +30,19 @@ const ROSTER: string[] = [];
  * @param argv the arguments the failing command is run with, which Node echoes first in its error message
  */
 function failedCommand(stderr: string, argv: string[] = ["--session", "org", "agent", "start"]) {
+  const failure = execExpectingFailure(stderr, argv);
+  if (failure === undefined) throw new Error("the child was meant to fail");
+  return failure;
+}
+
+function execExpectingFailure(stderr: string, argv: string[]) {
   try {
     execFileSync(process.execPath, ["-e", "process.stderr.write(process.env.REASON); process.exit(3)", "--", ...argv],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, REASON: stderr } });
+    return undefined;
   } catch (err) {
     return err as Error & { stderr: string };
   }
-  throw new Error("the child was meant to fail");
 }
 
 /** A herdr that opens a workspace and then refuses `agent start` with `failure`, recording every call. */
@@ -86,7 +92,7 @@ test("#3032 POSITIVE CONTROL: the fixture's error opens with the argv echo and k
 
 test("#3032 REVIEWER: a refused `agent start` is refused WITH herdr's reason, and without the argv", () => {
   const herdr = herdrRefusingStart(failedCommand(`${REASON}\nusage: herdr agent start ...`));
-  const got = deliver([reviewerOrder], agents({ ceo: "working" }), ROSTER, { run: herdr.run, checkout: checkoutSeams });
+  const got = deliver([reviewerOrder], { agents: agents({ ceo: "working" }), roster: ROSTER }, { run: herdr.run, checkout: checkoutSeams });
 
   assert.deepEqual(got.sent, []);
   const refusal = got.refused.join("\n");
@@ -99,7 +105,7 @@ test("#3032 REVIEWER: a refused `agent start` is refused WITH herdr's reason, an
 
 test("#3032 ENGINEER: the other `agent start` site says the same, because a fix at one of two is this repo's shape", () => {
   const herdr = herdrRefusingStart(failedCommand(`\n  ${REASON}\n`));
-  const got = deliver([engineerOrder], agents({ ceo: "working" }), ROSTER, { run: herdr.run });
+  const got = deliver([engineerOrder], { agents: agents({ ceo: "working" }), roster: ROSTER }, { run: herdr.run });
 
   const refusal = got.refused.join("\n");
   assert.ok(refusal.includes(`herdr refused to start "worker-2131" (${REASON})`), refusal);
@@ -109,14 +115,12 @@ test("#3032 ENGINEER: the other `agent start` site says the same, because a fix 
 test("#3032 FALLBACK: an error with no stderr still quotes its first message line, bounded", () => {
   const timeout = Object.assign(new Error("spawnSync herdr ETIMEDOUT\nstack frame nobody needs"), { stderr: "" });
   const herdr = herdrRefusingStart(timeout);
-  const refusal = deliver([reviewerOrder], agents({ ceo: "working" }), ROSTER,
-    { run: herdr.run, checkout: checkoutSeams }).refused.join("\n");
+  const refusal = deliver([reviewerOrder], { agents: agents({ ceo: "working" }), roster: ROSTER }, { run: herdr.run, checkout: checkoutSeams }).refused.join("\n");
 
   assert.ok(refusal.includes('herdr refused to start "reviewer-18" (spawnSync herdr ETIMEDOUT)'), refusal);
   assert.ok(!refusal.includes("stack frame nobody needs"));
 
   const long = herdrRefusingStart(failedCommand("x".repeat(500)));
-  const bounded = deliver([reviewerOrder], agents({ ceo: "working" }), ROSTER,
-    { run: long.run, checkout: checkoutSeams }).refused.join("\n");
+  const bounded = deliver([reviewerOrder], { agents: agents({ ceo: "working" }), roster: ROSTER }, { run: long.run, checkout: checkoutSeams }).refused.join("\n");
   assert.ok(!bounded.includes("x".repeat(121)), "a reason is an excerpt, not a dump");
 });

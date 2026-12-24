@@ -417,7 +417,7 @@ test("the gate's own reads are ambient, and a lane aimed at another repository i
   // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the first wave's wrappers are not marked ambient -> the production path (`readTrackerLanes` reads through them) never narrows or records, and this is red.
   const seen: ((args: string[], repo?: string) => string)[] = [];
-  readWithFirstWaveTogether((read) => { seen.push(read); return null; }, defaultRun, (calls) => calls.map(() => ({ stdout: "[]" })));
+  readWithFirstWaveTogether((read) => { seen.push(read); return null; }, { run: defaultRun, batch: (calls) => calls.map(() => ({ stdout: "[]" })) });
   assert.equal(seen.length, 2, "the rehearsal and the real pass");
   assert.deepEqual(seen.map(isAmbientRun), [true, true]);
   assert.equal(isAmbientRun(defaultRun), true);

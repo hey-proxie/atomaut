@@ -314,11 +314,13 @@ export function afterPartialMerge(partial: string, merged: readonly PlanStep[], 
   if (repeats !== null) return { repeats };
   const said = `Partial merged: ${partial}.`;
   const last = Math.max(0, ...merged.map(({ step }) => step));
-  const named = stepNamed(partial);
-  if (named === null && STEP_WORDS.test(partial)) return { stalled: `${said} It names no step, so nothing was queued: queue it to start what remains` };
-  const size = planSizeOf(partial, merged, planSteps);
+  if (stepNamed(partial) === null && STEP_WORDS.test(partial)) return { stalled: `${said} It names no step, so nothing was queued: queue it to start what remains` };
+  return afterStepFinished({ partial, said, last, size: planSizeOf(partial, merged, planSteps), planSteps });
+}
+
+const afterStepFinished = ({ partial, said, last, size, planSteps }: Readonly<{ partial: string; said: string; last: number; size: number; planSteps: number | undefined }>): AfterMerge => {
   const step = finishedStepOf(partial) ?? last + 1;
-  const counted = named === null && rangeCounting(partial) === null;
+  const counted = stepNamed(partial) === null && rangeCounting(partial) === null;
   if (counted && size === 0) {
     if (planSteps === 0) return { stalled: `${said} It names no step, and the plan has no numbered steps, so nothing was queued: close the ticket, and file what remains as its own ticket, starting from: "${partial}"` };
     return { stalled: `${said} It names no step, so nothing was queued: queue it to start what remains` };
@@ -326,7 +328,7 @@ export function afterPartialMerge(partial: string, merged: readonly PlanStep[], 
   if (step >= size) return { stalled: `${said} ${beyondPlan({ step, size, counted })}` };
   if (step <= last) return { stalled: `${said} Step ${step} is not after step ${last}: nothing was queued` };
   return { next: { step: step + 1, of: size, ...(counted ? { counted: true as const } : {}) } };
-}
+};
 
 /**
  * Whether `part` is a part of the step after the last recorded one (`merged`) that the `partial` words leave unfinished: they name no step, or one before it, `step 0 of <M>` included. Words that name an impossible step, such as `step 3 of 2`, or a pass of a repeating step, are not. PURE.

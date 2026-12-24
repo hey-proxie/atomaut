@@ -61,32 +61,32 @@ const refused = (report: any) => { assert.equal(report.ok, false); return report
 
 test("done-when 2: a declared full form that GitHub resolved is OK", () => {
   const body = "Closes a11ign/a11ign#7";
-  assert.deepEqual(closesMismatchReport((declared(body) as any), [{ repo: TRACKER, number: 7 }], body, LAYER), OK);
+  assert.deepEqual(closesMismatchReport((declared(body) as any), [{ repo: TRACKER, number: 7 }], { body: body, prRepo: LAYER }), OK);
 });
 
 test("done-when 2: a declared full form GitHub did not resolve is refused and named", () => {
   const body = "Closes a11ign/a11ign#7";
-  const text = refused(closesMismatchReport((declared(body) as any), [], body, LAYER));
+  const text = refused(closesMismatchReport((declared(body) as any), [], { body: body, prRepo: LAYER }));
   assert.match(text, /you declared a11ign\/a11ign#7, but GitHub will NOT close it/);
 });
 
 test("done-when 2: a row GitHub resolved that the body did not declare is refused and named, with its repository", () => {
   const body = "Closes a11ign/a11ign#7\nCloses a11ign/a11ign#8";
-  const text = refused(closesMismatchReport((declared("Closes a11ign/a11ign#7") as any), [{ repo: TRACKER, number: 7 }, { repo: TRACKER, number: 8 }], body, LAYER));
+  const text = refused(closesMismatchReport((declared("Closes a11ign/a11ign#7") as any), [{ repo: TRACKER, number: 7 }, { repo: TRACKER, number: 8 }], { body: body, prRepo: LAYER }));
   assert.match(text, /GitHub will close a11ign\/a11ign#8 anyway -- the phrase "Closes a11ign\/a11ign#8" on line 2/);
 });
 
 test("done-when 2: the SAME NUMBER in another repository is a different row -- it matches nothing", () => {
   const body = "Closes a11ign/a11ign#7";
-  const text = refused(closesMismatchReport((declared(body) as any), [{ repo: LAYER, number: 7 }], body, LAYER));
+  const text = refused(closesMismatchReport((declared(body) as any), [{ repo: LAYER, number: 7 }], { body: body, prRepo: LAYER }));
   assert.match(text, /will NOT close it/, "the declared row was not the one resolved");
   assert.match(text, /will close #7 anyway/, "and the one resolved is the layer's own #7, which was never declared");
 });
 
 test("done-when 2, POSITIVE CONTROL: the short form in a pull request of another repository is refused, even when GitHub resolved it", () => {
   const body = "Closes #7";
-  const text = refused(closesMismatchReport((declared(body) as any), [{ repo: LAYER, number: 7 }], body, LAYER));
+  const text = refused(closesMismatchReport((declared(body) as any), [{ repo: LAYER, number: 7 }], { body: body, prRepo: LAYER }));
   assert.match(text, /you wrote `Closes #7`, which names issue 7 of a11ign\/agent-org, not a row of a11ign\/a11ign/);
   assert.match(text, /write `Closes a11ign\/a11ign#7`/);
-  assert.deepEqual(closesMismatchReport((declared(body) as any), [7], body), OK, "the control: the same body in a tracker pull request, as before");
+  assert.deepEqual(closesMismatchReport((declared(body) as any), [7], { body: body }), OK, "the control: the same body in a tracker pull request, as before");
 });

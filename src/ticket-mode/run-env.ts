@@ -60,11 +60,15 @@ export function parseEnviron(text: string): Record<string, string> {
  * @param processInfo the JSON herdr prints for the pane's process info
  */
 export function claudePidOf(processInfo: string): number | null {
+  const processes = foregroundProcessesOf(processInfo);
+  if (!Array.isArray(processes)) return null;
+  const claude = processes.find((p) => p?.name === "claude" && Number.isInteger(p?.pid));
+  return claude === undefined ? null : Number(claude.pid);
+}
+
+function foregroundProcessesOf(processInfo: string): unknown {
   try {
-    const processes = JSON.parse(processInfo)?.result?.process_info?.foreground_processes;
-    if (!Array.isArray(processes)) return null;
-    const claude = processes.find((p) => p?.name === "claude" && Number.isInteger(p?.pid));
-    return claude === undefined ? null : Number(claude.pid);
+    return JSON.parse(processInfo)?.result?.process_info?.foreground_processes;
   } catch {
     return null;
   }

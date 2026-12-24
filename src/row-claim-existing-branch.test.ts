@@ -141,60 +141,49 @@ const REFUSALS: Refusal[] = [
   },
 ];
 
-test("ADOPTION: a branch an earlier record names, after the gate released the claim, is checked out in the new tree with its commits", () => {
+/**
+ * Runs `act` in a fresh scratch repository, which is removed afterwards even when `act` throws.
+ * @param act the steps of one test, given the repository
+ */
+function inScratchRepository(act: (fx: Repository) => void): void {
   const fx = repository();
-  try {
-    const tip = seedBranch(fx, OWN, { push: false });
-    const order: string[] = [];
-    const result = claimIn(fx, { branch: OWN, records: [claimedRecord(OWN), releasedRecord()], order });
-    assert.equal(result.claimed, true, `the row's own branch is adopted, not refused: ${JSON.stringify(result)}`);
-    assert.deepEqual(order, ["claim"], "the claim is asked");
-    assert.equal(git(fx.tree, "rev-parse", "--abbrev-ref", "HEAD").trim(), OWN, "the new tree is on the row's own branch");
-    assert.equal(git(fx.tree, "rev-parse", "HEAD").trim(), tip, "the branch's commits are kept, not recreated from origin/main");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
-});
+  try { act(fx); } finally { rmSync(fx.dir, { recursive: true, force: true }); }
+}
 
-test("ADOPTION: a branch carrying this row's number that origin holds is adopted the same way, with no record naming it", () => {
-  const fx = repository();
-  try {
-    const tip = seedBranch(fx, OWN, { push: true });
-    const result = claimIn(fx, { branch: OWN, records: [] });
-    assert.equal(result.claimed, true, `a pushed branch of this row is adopted: ${JSON.stringify(result)}`);
-    assert.equal(git(fx.tree, "rev-parse", "HEAD").trim(), tip, "the pushed branch's commits are checked out");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
-});
+test("ADOPTION: a branch an earlier record names, after the gate released the claim, is checked out in the new tree with its commits", () => inScratchRepository((fx) => {
+  const tip = seedBranch(fx, OWN, { push: false });
+  const order: string[] = [];
+  const result = claimIn(fx, { branch: OWN, records: [claimedRecord(OWN), releasedRecord()], order });
+  assert.equal(result.claimed, true, `the row's own branch is adopted, not refused: ${JSON.stringify(result)}`);
+  assert.deepEqual(order, ["claim"], "the claim is asked");
+  assert.equal(git(fx.tree, "rev-parse", "--abbrev-ref", "HEAD").trim(), OWN, "the new tree is on the row's own branch");
+  assert.equal(git(fx.tree, "rev-parse", "HEAD").trim(), tip, "the branch's commits are kept, not recreated from origin/main");
+}));
 
-testEach("REFUSAL: another row's branch is refused by name, with the remedy for that shape, and no tree or claim is made", REFUSALS, (scenario) => {
-  const fx = repository();
-  try {
-    scenario.seed(fx);
-    const order: string[] = [];
-    const result = claimIn(fx, { branch: scenario.branch, records: scenario.records, order });
-    assert.equal(result.claimed, false);
-    if (result.claimed) return;
-    for (const { pattern, message } of scenario.reasons) assert.match(result.reason, pattern, message);
-    assert.equal(existsSync(fx.tree), false, "no tree is made");
-    assert.deepEqual(order, [], "the claim is never asked");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
-});
+test("ADOPTION: a branch carrying this row's number that origin holds is adopted the same way, with no record naming it", () => inScratchRepository((fx) => {
+  const tip = seedBranch(fx, OWN, { push: true });
+  const result = claimIn(fx, { branch: OWN, records: [] });
+  assert.equal(result.claimed, true, `a pushed branch of this row is adopted: ${JSON.stringify(result)}`);
+  assert.equal(git(fx.tree, "rev-parse", "HEAD").trim(), tip, "the pushed branch's commits are checked out");
+}));
 
-test("a claim that LOSES after an adoption removes its tree and KEEPS the branch: its commits are not deleted", () => {
-  const fx = repository();
-  try {
-    const tip = seedBranch(fx, OWN, { push: false });
-    const result = claimIn(fx, { branch: OWN, records: [claimedRecord(OWN), releasedRecord()], lose: true });
-    assert.equal(result.claimed, false);
-    if (result.claimed) return;
-    assert.match(result.reason, /branch .* was KEPT/);
-    assert.equal(existsSync(fx.tree), false, "the tree this call checked out is removed");
-    assert.equal(git(fx.checkout, "rev-parse", "--verify", `refs/heads/${OWN}`).trim(), tip, "the branch and its commit survive the loss");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
-});
+testEach("REFUSAL: another row's branch is refused by name, with the remedy for that shape, and no tree or claim is made", REFUSALS, (scenario) => inScratchRepository((fx) => {
+  scenario.seed(fx);
+  const order: string[] = [];
+  const result = claimIn(fx, { branch: scenario.branch, records: scenario.records, order });
+  assert.equal(result.claimed, false);
+  if (result.claimed) return;
+  for (const { pattern, message } of scenario.reasons) assert.match(result.reason, pattern, message);
+  assert.equal(existsSync(fx.tree), false, "no tree is made");
+  assert.deepEqual(order, [], "the claim is never asked");
+}));
+
+test("a claim that LOSES after an adoption removes its tree and KEEPS the branch: its commits are not deleted", () => inScratchRepository((fx) => {
+  const tip = seedBranch(fx, OWN, { push: false });
+  const result = claimIn(fx, { branch: OWN, records: [claimedRecord(OWN), releasedRecord()], lose: true });
+  assert.equal(result.claimed, false);
+  if (result.claimed) return;
+  assert.match(result.reason, /branch .* was KEPT/);
+  assert.equal(existsSync(fx.tree), false, "the tree this call checked out is removed");
+  assert.equal(git(fx.checkout, "rev-parse", "--verify", `refs/heads/${OWN}`).trim(), tip, "the branch and its commit survive the loss");
+}));

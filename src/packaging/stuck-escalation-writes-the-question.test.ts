@@ -26,7 +26,7 @@ const REASK_MARKER = `<!-- stuck-reask: ${KEY} -->`;
 const T0 = Date.parse("2026-10-06T17:51:43Z");
 const MIN = 60_000;
 
-type Memory = NonNullable<Parameters<typeof escalateStuck>[3]>;
+type Memory = NonNullable<Parameters<typeof escalateStuck>[2]>;
 type Event = [string, string, string];
 type Comment = [number, string, string, boolean];
 
@@ -134,7 +134,7 @@ function escalate(stuck: string[], { memory = {}, row = rowOf(), state = "idle",
     row.comments.push({ id: 7000 + row.comments.length, login: "a11ign-ai-workers", at: new Date(now).toISOString(), body, marked: false });
     held.comments.push({ id: 7000 + held.comments.length, body, createdAt: new Date(now).toISOString(), author: "a11ign-ai-workers" });
   }, stateOf: () => state, now: () => now };
-  const labelled = escalateStuck(stuck, noRun, (line: string) => log.push(line), { ask, record: (k: string) => recorded.push(k), ...memory });
+  const labelled = escalateStuck(stuck, noRun, { log: (line: string) => log.push(line), ask, record: (k: string) => recorded.push(k), ...memory });
   const edits = held.labels.includes(ESCALATION) ? [ESCALATION] : [];
   if (edits.length > 0) {
     order.push("label");

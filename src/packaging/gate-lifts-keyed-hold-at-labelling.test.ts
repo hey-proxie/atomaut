@@ -152,5 +152,5 @@ test("THE CALL SITE: the gate hands `orgHealthNow` the declared repositories' pu
   const gate = workGateSource();
   assert.match(gate, /orgHealthTogether\(\{ prsRead: prs, keyedPrsRead: pullRequestsOfOthers\(otherScopes\),/,"a call that omits it never reads a keyed hold: that is #4189");
   const health = workGateSource();
-  assert.match(health, /readWaits\(\{ prsRead: prsRead === null \? null : \[\.\.\.prsRead, \.\.\.keyedPrsRead\], openRowsRead, now \}\)/, "and only the wait read sees them");
+  assert.match(health, /seams\.readWaits\(\{ prsRead: tick\.prsRead === null \? null : \[\.\.\.tick\.prsRead, \.\.\.keyedPrsRead\], openRowsRead: tick\.openRowsRead, now: seams\.now \}\)/, "and only the wait read sees them");
 });

@@ -13,13 +13,23 @@ import { runStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
+async function assertNoteClearedWhenSettled(settled: Readonly<Record<string, unknown>>) {
+  const { clock, pool, entry, store } = approvedPool({ files: ["README.md", ARM] });
+  await pool.watchFeedback();
+  clock.set(NOW + MINUTE);
+  assert.equal(entry().mergeNote, FIRST_FLOW_NOTE);
+  store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, ...settled })) } as Queue);
+  await pool.watchFeedback();
+  assert.equal(entry().mergeNote, undefined, JSON.stringify(settled));
+}
+
 function approvedPool({ files = ["README.md"], flow = NO_FLOW as MergeFlow | null, kind = "ready-pr" as "ready-pr" | "draft-pr" } = {}) {
   const clock = new FakeClock(NOW);
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPO, 10, { head: HEAD, files, queue: { queued: false, removals: [] }, feedback: { reviewDecision: "approved", verdictAtHead: "approved", armed: false } });
   if (flow !== null) host.seedMergeFlow(REPO, flow);
   const fixture = poolFixture({ keys: ["A11-257"], now: () => clock.now() });
-  fixture.store.set(finish(fixture.store.get(), "A11-257", { kind, prs: PRS }, NOW - 5 * MINUTE));
+  fixture.store.set(finish(fixture.store.get(), "A11-257", { outcome: { kind, prs: PRS }, now: NOW - 5 * MINUTE }));
   const pool = fixture.restart({ codeHost: host });
   const entry = () => fixture.entry("A11-257") as Entry & ViewEntry;
   return { clock, host, pool, entry, store: fixture.store };
@@ -129,13 +139,7 @@ test("A11-291: a draft pull request that the reviewer approved is not called stu
 
 test("A11-291: a note set on a run whose pull request then merges or whose ticket the tracker settles is cleared", async () => {
   for (const settled of [{ pullStates: { [PR]: "merged" } }, { pullStates: { [PR]: "closed" } }, { trackerState: "completed" }, { trackerState: "canceled" }]) {
-    const { clock, pool, entry, store } = approvedPool({ files: ["README.md", ARM] });
-    await pool.watchFeedback();
-    clock.set(NOW + MINUTE);
-    assert.equal(entry().mergeNote, FIRST_FLOW_NOTE);
-    store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, ...settled })) } as Queue);
-    await pool.watchFeedback();
-    assert.equal(entry().mergeNote, undefined, JSON.stringify(settled));
+    await assertNoteClearedWhenSettled(settled);
   }
 });
 

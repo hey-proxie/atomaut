@@ -21,8 +21,8 @@ import { startedPanes } from "./started-pane.ts";
 import { INSIDE } from "../review/review-trust.ts";
 
 const deliver: typeof settlingDeliver = (...args) => {
-  const [orders, agents, roster, deps] = args;
-  return settlingDeliver(orders, agents, roster, { ...deps, sleep: () => {} });
+  const [orders, { agents, roster }, deps] = args;
+  return settlingDeliver(orders, { agents, roster }, { ...deps, sleep: () => {} });
 };
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const BUSY = agents({ ceo: "working" });
@@ -84,7 +84,7 @@ test("agent-org#1025: the budget is a minute -- written out, so changing the con
 
 test("CONTROL: one fast start is started, and nothing is deferred (the budget does not refuse the ordinary case)", () => {
   const herdr = clockedHerdr([200]);
-  const got = deliver([chairmanRow(101)], BUSY, [], { run: herdr.run, now: herdr.now });
+  const got = deliver([chairmanRow(101)], { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now });
 
   assert.deepEqual(got.refused, []);
   assert.match(got.sent[0], /^worker-101 <- engineers\/ready-row-unclaimed\/101 \(STARTED /);
@@ -95,7 +95,7 @@ test("DONE-WHEN 1: three starts of 30 s each -- two fit the budget, the third is
   const orders = [chairmanRow(101), chairmanRow(102), chairmanRow(103)];
   const herdr = clockedHerdr([30_000, 30_000, 30_000]);
   const recorded: string[] = [];
-  const got = deliver(orders, BUSY, [], { run: herdr.run, now: herdr.now, record: (key) => recorded.push(key) });
+  const got = deliver(orders, { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now, record: (key) => recorded.push(key) });
 
   assert.deepEqual(got.sent.map((line) => line.split(" ")[0]), ["worker-101", "worker-102"]);
   assert.equal(herdr.started().length, 2, "POSITIVE: only two `agent start` calls were made");
@@ -106,14 +106,14 @@ test("DONE-WHEN 1: three starts of 30 s each -- two fit the budget, the third is
   assert.deepEqual(recorded, ["engineers/ready-row-unclaimed/101", "engineers/ready-row-unclaimed/102"], "the deferred order was NOT written to the ledger, so nothing suppresses it");
 
   const next = clockedHerdr([30_000]);
-  const again = deliver([orders[2]], BUSY, [], { run: next.run, now: next.now });
+  const again = deliver([orders[2]], { agents: BUSY, roster: [] }, { run: next.run, now: next.now });
   assert.deepEqual(again.refused, []);
   assert.match(again.sent[0], /^worker-103 <- engineers\/ready-row-unclaimed\/103 \(STARTED /, "the next tick's budget is its own, and starts the deferred order");
 });
 
 test("a start that TIMES OUT spends its wait: two timeouts defer the third, which is the 402 s tick's shape", () => {
   const herdr = clockedHerdr([30_000, 30_000, 30_000], { timeouts: true });
-  const got = deliver([chairmanRow(101), chairmanRow(102), chairmanRow(103)], BUSY, [], { run: herdr.run, now: herdr.now });
+  const got = deliver([chairmanRow(101), chairmanRow(102), chairmanRow(103)], { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now });
 
   assert.equal(herdr.started().length, 2, "POSITIVE: two attempted, not three");
   assert.equal(got.refused.length, 3);
@@ -124,19 +124,19 @@ test("a start that TIMES OUT spends its wait: two timeouts defer the third, whic
 
 test("the boundary: starts that have used 59,999 ms still allow one more, and 60,000 ms does not", () => {
   const under = clockedHerdr([30_000, 29_999, 100]);
-  const got = deliver([chairmanRow(101), chairmanRow(102), chairmanRow(103)], BUSY, [], { run: under.run, now: under.now });
+  const got = deliver([chairmanRow(101), chairmanRow(102), chairmanRow(103)], { agents: BUSY, roster: [] }, { run: under.run, now: under.now });
   assert.deepEqual(got.refused, []);
   assert.equal(under.started().length, 3);
 
   const at = clockedHerdr([30_000, 30_000, 100]);
-  const held = deliver([chairmanRow(101), chairmanRow(102), chairmanRow(103)], BUSY, [], { run: at.run, now: at.now });
+  const held = deliver([chairmanRow(101), chairmanRow(102), chairmanRow(103)], { agents: BUSY, roster: [] }, { run: at.run, now: at.now });
   assert.equal(at.started().length, 2);
   assert.match(held.refused[0], DEFERRED);
 });
 
 test("a fast tick is not slowed by a deferral it does not need: many quick starts all start while the sum stays under the budget", () => {
   const herdr = clockedHerdr([1_000, 1_000, 1_000, 1_000]);
-  const got = deliver([101, 102, 103, 104].map(chairmanRow), BUSY, [], { run: herdr.run, now: herdr.now });
+  const got = deliver([101, 102, 103, 104].map(chairmanRow), { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now });
 
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 4);
@@ -146,7 +146,7 @@ test("a REVIEWER start is held by the same budget, and before its checkout is ma
   const herdr = clockedHerdr([30_000, 30_000, 30_000]);
   const fetched: string[] = [];
   const checkout = { ...checkoutSeams, git: (cmd: string, args: string[]) => { fetched.push(args.join(" ")); return checkoutSeams.git(cmd, args); } };
-  const got = deliver([chairmanRow(101), chairmanRow(102), reviewerOrder], BUSY, [], { run: herdr.run, now: herdr.now, checkout });
+  const got = deliver([chairmanRow(101), chairmanRow(102), reviewerOrder], { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now, checkout });
 
   assert.equal(got.sent.length, 2);
   assert.match(got.refused[0], /^reviewer-18\/draft-awaiting-verdict\/pr-18\/abc12345: .*; deferred: this tick's agent starts have used their start budget/);
@@ -156,7 +156,7 @@ test("a REVIEWER start is held by the same budget, and before its checkout is ma
 
 test("CONTROL: a prompt to a LIVE seat is untouched after the budget is spent -- only starts are held", () => {
   const herdr = clockedHerdr([30_000, 30_000]);
-  const got = deliver([chairmanRow(101), chairmanRow(102), promptToCeo], agents({ ceo: "idle" }), [], { run: herdr.run, now: herdr.now });
+  const got = deliver([chairmanRow(101), chairmanRow(102), promptToCeo], { agents: agents({ ceo: "idle" }), roster: [] }, { run: herdr.run, now: herdr.now });
 
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 3);
@@ -165,7 +165,7 @@ test("CONTROL: a prompt to a LIVE seat is untouched after the budget is spent --
 
 test("a deferral is a WAIT, not `nowhere to go`; the same refusal without the phrase is still a fault; the tick's log counts them", () => {
   const herdr = clockedHerdr([30_000, 30_000, 30_000]);
-  const { refused } = deliver([chairmanRow(101), chairmanRow(102), chairmanRow(103)], BUSY, [], { run: herdr.run, now: herdr.now });
+  const { refused } = deliver([chairmanRow(101), chairmanRow(102), chairmanRow(103)], { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now });
   const report = refusalReport(refused, (keys) => new Map(keys.map((key) => [key, 5 * 60_000])));
 
   assert.equal(report.summary, null, "no ATTENTION exit for a start the next tick will make");

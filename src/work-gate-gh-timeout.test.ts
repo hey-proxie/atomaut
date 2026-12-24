@@ -32,10 +32,7 @@ function withStubGh<T>(body: () => T): T {
   const dir = mkdtempSync(join(tmpdir(), "gate-gh-timeout-"));
   const outerPath = process.env.PATH;
   try {
-    writeFileSync(join(dir, "gh"),
-      `#!/bin/sh\ncase "$1 $2" in\n  "pr list") exec sleep ${HUNG_FOR_S} ;;\n  "api repos/o/r/labels") echo '[{"name":"ready"}]' ;;\n  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac\n`);
-    chmodSync(join(dir, "gh"), 0o755);
-    process.env.PATH = `${dir}:${outerPath}`;
+    putStubGhFirstOnPath(dir, outerPath);
     return body();
   } finally {
     process.env.PATH = outerPath;
@@ -43,9 +40,15 @@ function withStubGh<T>(body: () => T): T {
   }
 }
 
+function putStubGhFirstOnPath(dir: string, outerPath: string | undefined) {
+  writeFileSync(join(dir, "gh"),
+    `#!/bin/sh\ncase "$1 $2" in\n  "pr list") exec sleep ${HUNG_FOR_S} ;;\n  "api repos/o/r/labels") echo '[{"name":"ready"}]' ;;\n  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac\n`);
+  chmodSync(join(dir, "gh"), 0o755);
+  process.env.PATH = `${dir}:${outerPath}`;
+}
+
 const refusalOf = (run: () => unknown): { code?: string, status?: number | null } | undefined => {
-  try { run(); } catch (error) { return error as { code?: string }; }
-  return undefined;
+  try { run(); return undefined; } catch (error) { return error as { code?: string }; }
 };
 
 test("(1) THE CONTROL: a `gh` that never returns ends at the bound, throws the timeout refusal, and the call is named", () => {

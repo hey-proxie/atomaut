@@ -80,13 +80,15 @@ test("a refusal 16 minutes old and unbroken TRIPS, naming the reason and the age
   assert.equal(outcome.firstTrippedAt, NOW - 16 * MINUTE_MS + 15 * MINUTE_MS, "it first tripped when the 15th minute ended, not when it was read");
 });
 
+function assertTripsWithReason(reason: string): void {
+  const outcome = reading(refusing(20, { reason }));
+  assert.equal(outcome.status, "tripped");
+  assert.match(outcome.detail, new RegExp(reason));
+  assert.match(outcome.detail, /20 min/);
+}
+
 test("the reason is whatever the record names: fetch-failed and cannot-tell are raised too", () => {
-  for (const reason of ["fetch-failed", "cannot-tell"]) {
-    const outcome = reading(refusing(20, { reason }));
-    assert.equal(outcome.status, "tripped");
-    assert.match(outcome.detail, new RegExp(reason));
-    assert.match(outcome.detail, /20 min/);
-  }
+  for (const reason of ["fetch-failed", "cannot-tell"]) assertTripsWithReason(reason);
 });
 
 test("a refusal 14 minutes old does not trip, and exactly 15 does not either (strictly over)", () => {
@@ -141,12 +143,16 @@ test("the 5-minute rule is judged against `readAt`, NOT the tick's clock: an hou
   assert.match(outcome.detail, /90 min/);
 });
 
+function assertWatcherDidNotLook(held: unknown): void {
+  const outcome = reading(held);
+  assert.equal(outcome.status, "unknown");
+  assert.match(outcome.detail, /last read off the control plane/);
+  assert.match(outcome.detail, /limit 120 min/);
+}
+
 test("a mirror read over 120 minutes ago is UNKNOWN and says the watcher did not look, whatever it held; exactly 120 is still believed", () => {
   for (const held of [refusing(300, { at: NOW - 121 * MINUTE_MS - 10_000 }, NOW - 121 * MINUTE_MS), { refusal: null, readAt: NOW - 121 * MINUTE_MS }]) {
-    const outcome = reading(held);
-    assert.equal(outcome.status, "unknown");
-    assert.match(outcome.detail, /last read off the control plane/);
-    assert.match(outcome.detail, /limit 120 min/);
+    assertWatcherDidNotLook(held);
   }
   assert.equal(reading({ refusal: null, readAt: NOW - 120 * MINUTE_MS }).status, "clear");
   assert.equal(reading({ refusal: null, readAt: NOW - 119 * MINUTE_MS }).status, "clear");
@@ -165,6 +171,12 @@ test("a refusal that began after its own last tick is UNKNOWN", () => {
   assert.match(outcome.detail, /after its last tick/);
 });
 
+function assertUnreadableMirror(text: string | null, why: RegExp, mirrorPath: string): void {
+  const fact = parseAutoOffMirror(text, mirrorPath);
+  assert.ok("unreadable" in fact, `${String(text)} must be unreadable`);
+  assert.match(fact.unreadable, why);
+}
+
 test("parsing: absent, not JSON, not an object, not `{ readAt, record }` and a half-written refusal are each unreadable with a reason; an empty record and a null refusal are read", () => {
   const mirrorPath = "runs/fleet-auto-off-mirror.json";
   for (const [text, why] of [[null, /could not be read/], ["{not json", /is not JSON/], ["[]", /not `\{ readAt, record \}`/], ["null", /not `\{ readAt, record \}`/],
@@ -175,9 +187,7 @@ test("parsing: absent, not JSON, not an object, not `{ readAt, record }` and a h
     [mirrorText({ refusal: { reason: "stale-checkout" } }), /without a reason, a detail and a time/],
     [mirrorText({ refusal: { reason: "x", detail: "y", at: "now" } }), /without a reason, a detail and a time/],
     [mirrorText({ refusal: { reason: "x", detail: "y", at: 1, since: "then" } }), /without a reason, a detail and a time/]] as const) {
-    const fact = parseAutoOffMirror(text, mirrorPath);
-    assert.ok("unreadable" in fact, `${String(text)} must be unreadable`);
-    assert.match(fact.unreadable, why);
+    assertUnreadableMirror(text, why, mirrorPath);
   }
   assert.deepEqual(parseAutoOffMirror(mirrorText({}), mirrorPath), { refusal: null, readAt: READ_AT }, "a control plane with no state file is mirrored as `{}`");
   assert.deepEqual(parseAutoOffMirror(mirrorText({ idleSince: {}, refusal: null }), mirrorPath), { refusal: null, readAt: READ_AT });
@@ -187,23 +197,35 @@ test("parsing: absent, not JSON, not an object, not `{ readAt, record }` and a h
     { refusal: { reason: "cannot-tell", detail: "d", at: 5, since: 2 }, readAt: READ_AT });
 });
 
+function assertMirrorAtRealPath(root: string): void {
+  assertAbsentMirrorIsUnknown(root);
+  mkdirSync(join(root, "runs"));
+  const record = { idleSince: {}, shutdownRequestedAt: {}, fetchedAt: null, refusal: refusing(16).refusal };
+  writeFileSync(join(root, "runs/fleet-auto-off-state.json"), JSON.stringify(record));
+  assert.equal(reading(readAutoOffRefusal({ root })).status, "unknown", "the control plane's own path is not the mirror: a leftover copy of it is never read");
+  assertMirrorReads(root, record);
+}
+
+function assertMirrorReads(root: string, record: Record<string, unknown>): void {
+  writeFileSync(join(root, AUTO_OFF_MIRROR_PATH), mirrorText(record));
+  assert.equal(reading(readAutoOffRefusal({ root })).status, "tripped");
+  writeFileSync(join(root, AUTO_OFF_MIRROR_PATH), mirrorText({ ...record, refusal: null }));
+  assert.equal(reading(readAutoOffRefusal({ root })).status, "clear");
+  writeFileSync(join(root, AUTO_OFF_MIRROR_PATH), mirrorText(record, NOW - 3 * 60 * MINUTE_MS));
+  assert.equal(reading(readAutoOffRefusal({ root })).status, "unknown", "a mirror three hours old is a watcher that did not look");
+}
+
+function assertAbsentMirrorIsUnknown(root: string): void {
+  const absent = readAutoOffRefusal({ root });
+  assert.ok("unreadable" in absent);
+  assert.match(absent.unreadable, /fleet-auto-off-mirror\.json/);
+  assert.equal(reading(absent).status, "unknown");
+}
+
 test("reading the real path: a mirror written to `runs/fleet-auto-off-mirror.json` under the root trips, an absent file is unknown, and the old state file is not read", () => {
   const root = mkdtempSync(join(tmpdir(), "auto-off-refusal-"));
   try {
-    const absent = readAutoOffRefusal({ root });
-    assert.ok("unreadable" in absent);
-    assert.match(absent.unreadable, /fleet-auto-off-mirror\.json/);
-    assert.equal(reading(absent).status, "unknown");
-    mkdirSync(join(root, "runs"));
-    const record = { idleSince: {}, shutdownRequestedAt: {}, fetchedAt: null, refusal: refusing(16).refusal };
-    writeFileSync(join(root, "runs/fleet-auto-off-state.json"), JSON.stringify(record));
-    assert.equal(reading(readAutoOffRefusal({ root })).status, "unknown", "the control plane's own path is not the mirror: a leftover copy of it is never read");
-    writeFileSync(join(root, AUTO_OFF_MIRROR_PATH), mirrorText(record));
-    assert.equal(reading(readAutoOffRefusal({ root })).status, "tripped");
-    writeFileSync(join(root, AUTO_OFF_MIRROR_PATH), mirrorText({ ...record, refusal: null }));
-    assert.equal(reading(readAutoOffRefusal({ root })).status, "clear");
-    writeFileSync(join(root, AUTO_OFF_MIRROR_PATH), mirrorText(record, NOW - 3 * 60 * MINUTE_MS));
-    assert.equal(reading(readAutoOffRefusal({ root })).status, "unknown", "a mirror three hours old is a watcher that did not look");
+    assertMirrorAtRealPath(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -67,27 +67,43 @@ export function sweepRunTmp(ctx: PoolContext): Promise<void> | void {
  * @param budget the removals this pass may still make
  */
 async function sweepRunDirs(ctx: PoolContext, base: string, budget: Budget): Promise<void> {
-  let names: string[];
-  try {
-    names = readdirSync(base).filter((name) => name.startsWith(RUN_TMP_PREFIX));
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directories under ${base} could not be listed: ${(err as Error).message.split("\n")[0]}`);
-    return;
-  }
+  const names = listRunDirNames(base);
+  if (names === null) return;
   const sessions = names.some((name) => !queuedNames(ctx).has(name)) ? await liveSessionNames(ctx) : null;
   const held = heldNames(ctx);
   for (const name of held) keepHeld(ctx, base, name);
+  removeUnownedRuns({ ctx, base, names: names.filter((each) => !held.has(each)), sessions, budget });
+}
+
+function listRunDirNames(base: string): string[] | null {
+  try {
+    return readdirSync(base).filter((name) => name.startsWith(RUN_TMP_PREFIX));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directories under ${base} could not be listed: ${(err as Error).message.split("\n")[0]}`);
+    return null;
+  }
+}
+
+function removeUnownedRuns({ ctx, base, names, sessions, budget }: { ctx: PoolContext; base: string; names: string[]; sessions: Set<string> | null; budget: Budget; }): void {
   const queued = queuedNames(ctx);
-  for (const name of names.filter((each) => !held.has(each))) {
-    const fate = fateOf(name, queued, sessions);
-    if (fate === "listed") keepHeld(ctx, base, name);
-    if (fate !== "ended") continue;
-    if (budget.left === 0) return;
-    try {
-      removeEnded(ctx, base, name, budget);
-    } catch (err) {
-      noteRemovalFailure({ err, base, name });
-    }
+  for (const name of names) {
+    if (!sweepOne({ ctx, base, name, fate: fateOf(name, queued, sessions), budget })) return;
+  }
+}
+
+function sweepOne({ ctx, base, name, fate, budget }: { ctx: PoolContext; base: string; name: string; fate: Fate; budget: Budget; }): boolean {
+  if (fate === "listed") keepHeld(ctx, base, name);
+  if (fate !== "ended") return true;
+  if (budget.left === 0) return false;
+  removeEndedOrNote({ ctx, base, name, budget });
+  return true;
+}
+
+function removeEndedOrNote({ ctx, base, name, budget }: { ctx: PoolContext; base: string; name: string; budget: Budget; }): void {
+  try {
+    removeEnded({ ctx, base, name, budget });
+  } catch (err) {
+    noteRemovalFailure({ err, base, name });
   }
 }
 
@@ -125,7 +141,10 @@ function keepHeld(ctx: PoolContext, base: string, name: string): void {
   const dir = join(base, name);
   const refusal = makeRunTmp(base, dir);
   if (refusal !== null) return void log(`the private temp directory ${dir} of a run could not be kept: ${refusal}`);
-  const at = new Date(ctx.now());
+  touchRunDir(dir, new Date(ctx.now()));
+}
+
+function touchRunDir(dir: string, at: Date): void {
   try {
     utimesSync(dir, at, at);
   } catch (err) {
@@ -135,12 +154,13 @@ function keepHeld(ctx: PoolContext, base: string, name: string): void {
 
 /**
  * Remove `name` under `base` if it is not a real directory (a symlink is removed as itself, never followed), or take its contents within the budget. A directory modified inside the grace is left. One entry is removed per call.
- * @param ctx the pool's context, for its clock
- * @param base the directory the run directories are under
- * @param name the run directory's name under `base`
- * @param budget the removals this pass may still make
+ * @param request the directory to remove and what removes it
+ * @param request.ctx the pool's context, for its clock
+ * @param request.base the directory the run directories are under
+ * @param request.name the run directory's name under `base`
+ * @param request.budget the removals this pass may still make
  */
-function removeEnded(ctx: PoolContext, base: string, name: string, budget: Budget): void {
+function removeEnded({ ctx, base, name, budget }: { ctx: PoolContext; base: string; name: string; budget: Budget; }): void {
   const dir = join(base, name);
   const info = lstatSync(dir);
   if (!info.isDirectory()) {
