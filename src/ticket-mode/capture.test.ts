@@ -1,9 +1,13 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the host file is built and read in memory; no process starts and no file is written
+// no-token: none -- the host file is built in memory, and one test writes it to a temporary folder the Settings reader reads; no process starts and nothing outside that folder is read or written
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
 import { parseTicketSettings, readTicketSettings } from "./settings.ts";
+import { readSettingsView } from "./settings-read.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 
 /** The facts the throwaway host file is built from. The tests read it with the reader the instance uses, so a key renamed on either side breaks them rather than a capture. */
 const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir: "/tmp/cap/bin", port: 47901, uiPort: 47902, keyPath: "/tmp/cap/linear-key" };
@@ -29,6 +33,18 @@ test("the throwaway host file is read by readTicketSettings from the path the en
 
 test("the two ports the throwaway host uses must differ, and the reader refuses the host file when they do not", () => {
   assert.throws(() => parseTicketSettings(captureHost({ ...FACTS, uiPort: FACTS.port }), "/home/me"), /must differ/);
+});
+
+test("HEY-350: the Settings page reads the throwaway host with no refusal, as a machine that declares no project", async () => {
+  const dir = tmpDir("capture-settings-");
+  const host = captureHost({ ...FACTS, checkout: dir, stateDir: join(dir, "state"), binDir: join(dir, "bin"), keyPath: join(dir, "linear-key") });
+  const hostPath = join(dir, "host.json");
+  writeFileSync(hostPath, JSON.stringify(host));
+  const view = await readSettingsView({
+    hostPath, settings: parseTicketSettings(host, dir), queuePath: join(dir, "queue.json"), queueMax: 3, choicePath: join(dir, "choice.json"), pluginRecord: join(dir, "none.json"),
+  });
+  assert.deepEqual(view.refusals, []);
+  assert.ok(view.notes.some((note) => note.includes("declares no project")), view.notes.join("\n"));
 });
 
 test("a size is WIDTHxHEIGHT in whole pixels, and anything else is refused by name", () => {
