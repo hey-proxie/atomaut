@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { outcomeExamples, type OutcomeKind } from "./ticket-source/outcome.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { clearRunDir } from "./pool-prepare.ts";
+import { clearRunDir } from "./pool-prepare/pool-prepare.ts";
 import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
 import type { PoolDeps } from "./pool-context.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";

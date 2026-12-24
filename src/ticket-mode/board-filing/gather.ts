@@ -5,7 +5,7 @@
  * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that a decision dropped (HEY-324).
  */
 import { join } from "node:path";
-import { toolPinOf } from "../pool-pin.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
 import { movedRepoOf, ownerWanted } from "../repo-holds/owning-board.ts";

@@ -16,7 +16,7 @@ import { type Ticket } from "./ticket-source/source.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";
-import { cloneOrNull, movable, wrongRepoTarget } from "./pool-org-repos.ts";
+import { cloneOrNull, movable, wrongRepoTarget } from "./pool-prepare/pool-org-repos.ts";
 import { mergedPullOf, openPullOf } from "./repo-holds/merged-pull.ts";
 import { checkoutsOf, checkPush, claimsLostPush, isPullQueuedRefusal, isWorkersOwnRun, pullSettledPrompt, reasonWithGitError, wakeWith, wakeWorker, type PullSettled, type PushCheck } from "./pool-push-check.ts";
 import { recordPushCheck } from "./repo-holds/push-hold.ts";

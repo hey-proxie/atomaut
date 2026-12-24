@@ -3,7 +3,7 @@ import { readAgentsAsync } from "../agents/herdr-agents.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type RunPlace } from "./pool-paths.ts";
-import { talkSession } from "./pool-prepare.ts";
+import { talkSession } from "./pool-prepare/pool-prepare.ts";
 import { resumePrompt, resumeRun } from "./pool-resume.ts";
 import { settleResumed } from "./pool-resume/restart-reading.ts";
 import { end } from "./pool-settle.ts";

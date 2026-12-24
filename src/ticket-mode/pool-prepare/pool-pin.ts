@@ -2,9 +2,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { toolVersionAt } from "../install/tool-copy/tool-versions.ts";
-import { type PluginCopy, type ToolPin } from "./queue/queue-pins.ts";
-import { type PoolContext } from "./pool-context.ts";
+import { toolVersionAt } from "../../install/tool-copy/tool-versions.ts";
+import { type PluginCopy, type ToolPin } from "../queue/queue-pins.ts";
+import { type PoolContext } from "../pool-context.ts";
 
 /**
  * The tool folder a hook command runs: `<root>/src/bin.ts`'s root, and the version that folder is (its name under `versions/`, else its package's).

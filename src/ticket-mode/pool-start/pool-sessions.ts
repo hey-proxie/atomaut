@@ -2,7 +2,7 @@
 
 import { HERDR_CALL_MS, herdrRefusal } from "../pool-herdr.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
-import { talkSession, sessionToResume } from "../pool-prepare.ts";
+import { talkSession, sessionToResume } from "../pool-prepare/pool-prepare.ts";
 import { holdForSession, runOf } from "../queue/queue-transitions.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

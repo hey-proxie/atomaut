@@ -13,7 +13,7 @@
  */
 import { ensureSession, talkTo } from "./pool-start/pool-start.ts";
 import { applyEdit, discardEdit, dismiss, remove, respond, retryRun, stop, stopWriterRun } from "./pool-actions.ts";
-import { cloneMissing } from "./pool-org-repos.ts";
+import { cloneMissing } from "./pool-prepare/pool-org-repos.ts";
 import { closesSettledWithin } from "./pool-close.ts";
 import { answer, type Answer } from "./pool-answer.ts";
 import { readPaneTail } from "./pane-screen/pool-pane-read.ts";

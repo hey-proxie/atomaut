@@ -11,7 +11,7 @@ import { type Move } from "../pool-ticket-text/after-merge-move.ts";
 import { sendBacksLeft } from "../pool-ticket-text/pool-plan-send-back.ts";
 import { unpark } from "../queue/queue-transitions.ts";
 import { parseOutcome } from "../pool-outcome.ts";
-import { toolPinOf } from "../pool-pin.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";

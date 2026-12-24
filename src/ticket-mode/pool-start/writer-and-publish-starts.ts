@@ -8,9 +8,9 @@ import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, w
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
 import { checkRunBrief } from "../pool-check-runs.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
-import { clearRunDir, writeBoardRunFiles } from "../pool-prepare.ts";
+import { clearRunDir, writeBoardRunFiles } from "../pool-prepare/pool-prepare.ts";
 import { messageOf, publishPlace, update, writerPlace } from "../pool-state.ts";
-import { toolPinOf } from "../pool-pin.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-board-runs.ts";
 import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, WRITER_FILE, workerFlags, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
 import { trackerWritingOf } from "../../plugins/registry.ts";

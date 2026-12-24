@@ -26,7 +26,7 @@ import { readWaitDays } from "./doctor-wait-days.ts";
 import { readSpans } from "./doctor-spans.ts";
 import { findBuild, buildCandidates, UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
 import { declaresUiBuild } from "../update/ui-asset.ts";
-import { pluginCopiesOf } from "../../ticket-mode/pool-pin.ts";
+import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
 import { pluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";

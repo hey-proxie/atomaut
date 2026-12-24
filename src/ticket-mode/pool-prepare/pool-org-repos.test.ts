@@ -1,26 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; the checkouts are scratch folders each holding a `.git/config`; nothing is spawned
-import { createSettledPool } from "./pool-settled-fixture.ts";
+import { createSettledPool } from "../pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { batchDir, herdrName, ticketDir, type QueueStore } from "./pool.ts";
-import { fakeHerdr, poolFixture } from "./pool-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { batchDir, herdrName, ticketDir, type QueueStore } from "../pool.ts";
+import { fakeHerdr, poolFixture } from "../pool-fixture.ts";
 import { cloneMissing, ORGANISATION_SWEEP_MS, REROUTE_LIMIT } from "./pool-org-repos.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
-import { logOf } from "./queue/run-log.ts";
-import { emptyQueue } from "./queue-store/queue.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
-import type { Git } from "./worktree-ready/worktree.ts";
-import { BRIEF_FILE } from "./worker-files/worker-files.ts";
-import { SweepGate } from "./operator/sweep-gate.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
+import { logOf } from "../queue/run-log.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
+import { BRIEF_FILE } from "../worker-files/worker-files.ts";
+import { SweepGate } from "../operator/sweep-gate.ts";
 
 const KEY = "NBF-1";
 const OTHER = "NBF-2";

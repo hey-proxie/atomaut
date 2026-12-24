@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withinTime } from "../../install/time-limit.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { toolPinOf } from "../pool-pin.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { dismiss, enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";

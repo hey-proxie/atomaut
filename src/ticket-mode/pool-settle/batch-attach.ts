@@ -18,7 +18,7 @@ import { copyRefusedPlan, freshPlannerLeft, requeueFreshPlanner } from "../pool-
 import { cloneRefusal, mergeWaits, type Order, parseOrder, unknownRepos } from "../plan-claims/batch-order.ts";
 import { type RoundEnd } from "../outcomes/round-end.ts";
 import { type HostRepository } from "../../plugins/contracts/code-host.ts";
-import { cloneOnDemand, organisationOf } from "../pool-org-repos.ts";
+import { cloneOnDemand, organisationOf } from "../pool-prepare/pool-org-repos.ts";
 import { namedIn } from "../worktree-ready/org-repos.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { attemptAsync } from "../../lib/attempt.ts";

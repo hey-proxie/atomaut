@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSy
 import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { pluginCopiesOf } from "./pool-pin.ts";
+import { pluginCopiesOf } from "./pool-prepare/pool-pin.ts";
 import { herdrName, ticketDir, ticketFolder } from "./pool.ts";
 import { approve } from "./queue/queue-transitions.ts";
 import { runVersions, toolRootsInUse } from "./queue/queue-pins.ts";
