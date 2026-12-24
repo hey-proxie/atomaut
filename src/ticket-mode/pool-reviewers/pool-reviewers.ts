@@ -436,9 +436,9 @@ export async function releaseReviewers(ctx: PoolContext): Promise<void> {
   const { closing, reviewer, reviewerRereviewed, reviewerStarted } = ctx;
   if (reviewer === undefined) return;
   for (const [key, ref] of [...closing]) await closeAwaitingVerdict({ closing, reviewer, key, ref });
-  const held = [...ctx.reviewerReposts].flatMap(([key, { blocked }]) => (blocked?.misses === undefined ? [] : [key]));
-  const pulls = new Set([...reviewerStarted, ...reviewerRereviewed, ...held, ...ctx.reviewerMemory.carried.keys()].map((key) => key.slice(0, key.lastIndexOf("@"))));
+  const pulls = new Set([...reviewerStarted, ...reviewerRereviewed, ...ctx.reviewerMemory.carried.keys()].map((key) => key.slice(0, key.lastIndexOf("@"))));
   for (const url of await reviewer.listedPulls()) pulls.add(url);
+  for (const [key, { blocked }] of ctx.reviewerReposts) if (blocked?.misses !== undefined) pulls.add(key.slice(0, key.lastIndexOf("@")));
   for (const url of pulls) await retireIfClosed({ ctx, reviewer, url });
 }
 
