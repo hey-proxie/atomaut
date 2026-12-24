@@ -281,7 +281,7 @@ const startedSteps = (entries: readonly Entry[], { ticket }: Entry): boolean => 
  */
 export function clearRunDir(ctx: PoolContext, folder: string, dir: string): void {
   const { deps, settings } = ctx;
-  const { unreachable, rows } = pluginProblems({ wanted: settings.plugins, folder, host: hostFactsOf(settings) }, { record: deps.pluginRecord });
+  const { unreachable, rows } = pluginProblems({ wanted: settings.plugins, folder, host: hostFactsOf(settings) }, { record: deps.pluginRecord, agentOrgVersion: deps.agentOrgVersion });
   const problems = [...unreachable, ...rows.map(({ why }) => why)];
   if (problems.length > 0) throw new Error(problems.join(" "));
   mkdirSync(dir, { recursive: true });

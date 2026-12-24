@@ -61,7 +61,7 @@ function world(keys: readonly string[], read: (asked: readonly string[]) => Prom
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const herdr = fakeHerdr(new Map());
   const pool = createPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
-    transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), readMs: 30 });
+    transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), readMs: 30, restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   made.push(pool);
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
   const started = () => queue.entries.filter((e) => e.phase !== "queued").map((e) => e.ticket.key);

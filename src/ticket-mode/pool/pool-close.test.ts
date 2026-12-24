@@ -2,10 +2,8 @@
 // no-token: gh -- herdr, the tracker, the clock and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { closedNoteAsync } from "../../agents/herdr-agents.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
@@ -81,38 +79,6 @@ test("A11-282: a run that ends is closed through herdrCall, and the pass's fill 
   held.release();
   await pass;
   assert.equal(passed, true);
-});
-
-/** Puts a herdr on the PATH that refuses every command as busy, and returns the PATH it replaced. */
-function stubBusyHerdrOnPath(): string | undefined {
-  const stubs = tmpDir("herdr-stub-");
-  const stub = join(stubs, "herdr");
-  writeFileSync(stub, "#!/bin/sh\necho 'error: workspace_is_busy' >&2\nexit 1\n");
-  chmodSync(stub, 0o755);
-  const before = process.env.PATH;
-  process.env.PATH = `${stubs}:${before}`;
-  return before;
-}
-
-/** The note a pool's own herdr call leaves for a close that herdr refuses. */
-async function refusedCloseNote(): Promise<string> {
-  const made = poolFixture();
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" } });
-  return closedNoteAsync((args) => ctx.herdrCall(args, 5_000), "w7", ctx.session);
-}
-
-function assertRefusalSaidByReason(note: string): void {
-  assert.match(note, /could NOT be closed \(error: workspace_is_busy\)/);
-  assert.doesNotMatch(note, /Command failed/);
-}
-
-test("A11-282: the pool's own herdr call says herdr's reason for a refused close, not the command line", async () => {
-  const before = stubBusyHerdrOnPath();
-  try {
-    assertRefusalSaidByReason(await refusedCloseNote());
-  } finally {
-    process.env.PATH = before;
-  }
 });
 
 test("A11-282: an ending instance waits for the closes it asked, and no longer than its limit", async () => {

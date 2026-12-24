@@ -68,6 +68,8 @@ export type PoolDeps = Readonly<{
   codexSessionsRoot?: string;
   /** Claude Code's plugin install record, read to check each worker's plugins are installed where its session will find them. */
   pluginRecord?: string;
+  /** The release the tool runs, which a plugin's contract is checked against. Absent: the tool's own, which asks `git` in its checkout. */
+  agentOrgVersion?: () => string | null;
   /** Start the session's headless herdr server; called only when its listing does not answer, and the machine has no herdr service (a hand-run `ticket:serve`). */
   startServer?: (session: string) => void;
   /**

@@ -595,7 +595,6 @@
     "src/ticket-mode/pool/pool-review-start.test.ts": 9,
     "src/ticket-mode/pool/pool-reviewer-fresh-decisions.test.ts": 1,
     "src/ticket-mode/pool/pool-step-parts.test.ts": 8,
-    "src/ticket-mode/pool/pool-wait-early.test.ts": 15,
     "src/ticket-mode/pool/pool-wait-lease.test.ts": 4,
     "src/ticket-mode/pool/pool-wait.test.ts": 3,
     "src/ticket-mode/pool/pool.test.ts": 21,
