@@ -1,0 +1,72 @@
+// @ts-check
+/** What waits on a person about a followed pull request, in words, and the one line that says how it stands. PURE. */
+import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
+import { checkVerdict } from "../check-verdict.ts";
+import { reviewVerdict, reviewWordAt } from "../reviewer-port.ts";
+import { reviewBody, verdictAtHead } from "../ticketless-pulls/detect.ts";
+import type { FollowedLook } from "./store.ts";
+
+/** One look's reads of a pull request, at one head: its review `state`, its `feedback`, and whether it is red only for want of an approval (`isApprovalRed`), which its review mends. */
+export type FollowedRead = Readonly<{ state: ReviewState; feedback: PullFeedback; isApprovalRed: boolean }>;
+
+/** The most characters of a review's sentence an item quotes. */
+const QUOTED_CHARS = 240;
+
+/** A line that only names the review: a heading, or the reviewer's opening line, which says the head and the verdict the item says already. */
+const TITLE_LINE = /^(?:#|\W*(?:re-)?(?:review|read) of\b)/i;
+
+/** What a sentence may follow at the start of a line: a list's marker, a quote's, or emphasis. */
+const LINE_MARKS = /^(?:[-*+>]\s+|\d+[.)]\s+)*[*_]*/;
+
+/**
+ * The causes that wait on a person at the head of `read`, joined, or null when there is none: a conflict, red checks by name, and a review that asks for changes, with its first sentence.
+ * @param read the look's reads
+ */
+export function problemWords(read: FollowedRead): string | null {
+  const causes = [conflictWords(read), redWords(read), changesWords(read.state)].filter((words): words is string => words !== null);
+  return causes.length === 0 ? null : causes.join("; ");
+}
+
+const conflictWords = ({ feedback }: FollowedRead): string | null => (feedback.conflicting ? `conflicts with ${feedback.base ?? "its base"}` : null);
+
+const redWords = ({ feedback, isApprovalRed }: FollowedRead): string | null =>
+  (feedback.failing.length === 0 || isApprovalRed ? null : `is red: ${feedback.failing.join(", ")}`);
+
+/** The words for the newest review at `state`'s head that takes a side, when it asks for changes; else null. */
+function changesWords(state: ReviewState): string | null {
+  const verdict = verdictAtHead(state);
+  if (verdict?.state !== "CHANGES_REQUESTED") return null;
+  const sentence = firstSentence(reviewBody(state, verdict.commit, verdict.at) ?? verdict.body ?? "");
+  return `${verdict.author} asks for changes${sentence === "" ? "" : `: "${sentence}"`}`;
+}
+
+/**
+ * The first sentence of a review's `body` that says something, past its title lines, on one line; empty when it has none.
+ * @param body the review's text
+ */
+export function firstSentence(body: string): string {
+  const line = body.split("\n").map((each) => each.trim()).find((each) => each !== "" && !TITLE_LINE.test(each)) ?? "";
+  const text = line.replace(LINE_MARKS, "").replaceAll("**", "");
+  const sentence = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
+  return sentence.length > QUOTED_CHARS ? `${sentence.slice(0, QUOTED_CHARS - 1)}…` : sentence;
+}
+
+/**
+ * How a followed pull request stands, in one line: what waits on a person, else its review's word, else where its review is, else what its checks wait for.
+ * @param read the look's reads
+ * @param found what the look found besides: the problem's `words`, the head a review was `asked` at, and the start that was `refused`
+ */
+export function stateLine(read: FollowedRead, found: Readonly<{ words: string | null }> & Pick<FollowedLook, "asked" | "refused">): string {
+  const { state } = read;
+  if (found.words !== null) return found.words;
+  if (reviewVerdict(state.reviews, state.head) === "needs-decision") return "the reviewer asks for a decision";
+  return reviewWordAt(state.reviews, state.head) ?? unreviewedWords(read, found);
+}
+
+/** How the head of a read's `state`, which has no review, stands, given the head its review was `asked` at and the start that was `refused`. */
+function unreviewedWords({ state }: FollowedRead, { asked, refused }: Pick<FollowedLook, "asked" | "refused">): string {
+  if (asked === state.head) return "waits for its review";
+  if (refused?.head === state.head) return `no reviewer started: ${refused.words}`;
+  const verdict = checkVerdict(state);
+  return verdict.green ? "green, its review is about to start" : `waits for its checks: ${verdict.reason}`;
+}

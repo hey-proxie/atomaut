@@ -97,7 +97,12 @@ const answersEarlier = (summoned: ReviewBrief["rereview"], { reviews, head }: Pi
 /** Whether a lost re-review, told `summoned`, still has a review of `reviews` to answer at `head`: its block or request for a decision there, or an earlier commit's block. PURE. */
 const owesRereview = (summoned: ReviewBrief["rereview"], { reviews, head }: ReviewState): boolean => answerableReview(reviews, head) !== null || answersEarlier(summoned, { reviews, head });
 
-function requireReviewer(ctx: PoolContext): ReviewerPort {
+/**
+ * The reviewer of the board `ctx`. THROWS {@link HandReviewRefusal} when it starts none.
+ *
+ * @param ctx the pool
+ */
+export function requireReviewer(ctx: PoolContext): ReviewerPort {
   if (ctx.reviewer === undefined) throw new HandReviewRefusal(409, "this board starts no reviewer: none is enabled, drafts are on, or the reviewer cannot start on this host");
   return ctx.reviewer;
 }

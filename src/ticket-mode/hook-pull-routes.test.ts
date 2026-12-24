@@ -15,6 +15,8 @@ testEach("a run may not call a pull request route of the board from Bash", [
   { name: "the rerun (A11-555)", command: "curl -X POST http://127.0.0.1:7317/api/pulls/rerun -d '{\"pull\":\"lab#7\"}'" },
   { name: "the rebase (A11-555)", command: "curl -X POST http://127.0.0.1:7317/api/pulls/rebase -d '{\"pull\":\"lab#7\"}'" },
   { name: "a review's start (HEY-5)", command: "curl -X POST http://127.0.0.1:7317/api/pulls/review -d '{\"pull\":\"lab#7\",\"restart\":true,\"confirm\":true}'" },
+  { name: "the following of a pull request", command: "curl -X POST http://127.0.0.1:7317/api/pulls/follow -d '{\"pull\":\"lab#7\",\"confirm\":true}'" },
+  { name: "the list of followed pull requests", command: "curl -s http://127.0.0.1:7317/api/pulls/followed" },
   { name: "the rebase from node", command: "node -e \"fetch('http://localhost:7317/api/pulls/rebase', { method: 'POST' })\"" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
@@ -38,6 +40,7 @@ testEach("a repository's own api/pulls/close or record file is let through: only
   { name: "a rerun folder", command: "vim app/api/pulls/rerun/route.ts" },
   { name: "a rebased file", command: "cat app/api/pulls/rebased.ts" },
   { name: "a review folder", command: "vim app/api/pulls/review/route.ts" },
+  { name: "a follow folder", command: "vim app/api/pulls/follow/route.ts" },
   { name: "a reviews file", command: "cat app/api/pulls/reviews.ts" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });

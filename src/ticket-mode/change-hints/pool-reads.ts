@@ -2,7 +2,10 @@
 /**
  * The board's side of a change hint: what it holds open, and the reads it makes for it (HEY-287).
  */
+import { attempt } from "../../lib/attempt.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { lookAtFollowed } from "../followed-pulls/look.ts";
+import { type FollowedPull, loadFollowed } from "../followed-pulls/store.ts";
 import { boardPullsOf } from "../kept-pulls.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { startGreenReviewersOf } from "../pool-reviewers.ts";
@@ -44,10 +47,20 @@ function newestPullsOf(ctx: PoolContext): string[] {
 }
 
 /**
- * The pull requests the board holds open, each with its heads on record.
+ * The pull requests the board holds open, its runs' and the ones a person handed it, each with its heads on record.
  * @param ctx the pool
  */
-const openPullsOf = (ctx: PoolContext): HeldPull[] => boardPullsOf(ctx.store.get(), ctx.settledPulls).map(({ url }) => ({ url, heads: headsOf(ctx, url) }));
+const openPullsOf = (ctx: PoolContext): HeldPull[] =>
+  [...boardPullsOf(ctx.store.get(), ctx.settledPulls), ...followedOf(ctx)].map(({ url }) => ({ url, heads: headsOf(ctx, url) }));
+
+/**
+ * The followed pull requests, or none when their record cannot be read: a hint about a run's pull request is then still taken, and the sweep's look says the failure.
+ * @param ctx the pool
+ */
+function followedOf(ctx: PoolContext): readonly FollowedPull[] {
+  const read = attempt(() => loadFollowed(ctx.settings.stateDir));
+  return read.ok ? read.value : [];
+}
 
 /**
  * The head commits the board has on record for the pull request at `url`, read from nothing but memory: what the code host last read, and what each run's pull request was at when the run ended.
@@ -84,11 +97,12 @@ async function readPulls(ctx: PoolContext, urls: readonly string[]): Promise<voi
 }
 
 /**
- * Drops what was read of the pull requests at `urls`, then looks at their green heads.
+ * Drops what was read of the pull requests at `urls`, then looks at their green heads, and at the ones among them a person handed the board.
  * @param ctx the pool
  * @param urls the pull requests' addresses
  */
 async function lookFresh(ctx: PoolContext, urls: readonly string[]): Promise<void> {
   for (const url of urls) ctx.codeHost.refreshPull?.(url);
   await startGreenReviewersOf(ctx, urls);
+  await lookAtFollowed(ctx, urls);
 }
