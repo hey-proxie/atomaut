@@ -1,7 +1,7 @@
 // @ts-check
 import { ownerOf, RUNNER_PREFIX } from "../brief-text/done-when.ts";
 import { escalationItem } from "../decisions/escalation.ts";
-import { isBoardMoved, isMovedLine } from "../after-merge-move.ts";
+import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move.ts";
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
 import { windowEnd, type ObserveSpec } from "./observe.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";

@@ -3,7 +3,7 @@
  */
 import { type Entry, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordPlannedAgainst } from "../queue/queue-ticket-text.ts";
-import { plannedAgainstIn, planFiles } from "../pool-ticket-text.ts";
+import { plannedAgainstIn, planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { withinTime } from "../../install/time-limit.ts";

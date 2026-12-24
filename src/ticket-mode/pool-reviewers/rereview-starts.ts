@@ -10,7 +10,7 @@ import { roundsLeft } from "../queue/queue-transitions.ts";
 import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, mayRereview, mayRereviewDecision } from "../queue/queue-rereview.ts";
 import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { type PoolContext } from "../pool-context.ts";
-import { isPlanUnreadable, planDecisions } from "../pool-ticket-text.ts";
+import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { isRereviewComment } from "../round-limits/standoff-words.ts";
 import { bodyDigest } from "./body-digest.ts";

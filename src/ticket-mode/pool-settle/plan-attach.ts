@@ -7,7 +7,7 @@ import { log, messageOf, runMembers, runPlace, sameRun, update, updateEach } fro
 import { PLAN_DIR } from "../worker-files/worker-files.ts";
 import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
-import { type FormatRefusal, ofAfterMerge, pastSendBacks, sendBack, toSendBack } from "../pool-plan-send-back.ts";
+import { type FormatRefusal, ofAfterMerge, pastSendBacks, sendBack, toSendBack } from "../pool-ticket-text/pool-plan-send-back.ts";
 import { planReadOf } from "../queue/queue-decisions.ts";
 import { noteWorking } from "../queue/queue-transitions.ts";
 import { escalationReason } from "../decisions/escalation.ts";
@@ -15,7 +15,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { replanOnce } from "../pool-replan-once.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type Refused, sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
-import { type Move } from "../after-merge-move.ts";
+import { type Move } from "../pool-ticket-text/after-merge-move.ts";
 import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { roundEndsAt } from "./round-records.ts";
 import { end } from "./run-end.ts";

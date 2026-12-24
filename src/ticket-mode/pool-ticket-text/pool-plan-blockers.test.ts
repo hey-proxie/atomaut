@@ -1,22 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-import { createSettledPool } from "./pool-settled-fixture.ts";
+import { createSettledPool } from "../pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { herdrName, type QueueStore } from "./pool.ts";
-import { fakeHerdr } from "./pool-fixture.ts";
-import { runStatus } from "./board-view/pull-status-and-notes.ts";
-import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { resumeQueue } from "./queue/queue-transitions.ts";
-import { emptyQueue } from "./queue-store/queue.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
-import type { TicketSource } from "./ticket-source/source.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { herdrName, type QueueStore } from "../pool.ts";
+import { fakeHerdr } from "../pool-fixture.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { resumeQueue } from "../queue/queue-transitions.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 const PLANNED = "NBF-1";
 const BLOCKER = "NBF-2";

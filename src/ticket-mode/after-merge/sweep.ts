@@ -10,7 +10,7 @@ import { toolPinOf } from "../pool-pin.ts";
 import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-check-runs.ts";
 import type { BranchCiRun, CodeHost, StackSettle } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { planTexts } from "../pool-ticket-text.ts";
+import { planTexts } from "../pool-ticket-text/pool-ticket-text.ts";
 import { ciDaysPath, emptyLedger, loadLedger, type CiLedger } from "../ci-spend/ledger.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";

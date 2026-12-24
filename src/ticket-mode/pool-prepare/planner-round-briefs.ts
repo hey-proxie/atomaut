@@ -8,7 +8,7 @@ import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
 import { cycleBriefText } from "../round-limits/cycle-brief.ts";
 import { attachesPlans } from "../pool-cap.ts";
 import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
-import { planFiles } from "../pool-ticket-text.ts";
+import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { logOf } from "../queue/run-log.ts";
 import { type CycleRound } from "../queue/queue-cycle.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

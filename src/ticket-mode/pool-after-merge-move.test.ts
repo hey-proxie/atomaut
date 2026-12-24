@@ -11,7 +11,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { batchDir, herdrName, type QueueStore } from "./pool.ts";
 import { fakeHerdr } from "./pool-fixture.ts";
 import { ATTACH_WAITS_MS } from "./outside-calls/attach-retry.ts";
-import { MOVED_HEADING } from "./after-merge-move.ts";
+import { MOVED_HEADING } from "./pool-ticket-text/after-merge-move.ts";
 import { afterMergeLines } from "./brief-text/done-when.ts";
 import { dateOf } from "./pool-answer.ts";
 import { parseStamp } from "./plan-claims/plan-stamp.ts";

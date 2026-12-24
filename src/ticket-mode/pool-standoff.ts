@@ -9,7 +9,7 @@ import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { log, messageOf, runPlace, update } from "./pool-state.ts";
-import { planDecisions } from "./pool-ticket-text.ts";
+import { planDecisions } from "./pool-ticket-text/pool-ticket-text.ts";
 import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { type PlannerDecision } from "./queue/standoff-types.ts";
 import { type Decided, decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "./queue/queue-standoff.ts";

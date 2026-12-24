@@ -1,7 +1,7 @@
 // @ts-check
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
-import { isBoardMoved, type Move } from "../after-merge-move.ts";
+import { isBoardMoved, type Move } from "../pool-ticket-text/after-merge-move.ts";
 import { linesOf, sectionEnd, type Line } from "../decisions/ticket-decisions.ts";
 import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS, type ObserveSpec } from "./observe.ts";
 import { lineKey, namesLine, needsPlannedRunner, type PlannedCheck, type Runner } from "./checks.ts";

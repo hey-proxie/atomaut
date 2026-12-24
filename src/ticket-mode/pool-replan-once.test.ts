@@ -12,7 +12,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { batchDir, herdrName, type QueueStore } from "./pool.ts";
 import { fakeHerdr } from "./pool-fixture.ts";
 import { ATTACH_TRIES, ATTACH_WAITS_MS } from "./outside-calls/attach-retry.ts";
-import { MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
+import { MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-ticket-text/pool-plan-send-back.ts";
 import { requeueFreshPlanner } from "./pool-replan-once.ts";
 import { enqueue, find, type Entry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";

@@ -14,7 +14,7 @@ import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { PLANNER_EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
 import { BLOCKED_BY_RULE } from "../plan-claims/plan-blockers.ts";
-import { MOVE_RULE } from "../after-merge-move.ts";
+import { MOVE_RULE } from "../pool-ticket-text/after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { lessonsText, type RepoLessons } from "../retro/lessons-brief.ts";

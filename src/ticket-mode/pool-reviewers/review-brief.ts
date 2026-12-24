@@ -13,7 +13,7 @@ import { partialLineOf, partialStepOf } from "../board-view/plan-steps.ts";
 import { judgedStepOf } from "../brief-text/judged-step.ts";
 import { closingWordOf, leavesTicketOpen, type Sibling } from "../brief-text/closing-word.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { planDecisions, planStepSection } from "../pool-ticket-text.ts";
+import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-text.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { escalationList } from "../decisions/escalation.ts";
 import { heldBy } from "../pool-standoff.ts";

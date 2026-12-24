@@ -27,7 +27,7 @@ import { isCapPlanner } from "./queue/queue-cap.ts";
 import { answersFeedback } from "./round-limits/feedback-round-end.ts";
 import { stoppedRound } from "./pool-feedback-round-end.ts";
 import { recordCycleDecision, settleCycleRound } from "./pool-cycle.ts";
-import { planFiles as downloadPlanFiles } from "./pool-ticket-text.ts";
+import { planFiles as downloadPlanFiles } from "./pool-ticket-text/pool-ticket-text.ts";
 import { roundEndsAt, appendOutcomes } from "./pool-settle/round-records.ts";
 import { whileHolding, refuseOnce, settleFailed, end, finishRun } from "./pool-settle/run-end.ts";
 import { completeDone, waitingToRetryWrite, resultWriteFailed, handBackOfEdit } from "./pool-settle/result-completion.ts";

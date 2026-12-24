@@ -1,27 +1,27 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-import { createSettledPool } from "./pool-settled-fixture.ts";
+import { createSettledPool } from "../pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { batchDir, herdrName, type QueueStore } from "./pool.ts";
-import { fakeHerdr } from "./pool-fixture.ts";
-import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "./after-merge/plan-section.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { batchDir, herdrName, type QueueStore } from "../pool.ts";
+import { fakeHerdr } from "../pool-fixture.ts";
+import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { CONVERT_TO_AGENT, MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
-import { clearRunDir } from "./pool-prepare.ts";
-import { waitingRuns } from "./session-asks/session-answers.ts";
-import { escalationReason, OFF_LIST_PREFIX } from "./decisions/escalation.ts";
-import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "./unrouted-waits/detect.ts";
-import { enqueue, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
-import { emptyQueue } from "./queue-store/queue.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
-import type { TicketSource } from "./ticket-source/source.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { clearRunDir } from "../pool-prepare.ts";
+import { waitingRuns } from "../session-asks/session-answers.ts";
+import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
+import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "../unrouted-waits/detect.ts";
+import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 const KEY = "NBF-1";
 const OTHER = "NBF-2";

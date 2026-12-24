@@ -2,15 +2,15 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
-import { planStepCount } from "./plan-claims/plan-step-count.ts";
-import { type PlannedStep, planStepList } from "./plan-claims/plan-step-sections.ts";
-import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
+import { planStepCount } from "../plan-claims/plan-step-count.ts";
+import { type PlannedStep, planStepList } from "../plan-claims/plan-step-sections.ts";
+import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
 import { planFiles, planTexts } from "./pool-ticket-text.ts";
-import { log, messageOf, update } from "./pool-state.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { planStepsUnread, recordPlanSteps } from "./queue/queue-next-step.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { log, messageOf, update } from "../pool-state.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { planStepsUnread, recordPlanSteps } from "../queue/queue-next-step.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 
 /**
  * Count the numbered steps of the plan of each run whose partial pull request merged without saying `of <M>`, once: the plan files are downloaded as the paths are read, and the

@@ -1,7 +1,7 @@
 // @ts-check
 /** module: the board's writes of a ticket's Decisions that a person asks for over the API: `decision`, and a `start-anyway` that gives a reason (HEY-297) */
 import { type DecisionDeps, decisionRoute } from "./decision-route.ts";
-import { decisionLanded } from "../pool-decisions-change.ts";
+import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
 

@@ -1,8 +1,8 @@
 // @ts-check
 import { readFileSync } from "node:fs";
-import { type PoolContext } from "./pool-context.ts";
-import { log, messageOf } from "./pool-state.ts";
-import { plannedBlockers } from "./plan-claims/plan-blockers.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { log, messageOf } from "../pool-state.ts";
+import { plannedBlockers } from "../plan-claims/plan-blockers.ts";
 
 /**
  * The tickets the plan files `files` of ticket `key` name as its blockers. A planner cannot write to the tracker, so it names a step's dependency in the plan itself. Read at once, so a plan that names none awaits nothing and the slot it frees is filled in the same pass.
