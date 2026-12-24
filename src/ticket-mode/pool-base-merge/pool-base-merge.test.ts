@@ -3,7 +3,7 @@
 /**
  * module: every open pull request of a ticket is watched in any phase, brought up to date with its base, or handed to a conflict round (A11-286)
  *
- * The pool over the fake code host, and real git in repositories this file builds in its own temporary directories; nothing reaches a network remote.
+ * The pool over the fake code host, and the git stand-in over a clone that conflicts: no program is started.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

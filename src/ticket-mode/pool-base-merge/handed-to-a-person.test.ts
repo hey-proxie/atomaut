@@ -7,7 +7,7 @@
  * as `resumesOnConflict` leaves it, and a ticket the tracker completed while a later step is open (Needs you, not Completed), are the cases of the tests that
  * build them by hand.
  *
- * The pool over the fake code host, and real git in repositories this file builds in its own temporary directories; nothing reaches a network remote.
+ * The pool over the fake code host, and the git stand-in over a clone that conflicts: no program is started.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
