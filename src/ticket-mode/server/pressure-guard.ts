@@ -1,5 +1,5 @@
 /**
- * The instance's jobserver and the two guards each look at the host is handed to: the relief and the pressure watch.
+ * The instance's jobserver and the guards each look at the host is handed to: the relief, the pressure watch and the stalled commands.
  */
 import { writeFile } from "node:fs/promises";
 import { attempt } from "../../lib/attempt.ts";
@@ -13,6 +13,8 @@ import type { PressureState } from "../host-pressure/state.ts";
 import { PressureWatch } from "../host-pressure/watch.ts";
 import { liveMemorySeams } from "../host-memory/reading.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
+import { liveGuardReads } from "../stalled-commands/live.ts";
+import { StalledCommands } from "../stalled-commands/watch.ts";
 import type { createBoard } from "./create-board.ts";
 
 /**
@@ -31,14 +33,15 @@ export function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(liveMemorySeams().sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
   const watch = pressureWatchOf({ stateDir, log, relief, board });
+  const stalled = stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand });
   const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
     own: () => named.load.look(),
-    onSample: (sample, state) => afterLook({ relief, watch, load: named.load }, sample, state) });
+    onSample: (sample, state) => afterLook({ relief, watch, stalled, load: named.load }, sample, state) });
   return { jobserver, relief };
 }
 
-/** What each look at the host is handed to: the board's load, which keeps the stalls it caused, and the two guards. */
-type LookedOn = Readonly<{ relief: Relief; watch: PressureWatch; load: BoardLoad }>;
+/** What each look at the host is handed to: the board's load, which keeps the stalls it caused, and the guards. */
+type LookedOn = Readonly<{ relief: Relief; watch: PressureWatch; stalled: StalledCommands; load: BoardLoad }>;
 
 /** Hand a look at the host, `sample` judged `state`, to each of `parts`. */
 async function afterLook(parts: LookedOn, sample: Sample, state: PressureState | null): Promise<void> {
@@ -46,6 +49,7 @@ async function afterLook(parts: LookedOn, sample: Sample, state: PressureState |
   parts.load.noteSetAside(setAside, sample.at);
   await parts.relief.onSample(sample, state);
   await parts.watch.onSample(sample, setAside);
+  parts.stalled.onSample(sample);
 }
 
 /**
@@ -64,6 +68,23 @@ function pressureWatchOf({ stateDir, log, relief, board }: Readonly<{ stateDir: 
     frozen: () => relief.frozen().map(({ unit }) => unit),
     stopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     tell: (unit, text) => void board().pool.tellRun?.(unit, text),
+  });
+}
+
+/**
+ * The guard of the stalled background commands (HEY-367) over the instance's seams.
+ *
+ * @param parts what the guard is made from
+ * @param parts.log where the guard says what it could not do
+ * @param parts.relief the relief, which says which runs are frozen
+ * @param parts.board the board, once it is made
+ * @param parts.fleetCommand the argv of the fleet client
+ */
+function stalledCommandsOf({ log, relief, board, fleetCommand }: Readonly<{ log: (line: string) => void; relief: Relief; board: () => ReturnType<typeof createBoard>; fleetCommand: () => readonly string[] }>): StalledCommands {
+  return new StalledCommands({
+    ...liveGuardReads(liveMemorySeams().sliceDir), log, fleetCommand,
+    frozen: () => relief.frozen().map(({ unit }) => unit),
+    tell: async (unit, notice) => (await board().pool.tellStalledCommand?.(unit, notice)) ?? "later",
   });
 }
 

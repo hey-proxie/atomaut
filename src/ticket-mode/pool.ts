@@ -32,6 +32,8 @@ import { noteStopping, poolFigures } from "./pool-figures.ts";
 import { startReadsSettled } from "./pool-start-reads.ts";
 import { heldForFit, phaseOfRun, tellRun, waitsOnFleetJob } from "./host-pressure/pool-fit.ts";
 import { type CommandStoppedBody, noteCommandStopped } from "./host-pressure/pool-stopped.ts";
+import { tellStalledCommand } from "./stalled-commands/pool-tell.ts";
+import type { StalledNotice } from "./stalled-commands/watch.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "./pool-reviewers.ts";
 import { recoverStalledReviewers } from "./reviewer-stall/sweep.ts";
 import { hintedReadsOf } from "./change-hints/pool-reads.ts";
@@ -159,11 +161,18 @@ function runStatusReads(ctx: PoolContext) {
     reviewerRunKeys: () => ctx.fit.reviewerKeys,
     phaseOfRun: (unit: string) => phaseOfRun(ctx, unit),
     waitsOnFleetJob: (unit: string) => waitsOnFleetJob(ctx, unit),
-    tellRun: (unit: string, text: string) => tellRun(ctx, unit, text),
-    noteCommandStopped: (unit: string, body: CommandStoppedBody) => noteCommandStopped(ctx, unit, body),
+    ...runTells(ctx),
     figures: () => poolFigures(ctx),
     endStarts: () => stopStartWatch(ctx),
     settleCloses: (limitMs: number) => closesSettledWithin(ctx, limitMs),
+  };
+}
+
+function runTells(ctx: PoolContext) {
+  return {
+    tellRun: (unit: string, text: string) => tellRun(ctx, unit, text),
+    tellStalledCommand: (unit: string, notice: StalledNotice) => tellStalledCommand(ctx, unit, notice),
+    noteCommandStopped: (unit: string, body: CommandStoppedBody) => noteCommandStopped(ctx, unit, body),
   };
 }
 
