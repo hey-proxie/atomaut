@@ -144,7 +144,7 @@ export function completeUiBuild({ tool, name, ui = mirrorUiSource(tool) }: { too
 /**
  * Build `versions/<name>` from `ref` in the mirror: `git archive` into `<name>.partial`, the pinned pnpm install when the release declares dependencies, then a rename into place, so a failed or killed
  * build never leaves a half folder and a folder that is there is whole. A folder that is there is not built again, but it is given its UI build when its release declares one and it has none.
- * `pnpm` is the install's command (the pinned one in production); `exec` runs it; `ui` is where the release's UI build is fetched from, which a release before the marker never asks.
+ * `pnpm` is the install's command (the pinned one in production); `exec` runs it; `unpacker` runs `git archive` and `tar`; `ui` is where the release's UI build is fetched from, which a release before the marker never asks.
  *
  * THE UI BUILD IS FETCHED BEFORE THE DEPENDENCY INSTALL (A11-191): the likeliest failure is a release whose asset CI has not attached yet, and it should cost an unpack, not a pnpm install, each time
  * the timer tries again. A build that cannot be had fails the whole build, so the version never becomes current without it.
@@ -156,18 +156,19 @@ export function completeUiBuild({ tool, name, ui = mirrorUiSource(tool) }: { too
  * @param opts.exec runs the install, as `execFileSync` does by default
  * @param opts.pnpm the pnpm command for the install, the pinned one by default
  * @param opts.ui where the release's UI build is fetched from
+ * @param opts.unpacker runs `git archive` and `tar`, as `execFileSync` does by default
  */
-export function buildVersion({ tool, name, ref, exec = execFileSync, pnpm = pinnedPnpm, ui = mirrorUiSource(tool) }: {
-  tool: string; name: string; ref: string; exec?: Exec; pnpm?: (args: string[]) => { command: string; args: string[] }; ui?: UiSource;
+export function buildVersion({ tool, name, ref, exec = execFileSync, pnpm = pinnedPnpm, ui = mirrorUiSource(tool), unpacker = execFileSync }: {
+  tool: string; name: string; ref: string; exec?: Exec; pnpm?: (args: string[]) => { command: string; args: string[] }; ui?: UiSource; unpacker?: Exec;
 }): Build {
   const folder = versionFolder(tool, name);
   if (existsSync(join(folder, "src", "bin.ts"))) return completeUiBuild({ tool, name, ui });
   const partial = `${folder}.partial`;
-  return buildBeside({ tool, name, ref, exec, pnpm, ui, folder, partial, archive: `${partial}.tar` });
+  return buildBeside({ tool, name, ref, exec, pnpm, ui, unpacker, folder, partial, archive: `${partial}.tar` });
 }
 
 /** What one build works from, and the three places it writes: the version folder, the `.partial` beside it and the archive. */
-type FolderBuild = { tool: string; name: string; ref: string; exec: Exec; pnpm: (args: string[]) => { command: string; args: string[] }; ui: UiSource; folder: string; partial: string; archive: string };
+type FolderBuild = { tool: string; name: string; ref: string; exec: Exec; pnpm: (args: string[]) => { command: string; args: string[] }; ui: UiSource; unpacker: Exec; folder: string; partial: string; archive: string };
 
 function buildBeside(build: FolderBuild): Build {
   try {
@@ -186,12 +187,12 @@ function buildAndRename(build: FolderBuild): Build {
   return { state: "built", folder: build.folder, ...(fetched.said === undefined ? {} : { said: fetched.said }) };
 }
 
-function unpackRelease({ tool, ref, folder, partial, archive }: FolderBuild): void {
+function unpackRelease({ tool, ref, unpacker, folder, partial, archive }: FolderBuild): void {
   rmSync(partial, { recursive: true, force: true });
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(partial, { recursive: true });
-  execFileSync("git", ["-C", mirrorPath(tool), "archive", "--format=tar", `--output=${archive}`, ref], { env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-  execFileSync("tar", ["-xf", archive, "-C", partial], { stdio: ["ignore", "pipe", "pipe"] });
+  unpacker("git", ["-C", mirrorPath(tool), "archive", "--format=tar", `--output=${archive}`, ref], { env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  unpacker("tar", ["-xf", archive, "-C", partial], { stdio: ["ignore", "pipe", "pipe"] });
   rmSync(archive, { force: true });
   if (!existsSync(join(partial, "src", "bin.ts"))) throw new Error(`${ref} holds no src/bin.ts, so it is not a release of atomaut`);
 }

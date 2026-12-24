@@ -1,20 +1,20 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is injected, or runs in a disposable repository `withGitSandbox` builds; nothing reaches the network, `gh` or a clock.
+// no-token: none -- git is injected or stood in for in memory; nothing reaches the network, `gh` or a clock.
 /**
  * FIRST: the import of `PROJECT_ROOT` below makes the tool a project, which `update-tool.ts` resolves at import.
- * The case (7) clone is made before the release tags exist, because a clone taken after them copies every tag.
+ * The cases that need real git or a real node process are in `update-tool.e2e.test.ts`.
  */
-import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
+import "./packaging/host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool.ts";
 import { liveToolVersion, toolVersionLine } from "./lib/tool-version.ts";
-import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "./lib/git-sandbox.ts";
+import { memoryWorld } from "./install/update/release-world-memory.ts";
+import type { ReleaseWorld } from "./install/update/release-world.ts";
 
 /**
  * A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake.
@@ -129,82 +129,6 @@ test("#3443: a move restarts each long-running unit with `try-restart`; an unins
   assert.match(lines.error[0], /COULD NOT RESTART broken\.service.*PREVIOUS atomaut version/);
 });
 
-/**
- * git in a directory with every `GIT_*` variable stripped. Real git is used, not a fake, because a fake answers any argv and would pass a flag git rejects (exit 129).
- * @param dir the checkout the commands run in
- */
-const gitAt = (dir: any) => (args: any) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnv(), encoding: "utf8" });
-
-test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged, is found by a clone that had no tags -- real git", () => {
-  withGitSandbox((sandbox) => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-3443-clone-")));
-    try {
-      assertTaglessCloneFindsRelease({ sandbox, scratch });
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
-});
-
-function assertTaglessCloneFindsRelease({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }): void {
-  cloneBeforeReleases({ sandbox, scratch });
-  const found = releasesOnTheClone({ sandbox, scratch });
-  assertNewestReleaseFound(found);
-  assertRollbackPinsPrevious(found);
-}
-
-function cloneBeforeReleases({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }): void {
-  sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-  sandbox.commit("merge one", ["--allow-empty"]);
-  for (const clone of [join(scratch, "tool"), join(scratch, "project")]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnv(), encoding: "utf8" });
-}
-
-function releasesOnTheClone({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }) {
-  const [tool, project] = [join(scratch, "tool"), join(scratch, "project")];
-  const git = gitAt(tool);
-  const projectHead = gitAt(project)(["rev-parse", "HEAD"]);
-  const nine = releaseOf(sandbox, "v1.2.9");
-  const ten = releaseOf(sandbox, "v1.2.10");
-  sandbox.commit("merge two, unreleased", ["--allow-empty"]);
-  return { tool, project, git, projectHead, nine, ten };
-}
-
-function releaseOf(sandbox: GitSandbox, version: string): string {
-  sandbox.run(["checkout", "-q", "--detach", "main"]);
-  sandbox.commit(`release ${version}`, ["--allow-empty"]);
-  sandbox.run(["tag", version]);
-  sandbox.run(["checkout", "-q", "main"]);
-  return sandbox.run(["rev-parse", `${version}^{commit}`]).trim();
-}
-
-function assertNewestReleaseFound({ tool, git, ten }: ReturnType<typeof releasesOnTheClone>): void {
-  git(["fetch", "-q", "origin"]);
-  assert.equal(git(["tag", "--list"]).trim(), "", "POSITIVE CONTROL: a plain `git fetch origin` brings no tag down, the release commits being on no branch");
-  assert.throws(() => git(["cat-file", "-e", `${ten}^{commit}`]), "and the release commit itself is not in the clone");
-  assert.equal(updateTool(tool, { run: git }), `atomaut v1.2.10 (${ten})`);
-  assert.equal(git(["rev-parse", "HEAD"]).trim(), ten, "the tool is at the newest release, not at origin/main");
-  assert.notEqual(git(["rev-parse", "HEAD"]).trim(), git(["rev-parse", "origin/main"]).trim());
-  assert.equal(liveToolVersion(git), "v1.2.10", "and the reader says so from the checkout");
-}
-
-function assertRollbackPinsPrevious({ tool, project, git, projectHead, nine }: ReturnType<typeof releasesOnTheClone>): void {
-  assert.equal(updateTool(tool, { run: git, toolVersion: "v1.2.9" }), `atomaut v1.2.9 (${nine})`, "pinning the previous tag is the whole rollback");
-  assert.equal(git(["rev-parse", "HEAD"]).trim(), nine);
-  assert.throws(() => updateTool(tool, { run: git, toolVersion: "v1.2.8" }), /pins v1\.2\.8/);
-  assert.equal(git(["rev-parse", "HEAD"]).trim(), nine, "an absent pin moved nothing");
-  assert.equal(gitAt(project)(["rev-parse", "HEAD"]), projectHead, "the project checkout beside the tool was never moved");
-  assert.equal(gitAt(project)(["tag", "--list"]).trim(), "", "and never fetched from");
-}
-
-test("#3443: the listener's journal opens with the atomaut version it loaded, and a project with no `messaging` key still prints its OFF line after it", () => {
-  const listener = fileURLToPath(new URL("./messaging/listen.ts", import.meta.url));
-  const ran = spawnSync(process.execPath, [listener], { encoding: "utf8", cwd: PROJECT_ROOT, env: { ...process.env, HOME: realpathSync(tmpdir()) } });
-  assert.equal(ran.status, 0, `${ran.stdout}${ran.stderr}`);
-  const [first, second] = ran.stdout.split("\n");
-  assert.match(first, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, "the version is the first line");
-  assert.match(second, /^messaging: OFF/, "POSITIVE CONTROL: the listener ran to its own first line after it, so the version line did not replace anything");
-});
-
 const writeFile = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
@@ -216,72 +140,74 @@ const OLD_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.1.0" };
 /** What #522 declared, and a dependency that is not in `node_modules` at all. */
 const NEW_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.7.0", "added-dep": "^1.0.0" };
 
-type DependencyHost = { tool: string; units: string; git: (args: string[]) => string; v100: string; v101: string };
+type DependencyHost = { world: ReleaseWorld; tool: string; units: string; git: (args: string[]) => string; v100: string; v101: string };
+/** The upstream repository a release is made in. */
+type Upstream = Readonly<{ dir: string }>;
 
 /**
  * An upstream with v1.0.0 declaring `OLD_TOOLCHAIN` and v1.0.1 as `release` makes it; a tool checkout cloned BEFORE the tags (as the host's was), detached at v1.0.0 and holding
  * `node_modules` with toolchain 0.1.2, the host's real state in the row. `units` is an empty installed-units directory, so `installPendingFindings` can look.
- * @param release makes the v1.0.1 commit in the upstream repository
+ * The repositories are the stand-in's (`release-world-memory.ts`), which `release-world.e2e.test.ts` holds to git.
+ * @param release makes the v1.0.1 commit's files in the upstream repository
  * @param fn the test body, given the host
  */
-function withDependencyHost(release: (sandbox: GitSandbox) => void, fn: (host: DependencyHost) => void) {
-  withGitSandbox((sandbox) => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-714-")));
-    try {
-      fn(dependencyHostOf({ sandbox, scratch, release }));
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
+function withDependencyHost(release: (upstream: Upstream) => void, fn: (host: DependencyHost) => void) {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-714-")));
+  try {
+    fn(dependencyHostOf({ scratch, release }));
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
-function dependencyHostOf({ sandbox, scratch, release }: { sandbox: GitSandbox; scratch: string; release: (sandbox: GitSandbox) => void }): DependencyHost {
-  return dependencyHostAt({ tool: cloneAfterV100({ sandbox, scratch, release }), scratch });
+function dependencyHostOf({ scratch, release }: { scratch: string; release: (upstream: Upstream) => void }): DependencyHost {
+  const world = memoryWorld();
+  return dependencyHostAt({ world, tool: cloneAfterV100({ world, scratch, release }), scratch });
 }
 
-function dependencyHostAt({ tool, scratch }: { tool: string; scratch: string }): DependencyHost {
-  const git = gitAt(tool);
+function dependencyHostAt({ world, tool, scratch }: { world: ReleaseWorld; tool: string; scratch: string }): DependencyHost {
+  const git = world.gitIn(tool);
   git(["fetch", "--force", "--tags", "--quiet", "origin"]);
   git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
   writeFile(join(tool, "node_modules", "@hey-proxie", "toolchain", "package.json"), JSON.stringify({ name: "@hey-proxie/toolchain", version: "0.1.2" }));
   const units = join(scratch, "units");
   mkdirSync(units);
   const sha = (tag: string) => git(["rev-parse", `refs/tags/${tag}^{commit}`]).trim();
-  return { tool, units, git, v100: sha("v1.0.0"), v101: sha("v1.0.1") };
+  return { world, tool, units, git, v100: sha("v1.0.0"), v101: sha("v1.0.1") };
 }
 
-function cloneAfterV100({ sandbox, scratch, release }: { sandbox: GitSandbox; scratch: string; release: (sandbox: GitSandbox) => void }): string {
-  commitV100(sandbox);
+function cloneAfterV100({ world, scratch, release }: { world: ReleaseWorld; scratch: string; release: (upstream: Upstream) => void }): string {
+  const upstream = join(scratch, "upstream");
+  commitV100(world, upstream);
   const tool = join(scratch, "tool");
-  execFileSync("git", ["clone", "-q", sandbox.dir, tool], { env: sandboxGitEnv(), encoding: "utf8" });
-  release(sandbox);
-  sandbox.run(["add", "-A"]);
-  sandbox.commit("v1.0.1");
-  sandbox.run(["tag", "v1.0.1"]);
+  world.clone(upstream, tool);
+  release({ dir: upstream });
+  world.commit(upstream, "v1.0.1");
+  world.tag(upstream, "v1.0.1");
   return tool;
 }
 
-function commitV100(sandbox: GitSandbox): void {
-  sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-  writePackage(sandbox.dir, OLD_TOOLCHAIN);
-  writeFile(join(sandbox.dir, "src", "tick.ts"), "// v1.0.0\n");
-  sandbox.run(["add", "."]);
-  sandbox.commit("v1.0.0");
-  sandbox.run(["tag", "v1.0.0"]);
+function commitV100(world: ReleaseWorld, dir: string): void {
+  mkdirSync(dir);
+  world.init(dir);
+  writePackage(dir, OLD_TOOLCHAIN);
+  writeFile(join(dir, "src", "tick.ts"), "// v1.0.0\n");
+  world.commit(dir, "v1.0.0");
+  world.tag(dir, "v1.0.0");
 }
 
 /**
  * A v1.0.1 that declares the toolchain at `^0.7.0` and a dependency the host has never installed.
- * @param sandbox the upstream repository the release is made in
- * @param sandbox.dir its directory, where the package file is written
+ * @param upstream the upstream repository the release is made in
+ * @param upstream.dir its directory, where the package file is written
  */
-const addsDependencies = ({ dir }: GitSandbox) => writePackage(dir, NEW_TOOLCHAIN);
+const addsDependencies = ({ dir }: Upstream) => writePackage(dir, NEW_TOOLCHAIN);
 /**
  * A v1.0.1 as an ordinary release is: code changes, `dependencies` do not.
- * @param sandbox the upstream repository the release is made in
- * @param sandbox.dir its directory, where the source file is written
+ * @param upstream the upstream repository the release is made in
+ * @param upstream.dir its directory, where the source file is written
  */
-const changesCodeOnly = ({ dir }: GitSandbox) => writeFile(join(dir, "src", "tick.ts"), "// v1.0.1\n");
+const changesCodeOnly = ({ dir }: Upstream) => writeFile(join(dir, "src", "tick.ts"), "// v1.0.1\n");
 
 type PnpmCall = { file: string; args: string[]; cwd: string; path: string; toolHead: string; freshHead: string };
 
@@ -305,7 +231,7 @@ const moveWith = (host: DependencyHost, pnpm: ReturnType<typeof stubbedPnpm>, to
 function stubbedPnpm(host: DependencyHost, { fails = false }: { fails?: boolean } = {}) {
   const calls: PnpmCall[] = [];
   const exec = (file: string, args: string[], options: any) => {
-    calls.push({ file, args, cwd: options.cwd, path: String(options.env?.PATH ?? ""), toolHead: host.git(["rev-parse", "HEAD"]).trim(), freshHead: gitAt(options.cwd)(["rev-parse", "HEAD"]).trim() });
+    calls.push({ file, args, cwd: options.cwd, path: String(options.env?.PATH ?? ""), toolHead: host.git(["rev-parse", "HEAD"]).trim(), freshHead: host.world.gitIn(options.cwd)(["rev-parse", "HEAD"]).trim() });
     if (fails) throw Object.assign(new Error("Command failed: pnpm install"), { stderr: " ERR_PNPM_META_FETCH_FAIL  GET https://registry.npmjs.org/@hey-proxie%2ftoolchain: ENOTFOUND\n" });
     const { dependencies } = JSON.parse(readFileSync(join(options.cwd, "package.json"), "utf8"));
     for (const [name, range] of Object.entries(dependencies as Record<string, string>)) {

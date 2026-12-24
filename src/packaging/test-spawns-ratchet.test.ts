@@ -63,6 +63,7 @@ test("ACCEPTANCE: every form of starting a program or making a repository is ref
   assert.deepEqual(refusals(ALLOWED, "src/new.test.ts"), noOne(ALLOWED));
   assert.deepEqual(refusals(REFUSED, "src/lib/new-fixture.ts"), noOne(REFUSED), "CONTROL: a helper is where a program is started");
   assert.deepEqual(refusals(REFUSED, listed()[0]!), noOne(REFUSED), "CONTROL: a baselined file is left out");
+  assert.deepEqual(refusals(REFUSED, "src/new.e2e.test.ts"), noOne(REFUSED), "an end-to-end file is where a test starts the real thing");
 });
 
 test("the test ban replaces no other block's options: the board keeps its own ban, and a test file of the board gets this one", { timeout: ESLINT_TIMEOUT_MS }, () => {

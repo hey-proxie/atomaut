@@ -19,6 +19,7 @@ import { retry, type Entry, type Outcome } from "./queue/queue-entries-and-outco
 import type { TicketSource } from "./source.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { ticketReadOf } from "./ticket-read.ts";
+import { trackerWriteRoute } from "./tracker-write-route.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -60,7 +61,7 @@ function finishedRun({ over = {}, description = AFTER }: { over?: Partial<Entry>
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 1, { head: HEAD, body: BODY, settled: true, trust: "inside" });
   endRun(fixture, { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome, { rounds: 1, ...over });
-  const pool = fixture.restart({ codeHost: host });
+  const pool = fixture.restart({ codeHost: host, git: async () => "" });
   const entry = () => fixture.store.get().entries[0];
   return { fixture, host, pool, entry, url, text, asked, dir: ticketDir(fixture.settings, "NBF-1") };
 }
@@ -331,4 +332,80 @@ test("HEY-348: a run told of the change that ended with its pull request open ha
   await pool.refreshTracker();
   merge();
   assert.deepEqual(listed(), []);
+});
+
+/** A finished run whose ticket gains a link of `kind` gets no round and no hold. */
+async function assertLinkAsksNothing(kind: "blocks" | "related"): Promise<void> {
+  const run = finishedRun({ description: BEFORE });
+  await recordLink(run.text, kind);
+  assert.notEqual(run.text.description, BEFORE, "POSITIVE CONTROL: the link is in the Decisions");
+  assert.deepEqual(await holdsAfterRead(run), [], kind);
+  assert.equal(run.entry().phase, "finished", kind);
+  assert.equal(run.entry().decisionsPending, undefined, kind);
+}
+
+/**
+ * A link from NBF-1 to another ticket, recorded as `link` records it, into the `text` the board's tracker reads, as the relation `kind`.
+ */
+async function recordLink(text: { description: string }, kind: "blocks" | "related"): Promise<void> {
+  const { tracker } = trackerOf(text);
+  const source: TicketSource = {
+    ...tracker,
+    read: async (key) => (key === "NBF-2" ? fakeTicket("NBF-2") : tracker.read(key)),
+    updateTicketText: async (_key, written) => { Object.assign(text, written); },
+    link: async () => ({ added: true }),
+  };
+  const body = { other: "NBF-2", kind, reason: "NBF-2 needs the route.\n\nMerge this one first.", who: "Dana", confirm: true };
+  const answer = await trackerWriteRoute({ source, now: () => clock.ms }, { method: "POST", path: "/api/tracker/NBF-1/link", body });
+  assert.equal(answer?.[0], 200, JSON.stringify(answer));
+}
+
+/** The holds asked of the code host `host` once the board of `pool` has read the ticket and made a pass. */
+async function holdsAfterRead({ pool, host }: Pick<ReturnType<typeof finishedRun>, "pool" | "host">) {
+  await pool.refreshTracker();
+  clock.ms += MIN;
+  await pool.tick();
+  await settled();
+  return host.queues.holds;
+}
+
+test("HEY-365: a link the board records starts no round and holds no pull request", async () => {
+  await assertLinkAsksNothing("blocks");
+  await assertLinkAsksNothing("related");
+});
+
+/** A finished run whose ticket gains a person's decision, after whatever `first` writes, gets a Decisions round and a hold. */
+async function assertDecisionHolds(first: (text: { description: string }) => Promise<void>): Promise<void> {
+  const run = finishedRun({ description: BEFORE });
+  await first(run.text);
+  run.text.description = `${run.text.description}\n## Decisions (the chairman, 2026-10-26)\n\n${NEW_LINE}\n`;
+  assert.deepEqual(await holdsAfterRead(run), [{ url: run.url, on: true }]);
+  assert.equal(run.entry().decisions, true);
+}
+
+test("HEY-365: a person's decision, alone or beside a link, still starts a round and holds the pull request", async () => {
+  await assertDecisionHolds(async () => {});
+  await assertDecisionHolds((text) => recordLink(text, "blocks"));
+});
+
+test("HEY-365: a link recorded while the worker runs leaves a held decision in place", async () => {
+  const { entry, text, pool, fixture, url } = finishedRun();
+  fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), ...AT_WORK, review: [{ repo: "nbl-ui-netbox", url }] }] });
+  await pool.refreshTracker();
+  const held = entry().decisionsPending;
+  assert.ok(held, "POSITIVE CONTROL: the decision is held, since no agent could be told");
+  text.description = BEFORE;
+  fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), briefedAgainst: ticketReadOf({ description: BEFORE }, 0) }] });
+  await recordLink(text, "blocks");
+  await pool.refreshTracker();
+  assert.deepEqual(entry().decisionsPending, held);
+});
+
+test("HEY-365: a round started for something else after a link opens with no change of the Decisions", async () => {
+  const run = finishedRun({ description: BEFORE });
+  await recordLink(run.text, "blocks");
+  const brief = await respondAndRead(run);
+  assert.ok(brief.includes("Linked: NBF-1 blocks NBF-2"), "the ticket's text still shows the link");
+  assert.ok(!brief.includes("## The ticket's Decisions changed"));
+  assert.ok(!existsSync(join(run.dir, DECISIONS_ROUND_FILE)));
 });
