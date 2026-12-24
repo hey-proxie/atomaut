@@ -2,7 +2,7 @@
 // @ts-check
 
 import { log, update } from "../pool-state.ts";
-import { headCommitsOf, pullFilesOf, pullHeadsOf } from "../pool-settle.ts";
+import { headCommitsOf, pullFilesOf, pullHeadsOf } from "../pool-settle/pool-settle.ts";
 import { keepCheckHeads, recordCheckHeads, recordPullFiles } from "../queue/queue-transitions.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { moveOutcomeHeads, recordOutcomeHeads, recordPullHeads } from "../queue/queue-pull-heads.ts";

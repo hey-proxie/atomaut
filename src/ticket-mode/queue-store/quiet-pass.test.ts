@@ -5,7 +5,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName, type QueueStore } from "../pool.ts";
-import { createSettledPool } from "../pool-settled-fixture.ts";
+import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { markWriterRunning, markWriterStarting, queueWriter } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketOf, withFields } from "./queue-fixture.ts";

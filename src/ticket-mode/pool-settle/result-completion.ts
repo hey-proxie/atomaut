@@ -5,7 +5,7 @@ import { clearMove, type Entry, type Outcome } from "../queue/queue-entries-and-
 import { isPlanning, log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "../pool-state.ts";
 import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { noteWorking, recordPullStates } from "../queue/queue-transitions.ts";
-import { doneComment, resultComment } from "../pool-outcome.ts";
+import { doneComment, resultComment } from "./pool-outcome.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
 import { logEvent, shortReason, type TrackerWriteStep } from "../queue/run-log.ts";

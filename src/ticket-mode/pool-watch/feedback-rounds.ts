@@ -2,12 +2,12 @@
 // @ts-check
 
 import { log, update } from "../pool-state.ts";
-import { close } from "../pool-settle.ts";
+import { close } from "../pool-settle/pool-settle.ts";
 import { checkRound, conflictRound, feedbackRound, recordStackBase, roundsLeft } from "../queue/queue-transitions.ts";
 import { conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
 import { standingFindings } from "../pool/standoff/pool-feedback-round-end.ts";
 import { rerunCancelledGate } from "../pool-checks/pool-cancelled-gate.ts";
-import { conflictLines } from "../pool-outcome.ts";
+import { conflictLines } from "../pool-settle/pool-outcome.ts";
 import { isWatched, mergesBase } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { afterConflictCleared, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";

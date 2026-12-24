@@ -3,7 +3,7 @@
 
 import { boardGuard } from "./missing-tickets/board.ts";
 import { GONE, writeOnTicket } from "./missing-tickets/post.ts";
-import { joinRunning } from "./pool-reads.ts";
+import { joinRunning } from "./pool-settle/pool-reads.ts";
 import { headsToRead, readHeads, undoEarlyCompletion } from "./pool-start/pool-start.ts";
 import { readBlockersRecorded } from "./pool-start/pool-start-reads.ts";
 import { completableRuns, recordPullStates, recordRetargets, recordTrackerStates, unsettledKeys } from "./queue/queue-transitions.ts";
@@ -14,7 +14,7 @@ import { queueSteps } from "./pool-base-merge/pool-step-stack.ts";
 import { mayMoveBase } from "./pool-base-merge/pool-stack-base.ts";
 import { noteAfterMerge } from "./after-merge/list-comment.ts";
 import { log, messageOf, update } from "./pool-state.ts";
-import { restoreStranded } from "./pool-settle.ts";
+import { restoreStranded } from "./pool-settle/pool-settle.ts";
 import { resumeTicketWaits } from "./pool/standoff/pool-cap.ts";
 import { startStackConflictRound } from "./pool-watch/pool-watch.ts";
 import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";

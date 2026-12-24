@@ -9,7 +9,7 @@ import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { enqueue, type Entry, type Queue, type RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { heldRepoOf, holdRepo, holdWords, releaseRepo, releaseRepos, releaseSettledPushHolds, reposOfEntry, repoHoldReason } from "./holds.ts";
-import { isAccessRefusal } from "../pool-push-check.ts";
+import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 
 const PUSH: RepoHold = { kind: "push", reason: "remote: denied", since: 10, by: "NBF-1" };

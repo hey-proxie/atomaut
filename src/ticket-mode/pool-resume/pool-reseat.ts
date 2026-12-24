@@ -6,7 +6,7 @@ import { type RunPlace } from "../pool-paths.ts";
 import { talkSession } from "../pool-prepare/pool-prepare.ts";
 import { resumePrompt, resumeRun } from "./pool-resume.ts";
 import { settleResumed } from "./restart-reading.ts";
-import { end } from "../pool-settle.ts";
+import { end } from "../pool-settle/pool-settle.ts";
 import { retryClosedRun } from "./pool-crash-retry.ts";
 import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "../pool-state.ts";
 import { settleStart, start } from "../pool-start/pool-start.ts";

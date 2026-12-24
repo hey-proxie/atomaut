@@ -16,7 +16,7 @@ import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { heldRepoOf, holdWords } from "./holds.ts";
 import { moveRecords } from "./move-record.ts";
-import { withoutSettled } from "../pool-settled-drop.ts";
+import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
 import { type MovedRepo, movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
 
 /** What the act of a held run depends on: the ticket already filed elsewhere, the work a move would lose, where the repository went, and the connection that owns it. */

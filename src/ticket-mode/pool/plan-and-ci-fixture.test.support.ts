@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { batchDir, batchFolder, herdrName, ticketDir } from "../pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
-import { OUTCOME_SENT_BACK_FILE } from "../pool-outcome-send-back.ts";
+import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
 import type { Blocker, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { stampedPlan } from "../plan-claims/plan-stamp.ts";

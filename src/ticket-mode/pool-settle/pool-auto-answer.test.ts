@@ -4,11 +4,11 @@ import { test } from "node:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { herdrName } from "./pool.ts";
-import { answerFixture } from "./pool-answer-fixture.ts";
-import { interventionsView } from "./queue/interventions.ts";
-import { logOf } from "./queue/run-log.ts";
-import { decisionsOf } from "./decisions/ticket-decisions.ts";
+import { herdrName } from "../pool.ts";
+import { answerFixture } from "../pool-answer-fixture.ts";
+import { interventionsView } from "../queue/interventions.ts";
+import { logOf } from "../queue/run-log.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
 
 const QUESTION = "Which repository does this change belong in: atomaut or a11y-witness?";
 /** The question as the worker writes it: it names no item of the escalation list, so the board marks it off the list. */

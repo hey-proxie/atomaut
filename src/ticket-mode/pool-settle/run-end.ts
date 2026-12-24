@@ -1,11 +1,11 @@
 // @ts-check
 
 /** How a run is ended and held: the end of a run and what its end starts, the refusal of an outcome, and the restore of a ticket the board moved. */
-import { readEach } from "../pool-reads.ts";
+import { readEach } from "./pool-reads.ts";
 import { clearMove, type Entry, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool-state.ts";
 import { finish, park, recordPullFiles, unpark } from "../queue/queue-transitions.ts";
-import { type RefusedOutcome, sendBackBeforeParking } from "../pool-outcome-send-back.ts";
+import { type RefusedOutcome, sendBackBeforeParking } from "./pool-outcome-send-back.ts";
 import { recordOutcomeBlocks, recordOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
 import { CONCLUDED, HANDED_BACK, RESULT_KINDS, pullsOf } from "../board-view/view-types-and-filters.ts";

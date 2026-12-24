@@ -37,7 +37,7 @@ function assertFileOutsidePullHeld(run: ViewEntry, file: string) {
 test("A11-175: a finished step-3 run holds its step's paths and its pull request's files, not the plan's", () => {
   const run = stepThree({ stepPaths: { "2": ["agent-org:plugins/identity/"], "3": ["agent-org:plugins/github/", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"], "4": ["agent-org:src/ticket-port/"] } });
   assert.deepEqual(footprintOf(run), ["agent-org:plugins/github/", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts", "agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"]);
-  for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/pane-screen/safety-prompt.ts", "plugins/identity/gh.ts", "src/ticket-port/port.ts"]) {
+  for (const file of ["src/ticket-mode/pool-settle/pool-settle.ts", "src/ticket-mode/pane-screen/safety-prompt.ts", "plugins/identity/gh.ts", "src/ticket-port/port.ts"]) {
     assertFileOutsideStepHeld(run, file);
   }
   const sharing = waitingOn(["agent-org:plugins/github/pull-feedback.ts", "agent-org:plugins/github/reviews.ts"], { ticket: { key: "A11-173" } });
@@ -50,7 +50,7 @@ test("A11-175: a finished step-3 run holds its step's paths and its pull request
 test("A11-175: a step with no paths of its own holds only its open pull request's files, as A11-160's does, whose plan numbers its steps as table rows", () => {
   const run = stepThree();
   assert.deepEqual(footprintOf(run), ["agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"], "no new read of its plan: its partial names the step, and its pull request is open");
-  for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/pane-screen/safety-prompt.ts"]) {
+  for (const file of ["src/ticket-mode/pool-settle/pool-settle.ts", "src/ticket-mode/pane-screen/safety-prompt.ts"]) {
     assertFileOutsidePullHeld(run, file);
   }
   const touching = waitingOn(["agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts", "agent-org:plugins/github/reviews.ts"]);
@@ -58,7 +58,7 @@ test("A11-175: a step with no paths of its own holds only its open pull request'
     overlaps: [{ path: "src/ticket-mode/reviewer-port/reviewer-port.ts", folderOf: null, folder: null }, { path: "plugins/github/reviews.ts", folderOf: null, folder: null }] });
   const unread = stepThree({ pullFiles: undefined });
   assert.deepEqual(footprintOf(unread), [], "a pull request whose files are not read holds none by name");
-  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle.ts"]);
+  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle/pool-settle.ts"]);
   assert.deepEqual(overlapWait(waiting, [unread, waiting]), { key: "A11-160", pull: "1824", path: null, overlaps: [] }, "but its repository is held until a watch reads them (A11-125)");
   const review = stepThree({ phase: "queued", review: [pulled(STEP_PULL)] });
   assert.deepEqual(footprintOf(review), footprintOf(run), "a review round of the step holds the same");
@@ -73,14 +73,14 @@ test("A11-175: a review round on a step's open pull request holds that pull requ
   const running = stepThree({ phase: "running", review: [pulled(STEP_PULL)] });
   const files = ["agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"];
   assert.deepEqual([footprintOf(round), footprintOf(running)], [files, files]);
-  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle.ts"], { ticket: { key: "A11-173" } });
+  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle/pool-settle.ts"], { ticket: { key: "A11-173" } });
   assert.equal(overlapWait(waiting, [running, waiting]), null);
 });
 
 test("A11-175: a running step with no paths and no pull request holds the whole plan, and so does a worker that is still going with a pull request open", () => {
   const running = holderOf("A11-160", { phase: "running", paths: PLAN_PATHS, steps: [{ step: 1, of: 9, prs: [] }, { step: 2, of: 9, prs: [] }] });
   assert.deepEqual(footprintOf(running), PLAN_PATHS, "step 3 is running and its files are unknown (A11-125)");
-  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle.ts"]);
+  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle/pool-settle.ts"]);
   assert.equal(overlapWait(waiting, [running, waiting])?.key, "A11-160");
   const going = { ...running, outcome: { kind: "ready-pr", prs: [pulled(STEP_PULL)] } as ViewEntry["outcome"], pullFiles: { [STEP_PULL]: STEP_3_FILES } };
   assert.deepEqual(footprintOf(going), [...PLAN_PATHS, "agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"], "its worker may push more files than the pull request has now");

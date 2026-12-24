@@ -6,7 +6,7 @@ import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { findStacks } from "../pool-base-merge/pool-found-stack.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { readEach } from "../pool-reads.ts";
+import { readEach } from "../pool-settle/pool-reads.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /**

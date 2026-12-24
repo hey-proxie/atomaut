@@ -1,15 +1,15 @@
 // @ts-check
-import { type WrittenOutcome } from "./queue/queue-entries-and-outcomes.ts";
+import { type WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "./worker-files/worker-files.ts";
+import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { isStale, rereadOutcome } from "./ticket-source/outcome.ts";
-import { escalationReason } from "./decisions/escalation.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
-import type { BaseMergeStep } from "./queue/run-log.ts";
+import { isStale, rereadOutcome } from "../ticket-source/outcome.ts";
+import { escalationReason } from "../decisions/escalation.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { BaseMergeStep } from "../queue/run-log.ts";
 
 /** How a publish run ended. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */
-export { publishResult } from "./brief-text/publish-protocol.ts";
+export { publishResult } from "../brief-text/publish-protocol.ts";
 
 /** The largest file a planning run's plan may hold. A plan is prose; anything bigger is not one. */
 export const PLAN_FILE_BYTES = 1_000_000;

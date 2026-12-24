@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker and herdr are injected; the one server listens on 127.0.0.1 for the length of a test
-import { createSettledPool } from "./pool-settled-fixture.ts";
+import { createSettledPool } from "./pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request, type Server } from "node:http";

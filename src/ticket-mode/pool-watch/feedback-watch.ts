@@ -3,7 +3,7 @@
 
 import { log, messageOf } from "../pool-state.ts";
 import { mergeBaseInto } from "../pool-base-merge/pool-base-merge.ts";
-import { feedbackSince } from "../pool-outcome.ts";
+import { feedbackSince } from "../pool-settle/pool-outcome.ts";
 import { isWatched, mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { blockRoundLine, type StaleBlock } from "../board-view/stale-block.ts";
@@ -13,12 +13,12 @@ import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-r
 import { prepareStandoff } from "../pool/standoff/pool-deciding.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
-import { settleQueuedRounds } from "../pool-round-pulls.ts";
+import { settleQueuedRounds } from "../pool-settle/pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "../decision-rounds/settled-by-approval.ts";
 import { settleApprovedVerdictRounds } from "../decision-rounds/approved-verdict-rounds.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
-import { readEach } from "../pool-reads.ts";
+import { readEach } from "../pool-settle/pool-reads.ts";
 import { isPullIn, isRunIn, runsComparedWith, unstackedOf } from "../change-hints/watch-scope.ts";
 import { takeTurn } from "../change-hints/watch-turns.ts";
 import { answerChecks, type CheckAnswer } from "../pool-checks/pool-checks.ts";

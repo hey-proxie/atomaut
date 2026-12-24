@@ -13,7 +13,7 @@ import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Move, plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
 import { type FormatRefusal, formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
-import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
+import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { missingBehaviour } from "../ticket-source/open-decisions.ts";
 import { statesConflict, ticketDecisionsDefect } from "../plan-claims/plan-ticket-decisions.ts";

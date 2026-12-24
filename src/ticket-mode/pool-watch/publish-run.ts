@@ -7,7 +7,7 @@ import { observePublish } from "../queue/queue-transitions.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { publishResult } from "../pool-outcome.ts";
+import { publishResult } from "../pool-settle/pool-outcome.ts";
 import { type PublishRun } from "../queue/queue-entries-and-outcomes.ts";
 import { endPublish } from "../pool-board-runs.ts";
 import { type PoolContext } from "../pool-context.ts";

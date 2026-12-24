@@ -1,5 +1,5 @@
 /** The fakes a pool test starts from: the tracker, herdr, a run's setup and transcript, and the git and batch helpers the run tests share. */
-import { createSettledPool, readsSettled } from "../pool-settled-fixture.ts";
+import { createSettledPool, readsSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { PreflightExec } from "../preflight.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

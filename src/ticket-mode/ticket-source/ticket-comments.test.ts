@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commentsText, isBoardComment, MAX_COMMENT_CHARS, MAX_COMMENTS, readTicketComments, type CommentsRead } from "./ticket-comments.ts";
 import type { TicketComment, TicketSource } from "./source.ts";
-import { doneComment } from "../pool-outcome.ts";
+import { doneComment } from "../pool-settle/pool-outcome.ts";
 import { afterMergeComment } from "../after-merge/list-comment.ts";
 import { closeCheck, emptyChecks, seedChecks } from "../after-merge/checks.ts";
 import { commentOf } from "../brief-text/closed-work.ts";

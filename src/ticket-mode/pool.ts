@@ -18,7 +18,7 @@ import { closesSettledWithin } from "./pool-close.ts";
 import { answer, type Answer } from "./pool-answer.ts";
 import { readPaneTail } from "./pane-screen/pool-pane-read.ts";
 import { type PaneInput, typeIntoPane } from "./pane-screen/pool-pane-input.ts";
-import { close } from "./pool-settle.ts";
+import { close } from "./pool-settle/pool-settle.ts";
 import { followingOf } from "./followed-pulls/following.ts";
 import { lookAtFollowed } from "./followed-pulls/look.ts";
 import { reviewByHand } from "./pool-reviewers/pool-review-by-hand.ts";
@@ -45,7 +45,7 @@ export { herdrName, herdrServerCommand, type Herdr, type HerdrAsync } from "./po
 export { batchDir, batchFolder, publishDir, publishFolder, worktreesIn } from "./pool-paths.ts";
 export { isStartDialog } from "./pool-start/pool-start.ts";
 export { findFolderSession, findTranscript } from "./pool-transcripts.ts";
-export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "./pool-outcome.ts";
+export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "./pool-settle/pool-outcome.ts";
 export { readEdit } from "./ticket-source/outcome.ts";
 export { startsReviewers, type PoolDeps, type QueueStore } from "./pool-context.ts";
 export { ticketDir, ticketFolder } from "./ticket-source/ticket-paths.ts";

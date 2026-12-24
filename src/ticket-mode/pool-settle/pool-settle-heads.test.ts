@@ -2,7 +2,7 @@
 // no-token: none -- pure: a read of a pull request in, the head the board records out
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { pullHeadsOf } from "./pool-settle.ts";
 
 const URL = "https://github.com/a11ign/announcement-emulator/pull/32";

@@ -2,7 +2,7 @@
 // no-token: none -- pure functions over a read
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { baseMergeLines, conflictLines, feedbackSince, type BaseMerge } from "./pool-outcome.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1921";

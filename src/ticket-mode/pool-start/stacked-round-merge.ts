@@ -5,7 +5,7 @@ import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { fallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
-import { mergeCommand } from "../pool-outcome.ts";
+import { mergeCommand } from "../pool-settle/pool-outcome.ts";
 import { log, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";

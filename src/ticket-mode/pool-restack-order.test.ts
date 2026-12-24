@@ -6,7 +6,7 @@ import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { wokenPassFinished } from "./pool-settled-fixture.ts";
+import { wokenPassFinished } from "./pool-settle/pool-settled-fixture.ts";
 
 afterEach(wokenPassFinished);
 

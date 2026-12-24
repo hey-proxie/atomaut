@@ -6,7 +6,7 @@ import { type RunPlace } from "../pool-paths.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE, WAITING_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { QUESTION_CHARS } from "../pool-outcome.ts";
+import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
 import { type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { endWriter, finishWriter } from "../pool-board-runs.ts";
 import { finishCheckRun } from "../pool-check-runs.ts";

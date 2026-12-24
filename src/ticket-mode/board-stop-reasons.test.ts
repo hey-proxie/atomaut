@@ -11,7 +11,7 @@ import { isStaleBlockNote, staleBlockNote } from "./board-view/stale-block.ts";
 import { decisionVerdictNote, isDecisionVerdictNote } from "./decisions/decision-verdict.ts";
 import { boardStopReason, ESCALATION_ITEMS, OFF_LIST_PREFIX } from "./decisions/escalation.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { parseOutcome } from "./pool-outcome.ts";
+import { parseOutcome } from "./pool-settle/pool-outcome.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { recordDecisionVerdict } from "./queue/queue-decision-verdict.ts";
 import { enqueue, find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";

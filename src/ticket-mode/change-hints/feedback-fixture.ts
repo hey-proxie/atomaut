@@ -5,7 +5,7 @@
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { readsSettled, wokenPassFinished } from "../pool-settled-fixture.ts";
+import { readsSettled, wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { settled, T0 } from "./fixture.ts";

@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus, workingNote } from "./board-view/pull-status-and-notes.ts";
 import { herdrName } from "./pool.ts";
-import { doneComment } from "./pool-outcome.ts";
+import { doneComment } from "./pool-settle/pool-outcome.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { logOf } from "./queue/run-log.ts";
 import { WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, isRetryableWrite, writeWait } from "./outside-calls/result-write-retry.ts";

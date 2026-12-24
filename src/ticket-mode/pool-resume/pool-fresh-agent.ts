@@ -10,7 +10,7 @@
  */
 import { closeWorkspaceLater } from "../pool-close.ts";
 import { herdrRefusal } from "../pool-herdr.ts";
-import { recordReplacedRound } from "../pool-settle.ts";
+import { recordReplacedRound } from "../pool-settle/pool-settle.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { forgetRun, log, runPlace, update } from "../pool-state.ts";
 import { fallbackLeft, type FallbackSite, requeueFresh } from "../outside-calls/fallback-once.ts";

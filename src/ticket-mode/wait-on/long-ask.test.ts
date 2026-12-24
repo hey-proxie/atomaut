@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkOutcome, rereadOutcome } from "../ticket-source/outcome.ts";
-import { parseOutcome } from "../pool-outcome.ts";
+import { parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { longObservation } from "./long-ask.ts";
 
 test("A11-533: an ask to watch over hours or days is found, and the phrase that asks it is named", () => {

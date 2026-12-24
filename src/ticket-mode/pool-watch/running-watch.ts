@@ -2,7 +2,7 @@
 // @ts-check
 
 import { missedAgain, missedByLook, runMembers, runPlace, sameRun, update, updateEach } from "../pool-state.ts";
-import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "../pool-settle.ts";
+import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "../pool-settle/pool-settle.ts";
 import { worktreesIn } from "../pool-paths.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
 import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
@@ -11,7 +11,7 @@ import { trustDefectLine } from "../run-environment/trust-defect.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { readFileSync } from "node:fs";
-import { outcomeWritten, parseOutcome } from "../pool-outcome.ts";
+import { outcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
 import { type PoolContext } from "../pool-context.ts";

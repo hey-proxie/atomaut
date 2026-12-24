@@ -11,7 +11,7 @@ import type { CheckHead, ViewEntry } from "../board-view/view-types-and-filters.
 import { readFlakes, flakesPath } from "../pull-reading/flakes.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { wokenPassFinished } from "../pool-settled-fixture.ts";
+import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 

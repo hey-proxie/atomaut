@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict, toolVerdict } from "../hook.ts";
 import { ESCALATION_RULE, OFF_LIST_PREFIX } from "./escalation.ts";
-import { parseOutcome } from "../pool-outcome.ts";
+import { parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, PUBLISH_FILE, QUESTION_FILE, TALK_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 
 const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));

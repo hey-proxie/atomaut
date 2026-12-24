@@ -1,12 +1,12 @@
 // @ts-check
-import { pullLabel } from "./board-view/pull-label.ts";
-import { openPulls } from "./board-view/view-types-and-filters.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { log, messageOf, update } from "./pool-state.ts";
-import { queuedRounds, roundSettled, settleRoundPulls } from "./queue/queue-round-pulls.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { PullState } from "./ticket-source/source.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { log, messageOf, update } from "../pool-state.ts";
+import { queuedRounds, roundSettled, settleRoundPulls } from "../queue/queue-round-pulls.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PullState } from "../ticket-source/source.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 
 /** The host's words for a pull request's state, as the board records it. */
 const STATES: Readonly<Record<string, PullState>> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };

@@ -11,7 +11,7 @@ import type { CheckRecord } from "../after-merge/checks.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { wokenPassFinished } from "../pool-settled-fixture.ts";
+import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { createPool } from "../pool.ts";
 import { PLANNER, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";

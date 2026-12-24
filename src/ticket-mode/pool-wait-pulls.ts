@@ -5,7 +5,7 @@ import { type PoolContext } from "./pool-context.ts";
 import { readFeedbackOf } from "./pull-reading/read-feedback.ts";
 import { log, messageOf, runMembers, runPlace, sameRun, updateEach } from "./pool-state.ts";
 import { sendToAgentAsync, utcClock } from "./pool-resume/pool-resume.ts";
-import { end, isRoundBeingChecked } from "./pool-settle.ts";
+import { end, isRoundBeingChecked } from "./pool-settle/pool-settle.ts";
 import { freshAgentOnce } from "./pool-resume/pool-fresh-agent.ts";
 import { escalationReason } from "./decisions/escalation.ts";
 import { pullLabel } from "./board-view/pull-label.ts";

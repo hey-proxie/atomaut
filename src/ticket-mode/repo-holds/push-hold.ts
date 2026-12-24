@@ -7,7 +7,7 @@
  */
 import { log, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { isAccessRefusal, type PushCheck } from "../pool-push-check.ts";
+import { isAccessRefusal, type PushCheck } from "../pool-settle/pool-push-check.ts";
 import { holdRepo, holdWords, releaseRepos, releaseSettledPushHolds, settledBy } from "./holds.ts";
 
 type FailedCheck = Extract<PushCheck, { ok: false }>;

@@ -11,7 +11,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { wokenPassFinished } from "../pool-settled-fixture.ts";
+import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { respond } from "../queue/queue-transitions.ts";

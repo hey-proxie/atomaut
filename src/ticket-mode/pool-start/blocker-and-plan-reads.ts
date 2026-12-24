@@ -18,7 +18,7 @@ import { basename } from "node:path";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { parsePaths } from "../plan-claims/overlap.ts";
 import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
-import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
+import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 
 type ProjectSummaries = NonNullable<TicketSource["projectSummaries"]>;
 type BlockersAsk = NonNullable<TicketSource["blockers"]>;

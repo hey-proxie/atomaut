@@ -9,18 +9,18 @@
  */
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import { PREVIOUS_PLAN_DIR } from "./brief-text/brief-ticket-text.ts";
-import { fallbackLeft, withFallback } from "./outside-calls/fallback-once.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { answeredByPerson, boardsOwnRun, closeReplaced, replaceable } from "./pool-resume/pool-fresh-agent.ts";
+import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
+import { fallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { answeredByPerson, boardsOwnRun, closeReplaced, replaceable } from "../pool-resume/pool-fresh-agent.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { recordReplacedRound } from "./pool-settle.ts";
-import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";
-import { find, replace, retry, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { requeueStopped } from "./queue/queue-pins.ts";
-import { unpark } from "./queue/queue-transitions.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { PLAN_DIR, QUESTION_FILE } from "./worker-files/worker-files.ts";
+import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
+import { find, replace, retry, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { requeueStopped } from "../queue/queue-pins.ts";
+import { unpark } from "../queue/queue-transitions.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
 
 /** What a fresh planning run is queued with: the `copies` of the plan it replaces, the `refusal` its brief quotes, and the time `at` which it is queued. */
 export type FreshPlanner = Readonly<{ copies: readonly string[]; refusal: string; at: number }>;

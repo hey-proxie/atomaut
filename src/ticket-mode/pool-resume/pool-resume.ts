@@ -27,7 +27,7 @@ import { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type RunPlace } from "../pool-paths.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool-state.ts";
-import { end } from "../pool-settle.ts";
+import { end } from "../pool-settle/pool-settle.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";
 import { untoldDecline } from "./pool-decline.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";

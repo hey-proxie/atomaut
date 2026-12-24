@@ -7,12 +7,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName } from "./pool.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { logEvent, logOf } from "./queue/run-log.ts";
-import { ticketDir, ticketFolder } from "./ticket-source/ticket-paths.ts";
-import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import type { Git } from "./worktree-ready/worktree.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { logEvent, logOf } from "../queue/run-log.ts";
+import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
 
 const KEY = "NBF-1";
 const REPO = "nbl-ui-netbox";

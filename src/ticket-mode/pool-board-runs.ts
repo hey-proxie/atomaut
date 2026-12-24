@@ -12,7 +12,7 @@ import { inPickScope } from "./ticket-picking/pick-scope.ts";
 import { joined, writerOf } from "./queue-store/queue.ts";
 import { forgetRun, log, messageOf, publishPlace, update, writerPlace, writerAgentRunning } from "./pool-state.ts";
 import { writerEnded, writerFiled, writerWaiting } from "./queue-store/queue.ts";
-import { QUESTION_CHARS } from "./pool-outcome.ts";
+import { QUESTION_CHARS } from "./pool-settle/pool-outcome.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { publishDone, publishFailed } from "./queue/queue-transitions.ts";
 import { type PoolContext, type PoolDeps } from "./pool-context.ts";

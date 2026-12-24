@@ -15,7 +15,7 @@ import { recordAnswer } from "../queue/queue-answer.ts";
 import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
 import { recordPlanBlockers } from "../queue/queue-plan-blockers.ts";
 import { planDone } from "../queue/queue-transitions.ts";
-import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
+import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
 import { type RoundEnd } from "../outcomes/round-end.ts";

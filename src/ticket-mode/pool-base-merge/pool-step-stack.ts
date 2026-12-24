@@ -8,7 +8,7 @@ import { queueNextPass, passesDue, type PassDue } from "../queue/queue-next-pass
 import { nextPartRuns, nextStepRuns, queueContinuation, queueNextStep } from "../queue/queue-next-step.ts";
 import { recordStepBranches } from "../queue/queue-step-branches.ts";
 import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, type StackedStep } from "../queue/queue-stacked-step.ts";
-import { pullHeadsOf } from "../pool-settle.ts";
+import { pullHeadsOf } from "../pool-settle/pool-settle.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 
 /** A run's ticket key, and the open pull request of the step before it that the run is stacked on. */

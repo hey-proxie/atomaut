@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import { BLOCKERS_DIR } from "../brief-text/brief-ticket-text.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { PLAN_FILE_BYTES } from "../pool-outcome.ts";
+import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 /** The most a findings file holds, as a plan file's: a pull request body past it is cut, and the file says so. */

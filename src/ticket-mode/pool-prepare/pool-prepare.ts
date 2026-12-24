@@ -40,7 +40,7 @@ import { replacedThisStart } from "../outside-calls/fallback-once.ts";
 import { type FindingsGiven } from "../plan-claims/blocker-findings-check.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type HeldClaim } from "../plan-claims/path-claims.ts";
 import { SENT_BACK_FILE } from "../pool-ticket-text/pool-plan-send-back.ts";
-import { OUTCOME_SENT_BACK_FILE } from "../pool-outcome-send-back.ts";
+import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
 import { recordBriefed, recordFindingsGiven, recordPlannerRead } from "../queue/queue-ticket-text.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { writeDecisionsMark } from "../pool-ticket-text/pool-decisions-change.ts";

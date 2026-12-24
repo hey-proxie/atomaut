@@ -16,7 +16,7 @@ import { boardSignalsPath, setSignals, type BoardSignal } from "../board-signals
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginHoldChanges, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, paneLoginState, releaseLogin, releaseRunOnLogin, type ClaudeLoginReads, type LoginRead } from "./claude-login.ts";
 import { closeReplaced } from "../pool-resume/pool-fresh-agent.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { outcomeWritten } from "../pool-outcome.ts";
+import { outcomeWritten } from "../pool-settle/pool-outcome.ts";
 import { readScreen } from "../pool-resume/pool-resume.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

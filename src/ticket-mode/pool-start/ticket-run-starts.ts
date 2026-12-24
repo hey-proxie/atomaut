@@ -13,7 +13,7 @@ import { isPlanning, log, messageOf, phaseOf, runChoice, runPlace, update, updat
 import { current, prepare, prepareBatch, talkSession, writeRunFiles } from "../pool-prepare/pool-prepare.ts";
 import { noteRunStarted } from "./pool-figures.ts";
 import { plannedStepsOf } from "../pool-ticket-text/pool-plan-steps.ts";
-import { withoutSettled } from "../pool-settled-drop.ts";
+import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { endCrashed } from "../pool-resume/pool-crash-retry.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
@@ -22,7 +22,7 @@ import { runEnvOf } from "../run-environment/run-env.ts";
 import { withRunTmpMade } from "../run-environment/run-isolation.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { type RunPlace } from "../pool-paths.ts";
-import { markOutcomeStale } from "../pool-outcome.ts";
+import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
 import { replanStale } from "../pool-ticket-text/pool-ticket-text.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
