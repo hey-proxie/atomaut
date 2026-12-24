@@ -34,6 +34,7 @@ import { HOUR_MS } from "./update-safety.ts";
 import type { StepResult } from "../plugins/manifest.ts";
 import { findBun } from "./bun.ts";
 import { gitRemoteTags, fetchHerdrNewest, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr, writeHerdrStatus, type HerdrNewest, type HerdrRun, type HerdrUpkeep, type PluginReinstallDeps } from "./herdr-upkeep.ts";
+import { wantedIntegrations } from "./herdr-integrations-wanted.ts";
 import { runPluginAction, type PluginActionRun } from "./herdr-program.ts";
 import { herdrConfigDir } from "./terminal.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
@@ -712,6 +713,7 @@ export function herdrWiring(newestHerdr: HerdrNewest, services: ServiceDeps, sea
   return {
     herdr: () => herdrUpkeep({
       ...herdrPluginWiring(services, seams),
+      integrations: () => wantedIntegrations(services),
       lastStatus: () => readHerdrStatus(herdrStatusPath(env, home)),
       newestHerdr,
       writeStatus: (status) => writeHerdrStatus(herdrStatusPath(env, home), status),

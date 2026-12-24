@@ -28,7 +28,8 @@ import { UPDATES_OFF_TEXT, updatesOffPath } from "./update-safety.ts";
 import { defaultServiceDeps, ServiceRefusal, startService, TailnetRefusal, updateChannelPath, type RunResult, type ServiceName, type Started, type ServiceDeps, type UpdateChannel } from "./service.ts";
 import { DEFAULT_TERMINAL_PORT, herdrConfigDir, pluginRoot, TERMINAL_PLUGIN, terminalAddress } from "./terminal.ts";
 import { handInstallCommand, HerdrInstallRefusal, herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION } from "./herdr-install.ts";
-import { HERDR_INTEGRATIONS, integrationInstallCommand, newestPluginTag, type HerdrIntegration } from "./herdr-upkeep.ts";
+import { integrationInstallCommand, newestPluginTag, type HerdrIntegration } from "./herdr-upkeep.ts";
+import { wantedIntegrations } from "./herdr-integrations-wanted.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { defaultGh } from "../lib/tool-version-agreement.ts";
 import { asAccount, type Account, type ProgramRunner } from "./gh-account.ts";
@@ -1024,13 +1025,13 @@ async function installOrRefuse(deps: HerdrStepDeps): Promise<{ path: string; ver
 }
 
 /**
- * Install herdr's `claude`, `codex` and `opencode` integrations, on every machine from the first run, whatever the profile or flags (`--no-terminal` does not skip them): they are how herdr knows each
+ * Install herdr's `claude` and `codex` integrations, and `opencode` where the machine has opencode, on every machine from the first run, whatever the profile or flags (`--no-terminal` does not skip them): they are how herdr knows each
  * agent's state and resumes its session, and the board reads agent status from herdr. One line each. A failure is said with its reason and the command to run, and does not fail onboard: `doctor`
  * fails the row until it is installed, as it does for onboard's other optional steps.
  * @param deps the session's dependencies
  */
 function setUpHerdrIntegrations(deps: Session): void {
-  const results = HERDR_INTEGRATIONS.map((name) => ({ name, ...installIntegration(name, deps) }));
+  const results = wantedIntegrations(deps).map((name) => ({ name, ...installIntegration(name, deps) }));
   const working = results.filter(({ failure }) => failure === null);
   if (working.length > 0) deps.say.done(`herdr knows ${joinWords(working.map(({ name }) => INTEGRATION_WORDS[name]))}`, ...working.map(({ done }) => done));
   for (const { name, failure } of results) if (failure !== null) deps.say.failed(`herdr does not know ${INTEGRATION_WORDS[name]} yet`, failure);

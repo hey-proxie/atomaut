@@ -70,7 +70,7 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
   if (started.has(`${url}@${at}`)) return { code: 0, out: `ticket:review: a reviewer was already started for ${url} at ${at.slice(0, 8)}, so none is started again` };
   const launched = await port.start({ pr: url, head: at });
   if ("refusal" in launched) return { code: 1, out: `ticket:review: ${launched.refusal}` };
-  record(launched.label, `${url}@${at}`, at, launched.unclaimed, { at: now(), body: String(state?.view.body ?? "") });
+  record(launched.label, `${url}@${at}`, at, launched.unclaimed, { at: now(), body: String(state?.view.body ?? ""), seat: launched.label });
   return { code: 0, out: `ticket:review: ${startedWords(launched, url, at)}` };
 }
 
