@@ -1,6 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PluginCheck } from "../plugins/manifest.ts";
+import type { PluginCheck } from "../../plugins/manifest.ts";
 
 /** The file, in the board's state folder, that keeps the failing rows the board has said. */
 export const SAID_FILE = "plugin-rows-said.json";

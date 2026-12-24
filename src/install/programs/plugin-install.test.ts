@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PluginState } from "../../ticket-mode/plugins.ts";
+import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { RunResult } from "../service.ts";
 
 const PLUGIN = "example@example-marketplace";

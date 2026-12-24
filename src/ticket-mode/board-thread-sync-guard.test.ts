@@ -40,7 +40,7 @@ const ALLOWED: Readonly<Record<string, readonly Allowed[]>> = {
   "src/ticket-mode/review-command.ts": [{ call: "herdrRun(a, 30_000)", loop: OWN_PROCESS, perHour: 0, reason: "`ticket:review`, a command run by hand or by a script; the instance's reviewers are the pool's (`pool-reviewers.ts`)" }],
   "src/ticket-mode/ui-server.ts": [{ call: "execFileSync(\"open\", [url])", loop: "the page service's start, once, on macOS only", perHour: 0,
     reason: "`open` the browser as the page service starts listening; `request-thread-guard.test.ts` lists the same call, and this host runs Linux" }],
-  "src/ticket-mode/plugin-contract.ts": [{ call: "execFileSync(\"sh\"", loop: "the contract check of the plugins, at the instance's start and on a Plugins read of the board thread", perHour: 1,
+  "src/ticket-mode/plugin-settings/plugin-contract.ts": [{ call: "execFileSync(\"sh\"", loop: "the contract check of the plugins, at the instance's start and on a Plugins read of the board thread", perHour: 1,
     reason: "`command -v` for each command a plugin's contract names, about 5 ms; the request thread hands the Plugins and Settings reads its own (`request-thread-guard.test.ts`), so only an instance's start asks" }],
   "src/ticket-mode/pool-herdr.ts": [{ call: "herdrRun(args, timeoutMs)", loop: "the default of the synchronous `ctx.herdr`, which no call of the board thread asks since `pool-resume.ts` prompts over `herdrCall` (A11-433)", perHour: 0,
     reason: "the seam itself, not a call: `server.ts` hands it to the reviewers' reading before activation, which this guard does not scan, and a test hands the context its own" }],

@@ -3,8 +3,8 @@
  */
 
 import { HOST, byName, deps, pluginsAs, loaded } from "../fake-machine-fixture.ts";
-import type { ContractRow } from "../../../ticket-mode/plugin-contract.ts";
-import type { PluginState } from "../../../ticket-mode/plugins.ts";
+import type { ContractRow } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
+import type { PluginState } from "../../../ticket-mode/plugin-settings/plugins.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";

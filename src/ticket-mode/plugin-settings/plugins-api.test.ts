@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import type { PluginModule } from "../plugins/manifest.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { PluginModule } from "../../plugins/manifest.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
 import { claudePluginsOf, FRESH_MS, pluginsApi, type PluginsSeam } from "./plugins-api.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 
 const RECORD = "/record.json";
 const CACHE = "/cache/a11ign/1.0.0";

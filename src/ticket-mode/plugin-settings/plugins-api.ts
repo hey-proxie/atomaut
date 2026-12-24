@@ -6,27 +6,27 @@
 import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
-import { agentOrgHome } from "../install/paths.ts";
-import { type CheckScope, foundInChild, pageDeps } from "../plugins/check-child.ts";
-import type { PluginCliDeps } from "../plugins/cli.ts";
-import { type ActionDone, actionRequestOf, runAction } from "../plugins/page-actions.ts";
-import { attentionOf, type ClaudePlugins } from "../plugins/attention.ts";
-import { type PluginHealth } from "../plugins/health.ts";
-import { CHECK_MS, checkEnabled, type Checked, checkPlugins, healthOf, type HealthSources, loadPlugins, type OutOfProcess, toolVersionOf } from "../plugins/health-read.ts";
-import { type LoadResult, loadEnabled } from "../plugins/loader.ts";
-import type { Catalog, PluginCheck, PluginDeps } from "../plugins/manifest.ts";
-import { messagingStateOfFile } from "../plugins/messaging-state.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
-import type { MessagingState } from "../plugins/view.ts";
+import { agentOrgHome } from "../../install/paths.ts";
+import { type CheckScope, foundInChild, pageDeps } from "../../plugins/check-child.ts";
+import type { PluginCliDeps } from "../../plugins/cli.ts";
+import { type ActionDone, actionRequestOf, runAction } from "../../plugins/page-actions.ts";
+import { attentionOf, type ClaudePlugins } from "../../plugins/attention.ts";
+import { type PluginHealth } from "../../plugins/health.ts";
+import { CHECK_MS, checkEnabled, type Checked, checkPlugins, healthOf, type HealthSources, loadPlugins, type OutOfProcess, toolVersionOf } from "../../plugins/health-read.ts";
+import { type LoadResult, loadEnabled } from "../../plugins/loader.ts";
+import type { Catalog, PluginCheck, PluginDeps } from "../../plugins/manifest.ts";
+import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import type { MessagingState } from "../../plugins/view.ts";
 import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems, type PluginProblems, type ProblemOptions } from "./plugins.ts";
-import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "./providers/providers.ts";
-import { baseOf, type EditFile } from "./settings-edit.ts";
-import type { Json } from "./local-http.ts";
-import { parseTicketSettings, type TicketSettings } from "./settings/settings.ts";
-import { ticketFolder } from "./ticket-source/ticket-paths.ts";
-import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "./secrets.ts";
+import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "../providers/providers.ts";
+import { baseOf, type EditFile } from "../settings-edit.ts";
+import type { Json } from "../local-http.ts";
+import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
+import { ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../secrets.ts";
 
 /** What the section reads and runs through, each replaceable by a test so no plugin is imported and no program is run. */
 export type PluginsSeam = Readonly<{

@@ -38,7 +38,7 @@ import { startExitCode } from "./server/start-exit.ts";
 import { historySweep } from "./queue-store/history.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
-import { agentOrgVersionDefault } from "./plugin-contract.ts";
+import { agentOrgVersionDefault } from "./plugin-settings/plugin-contract.ts";
 import type { BoardDeps } from "./server/board-types.ts";
 import { createBoard } from "./server/create-board.ts";
 import { type Instance, makeInstance } from "./server/instance.ts";

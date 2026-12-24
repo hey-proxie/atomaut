@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { SECRET_WORDS, CONTROL_LABEL } from "../../../src/ticket-mode/plugins-section.ts";
+import { SECRET_WORDS, CONTROL_LABEL } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
 import { ConcernSettings } from "./ConcernSettings.tsx";
 import { CommandLine } from "./CopyButton.tsx";
 import { usePage } from "./PageContext.ts";

@@ -13,8 +13,8 @@ import type { ChoicePart, File, Group, Input, SchemaEntry } from "./config-schem
 import { inForceOf } from "./config-schema/config-schema.ts";
 /** The order the page draws its sections in: the three providers the chairman sees first, then the rest, with the machine's plumbing last (A11-146). */
 export const PAGE_ORDER: readonly Group[] = ["Tracker", "Exposure", "Code host", "Publisher", "Reviewer", "Conventions plugin", "Workers", "Events", "Project", "Machine"];
-import type { PluginState } from "./plugins.ts";
-import type { ContractRow } from "./plugin-contract.ts";
+import type { PluginState } from "./plugin-settings/plugins.ts";
+import type { ContractRow } from "./plugin-settings/plugin-contract.ts";
 import { isObject, valueAt } from "./json-value.ts";
 import { pluginLines, type PluginLine, wordsOf } from "./settings-view/plugin-and-connector-words.ts";
 import { rawOf, showValue } from "./settings-view/value-words.ts";

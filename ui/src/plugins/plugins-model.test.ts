@@ -1,4 +1,4 @@
-import { skillRefs } from "../../../src/ticket-mode/plugin-contract.ts";
+import { skillRefs } from "../../../src/ticket-mode/plugin-settings/plugin-contract.ts";
 import { a11ign, A11IGN_CONTRACT, answerOf, claudePlugin, failing } from "../../test/plugins/plugins-stand.ts";
 import { chosenSkill, claudeStatusOf, healthLinesOf, isPluginEntry, needsOf, SKILL_JOBS, skillChange, skillsNamedIn } from "./claude-model.ts";
 import { checkedWords, checkRowsOf, NOT_CHECKED_YET, notChecked, pickOf, shownPlugin, statusOf } from "./plugins-model.ts";

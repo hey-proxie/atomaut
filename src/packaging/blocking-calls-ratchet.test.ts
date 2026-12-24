@@ -29,7 +29,7 @@ const FIRST_BASELINE: readonly string[] = [
   "plugins/linear/key.ts",
   "src/ticket-mode/hook.ts",
   "src/ticket-mode/pair-command.ts",
-  "src/ticket-mode/plugin-contract.ts",
+  "src/ticket-mode/plugin-settings/plugin-contract.ts",
   "src/ticket-mode/pool-herdr.ts",
   "src/ticket-mode/pool-resume.ts",
   "src/ticket-mode/reviewer-port/reviewer-port.ts",

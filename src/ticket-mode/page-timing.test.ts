@@ -8,7 +8,7 @@ import type { PluginModule } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { httpForward, proxy } from "./remote-access/remote-proxy.ts";
 import { hostShapedQueue, serveBoard } from "./queue-view/queue-view-fixture.ts";
-import type { PluginsAnswer } from "./plugins-api.ts";
+import type { PluginsAnswer } from "./plugin-settings/plugins-api.ts";
 
 const RUNS = 20;
 const BUDGET_MS = 1000;
