@@ -11,12 +11,11 @@ import { cleanliness, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClea
 import { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/worktree-records.ts";
 import { claimRefusal, recordRemoval, rowsClosed } from "./worktree-removal.ts";
 import type { TicketHold } from "./ticket-mode/worktree-hold.ts";
-import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "./lib/git-env.ts";
 import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktrees/prune-limits.ts";
 import type { OpenPulls, PruneContext, PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
 import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";
 import { recoveryFor, recoveryNote } from "./prune-worktrees/dirty-recovery.ts";
+import { defaultRun } from "./prune-worktrees/git-runner.ts";
 import { heldUnlessReleased, mainLineCommits } from "./prune-worktrees/owner-holds.ts";
 import { listOpenPulls, openPrHold } from "./prune-worktrees/open-pr-holds.ts";
 import { claimThenRemove } from "./prune-worktrees/removal-and-log.ts";
@@ -30,9 +29,6 @@ import { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/repor
  * @param ms the pause in milliseconds
  */
 const sleep: (ms: number) => void = (ms): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
-
-const defaultRun: (cmd: string, args: string[], opts: { cwd: string; }) => string = (cmd, args, opts): string =>
-  execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
 
 export { isPrimaryWorktree, OPEN_PR_HOLD_FLAG };
 export { cleanliness, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf, type WorktreeEntry };
