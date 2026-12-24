@@ -325,13 +325,13 @@ function codeHostOf(host: ReturnType<typeof createFakeCodeHost>, pulls: Record<n
 type Holds = { described: (url: string) => Described | undefined; hold: (url: string, feedback?: Partial<PullFeedback>) => boolean };
 
 function readPullFeedbackOf(host: ReturnType<typeof createFakeCodeHost>, described: (url: string) => Described | undefined, hold: (url: string, feedback?: Partial<PullFeedback>) => boolean): CodeHost["readPullFeedback"] {
-  return async (url, self, ignored = []) => {
+  return async (url, self, options = {}) => {
     const pull = described(url);
-    if (pull === undefined || !hold(url, feedbackOfDescribed(pull, self, ignored))) {
+    if (pull === undefined || !hold(url, feedbackOfDescribed(pull, self, options.alsoIgnore ?? []))) {
       host.calls.push(`readPullFeedback ${url}`);
       return null;
     }
-    return host.readPullFeedback(url, self, ignored);
+    return host.readPullFeedback(url, self, options);
   };
 }
 

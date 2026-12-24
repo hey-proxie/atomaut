@@ -100,11 +100,11 @@ test("an incident is filed in the tracker it names, labelled `incident`; closing
   rows().createIncident("a11ign/a11ign", { title: "Release failed", body: "the body" }, filed.run);
   assert.deepEqual(filed.asked, [["issue", "create", "--repo", "a11ign/a11ign", "--title", "Release failed", "--label", "incident", "--body", "the body"]], "filed in the tracker it read, not in whichever repository the process stands in");
   const closed = recording("");
-  rows().closeIncident("a11ign/a11ign", 41, "succeeded again", closed.run);
+  rows().closeIncident("a11ign/a11ign", { number: 41, comment: "succeeded again" }, closed.run);
   assert.deepEqual(closed.asked, [["issue", "comment", "41", "--repo", "a11ign/a11ign", "--body", "succeeded again"],
     ["api", "--method", "PATCH", "repos/a11ign/a11ign/issues/41", "-f", "state=closed", "-f", "state_reason=completed"]]);
   assert.throws(() => rows().createIncident("r/r", { title: "t", body: "b" }, () => { throw new Error("HTTP 403"); }), /HTTP 403/);
-  assert.throws(() => rows().closeIncident("r/r", 1, "c", () => { throw new Error("HTTP 403"); }), /HTTP 403/);
+  assert.throws(() => rows().closeIncident("r/r", { number: 1, comment: "c" }, () => { throw new Error("HTTP 403"); }), /HTTP 403/);
 });
 
 test("a tracker's open rows are the newest `limit` open issues of the repository named, with their number and labels, and an answer that is not JSON throws", () => {

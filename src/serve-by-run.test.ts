@@ -389,18 +389,29 @@ const read = (relative: string): string => readFileSync(new URL(relative, import
  * @param sources.acceptance the text of `acceptance-commands.ts`
  */
 function untouched(sources: { wake: string; runnerRule: string; workGate: string; acceptance: string }): Record<string, string> {
-  const start = sources.runnerRule.indexOf("export function laneReason(");
-  const fn = start === -1 ? "" : sources.runnerRule.slice(start, sources.runnerRule.indexOf("\n}\n", start) + 3);
+  const { runnerRule } = sources;
   return {
-    laneReason: sha(fn),
+    laneReason: sha(functionText(runnerRule, "export function laneReason(")),
+    reservingOwners: sha(functionText(runnerRule, "function reservingOwners(")),
     ROUTED_TO: sha(/^export const ROUTED_TO = .*;$/m.exec(sources.workGate)?.[0] ?? ""),
     "FLEET_LAB_PATTERNS binding": sha(/^(?:export )?const \{ patterns: FLEET_LAB_PATTERNS.*$/m.exec(sources.acceptance)?.[0] ?? ""),
     SPAWN_CAUSES: sha(/^export const SPAWN_CAUSES = .*;$/m.exec(sources.wake)?.[0] ?? ""),
   };
 }
-/** Each digest is the sha256 of the text `untouched` names, read from origin/main. */
+
+/** The text of the top-level function of `source` that starts with `head`, or an empty string when it has none. PURE. */
+function functionText(source: string, head: string): string {
+  const start = source.indexOf(head);
+  return start === -1 ? "" : source.slice(start, source.indexOf("\n}\n", start) + 3);
+}
+
+/**
+ * Each digest is the sha256 of the text `untouched` names, read from origin/main. `laneReason` is re-read after its filtering of owners moved into
+ * `reservingOwners`, to clear the long-function report: what it refuses and the words it refuses with are unchanged. `reservingOwners` is pinned beside it, since it holds the half of the rule that says who.
+ */
 const PINNED = {
-  laneReason: "151c6b623d67ef55a5920cce4388a6bfaf96bc8a5637d2f33267abc17fc1cd21",
+  laneReason: "07c0c69c09331b4467d4532c08f59bf45da6f512bc8be983706e0d68c09135b9",
+  reservingOwners: "0211bb84e7e1a2d09f9520a5ae868c8dc4f815f2f6ea13fd3b030409e7eedbaa",
   ROUTED_TO: "753541140a11e726955715640e10f9a0f987469424f4b5bd2b9ce5fbd60f5293",
   "FLEET_LAB_PATTERNS binding": "b948efc4ede89a2f8cf88d209aceeef1379f062b278d7a2e79143f85b7953904",
   SPAWN_CAUSES: "4969388bde3d614cbe4374d220ac2a9d62a30b84916dea2b1bc9cc2901f04e48",
@@ -412,6 +423,8 @@ test("laneReason, ROUTED_TO, FLEET_LAB_PATTERNS and SPAWN_CAUSES are byte-identi
   const lane = untouched({ ...sources, runnerRule: sources.runnerRule.replace("export function laneReason(", "export function laneReason(/* edited */ ") });
   assert.notEqual(lane.laneReason, PINNED.laneReason);
   assert.equal(lane.ROUTED_TO, PINNED.ROUTED_TO);
+  const owners = untouched({ ...sources, runnerRule: sources.runnerRule.replace('owner !== "any" && ', "") });
+  assert.notEqual(owners.reservingOwners, PINNED.reservingOwners, "an edit to who holds a lane is seen too");
   const routed = untouched({ ...sources, workGate: sources.workGate.replace('Object.freeze(["orchestrator"])', 'Object.freeze(["orchestrator", "ceo"])') });
   assert.notEqual(routed.ROUTED_TO, PINNED.ROUTED_TO);
   assert.equal(routed.laneReason, PINNED.laneReason);

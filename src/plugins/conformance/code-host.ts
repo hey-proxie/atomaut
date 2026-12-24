@@ -37,7 +37,7 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     expectPullFeedbackCheckShapes(feedback);
     expectPullFeedbackQueueShape(feedback);
     expect(isCommentReview(feedback.commentReviewAtHead), "feedback.commentReviewAtHead, when the host says it, must be { author, at, url } or null (contract 4.2)");
-    const named = await host.readPullFeedback(probe.pull, probe.self, [], [{ author: "ci-bot", startsWith: "Review finished" }]);
+    const named = await host.readPullFeedback(probe.pull, probe.self, { reviewComments: [{ author: "ci-bot", startsWith: "Review finished" }] });
     expect(isObject(named) && isCommentReview(named.commentReviewAtHead), "readPullFeedback given review comments must read the pull request, and name its review comment as { author, at, url } or null (contract 4.2)");
   },
   "readPullFeedback answers null for a pull request it cannot read": async ({ host, probe }) => {

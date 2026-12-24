@@ -61,7 +61,7 @@ export function ghFor(pr: HeldPull) {
 function heldCodeHost(host: ReturnType<typeof createFakeCodeHost>, pr: HeldPull, statuses: Status[]): CodeHost {
   return {
     ...host,
-    readPullFeedback: async (url, self, alsoIgnore) => { holdPull(host, pr, url); return host.readPullFeedback(url, self, alsoIgnore); },
+    readPullFeedback: async (url, self, options) => { holdPull(host, pr, url); return host.readPullFeedback(url, self, options); },
     readReviewState: async (url) => { holdPull(host, pr, url); return host.readReviewState(url); },
     peekReviewState: (url) => { holdPull(host, pr, url); return host.peekReviewState!(url); },
     readPullState: async (url) => { holdPull(host, pr, url); return host.readPullState(url); },

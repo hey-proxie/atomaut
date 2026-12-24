@@ -101,7 +101,7 @@ function ghFor(pr: { head: string; reviews?: unknown[]; outside?: boolean; check
   };
   const codeHost: CodeHost = {
     ...host,
-    readPullFeedback: (url, self, alsoIgnore) => { hold(url); return host.readPullFeedback(url, self, alsoIgnore); },
+    readPullFeedback: (url, self, options) => { hold(url); return host.readPullFeedback(url, self, options); },
     readReviewState: (url) => { hold(url); return host.readReviewState(url); },
     readPullState: (url) => { hold(url); return host.readPullState(url); },
     readReviewClaims: async () => ({ entries: claimEntriesOf(statuses) }),

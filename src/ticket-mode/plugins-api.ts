@@ -190,7 +190,7 @@ function claudeOf(page: Page, text: string | null): ClaudePlugins {
 }
 
 function sourcesOf(page: Page, text: string | null): HealthSources {
-  return { catalog: page.catalog, providers: providersOfText(text, page.catalog), blocks: PROVIDER_BLOCKS, deps: page.deps, load: (providers, cat, pluginDeps) => page.load(providers, cat, pluginDeps),
+  return { catalog: page.catalog, providers: providersOfText(text, page.catalog), blocks: PROVIDER_BLOCKS, deps: page.deps, load: (providers, cat, { deps }) => page.load(providers, cat, deps),
     messaging: page.messaging, version: page.seam.version ?? toolVersionOf(), limitMs: page.limitMs };
 }
 

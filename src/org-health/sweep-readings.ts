@@ -371,7 +371,7 @@ function closeReleasedIncidents({ open, released }: { open: OpenIncidents; relea
 }
 
 function closeReleasedIncident({ number, repo }: { number: number; repo: string }, { tracker, run, out }: IncidentFiling): void {
-  closeIncident(tracker, number, `release.yml on ${repo}'s main succeeded again, so the failure this was raised for is over.`, run);
+  closeIncident(tracker, { number, comment: `release.yml on ${repo}'s main succeeded again, so the failure this was raised for is over.` }, run);
   out.closed.push(number);
 }
 
