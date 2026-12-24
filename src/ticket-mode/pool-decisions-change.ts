@@ -6,7 +6,7 @@ import { asksForWork, decisionsChange } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { update } from "./pool-state.ts";
-import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound } from "./queue/queue-decisions.ts";
+import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound, holdSessionDecision } from "./queue/queue-decisions.ts";
 import { SETTLED, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
 import type { Ticket } from "./source.ts";
@@ -19,6 +19,30 @@ import { type TicketRead } from "./ticket-read.ts";
  */
 export const followsDecisions = (entry: Entry): boolean =>
   (entry.phase === "finished" || awaitsDecisionsPlace(entry)) && entry.talk !== true && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
+
+/**
+ * Whether a decision added now is one the run cannot get a round for because its session is open: it is at work or in a talk session, a pull request of its ticket is open, the tracker has not settled the ticket, and the text it was
+ * briefed with is known. PURE.
+ * @param entry the run and its ticket
+ */
+export const holdsSessionDecisions = (entry: Entry): boolean =>
+  (entry.phase === "running" || entry.talk === true) && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
+
+/**
+ * Hold a change of the Decisions of a run whose session is open ({@link holdsSessionDecisions}), so that a merge before the session ends is listed (HEY-348), and clear the hold when the change is taken back. A run that was told of a
+ * change is briefed with the new text, so the same text read again says nothing; a talk session is told nothing, so there it means the change is gone.
+ * A merge is recorded only once the run is finished, ahead of the texts: one that finished with its pull request still open has the hold cleared, or gets a round, by {@link followDecisionsOf}.
+ * @param ctx the pool's context, for the queue and the clock
+ * @param entry the run and its ticket
+ * @param read the ticket's text as the tracker has it now
+ */
+export function holdSessionDecisionsOf(ctx: PoolContext, entry: Entry, read: TicketRead): void {
+  if (entry.briefedAgainst === undefined || !holdsSessionDecisions(entry)) return;
+  const change = decisionsChange(entry.briefedAgainst.description, read.description);
+  if (change === null && entry.talk !== true) return;
+  if (asksForWork(change)) update(ctx, (queue) => holdSessionDecision(queue, entry.ticket.key, { added: change.added, now: ctx.now() }));
+  else update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key, ctx.now()));
+}
 
 /**
  * Start the round a change of the Decisions asks for. The run was briefed with a text of its ticket (`briefedAgainst`); when the ticket's Decisions now hold lines that text did not, the board queues a review round that answers them, or moves up the one already waiting, with no one pressing

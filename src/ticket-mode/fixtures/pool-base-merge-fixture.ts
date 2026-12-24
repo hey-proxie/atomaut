@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { finishedWith, nextStepQueued } from "../kept-pulls-fixture.ts";
@@ -147,10 +147,11 @@ function watchesOf(host: ReturnType<typeof createFakeCodeHost>, fixture: ReturnT
 
 /**
  * A bare origin whose `main` moved to `a.txt: theirs` after a pull request (#7, at `refs/pull/7/head`, as the host keeps it) branched from it and changed the same line to `ours`, and a clone of it: merging `main` into the pull request conflicts in `a.txt`.
- * Returns the clone, the pull request's head and the commit `main` is at in the clone.
+ * Returns the clone, the pull request's head and the commit `main` is at in the clone. Built once per file, and a copy for each call.
  */
-export function conflictingRepository(): Readonly<{ clone: string; head: string; base: string }> {
-  const root = tmpDir("base-merge-");
+export const conflictingRepository: () => Readonly<{ clone: string; head: string; base: string }> = copiedRepository("base-merge-", conflictingRepositoryIn);
+
+function conflictingRepositoryIn(root: string) {
   const origin = join(root, "origin.git");
   const seed = join(root, "seed");
   const head = seedBranches(root, origin, seed);

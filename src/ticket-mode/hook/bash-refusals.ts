@@ -47,7 +47,7 @@ export const BASH_REFUSALS: readonly Refusal[] = [
  */
 const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, FILING_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE, MOVED_TICKETS_FILE];
 export const MARK_REFUSAL: Refusal = { pattern: namesPattern(BOARD_FILES),
-  why: `${BOARD_FILES.join(", ")} are the board's to write; a command may read or mention them, and an edit script that is refused can be done with the Edit tool` };
+  why: `${BOARD_FILES.join(", ")} are the board's to write; a command may read or mention them, and an edit script that is refused can be done with the Edit tool. The board's own database in its tickets folder is the board's alone, and is read with \`sqlite3 -readonly\`` };
 
 /** {@link MARK_REFUSAL} of a Bash command run at `place`: a write is refused, and a mention is not (`board-file-writes.ts`). */
 export const boardFileWriteRefusal = (place: RunPlace): Refusal => ({ ...MARK_REFUSAL, holds: (command, { sure }) => mayWriteBoardFile(command, { files: BOARD_FILES, sure, place }) });
