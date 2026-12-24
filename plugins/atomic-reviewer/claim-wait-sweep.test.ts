@@ -27,6 +27,7 @@ import type { HostView } from "../../src/ticket-mode/host-pressure/admission.ts"
 import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
+import { gitStandIn } from "../../src/ticket-mode/pool/git-stand-in.test.support.ts";
 
 const urlOf = (number: number): string => `https://github.com/${REPO}/pull/${number}`;
 /** The pull request whose claim is hidden, first in every sweep, and the one after it. */
@@ -67,7 +68,7 @@ async function slowClaimPool({ hostView }: { hostView?: () => HostView } = {}) {
       return { label: order.session, workspace: `w-${order.session}`, profile: { kind: "codex", model: "m", effort: "e" } };
     },
   });
-  const pool = newPoolContext({ get: () => emptyQueue(1), set: () => {} }, { settings, source: createFakeTracker(), codeHost: github.host, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr, now: () => NOW, reviewer: reviewerOver(port), reviewerSeen: seen, reviewerHeads: heads, hostView });
+  const pool = newPoolContext({ get: () => emptyQueue(1), set: () => {} }, { settings, source: createFakeTracker(), codeHost: github.host, git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr, now: () => NOW, reviewer: reviewerOver(port), reviewerSeen: seen, reviewerHeads: heads, hostView });
   const letGo = (): void => { hidden.clear(); held.resolve(); };
   return { pool, port, spawns, hidden, letGo };
 }
@@ -195,7 +196,7 @@ async function refusableReviewer() {
     refuse.next = false;
     return { refusal: "its claim could not be made", unclaimed: "not on the head" };
   };
-  const context = newPoolContext(made.store, { settings: made.settings, source: createFakeTracker(), codeHost: host, hook: { node: "n", bin: "b" }, reviewer: { ...reviewer, start }, herdr: made.herdr.run, now: () => NOW });
+  const context = newPoolContext(made.store, { settings: made.settings, source: createFakeTracker(), codeHost: host, git: gitStandIn(), hook: { node: "n", bin: "b" }, reviewer: { ...reviewer, start }, herdr: made.herdr.run, now: () => NOW });
   return { context, host, reviewer, url, refuse, ref: { pr: url, head: headOf(SLOW) } };
 }
 

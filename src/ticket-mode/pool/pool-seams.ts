@@ -75,8 +75,8 @@ export type PoolDeps = Readonly<{
   herdrService?: HerdrService;
   /** Wait between looks at a just-started server or agent. */
   wait?: (ms: number) => Promise<void>;
-  /** `git` in a clone or worktree, for the heads of stacked blockers' branches and the rebase of a stacked run (A11-116). */
-  git?: Git;
+  /** `git` in a clone or worktree, for the heads of stacked blockers' branches and the rebase of a stacked run (A11-116). No default: a caller that named none would run the real git unseen. */
+  git: Git;
   /**
    * The enabled publisher plugin (A11-161): what the publish run is told, which connectors it may call, what it runs on and how its outcome reads. Absent when the machine has none, which is
    * "none": the board starts no publish run.

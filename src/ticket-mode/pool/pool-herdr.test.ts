@@ -15,6 +15,7 @@ import type { ExecResult } from "../../plugins/manifest.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { ensureSession } from "../pool-start/pool-start.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 const LIST = ["--session", "tickets", "workspace", "list"];
 const START = ["--session", "tickets", "agent", "start", "t-nbf-1", "--pane", "w1:p1"];
@@ -140,7 +141,7 @@ test("Given herdr's workspace create never answers, the start fails as transient
 
 test("Whether herdr's server is up is asked directly, not through the board's client: an open herdr breaker does not stop a start from finding the server", async () => {
   const made = poolFixture({ keys: [KEY], max: 1 });
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: createFakeTracker([fakeTicket(KEY)]), codeHost: {} as never, hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" },
+  const ctx = newPoolContext(made.store, { settings: made.settings, source: createFakeTracker([fakeTicket(KEY)]), codeHost: {} as never, git: gitStandIn(), hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" },
     herdr: () => assert.fail("synchronous herdr called"), herdrAsync: async (args) => made.herdr.run(args), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, now: () => 100, wait: async () => {},
     startServer: () => assert.fail("the server was started although it answers") });
   const breakerOpen = new ServiceUnavailable("herdr", BREAKER_FAILURES, 200);

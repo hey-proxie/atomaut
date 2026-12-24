@@ -14,6 +14,7 @@ import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { cgroupPath, type HerdrPlace, herdrPlace, isHerdrServer, type PlaceReads } from "./herdr-place.ts";
 import { startHerdr, type MoveDeps } from "./herdr-move.ts";
 import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "../service.ts";
+import { gitStandIn } from "../../ticket-mode/pool/git-stand-in.test.support.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 
@@ -96,7 +97,7 @@ test("ensureSession starts the herdr unit when it is registered, and never spawn
   const spawned: string[] = [];
   let queue = emptyQueue(1);
   const pool = createPool({ get: () => queue, set: (next) => { queue = next; } }, {
-    settings, source: { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords }, codeHost: createFakeCodeHost(), hook: { node: "n", bin: "b" },
+    settings, source: { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords }, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "n", bin: "b" },
     herdr: () => { if (!up) throw new Error("server_not_running"); return JSON.stringify({ result: { workspaces: [] } }); },
     wait: async () => { up = true; }, herdrService: herdrServiceOf(services), startServer: (session) => spawned.push(session),
   });
@@ -116,7 +117,7 @@ test("a machine with no herdr service spawns the server directly as before, and 
   const fake = createFakeTracker();
   let queue = emptyQueue(1);
   const pool = createPool({ get: () => queue, set: (next) => { queue = next; } }, {
-    settings, source: { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords }, codeHost: createFakeCodeHost(), hook: { node: "n", bin: "b" },
+    settings, source: { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords }, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "n", bin: "b" },
     herdr: () => { if (!up) throw new Error("server_not_running"); return JSON.stringify({ result: { workspaces: [] } }); },
     wait: async () => { up = true; }, herdrService: herdrServiceOf(services), startServer: (session) => spawned.push(session),
   });

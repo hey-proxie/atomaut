@@ -17,6 +17,7 @@ import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
+import { gitStandIn } from "./pool/git-stand-in.test.support.ts";
 
 const fake = createFakeTracker();
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -46,7 +47,7 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: { spent?:
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
-  const pool = createSettledPool(store, { settings, source, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => 100, load: () => ({ load: 1, cores: 14 }),
+  const pool = createSettledPool(store, { settings, source, git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => 100, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));

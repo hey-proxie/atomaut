@@ -12,6 +12,7 @@ import { type BoardSignal, boardSignalsPath, setSignals } from "../board-signals
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
+import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const FILE = { title: "fix(board): a ticket", description: "Filed to check A11-535.", priority: "low", confirm: true };
@@ -22,7 +23,7 @@ function boardFiling(create: NonNullable<TicketSource["createTicket"]>) {
   const dir = tmpDir("create-refused-");
   const tracker = createFakeTracker([fakeTicket("A11-1", { team: "A11" })]);
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { port: 4747 } });
-  const board = createBoard({ settings, source: { ...tracker, createTicket: create }, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), now: () => NOW });
+  const board = createBoard({ settings, source: { ...tracker, createTicket: create }, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), now: () => NOW, poolDeps: { git: gitStandIn() } });
   const signals = async (): Promise<readonly BoardSignal[]> => {
     const [status, view] = await board.api("GET", "/api/board-signals", { body: {} });
     assert.equal(status, 200);

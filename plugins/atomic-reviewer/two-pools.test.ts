@@ -20,6 +20,7 @@ import { reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { atomicReviewerPort as portOver, type Seams } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
+import { gitStandIn } from "../../src/ticket-mode/pool/git-stand-in.test.support.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const HEAD = "h1";
@@ -109,7 +110,7 @@ function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn, wa
       status.set(order.session, "working");
       return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } };
     } });
-  return newPoolContext(store, { settings, source, codeHost: github.host, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdrOf(status), now: () => clock.now, reviewer: reviewerOver(reviewerPort), reviewerSeen: seen, reviewerHeads: heads });
+  return newPoolContext(store, { settings, source, codeHost: github.host, git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdrOf(status), now: () => clock.now, reviewer: reviewerOver(reviewerPort), reviewerSeen: seen, reviewerHeads: heads });
 }
 
 /**

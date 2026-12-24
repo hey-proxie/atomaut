@@ -15,7 +15,7 @@ import { flushAtExit } from "./store.ts";
 const [dir, mode] = process.argv.slice(2);
 const queuePath = join(dir, "queue.json");
 saveQueue(queuePath, queueOf("NBF-1"));
-const pool = { tick: async () => undefined } as unknown as BoardDeps["pool"];
+const pool = { tick: async () => undefined } as unknown as NonNullable<BoardDeps["pool"]>;
 const board = createBoard({ settings: parseTicketSettings({ clones: { demo: "/r/demo" }, stateDir: dir, tickets: {} }), source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48),
   queuePath, choicePath: join(dir, "choice.json"), pool, version: null, next: () => null });
 flushAtExit(board.store, (line) => void process.stderr.write(`${line}\n`));
