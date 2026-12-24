@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFile
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { shimTextFor } from "./launcher.ts";
+import { shimTextFor } from "./shell-command/launcher.ts";
 import { unitFor, type ServiceDeps } from "./service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import { migrateToolHome } from "./tool-home-migration.ts";

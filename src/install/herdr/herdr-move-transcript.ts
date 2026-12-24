@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { directoryOf, replaceFile, sayCannotWrite } from "../dir-command.ts";
+import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/dir-command.ts";
 import { macStandIn, type MacStandIn } from "./herdr-move-mac.ts";
 import { main as serviceMain } from "../service.ts";
 import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";

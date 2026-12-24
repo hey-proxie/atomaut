@@ -12,7 +12,7 @@ import { realExec, realExecAsync, realProbe, realPlace } from "../../plugins/act
 import { hostHerdrPlace } from "../herdr/herdr-place.ts";
 import { readUpdateStatus, updateStatusPath } from "../update-safety.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
-import { readShellCommand, realShellDeps } from "../shell-command.ts";
+import { readShellCommand, realShellDeps } from "../shell-command/shell-command.ts";
 import { toolDir, versionNameOf, runningToolVersion } from "../tool-versions.ts";
 import { readOrNull, TOOL_ROOT, hostFilePath, type Env } from "../paths.ts";
 import { join, delimiter } from "node:path";

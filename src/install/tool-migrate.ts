@@ -5,7 +5,7 @@ import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewri
 import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "./folder-move.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "./host-file-paths.ts";
 import { readQueue } from "./instance-queue.ts";
-import { removeOldLauncher } from "./old-launcher.ts";
+import { removeOldLauncher } from "./shell-command/old-launcher.ts";
 import { migrateStateDirs, stateFolders } from "./state-dir-migration.ts";
 import { envAfterHomeMove, hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths } from "./tool-home-migration.ts";
 import { agentOrgHome, type Env } from "./paths.ts";

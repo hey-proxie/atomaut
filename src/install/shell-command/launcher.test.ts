@@ -6,10 +6,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { launcherText, shimTextFor, writeLauncher } from "./launcher.ts";
 
-const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
+const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "install.sh");
 
 /**
  * What `write_launcher`'s heredoc writes for these two variables: the heredoc is cut out of install.sh and run by `sh`.

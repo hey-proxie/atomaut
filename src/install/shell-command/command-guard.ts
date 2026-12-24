@@ -1,6 +1,6 @@
 // @ts-check
-import type { CopyComparison } from "./tool-copy.ts";
-import { currentLink } from "./tool-versions.ts";
+import type { CopyComparison } from "../tool-copy.ts";
+import { currentLink } from "../tool-versions.ts";
 
 /**
  * The commands the guard covers, which change the install or the services. `src/bin.ts` calls the guard once, so the three cannot drift apart.

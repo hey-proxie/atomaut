@@ -22,7 +22,7 @@ import { clackPrompts } from "../prompts.ts";
 import { runProgram } from "../plugin-install.ts";
 import { type Env, readOrNull } from "../paths.ts";
 import { type ServiceDeps, startService } from "../service.ts";
-import { realShellDeps } from "../shell-command.ts";
+import { realShellDeps } from "../shell-command/shell-command.ts";
 import { herdrConfigDir } from "../terminal.ts";
 import { toolDir } from "../tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";

@@ -41,7 +41,7 @@ import { enqueue, replace, type Entry, type Queue } from "../../ticket-mode/queu
 import { livePaneEnv, runEnvOf } from "../../ticket-mode/run-env.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings.ts";
 import type { Ticket } from "../../ticket-mode/source.ts";
-import { directoryOf, replaceFile } from "../dir-command.ts";
+import { directoryOf, replaceFile } from "../shell-command/dir-command.ts";
 import {
   asked, awaitAnswer, CheckFailed, lookFor, LOOK_MS, poolHerdr, refusalFrom, restartUnit, runProgram, scratchIn, STARTED, startUnit, stopUnit, unitStart, prepare, reasonOf,
   type RestartCheckSeams, type Scratch,

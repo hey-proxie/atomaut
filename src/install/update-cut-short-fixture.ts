@@ -12,7 +12,7 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { launcherText } from "./launcher.ts";
+import { launcherText } from "./shell-command/launcher.ts";
 
 const PROGRAM = fileURLToPath(new URL("./update-units.ts", import.meta.url));
 const OWN_UNIT = "agent-org-auto-update.service";

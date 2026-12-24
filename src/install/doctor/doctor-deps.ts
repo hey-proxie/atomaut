@@ -11,7 +11,7 @@ import type { PluginDeps, ProbeRequest, HostPlaceReading, ReviewerHelpers, Decla
 import type { PnpmRunner } from "../pnpm.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { StatusFile } from "../update-safety.ts";
-import type { ShellReading } from "../shell-command.ts";
+import type { ShellReading } from "../shell-command/shell-command.ts";
 import type { HerdrCopies } from "../herdr/herdr-copies.ts";
 import type { PluginFiles } from "../terminal-release.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";

@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { runCommand } from "./command-exit.ts";
+import { runCommand } from "./shell-command/command-exit.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
 import { TOOL_SERVICES, type ServiceName } from "./service.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";

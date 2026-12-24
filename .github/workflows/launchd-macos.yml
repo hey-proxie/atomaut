@@ -27,7 +27,7 @@ on:
       - src/install/service/service-refusal.ts
       - src/install/paths.ts
       - src/install/tool-versions.ts
-      - src/install/command-guard.ts
+      - src/install/shell-command/command-guard.ts
       - src/bin.ts
       - .github/scripts/launchd-macos-check.ts
       - .github/workflows/launchd-macos.yml

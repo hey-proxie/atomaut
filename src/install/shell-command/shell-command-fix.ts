@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, w
 import { dirname, join, resolve } from "node:path";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
 import { tilde, type ShellReading } from "./shell-command.ts";
-import { currentLink } from "./tool-versions.ts";
+import { currentLink } from "../tool-versions.ts";
 
 const FILE_MODE = 0o644;
 /** An alias that is a statement of its own: nothing before it on the line, its value closed, at most a comment after it. */

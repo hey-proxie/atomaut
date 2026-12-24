@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { runCommand, type CommandProcess } from "./command-exit.ts";
 
 function fakeProcess() {

@@ -13,7 +13,7 @@ import { pluginsOf, pluginChecks } from "./rows/claude-plugin-rows.ts";
 import { placeReading, pluginHealthOf, sectionsOf } from "./provider-sections.ts";
 import { terminalChecks } from "./rows/terminal-rows.ts";
 import { nodeCheck, pnpmCheck, launcherCheck, chromiumChecks } from "./rows/required-program-rows.ts";
-import { judgeShellCommand, shellContext } from "../shell-command.ts";
+import { judgeShellCommand, shellContext } from "../shell-command/shell-command.ts";
 import { toolRepair } from "./atomaut-repairs.ts";
 import { uncommittedSettingsChecks, realGit } from "../settings-uncommitted.ts";
 import { repositoryCloneChecks, organisationCloneCheck, cloneKeyChecks } from "./rows/clone-rows.ts";
