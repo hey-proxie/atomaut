@@ -9,7 +9,7 @@ import { type TicketSettings, HOST_FILE_ENV, plansInBatches } from "./settings.t
 import { type TicketSource } from "./source.ts";
 import type { CodeHost, MergeFlow } from "../plugins/contracts/code-host.ts";
 import { OwnLogin } from "./own-login.ts";
-import { SweepGate } from "./sweep-gate.ts";
+import { SweepGate } from "./operator/sweep-gate.ts";
 import { type ReviewerState, reviewerStateOf, startsReviewers } from "./concern-states.ts";
 import type { Publisher } from "../plugins/contracts/publisher.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync } from "./pool-herdr.ts";

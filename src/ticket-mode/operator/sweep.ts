@@ -19,7 +19,7 @@ import { realExecAsync } from "../../plugins/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { askHeadless, type ClaudeBounds } from "../headless-claude.ts";
 import type { OperatorSettings } from "../settings.ts";
-import { SweepGate } from "../sweep-gate.ts";
+import { SweepGate } from "./sweep-gate.ts";
 import { type Carried, carryOut, toolsOver } from "./carry-out.ts";
 import { filedUnqueued } from "./filed.ts";
 import { isBotAuthor, LOOP_WINDOW_MS, nameOf, type Offered, type OperatorItem, sortItems } from "./items.ts";

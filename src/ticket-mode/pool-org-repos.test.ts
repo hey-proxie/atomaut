@@ -20,7 +20,7 @@ import { emptyQueue } from "./queue.ts";
 import { parseTicketSettings } from "./settings.ts";
 import type { Git } from "./worktree.ts";
 import { BRIEF_FILE } from "./worker-files.ts";
-import { SweepGate } from "./sweep-gate.ts";
+import { SweepGate } from "./operator/sweep-gate.ts";
 
 const KEY = "NBF-1";
 const OTHER = "NBF-2";
