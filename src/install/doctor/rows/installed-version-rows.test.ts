@@ -2,7 +2,7 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { UpdateStatus, StatusFile } from "../../update-safety.ts";
+import type { UpdateStatus, StatusFile } from "../../update/update-safety.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { byName, deps, NOW, HOUR } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";

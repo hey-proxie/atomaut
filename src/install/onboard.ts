@@ -11,7 +11,7 @@ import { resolveProviders } from "../ticket-mode/providers.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import { type Contract } from "../ticket-mode/plugin-contract.ts";
 import { chromiumProblems, lacksLibraries, type ChromiumReport, PLAYWRIGHT_CLI } from "./chromium.ts";
-import { UPDATES_OFF_TEXT, updatesOffPath } from "./update-safety.ts";
+import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";
 import { defaultServiceDeps, type UpdateChannel, updateChannelPath } from "./service.ts";
 import { hostFilePath, hostPointerPath } from "./paths.ts";
 import type { Check } from "./doctor/rows/check-row.ts";

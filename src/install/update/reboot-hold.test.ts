@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { holdStands, readRebootHold, rebootHoldPath, rebootHoldStore } from "./reboot-hold.ts";
 
 test("the hold round-trips, is gone once cleared, and a corrupt one is unreadable", () => {

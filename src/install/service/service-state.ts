@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { IO_NOT_DELEGATED } from "./service-memory.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { unitEnvironment, type UnitEnvironment } from "./unit-environment.ts";
-import { updatesOffPath } from "../update-safety.ts";
+import { updatesOffPath } from "../update/update-safety.ts";
 import { launchdTarget, systemdUserDir, unitFor } from "./unit-files.ts";
 import { SERVICE_NAMES, UPDATER, type DisabledProbe, type RunResult, type ScheduleNames, type ServiceDeps, type ServiceName, type ServiceState, type Unit } from "./service-types.ts";
 

@@ -2,10 +2,10 @@
 // @ts-check
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentOrgHome, type Env } from "./paths.ts";
-import { writeAtomic } from "./write-atomic.ts";
-import { agoWords } from "../lib/ago-words.ts";
-import { attempt } from "../lib/attempt.ts";
+import { agentOrgHome, type Env } from "../paths.ts";
+import { writeAtomic } from "../write-atomic.ts";
+import { agoWords } from "../../lib/ago-words.ts";
+import { attempt } from "../../lib/attempt.ts";
 
 export const HOUR_MS = 3600e3;
 

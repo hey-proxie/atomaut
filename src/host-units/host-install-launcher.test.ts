@@ -26,7 +26,7 @@ import { shimTextFor } from "../install/shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../install/shell-command/shell-command.ts";
 import { currentLink } from "../install/tool-versions.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { updateFixture } from "../install/update-fixture.ts";
+import { updateFixture } from "../install/update/update-fixture.ts";
 import { update } from "../install/update.ts";
 
 function assertKept(rig: ReturnType<typeof orgHost>, launcherText: string) {

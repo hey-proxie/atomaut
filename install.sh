@@ -437,7 +437,7 @@ declares_ui_build() {
 }
 
 # Where releases are downloaded from: ATOMAUT_RELEASES_URL, else the GitHub releases of the repository (https://github.com/<owner>/<repo>[.git], git@github.com:<owner>/<repo>.git
-# or ssh://git@github.com/<owner>/<repo>.git). Returns 1 for any other repository. src/install/ui-asset.ts holds the same rule.
+# or ssh://git@github.com/<owner>/<repo>.git). Returns 1 for any other repository. src/install/update/ui-asset.ts holds the same rule.
 releases_url() {
   local rest
   if [ -n "$RELEASES_OVERRIDE" ]; then

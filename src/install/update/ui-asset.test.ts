@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { assetName } from "../../scripts/ui-asset.ts";
-import { bsdtarLikeExec, startReleaseServer, publishUiAsset, tarFailure, type ReleaseServer } from "./fixtures/release-server.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { assetName } from "../../../scripts/ui-asset.ts";
+import { bsdtarLikeExec, startReleaseServer, publishUiAsset, tarFailure, type ReleaseServer } from "../fixtures/release-server.ts";
 import { declaresUiBuild, declaresUiBuildIn, ensureUiBuild, hasUiBuild, releasesUrl, uiAssetName, uiBuildAttached, type UiSource } from "./ui-asset.ts";
-import { swapCurrent } from "./tool-install.ts";
+import { swapCurrent } from "../tool-install.ts";
 
 /**
  * A built UI as `astro build` leaves it: a page and a hashed file.

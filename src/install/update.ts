@@ -11,10 +11,10 @@ import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../l
 import { TOOL_SERVICES, type ServiceName } from "./service.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
 import { hostSettings } from "./instance-queue.ts";
-import { declaresUiBuildIn } from "./ui-asset.ts";
-import { HOUR_MS } from "./update-safety.ts";
-import type { DrainRecord } from "./update-drain.ts";
-import { breakingLines, type BreakingLine } from "./breaking-release.ts";
+import { declaresUiBuildIn } from "./update/ui-asset.ts";
+import { HOUR_MS } from "./update/update-safety.ts";
+import type { DrainRecord } from "./update/update-drain.ts";
+import { breakingLines, type BreakingLine } from "./update/breaking-release.ts";
 import { toolDir, toolVersionAt } from "./tool-versions.ts";
 import { mainVersionName, mirrorTags, withUpdateLock } from "./tool-install.ts";
 import { pluginUpkeep } from "./plugin-upkeep.ts";

@@ -6,10 +6,10 @@ import type { HerdrUpkeep } from "../herdr-upkeep.ts";
 import type { Move } from "../host-check-history.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.ts";
 import type { Build, Git } from "../tool-install.ts";
-import type { UiAttached } from "../ui-asset.ts";
+import type { UiAttached } from "./ui-asset.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
-import type { UpdateStatus } from "../update-safety.ts";
-import type { Drain, DrainRecord } from "../update-drain.ts";
+import type { UpdateStatus } from "./update-safety.ts";
+import type { Drain, DrainRecord } from "./update-drain.ts";
 import type { StepResult } from "../../plugins/manifest.ts";
 
 export type Channel = "release" | "main";

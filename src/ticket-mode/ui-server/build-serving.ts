@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { fetchMissingUiBuild } from "../../install/tool-install.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
-import { declaresUiBuild, type UiSource } from "../../install/ui-asset.ts";
+import { declaresUiBuild, type UiSource } from "../../install/update/ui-asset.ts";
 import { runningToolVersion } from "../../install/tool-versions.ts";
 import { fileHeaders, findBuild, isPage, isReleaseFolder, locate } from "../ui-build.ts";
 import { missingBuildPage, updatingPage } from "./pages.ts";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { installConventions, marketplacesOf, pluginVersion, runProgram, type ConventionsDeps, type Run, updateConventions } from "./plugin-install.ts";
 import type { ProgramRunner } from "./gh-account.ts";
 import { conventionsWiring, update } from "./update.ts";
-import { updateFixture } from "./update-fixture.ts";
+import { updateFixture } from "./update/update-fixture.ts";
 import { pluginCopiesOf } from "../ticket-mode/pool-pin.ts";
 import { join } from "node:path";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";

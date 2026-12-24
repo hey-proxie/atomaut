@@ -6,7 +6,7 @@
  */
 import { join } from "node:path";
 import { agentOrgHome, type Env } from "../paths.ts";
-import { readStatusText } from "../update-safety.ts";
+import { readStatusText } from "../update/update-safety.ts";
 import { writeAtomic } from "../write-atomic.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

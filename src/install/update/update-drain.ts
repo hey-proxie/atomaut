@@ -1,9 +1,9 @@
 // @ts-check
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { agentOrgHome, type Env } from "./paths.ts";
-import { writeAtomic } from "./write-atomic.ts";
-import { attempt } from "../lib/attempt.ts";
+import { agentOrgHome, type Env } from "../paths.ts";
+import { writeAtomic } from "../write-atomic.ts";
+import { attempt } from "../../lib/attempt.ts";
 
 export type DrainRecord = Readonly<{
   /** The release being waited for, `v0.280.0`. */

@@ -16,8 +16,8 @@ import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.t
 import type { TicketSettings } from "../../ticket-mode/settings.ts";
 import { pinnedPnpm } from "../pnpm.ts";
 import { runProgram, stateOfRecord, updateConventions, type ConventionsUpdate, type Run } from "../plugin-install.ts";
-import { updateStatusPath, writeUpdateStatus } from "../update-safety.ts";
-import { clearDrain, drainPath, readDrain, writeDrain } from "../update-drain.ts";
+import { updateStatusPath, writeUpdateStatus } from "./update-safety.ts";
+import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
 import { toolDir } from "../tool-versions.ts";
 import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mirrorGit, pruneVersions, seedMirror, swapCurrent, uiBuildReleased, type Exec, type Git } from "../tool-install.ts";
 import { migrateInstall } from "../tool-migrate.ts";

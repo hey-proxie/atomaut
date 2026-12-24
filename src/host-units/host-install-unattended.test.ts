@@ -35,7 +35,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
 import { parseHostConfig } from "../host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { updateFixture } from "../install/update-fixture.ts";
+import { updateFixture } from "../install/update/update-fixture.ts";
 import { update } from "../install/update.ts";
 import { currentVersionName } from "../install/tool-install.ts";
 

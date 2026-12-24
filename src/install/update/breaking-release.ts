@@ -1,5 +1,5 @@
 // @ts-check
-import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 
 /** One breaking line the changelog holds: the release it is under, and the summary. */
 export type BreakingLine = Readonly<{ release: string; summary: string }>;

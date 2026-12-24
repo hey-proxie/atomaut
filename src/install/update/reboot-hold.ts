@@ -5,8 +5,8 @@
  */
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { writeAtomic } from "./write-atomic.ts";
-import { attempt, messageOf } from "../lib/attempt.ts";
+import { writeAtomic } from "../write-atomic.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
 
 /** `since` and `until` are epoch ms; `bootId` is the boot the hold was written in. */
 export type RebootHold = Readonly<{ since: number; until: number; bootId: string }>;

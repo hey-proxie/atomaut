@@ -12,7 +12,7 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { withoutKeys } from "../src/lib/without-keys.ts";
 import { buildVersion, fetchMirror, mirrorGit, seedMirror, swapCurrent, withUpdateLock, type Exec } from "../src/install/tool-install.ts";
-import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update-drain.ts";
+import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";
 import { update, type UpdateDeps } from "../src/install/update.ts";
 import { captureHost } from "../src/ticket-mode/capture.ts";
 import type { PageReport } from "../src/ticket-mode/page-reports.ts";

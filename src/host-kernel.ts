@@ -12,19 +12,19 @@ import { HOME_CHECKOUT } from "./project-config.ts";
 import { persistentRoles } from "./project-roles.ts";
 import { stateEntryPath } from "./host-config.ts";
 import { hostSettings } from "./install/instance-queue.ts";
-import { readBootId, rebootHoldStore } from "./install/reboot-hold.ts";
+import { readBootId, rebootHoldStore } from "./install/update/reboot-hold.ts";
 import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
 import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained,
-  type DrainDeps, type RebootHost, type StillStopped } from "./install/reboot-drain.ts";
-import { readBack } from "./install/reboot-read-back.ts";
+  type DrainDeps, type RebootHost, type StillStopped } from "./install/update/reboot-drain.ts";
+import { readBack } from "./install/update/reboot-read-back.ts";
 import { kernelReading, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./hang-settings.ts";
 
 export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./hang-settings.ts";
-export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/reboot-drain.ts";
-export { readBack, type ReadBackDeps } from "./install/reboot-read-back.ts";
+export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/update/reboot-drain.ts";
+export { readBack, type ReadBackDeps } from "./install/update/reboot-read-back.ts";
 export { kernelReading, parseRelease, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
 
 export type RebootRecord = { at: number, from: string, to: string, row?: number, readBackAt?: number };

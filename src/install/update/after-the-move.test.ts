@@ -9,7 +9,7 @@ import { herdrWiring, runUpdate, update, UpdateRefusal, watchdogWiring } from ".
 import { currentVersionName } from "../tool-install.ts";
 import type { RepairRuns } from "../../plugins/manifest.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.ts";
-import { stubServices, updateFixture } from "../update-fixture.ts";
+import { stubServices, updateFixture } from "./update-fixture.ts";
 import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep.ts";
 import { unitFor, type RunResult } from "../service.ts";
 import { herdrConfigDir } from "../terminal.ts";

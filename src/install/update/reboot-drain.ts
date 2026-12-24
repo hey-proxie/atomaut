@@ -3,10 +3,10 @@
  * What the drained kernel reboot stops, holds and waits for on the host it runs on (HEY-344): the unit names under the host's prefix, the tick timer of an org-mode host, the board's starts on a host that serves
  * tickets, and everything mid-turn. `host-kernel.ts` owns the reboot itself.
  */
-import type { readAgents } from "../herdr-agents.ts";
-import { homeHostConfig, readUnitsDeclaration, renderedName, type HostMode } from "../host-config.ts";
-import { hostModeOf } from "../host-units/host-mode.ts";
-import { describe } from "../hang-settings.ts";
+import type { readAgents } from "../../herdr-agents.ts";
+import { homeHostConfig, readUnitsDeclaration, renderedName, type HostMode } from "../../host-config.ts";
+import { hostModeOf } from "../../host-units/host-mode.ts";
+import { describe } from "../../hang-settings.ts";
 import type { HoldStore } from "./reboot-hold.ts";
 
 const MINUTE_MS = 60_000;

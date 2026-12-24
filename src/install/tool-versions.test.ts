@@ -10,7 +10,7 @@ import { update } from "./update.ts";
 import { toolEntryOf, toolVersionAt, versionNameOf } from "./tool-versions.ts";
 import { currentVersionName, withUpdateLock } from "./tool-install.ts";
 import { unitFor, type ServiceName } from "./service.ts";
-import { updateFixture } from "./update-fixture.ts";
+import { updateFixture } from "./update/update-fixture.ts";
 
 /**
  * An install at v0.1.0 in version folders, with the process running from it, and v0.2.0 cut since.

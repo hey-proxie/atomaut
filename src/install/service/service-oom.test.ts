@@ -9,7 +9,7 @@ import { ioWeightWarning, keepRunsSlice, startService, unitFor, type ServiceName
 import { IO_NOT_DELEGATED, memoryLines, RUNS_SLICE_TEXT, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 import { migrateInstall } from "../tool-migrate.ts";
 import { runsSliceWiring, update } from "../update.ts";
-import { stubServices, updateFixture } from "../update-fixture.ts";
+import { stubServices, updateFixture } from "../update/update-fixture.ts";
 
 /** The services this stub host can write a unit for: the listener is macOS only, and the terminal needs herdr web ui. */
 const ALL: readonly ServiceName[] = ["herdr", "instance", "ui", "auto-update", "watchdog"];

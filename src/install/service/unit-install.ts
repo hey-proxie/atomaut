@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { hostFilePath } from "../paths.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { stageRelease } from "../terminal-holder/terminal-release.ts";
-import { UPDATES_OFF_TEXT, updatesOffPath } from "../update-safety.ts";
+import { UPDATES_OFF_TEXT, updatesOffPath } from "../update/update-safety.ts";
 import { must } from "./command-runs.ts";
 import { machineName, refuseTakenPort, removeServe, servedAt, TailnetRefusal, type Served } from "./exposure-serving.ts";
 import { bootOutOldJob, bootstrap, installLaunchd, isLoaded, isOwnUpdaterJob, keepOwnJob, launchctlMust, loadLaunchd, stopLaunchd } from "./launchd-control.ts";

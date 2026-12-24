@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { readUpdateStatus, writeUpdateStatus, type UpdateStatus, isOldCheck, lastCheckOf, UPDATE_STALE_MS } from "./update-safety.ts";
 
 test("A11-90: the status file is written whole and read back; an absent one is no status, and an unreadable or corrupt one is never read as clean", () => {

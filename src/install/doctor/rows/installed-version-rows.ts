@@ -4,7 +4,7 @@ import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, ok, failed, withRepair } from "./check-row.ts";
 import type { RunVersion, PluginCopy } from "../../../ticket-mode/queue/queue-pins.ts";
 import { updateRepair } from "../atomaut-repairs.ts";
-import { isOldCheck, lastCheckOf, HOUR_MS, type UpdateStatus, checkedWords } from "../../update-safety.ts";
+import { isOldCheck, lastCheckOf, HOUR_MS, type UpdateStatus, checkedWords } from "../../update/update-safety.ts";
 import { isReleaseTag, compareReleaseTags } from "../../../lib/release-tag.ts";
 
 /**

@@ -40,7 +40,7 @@ const ALLOWED: Record<string, string> = {
   "src/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
   "src/ticket-mode/config-schema.ts": "the text the settings page shows for `stateDir`",
   "src/install/state-dir-migration.ts": "the state-dir migration, whose work is the move itself: it names the directory it moves out of and the one it moves into",
-  "src/install/update-cut-short-fixture.ts": "the host of 2026-12-19 the update tests lay, whose state is under the old name",
+  "src/install/update/update-cut-short-fixture.ts": "the host of 2026-12-19 the update tests lay, whose state is under the old name",
 };
 
 const spellingLines = (text: string) => text.split("\n").flatMap((line, index) => (!COMMENT_LINE.test(line) && SPELLING.test(line) ? [`${index + 1}: ${line.trim()}`] : []));

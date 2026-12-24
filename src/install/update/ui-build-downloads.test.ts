@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { join } from "node:path";
 import { update, UpdateRefusal } from "../update.ts";
 import { currentVersionName } from "../tool-install.ts";
-import { updateFixture } from "../update-fixture.ts";
+import { updateFixture } from "./update-fixture.ts";
 import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import { swapCurrent, uiBuildReleased } from "../tool-install.ts";
 
