@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { after, afterEach, test } from "node:test";
-import { DEFERRAL_LOG_FILE } from "../deferral-log.ts";
+import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { MINUTE, turn, writeStore, message, setMtime } from "./freshness-fixture.ts";

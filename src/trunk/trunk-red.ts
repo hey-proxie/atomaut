@@ -4,7 +4,7 @@
  */
 import { refusalStatus } from "../lib/gh-status.ts";
 import { markerPathOf, readMarker, writeMarker, type WorkflowMarker } from "../trunk-red/trunk-marker-file.ts";
-import { summarizeTestLog, testIdentity } from "../parent-recheck-summary.ts";
+import { summarizeTestLog, testIdentity } from "../queue/parent-recheck-summary.ts";
 import { REPO } from "../project/project-identity.ts";
 import { subjectRef } from "../review/review-attribution.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";

@@ -12,7 +12,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { prRow, nonSuccessByName, newestPerName, render, fetchRefs, renderStalled, windowOf,
-  renderMergedChecks, STALL_MINUTES, EXIT, isRed, mergeCommitsOnMain } from "../queue-table.ts";
+  renderMergedChecks, STALL_MINUTES, EXIT, isRed, mergeCommitsOnMain } from "../queue/queue-table.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { HOST_OK, NOW, pr } from "./queue-table/queue-table-fixture.ts";
 

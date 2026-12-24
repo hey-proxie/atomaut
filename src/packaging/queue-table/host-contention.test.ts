@@ -4,7 +4,7 @@ import { loadavg, tmpdir } from "node:os";
 import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { renderHost, hostState, hostContention, reliefFor, topConsumers, render, GIT_PROCESS_CEILING, LOAD_CEILING } from "../../queue-table.ts";
+import { renderHost, hostState, hostContention, reliefFor, topConsumers, render, GIT_PROCESS_CEILING, LOAD_CEILING } from "../../queue/queue-table.ts";
 import { NOW } from "./queue-table-fixture.ts";
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh

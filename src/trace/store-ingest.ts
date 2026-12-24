@@ -8,7 +8,7 @@ import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import { type TraceEvent, appendToStore, eventsOfDeferrals, eventsOfTranscript, openStore, withCompactionUsage } from "./store.ts";
 import { eventsOfCodexSession } from "./codex-turns.ts";
 import { join } from "node:path";
-import { parseDeferralLog } from "../deferral-log.ts";
+import { parseDeferralLog } from "../queue/deferral-log.ts";
 import { attempt } from "../lib/attempt.ts";
 import type { OutcomesReport } from "./wake-outcome-settling.ts";
 

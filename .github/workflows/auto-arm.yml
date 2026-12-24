@@ -377,4 +377,4 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
           GITHUB_REPOSITORY: a11ign/a11ign
-        run: node ../tool/src/queue-stalled.ts --outside-switches=.agent-org/decisions.json
+        run: node ../tool/src/queue/queue-stalled.ts --outside-switches=.agent-org/decisions.json

@@ -48,7 +48,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { fetchOpenIssuesChecked, fetchReportedOpenIssueNumbers, labellessRows, openRowsAbsentFromBoard }
-  from "../ready-label-audit.ts";
+  from "../queue/ready-label-audit.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -56,7 +56,7 @@ import { REPO } from "../project/project-identity.ts";
 
 afterEach(() => forgetActivation());
 import { fetchRemoteBranchesChecked, branchPrefixCensus, renderBranchPrefixes }
-  from "../queue-table.ts";
+  from "../queue/queue-table.ts";
 
 test("#790: every 'already fixed' or 'already the model' row on this file's own census table still names "
   + "a real, exported mechanism", () => {

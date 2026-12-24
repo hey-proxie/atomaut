@@ -317,7 +317,7 @@ test("the revert script is GONE from the tool, and the guard that reverts nothin
   assert.ok(!existsSync(path.join(TOOL_SRC, DELETED_SCRIPT)));
   assert.ok(existsSync(path.join(TOOL_SRC, "trunk/trunk-revert-guard.ts")),
     "despite the name it reverts nothing: it checks a push did not silently UNDO work already on main (#411)");
-  assert.ok(existsSync(path.join(TOOL_SRC, "parent-recheck-summary.ts")));
+  assert.ok(existsSync(path.join(TOOL_SRC, "queue/parent-recheck-summary.ts")));
 });
 
 function assertOrderDoesNotRevert(scenario: Parameters<typeof trunkRedOrders>[0]): void {

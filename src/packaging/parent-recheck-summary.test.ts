@@ -6,11 +6,11 @@ import { mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { summarizeTestLog } from "../parent-recheck-summary.ts";
+import { summarizeTestLog } from "../queue/parent-recheck-summary.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
 /** The tool's own script, which sits beside this file, not the project's copy of it. */
-const CLI = fileURLToPath(new URL("../parent-recheck-summary.ts", import.meta.url));
+const CLI = fileURLToPath(new URL("../queue/parent-recheck-summary.ts", import.meta.url));
 
 /**
  * A realistic node:test TAP log shape: a failure near the top, buried among thousands of later passing subtests, then the real TAP summary at the end.

@@ -4,7 +4,7 @@
 import { ANSWER_PREFIX, BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { REPO } from "../project/project-identity.ts";
-import { githubIo, ineligibility, mergedClosersOf, PARKED } from "../unpark-satisfied.ts";
+import { githubIo, ineligibility, mergedClosersOf, PARKED } from "../queue/unpark-satisfied.ts";
 import { waitingOn } from "../holds/waiting-condition.ts";
 import { rows } from "../plugins/rows.ts";
 

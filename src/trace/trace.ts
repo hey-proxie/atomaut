@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: trace -- every model turn, wake and GitHub event of one row, in order (a11ign/a11ign#3494, first and second slices).
-import { DEFERRAL_LOG_FILE } from "../deferral-log.ts";
+import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { type IngestState, loadState, saveState, stateFileFor } from "./ingest-state.ts";
 import { type LedgerEntry, type PullRequest, measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
 import { type TraceEvent, appendToStore, compactStore, costBy, duplicateIds, eventsForRow, openStore, openStoreLight, outcomeSplit, readStore, repriceEvents } from "./store.ts";

@@ -68,7 +68,7 @@ test("(1) POSITIVE CONTROL: the registry finds the nine keys of the rows' open-c
     assert.ok(keys.includes(key), `${key} is found (found: ${keys.join(", ")})`);
   }
   assert.equal(found.find((flag) => flag.key === "rows.autoUnpark")?.name, "AUTO_UNPARK_FLAG");
-  assert.equal(found.find((flag) => flag.key === "rows.autoUnpark")?.file, "src/unpark-satisfied.ts");
+  assert.equal(found.find((flag) => flag.key === "rows.autoUnpark")?.file, "src/queue/unpark-satisfied.ts");
   assert.equal(found.find((flag) => flag.key === "holds.recheck")?.name, "RECHECK_FLAG", "agent-org#1187: the flag the digest listed as flag-without-a-switch is found by its constant");
   assert.equal(found.find((flag) => flag.key === "prune.holdOpenPr")?.name, "OPEN_PR_HOLD_FLAG", "agent-org#1221: the flag the digest listed as flag-without-a-switch is found by its constant");
   assert.ok(!keys.some((key) => key.startsWith("--")), "a CLI flag constant (`--decision`) is not a switch");
@@ -200,7 +200,7 @@ test("(4) the merge date is the first-parent merge that added the key, with its 
 
 const FACTS = { now: Date.parse("2026-10-12T09:30:00Z"), lastMergedAt: Date.parse("2026-10-12T09:00:00Z"), work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
 const UNSET = { shipped: 8, unset: [
-  { name: "AUTO_UNPARK_FLAG", key: "rows.autoUnpark", file: "src/unpark-satisfied.ts", mergedAt: "2026-10-12T08:01:58+00:00", pr: 1118 },
+  { name: "AUTO_UNPARK_FLAG", key: "rows.autoUnpark", file: "src/queue/unpark-satisfied.ts", mergedAt: "2026-10-12T08:01:58+00:00", pr: 1118 },
   { name: "HAIKU_BRIEF_FLAG", key: "workers.haikuBrief", file: "src/sessions/haiku-brief.ts", mergedAt: null, pr: null },
 ] };
 
@@ -215,7 +215,7 @@ test("(5) the reading: unknown is never clear, a decided set is clear, and an un
   const tripped = flagSwitchReading({ day: "2026-10-12", ledger: UNSET });
   assert.equal(tripped.status, "tripped");
   assert.match(tripped.detail, /^2 of 8 flags the code ships are OFF because no declaration sets them:/);
-  assert.match(tripped.detail, /`rows\.autoUnpark` \(AUTO_UNPARK_FLAG in src\/unpark-satisfied\.ts\), merged 2026-10-12 in #1118/);
+  assert.match(tripped.detail, /`rows\.autoUnpark` \(AUTO_UNPARK_FLAG in src\/queue\/unpark-satisfied\.ts\), merged 2026-10-12 in #1118/);
   assert.match(tripped.detail, /`workers\.haikuBrief` \(HAIKU_BRIEF_FLAG in src\/sessions\/haiku-brief\.ts\), merged on a date git did not give\n?/, "a date git could not give is said, not invented");
   assert.equal(tripped.discriminator, `${signal}@2026-10-12:rows.autoUnpark,workers.haikuBrief`);
 });

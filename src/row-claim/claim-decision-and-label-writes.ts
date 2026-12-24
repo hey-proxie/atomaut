@@ -2,7 +2,7 @@
  * Decides whether a claim may proceed, runs the checks before its first write, and writes the claim labels and the record comment that follow.
  */
 import { REPO } from "../project/project-identity.ts";
-import { READY_LABEL, WAS_READY_LABEL } from "../ready-label-audit.ts";
+import { READY_LABEL, WAS_READY_LABEL } from "../queue/ready-label-audit.ts";
 import { testsFirstOf } from "../pulls/merge-guard.ts";
 import { runnerReason, laneReason, drainReason, oneRowReason } from "./runner-rule.ts";
 import { readStandIns, type LaneStandIn } from "./lane-stand-in.ts";

@@ -7,31 +7,31 @@ import { loadavg } from "node:os";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { behindByCount } from "./queue-stalled.ts";
-import { REPO } from "./project/project-identity.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { newestPerName } from "./ci/newest-check-run.ts";
-import { holdersOf } from "./pulls/pr-hold-state.ts";
-import { brokenChecks } from "./pulls/red-pr.ts";
-import { armedFromApi } from "./pulls/pr-armed-state.ts";
-import { readRequiredContexts } from "./work-gate/causes/pr-checks.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import type { OpenPullRow, PullQueueNode } from "./plugins/contracts/code-host-rows-queue.ts";
-import { rows } from "./plugins/rows.ts";
-import { ask } from "./queue-table/read-or-null.ts";
-import { renderOpenPRs, renderStalled } from "./queue-table/open-pr-section.ts";
-export { renderOpenPRs, renderStalled } from "./queue-table/open-pr-section.ts";
-import { branchNamesOf, renderBranchPrefixes } from "./queue-table/branch-prefix-census.ts";
-export { renderBranchPrefixes, branchPrefixCensus } from "./queue-table/branch-prefix-census.ts";
-import { nonSuccessByName, renderMergedChecks } from "./queue-table/merged-checks-section.ts";
-export { NOT_RED, isRed, nonSuccessByName, windowOf, renderMergedChecks } from "./queue-table/merged-checks-section.ts";
-import { apiBudget, renderBudget } from "./queue-table/api-budget-reading.ts";
-export { apiBudget, renderBudget } from "./queue-table/api-budget-reading.ts";
-import { gitProcessCount, memoryReadings, renderHost, topConsumers } from "./queue-table/host-reading.ts";
-export { GIT_PROCESS_CEILING, LOAD_CEILING, hostContention, reliefFor, renderHost, topConsumers } from "./queue-table/host-reading.ts";
-export type { HostState } from "./queue-table/host-reading.ts";
-export type Pool = import("./gh/api-pool.ts").Pool;
+import { REPO } from "../project/project-identity.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { newestPerName } from "../ci/newest-check-run.ts";
+import { holdersOf } from "../pulls/pr-hold-state.ts";
+import { brokenChecks } from "../pulls/red-pr.ts";
+import { armedFromApi } from "../pulls/pr-armed-state.ts";
+import { readRequiredContexts } from "../work-gate/causes/pr-checks.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { OpenPullRow, PullQueueNode } from "../plugins/contracts/code-host-rows-queue.ts";
+import { rows } from "../plugins/rows.ts";
+import { ask } from "../queue-table/read-or-null.ts";
+import { renderOpenPRs, renderStalled } from "../queue-table/open-pr-section.ts";
+export { renderOpenPRs, renderStalled } from "../queue-table/open-pr-section.ts";
+import { branchNamesOf, renderBranchPrefixes } from "../queue-table/branch-prefix-census.ts";
+export { renderBranchPrefixes, branchPrefixCensus } from "../queue-table/branch-prefix-census.ts";
+import { nonSuccessByName, renderMergedChecks } from "../queue-table/merged-checks-section.ts";
+export { NOT_RED, isRed, nonSuccessByName, windowOf, renderMergedChecks } from "../queue-table/merged-checks-section.ts";
+import { apiBudget, renderBudget } from "../queue-table/api-budget-reading.ts";
+export { apiBudget, renderBudget } from "../queue-table/api-budget-reading.ts";
+import { gitProcessCount, memoryReadings, renderHost, topConsumers } from "../queue-table/host-reading.ts";
+export { GIT_PROCESS_CEILING, LOAD_CEILING, hostContention, reliefFor, renderHost, topConsumers } from "../queue-table/host-reading.ts";
+export type { HostState } from "../queue-table/host-reading.ts";
+export type Pool = import("../gh/api-pool.ts").Pool;
 
 export const EXIT = { EXAMINED: 0, INCOMPLETE: 2 };
 
@@ -75,7 +75,7 @@ const defaultRunGit: (args: string[]) => string = (args): string => execFileSync
 export const ghHeaders: RowsRun = (args) => rows().runnerWith({ echo: false })(args);
 
 function main() {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "node packages/agent-org/src/queue-table.ts" });
+  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "node packages/agent-org/src/queue/queue-table.ts" });
   const data = collect();
   if (flagValue(process.argv, "json") !== undefined || process.argv.includes("--json")) {
     printJsonTable(data);

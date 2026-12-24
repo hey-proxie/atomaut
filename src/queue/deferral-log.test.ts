@@ -10,9 +10,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEFERRAL_LOG_FILE, deferralLogText, endedDeferrals, parseDeferralLog, recordEndedDeferrals } from "./deferral-log.ts";
-import { deferralAges } from "./wake/merge-queue-wait.ts";
-import { ledgerLine } from "./wake/session-endings.ts";
-import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { deferralAges } from "../wake/merge-queue-wait.ts";
+import { ledgerLine } from "../wake/session-endings.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 const T0 = 1_000_000_000_000;
 const MINUTE = 60_000;
@@ -111,7 +111,7 @@ test("a caller that names no ledger keeps no log (it could not say `delivered`),
     deferralAges(join(dir, "wake-deferred"), { keys: [], now: T0 + MINUTE });
     assert.equal(logOf(dir), "");
   });
-  const wake = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "wake.ts"), "utf8");
+  const wake = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "wake.ts"), "utf8");
   assert.match(wake, /deferralAges\(`\$\{dirname\(ledgerPath\)\}\/wake-deferred`, \{ keys, now: Date\.now\(\) \}, \{ ledgerPath \}\)/);
 });
 
@@ -132,7 +132,7 @@ test("the default append creates the log's directory and writes the line", () =>
 
 test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went away: `finishTick` is never reached from there, so the entry itself must", () => {
   inTmp((dir) => {
-    const wake = join(dirname(fileURLToPath(import.meta.url)), "wake.ts");
+    const wake = join(dirname(fileURLToPath(import.meta.url)), "..", "wake.ts");
     writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0}\n`);
     const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() } });
     assert.equal(ran.status, 0, ran.stderr);
