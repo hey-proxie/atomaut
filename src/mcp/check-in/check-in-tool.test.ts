@@ -63,6 +63,12 @@ test("an item that needs a person is given whole, with what acts on it", async (
   assert.ok(text.includes('-> answer_session_ask(key: "A11-256"'), text);
 });
 
+test("however long a question is and however many there are, each that needs a person is given to its last word", async () => {
+  const asks = Array.from({ length: 6 }, (_, at) => ({ ...A11_256_ASK, key: `A11-${300 + at}`, ask: `${"which of these? ".repeat(250)}The last word of ${at}.` }));
+  const text = await textOf({ ...ROUTES, "GET /api/session-asks": { at: NOW, asks } });
+  for (const { ask } of asks) assert.ok(text.includes(ask), ask.slice(-20));
+});
+
 test("each change is one line: started, finished with its outcome, merged and handed to a person", async () => {
   const text = await textOf(ROUTES);
   assert.ok(text.includes([

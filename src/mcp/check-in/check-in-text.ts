@@ -4,17 +4,14 @@ import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import type { HostRead, PressureRead } from "../../ticket-mode/host-route.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
 import type { RunChange } from "../../ticket-mode/run-changes-route.ts";
-import { agoWords, capText, fitLines, oneLine } from "../cap.ts";
+import { agoWords, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
 import type { LanedItem } from "../needs-attention.ts";
 import { unreadWords } from "../read-tools.ts";
 import type { CheckIn, RunningRow } from "./check-in-record.ts";
 import type { CheckInReads, Part } from "./check-in-reads.ts";
 
-/** The most bytes the items that need a person take, and one of them: they are given whole, to be acted on. */
-const NEEDS_YOU_BYTES = 8192;
-const ITEM_BYTES = 1500;
-/** The most bytes each other list takes. */
+/** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
 const LIST_BYTES = 1536;
 const ERRORS_SHOWN = 5;
 const MINUTE_MS = 60_000;
@@ -42,13 +39,13 @@ function lanesPart({ record, reads, now }: Said): string[] {
   const { counts, items } = attention;
   const head = `needs you: ${counts["needs-you"]} · watching: ${counts.watching} · health: ${counts.health} · held filings: ${counts["findings-waiting"]}`;
   const blocks = items.filter(({ lane }) => lane === "needs-you").map((item) => itemBlock(item, now));
-  return [fitLines(`${head}${unreadWords(reads.health.failure, reads.signals.failure, reads.filings.failure)}`, blocks, { limit: NEEDS_YOU_BYTES })];
+  return [`${head}${unreadWords(reads.health.failure, reads.signals.failure, reads.filings.failure)}`, ...blocks];
 }
 
 /** One `item` with its whole reason, which holds the question and its options, what acts on it, and its age at `now`. PURE. */
 function itemBlock(item: LanedItem, now: number): string {
   const age = item.since === null ? "" : ` (${agoWords(item.since, now)})`;
-  const reason = capText(item.reason, ITEM_BYTES).split("\n").join("\n  ");
+  const reason = item.reason.split("\n").join("\n  ");
   return `- [${item.kind}] ${item.key ?? "board"}${age}: ${reason}\n  -> ${item.act}`;
 }
 
