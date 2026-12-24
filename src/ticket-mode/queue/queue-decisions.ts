@@ -2,12 +2,13 @@
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { TicketRead } from "../ticket-read.ts";
+import { heldDecisionsOf } from "./held-decisions.ts";
 import { isCapPlanner } from "./queue-cap.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
 import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { isQueuedRound } from "./queue-round-pulls.ts";
-import { logEvent, shortReason } from "./run-log.ts";
+import { logEvent, logOf, shortReason } from "./run-log.ts";
 
 /**
  * Whether two lists hold the same lines. PURE.
@@ -40,7 +41,7 @@ const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== un
 /**
  * The ticket's Decisions gained `added` lines the run was not briefed with. A finished run's ticket goes back on the queue, ahead of the queued runs, as a review round that resumes the same worker and answers them. The round keeps the run's
  * count of the board's own rounds as it is. A round already waiting ({@link awaitsDecisionsPlace}) becomes a Decisions round and moves there. A run the board cannot start a round for (see {@link roundRefusal}) is marked with the lines instead, which the
- * first-merge-flow card reads. PURE.
+ * first-merge-flow card reads, and its log says the decision is held, which the dropped-rounds source lists once a pull request merges (HEY-348). PURE.
  *
  * A decision a person adds while a run's pull requests are open is work for them, whether or not anyone presses Respond. The round counts toward no cap, since a person wrote the change and the cap is for review findings; the mark keeps the first-merge-flow card from calling a pull request for a person to merge while it is about to change.
  *
@@ -55,10 +56,28 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: { adde
   if (entry === undefined) return queue;
   if (awaitsDecisionsPlace(entry)) return { ...queue, entries: withDecisionsRound(queue.entries, { ...entry, decisions: true, decisionsAsked: shortReason(added[0] ?? "") ?? "" }) };
   if (entry.phase !== "finished") return queue;
-  if (roundRefusal(entry, key) !== null) return replace(queue, key, (e) => (sameLines(e.decisionsPending?.added, added) ? e : { ...e, decisionsPending: { at: e.decisionsPending?.at ?? now, added } }));
+  const why = roundRefusal(entry, key);
+  if (why !== null) return holdDecision(queue, key, { added, why, now });
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), decisions: true, ...(entry.rounds === undefined ? {} : { rounds: entry.rounds }) };
   const queued = { ...queue, entries: withDecisionsRound(queue.entries, round) };
   return logEvent(queued, key, { at: now, body: { kind: "round", cause: "decisions", reason: shortReason(added[0] ?? "") } });
+}
+
+/**
+ * `queue` with the run of `key` marked with the lines no round could start for, and with its log saying so once for each first added line. `queue` itself when neither changes. PURE.
+ *
+ * @param queue the board's queue, which holds the run
+ * @param key the ticket key of the run
+ * @param held the lines, why no round started, and the board's clock
+ * @param held.added the Decisions lines the run was not briefed with
+ * @param held.why why the board starts no round
+ * @param held.now the board's clock, in milliseconds
+ */
+function holdDecision(queue: Queue, key: string, { added, why, now }: Readonly<{ added: readonly string[]; why: string; now: number }>): Queue {
+  const marked = sameLines(find(queue, key)?.decisionsPending?.added, added) ? queue : replace(queue, key, (e) => ({ ...e, decisionsPending: { at: e.decisionsPending?.at ?? now, added } }));
+  const reason = shortReason(added[0] ?? "");
+  const { open } = heldDecisionsOf(logOf(marked, key));
+  return open !== null && open.reason === reason ? marked : logEvent(marked, key, { at: now, body: { kind: "decision-held", step: "held", reason, why } });
 }
 
 /**
@@ -75,11 +94,13 @@ function roundRefusal(entry: Entry | undefined, key: string): string | null {
 }
 
 /**
- * The mark of a change of the Decisions no round has answered goes: the ticket reads as the run was briefed with again, or the run is no longer finished.
+ * The mark of a change of the Decisions no round has answered goes: the ticket reads as the run was briefed with again. A held decision the log still has open is logged as cleared. `queue` itself when there is neither.
  *
  * @param queue the board's queue, which holds the run
  * @param key the ticket key of the run whose mark goes
+ * @param now the board's clock, in milliseconds
  */
-export function clearDecisionsPending(queue: Queue, key: string): Queue {
-  return find(queue, key)?.decisionsPending === undefined ? queue : replace(queue, key, ({ decisionsPending: _cleared, ...rest }) => rest);
+export function clearDecisionsPending(queue: Queue, key: string, now: number): Queue {
+  const unmarked = find(queue, key)?.decisionsPending === undefined ? queue : replace(queue, key, ({ decisionsPending: _cleared, ...rest }) => rest);
+  return heldDecisionsOf(logOf(queue, key)).open === null ? unmarked : logEvent(unmarked, key, { at: now, body: { kind: "decision-held", step: "cleared" } });
 }

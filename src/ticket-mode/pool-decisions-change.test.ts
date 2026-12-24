@@ -182,6 +182,18 @@ async function assertMarksUntilDecisionsRead(name: string, over: Partial<Entry>)
   assert.equal(entry().decisionsPending, undefined, `${name}: the mark goes with the change`);
 }
 
+test("HEY-348: a refresh logs a held decision once, and the decision's removal logs it cleared", async () => {
+  const { fixture, pool, text } = finishedRun({ over: { workspace: "w1", pane: "w1:p1" } });
+  const held = () => (fixture.store.get().runLog?.["NBF-1"] ?? []).flatMap((event) => (event.kind === "decision-held" ? [event.step] : []));
+  await pool.refreshTracker();
+  await pool.refreshTracker();
+  assert.deepEqual(held(), ["held"]);
+  text.description = BEFORE;
+  await pool.refreshTracker();
+  await pool.refreshTracker();
+  assert.deepEqual(held(), ["held", "cleared"]);
+});
+
 test("A11-305: Respond on a run whose Decisions changed leads its brief with the change, whatever else the round answers", async () => {
   const run = finishedRun();
   const brief = await respondAndRead(run);

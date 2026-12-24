@@ -31,4 +31,3 @@ export function laneLabelsFor(regionFiles: string[], lanes: { lanes: import("../
 function directoryTouchesLane(directory: string, paths: string[]) {
   return paths.some((path) => path.startsWith(directory) || (path.endsWith("/") && directory.startsWith(path)));
 }
-

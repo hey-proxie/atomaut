@@ -35,4 +35,3 @@ function computedCaptureSpread(gateOutput: string | undefined) {
   return `${hours} hour(s) ${minutes} minute(s) between the oldest and newest capture, computed from the `
     + "timestamps the gate printed — it states a spread itself only when wide enough to warn about";
 }
-

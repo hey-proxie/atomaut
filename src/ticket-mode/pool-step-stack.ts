@@ -5,7 +5,7 @@ import type { MergedStep, StepBase } from "./board-view/plan-steps.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { log, update } from "./pool-state.ts";
 import { queueNextPass, passesDue, type PassDue } from "./queue/queue-next-pass.ts";
-import { nextStepRuns, queueNextStep } from "./queue/queue-next-step.ts";
+import { nextPartRuns, nextStepRuns, queueContinuation, queueNextStep } from "./queue/queue-next-step.ts";
 import { recordStepBranches } from "./queue/queue-step-branches.ts";
 import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, type StackedStep } from "./queue/queue-stacked-step.ts";
 import { pullHeadsOf } from "./pool-settle.ts";
@@ -26,6 +26,7 @@ export async function queueSteps(ctx: PoolContext): Promise<void> {
   await settleStepBases(ctx);
   answerStepReviews(ctx);
   queueNextSteps(ctx);
+  queueNextParts(ctx);
   queueNextPasses(ctx);
   queueStackedSteps(ctx);
   const queue = ctx.store.get();
@@ -47,6 +48,18 @@ function queueMergedStep(ctx: PoolContext, key: string, step: MergedStep): void 
   update(ctx, (queue) => queueNextStep(queue, key, { step, now: ctx.now() }));
   const counted = step.counted ? `the Partial line named no step; counted as step ${step.step} of ${step.of}; ` : `step ${step.step} of ${step.of} merged; `;
   log(`${key}: ${counted}step ${step.step + 1} queued`);
+}
+
+/** Queue a step again for each run whose merged pull requests were only a part of it (HEY-353), and say so in the log. The record of finished steps stays as it is. Run on every sweep of the pool `ctx`, beside `nextStepRuns`. */
+function queueNextParts(ctx: PoolContext): void {
+  for (const due of nextPartRuns(ctx.store.get())) queuePart(ctx, due);
+}
+
+/** Queue the step `part` again for the run `entry`, whose next run `continues` it, in the pool `ctx`, and log it. */
+function queuePart(ctx: PoolContext, { entry, part, continues }: ReturnType<typeof nextPartRuns>[number]): void {
+  const { key } = entry.ticket;
+  update(ctx, (queue) => queueContinuation(queue, { key, continues, now: ctx.now(), why: "next-step" }));
+  log(`${key}: part of step ${part.step} of ${part.of} merged; step ${part.step} queued again`);
 }
 
 /** Queue what follows each finished pass of a repeating step (HEY-301), or hand the run to a person at the limit, and say so in the log. Run on every sweep of the pool `ctx`, beside `nextStepRuns`. */

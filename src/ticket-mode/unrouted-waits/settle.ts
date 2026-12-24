@@ -9,6 +9,7 @@ import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, type FiringWait, type WaitKind } from
 import { caseComment, waitTicketRequest } from "./request.ts";
 import { loadWaitsState, saveWaitsState, type KindRecord } from "./state.ts";
 import type { WaitSweepDeps } from "./sweep.ts";
+import { mergesIn } from "../after-merge/installed.ts";
 
 /**
  * The key a kind's ticket is recorded under in the dependency sweep's file, for its generation.
@@ -144,6 +145,15 @@ function setRecord(deps: WaitSweepDeps, kind: WaitKind, record: KindRecord): voi
 }
 
 /**
+ * The commit that merged the pull request at `url`, as the run log of ticket `key` records it.
+ *
+ * @param deps the sweep's dependencies, whose run log is read
+ * @param key the ticket's key
+ * @param url the pull request's address
+ */
+const mergeCommitOf = (deps: WaitSweepDeps, key: string, url: string): string | undefined => mergesIn(deps.store.get().runLog?.[key]).find((merge) => merge.url === url)?.commit;
+
+/**
  * Why a recurrence after `closed` is held, or null when it is not (A11-516). A ticket closes when its pull request merges, before the board runs the fix: a case in that gap is the cause the fix ended, not a
  * recurrence. Held while a merged pull request of the board's own repository is not in the version the board runs, and while that cannot be told, which is a stated unknown and files nothing this tick. A
  * ticket with no merged pull request of the board's (closed by hand, canceled, a duplicate), or on a tracker that cannot list its pull requests, holds nothing.
@@ -171,7 +181,7 @@ async function pullsOf(deps: WaitSweepDeps, closed: string): Promise<Readonly<{ 
 }
 
 async function fixHoldOf(deps: WaitSweepDeps, closed: string, url: string): Promise<string | null> {
-  const running = await deps.fixRunning(url);
+  const running = await deps.fixRunning(url, { key: closed, commit: mergeCommitOf(deps, closed, url) });
   if (typeof running === "object") return cannotTell(closed, running.unknown);
   return running === "not-running" ? `${closed} is closed by ${url}, which the version the board runs does not contain yet` : null;
 }

@@ -23,7 +23,7 @@ export const followsDecisions = (entry: Entry): boolean =>
 /**
  * Start the round a change of the Decisions asks for. The run was briefed with a text of its ticket (`briefedAgainst`); when the ticket's Decisions now hold lines that text did not, the board queues a review round that answers them, or moves up the one already waiting, with no one pressing
  * Respond. A run with no record of what it was briefed with has nothing to compare, and is left alone, and its rounds' briefs name no change either. A ticket whose Decisions read as the run was briefed with again loses the
- * mark of an unanswered change.
+ * mark of an unanswered change, and a held decision is logged as cleared.
  * @param ctx the pool's context, for the queue and the clock
  * @param entry the run and its ticket
  * @param read the ticket's text as the tracker has it now
@@ -32,7 +32,7 @@ export function followDecisionsOf(ctx: PoolContext, entry: Entry, read: TicketRe
   if (entry.briefedAgainst === undefined || !followsDecisions(entry)) return;
   const change = decisionsChange(entry.briefedAgainst.description, read.description);
   if (asksForWork(change)) update(ctx, (queue) => decisionsRound(queue, entry.ticket.key, { added: change.added, now: ctx.now() }));
-  else if (entry.decisionsPending !== undefined) update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key));
+  else update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key, ctx.now()));
 }
 
 /**
