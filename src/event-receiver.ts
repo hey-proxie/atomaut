@@ -11,6 +11,8 @@ import { pathToFileURL } from "node:url";
 /** The receiver listens on loopback only, with no flag to change it: the tunnel is what reaches it. */
 export const LOOPBACK = "127.0.0.1";
 export const MAX_BODY_BYTES = 1024 * 1024;
+/** The most of an oversize body that is read, and not kept, so that its sender gets the answer. GitHub sends no more than this. */
+const MAX_DISCARDED_BYTES = 25 * 1024 * 1024;
 export const SEEN_LIMIT = 10_000;
 export const HEARTBEAT_MS = 30_000;
 /** A queue over this is renamed to `<queue>.1`, replacing the one before, so the two files together stay near twice this. */
@@ -347,18 +349,25 @@ function appendId(path: string, id: string) {
 }
 
 /**
- * Reads the body up to the bound; the declared length is refused before a byte is read, and a body that lies about it is cut off when it passes the bound.
+ * The body, or null for one over {@link MAX_BODY_BYTES}. The rest of such a body is read and thrown away first: an answer to a sender that is still sending closes the connection under it, and it sees a reset where the 413
+ * should be. Past {@link MAX_DISCARDED_BYTES}, declared or sent, nothing more is read.
  * @param request the incoming request
  */
 async function bodyOf(request: IncomingMessage): Promise<Buffer | null> {
-  if (Number(request.headers["content-length"] ?? 0) > MAX_BODY_BYTES) return null;
-  const chunks: Buffer[] = [];
+  if (Number(request.headers["content-length"] ?? 0) > MAX_DISCARDED_BYTES) return null;
+  const kept: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
-    if ((size += chunk.length) > MAX_BODY_BYTES) return null;
-    chunks.push(chunk);
+    size += chunk.length;
+    if (!takes(kept, chunk, size)) return null;
   }
-  return Buffer.concat(chunks);
+  return size > MAX_BODY_BYTES ? null : Buffer.concat(kept);
+}
+
+/** Adds `chunk` to `kept` while the body, `size` bytes with it, is within its bound, and says whether to read on. */
+function takes(kept: Buffer[], chunk: Buffer, size: number): boolean {
+  if (size <= MAX_BODY_BYTES) kept.push(chunk);
+  return size <= MAX_DISCARDED_BYTES;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();
