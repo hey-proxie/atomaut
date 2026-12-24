@@ -2,7 +2,7 @@ herdr's opencode integration is installed, checked and named only on a host that
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/install/herdr-integrations-wanted.test.ts src/install/herdr-upkeep.test.ts src/install/onboard.test.ts src/install/doctor/herdr-rows.test.ts src/ticket-mode/pool-reviewers.test.ts src/ticket-mode/outcomes/review-end.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/install/herdr-integrations-wanted.test.ts src/install/herdr-upkeep.test.ts src/install/onboard.test.ts src/install/doctor/herdr-rows.test.ts src/ticket-mode/pool-reviewers.test.ts src/ticket-mode/outcomes/review-end.test.ts src/ticket-mode/review-command.test.ts
 ```
 
 Mutation: make `adoptWrittenHeads` set every head of the file, and the second-head test and the removed-seat test fail; drop the `name !== "opencode" ||` condition's second half so opencode is always wanted, and the hosts-without-opencode tests fail.

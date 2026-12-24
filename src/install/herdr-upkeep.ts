@@ -83,7 +83,9 @@ export { herdrStatusPath, readHerdrStatus, writeHerdrStatus, type HerdrStatus, t
 // ---- auto-update's upkeep ----
 
 export type HerdrUpkeepDeps = Readonly<{
-  herdr: HerdrRun; integrations: () => readonly HerdrIntegration[];
+  herdr: HerdrRun;
+  /** The integrations this host wants: no other is installed. */
+  integrations: () => readonly HerdrIntegration[];
   /** The text of herdr's `plugins.json`, or null. */
   pluginsJson: () => string | null;
   /** `git ls-remote --tags` of a GitHub repository (`owner/repo`); throws when git fails. */
@@ -112,10 +114,7 @@ export type HerdrUpkeepDeps = Readonly<{
 /** What reinstalling one plugin needs: upkeep's seams but those that read and write the status file. */
 export type PluginReinstallDeps = Omit<HerdrUpkeepDeps, "integrations" | "lastStatus" | "newestHerdr" | "writeStatus">;
 
-/**
- * What upkeep did, as `update` logs it: a line for each change, and a line for each step that failed. `newFailures` counts the plugin steps that failed for the first time in this run (each also
- * recorded in the status file): the update run that sees one exits 1, and a later run held on the same tag does not.
- */
+/** What upkeep did, as `update` logs it: a line for each change, and a line for each step that failed. `newFailures` counts the plugin steps that failed for the first time in this run (each also recorded in the status file): the update run that sees one exits 1, and a later run held on the same tag does not. */
 export type HerdrUpkeep = Readonly<{ said: readonly string[]; failed: readonly string[]; newFailures: number }>;
 
 /** What a run says as it goes: `newlyFailed` holds the lines of `failed` that are plugin steps failing for the first time in this run. */
