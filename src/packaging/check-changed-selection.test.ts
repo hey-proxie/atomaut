@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
@@ -11,7 +11,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import rstestConfig from "../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, SUITE_TEST_FILES, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
-import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, planChecks, suiteEnvironment } from "../../scripts/check-changed.ts";
+import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, planChecks, spawnLimitEnvironment, suiteEnvironment } from "../../scripts/check-changed.ts";
 
 type Tree = Record<string, string>;
 
@@ -461,6 +461,12 @@ testEach("the arguments are --plan and --base <ref>, and anything else is refuse
 test("the suite runs without the variables npm run adds and keeps the rest, the caller's host among them, so the runner can watch it (HEY-74)", () => {
   const env = { PATH: "/bin", HOME: "/home/x", npm_lifecycle_event: "check:changed", npm_config_local_prefix: "/r", INIT_CWD: "/r", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" };
   assert.deepEqual(suiteEnvironment(env), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" });
+});
+
+test("the suite counts the programs each test file starts, as CI does, so a unit test that starts one is refused before the push; on another platform than Linux the numbers do not hold and it does not count", () => {
+  assert.deepEqual(spawnLimitEnvironment("linux"), { ATOMAUT_SPAWN_LIMIT: "1" });
+  assert.match(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"), /^ +ATOMAUT_SPAWN_LIMIT: "1"$/m, "the same switch and value as CI's suite");
+  assert.deepEqual(spawnLimitEnvironment("darwin"), {});
 });
 
 test("a source the graph cannot read is an error that names it, and a source with no file is skipped", () => {

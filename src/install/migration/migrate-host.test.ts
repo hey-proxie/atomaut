@@ -165,11 +165,12 @@ function assertFixLeavesNoAlias(doctor: string, name: string, file: object): voi
 }
 
 /**
- * The environment a `doctor` child runs with: the host file it names, and no ticket run (`ATOMAUT_TICKET` unset), as a plain shell has it.
+ * The environment a `doctor` child runs with: the host file it names, and no ticket run (`ATOMAUT_TICKET` unset), as a plain shell has it. Its PATH is the system's alone, so doctor finds no `claude` or `herdr` of this
+ * machine's and starts as many programs on every one.
  * @param host the path of the host file the child reads
  */
 function plainDoctorEnv(host: string): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...process.env, ATOMAUT_HOST: host };
+  const env: Record<string, string | undefined> = { ...process.env, PATH: "/usr/bin:/bin", ATOMAUT_HOST: host };
   delete env.ATOMAUT_TICKET;
   return env;
 }
