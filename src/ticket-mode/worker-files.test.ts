@@ -264,3 +264,11 @@ test("HEY-285: the connectors section names the new tools the machine's patterns
   assert.doesNotMatch(connectorsText(["^mcp__linear__"]), /CreateIssue|PrepareFileUpload/);
   assert.doesNotMatch(connectorsText(["^mcp__slack__"], RENAMED), /renamed/);
 });
+
+test("a request reaches the writer's instruction as the person wrote it, with its dollar signs and its braces", () => {
+  const request = "Charge $$5, keep $& and $', and explain {dir}";
+  for (const boardFiles of [false, true]) {
+    const brief = writerBriefText({ writing: FAKE_TRACKER_WRITING, run: "In {dir}, write {request} ({mode})", request, mode: "quick", placement: "auto", form: {}, clones: {}, dir: "/d", pickTeam: "A11", boardFiles });
+    assert.ok(brief.includes(`In /d, write ${request} (quick)`), `boardFiles ${boardFiles}`);
+  }
+});

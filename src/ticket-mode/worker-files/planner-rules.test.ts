@@ -5,7 +5,7 @@ import { ESCALATION_RULE } from "../escalation.ts";
 import { MOVE_RULE } from "../after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { BLOCKED_BY_RULE } from "../plan-blockers.ts";
-import { batchPlanBriefText, briefText, planBriefText } from "../worker-files.ts";
+import { batchPlanBriefText, briefText, planBriefText, publishBriefText } from "../worker-files.ts";
 import { ticket, clones } from "./brief-fixture.ts";
 
 test("A11-275: both planner briefs tell the planner to move a Before-merge line that needs a release, a person's machine or anything unreachable to After merge, and the worker's brief does not", () => {
@@ -156,3 +156,14 @@ function assertStepSectionsKept(brief: string): void {
   assert.ok(brief.includes("the board holds only the current step's paths and its open pull requests' files, and gives a reviewer that step's section"));
   assert.ok(brief.includes("`## Paths` still lists every path of every step, because `pr:open` reads it as the Region."));
 }
+
+test("the planner's and the publisher's instructions take each value as written, with its dollar signs and its braces", () => {
+  const odd = "$$5 $& $' {dir}";
+  const planned = { ...ticket, key: odd };
+  const shared = { planDir: "/d/plan", clones: { a: "/a" } };
+  const plan = planBriefText({ ...shared, ticket: planned, ticketDir: "/d", attachments: [], run: "plan {key} into {dir}" });
+  const batch = batchPlanBriefText({ ...shared, tickets: [{ ticket: planned, attachments: [], parent: null }], runDir: "/d", run: "plan {keys} into {dir}" });
+  for (const brief of [plan, batch]) assert.ok(brief.includes(`plan ${odd} into /d/plan`));
+  const publish = publishBriefText({ dir: "/d", prs: [{ repo: "acme/widgets", url: odd }], run: "announce {prs} in {dir}" });
+  assert.ok(publish.includes(`announce ${odd} in /d`));
+});

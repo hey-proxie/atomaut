@@ -24,6 +24,7 @@ import type { CommentsRead } from "../ticket-comments.ts";
 import { ORDER_FILE, QUESTION_FILE } from "./run-file-names.ts";
 import { PARENT_ONLY_PLAN, PATHS_RULE, PLANNER_DECISIONS } from "./planner-brief-rules.ts";
 import { filesText, parentText, replacedText, reposText, ticketCommentsText, type ParentTicket } from "./brief-sections.ts";
+import { instructionText } from "../instruction-text.ts";
 
 export type PlanBriefInputs = {
   ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket | null;
@@ -58,7 +59,7 @@ export type BatchTicket = Readonly<{ ticket: Ticket; attachments: readonly strin
  * @param dir the folder the plans go in
  */
 const plannerInstruction = (run: string, keys: readonly string[], dir: string): string =>
-  run.replaceAll("{keys}", keys.join(", ")).replaceAll("{key}", keys.join(", ")).replaceAll("{dir}", dir);
+  instructionText(run, { keys: keys.join(", "), key: keys.join(", "), dir });
 
 /**
  * The `clones` keys, each quoted, for a brief that asks for one of them by name.

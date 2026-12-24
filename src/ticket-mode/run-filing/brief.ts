@@ -4,6 +4,7 @@
  */
 import { PRIORITIES, type TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
+import { instructionText } from "../instruction-text.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.ts";
 import type { Placement } from "../writer-placement.ts";
@@ -80,7 +81,7 @@ ${MODE_WORDS[mode]}
  * @param brief.writing the tracker plugin's writing
  */
 function workPart({ run, request, mode, dir, clones, writing }: BoardFiledBrief): string {
-  const instruction = run.replaceAll("{request}", request).replaceAll("{dir}", dir).replaceAll("{mode}", mode);
+  const instruction = instructionText(run, { request, dir, mode });
   return `## What to do
 
 ${instruction}

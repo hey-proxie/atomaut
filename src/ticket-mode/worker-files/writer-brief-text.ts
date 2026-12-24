@@ -14,6 +14,7 @@ import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
 import { OUTCOME_FILE } from "../outcome.ts";
 import { MAX_CREATED, PRIORITIES, type Priority } from "../writer.ts";
 import { reposText } from "./brief-sections.ts";
+import { instructionText } from "../instruction-text.ts";
 
 /**
  * The tracker tools a new-ticket run may call to file its ticket and attach its plan, which the board grants by name in the writer's mark beside the
@@ -144,7 +145,7 @@ ${MODE_TEXT[mode]}
 }
 
 function writerInstructionText({ run, request, dir, mode, clones, writing }: WriterRunInputs): string {
-  const instruction = run.replaceAll("{request}", request).replaceAll("{dir}", dir).replaceAll("{mode}", mode);
+  const instruction = instructionText(run, { request, dir, mode });
   return `## What to do
 
 ${instruction}
