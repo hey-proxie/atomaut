@@ -100,5 +100,7 @@ export const EVENT_CASES: readonly Readonly<{ name: string; fields: Record<strin
   { name: "a priority of error that states info", fields: { message: "x level=info", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
   { name: "a terminal failure at a priority of error", fields: { message: TERMINAL_FAILED, PRIORITY: "3", _SYSTEMD_USER_UNIT: TERMINAL }, event: "log", level: "error", unit: TERMINAL },
   { name: "the veth of an ended container, at a priority of error", fields: { message: 'Interface "veth073023a" not found.', PRIORITY: "3", _SYSTEMD_UNIT: NETWORKD }, event: "log", level: "info", unit: NETWORKD },
+  { name: "a browser's refused sandbox at a priority of error", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "error", unit: "kernel" },
+  { name: "a failed unit whose line is a browser's refused sandbox", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), MESSAGE_ID: FAILED_ID, SYSLOG_IDENTIFIER: "kernel" }, event: "failed", level: "error", unit: "kernel" },
   { name: "a priority of error", fields: { message: "x", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
 ];

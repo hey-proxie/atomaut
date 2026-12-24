@@ -61,9 +61,9 @@ function levelOf({ unit, line, event, priority }: Line): "info" | "error" {
 /** Whether the `line` of `unit` states that it is an error: at its end, or in docker's own `level=` field. */
 const saysItIsAnError = (unit: string, line: string): boolean => SHAPE_RULES.statedError.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerError.test(line));
 
-/** Whether the `line` of `unit` states that it is no error, or is one event of a terminal's episode, which is judged as a pair. */
+/** Whether the `line` of `unit` states that it is no error, is one event of a terminal's episode, which is judged as a pair, or is a browser's refused sandbox. None of them hides a failure of a unit or a priority of error. */
 const saysItIsNone = (unit: string, line: string): boolean =>
-  SHAPE_RULES.statedInfo.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerQuiet.test(line)) || isTerminalEpisode(unit, line);
+  SHAPE_RULES.statedInfo.test(line) || (unit === "docker.service" && SHAPE_RULES.dockerQuiet.test(line)) || isTerminalEpisode(unit, line) || isSandboxRefusal(unit, line);
 
 /** The level of a `line` of `unit` that states none, where `isFailure` says systemd or its priority already calls it one. A page server's access line is judged by its status alone: the path it asks for may say "error". */
 function levelByWords({ unit, line, isFailure }: Readonly<{ unit: string; line: string; isFailure: boolean }>): "info" | "error" {
@@ -71,6 +71,9 @@ function levelByWords({ unit, line, isFailure }: Readonly<{ unit: string; line: 
   if (isNoFailure(unit, line)) return "info";
   return isFailure || SHAPE_RULES.saysError.test(line) ? "error" : "info";
 }
+
+/** Whether the `line` of `unit` is the kernel refusing a test's headless browser a sandbox Ubuntu does not give it: the browser goes on without one (HEY-364). */
+const isSandboxRefusal = (unit: string, line: string): boolean => unit === "kernel" && SHAPE_RULES.browserSandbox.test(line);
 
 /** The unit whose terminal writes a failed episode and its recovery as events, which are judged as a pair and not line by line (HEY-364). */
 export const TERMINAL_UNIT = "atomaut-terminal.service";
@@ -90,10 +93,9 @@ export function terminalEventOf(unit: string, line: string): TerminalEvent | nul
 /** Whether the `line` of `unit` is one event of a terminal's episode. */
 const isTerminalEpisode = (unit: string, line: string): boolean => unit === TERMINAL_UNIT && SHAPE_RULES.terminalEpisode.test(line);
 
-/** Whether the `line` of `unit`, which may say "error" or "denied", is a known report of no failure. `who` is denied its own user database by its AppArmor profile, on every run, and still answers. A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). */
+/** Whether the `line` of `unit`, which may say "error" or "denied", is a known report of no failure. `who` is denied its own user database by its AppArmor profile, on every run, and still answers. */
 function isNoFailure(unit: string, line: string): boolean {
   if (unit === "kernel" && line.includes('apparmor="DENIED"') && line.includes('profile="who"')) return true;
-  if (unit === "kernel" && SHAPE_RULES.browserSandbox.test(line)) return true;
   return SHAPE_RULES.keptReport.test(line) || (SHAPE_RULES.pruneUnit.test(unit) && SHAPE_RULES.keptPath.test(line));
 }
 

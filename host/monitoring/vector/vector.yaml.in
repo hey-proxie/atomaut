@@ -104,8 +104,6 @@ transforms:
       }
       # `who` is denied its own user database by its AppArmor profile, on every run, and still answers.
       if name == "kernel" && contains(line, "apparmor=\"DENIED\"") && contains(line, "profile=\"who\"") { level = "info" }
-      # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
-      if name == "kernel" && match(line, r'apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"') { level = "info" }
       # A prune job's report of what it kept. A line that says a path "could NOT be removed" is not one of these.
       if match(line, r'^refused \d+ (path\(s\), each with its reason|HELD worktree)') { level = "info" }
       if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^  (/|\.\.\.and \d)') { level = "info" }
@@ -116,7 +114,9 @@ transforms:
       stated_info = !match(line, r' level=error$') && (match(line, r' level=info$') || (name == "docker.service" && match(line, r'^time="[^"]*" level=(debug|info|warning) ')))
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
       episode = name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"')
-      if stated_info || episode {
+      # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
+      sandbox = name == "kernel" && match(line, r'apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"')
+      if stated_info || episode || sandbox {
         level = "info"
         if event == "failed" || priority <= 3 { level = "error" }
       }
