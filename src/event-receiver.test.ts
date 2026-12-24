@@ -176,6 +176,16 @@ test("serve: binds 127.0.0.1, queues a signed delivery once, refuses a wrong sig
   await assertServeAnswersEachDelivery({ secretFile, queue, logs, headers });
 });
 
+test("serve: a body well over the bound is answered 413, and not with a dropped connection, whether or not it says its length", async () => {
+  const secretFile = join(scratch(), "secret");
+  writeFileSync(secretFile, `${SECRET}\n`);
+  const started = await serve({ port: 0, secretFile, queue: join(scratch(), "queue.ndjson"), log: () => undefined, now: () => NOW, every: () => () => undefined });
+  after(() => started.stop());
+  const huge = "x".repeat(MAX_BODY_BYTES * 12);
+  assert.equal((await post(started.port, huge, {})).status, 413, "its length declared");
+  assert.equal((await post(started.port, huge, { "transfer-encoding": "chunked" })).status, 413, "its length not declared");
+});
+
 type Started = Awaited<ReturnType<typeof serve>>;
 
 async function assertServeAnswersEachDelivery({ secretFile, queue, logs, headers }: { secretFile: string; queue: string; logs: string[]; headers: Record<string, string>; }) {
@@ -213,7 +223,7 @@ async function assertRefusesTheRest({ started, queue, logs, headers }: { started
  */
 function post(port: number, body: string, headers: Record<string, string>): Promise<{ status: number; text: string; }> {
   return new Promise((resolve, reject) => {
-    const outgoing = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { "content-length": String(Buffer.byteLength(body)), ...headers } }, (response) => {
+    const outgoing = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { ...("transfer-encoding" in headers ? {} : { "content-length": String(Buffer.byteLength(body)) }), ...headers } }, (response) => {
       let text = "";
       response.on("data", (chunk) => (text += chunk));
       response.on("end", () => resolve({ status: response.statusCode ?? 0, text }));
