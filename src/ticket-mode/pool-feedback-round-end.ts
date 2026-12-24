@@ -12,7 +12,7 @@ import { reviewAtHead } from "./pr-state-machine/pr-state-machine.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { Finding } from "./queue/queue-finding-rounds.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
-import { replyAuthorsOf, type ReviewState, standingBlock } from "./reviewer-port.ts";
+import { replyAuthorsOf, type ReviewState, standingBlock } from "./reviewer-port/reviewer-port.ts";
 import { isRereviewComment } from "./standoff-words.ts";
 
 /** A round that ended: its ticket, when it started, the account its worker writes as, and the stand-off its run holds. */

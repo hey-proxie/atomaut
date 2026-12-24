@@ -29,7 +29,7 @@ import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlo
 import { log } from "./pool-state.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { isStalled, writeStall } from "./reviewer-stall/record.ts";
-import { answerableReview, earlierBlock, reviewPostedAt, reviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
+import { answerableReview, earlierBlock, reviewPostedAt, reviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port/reviewer-port.ts";
 
 /** What a person is told of their ask, when the board did not refuse it. */
 export type HandReview = Readonly<{ said: string }>;

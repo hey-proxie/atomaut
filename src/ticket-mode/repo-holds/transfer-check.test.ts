@@ -16,7 +16,7 @@ import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { heldRuns } from "../pool-figures.ts";
 import { releaseRepo } from "./holds.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
-import type { OriginReader } from "../reviewer-port.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { repoHoldRoute, stillMovedWords } from "./release-route.ts";
 import type { PoolDeps } from "../pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

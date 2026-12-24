@@ -31,7 +31,7 @@ import { pluginProblems } from "../../ticket-mode/plugins.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { readOrganisation, unclonedOf } from "../../ticket-mode/org-repos.ts";
-import { warmOrigins, readReviewerMemory, reviewerMemoryPath, splitHeadKey } from "../../ticket-mode/reviewer-port.ts";
+import { warmOrigins, readReviewerMemory, reviewerMemoryPath, splitHeadKey } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
 import { flakesViewOf, flakesPath } from "../../ticket-mode/flakes.ts";
 import { chromiumReport } from "../programs/chromium.ts";
 import { readEventTunnel } from "./doctor-event-tunnel.ts";

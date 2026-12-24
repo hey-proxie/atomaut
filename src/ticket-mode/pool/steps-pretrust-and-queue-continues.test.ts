@@ -24,7 +24,7 @@ import { replace, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { writerFolder } from "../ticket-paths.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
-import { loadReviewerGate, type ReviewerPort } from "../reviewer-port.ts";
+import { loadReviewerGate, type ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

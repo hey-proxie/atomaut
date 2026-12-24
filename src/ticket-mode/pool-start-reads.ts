@@ -9,7 +9,7 @@ import { sameList } from "./queue/queue-overlap-stack.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { checkTransfers, clonesDueForTransferCheck } from "./repo-holds/transfer-check.ts";
-import { warmOrigins } from "./reviewer-port.ts";
+import { warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 
 /** The reads that are out: each ends by itself, and `reading` holds what they are for (`blockers:<key>`, `plan:<key>`), so a run is not read twice at once. */

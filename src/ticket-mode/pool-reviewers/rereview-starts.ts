@@ -1,7 +1,7 @@
 /**
  * The re-review of a head that already has a review: what a re-review is asked and what answered the review, when one is owed, and the per-pull-request look guard the sweeps share.
  */
-import { answerableReview, decisionVerdict, earlierBlock, type Look, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port.ts";
+import { answerableReview, decisionVerdict, earlierBlock, type Look, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import { claimWaitsHeardBy } from "../claim-retry.ts";
 import { onlyApprovalRed } from "../pool-approval-coverage.ts";

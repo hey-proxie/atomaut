@@ -18,7 +18,7 @@ import type { Review } from "../plugins/contracts/code-host.ts";
 import type { ReviewBrief, ReviewerRef } from "../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { heldBy, refusedSince, rereviewRecorded } from "./pool-standoff.ts";
-import { decisionVerdict, type Look, mayBeAnswered, reviewPostedSince, reviewVerdict, type ReviewerPort, type ReviewState } from "./reviewer-port.ts";
+import { decisionVerdict, type Look, mayBeAnswered, reviewPostedSince, reviewVerdict, type ReviewerPort, type ReviewState } from "./reviewer-port/reviewer-port.ts";
 
 /** A re-review that has posted no verdict: when it started, what its brief was told had answered the review, and how its verdict is told from the one it answers. */
 export type UnpostedRereview = Readonly<{

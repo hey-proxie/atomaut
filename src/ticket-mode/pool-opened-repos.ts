@@ -6,7 +6,7 @@
  * creating command printed on a line of its own (`opened-record.ts`). This is the second check, made by the board, which alone knows a ticket's repositories: an address in a repository that is no clone of this host, or none of the ticket's own,
  * is not put on the run. The record keeps it, and it is checked again on every read.
  */
-import { cloneKeyForRepository, warmOrigins } from "./reviewer-port.ts";
+import { cloneKeyForRepository, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import type { OpenedPull } from "./opened-record.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";

@@ -11,7 +11,7 @@ import { fakePluginDeps } from "../plugins/fakes/deps.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { corePolicy } from "../plugins/policy.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port.ts";
+import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import { settledGreenOf, unrequiredRedOf } from "./reviewer-gate/verdict-orders.ts";
 
 const run = (name: string, conclusion: string, minute: number) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, startedAt: `2026-12-23T05:${minute}:00Z`, completedAt: `2026-12-23T05:${minute}:30Z`, detailsUrl: null });

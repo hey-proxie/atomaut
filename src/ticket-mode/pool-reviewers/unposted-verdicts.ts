@@ -2,7 +2,7 @@
  * The verdict a reviewer ended without posting: the attempts to post it again, the retry the pool schedules for it (A11-485), and the review the reviewer said it can give no verdict on (HEY-275).
  */
 import { readFileSync } from "node:fs";
-import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, type ReviewState, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port.ts";
+import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, type ReviewState, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { log } from "../pool-state.ts";
 import { mayRereviewDecision } from "../queue/queue-rereview.ts";
 import { type PoolContext } from "../pool-context.ts";

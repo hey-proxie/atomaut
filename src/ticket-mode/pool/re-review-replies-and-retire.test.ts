@@ -16,7 +16,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { doorRefusedCopy } from "../pool-standoff-fixture.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, writeReviewerMemory } from "../reviewer-port.ts";
+import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { TWO_PART_TICKET, sweptClock, rereviewer, BLOCK, replyAt, reviewAt, reviewerWith } from "./tracker-and-writer-fixture.test.support.ts";
 import { setup, sweptPr, captureStderr, approvedPr } from "./run-setup-fixture.test.support.ts";
 import { REVIEWING, ghFor, feedbackPull, readyRun, watchRound, finishRound, startedFor, reviewedRun, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";

@@ -23,7 +23,7 @@ import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { log } from "../pool-state.ts";
-import { reviewPostedAt, reviewVerdict } from "../reviewer-port.ts";
+import { reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { type FollowedRead, problemWords, stateLine } from "./problem.ts";
 import { dropFollowed, type FollowedLook, type FollowedPull, keepLook, loadFollowed } from "./store.ts";
 

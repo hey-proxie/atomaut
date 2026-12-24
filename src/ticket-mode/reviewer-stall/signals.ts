@@ -7,7 +7,7 @@ import { redactForLog } from "../pane-redact.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { log } from "../pool-state.ts";
-import { splitHeadKey } from "../reviewer-port.ts";
+import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { isReported } from "./decide.ts";
 import { readStalls, stallsPath, type StallRecord } from "./record.ts";
 

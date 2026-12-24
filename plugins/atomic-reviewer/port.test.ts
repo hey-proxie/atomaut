@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { INSIDE } from "../../src/review/review-trust.ts";
-import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { REVIEW_CAUSE } from "./port.ts";
 import { PR_URL, at, refusalOf, type Status, claiming, ghFor, startingPort, herdr, atomicReviewerPort, BLOCK_STATUS, FIRST_CLAIM, REPLY } from "./port/port-fixture.ts";
 

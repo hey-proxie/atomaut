@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 const PROJECT = fileURLToPath(new URL("../../packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
-const PORT = new URL("../reviewer-port.ts", import.meta.url).href;
+const PORT = new URL("../reviewer-port/reviewer-port.ts", import.meta.url).href;
 const LOAD = `const port = await import(${JSON.stringify(PORT)}); await port.loadReviewerGate(); console.log(port.reviewerRefusal() ?? "loads");`;
 const CHILD_TIMEOUT_MS = 30_000;
 const ROSTER = ".agent-org/roles/sessions.json";

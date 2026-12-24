@@ -11,7 +11,7 @@ import { herdrName } from "./pool-herdr.ts";
 import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
 import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "./queue/run-log.ts";
-import { readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
+import { readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
 import { ticketDir } from "./ticket-paths.ts";
 

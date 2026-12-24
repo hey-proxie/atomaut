@@ -32,7 +32,7 @@ const GRAPH_FILE = /^(src|plugins|scripts)\/.*\.(ts|tsx|mjs|js)$/;
 const NOT_RUNTIME = /\.test\.|(?:^|\/)(?:fixtures|fakes)\/|-fixture\.ts$|(?:^|\/)fake-[^/]*$/;
 
 const GATE_DIRECTORY = "src/ticket-mode/reviewer-gate/";
-const GATE_PORT = "src/ticket-mode/reviewer-port.ts";
+const GATE_PORT = "src/ticket-mode/reviewer-port/reviewer-port.ts";
 const GATE_SYNC = "src/reviewer/reviewer-gate-sync.ts";
 /** Row mode's `rows` contract, and the directory of its claim readings. */
 const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;

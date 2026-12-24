@@ -12,7 +12,7 @@ import { doorRefusedCopy } from "./pool-standoff-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { logOf } from "./queue/run-log.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
-import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
+import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

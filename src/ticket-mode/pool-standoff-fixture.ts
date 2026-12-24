@@ -9,7 +9,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import type { Pool } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, takeReviewerApp, writeReviewerMemory } from "./reviewer-port.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, takeReviewerApp, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { recordAnswer } from "./queue/queue-answer.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { ticketReadOf } from "./ticket-read.ts";

@@ -13,7 +13,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { briefOf } from "./pool-reviewers.ts";
-import type { ReviewState } from "./reviewer-port.ts";
+import type { ReviewState } from "./reviewer-port/reviewer-port.ts";
 import { ticketDir } from "./ticket-paths.ts";
 
 const PIN = "https://github.com/a11ign/control/pull/224";

@@ -1,10 +1,10 @@
 /**
  * The first start of a reviewer for a pull request's head, and the start attempts that follow it: what a start is given as its brief, how a refusal or a claim is answered, and the pool's memory of the reviewers it started.
  */
-import { type Look, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewState, reviewPostedAt, writeReviewerMemory } from "../reviewer-port.ts";
+import { type Look, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewState, reviewPostedAt, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../claim-retry.ts";
-import { recordStart } from "../reviewer-restarts.ts";
+import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { diffLines } from "../board-view/ticket-change.ts";

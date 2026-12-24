@@ -1,7 +1,7 @@
 /**
  * One look at a pull request and its reviewer: reads the head, records what the pool saw, starts or closes the reviewer, and says what the pool still owes it.
  */
-import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port.ts";
+import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { onlyApprovalRed, rerunCoveredRefusal, startedOnApprovalRedWords } from "../pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

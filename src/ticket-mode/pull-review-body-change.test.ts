@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDITED, queuedBoard, rules } from "./body-change-fixture.ts";
 import { HEAD } from "./pull-review-route-fixture.ts";
-import { reviewVerdict } from "./reviewer-port.ts";
+import { reviewVerdict } from "./reviewer-port/reviewer-port.ts";
 
 const ALREADY = (url: string): string => `already reviewed at ${HEAD}: changes requested, so nothing is started for ${url}`;
 

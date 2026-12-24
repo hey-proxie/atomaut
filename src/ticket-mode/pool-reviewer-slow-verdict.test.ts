@@ -15,8 +15,8 @@ import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
 import { REPO } from "../project/project-identity.ts";
 import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
-import { RESTART_WINDOW_MS, type ReviewerStart } from "./reviewer-restarts.ts";
+import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import { RESTART_WINDOW_MS, type ReviewerStart } from "./reviewer-port/reviewer-restarts.ts";
 
 const MINUTE = 60_000;
 const HEAD = "h1";

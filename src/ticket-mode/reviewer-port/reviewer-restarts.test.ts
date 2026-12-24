@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { noReviewerMemory, readReviewerMemory, writeReviewerMemory } from "./reviewer-port.ts";
 import { recordStart, RESTART_WINDOW_MS, reviewerRestartFigures, type ReviewerStart } from "./reviewer-restarts.ts";
 

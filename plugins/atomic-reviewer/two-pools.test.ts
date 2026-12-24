@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { REVIEW_LEASE_MINUTES, claimDescriptionOf } from "../../src/ticket-port/review-claim.ts";
-import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { newPoolContext, type PoolContext } from "../../src/ticket-mode/pool-context.ts";
 import { claimWarningOf, reviewNewHeads } from "../../src/ticket-mode/pool-reviewers.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";

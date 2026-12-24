@@ -2,7 +2,7 @@
 /** What waits on a person about a followed pull request, in words, and the one line that says how it stands. PURE. */
 import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { checkVerdict } from "../check-verdict.ts";
-import { decisionVerdict, reviewWordAt } from "../reviewer-port.ts";
+import { decisionVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { reviewBody, verdictAtHead } from "../ticketless-pulls/detect.ts";
 import type { FollowedLook } from "./store.ts";
 

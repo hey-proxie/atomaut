@@ -12,7 +12,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { reviewLabel } from "../pool-reviewers.ts";
-import { reviewPostedAt } from "../reviewer-port.ts";
+import { reviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 
 const MS_PER_MINUTE = 60_000;

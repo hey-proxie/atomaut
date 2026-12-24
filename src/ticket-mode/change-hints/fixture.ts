@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate } from "../reviewer-port.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { readRequests } from "./read-requests.ts";
 import { webhookSource } from "./webhook-source.ts";
 

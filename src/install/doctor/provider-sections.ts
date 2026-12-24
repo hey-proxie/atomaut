@@ -8,7 +8,7 @@ import { type ConcernEntry, type PluginEntry, type PluginHealth, sectionPlugins,
 import type { Concern } from "../../plugins/concerns.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
-import { enableReviewerCommand } from "../../ticket-mode/concern-states.ts";
+import { enableReviewerCommand } from "../../ticket-mode/reviewer-port/concern-states.ts";
 import { sourceWords, messagingPlaceWords, PROJECT_MESSAGING, type MessagingState } from "../../plugins/view.ts";
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
 import { corePolicy, reviewClaimIdentities } from "../../plugins/policy.ts";

@@ -22,7 +22,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { herdrName } from "../pool.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
 import { talk } from "../queue/talk.ts";
-import { REVIEWER_LOGIN } from "../reviewer-port.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PullState, TicketSource } from "../source.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files.ts";
 import { draftOfNbf1, endWith, approvalAt, reviewOn } from "./tracker-and-writer-fixture.test.support.ts";

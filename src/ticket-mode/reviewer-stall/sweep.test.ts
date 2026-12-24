@@ -12,7 +12,7 @@ import { loadSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { reviewerPostsAs } from "../pool-standoff-fixture.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { stallsPath } from "./record.ts";
 
 const HEAD = "h1";

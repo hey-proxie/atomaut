@@ -318,7 +318,7 @@
     "src/ticket-mode/reviewer-gate/gate-declarations.test.ts",
     "src/ticket-mode/reviewer-gate/own-packages.test.ts",
     "src/ticket-mode/reviewer-gate/review-diff.test.ts",
-    "src/ticket-mode/reviewer-port.test.ts",
+    "src/ticket-mode/reviewer-port/reviewer-port.test.ts",
     "src/ticket-mode/run-version.test.ts",
     "src/ticket-mode/seat-prompt/prompt-session-ticket-host.test.ts",
     "src/ticket-mode/serve-ticket-only-host.test.ts",

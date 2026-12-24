@@ -14,7 +14,7 @@ import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import { logOf } from "./queue/run-log.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, reviewVerdict, writeReviewerMemory } from "./reviewer-port.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, reviewVerdict, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { sessionAnswersPath } from "./session-asks/session-answers.ts";
 
 const PLAN = "# Plan\n\n## Decisions made without a person\n\n- Technical: no new fleet capture is needed; the round-1 fleet records already hold the speech.\n";

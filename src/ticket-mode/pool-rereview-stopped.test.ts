@@ -7,7 +7,7 @@ import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

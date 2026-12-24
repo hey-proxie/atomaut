@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { loadActive, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { reviewerStateOf } from "./concern-states.ts";
+import { reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { startRequestHealth, type RequestHealthDeps } from "./health-route.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs, type LoopRecorder } from "./loop-minutes.ts";
 import { isLive } from "./queue/queue-entries-and-outcomes.ts";

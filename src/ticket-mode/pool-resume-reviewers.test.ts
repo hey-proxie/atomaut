@@ -16,7 +16,7 @@ import { FLOOR, GB, hostSample } from "./host-pressure/samples.test.support.ts";
 import { reviewNewHeads } from "./pool-reviewers.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
 import { reviewerRestartsOf } from "./reviewer-after-restart/restart-reviewers.ts";
-import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port.ts";
+import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

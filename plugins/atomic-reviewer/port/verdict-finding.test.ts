@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { portWhereGateLoads } from "../port.ts";
 import { PR_URL, verdictFileIn, H1, H2, verdictLine, verdictPort } from "./port-fixture.ts";
 

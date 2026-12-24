@@ -12,7 +12,7 @@ import { poolFixture } from "../pool-fixture.ts";
 import { restartLostRereview } from "../pool-review-by-hand.ts";
 import { reviewerWordOn, startGreenReviewers } from "../pool-reviewers.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, type Look, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port.ts";
+import { loadReviewerGate, type Look, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import { nextStarts } from "../queue.ts";
 import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";

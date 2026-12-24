@@ -10,31 +10,31 @@
  */
 
 import { existsSync } from "node:fs";
-import { repositoryOfClone } from "../project/declared-clone.ts";
-import { reviewVerdict as verdictOfBody, type Verdict } from "../review/review-verdict.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { realExecAsync } from "../plugins/real-seams.ts";
-import type { ReviewWord } from "./board-view/pull-review-state.ts";
-import type { Review, ReviewState } from "../plugins/contracts/code-host.ts";
-import type { ReviewJudge } from "../plugins/manifest.ts";
-import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
-import type { ReviewerApp } from "./reviewer-gate/reviewer-environment.ts";
+import { repositoryOfClone } from "../../project/declared-clone.ts";
+import { reviewVerdict as verdictOfBody, type Verdict } from "../../review/review-verdict.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import type { ReviewWord } from "../board-view/pull-review-state.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewJudge } from "../../plugins/manifest.ts";
+import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.ts";
 
 /**
  * THE PORT IS THE REVIEWER CONTRACT'S (`src/plugins/contracts/reviewer.ts`, A11-158); its types are re-exported here, so no caller changes.
  */
 export type { ReviewState, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer };
-export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-port/reviewer-memory-file.ts";
-export type { Blocked, Carried, Look, Repost, ReviewerMemory, StartRefusal } from "./reviewer-port/reviewer-memory-file.ts";
+export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
+export type { Blocked, Carried, Look, Repost, ReviewerMemory, StartRefusal } from "./reviewer-memory-file.ts";
 
 /**
  * The gate's modules, as core uses them in full: its reviewer, its trust rules, its verdict prompt, and the org's declaration. The reviewer plugin is handed them as `ReviewerGate`
  * (`plugins/manifest.ts`), the part of each it calls, with a signature of its own; `reviewing-helpers.ts` is where the two are held to each other.
  */
 type ReviewerGate = {
-  wake: typeof import("../reviewer/reviewer-gate-sync.ts") & typeof import("./reviewer-gate/reviewer-start-async.ts") & typeof import("./reviewer-gate/reviewer-environment.ts") & typeof import("./reviewer-gate/reviewer-workspaces.ts");
-  trust: typeof import("../review/review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project/project-config.ts");
-  identity: typeof import("../project/project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer/reviewer-door-path.ts"); host: typeof import("../host/host-config.ts");
+  wake: typeof import("../../reviewer/reviewer-gate-sync.ts") & typeof import("../reviewer-gate/reviewer-start-async.ts") & typeof import("../reviewer-gate/reviewer-environment.ts") & typeof import("../reviewer-gate/reviewer-workspaces.ts");
+  trust: typeof import("../../review/review-trust.ts") & Pick<typeof import("../reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../../project/project-config.ts");
+  identity: typeof import("../../project/project-identity.ts"); orders: typeof import("../reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../../reviewer/reviewer-door-path.ts"); host: typeof import("../../host/host-config.ts");
 };
 
 /** What `loadReviewerGate` found: the modules, or the refusal that keeps them from loading on this host. Null until it has run. */
@@ -62,29 +62,29 @@ export async function loadReviewerGate(): Promise<void> {
 
 /** The gate's modules, or a throw of why this host cannot have them. */
 async function importReviewerGate(): Promise<ReviewerGate> {
-  const [[sync, startAsync, environment, workspaces], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("./reviewer-gate/gate-declarations.ts")]);
+  const [[sync, startAsync, environment, workspaces], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("../reviewer-gate/gate-declarations.ts")]);
   declarations.refuseUnreadableRoles();
-  return { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host/host-config.ts") };
+  return { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../../host/host-config.ts") };
 }
 
 /** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
 function importSteps() {
   return Promise.all([
-    import("../reviewer/reviewer-gate-sync.ts"),
-    import("./reviewer-gate/reviewer-start-async.ts"),
-    import("./reviewer-gate/reviewer-environment.ts"),
-    import("./reviewer-gate/reviewer-workspaces.ts"),
+    import("../../reviewer/reviewer-gate-sync.ts"),
+    import("../reviewer-gate/reviewer-start-async.ts"),
+    import("../reviewer-gate/reviewer-environment.ts"),
+    import("../reviewer-gate/reviewer-workspaces.ts"),
   ]);
 }
 
 /** The modules the gate reads a project and a pull request through. */
 function importReadings() {
   return Promise.all([
-    import("../review/review-trust.ts"),
-    import("../project/project-config.ts"),
-    import("../project/project-identity.ts"),
-    import("./reviewer-gate/verdict-orders.ts"),
-    import("../reviewer/reviewer-door-path.ts"),
+    import("../../review/review-trust.ts"),
+    import("../../project/project-config.ts"),
+    import("../../project/project-identity.ts"),
+    import("../reviewer-gate/verdict-orders.ts"),
+    import("../../reviewer/reviewer-door-path.ts"),
   ]);
 }
 

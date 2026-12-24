@@ -11,7 +11,7 @@ import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-ou
 import type { PoolDeps } from "../pool-context.ts";
 import { emptyQueue } from "../queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { type ReviewerPort } from "../reviewer-port.ts";
+import { type ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import type { PullState, Ticket, TicketSource } from "../source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";

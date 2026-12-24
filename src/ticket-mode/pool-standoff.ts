@@ -14,7 +14,7 @@ import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { type PlannerDecision } from "./queue/standoff-types.ts";
 import { type Decided, decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "./queue/queue-standoff.ts";
 import { logHas } from "./queue/run-log.ts";
-import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock, type Look, type ReviewerPort, type ReviewState } from "./reviewer-port.ts";
+import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock, type Look, type ReviewerPort, type ReviewState } from "./reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
 import { parseStandoffDecision } from "./standoff-decision.ts";

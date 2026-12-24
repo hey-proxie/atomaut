@@ -10,7 +10,7 @@
 import { isAtLeastAsNew } from "../ci/newest-check-run.ts";
 import { brokenChecks } from "../pulls/red-pr.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
-import { startsReviewers } from "../ticket-mode/concern-states.ts";
+import { startsReviewers } from "../ticket-mode/reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../ticket-mode/settings/settings.ts";
 import type { CodeHostPolicy } from "./manifest.ts";
 

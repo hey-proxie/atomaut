@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

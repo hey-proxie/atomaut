@@ -11,7 +11,7 @@ import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { OPENED_FILE } from "./worker-files.ts";
 

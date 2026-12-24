@@ -1,26 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git and the clock are all injected; the one process spawned is a node that loads the gate over a host file of the test's own
-import { createSettledPool } from "./pool-settled-fixture.ts";
+import { createSettledPool } from "../pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { reviewerOver } from "../plugins/fakes/reviewer.ts";
-import type { CodeHost } from "../plugins/contracts/code-host.ts";
-import { REPO } from "../project/project-identity.ts";
-import { runActions, runStatus } from "./board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { reviewerOver } from "../../plugins/fakes/reviewer.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { runActions, runStatus } from "../board-view/pull-status-and-notes.ts";
+import { herdrName, ticketDir } from "../pool.ts";
 import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
-import { emptyQueue } from "./queue.ts";
-import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { resumeQueue } from "./queue/queue-transitions.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
-import type { Ticket, TicketSource } from "./source.ts";
+import { emptyQueue } from "../queue.ts";
+import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { resumeQueue } from "../queue/queue-transitions.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { Ticket, TicketSource } from "../source.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

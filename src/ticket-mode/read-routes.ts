@@ -11,7 +11,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { UpdateNote } from "./board-view/update-banner.ts";
-import { publisherStateOf, reviewerStateOf } from "./concern-states.ts";
+import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { API_BODY_BYTES, readJson, refusal, sameSecret, sendJson, sendJsonFor, type Json } from "./local-http.ts";
 import { pickEmptyText, pickLabel } from "./pick-scope.ts";
 import type { Pool } from "./pool.ts";

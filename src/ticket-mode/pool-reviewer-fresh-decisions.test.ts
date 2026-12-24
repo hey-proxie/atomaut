@@ -16,7 +16,7 @@ import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "./source.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";

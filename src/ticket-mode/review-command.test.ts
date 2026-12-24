@@ -6,7 +6,7 @@ import { reviewerToStart, reviewOnDemand } from "./review-command.ts";
 import { resolveProviders } from "./providers/providers.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
-import type { ReviewerPort, ReviewState } from "./reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "./reviewer-port/reviewer-port.ts";
 
 const URL = "https://github.com/a11ign/control/pull/119";
 const HEAD = "3aeaba9bd".padEnd(40, "0");

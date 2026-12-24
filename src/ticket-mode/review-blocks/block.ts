@@ -4,7 +4,7 @@
  */
 import type { ReviewBlock } from "../../plugins/contracts/reviewer.ts";
 import { redactForLog, stripAnsi } from "../pane-redact.ts";
-import type { Blocked } from "../reviewer-port.ts";
+import type { Blocked } from "../reviewer-port/reviewer-port.ts";
 
 /** How every line about a blocked review starts on a run: the signal for a wait nobody answers leaves such a line out, since the block is routed by itself. */
 export const REVIEW_BLOCKED_PREFIX = "review blocked: ";

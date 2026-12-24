@@ -6,7 +6,7 @@ import { nextStarts } from "./queue.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { repoHoldReason } from "./repo-holds/holds.ts";
 import { startReadHold } from "./queue/start-reads.ts";
-import { reviewerRestartFigures } from "./reviewer-restarts.ts";
+import { reviewerRestartFigures } from "./reviewer-port/reviewer-restarts.ts";
 
 /**
  * A pass ran to its end. A pass that gives up early is not a completed pass, so a long gap without one means a pass that hangs or gives up at every try.

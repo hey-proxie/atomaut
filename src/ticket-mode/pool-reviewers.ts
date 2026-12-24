@@ -1,6 +1,6 @@
 // @ts-check
 
-import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "./reviewer-port.ts";
+import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { goingOnWhileClaimsWait, type TakeLook } from "./claim-retry.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";

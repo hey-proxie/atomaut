@@ -20,7 +20,7 @@ import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedWritten } from "../pool-context.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { writerOf } from "../queue.ts";
-import { REVIEWER_LOGIN } from "../reviewer-port.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../source.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { WRITER_FILE } from "../worker-files.ts";

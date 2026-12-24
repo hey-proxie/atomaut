@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { herdrName } from "./pool-herdr.ts";
 import { clock, HEAD, MINUTE, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { recordBlockAsked } from "./queue/queue-pull-heads.ts";
-import { REVIEWER_LOGIN } from "./reviewer-port.ts";
+import { REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
 import { ticketDir } from "./ticket-paths.ts";
 

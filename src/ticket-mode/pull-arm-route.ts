@@ -18,7 +18,7 @@ import { holdersOf } from "../holds/hold-label.ts";
 import { isPending, isRed } from "../mcp/check-state.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { descriptionOf, type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
-import { reviewerLogin } from "./reviewer-port.ts";
+import { reviewerLogin } from "./reviewer-port/reviewer-port.ts";
 import { commonRefusal, whoOf } from "./tracker-write-route.ts";
 
 type Body = Readonly<Record<string, unknown>>;

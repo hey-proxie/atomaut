@@ -15,7 +15,7 @@ import { readEach } from "../pool-reads.ts";
 import { log } from "../pool-state.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { readFeedbackOf } from "../read-feedback.ts";
-import { accountNameOf, isWorkersAuthor } from "../reviewer-port.ts";
+import { accountNameOf, isWorkersAuthor } from "../reviewer-port/reviewer-port.ts";
 
 type Ctx = Pick<PoolContext, "codeHost" | "feedbackIgnores" | "settings">;
 

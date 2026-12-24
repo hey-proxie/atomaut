@@ -24,7 +24,7 @@ import type { Restart } from "../pool-resume.ts";
 import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-review-by-hand.ts";
 import { adoptRememberedReviewers, keepUnseenBlock, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers.ts";
 import { log } from "../pool-state.ts";
-import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port.ts";
+import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port/reviewer-port.ts";
 
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */
 const LISTING_MS = 30_000;

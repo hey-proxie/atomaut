@@ -8,7 +8,7 @@
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OriginReader } from "../reviewer-port.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { releaseRepo } from "./holds.ts";
 
 /** What the route acts on: the queue, the clones' paths, a reader of their origins (warmed, as `warmOrigins` answers it), a function that wakes the pool, and the queue as the page reads it. */

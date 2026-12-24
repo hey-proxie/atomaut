@@ -11,7 +11,7 @@ import { doorRefusedCopy } from "./pool-standoff-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { recordAnswer } from "./queue/queue-answer.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
-import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { ticketReadOf } from "./ticket-read.ts";
 import type { TicketSource } from "./source.ts";

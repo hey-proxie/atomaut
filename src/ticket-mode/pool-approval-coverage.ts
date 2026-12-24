@@ -31,7 +31,7 @@ import { heldBy } from "./pool-standoff.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { repositoryLead } from "./ticketless-pulls/detect.ts";
 import { reviewedRepositories, type WatchedRepositories } from "./ticketless-pulls/sweep.ts";
-import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "./reviewer-port.ts";
+import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "./reviewer-port/reviewer-port.ts";
 
 /** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
 const REFUSAL_JOB = "deliberateRefusals";

@@ -10,7 +10,7 @@ import type { PoolDeps } from "./pool.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins } from "./reviewer-port.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 
 export type Said = Readonly<{ said?: string; error?: string }>;
 

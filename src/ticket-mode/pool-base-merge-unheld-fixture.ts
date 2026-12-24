@@ -8,7 +8,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { ticketOf } from "./kept-pulls-fixture.ts";
 import { emptyQueue } from "./queue.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate } from "./reviewer-port.ts";
+import { loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
 import { logged } from "./stack-sweep-fixture.ts";
 
 export const NOW = 1_000_000;

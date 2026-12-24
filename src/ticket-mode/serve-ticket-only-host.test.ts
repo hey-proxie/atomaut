@@ -23,7 +23,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const SERVER = realpathSync(join(HERE, "server.ts"));
-const REVIEWER_PORT = realpathSync(join(HERE, "reviewer-port.ts"));
+const REVIEWER_PORT = realpathSync(join(HERE, "reviewer-port", "reviewer-port.ts"));
 const PROJECT = join(HERE, "..", "packaging", "fixtures", "row-claim-file-overlap-rule", "project");
 const STARTED = "ticket mode instance: 127.0.0.1:";
 const WAIT_MS = 30_000;

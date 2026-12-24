@@ -7,7 +7,7 @@ import type { CodeHost, ReviewClaimEntry, ReviewState } from "../../src/plugins/
 import type { ReviewerPort } from "../../src/plugins/contracts/reviewer.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
-import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort as portOver, type Seams } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
 

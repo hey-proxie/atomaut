@@ -15,7 +15,7 @@ import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { reviewLabel } from "../pool-reviewers.ts";
 import { syncUnreviewedGreens, UNREVIEWED_MS } from "./sweep.ts";
 

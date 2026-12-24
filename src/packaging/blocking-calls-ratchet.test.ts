@@ -32,7 +32,7 @@ const FIRST_BASELINE: readonly string[] = [
   "src/ticket-mode/plugin-contract.ts",
   "src/ticket-mode/pool-herdr.ts",
   "src/ticket-mode/pool-resume.ts",
-  "src/ticket-mode/reviewer-port.ts",
+  "src/ticket-mode/reviewer-port/reviewer-port.ts",
   "src/ticket-mode/ui-server.ts",
 ];
 

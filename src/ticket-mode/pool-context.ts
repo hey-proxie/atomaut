@@ -10,7 +10,7 @@ import { type TicketSource } from "./source.ts";
 import type { CodeHost, MergeFlow } from "../plugins/contracts/code-host.ts";
 import { OwnLogin } from "./own-login.ts";
 import { SweepGate } from "./operator/sweep-gate.ts";
-import { type ReviewerState, reviewerStateOf, startsReviewers } from "./concern-states.ts";
+import { type ReviewerState, reviewerStateOf, startsReviewers } from "./reviewer-port/concern-states.ts";
 import type { Publisher } from "../plugins/contracts/publisher.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync } from "./pool-herdr.ts";
 import { log, type Miss } from "./pool-state.ts";
@@ -21,7 +21,7 @@ import { newClaudeLoginState, type ClaudeLoginState } from "./claude-login-hold.
 import { newLegacySweepState, type LegacySweepState } from "./legacy-tmp.ts";
 import { defaultGit, type Git } from "./worktree.ts";
 import { codexSessionsDir } from "./outcomes/reviewer-tokens.ts";
-import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "./reviewer-port.ts";
+import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "./reviewer-port/reviewer-port.ts";
 import { moveReviewerFile, moveReviewerMemory } from "./repo-moves/rewrite.ts";
 import { attempt } from "../lib/attempt.ts";
 import { type PullRead } from "./board-view/pull-review-state.ts";

@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ReviewBlock, ReviewBrief } from "../../plugins/contracts/reviewer.ts";
-import { isReviewerStart, type ReviewerStart } from "../reviewer-restarts.ts";
+import { isReviewerStart, type ReviewerStart } from "./reviewer-restarts.ts";
 
 /**
  * Where a pool keeps what it remembers of its reviewers: `tickets/reviewers.json` under the state directory.

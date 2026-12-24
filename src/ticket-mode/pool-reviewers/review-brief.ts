@@ -1,7 +1,7 @@
 /**
  * The brief a reviewer is started with for a pull request (A11-156): the ticket's Done-when and Acceptance, its decisions and the plan's, the closed work of its earlier pull requests, the step a partial pull request is judged against, and the word its ticket is named with.
  */
-import { type ReviewState } from "../reviewer-port.ts";
+import { type ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { onlyApprovalRed } from "../pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type PoolContext } from "../pool-context.ts";

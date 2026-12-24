@@ -8,7 +8,7 @@ import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { queueWriter, writerOf } from "../queue.ts";
 import { writerDir } from "../ticket-paths.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
-import { REVIEWER_LOGIN, type RepostAnswer, type ReviewerPort, type ReviewerRef, type ReviewerSettled } from "../reviewer-port.ts";
+import { REVIEWER_LOGIN, type RepostAnswer, type ReviewerPort, type ReviewerRef, type ReviewerSettled } from "../reviewer-port/reviewer-port.ts";
 import type { Ticket, TicketSource } from "../source.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { source, ticket, endedOn, at, sweptPr, setup, agentIs, approvedPr } from "./run-setup-fixture.test.support.ts";

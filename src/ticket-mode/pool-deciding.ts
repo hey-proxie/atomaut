@@ -10,7 +10,7 @@ import { moveBriefing, recordAnswer } from "./queue/queue-answer.ts";
 import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { contestOpened, type Decided, decisionRecorded } from "./queue/queue-standoff.ts";
 import type { PlannerDecision } from "./queue/standoff-types.ts";
-import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "./reviewer-port.ts";
+import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "./reviewer-port/reviewer-port.ts";
 import { standoffDecisionText, isRereviewComment } from "./standoff-words.ts";
 import { overrideRefusal } from "./standoff-override.ts";
 import { descriptionHash, ticketReadOf } from "./ticket-read.ts";

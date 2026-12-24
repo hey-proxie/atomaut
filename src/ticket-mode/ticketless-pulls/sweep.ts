@@ -17,7 +17,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { heldBy } from "../pool-standoff.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { answerCancelledGate, type GateAnswer } from "./cancelled-gate.ts";
 import { repositoryLead, ticketlessLead, ticketlessSignal, type GateStop } from "./detect.ts";
 import { loadRerunTries, saveRerunTries, type PullTries, type RerunTries } from "./rerun-tries.ts";
