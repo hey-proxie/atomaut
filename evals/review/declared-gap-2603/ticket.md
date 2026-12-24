@@ -9,7 +9,7 @@ Two guards match plain text, so a harmless read is refused and the worker loses 
 
 ## Wanted
 
-Both read the calls that the shell would run, as `src/ticket-mode/git-commands.ts` does: quoted words whole, heredoc bodies dropped unless a shell reads them. Sibling of HEY-197.
+Both read the calls that the shell would run, as `src/ticket-mode/shell-reading/git-commands.ts` does: quoted words whole, heredoc bodies dropped unless a shell reads them. Sibling of HEY-197.
 
 ## Acceptance
 

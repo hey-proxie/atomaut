@@ -15,9 +15,9 @@
  */
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { escapeRegExp } from "../lib/escape-regexp.ts";
+import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { followCommands } from "./git-commands.ts";
-import { DATABASE_FILE } from "./queue-store/outside-file.ts";
+import { DATABASE_FILE } from "../queue-store/outside-file.ts";
 import { baseName, handedScripts, programAt } from "./shell-handoffs.ts";
 import type { ShellCommand } from "./shell-syntax.ts";
 import { isReadOnlyQuery, KNOWN_READERS, writtenPaths } from "./unread-commands.ts";

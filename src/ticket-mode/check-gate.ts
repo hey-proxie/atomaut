@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkRefusal, gitOutput, readStamp, stampRefusal } from "../lib/check-stamp.ts";
-import { pushesOf } from "./git-commands.ts";
+import { pushesOf } from "./shell-reading/git-commands.ts";
 
 /** What the gate found: why the call is refused, or null when it may run, and what to say about the pushes it let through unchecked. */
 export type CheckGate = Readonly<{ refusal: string | null; notes: readonly string[] }>;

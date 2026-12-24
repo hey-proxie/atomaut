@@ -4,7 +4,7 @@
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { RenamedTools } from "../../plugins/renamed-tools.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
-import { isBoardDatabase } from "../board-file-writes.ts";
+import { isBoardDatabase } from "../shell-reading/board-file-writes.ts";
 import { MARK_REFUSAL } from "./bash-refusals.ts";
 import { ALLOW, refuse, type HookResult, type Refusal } from "./refusal.ts";
 

@@ -59,9 +59,9 @@ From this run:
 
 - `gh pr ready` and the board's mark file names are still matched as text in `src/ticket-mode/hook.ts`, so a command that only names one is refused. It leaves the same lost turns for those two guards. Filed through found-on-path.json.
 
-Outside-Region: src/ticket-mode/shell-syntax.ts — the tokenizer
-Outside-Region: src/ticket-mode/shell-script.ts — the parts it builds
-Outside-Region: src/ticket-mode/shell-handoffs.ts — what runs the text it is given
+Outside-Region: src/ticket-mode/shell-reading/shell-syntax.ts — the tokenizer
+Outside-Region: src/ticket-mode/shell-reading/shell-script.ts — the parts it builds
+Outside-Region: src/ticket-mode/shell-reading/shell-handoffs.ts — what runs the text it is given
 Outside-Region: .acceptance/hey-299-guards-read-calls.md — the acceptance file
 Outside-Region: .changeset/hey-299-guards-read-calls.md — the changeset
 

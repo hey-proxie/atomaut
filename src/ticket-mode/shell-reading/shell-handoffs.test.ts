@@ -2,7 +2,7 @@
  * Where the program a command runs stands, past its wrappers and their options (HEY-332): an option that takes no value leaves the next word to be the program.
  */
 import assert from "node:assert/strict";
-import { testEach } from "../lib/test-each.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { programAt } from "./shell-handoffs.ts";
 import { writtenBy } from "./unread-commands.ts";
 
