@@ -5,7 +5,7 @@
 
 /**
  * The repository-prefixed paths a plan's `## Paths` section lists, in order, each once. The section is its bullets, up to the next heading, and a
- * bullet is `` - `<repo>:<path>` `` with anything after it. A line that is no such bullet is nothing. A plan without the section declares none, unless
+ * bullet is `` - `<repo>:<path>` `` with anything after it. A path may hold a space, but not at its start or end. A line that is no such bullet is nothing. A plan without the section declares none, unless
  * its `## Region` is a fenced block of prefixed paths (a plan written before the Paths section): then those are read, and a bare one is not.
  * @param markdown the plan's markdown text
  */
@@ -17,11 +17,11 @@ export function parsePaths(markdown: string): string[] {
 
 /**
  * The plan's `## Paths` as a `## Region` section: a fenced block with one `<repo>:<path>` per line, for `pr:open` to read where it reads a Region. Null
- * when the plan has no paths, so a Region in the ticket is read as it was.
+ * when the plan has no paths, so a Region in the ticket is read as it was. A path with a space is left out, since a Region takes none.
  * @param markdown the plan's markdown text
  */
 export function pathsAsRegion(markdown: string): string | null {
-  const paths = bulletPaths(sectionLines(markdown.split(/\r?\n/), "Paths") ?? []);
+  const paths = bulletPaths(sectionLines(markdown.split(/\r?\n/), "Paths") ?? []).filter((path) => !/\s/.test(path));
   return paths.length === 0 ? null : `## Region\n\n\`\`\`\n${paths.join("\n")}\n\`\`\`\n\n## Plan paths, end of the Region\n`;
 }
 
@@ -45,7 +45,7 @@ function sectionLines(lines: string[], name: string): string[] | null {
 export function bulletPaths(lines: string[]): string[] {
   const paths: string[] = [];
   for (const line of lines) {
-    const match = /^\s*[-*]\s+`([^`:\s]+):([^`\s]+)`(\s.*)?$/.exec(line);
+    const match = /^\s*[-*]\s+`([^`:\s]+):([^`\s](?:[^`]*[^`\s])?)`(\s.*)?$/.exec(line);
     if (match !== null) addOnce(paths, `${match[1]}:${match[2]}`);
   }
   return paths;

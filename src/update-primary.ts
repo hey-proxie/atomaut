@@ -15,6 +15,7 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { hostPrimaryCheckout, primaryToUpdate } from "./checkout/primary-to-update.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { changedFiles } from "./lib/changed-files.ts";
+import { statusPaths } from "./lib/status-paths.ts";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";
 
 export { primaryToUpdate };
@@ -210,8 +211,7 @@ function measureDrift(run: (args: string[]) => string): PrimaryDrift | null {
   const count = (range: string) => Number(run(["rev-list", "--count", range]).trim());
   const behind = count(`${sha}..${originSha}`);
   const ahead = count(`${originSha}..${sha}`);
-  const dirty = run(["status", "--porcelain", "--untracked-files=no"]).split("\n").filter(Boolean)
-    .map((line) => line.slice(3));
+  const dirty = statusPaths(run(["status", "--porcelain", "--untracked-files=no", "-z"]));
   return Number.isInteger(behind) && Number.isInteger(ahead) ? { sha, originSha, behind, ahead, dirty } : null;
 }
 
