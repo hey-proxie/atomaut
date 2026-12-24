@@ -12,7 +12,7 @@ import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { PullState } from "./source.ts";
 import { attemptAsync } from "../lib/attempt.ts";
-import { errorLine } from "./error-line.ts";
+import { errorLine } from "./failure-alerts/error-line.ts";
 
 /** The most closed pull requests one refresh reads and posts: each is a read of the code host and a comment, so a long backlog is worked through over several refreshes. */
 const MAX_PER_REFRESH = 10;

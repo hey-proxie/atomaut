@@ -24,7 +24,7 @@ import { plannedChecksLeniently } from "./plan-section.ts";
 import { stackSettlesSaid, type KeptSettles } from "./stack-settles-read.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks, loadLoopReadings, saveChecks } from "./store.ts";
 import { adoptChecks } from "./adopted.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 
 /**
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's

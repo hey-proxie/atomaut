@@ -2,7 +2,7 @@
 # A failure is a unit systemd marked failed (kind `unit-failed`), or an error line of the board's instance or watchdog (kind: its text with numbers and ids collapsed). The other units' lines repeat
 # what `unit-failed` already says. A success is a `Finished` line: a `Started` line is written for a service that then crashes, too.
 # Each query keeps only what must fire, so a row is an alert. `host` + `unit` + `kind` is a failure's identity.
-# A line that ends `error=<code>` (`src/ticket-mode/error-line.ts`) is counted under that code, not under its words.
+# A line that ends `error=<code>` (`src/ticket-mode/failure-alerts/error-line.ts`) is counted under that code, not under its words.
 # A query sees only its `relativeTimeRange`, whatever its own `_time` filters say: each range covers all they look back over.
 # "New" and "far above" compare the last hour with the 7 days before the last day, not before the last hour: else an incident's own earlier lines would end its alert.
 # They stay silent for a host until the store holds its lines from before those 8 days (the `host:in(...)` filter), so a new install raises nothing false.

@@ -26,7 +26,7 @@ import { syncDroppedRounds } from "../dropped-rounds/sweep.ts";
 import { syncReleaseRuns } from "../release-runs/sweep.ts";
 import { syncScheduledRuns } from "../scheduled-runs/sweep.ts";
 import { syncUnreviewedGreens } from "../unreviewed-greens/sweep.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 
 /** A source of the board's signals: the name a failure is logged under, and what writes its list. */
 export type BoardSignalSourceRun = Readonly<{ name: string; sync: (ctx: PoolContext) => Promise<void> }>;

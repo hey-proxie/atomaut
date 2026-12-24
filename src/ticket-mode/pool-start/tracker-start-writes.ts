@@ -8,7 +8,7 @@ import type { PoolContext } from "../pool-context.ts";
 import type { AutomaticCompletionUndo, TicketSource } from "../source.ts";
 import { claimantOf } from "../settings.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../attach-retry.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 
 type UndoAutomaticCompletion = NonNullable<TicketSource["undoAutomaticCompletion"]>;
 type MoveToWorkingState = NonNullable<TicketSource["moveToWorkingState"]>;

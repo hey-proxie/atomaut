@@ -23,7 +23,7 @@ import type { Holding, PassState } from "./pass-state.ts";
 import { type Filing, type HeldPending, membersOf, type Pending, type PendingDetector, type PendingFinding, type PendingGroup, type PendingRequest, severityField } from "./pending.ts";
 import { coveringOf, foundTooComment } from "./same-defect.ts";
 import { type AgentQueue, queueAsked } from "./writer-requests.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 
 /** How long a held group is left before it is compared with the tracker again, and the most held groups one pass compares. */
 const COMPARE_EVERY_MS = 24 * 60 * 60 * 1000;

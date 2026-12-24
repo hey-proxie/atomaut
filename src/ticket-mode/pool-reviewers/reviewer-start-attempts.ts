@@ -23,7 +23,7 @@ import type { ReviewBodyLine, ReviewBrief, ReviewerRef, ReviewerReply } from "..
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { startsOnFallback } from "../reviewer-stall/record.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 import { bodyOf, briefOf } from "./review-brief.ts";
 
 export { bodyOf, briefOf } from "./review-brief.ts";

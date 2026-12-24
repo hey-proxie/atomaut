@@ -8,7 +8,7 @@ import { FAILED_RETRY, fallbackLeft, withFallback } from "./fallback-once.ts";
 import { finish } from "./queue/queue-transitions.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { crashed, log, messageOf, update } from "./pool-state.ts";
-import { errorLine } from "./error-line.ts";
+import { errorLine } from "./failure-alerts/error-line.ts";
 
 /**
  * End each of `keys` crashed on `err`, and say in the board's log why, and whether the board will try again.

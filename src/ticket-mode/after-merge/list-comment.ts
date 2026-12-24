@@ -12,7 +12,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { namedOwner, recordsOfListed, runnerPhrase, type ChecksFile } from "./checks.ts";
 import { seedListedChecks } from "./sweep.ts";
-import { errorLine } from "../error-line.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 
 /**
  * List the After-merge checks of each Completed run of `ctx` whose pull requests merged (A11-173): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's

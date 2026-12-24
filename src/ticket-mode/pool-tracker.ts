@@ -37,7 +37,7 @@ import { syncReliabilityWatches } from "./reliability/sweep.ts";
 import { syncBoardSignals } from "./board-signals/sweep.ts";
 import { syncBoardFiling } from "./board-filing/sweep.ts";
 import { attemptAsync } from "../lib/attempt.ts";
-import { errorLine } from "./error-line.ts";
+import { errorLine } from "./failure-alerts/error-line.ts";
 import { sweepFollows, sweepRestacks } from "./pool-tracker/restack-notes.ts";
 import { sweepStackMerges } from "./pool-tracker/stack-merge-notes.ts";
 import { beginTrackerPass, type TrackerPass } from "./tracker-changes/changed-tickets.ts";

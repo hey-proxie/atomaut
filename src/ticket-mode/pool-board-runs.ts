@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "./worker-files.ts";
 import { publishRetryable, retryIdOf, retryPublish, retryWriter, writerRetryable } from "./failed-retry.ts";
 import { noteFiled } from "./tracker-upkeep/sweep.ts";
-import { errorLine } from "./error-line.ts";
+import { errorLine } from "./failure-alerts/error-line.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
