@@ -51,7 +51,7 @@
     "src/messaging/ask-ceo.test.ts",
     "src/messaging/classify.test.ts",
     "src/messaging/core.test.ts",
-    "src/messaging/correct.test.ts",
+    "src/messaging/answers/correct.test.ts",
     "src/messaging/forme-button.test.ts",
     "src/messaging/github-writer.test.ts",
     "src/messaging/inbound.test.ts",

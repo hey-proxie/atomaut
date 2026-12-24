@@ -25,7 +25,7 @@ import { hostMessagingConfig, messagingRootOf, readMessagingConfig, TICKET_ONLY_
 import { createFakeProvider } from "./fake-provider.ts";
 import { readLedgerLines } from "./ledger.ts";
 import { main as reply } from "./reply-cli.ts";
-import { SPOKEN_PERSONA } from "./spoken.ts";
+import { SPOKEN_PERSONA } from "./answers/spoken.ts";
 import { defaultLedgerPath } from "./state.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));

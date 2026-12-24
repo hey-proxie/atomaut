@@ -1,9 +1,9 @@
 import { pathToFileURL } from "node:url";
 
-import type { GithubWriter, RowRef } from "./answers.ts";
-import { alreadyDone, attribution, carryOut, checkMessage, finished, quoted, readRowOrRefuse, runCommand, stepsDone } from "./record.ts";
-import type { Ledger, Outcome } from "./record.ts";
-import { NEEDS_CHAIRMAN, requestEvent, requestKey } from "./sources/requests.ts";
+import type { GithubWriter, RowRef } from "../answers.ts";
+import { alreadyDone, attribution, carryOut, checkMessage, finished, quoted, readRowOrRefuse, runCommand, stepsDone } from "../record.ts";
+import type { Ledger, Outcome } from "../record.ts";
+import { NEEDS_CHAIRMAN, requestEvent, requestKey } from "../sources/requests.ts";
 
 /**
  * The closed set, pinned by the test: a fourth verb changes what the liaison may do.
@@ -87,7 +87,7 @@ export function main(argv: string[], deps: Partial<Parameters<typeof runCommand>
 
 /** The label that wakes the product manager, from the vocabulary: imported when asked, as `reply-cli.ts` does `host-config.ts`, so this file loads outside a configured host */
 async function vocabularyRerouteLabel(): Promise<string> {
-  const { ANSWER_PREFIX } = await import("../project-vocabulary.ts");
+  const { ANSWER_PREFIX } = await import("../../project-vocabulary.ts");
   return `${ANSWER_PREFIX}${REROUTE_TO}`;
 }
 

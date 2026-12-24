@@ -1,7 +1,7 @@
 // @ts-check
 
 import { TimeLimitError, withinTime } from "../install/time-limit.ts";
-import { spokenForm } from "./spoken.ts";
+import { spokenForm } from "./answers/spoken.ts";
 
 /**
  * What a provider declares it can do. `silent`, `buttons`, `replies` and `conversation` are the four every provider states; the rest are optional, and an

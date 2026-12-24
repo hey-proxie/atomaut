@@ -2,7 +2,7 @@
 /**
  * module: the voice provider's `send` and `interrupt`: a text to its spoken form, queued, and played (HEY-70)
  *
- * Core hands a spoken provider its spoken form already (`src/messaging/spoken.ts`); this refuses a text that still holds a URL or a trailing stamp, as the
+ * Core hands a spoken provider its spoken form already (`src/messaging/answers/spoken.ts`); this refuses a text that still holds a URL or a trailing stamp, as the
  * contract asks, and then takes out what only reads well on a screen. The two patterns are copies of core's, since a plugin imports core's types only.
  */
 import type { FrontAnswer } from "./front.ts";

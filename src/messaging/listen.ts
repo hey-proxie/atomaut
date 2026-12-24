@@ -53,7 +53,7 @@ import { type NoticeSend, sendNotice, startNoticeRetries } from "./listen/notice
 import { messagingListener } from "./plugin.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
 import { SecretFileRefusal } from "./secret.ts";
-import { speaking } from "./spoken.ts";
+import { speaking } from "./answers/spoken.ts";
 import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./state.ts";
 import type { Readers } from "./placeholders.ts";
 import { createWatchReaders, hostFiles } from "./watch-list.ts";

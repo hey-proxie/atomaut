@@ -51,7 +51,7 @@
 import type { Readers } from "./placeholders.ts";
 import type { Walk } from "./sources/requests.ts";
 import type { WalkReply } from "./walk.ts";
-import { PROVENANCE } from "./answer-provenance.ts";
+import { PROVENANCE } from "./answers/answer-provenance.ts";
 import { RECIPIENT } from "./converse.ts";
 import { isAccepted, parseButtonData } from "./inbound.ts";
 import { describeError, STATUS } from "./ledger.ts";

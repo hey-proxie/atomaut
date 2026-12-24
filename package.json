@@ -77,7 +77,7 @@
     "messaging:measure": "node src/messaging/measure.ts",
     "chairman:reply": "node src/messaging/reply-cli.ts",
     "chairman:record": "node src/messaging/record.ts",
-    "chairman:correct": "node src/messaging/correct.ts",
+    "chairman:correct": "node src/messaging/answers/correct.ts",
     "chairman:ask-ceo": "node src/messaging/ask-ceo.ts",
     "chairman:watch": "node src/messaging/watch-list.ts",
     "chairman:queue": "node src/messaging/session-queue.ts",

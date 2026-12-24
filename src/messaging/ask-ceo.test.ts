@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { RECIPIENT, main, namesWhatClearsIt, orderText } from "./ask-ceo.ts";
-import { VERBS } from "./correct.ts";
+import { VERBS } from "./answers/correct.ts";
 import { createLedger, describeError, readLedgerLines } from "./ledger.ts";
 import { EXIT } from "./record.ts";
 import { defaultLedgerPath } from "./state.ts";

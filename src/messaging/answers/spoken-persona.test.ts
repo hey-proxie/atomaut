@@ -8,16 +8,16 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buttonOrderText, converseFor, createConverse, provenanceText, spokenProvenanceText } from "./converse.ts";
-import { createFakeProvider } from "./fake-provider.ts";
-import { createInbound } from "./inbound.ts";
-import { createLedger } from "./ledger.ts";
-import { listenerDeps, wireListener } from "./listen.ts";
+import { buttonOrderText, converseFor, createConverse, provenanceText, spokenProvenanceText } from "../converse.ts";
+import { createFakeProvider } from "../fake-provider.ts";
+import { createInbound } from "../inbound.ts";
+import { createLedger } from "../ledger.ts";
+import { listenerDeps, wireListener } from "../listen.ts";
 import { ACKNOWLEDGED_LINE, SPOKEN_PERSONA } from "./spoken.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const WORDS = "what is ready";
-const LISTENER_SOURCE = readFileSync(fileURLToPath(new URL("./listen.ts", import.meta.url)), "utf8");
+const LISTENER_SOURCE = readFileSync(fileURLToPath(new URL("../listen.ts", import.meta.url)), "utf8");
 const scratch = mkdtempSync(join(tmpdir(), "spoken-persona-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 

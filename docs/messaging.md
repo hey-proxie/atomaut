@@ -39,7 +39,7 @@ the step that talks to Telegram is the plugin's `pair`. A further provider is a 
 so there is nothing to pair. Its `identity` names the room and no person, and it needs no chairman file: `atomaut messaging:check`, run in the project, reads
 `chairman file: none (the provider voice declares its identity)`. A provider with an `identity` keeps its own offset file, `offset-<provider>.json` (here `offset-voice.json`), apart from Telegram's
 `offset.json`. Voice numbers its events from the clock, far above Telegram's update ids, so Telegram, asked from such an offset, would skip every update.
-[`plugins/voice/README.md`](../plugins/voice/README.md) has its settings, what it needs on the machine and how to talk to it. A message from a spoken provider (one whose capabilities say `spoken`) reaches the liaison with the spoken-persona lines (`SPOKEN_PERSONA` in `src/messaging/spoken.ts`) in its order, telling it the reply will be heard: short, with no tables, paths or time stamps; a Telegram message is unchanged. [Moving to the voice plugin](guide/voice-cut-over.md) is the order to switch a Mac over in.
+[`plugins/voice/README.md`](../plugins/voice/README.md) has its settings, what it needs on the machine and how to talk to it. A message from a spoken provider (one whose capabilities say `spoken`) reaches the liaison with the spoken-persona lines (`SPOKEN_PERSONA` in `src/messaging/answers/spoken.ts`) in its order, telling it the reply will be heard: short, with no tables, paths or time stamps; a Telegram message is unchanged. [Moving to the voice plugin](guide/voice-cut-over.md) is the order to switch a Mac over in.
 
 ## On a ticket-only host (HEY-102)
 
