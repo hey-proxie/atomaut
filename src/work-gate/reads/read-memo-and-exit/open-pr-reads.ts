@@ -1,7 +1,7 @@
 /** The gate's reads of the open pull request list: narrowed by the tick's scopes when they name it, read whole otherwise, and remembered between ticks. */
 import { DEFAULT_RECONCILE_MINUTES, stateEntryPath } from "../../../host-config.ts";
 import { type Scope } from "../../../event-queue.ts";
-import { narrowedPrList, readPrList, writePrList } from "../../../pr-list-memory.ts";
+import { narrowedPrList, readPrList, writePrList } from "../../../pulls/pr-list-memory.ts";
 import { readTickScopes } from "../../../tick-scopes.ts";
 import { pullViewArgs } from "../../../ticket-port/conditional-reads.ts";
 import { conditionalPrs } from "./conditional-pr-reads.ts";

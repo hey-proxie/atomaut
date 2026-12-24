@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HOLDER_ESCALATE_MINUTES, HOLDER_IDLE_MINUTES, holderOrdersOf } from "./pr-hold-state.ts";
-import { WAIT_MARKER } from "./wait-condition.ts";
+import { WAIT_MARKER } from "../wait-condition.ts";
 
 const MINUTE = 60_000;
 const HELD_AT = Date.parse("2026-10-13T18:00:00Z");

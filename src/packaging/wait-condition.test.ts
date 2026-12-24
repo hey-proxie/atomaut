@@ -22,7 +22,7 @@ import {
   WAIT_FIELDS, WAIT_STATES, WAIT_MARKER, MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, parseWaits, conditionHolds, waitItemOf, waitFieldsOf, staleWaits, bareWaits,
   manualWaits, setterOf,
 } from "../wait-condition.ts";
-import { holdReasonOf, holdExcused } from "../pr-hold-state.ts";
+import { holdReasonOf, holdExcused } from "../pulls/pr-hold-state.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { redPrReading, staleWaitReading, waitWithoutReasonReading } from "../org-health/overdue-readings.ts";
 import { orgHealthReadings, orgHealthOrders } from "../org-health/fleet-build-readings.ts";
@@ -37,7 +37,7 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
-const HOLD_ENTRY = fileURLToPath(new URL("../pr-hold.ts", import.meta.url));
+const HOLD_ENTRY = fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url));
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-02T11:00:00Z");

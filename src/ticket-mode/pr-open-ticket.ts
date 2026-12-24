@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CI_BODY_REPORTS, type BodyReport, type DiffReading } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pr-open-region.ts";
+import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pulls/pr-open-region.ts";
 import { declaredRegionFiles, splitRegionEntry } from "../region-paths.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";

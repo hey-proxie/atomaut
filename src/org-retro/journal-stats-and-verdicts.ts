@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { brokenChecks, redChecks as redChecksOf, isBrokenRed, isHeldRed, holdsOn } from "../red-pr.ts";
+import { brokenChecks, redChecks as redChecksOf, isBrokenRed, isHeldRed, holdsOn } from "../pulls/red-pr.ts";
 import { attempt } from "../lib/attempt.ts";
 import { gatherChanges, readLedger as readHandFixLedger } from "../hand-fix-ledger.ts";
 import { FAILURE_LEDGER_FILE } from "../failure-ledger.ts";

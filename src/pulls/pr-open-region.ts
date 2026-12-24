@@ -1,9 +1,9 @@
 /**
  * Nothing here reads a row, a ticket or a git tree: the callers hand over every fact.
  */
-import { ACCEPTANCE_DIR } from "./acceptance-file.ts";
-import { CHANGESET_SCAFFOLD } from "./scaffold-dirs.ts";
-import { regionCovers, regionCoversIn } from "./region-paths.ts";
+import { ACCEPTANCE_DIR } from "../acceptance-file.ts";
+import { CHANGESET_SCAFFOLD } from "../scaffold-dirs.ts";
+import { regionCovers, regionCoversIn } from "../region-paths.ts";
 
 /**
  * WHAT NOBODY CHOOSES, EXEMPT FROM THE REGION, AND NAMED SO THE REFUSAL CAN PRINT IT. A row's Region is the

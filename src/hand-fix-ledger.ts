@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { lastRun, markRun, recordFailures, type FailureEvent } from "./failure-ledger.ts";
-import { DEPENDENCY_BOT_LOGIN } from "./dependency-bot-login.ts";
+import { DEPENDENCY_BOT_LOGIN } from "./pulls/dependency-bot-login.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { REPO } from "./project-identity.ts";

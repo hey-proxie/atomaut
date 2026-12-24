@@ -24,7 +24,7 @@ import { readNodeStrips } from "./node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./class-repeat.ts";
 
 import { tapShadowReads } from "./shadow-reads.ts";
-import { holdersOf } from "./pr-hold-state.ts";
+import { holdersOf } from "./pulls/pr-hold-state.ts";
 import { homeProjectDeclaration } from "./project-config.ts";
 import { verifyCheckoutOf, withVerifyStamps } from "./verify-stamp.ts";
 import { readTrunkRed } from "./trunk-red.ts";
@@ -34,7 +34,7 @@ import { prOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn } from
 import { sessionPrOutsideNow } from "./work-gate/outside-session-pr.ts";
 import { declaredIdentities, VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
 import { orgHealthTogether, readSweepFact, rulingOrdersNow, waitTickFacts } from "./work-gate/org-health.ts";
-import { approvedUnqueuedNow } from "./approved-unqueued.ts";
+import { approvedUnqueuedNow } from "./pulls/approved-unqueued.ts";
 import { recordRouteOutcomesOnHost } from "./work-gate/route-outcome-pass.ts";
 import { quietOrgHealth } from "./work-gate/org-health-suppression.ts";
 import { unparkOtherTrackers, unparkingWaits, withTrackerRows } from "./unpark-satisfied.ts";
@@ -75,7 +75,7 @@ import { resolverDefectsOf } from "./work-gate/pr-owners.ts";
 import { holdHolderOrdersNow } from "./work-gate/causes/pr-holds.ts";
 import { partitionFleetBatch } from "./work-gate/causes/rows-fleet-batch.ts";
 import { repeatedOrdersTick } from "./order-verify.ts";
-import { conflictingIdleNow, pullReadOf, verdictUndeliveredNow } from "./verdict-delivery.ts";
+import { conflictingIdleNow, pullReadOf, verdictUndeliveredNow } from "./pulls/verdict-delivery.ts";
 
 export { hostDriftOrders } from "./work-gate/host-drift-orders.ts";
 export { readLanesAfterOutageCheck, readOtherScopes, tickPacing } from "./work-gate/tick-lane-reads.ts";

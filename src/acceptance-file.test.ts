@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { checkBody, main, standingAgainstRegion, EXIT_NOTHING_SENT } from "./pr-open.ts";
+import { checkBody, main, standingAgainstRegion, EXIT_NOTHING_SENT } from "./pulls/pr-open.ts";
 import { runCiBodyReports } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import { BODY_EXEMPT_AUTHORS, acceptanceFileForBranch, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
 import { isOwned } from "./owned-path-signoff.ts";
@@ -321,7 +321,7 @@ test("freeAcceptanceFile: skips every taken suffix, and returns the branch's fil
 });
 
 test("pr-open WIRING: the shipped entry hands `main` the real writer, and `main` runs the file step before `checkBody`", () => {
-  const source = readFileSync(fileURLToPath(new URL("./pr-open.ts", import.meta.url)), "utf8");
+  const source = readFileSync(fileURLToPath(new URL("./pulls/pr-open.ts", import.meta.url)), "utf8");
   assert.match(source, /labelExists: defaultLabelExists, write: writeAcceptanceFile \}\);/, "without it the refusal is off in the CLI, which is the only place it matters");
   const start = source.indexOf("export function main(");
   const step = source.indexOf("acceptanceFileStep(body", start);

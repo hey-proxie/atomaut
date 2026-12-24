@@ -2,8 +2,8 @@
 /**
  * This file may not reach `work-gate/pr-orders.ts`, which imports `work-gate.ts` back, because `org-retro.ts` is a leaf that `work-gate.ts` imports before any build.
  */
-import { newestPerName } from "./newest-check-run.ts";
-import { holdersOf } from "./hold-label.ts";
+import { newestPerName } from "../newest-check-run.ts";
+import { holdersOf } from "../hold-label.ts";
 
 /** The conclusions that make a check red. A check still running, skipped or neutral is not red. */
 export const RED_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);

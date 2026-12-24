@@ -5,45 +5,45 @@
 /**
  * Every check that reads GitHub or a ticket is wired in the entry block or in `runFromCli`, never in `main`, so the tests that call `main` directly reach no GitHub.
  */
-import { EXIT_NOTHING_SENT, EXIT_USAGE } from "./pr-open/exit-codes.ts";
-import { messageOf, flagAfter, bodyFromArgs, usage } from "./pr-open/invocation-args.ts";
-import { defaultRowBody, defaultRowLabels, defaultVerifyStamp, defaultGit, defaultBranchHead, localDiffReading, diffBaseOf, defaultLabelExists } from "./pr-open/git-and-row-reads.ts";
-import { machineryRefusal } from "./pr-open/machinery-declaration.ts";
-import { type OpenPull, regionStep, claimedRowStep } from "./pr-open/region-and-claim-checks.ts";
-import { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "./pr-open/tree-and-author-refusals.ts";
-import { ownerOfTree, ownerOfPr } from "./pr-open/pr-owner.ts";
-import { writeErr, sendToGitHub } from "./pr-open/create-send-and-labels.ts";
-import { runForReal, checkBody, verifyStampStep } from "./pr-open/body-check-and-verify-stamp.ts";
-import { acceptanceFileStep } from "./pr-open/acceptance-file-step.ts";
+import { EXIT_NOTHING_SENT, EXIT_USAGE } from "../pr-open/exit-codes.ts";
+import { messageOf, flagAfter, bodyFromArgs, usage } from "../pr-open/invocation-args.ts";
+import { defaultRowBody, defaultRowLabels, defaultVerifyStamp, defaultGit, defaultBranchHead, localDiffReading, diffBaseOf, defaultLabelExists } from "../pr-open/git-and-row-reads.ts";
+import { machineryRefusal } from "../pr-open/machinery-declaration.ts";
+import { type OpenPull, regionStep, claimedRowStep } from "../pr-open/region-and-claim-checks.ts";
+import { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
+import { ownerOfTree, ownerOfPr } from "../pr-open/pr-owner.ts";
+import { writeErr, sendToGitHub } from "../pr-open/create-send-and-labels.ts";
+import { runForReal, checkBody, verifyStampStep } from "../pr-open/body-check-and-verify-stamp.ts";
+import { acceptanceFileStep } from "../pr-open/acceptance-file-step.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { extractMutationSection } from "./acceptance-commands/acceptance-report-and-closure.ts";
-import { writeAcceptanceFile } from "./acceptance-file.ts";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
-import { REPO } from "./project-identity.ts";
-import { launchGate } from "./board/board-snapshot-scope.ts";
-import { INTERACTIVE_SESSION } from "./worktree-owner.ts";
-import { declarationRefusal } from "./hand-fix-ledger.ts";
-import { openPullsOf } from "./ticket-port/open-pulls.ts";
-import { gh as ghRead } from "./board/board-data.ts";
-import { lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "./closes-mismatch-check.ts";
-import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "./ticket-mode/pr-open-ticket.ts";
-import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
-import { withAfterMergePart } from "./ticket-mode/after-merge/body-part.ts";
+import { extractMutationSection } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { writeAcceptanceFile } from "../acceptance-file.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
+import { REPO } from "../project-identity.ts";
+import { launchGate } from "../board/board-snapshot-scope.ts";
+import { INTERACTIVE_SESSION } from "../worktree-owner.ts";
+import { declarationRefusal } from "../hand-fix-ledger.ts";
+import { openPullsOf } from "../ticket-port/open-pulls.ts";
+import { gh as ghRead } from "../board/board-data.ts";
+import { lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check.ts";
+import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "../ticket-mode/pr-open-ticket.ts";
+import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
+import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
 
 
 export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from "./pr-open-region.ts";
 
-export { EXIT_NOTHING_SENT, EXIT_USAGE, EXIT_LANDED_THEN_FAILED, EXIT_QUEUED } from "./pr-open/exit-codes.ts";
-export { bodyFromArgs } from "./pr-open/invocation-args.ts";
-export { loginThrough, localDiffReading, diffBaseOf } from "./pr-open/git-and-row-reads.ts";
-export { MACHINERY_PATHS, machineryFilesIn, machineryRefusal, machineryDeclarationProblems } from "./pr-open/machinery-declaration.ts";
-export { checkRegion, originRepoOf } from "./pr-open/region-and-claim-checks.ts";
-export type { OpenPull } from "./pr-open/region-and-claim-checks.ts";
-export { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "./pr-open/tree-and-author-refusals.ts";
-export { ownerOfPr, rowOwnerLabel } from "./pr-open/pr-owner.ts";
-export { PR_OPEN_ENV, defaultGh, sendToGitHub, armAfterCreate, ciPendingLine, labelAfterCreate, sendFailureLine, readQueuedEntry } from "./pr-open/create-send-and-labels.ts";
-export { acceptanceEnv, checkBody } from "./pr-open/body-check-and-verify-stamp.ts";
+export { EXIT_NOTHING_SENT, EXIT_USAGE, EXIT_LANDED_THEN_FAILED, EXIT_QUEUED } from "../pr-open/exit-codes.ts";
+export { bodyFromArgs } from "../pr-open/invocation-args.ts";
+export { loginThrough, localDiffReading, diffBaseOf } from "../pr-open/git-and-row-reads.ts";
+export { MACHINERY_PATHS, machineryFilesIn, machineryRefusal, machineryDeclarationProblems } from "../pr-open/machinery-declaration.ts";
+export { checkRegion, originRepoOf } from "../pr-open/region-and-claim-checks.ts";
+export type { OpenPull } from "../pr-open/region-and-claim-checks.ts";
+export { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
+export { ownerOfPr, rowOwnerLabel } from "../pr-open/pr-owner.ts";
+export { PR_OPEN_ENV, defaultGh, sendToGitHub, armAfterCreate, ciPendingLine, labelAfterCreate, sendFailureLine, readQueuedEntry } from "../pr-open/create-send-and-labels.ts";
+export { acceptanceEnv, checkBody } from "../pr-open/body-check-and-verify-stamp.ts";
 
 const MUTATE_COMMAND = /^p?npm run mutate(?:\s|$)/;
 
@@ -174,8 +174,8 @@ type MainSeams = {
           owner?: () => string | null; rowBody?: (number: number, repo?: string) => string; rootFiles?: Set<string>;
           rowLabels?: (number: number, repo: string) => string[]; labelExists?: (name: string, repo?: string) => boolean;
           claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null;
-          code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("./lane-ownership.ts").Lane[]; } | null;
-          verifyStamp?: (body: string) => import("./verify-stamp.ts").VerifyReading; write?: (path: string, text: string) => void;
+          code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null;
+          verifyStamp?: (body: string) => import("../verify-stamp.ts").VerifyReading; write?: (path: string, text: string) => void;
           readFile?: (path: string) => string; branchHead?: (repo: string, branch: string) => string | null;
           openPulls?: (repo: string) => OpenPull[] | null;
           ticket?: TicketContext;
@@ -262,7 +262,7 @@ function invocationOf(argv: string[], deps: InvocationDeps): { mode: string; bod
 type HeadRefusalDeps = {
   mode: string; rest: string[]; body: string; git?: (args: string[]) => string; crossRepo: string | null;
   branchHead?: (repo: string, branch: string) => string | null; prHead?: (repo: string, number: string) => { ref: string; oid: string; } | null;
-  login?: () => string; lanes?: { lanes: import("./lane-ownership.ts").Lane[]; } | null; ticket?: TicketContext; owner?: () => string | null;
+  login?: () => string; lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null; ticket?: TicketContext; owner?: () => string | null;
 };
 
 /**

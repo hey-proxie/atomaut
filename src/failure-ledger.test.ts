@@ -13,7 +13,7 @@ import { parseFailureClasses } from "./class-repeat.ts";
 import { FAILURE_KINDS, FAILURE_LEDGER_FILE, mainRedEpisodesPath, mainRedEvents, parseFailureLedger, recordFailure, recordFailures, repeatsIn } from "./failure-ledger.ts";
 import { recordTickFailures } from "./failure-recorders.ts";
 import { handRerouteEvents, recordHandReroutes, type Change } from "./hand-fix-ledger.ts";
-import { unresolvedOwnerEvents } from "./pr-ownership.ts";
+import { unresolvedOwnerEvents } from "./pulls/pr-ownership.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 
 const NOW = Date.parse("2026-10-09T10:00:00Z");

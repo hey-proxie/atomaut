@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { declaredGhAccount } from "../gh-identity.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
 import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "../host-config.ts";
-import { DEPENDENCY_BOT_LOGIN } from "../dependency-bot-login.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 
 export const INSIDE = "inside" as const;
 export const OUTSIDE = "outside" as const;

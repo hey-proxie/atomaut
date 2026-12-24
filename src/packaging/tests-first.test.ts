@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   testsFirstOf, testsFirstFlagOf, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeReadiness, mergeSafetyVerdict,
-} from "../merge-guard.ts";
+} from "../pulls/merge-guard.ts";
 import { claimRow, testsFirstClaimReason } from "../row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import type { CodeHostRows, TestsFirstFacts } from "../plugins/contracts/code-host-rows.ts";
@@ -98,7 +98,7 @@ test("DONE-WHEN 1a POSITIVE CONTROLS THROUGH `claimRow`: the same row claims onc
  * @param over the fields that differ from the default facts
  */
 const facts = (over: Partial<Parameters<typeof testsFirstEditReasons>[1] & object> = {}) => ({
-  paths: [TEST_PATH], firstCommitFiles: [TEST_PATH], changedSinceFirst: ["src/row-claim.ts", "src/merge-guard.ts"], approvedBy: [], ...over,
+  paths: [TEST_PATH], firstCommitFiles: [TEST_PATH], changedSinceFirst: ["src/row-claim.ts", "src/pulls/merge-guard.ts"], approvedBy: [], ...over,
 });
 
 test("DONE-WHEN 1b: a PR that edits a named test after its first commit is refused, naming the test and the way through", () => {

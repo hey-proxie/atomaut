@@ -10,7 +10,7 @@ import { accountLimitFlag, type AccountLimit } from "../account-limit.ts";
 export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../account-limit-message.ts";
 import { isLimitMenu } from "../worker-state.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
-import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
+import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { herdrAgentName } from "../herdr-agents.ts";
 import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";

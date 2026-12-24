@@ -17,7 +17,7 @@ import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { CHAIRMAN_LOGINS } from "../work-gate/vocabulary.ts";
 import { ownerOfPr, isChairmanAuthoredPr, stalledPrOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { sharedFileOrders } from "../work-gate/shared-file-orders.ts";
-import { unresolvedOwnerEvents } from "../pr-ownership.ts";
+import { unresolvedOwnerEvents } from "../pulls/pr-ownership.ts";
 
 const CHAIRMAN = CHAIRMAN_LOGINS[0];
 const WORKER_ACCOUNT = "a11ign-ai-workers";

@@ -8,14 +8,14 @@ import assert from "node:assert/strict";
 import { laneLabelsFor } from "../row-file/title-kind-and-label-refusals.ts";
 import { laneAuthorshipRefusal, ownsReviewOnlyLane, reviewOnlyPathsIn, authorshipVerdict, ROLE_LOGIN, APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";
 import { GITHUB_ROLES } from "../host-config.ts";
-import { runArmPr, EXIT, deliberateMarker } from "../arm-pr.ts";
+import { runArmPr, EXIT, deliberateMarker } from "../pulls/arm-pr.ts";
 import { deliberateRefusalVerdict } from "../deliberate-refusal.ts";
-import { mergeSafetyVerdict } from "../merge-guard.ts";
+import { mergeSafetyVerdict } from "../pulls/merge-guard.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
-import { main, EXIT_NOTHING_SENT, loginThrough } from "../pr-open.ts";
+import { main, EXIT_NOTHING_SENT, loginThrough } from "../pulls/pr-open.ts";
 import { testEach } from "../lib/test-each.ts";
 
 let host = createFakeCodeHost();

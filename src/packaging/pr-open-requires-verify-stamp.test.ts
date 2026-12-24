@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { EXIT_NOTHING_SENT, main } from "../pr-open.ts";
+import { EXIT_NOTHING_SENT, main } from "../pulls/pr-open.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { performActions } from "../work-gate/orders.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

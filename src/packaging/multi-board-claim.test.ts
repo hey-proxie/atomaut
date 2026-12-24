@@ -11,7 +11,7 @@ import {
 } from "../row-claim/file-overlap-rule.ts";
 import { declaredRegionFiles, regionCoversIn, splitRegionEntry } from "../region-paths.ts";
 import { closesDeclarationReport, closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { checkBody, checkRegion, main } from "../pr-open.ts";
+import { checkBody, checkRegion, main } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";

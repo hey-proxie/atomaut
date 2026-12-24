@@ -6,7 +6,7 @@ import { type CanaryState } from "../../../org-health/fleet-build-readings.ts";
 import type { ChangeRef } from "../../../ticket-port/port.ts";
 import { githubTicketAdapter, TRACKER } from "../../../ticket-port/github-adapter.ts";
 import { type UnarmedFacts, settleOutsideArm, settleOutsideRefusals } from "../../pr-orders/pr-gate-readings.ts";
-import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../../arm-pr.ts";
+import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../../pulls/arm-pr.ts";
 import { shouldBeMerging } from "../../causes/pr-checks.ts";
 import { readEjections, readReenqueueState, requeueEjected } from "../../causes/pr-ejected.ts";
 import { defaultRun, repoNow } from "../../reads/read-memo-and-exit.ts";

@@ -3,7 +3,7 @@
  */
 import { REPO } from "../project-identity.ts";
 import { READY_LABEL, WAS_READY_LABEL } from "../ready-label-audit.ts";
-import { testsFirstOf } from "../merge-guard.ts";
+import { testsFirstOf } from "../pulls/merge-guard.ts";
 import { runnerReason, laneReason, drainReason, oneRowReason } from "./runner-rule.ts";
 import { readStandIns, type LaneStandIn } from "./lane-stand-in.ts";
 import { readWaitRef } from "../work-gate/org-health.ts";

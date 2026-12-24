@@ -20,8 +20,8 @@ import {
   idleClaimantReading, idleNudgePrompt, WAIT_FIELDS, IDLE_CLAIMANT_MINUTES, IDLE_CLAIMANT_MS, IDLE_STATUSES, EVIDENCE_LABEL, HOLD_LABEL_PREFIX,
   redOwnPrs, redCheckNudgePrompt, idleLimitMs, stoppedNudgePrompt, MAX_UNANSWERED_NUDGES, STOPPED_CLAIMANT_MS,
 } from "../claims/idle-claimant.ts";
-import { HOLD_PREFIX } from "../pr-hold-state.ts";
-import { brokenChecks } from "../red-pr.ts";
+import { HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
+import { brokenChecks } from "../pulls/red-pr.ts";
 import { claimReading, claimFactsFrom, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders, nextStallState, nudgeKey, stalledNudgeEvents } from "../claims/claim-stall.ts";
 import { claimRecordComment } from "../row-claim.ts";

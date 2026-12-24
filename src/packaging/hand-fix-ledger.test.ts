@@ -16,7 +16,7 @@ import {
   ORG_LOGINS, AUTOMATION_LOGINS, buildLedger, classifyLogin, declarationsIn, declarationRefusal, gatherChanges,
   judgeChange, ledgerLine, readLedger, trendOf, HAND_FIX_FORMAT,
 } from "../hand-fix-ledger.ts";
-import { main as prOpen, EXIT_NOTHING_SENT } from "../pr-open.ts";
+import { main as prOpen, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";

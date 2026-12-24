@@ -4,37 +4,37 @@
 // command: arm-pr -- enable auto-merge on ONE pull request, unless it is held
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { armabilityOf } from "./pr-hold-state.ts";
-import { authorshipVerdict } from "./lane-ownership.ts";
-import { deliberateRefusalVerdict } from "./deliberate-refusal.ts";
-import { trimmedRunOrOwn } from "./plugins/rows.ts";
-import { EXIT } from "./arm-pr/exit-codes.ts";
-import type { Run } from "./arm-pr/code-host-reads.ts";
-import { outsideArmOn } from "./arm-pr/outside-arm.ts";
-import { readPr, settledReason } from "./arm-pr/pr-reads.ts";
-import { refusalScopeFor } from "./arm-pr/refusal-scope.ts";
-import { labelArmedPr, labelsWanted } from "./arm-pr/session-labels.ts";
-import { armOrJump, defaultSleep } from "./arm-pr/arm-merge.ts";
-import { refusalGatesBeforeArm } from "./arm-pr/refusal-gates.ts";
+import { authorshipVerdict } from "../lane-ownership.ts";
+import { deliberateRefusalVerdict } from "../deliberate-refusal.ts";
+import { trimmedRunOrOwn } from "../plugins/rows.ts";
+import { EXIT } from "../arm-pr/exit-codes.ts";
+import type { Run } from "../arm-pr/code-host-reads.ts";
+import { outsideArmOn } from "../arm-pr/outside-arm.ts";
+import { readPr, settledReason } from "../arm-pr/pr-reads.ts";
+import { refusalScopeFor } from "../arm-pr/refusal-scope.ts";
+import { labelArmedPr, labelsWanted } from "../arm-pr/session-labels.ts";
+import { armOrJump, defaultSleep } from "../arm-pr/arm-merge.ts";
+import { refusalGatesBeforeArm } from "../arm-pr/refusal-gates.ts";
 
-export { EXIT } from "./arm-pr/exit-codes.ts";
-export { OUTSIDE_ARM_FLAG, outsideArmOn } from "./arm-pr/outside-arm.ts";
-export { closedRowNumbers } from "./arm-pr/closed-rows.ts";
-export { openBlockersOf } from "./arm-pr/code-host-reads.ts";
-export { deliberateMarker } from "./arm-pr/announce.ts";
-export { LIVE_SESSIONS, SPARE_FAMILIES, familyNumber, familyMember, undeclaredFamilyKey, RETIRED_SESSIONS, isLiveSession } from "./arm-pr/session-roster.ts";
-export type { SpareFamily } from "./arm-pr/session-roster.ts";
-export { unknownSessionLabels, labelArmedPr, labelsWanted, sessionLabelsForArm, sessionLabelsOf } from "./arm-pr/session-labels.ts";
-export { settledReason, prState, armedAlready } from "./arm-pr/pr-reads.ts";
-export { TRUNK_FIX_POLICY, redStreak, redStreakReading, extractTrunkFixDeclaration, jumpDecision } from "./arm-pr/trunk-fix-policy.ts";
-export type { JumpResult } from "./arm-pr/trunk-fix-policy.ts";
-export { enqueueAtFront, atFrontOfQueue } from "./arm-pr/trunk-fix-jump.ts";
-export { armMerge } from "./arm-pr/arm-merge.ts";
-export { refusalScope, looksPoolRefused } from "./arm-pr/refusal-scope.ts";
-export { disarmRedLeg } from "./arm-pr/disarm.ts";
-export { announceBlocked } from "./arm-pr/announce.ts";
-export { blockerVerdict } from "./arm-pr/blocker-verdict.ts";
+export { EXIT } from "../arm-pr/exit-codes.ts";
+export { OUTSIDE_ARM_FLAG, outsideArmOn } from "../arm-pr/outside-arm.ts";
+export { closedRowNumbers } from "../arm-pr/closed-rows.ts";
+export { openBlockersOf } from "../arm-pr/code-host-reads.ts";
+export { deliberateMarker } from "../arm-pr/announce.ts";
+export { LIVE_SESSIONS, SPARE_FAMILIES, familyNumber, familyMember, undeclaredFamilyKey, RETIRED_SESSIONS, isLiveSession } from "../arm-pr/session-roster.ts";
+export type { SpareFamily } from "../arm-pr/session-roster.ts";
+export { unknownSessionLabels, labelArmedPr, labelsWanted, sessionLabelsForArm, sessionLabelsOf } from "../arm-pr/session-labels.ts";
+export { settledReason, prState, armedAlready } from "../arm-pr/pr-reads.ts";
+export { TRUNK_FIX_POLICY, redStreak, redStreakReading, extractTrunkFixDeclaration, jumpDecision } from "../arm-pr/trunk-fix-policy.ts";
+export type { JumpResult } from "../arm-pr/trunk-fix-policy.ts";
+export { enqueueAtFront, atFrontOfQueue } from "../arm-pr/trunk-fix-jump.ts";
+export { armMerge } from "../arm-pr/arm-merge.ts";
+export { refusalScope, looksPoolRefused } from "../arm-pr/refusal-scope.ts";
+export { disarmRedLeg } from "../arm-pr/disarm.ts";
+export { announceBlocked } from "../arm-pr/announce.ts";
+export { blockerVerdict } from "../arm-pr/blocker-verdict.ts";
 
 /**
  * This is a Node script, not bash: a predicate written in a `run:` step can only be checked by asserting on the text of a shell script, and a guard whose expectations are scraped out of the source it tests is a recorded defect of this repository.
@@ -215,7 +215,7 @@ function labelFailureText({ number, repo, prBody, run, outcome }: { number: stri
 export type ArmSeams = {
   argv: string[]; env: Record<string, string | undefined>; run?: Run;
   sleep?: typeof defaultSleep; log?: (line: string) => void; error?: (line: string) => void;
-  lanes?: { lanes: import("./lane-ownership.ts").Lane[]; } | null;
+  lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null;
   deliberate?: typeof deliberateRefusalVerdict;
 };
 

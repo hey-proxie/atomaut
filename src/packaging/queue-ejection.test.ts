@@ -6,7 +6,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { queueEjectionOf, ejectionQueryArgs, armedFromApi } from "../pr-armed-state.ts";
+import { queueEjectionOf, ejectionQueryArgs, armedFromApi } from "../pulls/pr-armed-state.ts";
 import { readEjections } from "../work-gate/causes/pr-ejected.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { stallReasonOf, greenUnarmedOrders, STALL_REASON } from "../work-gate/pr-orders/pr-gate-readings.ts";

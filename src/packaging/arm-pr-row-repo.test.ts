@@ -5,7 +5,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { labelArmedPr, labelsWanted } from "../arm-pr.ts";
+import { labelArmedPr, labelsWanted } from "../pulls/arm-pr.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

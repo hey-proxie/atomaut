@@ -18,8 +18,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { holdDecision } from "../pr-hold.ts";
-import { armVerdict, disarmVerdict, REARM_LABEL } from "../pr-hold-state.ts";
+import { holdDecision } from "../pulls/pr-hold.ts";
+import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
 import { holdOverFake, type HoldPull, type HoldRepoSpec } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 
 test("an unheld PR is taken, and says it was unheld", () => {
@@ -148,7 +148,7 @@ test("CONTROL: the ordinary readings are untouched -- null is disarmed, non-null
 test("#822's two writes are verified the SAME WAY -- the source proves the marker is read back, not "
   + "trusted to `gh pr edit`'s exit code", () => {
   const src = readFileSync(
-    fileURLToPath(new URL("../pr-hold.ts", import.meta.url)), "utf8");
+    fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url)), "utf8");
   const marker = src.slice(src.indexOf("function markForRearm"));
   const body = marker.slice(0, marker.indexOf("\n}"));
   assert.match(body, /prLabels\(pr\.number, pr\.repo\)/,
@@ -166,7 +166,7 @@ test("#822's two writes are verified the SAME WAY -- the source proves the marke
     + "consequence, and a message naming only the failed write does not tell the operator that");
 });
 
-const PR_HOLD_CLI = fileURLToPath(new URL("../pr-hold.ts", import.meta.url));
+const PR_HOLD_CLI = fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url));
 /** The exit code pr-hold.ts documents for DISPLACED_NOT_HELD. */
 const DISPLACED_NOT_HELD_EXIT = 3;
 const PR = "9001";

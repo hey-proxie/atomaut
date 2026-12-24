@@ -1,18 +1,18 @@
 // @ts-check
-import { conditionHolds, declaredWaitsOf, hoursSince, waitItemOf, MANUAL_WAIT_HOURS } from "./wait-condition.ts";
-import { CLAIM_LABEL } from "./claims/claim-labels.ts";
-import { SESSION_PREFIX } from "./project-vocabulary.ts";
-import { IDLE_STATUSES } from "./claims/idle-claimant.ts";
-import { listingIsComplete } from "./herdr-agents.ts";
-import { subjectMention, subjectRef } from "./review/review-attribution.ts";
-import { MANAGER_SEATS, decidedBy } from "./decided-by.ts";
-import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "./hold-label.ts";
+import { conditionHolds, declaredWaitsOf, hoursSince, waitItemOf, MANUAL_WAIT_HOURS } from "../wait-condition.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { IDLE_STATUSES } from "../claims/idle-claimant.ts";
+import { listingIsComplete } from "../herdr-agents.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
+import { MANAGER_SEATS, decidedBy } from "../decided-by.ts";
+import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../hold-label.ts";
 
-export type Wait = import("./wait-condition.ts").Wait;
-export type WaitFacts = import("./wait-condition.ts").WaitFacts;
-export type RefFact = import("./wait-condition.ts").RefFact;
+export type Wait = import("../wait-condition.ts").Wait;
+export type WaitFacts = import("../wait-condition.ts").WaitFacts;
+export type RefFact = import("../wait-condition.ts").RefFact;
 
-export { HOLD_PREFIX, holdersOf } from "./hold-label.ts";
+export { HOLD_PREFIX, holdersOf } from "../hold-label.ts";
 
 /**
  * IS THIS HELD PR STILL EXCUSED? The hold label alone does not say so: a hold is excused while a condition it names is
@@ -459,4 +459,4 @@ export function holdHolderKey({ pr, holder }: { pr: HeldPr; holder: string }): s
   return `${subjectRef(pr.repoKey, pr.number)}:${holder}:${pr.since ?? "undated"}`;
 }
 
-export { armabilityOf, REARM_LABEL, armVerdict, disarmVerdict } from "./auto-arm/arm-verdicts.ts";
+export { armabilityOf, REARM_LABEL, armVerdict, disarmVerdict } from "../auto-arm/arm-verdicts.ts";

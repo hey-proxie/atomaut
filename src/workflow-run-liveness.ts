@@ -9,7 +9,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { REPO } from "./project-identity.ts";
-import { gh, lookup, lookupRequiredContexts, lookupCheckRuns, checkReasons } from "./merge-guard.ts";
+import { gh, lookup, lookupRequiredContexts, lookupCheckRuns, checkReasons } from "./pulls/merge-guard.ts";
 import { rows } from "./plugins/rows.ts";
 
 export const EXIT = { TESTED: 0, NOT_TESTED: 1, CANNOT_TELL: 2 };

@@ -11,7 +11,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";
 import { declarationOf } from "./ticket-references.ts";
 import { CI_BODY_REPORTS } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../pr-open.ts";
+import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

@@ -120,7 +120,7 @@ async function sessionOf(argv: string[], env: NodeJS.ProcessEnv): Promise<string
 async function loadSeamModules() {
   const { stateEntryPath } = await import("./host-config.ts");
   const { homeProjectDeclaration } = await import("./project-config.ts");
-  const { ownsPr } = await import("./pr-ownership.ts");
+  const { ownsPr } = await import("./pulls/pr-ownership.ts");
   const { closedRefsOf } = await import("./board/board-truth-audit.ts");
   const { declaredRegionFiles, splitRegionEntry } = await import("./region-paths.ts");
   const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project-vocabulary.ts");

@@ -4,7 +4,7 @@
  */
 import { newestPerName } from "../newest-check-run.ts";
 import { reviewerSeat, subjectMention, subjectRef } from "../review/review-attribution.ts";
-import { armabilityOf } from "../pr-hold-state.ts";
+import { armabilityOf } from "../pulls/pr-hold-state.ts";
 import { sharedFileOrders } from "./shared-file-orders.ts";
 import { toOrchestrator, type OwnerlessAsk } from "./ownerless-asks.ts";
 import { equivalentHeads } from "../review/review-verdict.ts";

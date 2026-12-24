@@ -17,7 +17,7 @@ if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
   process.env.ATOMAUT_HOST = PROJECT_HOST;
 }
 const { closesMismatchReport } = await import("./closes-mismatch-check.ts");
-const { checkRegion } = await import("./pr-open.ts");
+const { checkRegion } = await import("./pulls/pr-open.ts");
 const { REPO } = await import("./project-identity.ts");
 const { extractClosesDeclaration } = await import("./acceptance-commands/acceptance-report-and-closure.ts");
 

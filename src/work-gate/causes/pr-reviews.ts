@@ -1,7 +1,7 @@
 import { patchIdOfDiff, evidenceHeads, refusalHeads, refusalLiftedAt } from "../../review/review-verdict.ts";
 import { newestPerName } from "../../newest-check-run.ts";
 import { subjectIdentity } from "../../review/review-attribution.ts";
-import { holdersOf } from "../../pr-hold-state.ts";
+import { holdersOf } from "../../pulls/pr-hold-state.ts";
 import { worktreeOwner } from "../../worktree-owner.ts";
 import { HOLD_RED_JOBS, reviewGateOf } from "../pr-orders/pr-gate-readings.ts";
 import { checkMarkersOf } from "../review-gate.ts";

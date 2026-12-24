@@ -2,8 +2,8 @@
 // no-token: none -- reads a host declaration written here
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardAccounts } from "./board/board-accounts.ts";
-import type { HostConfig } from "./host-config.ts";
+import { boardAccounts } from "../board/board-accounts.ts";
+import type { HostConfig } from "../host-config.ts";
 
 const app = (slug: string) => ({ mode: "github-apps", slug });
 

@@ -6,7 +6,7 @@ import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { HoldTargetRead } from "../plugins/contracts/code-host-rows-pullwork.ts";
 import { rows } from "../plugins/rows.ts";
-import type { PullRequestRef, RefFact } from "../pr-hold-state.ts";
+import type { PullRequestRef, RefFact } from "../pulls/pr-hold-state.ts";
 import { REPO } from "../project-identity.ts";
 
 /**

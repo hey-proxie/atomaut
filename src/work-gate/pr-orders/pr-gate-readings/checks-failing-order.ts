@@ -4,7 +4,7 @@
  */
 import { newestPerName } from "../../../newest-check-run.ts";
 import { blockingChecks, checksSettledGreen, conclusionOf } from "../../../ticket-mode/reviewer-gate/verdict-orders.ts";
-import { isHeldRed, isWaitingRed } from "../../../red-pr.ts";
+import { isHeldRed, isWaitingRed } from "../../../pulls/red-pr.ts";
 import { CONFLICT_STATE, conflictStateOf } from "../../pr-state.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { SESSION_PREFIX } from "../../../project-vocabulary.ts";

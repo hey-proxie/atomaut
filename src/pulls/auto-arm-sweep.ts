@@ -11,25 +11,25 @@
  * The blocker decider is `arm-pr`'s and is imported, since a second copy could disagree with it about order.
  * The entry guard compares real paths, since a bare `file://` comparison misreads a path with a space or a symlinked checkout.
  */
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { decideAndWarn, refusalBeforeArming, skipIfHeld } from "./auto-arm/sweep-decision.ts";
+import { decideAndWarn, refusalBeforeArming, skipIfHeld } from "../auto-arm/sweep-decision.ts";
 import { armedFromApi, armedReason, personHoldVerdict } from "./pr-armed-state.ts";
 import { outsideArmOn, runArmPr, EXIT as ARM_EXIT } from "./arm-pr.ts";
-import { delegates, trimmedRunOrOwn } from "./plugins/rows.ts";
-import { readyPullRequest } from "./ticket-port/outside-arm-calls.ts";
-import { attempt } from "./lib/attempt.ts";
-import { outsideArmVerdict } from "./auto-arm/outside-arm-verdict.ts";
-import type { OutsideArmPr, OutsideArmVerdict } from "./auto-arm/outside-arm-verdict.ts";
-import { armedMeanwhileLine, mergedMeanwhileLine, retryRead, sleepSync } from "./auto-arm/sweep-read-retries.ts";
+import { delegates, trimmedRunOrOwn } from "../plugins/rows.ts";
+import { readyPullRequest } from "../ticket-port/outside-arm-calls.ts";
+import { attempt } from "../lib/attempt.ts";
+import { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
+import type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
+import { armedMeanwhileLine, mergedMeanwhileLine, retryRead, sleepSync } from "../auto-arm/sweep-read-retries.ts";
 
 const reads = delegates("openPullRequestsQueryArgs", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
 
 export { armedFromApi };
-export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "./auto-arm/sweep-decision.ts";
-export { outsideArmVerdict } from "./auto-arm/outside-arm-verdict.ts";
-export type { OutsideArmPr, OutsideArmVerdict } from "./auto-arm/outside-arm-verdict.ts";
+export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "../auto-arm/sweep-decision.ts";
+export { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
+export type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
 
 /**
  * The exit codes are the contract: 0 means the queue is drained, with every skip reported; 1 means at least one PR could not be armed, and it is named; 2 means a lookup failed, which is inconclusive and never fine.
@@ -90,7 +90,7 @@ export function outsideArmPass({ repo, switchesPath, on = outsideArmOn(switchesP
 
 type OutsidePassInput = {
   repo: string; switchesPath: string; on?: boolean; prs?: OutsideArmPr[]; run?: (ghArgs: string[]) => string; log?: (line: string) => void;
-  lanes?: { lanes: import("./lane-ownership.ts").Lane[]; } | null;
+  lanes?: { lanes: import("../lane-ownership.ts").Lane[]; } | null;
   arm?: (number: number, say: (line: string) => void) => number;
 };
 

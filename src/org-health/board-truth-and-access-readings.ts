@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
 import { boardTruthTable } from "../board/board-truth-audit.ts";
 import { PARKED_LABEL, isItemWait, namedDoneWhens, parseWaits } from "../wait-condition.ts";
-import { holdersOf } from "../pr-hold-state.ts";
+import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { extractClosesDeclaration, closesReferences } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { homeProjectDeclaration } from "../project-config.ts";

@@ -1,7 +1,7 @@
 /**
  * What the outside home decides for one open pull request, from its policy fields and its armed state: a pure rule, with no read and no write.
  */
-import { armDecision } from "../arm-pr.ts";
+import { armDecision } from "../pulls/arm-pr.ts";
 
 /**
  * What a pull request is to the armer that runs beside the project's own arming job. `labels` are names or `{ name }` objects (`gh pr list --json labels` gives the second); `armed` is {@link armedFromApi}'s answer, read apart because `gh pr list` has no merge-queue field.

@@ -38,7 +38,7 @@ const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job
   "org-health.ts",
   "org-retro.ts",
   "work-gate/row-call-count-orders.ts",
-  "pr-hold-state.ts",
+  "pulls/pr-hold-state.ts",
   "work-tick-health.ts"]
   .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))].join("\n");
 

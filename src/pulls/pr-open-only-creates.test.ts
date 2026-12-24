@@ -9,16 +9,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PR_OPEN_ENV } from "./pr-open.ts";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 /** The status the stub exits with: nothing else here returns it, so it can only have come from the stub. */
 const STUB_EXIT = 7;
 /**
  * The wrapper refuses `gh pr create` unless `A11Y_PR_OPEN` is set, which `pr:open` sets on its own `gh` child: a raw create skips the session label, the `Acceptance:`/`Closes` check and the Region check.
  */
-const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
+const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
   const rendered = join(tmpDirForFile("pr-open-only-creates-render-"), "gh");
   writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });

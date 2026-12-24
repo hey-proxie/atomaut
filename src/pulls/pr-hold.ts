@@ -62,19 +62,19 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REARM_LABEL, HOLD_PREFIX, holdersOf } from "./pr-hold-state.ts";
-import { rows } from "./plugins/rows.ts";
-import { WAIT_MARKER } from "./wait-condition.ts";
-import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "./pr-hold/host-reads.ts";
-import { disarmAutoMerge, rearmAfterRelease, writeRawLabel } from "./pr-hold/auto-merge-steps.ts";
-import type { HeldPr } from "./pr-hold/host-reads.ts";
-import { idleTargetRefusal } from "./pr-hold/target-refusals.ts";
-import { EXIT, pullRequestOf, refuseAndExit, untilOf } from "./pr-hold/command-line.ts";
+import { rows } from "../plugins/rows.ts";
+import { WAIT_MARKER } from "../wait-condition.ts";
+import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "../pr-hold/host-reads.ts";
+import { disarmAutoMerge, rearmAfterRelease, writeRawLabel } from "../pr-hold/auto-merge-steps.ts";
+import type { HeldPr } from "../pr-hold/host-reads.ts";
+import { idleTargetRefusal } from "../pr-hold/target-refusals.ts";
+import { EXIT, pullRequestOf, refuseAndExit, untilOf } from "../pr-hold/command-line.ts";
 
-export type { HeldPr } from "./pr-hold/host-reads.ts";
-export { prLabels } from "./pr-hold/host-reads.ts";
-export { holdRepository } from "./pr-hold/command-line.ts";
+export type { HeldPr } from "../pr-hold/host-reads.ts";
+export { prLabels } from "../pr-hold/host-reads.ts";
+export { holdRepository } from "../pr-hold/command-line.ts";
 
 const KNOWN_FLAGS = ["--session=", "--release", "--steal", "--until=", "--repo-key="];
 

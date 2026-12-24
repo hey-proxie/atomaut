@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { familyMember, SPARE_FAMILIES } from "../../arm-pr.ts";
+import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr.ts";
 import { blastTail } from "../../blast-tail.ts";
 import type { BlockingRecord } from "../../blocking-impact.ts";
 import { escalationNote } from "../../engineer-escalation.ts";
@@ -83,7 +83,7 @@ export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim 
 
 type AddressedOptions = LaunchFacts & {
   spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; blocking?: BlockingRecord | null; now?: number; model?: string;
-  families?: readonly import("../../arm-pr.ts").SpareFamily[]; briefRole?: string;
+  families?: readonly import("../../pulls/arm-pr.ts").SpareFamily[]; briefRole?: string;
 };
 
 /**
@@ -246,7 +246,7 @@ export function contextSentence(context: string | undefined) {
  * @param engineers the engineer roles
  * @param families the spare-instance families
  */
-export function engineerBriefLine(label: string, engineers: string[], families: readonly import("../../arm-pr.ts").SpareFamily[]) {
+export function engineerBriefLine(label: string, engineers: string[], families: readonly import("../../pulls/arm-pr.ts").SpareFamily[]) {
   if (!engineers.includes(label) && familyMember(label, families) === null) return "";
   return `${engineerBriefSentenceOfHome()}\n\n`;
 }

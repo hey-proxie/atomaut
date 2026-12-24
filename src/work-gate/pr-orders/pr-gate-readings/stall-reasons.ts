@@ -1,7 +1,7 @@
 /**
  * The total classifier of why a pull request is not merging (`STALL_REASON`), and the cause each non-conflict reason is filed under.
  */
-import { armabilityOf } from "../../../pr-hold-state.ts";
+import { armabilityOf } from "../../../pulls/pr-hold-state.ts";
 import { labelsOf } from "../../vocabulary.ts";
 import { conflictStateOf, CONFLICT_STATE, reviewStateOf, BLOCKING_REVIEW_STATES } from "../../pr-state.ts";
 import { awaitingEvidence } from "../../causes/pr-reviews.ts";

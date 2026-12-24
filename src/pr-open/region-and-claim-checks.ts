@@ -6,7 +6,7 @@ import { messageOf, flagAfter } from "./invocation-args.ts";
 import { defaultGit } from "./git-and-row-reads.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { declaredRegionFiles, splitRegionEntry } from "../region-paths.ts";
-import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pr-open-region.ts";
+import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pulls/pr-open-region.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
 import { statedRepository } from "../row-file/issue-body-and-region-checks.ts";
 import { REPO } from "../project-identity.ts";

@@ -8,7 +8,7 @@
  */
 import type { ReviewState } from "../plugins/contracts/code-host.ts";
 import { newestPerName, withoutSupersededRuns } from "../newest-check-run.ts";
-import { brokenChecks } from "../red-pr.ts";
+import { brokenChecks } from "../pulls/red-pr.ts";
 
 /** Settled green, or not, with why. */
 export type CheckVerdict = Readonly<{ green: true }> | Readonly<{ green: false; reason: string }>;

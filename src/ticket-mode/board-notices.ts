@@ -9,7 +9,7 @@
 /** The first words of the board's own record (`src/work-gate/`). */
 const BOARD_RECORD = "**work-gate, ";
 
-/** The marker of the comment that says why a pull request is not armed (`src/arm-pr.ts`, `src/cross-repo-red.ts`). */
+/** The marker of the comment that says why a pull request is not armed (`src/pulls/arm-pr.ts`, `src/pulls/cross-repo-red.ts`). */
 const NOT_ARMED = "<!-- arm-refused:";
 
 const LEADING_HTML_COMMENTS = /^(?:<!--[\s\S]*?-->\s*)*/;

@@ -11,7 +11,7 @@ import { OWNERLESS_ASK_FLAG, OWNERLESS_ASK_SESSION } from "../work-gate/pr-order
 import { ownerOfPr } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { ownerlessAskFlagOn } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { FLAG_REGISTRY } from "../machinery-flag.ts";
-import { DEPENDENCY_BOT_LOGIN } from "../dependency-bot-login.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { MACHINERY_SIGNALS } from "../org-health/hold-and-rerun-readings.ts";
 import { UNQUEUED_MINUTES, machineryValues } from "../org-health.ts";
 import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState } from "../org-health/fleet-build-readings.ts";

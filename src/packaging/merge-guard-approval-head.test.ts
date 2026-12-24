@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approvalHeadReasons, latestApprovals } from "../merge-guard/approval-head-rule.ts";
-import { mergeSafetyVerdict } from "../merge-guard.ts";
+import { mergeSafetyVerdict } from "../pulls/merge-guard.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 
 const APPROVED_SHA = "aaaaaaaaaaaa";

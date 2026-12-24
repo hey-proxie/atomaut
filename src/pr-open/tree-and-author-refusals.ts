@@ -11,7 +11,7 @@ import { homeProjectDeclaration } from "../project-config.ts";
 import { REPO } from "../project-identity.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { INTERACTIVE_SESSION } from "../worktree-owner.ts";
-import { isLiveSession } from "../arm-pr.ts";
+import { isLiveSession } from "../pulls/arm-pr.ts";
 import { laneAuthorshipRefusal, loadLanes, reviewOnlyPathsIn } from "../lane-ownership.ts";
 
 /**

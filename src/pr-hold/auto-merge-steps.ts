@@ -4,7 +4,7 @@
  */
 import type { AutoMergeRead } from "../plugins/contracts/code-host-rows-pullwork.ts";
 import { rows } from "../plugins/rows.ts";
-import { armVerdict, disarmVerdict, REARM_LABEL } from "../pr-hold-state.ts";
+import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
 import { EXIT } from "./command-line.ts";
 import { aimedIfKeyed, hostRun, mention, readAutoMerge } from "./host-reads.ts";
 import type { HeldPr } from "./host-reads.ts";

@@ -5,7 +5,7 @@ import { REPO_CHECKOUT } from "../reads.ts";
 import { HOUR_MS, labelsOf } from "../vocabulary.ts";
 import { fleetBatchRows } from "../causes/rows-fleet-batch.ts";
 import { partitionUnclaimed } from "../causes/rows-claims.ts";
-import { familyNumber } from "../../arm-pr.ts";
+import { familyNumber } from "../../pulls/arm-pr.ts";
 import { idleWithOpenRowsReading } from "../../idle-with-open-rows.ts";
 import { roleBriefPath } from "../../project-roles.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";

@@ -2,8 +2,8 @@
 // no-token: gh -- pure: `withPrOwners`, `ownerOfPr` and `unresolvedOwnerEvents` over in-memory rows and pull requests; nothing here reaches `gh`, `git` or the network
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withPrOwners } from "./work-gate/pr-owners.ts";
-import { ownerOfPr } from "./work-gate/pr-orders/pr-gate-readings.ts";
+import { withPrOwners } from "../work-gate/pr-owners.ts";
+import { ownerOfPr } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { unresolvedOwnerEvents } from "./pr-ownership.ts";
 
 const row = (number: number, ...labels: string[]) => ({ number, labels: labels.map((name) => ({ name })) });

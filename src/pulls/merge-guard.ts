@@ -11,30 +11,30 @@
  */
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { REPO } from "./project-identity.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+import { REPO } from "../project-identity.ts";
 
-import { reasonKind } from "./merge-guard/reason-kind.ts";
-import { delegates } from "./plugins/rows.ts";
-import { type TestsFirstFacts } from "./ticket-port/tests-first-reads.ts";
+import { reasonKind } from "../merge-guard/reason-kind.ts";
+import { delegates } from "../plugins/rows.ts";
+import { type TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 import { gh, lookup, lookupRequiredContexts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues,
   lookupApprovalFacts }
-  from "./merge-guard/lookups.ts";
-import { baseReason } from "./merge-guard/base-rule.ts";
-import { headTipMismatchReason } from "./merge-guard/head-tip-rule.ts";
-import { SATISFIED, checkReasons } from "./merge-guard/checks-rule.ts";
-import { stalenessReason } from "./merge-guard/staleness-rule.ts";
-import { ancestryReason } from "./merge-guard/ancestry-rule.ts";
+  from "../merge-guard/lookups.ts";
+import { baseReason } from "../merge-guard/base-rule.ts";
+import { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
+import { SATISFIED, checkReasons } from "../merge-guard/checks-rule.ts";
+import { stalenessReason } from "../merge-guard/staleness-rule.ts";
+import { ancestryReason } from "../merge-guard/ancestry-rule.ts";
 import {
   closingClaimReasons, claimedCloseCoveredBy, applyAllowClaimedClose,
-} from "./merge-guard/claimed-row-rule.ts";
-import { prHoldReasons } from "./merge-guard/pr-hold-rule.ts";
-import { approvalHeadReasons, type ApprovalFacts } from "./merge-guard/approval-head-rule.ts";
-import { racesAnArmedMerge, lookupArmedPrStatus } from "./merge-guard/armed-race-rule.ts";
+} from "../merge-guard/claimed-row-rule.ts";
+import { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
+import { approvalHeadReasons, type ApprovalFacts } from "../merge-guard/approval-head-rule.ts";
+import { racesAnArmedMerge, lookupArmedPrStatus } from "../merge-guard/armed-race-rule.ts";
 import {
   appendJsonl, gitCommonDir, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor,
   realOutcomeFor, reconcile,
-} from "./merge-guard/reconciliation.ts";
+} from "../merge-guard/reconciliation.ts";
 
 const reads = delegates("pullForCiGate", "pullForGuard", "mainTipDateOf", "behindByOf", "pullOutcomeOf");
 
@@ -50,7 +50,7 @@ export {
 
 import {
   EXIT, testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict,
-} from "./merge-guard/safety-verdict.ts";
+} from "../merge-guard/safety-verdict.ts";
 export { testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict };
 export type { TestsFirstFacts };
 

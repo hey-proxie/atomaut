@@ -3,7 +3,7 @@
  */
 import { MAX_ROW_ORDERS_PER_TICK } from "../vocabulary.ts";
 import { defaultRun, repoNow, forgetReads } from "../reads/read-memo-and-exit.ts";
-import { holdExcused } from "../../pr-hold-state.ts";
+import { holdExcused } from "../../pulls/pr-hold-state.ts";
 import { subjectRef, subjectMention } from "../../review/review-attribution.ts";
 import { readReleaseFacts, registryDistTags, remoteTagExists, umbrellaEdges } from "../held-on-satisfied-orders.ts";
 import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, liftableHolds } from "../../wait-condition.ts";
@@ -96,7 +96,7 @@ export function releaseHoldViaModule(number: number, session: string, repoKey?: 
   return result.status === 0;
 }
 
-const PR_HOLD_ENTRY = fileURLToPath(new URL("../../pr-hold.ts", import.meta.url));
+const PR_HOLD_ENTRY = fileURLToPath(new URL("../../pulls/pr-hold.ts", import.meta.url));
 
 /**
  * agent-org#1209 (read step): WHICH STALE WAITS THE GATE MAY LIFT, from the wait read alone. Nothing is released here, so a rehearsal that reads tells nothing

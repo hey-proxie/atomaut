@@ -1,10 +1,10 @@
 /**
  * Must load under a bare `actions/checkout`: both arming doors run there, and the code host is loaded by `require` from the checkout's own `plugins/github` (`src/plugins/code-host-slot.ts`), which needs no install and no build.
  */
-import { delegate, delegates } from "./plugins/rows.ts";
-import { boardAccounts } from "./board/board-accounts.ts";
-import { personHoldOf, personHoldWords } from "./person-hold.ts";
-import type { QueueEjection } from "./plugins/contracts/code-host-rows.ts";
+import { delegate, delegates } from "../plugins/rows.ts";
+import { boardAccounts } from "../board/board-accounts.ts";
+import { personHoldOf, personHoldWords } from "../person-hold.ts";
+import type { QueueEjection } from "../plugins/contracts/code-host-rows.ts";
 
 /**
  * The rule for whether a pull request is armed lives in `plugins/github/rows/pulls/armed-state.ts`, behind the code host's `rows`, because it is GitHub's language. These names are kept so `arm-pr.ts`, `auto-arm-sweep.ts`, `approved-unqueued.ts` and `queue-table.ts` ask one definition; `auto-arm-sweep.ts` re-exports `armedFromApi` because `work-gate.ts` reads it from there.

@@ -4,7 +4,7 @@ import { waitingOn, todayIso } from "../waiting-condition.ts";
 import { LS_REMOTE_ARGS, rowBranchesInListing } from "../row-claim/row-branch-rule.ts";
 import { stateEntryPath } from "../host-config.ts";
 import { webhookMode } from "./event-gate.ts";
-import { armedFromApi, openPullRequestsQueryArgs } from "../auto-arm-sweep.ts";
+import { armedFromApi, openPullRequestsQueryArgs } from "../pulls/auto-arm-sweep.ts";
 import { rows } from "../plugins/rows.ts";
 import { herdrRun as herdrProbe } from "../herdr-agents.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";

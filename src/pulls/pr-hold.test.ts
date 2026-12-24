@@ -12,10 +12,10 @@ import {
   declarationExcusesHold, escalationSeatFor, holdHolderKey, holderOrdersOf, holderStep, HOLD_HOLDER_CAUSE, HOLDER_ESCALATE_MINUTES, HOLDER_IDLE_MINUTES,
   type HolderDeclaration, type HolderMemory,
 } from "./pr-hold-state.ts";
-import { WAIT_MARKER } from "./wait-condition.ts";
-import { HOLD_HOLDERS_FILE, holdHolderOrdersNow } from "./work-gate/causes/pr-holds.ts";
-import { workGateSource } from "./lib/work-gate-source.ts";
-import { holdOverFake, type HoldPull } from "./plugins/fakes/pr-hold-cli.test.support.ts";
+import { WAIT_MARKER } from "../wait-condition.ts";
+import { HOLD_HOLDERS_FILE, holdHolderOrdersNow } from "../work-gate/causes/pr-holds.ts";
+import { workGateSource } from "../lib/work-gate-source.ts";
+import { holdOverFake, type HoldPull } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 
 const MINUTE = 60_000;
 const HELD_AT = Date.parse("2026-10-11T08:00:00Z");

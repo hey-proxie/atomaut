@@ -34,7 +34,7 @@ import { GENERIC_LEAK_PATTERNS, allLeaksIn, leakPatterns, leakRefusalReason } fr
 import { homeProjectDeclaration } from "../project-config.ts";
 import { fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
-import { checkBody } from "../pr-open.ts";
+import { checkBody } from "../pulls/pr-open.ts";
 import { editRefusal, editComment, digest } from "../tracker-comment.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

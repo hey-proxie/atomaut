@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { roleBriefPath } from "../../project-roles.ts";
-import { familyMember } from "../../arm-pr.ts";
+import { familyMember } from "../../pulls/arm-pr.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { WAKEABLE, type SpareInstance } from "../exit-and-limits.ts";
 

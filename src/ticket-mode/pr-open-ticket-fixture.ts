@@ -4,7 +4,7 @@
 import { acceptanceFileForBranch } from "../acceptance-file.ts";
 import { REPO } from "../project-identity.ts";
 import { DEFAULT_KEYWORDS } from "./source.ts";
-import { main } from "../pr-open.ts";
+import { main } from "../pulls/pr-open.ts";
 import type { TicketContext } from "./pr-open-ticket.ts";
 
 export const KEY = "A11-74";

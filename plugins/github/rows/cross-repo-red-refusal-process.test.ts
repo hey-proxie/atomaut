@@ -14,10 +14,10 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { crossRepoRedMarker } from "../../../src/cross-repo-red.ts";
+import { crossRepoRedMarker } from "../../../src/pulls/cross-repo-red.ts";
 import { BODY, FILES, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from "../../../src/packaging/fixtures/cross-repo-red-world.ts";
 
-const SWEEP = fileURLToPath(new URL("../../../src/auto-arm-sweep.ts", import.meta.url));
+const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
 
 /**
  * The real sweep over ONE open lab PR (#81), a fake `gh` answering from its arguments.

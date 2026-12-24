@@ -14,7 +14,7 @@ import { resolve } from "node:path";
 import { moveProjectStatus } from "./row-claim/claim-project-status.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project-identity.ts";
-import { readTestsFirstFlag } from "./merge-guard.ts";
+import { readTestsFirstFlag } from "./pulls/merge-guard.ts";
 import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import { scopeHash } from "./claims/claim-scope.ts";
 import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";

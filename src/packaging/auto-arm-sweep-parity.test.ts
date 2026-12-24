@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { sweepDecision } from "../auto-arm-sweep.ts";
+import { sweepDecision } from "../pulls/auto-arm-sweep.ts";
 import { PARITY, parityOwner } from "../review/review-attribution.ts";
 
 const pr = (over: Partial<{ labels: string[]; checkRunCount: number }> = {}) =>

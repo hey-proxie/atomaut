@@ -6,7 +6,7 @@
  */
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { main, EXIT_NOTHING_SENT } from "../pr-open.ts";
+import { main, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { claimRecordComment } from "../row-claim.ts";
 import { REPO } from "../project-identity.ts";
 import { homeProjectDeclaration } from "../project-config.ts";

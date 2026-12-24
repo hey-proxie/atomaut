@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { diffBaseOf } from "../pr-open.ts";
+import { diffBaseOf } from "../pulls/pr-open.ts";
 import { isTicketOnlyHost } from "../project-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { DEFAULT_KEYWORDS } from "./source.ts";

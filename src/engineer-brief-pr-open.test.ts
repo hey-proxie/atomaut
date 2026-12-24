@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "./project-config.ts";
-import { labelAfterCreate, ownerOfPr, rowOwnerLabel, sendToGitHub } from "./pr-open.ts";
+import { labelAfterCreate, ownerOfPr, rowOwnerLabel, sendToGitHub } from "./pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 

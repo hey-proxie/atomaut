@@ -2,10 +2,10 @@
 import { READS_OUTSIDE, touchesDiff } from "../../ci-failure-class.ts";
 import { UNQUEUED_MINUTES } from "../../org-health.ts";
 import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
-import { ejectionQueryArgs, queueEjectionOf } from "../../pr-armed-state.ts";
+import { ejectionQueryArgs, queueEjectionOf } from "../../pulls/pr-armed-state.ts";
 import { summarizeTestLog, testIdentity } from "../../parent-recheck-summary.ts";
 import { TRACKER } from "../../ticket-port/github-adapter.ts";
-import { armedAlready, blockerVerdict } from "../../arm-pr.ts";
+import { armedAlready, blockerVerdict } from "../../pulls/arm-pr.ts";
 import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { type ArmingPort, MS_PER_MINUTE } from "../vocabulary.ts";

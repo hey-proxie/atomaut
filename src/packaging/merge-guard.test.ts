@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { mergeReadiness, mergeSafetyVerdict } from "../merge-guard.ts";
+import { mergeReadiness, mergeSafetyVerdict } from "../pulls/merge-guard.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 import { LIVE_SHAPE } from "./check-run-fixtures.ts";
 
@@ -206,7 +206,7 @@ test("mergeSafetyVerdict: THE #262 REGRESSION -- closing a row THIS PR's own aut
 
 test("no file in the merge-guard tree reads mergeStateStatus, not even to cross-check", () => {
   const files = [
-    "../merge-guard.ts",
+    "../pulls/merge-guard.ts",
     "../merge-guard/base-rule.ts",
     "../merge-guard/head-tip-rule.ts",
     "../merge-guard/checks-rule.ts",
@@ -233,7 +233,7 @@ function assertNeverReadsMergeStateStatus(file: string) {
 }
 
 test("both real behindBy fetches are oriented main...head, never the reverse (#188)", () => {
-  for (const file of ["../merge-guard.ts", "../merge-guard/armed-race-rule.ts"]) assertBehindByAsksForThisHead(file);
+  for (const file of ["../pulls/merge-guard.ts", "../merge-guard/armed-race-rule.ts"]) assertBehindByAsksForThisHead(file);
   const plugin = readFileSync(new URL("../../plugins/github/rows/pulls/merge-guard-reads.ts", import.meta.url), "utf8");
   assert.match(plugin, /compare\/main\.\.\.\$\{head\}/,
     "behindByOf must ask GitHub how far main is ahead of this head, not the reverse");

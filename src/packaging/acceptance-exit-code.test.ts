@@ -241,7 +241,7 @@ const asAddedFile = (body: string) => {
 };
 
 test("pr:open refuses a whole-suite acceptance line at open time, through the SAME report CI runs", async () => {
-  const { checkBody } = await import("../pr-open.ts");
+  const { checkBody } = await import("../pulls/pr-open.ts");
   const wholeSuite = "Acceptance: npm test\n\nCloses: none — a reason";
   const refused = inProjectWithTestScript(() => checkBody(wholeSuite, { run: () => 0, ...asAddedFile(wholeSuite) }));
   assert.equal(refused.ok, false);

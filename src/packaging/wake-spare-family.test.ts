@@ -18,9 +18,9 @@ import { endFinishedSpares } from "../wake/ci-class-and-spares.ts";
 import { readSpareCycles } from "../wake/session-endings.ts";
 import { consecutiveClean } from "../wake/release-line-and-seats.ts";
 import { isLiveSession, familyNumber, unknownSessionLabels, labelArmedPr, LIVE_SESSIONS, SPARE_FAMILIES }
-  from "../arm-pr.ts";
+  from "../pulls/arm-pr.ts";
 import { laneReason, runnerReason } from "../row-claim/runner-rule.ts";
-import { labelAfterCreate } from "../pr-open.ts";
+import { labelAfterCreate } from "../pulls/pr-open.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

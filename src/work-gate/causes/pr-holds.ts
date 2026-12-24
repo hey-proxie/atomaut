@@ -1,4 +1,4 @@
-import { holdersOf, holderOrdersOf } from "../../pr-hold-state.ts";
+import { holdersOf, holderOrdersOf } from "../../pulls/pr-hold-state.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { WORKER_STATE_DIR, readDeclarations } from "../../worker-state.ts";

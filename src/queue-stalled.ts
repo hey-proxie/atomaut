@@ -7,7 +7,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { outsideArmOn } from "./arm-pr.ts";
+import { outsideArmOn } from "./pulls/arm-pr.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";

@@ -24,7 +24,7 @@ import { perPullRequestOrders } from "../work-gate/pr-orders.ts";
 import { deliver } from "../wake/fyi-queue.ts";
 import { spawnInvocation, reviewerEnvironment } from "../wake/pull-request-spawn-orders.ts";
 import { postOutsideVerdictsOf } from "../wake/fyi-delivery-and-limits.ts";
-import { DEPENDENCY_BOT_LOGIN } from "../dependency-bot-login.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { testEach } from "../lib/test-each.ts";

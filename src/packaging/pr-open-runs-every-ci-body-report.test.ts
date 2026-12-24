@@ -16,7 +16,7 @@
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { CI_BODY_REPORTS, runCiBodyReports, mutationRecordReport, measuredSectionReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { checkBody, main, EXIT_NOTHING_SENT } from "../pr-open.ts";
+import { checkBody, main, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { COMMANDS, FIXED_ARGS } from "../commands.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -122,7 +122,7 @@ test("#3209 (3): neither `checkBody` nor the CLI entry spells its own list of re
   const { readFileSync } = await import("node:fs");
   const strip = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8")
     .split("\n").filter((line) => !/^\s*(?:\/\/|\*|\/\*\*)/.test(line)).join("\n");
-  const prOpen = strip("../pr-open.ts");
+  const prOpen = strip("../pulls/pr-open.ts");
   const reports = ["acceptanceReport", "closesDeclarationReport", "mutationRecordReport", "measuredSectionReport", "defectClassReport"];
   for (const name of reports) {
     assert.ok(!prOpen.includes(`${name}(`), `pr-open.ts calls ${name} itself, a second spelling of the list`);

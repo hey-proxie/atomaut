@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { LIVE_SESSIONS, RETIRED_SESSIONS, isLiveSession } from "../arm-pr.ts";
+import { LIVE_SESSIONS, RETIRED_SESSIONS, isLiveSession } from "../pulls/arm-pr.ts";
 
 /**
  * The finite lists are the only source here: a family label comes and goes with its process, so `every classified label exists` cannot hold of an unbounded set.

@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { prLabels } from "./pr-hold.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakePull } from "./plugins/fakes/code-host-pulls.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 
 let host = createFakeCodeHost();
 beforeEach(() => { host = createFakeCodeHost(); substituteCodeHost(host); });

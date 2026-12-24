@@ -10,14 +10,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { declaredRegionFiles } from "../region-paths.ts";
 import { main, checkRegion, outsideRegionDeclarations, standingAgainstRegion, REGION_EXEMPT, EXIT_NOTHING_SENT }
-  from "../pr-open.ts";
+  from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
-const PR_OPEN_SOURCE = readFileSync(fileURLToPath(new URL("../pr-open.ts", import.meta.url)), "utf8");
+const PR_OPEN_SOURCE = readFileSync(fileURLToPath(new URL("../pulls/pr-open.ts", import.meta.url)), "utf8");
 const PR_OPEN_MODULES = new URL("../pr-open/", import.meta.url);
 const PR_OPEN_MODULE_SOURCES = readdirSync(PR_OPEN_MODULES).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => readFileSync(new URL(name, PR_OPEN_MODULES), "utf8"));
 /** `pr-open.ts` and every module split out of it. */

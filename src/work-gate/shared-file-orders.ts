@@ -3,7 +3,7 @@
  */
 import { createHash } from "node:crypto";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
-import { holdersOf } from "../pr-hold-state.ts";
+import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { isAcceptancePath } from "../acceptance-file.ts";
 import { waitItemOf, declaredWaitsOf } from "../wait-condition.ts";

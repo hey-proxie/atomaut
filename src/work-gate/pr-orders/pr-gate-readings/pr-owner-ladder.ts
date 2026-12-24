@@ -3,7 +3,7 @@
  */
 import { SESSION_PREFIX } from "../../../project-vocabulary.ts";
 import { AUTOMATION_WRITER_LOGIN, CHAIRMAN_LOGINS } from "../../../review/review-trust.ts";
-import { DEPENDENCY_BOT_LOGIN } from "../../../dependency-bot-login.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../../../pulls/dependency-bot-login.ts";
 import { sessionOf } from "../../vocabulary.ts";
 
 /**

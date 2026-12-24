@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { readFileSync } from "node:fs";
-import { refusalFor, wantedPrNumber, orphanedCommitsFrom, runMergeQueue, EXIT } from "../merge-queue.ts";
+import { refusalFor, wantedPrNumber, orphanedCommitsFrom, runMergeQueue, EXIT } from "../pulls/merge-queue.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
@@ -57,25 +57,25 @@ test("a draft is held, whatever its checks say", () => {
 });
 
 test("--merge=<n> (equals form) is read, not silently dropped to list mode", () => {
-  assert.equal(wantedPrNumber(["node", "merge-queue.ts", "--merge=156"]), "156");
+  assert.equal(wantedPrNumber(["node", "pulls/merge-queue.ts", "--merge=156"]), "156");
 });
 
 test("--merge <n> (space form) still works — the fix must not break the shape that already worked", () => {
-  assert.equal(wantedPrNumber(["node", "merge-queue.ts", "--merge", "156"]), "156");
+  assert.equal(wantedPrNumber(["node", "pulls/merge-queue.ts", "--merge", "156"]), "156");
 });
 
 test("both shapes produce the IDENTICAL wanted value for the same PR", () => {
-  const equals = wantedPrNumber(["node", "merge-queue.ts", "--merge=156"]);
-  const space = wantedPrNumber(["node", "merge-queue.ts", "--merge", "156"]);
+  const equals = wantedPrNumber(["node", "pulls/merge-queue.ts", "--merge=156"]);
+  const space = wantedPrNumber(["node", "pulls/merge-queue.ts", "--merge", "156"]);
   assert.equal(equals, space);
 });
 
 test("no --merge flag at all means list mode, not a crash", () => {
-  assert.equal(wantedPrNumber(["node", "merge-queue.ts"]), null);
+  assert.equal(wantedPrNumber(["node", "pulls/merge-queue.ts"]), null);
 });
 
 test("--merge as the last argument, with nothing after it, is null rather than a stray flag string", () => {
-  assert.equal(wantedPrNumber(["node", "merge-queue.ts", "--merge"]), null);
+  assert.equal(wantedPrNumber(["node", "pulls/merge-queue.ts", "--merge"]), null);
 });
 
 test("orphanedCommitsFrom: ahead_by 0 after a merge means the branch was fully absorbed", () => {
@@ -167,7 +167,7 @@ function queue({ appendFails = false } = {}) {
   const out: string[] = [];
   const err: string[] = [];
   const appended: string[] = [];
-  const code = runMergeQueue({ argv: ["node", "merge-queue.ts", "--merge", "77"],
+  const code = runMergeQueue({ argv: ["node", "pulls/merge-queue.ts", "--merge", "77"],
     logPath: () => "/tmp/orphaned-branch-log.jsonl",
     append: (_path: string, data: string) => { if (appendFails) throw new Error("EROFS: read-only file system"); appended.push(data); },
     out: (text: string) => { out.push(text); }, err: (text: string) => { err.push(text); } });
@@ -246,7 +246,7 @@ test("#1482 CONTROL: a merge that itself fails still throws -- nothing landed, a
 function runWith(argv: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = runMergeQueue({ argv: ["node", "merge-queue.ts", ...argv], logPath: () => "/tmp/x", append: () => undefined, out: (text) => { out.push(text); }, err: (text) => { err.push(text); } });
+  const code = runMergeQueue({ argv: ["node", "pulls/merge-queue.ts", ...argv], logPath: () => "/tmp/x", append: () => undefined, out: (text) => { out.push(text); }, err: (text) => { err.push(text); } });
   return { code, out: out.join(""), err: err.join("") };
 }
 
@@ -276,6 +276,6 @@ test("--merge <n> names a pull request that is not open: NOT_MERGEABLE, and noth
 
 test("#1482: the block above EXIT documents every exit code, the merged-then-failed code included", () => {
   assert.deepEqual(EXIT, { DONE: 0, NOT_MERGEABLE: 1, CANNOT_TELL: 2, MERGED_THEN_STEP_FAILED: 3 });
-  const block = readFileSync(new URL("../merge-queue.ts", import.meta.url), "utf8").split("export const EXIT")[0].split("/**").at(-1) ?? "";
+  const block = readFileSync(new URL("../pulls/merge-queue.ts", import.meta.url), "utf8").split("export const EXIT")[0].split("/**").at(-1) ?? "";
   for (const code of Object.values(EXIT)) assert.match(block, new RegExp(`\\*\\s+${code}\\s{2}\\S`), `the block documents ${code}`);
 });

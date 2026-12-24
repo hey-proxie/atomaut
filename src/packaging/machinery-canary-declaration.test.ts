@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXIT_NOTHING_SENT, machineryDeclarationProblems, machineryFilesIn, machineryRefusal, main } from "../pr-open.ts";
+import { EXIT_NOTHING_SENT, machineryDeclarationProblems, machineryFilesIn, machineryRefusal, main } from "../pulls/pr-open.ts";
 
 const ACCEPTANCE_FILE = ".acceptance/agent~x.md";
 const WHOLE = ["Acceptance: node -e \"process.exit(0)\"", "Closes: none — a test", "Flag: claim-offer-order", "Health-signals: claims-refused, wakes-held", "Revert: turn the flag off, or revert this PR"].join("\n\n");
@@ -32,8 +32,8 @@ test("#5100 (4b) THE DECLARATION'S EDGES: `Flag: none` needs a reason, signals c
   assert.match(machineryDeclarationProblems(WHOLE.replace("claims-refused, wakes-held", "claims-refused, wakes-held, blind-ticks, release-failures"))[0], /names 4/);
 
   assert.deepEqual(machineryFilesIn(["src/work-gate.test.ts", "docs/a.md", ".changeset/x.md", ".acceptance/a.md", "src/packaging/machinery-canary.test.ts"]), [], "tests, docs, changesets and acceptance records are not machinery");
-  assert.deepEqual(machineryFilesIn(["src/work-gate/org-health.ts", "src/claim-offer.ts", "src/wake.ts", "src/arm-pr.ts", "src/release-pr.ts"]).length, 5);
-  assert.deepEqual(machineryFilesIn(["src/org-health.ts", "src/pr-open.ts", "src/org-health-release-failed.test.ts", "src/pr-open.test.ts", "src/org-health-other.ts"]), ["src/org-health.ts", "src/pr-open.ts"],
+  assert.deepEqual(machineryFilesIn(["src/work-gate/org-health.ts", "src/claim-offer.ts", "src/wake.ts", "src/pulls/arm-pr.ts", "src/release-pr.ts"]).length, 5);
+  assert.deepEqual(machineryFilesIn(["src/org-health.ts", "src/pulls/pr-open.ts", "src/org-health-release-failed.test.ts", "src/pulls/pr-open.test.ts", "src/org-health-other.ts"]), ["src/org-health.ts", "src/pulls/pr-open.ts"],
     "the canary and its own enforcement are machinery (their tests are not, and a sibling that merely shares the prefix is not)");
   assert.deepEqual(machineryFilesIn(["src/lib/diff-base.ts"]), ["src/lib/diff-base.ts"], "the base the enforcement reads its diff against is part of it, though it lives outside pr-open.ts (HEY-131)");
   assert.match(String(machineryRefusal({ ok: true, files: ["src/org-health.ts"] }, "no lines at all")), /Flag:/, "a change to the canary itself opens with the three lines, as any machinery change does");

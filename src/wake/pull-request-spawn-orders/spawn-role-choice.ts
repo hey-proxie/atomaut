@@ -3,7 +3,7 @@
  */
 import { ONE_SHOT_SPAWN_CAUSES } from "../../orchestrator-one-shot.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES } from "../../ceo-one-shot.ts";
-import { SPARE_FAMILIES, familyMember } from "../../arm-pr.ts";
+import { SPARE_FAMILIES, familyMember } from "../../pulls/arm-pr.ts";
 import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, pullRequestOfOrder, rowMention, type RowRef } from "../exit-and-limits.ts";
 import { rowRefOfOrder } from "./order-row-ref.ts";
 

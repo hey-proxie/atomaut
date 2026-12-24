@@ -10,11 +10,11 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { gitCommonDir } from "./merge-guard.ts";
-import { delegates } from "./plugins/rows.ts";
-import { REPO } from "./project-identity.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { newestPerName } from "./newest-check-run.ts";
-import type { QueuePull } from "./plugins/contracts/code-host-rows.ts";
+import { delegates } from "../plugins/rows.ts";
+import { REPO } from "../project-identity.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { newestPerName } from "../newest-check-run.ts";
+import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";
 
 /**
  * The exit codes. 2 is not 0, since "could not ask" and "asked and found nothing" are never one answer, and 3 is not 1, since that pull request did merge.

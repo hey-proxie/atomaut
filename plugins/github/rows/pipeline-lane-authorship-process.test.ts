@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SWEEP_WAIT_ENV } from "../../../src/auto-arm-sweep.ts";
+import { SWEEP_WAIT_ENV } from "../../../src/pulls/auto-arm-sweep.ts";
 
 const LEADS = "a11ign-ai-leads";
 const WORKERS = "a11ign-ai-workers";
@@ -32,7 +32,7 @@ const LANES = { lanes: [PIPELINE] };
 /**
  * The sweep program the test runs as a process. It asks the same predicate as `arm-pr`, or arm-pr's refusal is undone one job later.
  */
-const SWEEP =fileURLToPath(new URL("../../../src/auto-arm-sweep.ts", import.meta.url));
+const SWEEP =fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
 const FIXTURE_PROJECT = fileURLToPath(new URL("../../../src/packaging/fixtures/host-project-paths/project", import.meta.url));
 
 /**

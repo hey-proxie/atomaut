@@ -2,13 +2,13 @@
 /** Never use a top-level `await` here: main imports work-gate.ts, which imports this module, and a module awaiting its own importer never settles. */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "./failure-ledger.ts";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failure-ledger.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { holdersOf } from "./pr-hold-state.ts";
 import { armedFromApi, armedQueryArgs } from "./pr-armed-state.ts";
-import { UNQUEUED_MINUTES } from "./org-health.ts";
+import { UNQUEUED_MINUTES } from "../org-health.ts";
 import { isBrokenRed } from "./red-pr.ts";
-import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "./ticket-port/approved-unqueued-reads.ts";
+import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "../ticket-port/approved-unqueued-reads.ts";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -409,10 +409,10 @@ function isStreakDay(count: number | null | undefined): boolean {
 const OPEN_FIELDS = "number,title,isDraft,labels,reviewDecision,reviews,statusCheckRollup";
 
 /**
- * The manual run, `node src/approved-unqueued.ts [--refresh] [--dry-run]`: it reads the open list itself and goes through the gate's own runner, `defaultRun`, for the host's cache and the pool's accounting.
+ * The manual run, `node src/pulls/approved-unqueued.ts [--refresh] [--dry-run]`: it reads the open list itself and goes through the gate's own runner, `defaultRun`, for the host's cache and the pool's accounting.
  */
 async function main(): Promise<void> {
-  refuseUnknownFlags(["--refresh", "--dry-run", "--repo="], { entry: import.meta.url, command: "node src/approved-unqueued.ts" });
+  refuseUnknownFlags(["--refresh", "--dry-run", "--repo="], { entry: import.meta.url, command: "node src/pulls/approved-unqueued.ts" });
   const { homeProjectDeclaration, stateEntryPath, defaultRun } = await loadRunDependencies();
   const declaration = homeProjectDeclaration();
   const repos = [...new Set(declaration.tracker.map((tracker) => tracker.repo))];
@@ -425,9 +425,9 @@ async function main(): Promise<void> {
 }
 
 async function loadRunDependencies() {
-  const { homeProjectDeclaration } = await import("./project-config.ts");
-  const { stateEntryPath } = await import("./host-config.ts");
-  const { defaultRun } = await import("./work-gate/reads/read-memo-and-exit.ts");
+  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { stateEntryPath } = await import("../host-config.ts");
+  const { defaultRun } = await import("../work-gate/reads/read-memo-and-exit.ts");
   return { homeProjectDeclaration, stateEntryPath, defaultRun };
 }
 

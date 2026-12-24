@@ -3,7 +3,7 @@
  * The flag that turns the asks on is read where the orders are decided, so this module makes an ask only when it is called.
  */
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
-import { approvedSince, UNQUEUED_MINUTES } from "../approved-unqueued.ts";
+import { approvedSince, UNQUEUED_MINUTES } from "../pulls/approved-unqueued.ts";
 import { OUTSIDE, declaredIdentities, reviewTrustOf, type DeclaredIdentities } from "../review/review-trust.ts";
 import { CAUSE_OF_STALL, MS_PER_MINUTE, STALL_REASON, hungCheckOf, ownerOfPr, redStartedAt, stallReasonOf } from "./pr-orders/pr-gate-readings.ts";
 

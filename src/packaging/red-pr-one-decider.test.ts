@@ -8,13 +8,13 @@ import { blankComments } from "../lib/blank-comments.ts";
 
 const ATOMAUT_SRC = fileURLToPath(new URL("../", import.meta.url));
 /** The decider, which defines red and so cannot be asked to import itself -- excluded in CODE, with the reason beside it. */
-const SELF = "red-pr.ts";
+const SELF = "pulls/red-pr.ts";
 /**
  * Modules that read the rollup and decide something that is NOT "how many PRs are red, or for how long", each with the reason. SHRINK-ONLY:
  * the ceiling is today's length, a stale entry fails below, and a module that starts counting red PRs belongs on `isBrokenRed`, not here.
  */
 const EXEMPT: Record<string, string> = {
-  "merge-queue.ts": "decides whether ONE queued PR may merge from its required checks; counts and ages nothing",
+  "pulls/merge-queue.ts": "decides whether ONE queued PR may merge from its required checks; counts and ages nothing",
   "ticket-mode/ci-wait.ts": "names `statusCheckRollup` among the `gh pr view --json` fields that make a command a read of CI, so the Bash hook can refuse a pause before it (HEY-46); it judges a command's text, reads no rollup and counts no red PR",
   "queue-stalled.ts": "reads the gate verdict of an ARMED PR to tell a stalled queue from a slow one",
   "work-gate/pr-state.ts": "the gate's own settled-green / still-running reading of a rollup (`checksSettledGreen`, `blockingChecks`): it asks whether checks have SETTLED, and counts and ages no red PR (a11ign#5152: it was one file with `redPrFacts`, which imports the decider)",

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../../project-config.ts";
 
 const CHILD = fileURLToPath(new URL("./pr-hold-cli-child.test.support.ts", import.meta.url));
-const CLI = fileURLToPath(new URL("../../pr-hold.ts", import.meta.url));
+const CLI = fileURLToPath(new URL("../../pulls/pr-hold.ts", import.meta.url));
 
 /** A pull request one repository holds. `closes` are the rows it closes: by number in its own repository (`1300`), or as `owner/repo#number` in another. */
 export type HoldPull = { labels?: string[]; comments?: string[]; armed?: boolean; body?: string; closes?: (number | string)[] };

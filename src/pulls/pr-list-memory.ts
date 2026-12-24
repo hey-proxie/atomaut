@@ -3,9 +3,9 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Scope } from "./event-queue.ts";
-import { attempt } from "./lib/attempt.ts";
-import { withoutKeys } from "./lib/without-keys.ts";
+import type { Scope } from "../event-queue.ts";
+import { attempt } from "../lib/attempt.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
 
 const VERSION = 1;
 

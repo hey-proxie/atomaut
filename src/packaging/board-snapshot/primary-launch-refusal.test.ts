@@ -79,7 +79,7 @@ function assertBlankReasonDoesNotCount(plain: ReturnType<typeof fakeGitFs>, blan
 
 function assertEachPolicyScriptGates(scripts: string, root: string) {
   const checkouts = policyCheckouts(root);
-  for (const [script, code] of [["row-claim.ts", 2], ["row-file.ts", 1], ["pr-open.ts", 1]] as const) {
+  for (const [script, code] of [["row-claim.ts", 2], ["row-file.ts", 1], ["pulls/pr-open.ts", 1]] as const) {
     assertPolicyScriptGates({ ...checkouts, scripts, script, code });
   }
 }

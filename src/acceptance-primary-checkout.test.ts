@@ -157,7 +157,7 @@ test("the path is read from the host's declaration: a project checked out ELSEWH
 const ACCEPTANCE_FILE_DIFF_SOURCE = `const ACCEPTANCE_FILE_DIFF = (body) => ({ diff: { ok: true, files: [".acceptance/agent~example-1.md"], added: [".acceptance/agent~example-1.md"] }, readFile: () => body });`;
 
 test("`pr-open`'s `checkBody` refuses an Acceptance that cds into the primary checkout before the command runs, naming the same remedy", () => {
-  const result = underHost((checkout) => `import { checkBody } from "./pr-open.ts";
+  const result = underHost((checkout) => `import { checkBody } from "./pulls/pr-open.ts";
     ${ACCEPTANCE_FILE_DIFF_SOURCE}
     let ran = 0;
     const body = "Acceptance: cd " + ${JSON.stringify(checkout)} + " && ls\\n\\nCloses: none -- test\\n";
@@ -171,7 +171,7 @@ test("`pr-open`'s `checkBody` refuses an Acceptance that cds into the primary ch
 });
 
 test("`pr-open`'s `checkBody` still lets a Hand-run-declared `cd` into the primary checkout through to the command", () => {
-  const result = underHost((checkout) => `import { checkBody } from "./pr-open.ts";
+  const result = underHost((checkout) => `import { checkBody } from "./pulls/pr-open.ts";
     ${ACCEPTANCE_FILE_DIFF_SOURCE}
     let ran = 0;
     const body = "Acceptance: cd " + ${JSON.stringify(checkout)} + " && ls\\n\\nHand-run: the host reads the primary checkout\\n\\nCloses: none -- test\\n";

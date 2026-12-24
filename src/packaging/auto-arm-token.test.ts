@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 import { parse as parseYaml } from "yaml";
-import { runArmPr, EXIT, looksPoolRefused, refusalScope } from "../arm-pr.ts";
+import { runArmPr, EXIT, looksPoolRefused, refusalScope } from "../pulls/arm-pr.ts";
 import type { Pool } from "../api-pool.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

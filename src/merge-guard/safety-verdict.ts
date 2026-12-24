@@ -11,7 +11,7 @@ import { testsFirstReadsOf, type TestsFirstFacts } from "../ticket-port/tests-fi
 import { lookup } from "./lookups.ts";
 import { headTipMismatchReason } from "./head-tip-rule.ts";
 import { approvalHeadReasons, type ApprovalFacts } from "./approval-head-rule.ts";
-import { holdersOf, HOLD_PREFIX } from "../pr-hold-state.ts";
+import { holdersOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
 
 export const EXIT = { READY: 0, REFUSED: 1, CANNOT_ASK: 2 };
 

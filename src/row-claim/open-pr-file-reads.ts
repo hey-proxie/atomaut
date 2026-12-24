@@ -7,7 +7,7 @@ import { homeProjectDeclaration } from "../project-config.ts";
 import { extractClosesDeclaration, closesReferences } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
-import { holdersOf } from "../pr-hold-state.ts";
+import { holdersOf } from "../pulls/pr-hold-state.ts";
 import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.ts";
 import { lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import { attempt } from "../lib/attempt.ts";

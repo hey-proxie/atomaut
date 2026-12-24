@@ -9,7 +9,7 @@ import { type TicketSource } from "./source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "./local-review-record.ts";
-import { main, EXIT_NOTHING_SENT } from "../pr-open.ts";
+import { main, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

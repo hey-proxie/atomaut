@@ -2,8 +2,8 @@
  * The orders a reviewer's verdict on a pull request gives: the draft that is convinced but not ready, the comment that is a convinced verdict
  * but not an approval, the refused rework, and the verdict that is withheld on purpose.
  */
-import { holdsOn, isWaitingRed } from "../../../red-pr.ts";
-import { armabilityOf } from "../../../pr-hold-state.ts";
+import { holdsOn, isWaitingRed } from "../../../pulls/red-pr.ts";
+import { armabilityOf } from "../../../pulls/pr-hold-state.ts";
 import { labelsOf } from "../../vocabulary.ts";
 import { subjectRef, subjectMention, reviewerSeat } from "../../../review/review-attribution.ts";
 import { VERIFY_STATE } from "../../../verify-stamp.ts";
