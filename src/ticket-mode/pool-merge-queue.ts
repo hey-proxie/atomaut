@@ -21,6 +21,7 @@ import type { Generated } from "./generated-files/declared.ts";
 import { generatedOf } from "./generated-files/read.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
+import { timeOf } from "../lib/time-of.ts";
 
 export { HOLD_AFTER, MAX_REARMS } from "./pr-state-machine.ts";
 
@@ -46,12 +47,6 @@ export type QueueAnswer = Readonly<{
   /** The same without the answers that are a round: what is recorded when no round is queued, so a removal whose round did not start is answered again. */
   withoutRound: Readonly<Record<string, QueueHead>>;
 }>;
-
-/**
- * A time, as the brief and the card word it: `2026-10-25T12:21:00Z`.
- * @param at the time in milliseconds since the epoch
- */
-const timeOf = (at: number): string => new Date(at).toISOString().replace(/\.\d+Z$/, "Z");
 
 /** What the code host answers a hold or a release of a pull request: whether the label is now as asked. */
 type HoldCall = (holdFromQueue: NonNullable<PoolContext["codeHost"]["holdFromQueue"]>) => Promise<boolean>;

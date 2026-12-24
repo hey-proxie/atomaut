@@ -5,6 +5,7 @@
  * A head thrown out for failed checks is put back once; a second removal of it is left to the person, and a removal by a person is never undone. A new head after a thrown-out one is put in the queue once, when nothing stops it.
  */
 import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import { timeOf } from "../../lib/time-of.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { approvedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
@@ -92,8 +93,6 @@ function blockedBy({ read: { state, feedback }, canAsk }: QueueLook): string | n
   if (!state.settled || feedback.failing.length > 0) return "its own checks are not green";
   return feedback.conflicting ? "it conflicts with its base" : null;
 }
-
-const timeOf = (at: number): string => new Date(at).toISOString().replace(/\.\d+Z$/, "Z");
 
 /** Whether the ask of `asked` went unanswered for long enough, by the clock (`now`) and what was `read`, to tell a person. */
 const isStillOut = (asked: QueueWatch["asked"], { read, now }: QueueLook): boolean => asked !== undefined && !isOnItsWay(read.feedback) && now - asked.at >= ARM_CONFIRM_MS;

@@ -32,7 +32,7 @@ type Watch = Readonly<{ ctx: PoolContext; url: string; look: QueueLook; retryMs:
  */
 export async function watchQueue(ctx: PoolContext, url: string, { read, kept, retryMs }: Readonly<{ read: FollowedRead; kept: QueueWatch | undefined; retryMs: number }>): Promise<QueueWatch | undefined> {
   const { queue } = read.feedback;
-  if (queue === undefined) return kept;
+  if (queue === undefined) return kept === undefined ? undefined : watchAt(kept, read.state.head);
   const watch: Watch = { ctx, url, retryMs, look: { read, canAsk: ctx.codeHost.requestStackMerge !== undefined, now: ctx.now() } };
   return withTold(await answered(watch, notedRemoval(watchAt(kept, read.state.head), read.feedback)), watch.look);
 }

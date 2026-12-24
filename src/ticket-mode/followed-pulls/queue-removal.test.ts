@@ -219,3 +219,12 @@ test("a new head seen armed by someone else is not armed again once that is turn
   await run.sweep();
   assert.equal(asks(run), 1);
 });
+
+test("an item of the head before does not stay when the code host stops saying what the queue did", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  Object.assign(run.pull, { head: "h2", reviews: [approval("h2")], queue: undefined });
+  await run.sweep();
+  assert.deepEqual(reasons(run), []);
+});
