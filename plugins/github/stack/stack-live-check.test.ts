@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { liveCheckNames, runLiveCheck } from "./stack-live-check.ts";
-import type { AsyncGh } from "./gh.ts";
+import type { AsyncGh } from "../gh.ts";
 
 const REPO = "a11ign/agent-org";
 const RUN = "r1";

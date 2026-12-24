@@ -2,7 +2,7 @@
 // no-token: none -- `gh` is a stub that answers from a table of pull requests and records each call: no network, and no pull request is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GhFailure, type Gh } from "./gh.ts";
+import { GhFailure, type Gh } from "../gh.ts";
 import { refusalOf, requestStackMerge, stackMergeFactsOf, STACK_API_VERSION } from "./stack-merge.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1872";

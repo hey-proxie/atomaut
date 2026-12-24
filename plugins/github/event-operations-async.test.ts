@@ -15,7 +15,7 @@ import { holdPullRequest, holdPullRequestAsync, readQueueFailure, readQueueFailu
 import { pullsNaming, pullsNamingAsync } from "./ticket-pulls.ts";
 import { rerunRuns, rerunRunsAsync } from "./rerun-runs.ts";
 import { updateBranch, updateBranchAsync } from "./update-branch.ts";
-import { requestStackMerge, requestStackMergeAsync, stackMergeFactsOf, stackMergeFactsOfAsync } from "./stack-merge.ts";
+import { requestStackMerge, requestStackMergeAsync, stackMergeFactsOf, stackMergeFactsOfAsync } from "./stack/stack-merge.ts";
 
 /** What canned `gh` says to a call: the text it prints, or a failure with what it printed on stderr. */
 type Say = string | Readonly<{ fail: string }>;

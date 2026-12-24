@@ -18,13 +18,13 @@ import { readReplies } from "./replies.ts";
 import { pullsNamingAsync } from "./ticket-pulls.ts";
 import { currentRepositoryName } from "./repository-name.ts";
 import { openDependencyPulls } from "./dependency-pulls.ts";
-import { stackMergeFactsOfAsync } from "./stack-merge.ts";
+import { stackMergeFactsOfAsync } from "./stack/stack-merge.ts";
 import { gitPatchId, PATCH_ID_TIMEOUT_MS, readEqualPatchApproval } from "./equal-patch-approval.ts";
 import { readUsualDurations } from "./usual-durations.ts";
 import { readArtifactFile } from "./artifacts.ts";
 import { recentWorkflowRuns } from "./workflow-runs.ts";
 import { readWorkflowStanding } from "./workflow-standing.ts";
-import { createStackSettleReader } from "./stack-settles.ts";
+import { createStackSettleReader } from "./stack/stack-settles.ts";
 import type { AsyncGh } from "./gh.ts";
 import type { HostSeams } from "./code-host-seams.ts";
 

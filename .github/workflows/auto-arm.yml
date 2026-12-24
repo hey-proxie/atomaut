@@ -58,7 +58,7 @@ name: auto-arm
 on:
   pull_request:
     branches: [main]
-    # `edited` for a BASE change only (the `relay` job's `if:`): the board moves a stacked pull request's base to `main` once the one below it merges (`stack-retarget.ts`), and one left
+    # `edited` for a BASE change only (the `relay` job's `if:`): the board moves a stacked pull request's base to `main` once the one below it merges (`stack/stack-retarget.ts`), and one left
     # alone by an unstack (A11-450: a single member above is not stacked again) is then armed by nothing else; #2057 sat approved and green until armed by hand, 2026-11-16.
     # `unlabeled` for a `hold:` label only (the `relay` job's `if:`), see the header.
     types: [opened, ready_for_review, reopened, synchronize, edited, unlabeled]
@@ -231,7 +231,7 @@ jobs:
           # GITHUB REFUSES AN APP THE STACK MERGE: `merge-async` answers "Enqueuer is not authorized to merge" to this job's token (#2048, 2026-11-16), as it does to every App token
           # reported, while a person's token is let through. So a refusal of that kind takes this pull request, the bottom open member, out of its stack and arms it as any other
           # (auto-merge, which joins the queue once `gate` is green), then stacks the open members above it again, so they stay linked. Their branches are the board's to restack
-          # either way (`stack-retarget.ts` moves their base to `main` once this one merges). Unstacking dissolves the stack, which is why the members above are stacked again.
+          # either way (`stack/stack-retarget.ts` moves their base to `main` once this one merges). Unstacking dissolves the stack, which is why the members above are stacked again.
           unstack_and_arm() {
             echo "AUTO-ARM: GitHub refused the stack merge of #${PULL_REQUEST} ($1): taking it out of stack ${stack}, arming it alone, and stacking the members above it again"
             above=$(gh api -H "X-GitHub-Api-Version: $API_VERSION" "repos/$REPOSITORY/stacks/$stack" --jq "[.pull_requests[] | select(.state == \"open\" and .number != $PULL_REQUEST) | .number]") \

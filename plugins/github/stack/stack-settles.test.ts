@@ -6,9 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createStackSettleReader, MAX_LIST_PAGES, pullsArgs, timelineArgs } from "./stack-settles.ts";
-import { createCodeHost } from "./code-host.ts";
-import type { AsyncGh } from "./gh.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { createCodeHost } from "../code-host.ts";
+import type { AsyncGh } from "../gh.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const SINCE = Date.parse("2026-11-02T10:00:00Z");

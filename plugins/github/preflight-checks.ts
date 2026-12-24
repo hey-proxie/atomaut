@@ -23,7 +23,7 @@ import type { DeclaredProject, PluginCheck, PluginDeps, PluginRepairs, PluginSet
 import type { Edit } from "../../src/ticket-mode/json-edit.ts";
 import type { OwnerInstallation, RepositoryInstallations } from "./app-token.ts";
 import { type AsyncGh, asyncGhRunner, GhFailure } from "./gh.ts";
-import { workerAccount } from "./stack-extension.ts";
+import { workerAccount } from "./stack/stack-extension.ts";
 import { appsOfSettings, identityOfRole, MINTER } from "./wrapper.ts";
 
 type App = Extract<RoleIdentity, { mode: "github-apps" }>;

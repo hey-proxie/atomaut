@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { commandExecAsync } from "./command-exec.ts";
 import { asyncGhRunner } from "./gh.ts";
-import { runLiveCheck } from "./stack-live-check.ts";
+import { runLiveCheck } from "./stack/stack-live-check.ts";
 
 const DEFAULT_REPO = "a11ign/agent-org";
 const REFUSED = 2;
