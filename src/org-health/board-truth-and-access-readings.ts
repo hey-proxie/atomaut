@@ -1,4 +1,4 @@
-import { canStrip, describeBad, type NodeStripFact } from "../node-strips-types.ts";
+import { canStrip, describeBad, type NodeStripFact } from "../host/node-strips-types.ts";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";

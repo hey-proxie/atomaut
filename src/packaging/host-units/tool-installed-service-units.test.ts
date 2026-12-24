@@ -13,8 +13,8 @@ import { plainHost3443, installedAsTool, renderedUnit } from "./host-units-fixtu
 import { testEach } from "../../lib/test-each.ts";
 import { shippedUnits, SHIPPED_DIR, TOOL_ENTRIES, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { unclassifiedEntries, hostVariableAsRun } from "../../host-units.ts";
-import { LONG_RUNNING_TEMPLATES } from "../../host-config.ts";
-import { readUnitsDeclaration, renderTemplate, templateValues } from "../../host-config.ts";
+import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
+import { readUnitsDeclaration, renderTemplate, templateValues } from "../../host/host-config.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 testEach("HEY-249: a trace unit is the kernel's first choice and weighs less than the board", [

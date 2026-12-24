@@ -2,7 +2,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs
 import { decisionLogPathFrom, decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { ESCALATION_USE } from "../routes/engineer-escalation.ts";
 import { windowReadings } from "../routes/engineer-route.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { outsideTrunkOnHost } from "../outside/outside-trunk.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { recordClosedRow, ROUTE_OUTCOMES, type ClosedRowDeps, type RouteOutcome } from "../routes/route-outcome.ts";

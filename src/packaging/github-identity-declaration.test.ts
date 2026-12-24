@@ -12,7 +12,7 @@ import { tmpDirForFile } from "./../lib/tmp-fixture.ts";
 const SETUP = tmpDirForFile("github-identity-declaration-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
-const { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host-config.ts");
+const { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
 const { SUPPORTED_SCHEMA } = await import("../project/project-config.ts");
 
 const HOST = {

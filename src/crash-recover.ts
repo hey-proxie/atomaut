@@ -235,7 +235,7 @@ function fileCrashIncident(stateDir: string, title: string, body: string): void 
  * Imported when called, for the reason `main` gives. `home` is where a host with no `stateDir` keeps it.
  */
 export async function recoveryStateDir(host: HostFile, home: string): Promise<string> {
-  const { stateEntryPath } = await import("./host-config.ts");
+  const { stateEntryPath } = await import("./host/host-config.ts");
   return stateEntryPath("", { host, home });
 }
 

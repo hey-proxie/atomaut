@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import "../packaging/host-units-project.ts";
-import { parseHostConfig } from "../host-config.ts";
+import { parseHostConfig } from "../host/host-config.ts";
 import { restartStaleLongRunning } from "./long-running-restart.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 

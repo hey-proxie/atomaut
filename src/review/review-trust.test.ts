@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HostConfig } from "../host-config.ts";
+import type { HostConfig } from "../host/host-config.ts";
 import { perPullRequestOrders } from "../work-gate/pr-orders.ts";
 import { deliver } from "../wake/fyi-queue.ts";
 import { spawnInvocation, reviewerEnvironment } from "../wake/pull-request-spawn-orders.ts";

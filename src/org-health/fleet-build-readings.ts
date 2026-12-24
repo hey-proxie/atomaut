@@ -1,4 +1,4 @@
-import type { NodeStripFact } from "../node-strips-types.ts";
+import type { NodeStripFact } from "../host/node-strips-types.ts";
 import { boardTruthTable } from "../board/board-truth-audit.ts";
 import type { FlagLedger } from "../flag-switch-ledger.ts";
 import type { TickHealth, TickRecordState } from "../work-tick-health.ts";

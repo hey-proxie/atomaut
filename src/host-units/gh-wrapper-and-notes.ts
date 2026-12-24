@@ -12,7 +12,7 @@ import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.
 import { readAgents } from "../agents/herdr-agents.ts";
 import { persistentRoles } from "../project/project-roles.ts";
 import { kernelNotes } from "../host-kernel.ts";
-import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, roleIdentity, stateEntryPath } from "../host-config.ts";
+import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, roleIdentity, stateEntryPath } from "../host/host-config.ts";
 import { compileCacheNotes, endedOnPurpose, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, unitState, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
 import { shippedUnitNames, textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 import { changedLines, keepPrevious, textIfThere } from "./keep-previous.ts";

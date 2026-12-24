@@ -4,7 +4,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { stateEntryPath } from "./host-config.ts";
+import { stateEntryPath } from "./host/host-config.ts";
 
 /** The marker whose EXISTENCE opens the window. Not read for content. */
 export const SHADOW_WINDOW_MARKER = "shadow-window-open";

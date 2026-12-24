@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText as real_shippedUnitText, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { hostUnitsInstall } from "../../host-units.ts";
-import { homeHostConfig } from "../../host-config.ts";
+import { homeHostConfig } from "../../host/host-config.ts";
 import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
 
 const TIMER = "a11ign-shadow-window.timer";

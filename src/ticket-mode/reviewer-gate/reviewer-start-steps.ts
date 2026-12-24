@@ -9,7 +9,7 @@ import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
 import type { LinkResult } from "./review-links.ts";
 import { tokenNeedsRefresh } from "../../gh/app-token-cache.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
-import type { AppIdentity } from "../../host-config.ts";
+import type { AppIdentity } from "../../host/host-config.ts";
 
 /** How long one `git` call of a review tree may run. */
 export const GIT_TIMEOUT_MS = 30_000;

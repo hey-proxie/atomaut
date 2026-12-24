@@ -3,7 +3,7 @@
  */
 import { readBlockingRecord } from "../../trunk/blast-tail.ts";
 import type { BlockingRecord } from "../../blocking-impact.ts";
-import { stateEntryPath } from "../../host-config.ts";
+import { stateEntryPath } from "../../host/host-config.ts";
 import { firstLine, herdrAgentName, closedNote, ORG_SESSION } from "../../agents/herdr-agents.ts";
 import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";

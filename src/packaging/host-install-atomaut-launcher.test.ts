@@ -31,7 +31,7 @@ const { hostIdentityDrift, ownedIdentityFiles } = await import("../host-units/ho
 const { hostIdentityInstall } = await import("../host-units/gh-wrapper-and-notes.ts");
 const { hostUnitDrift } = await import("../host-units.ts");
 const { shippedScriptText } = await import("../host-units/shipped-unit-texts-and-declarations.ts");
-const { homeHostConfig } = await import("../host-config.ts");
+const { homeHostConfig } = await import("../host/host-config.ts");
 
 const HOST_ENV = "ATOMAUT_HOST";
 const NO_SYSTEMD_USER_LINES = "LANG=C\n";

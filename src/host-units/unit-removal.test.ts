@@ -14,7 +14,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { hostUnitsUpkeep } from "../host-units.ts";
-import { parseHostConfig } from "../host-config.ts";
+import { parseHostConfig } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const PREFIX = "a11ign-";

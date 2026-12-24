@@ -2,7 +2,7 @@
 // no-token: nothing here reaches a remote -- every `node` asked is a stand-in script in a scratch directory, and the units are fixture text or the shipped templates read from disk.
 /**
  * `ATOMAUT_HOST` is set before the tool is imported, because `host-units.ts` resolves the project it serves at import: the imports below are dynamic for that reason.
- * `src/node-strips-types.ts` and `org-health`'s `node-cannot-strip` (a11ign/a11ign#4390, ADR 0043 Decision 8): A `node` THE HOST RUNS THAT CANNOT STRIP TYPES IS RAISED, NAMING THE BINARY AND ITS CALLER.
+ * `src/host/node-strips-types.ts` and `org-health`'s `node-cannot-strip` (a11ign/a11ign#4390, ADR 0043 Decision 8): A `node` THE HOST RUNS THAT CANNOT STRIP TYPES IS RAISED, NAMING THE BINARY AND ITS CALLER.
  *
  * THE FIXTURE IS THE DISTRO BUILD'S OWN READING: a stand-in `node` whose `-p process.features.typescript` prints `false` (Ubuntu's `nodejs 22.22.1+dfsg`) against ones printing `strip` and
  * `transform` (upstream Node 24). The stand-ins are real executables that `execFileSync` runs, so the read is exercised and not only its parser. POSITIVE CONTROLS: the emptiness of "nothing raised"
@@ -20,17 +20,17 @@ import { fileURLToPath } from "node:url";
 const SCRATCH = mkdtempSync(join(tmpdir(), "node-strips-types-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("./packaging/fixtures/host-project-paths/project", import.meta.url)), PROJECT, { recursive: true });
+cpSync(fileURLToPath(new URL("../packaging/fixtures/host-project-paths/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { readNodeStrips, renderedUnits, unitNodeBinaries, nodeOnPath, SESSION_PATH_CALLER } = await import("./node-strips-types.ts");
-const { SIGNALS } = await import("./org-health/thresholds.ts");
-const { nodeCannotStripReading } = await import("./org-health/board-truth-and-access-readings.ts");
-const { orgHealthReadings, orgHealthOrders } = await import("./org-health/fleet-build-readings.ts");
-const { orgHealthNow } = await import("./work-gate/org-health.ts");
+const { SIGNALS } = await import("../org-health/thresholds.ts");
+const { nodeCannotStripReading } = await import("../org-health/board-truth-and-access-readings.ts");
+const { orgHealthReadings, orgHealthOrders } = await import("../org-health/fleet-build-readings.ts");
+const { orgHealthNow } = await import("../work-gate/org-health.ts");
 
 const SIGNAL = "node-cannot-strip";
 const NOW = Date.parse("2026-10-09T12:00:00Z");

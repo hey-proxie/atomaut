@@ -130,7 +130,7 @@ async function providerOrRefuse(plugin: typeof import("./messaging/providers/plu
 async function logPath(): Promise<string> {
   const given = flagValue(process.argv, "log");
   if (given !== undefined) return given;
-  const { stateEntryPath } = await import("./host-config.ts");
+  const { stateEntryPath } = await import("./host/host-config.ts");
   const { decisionLogPathFrom } = await import("./decisions/decision-provider.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
@@ -140,7 +140,7 @@ async function logPath(): Promise<string> {
  */
 async function providerIsDeclared(): Promise<boolean> {
   try {
-    return (await import("./host-config.ts")).homeHostConfig().triage?.provider === "jev";
+    return (await import("./host/host-config.ts")).homeHostConfig().triage?.provider === "jev";
   } catch (error) {
     return cannotPost(`the host declaration could not be read (${(error as Error)?.name ?? "unknown error"}), so whether a provider is declared is not known and nothing was posted.`);
   }

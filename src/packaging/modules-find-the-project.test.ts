@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { hostConfigPath } from "../host-config.ts";
+import { hostConfigPath } from "../host/host-config.ts";
 
 const MARKER = "https://scratch-project.example/marker";
 const HERE = dirname(fileURLToPath(import.meta.url));

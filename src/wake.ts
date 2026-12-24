@@ -4,7 +4,7 @@
 /**
  * No session may keep its own cron that wakes a model: a session that can wake itself will, and nothing in the repository would see it.
  */
-import { homeHostConfig } from "./host-config.ts";
+import { homeHostConfig } from "./host/host-config.ts";
 import { carriedKeys, digestDue, digestPathFrom, flushOrders, namesRedMain, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
@@ -20,7 +20,7 @@ import { serveOrdersByRun } from "./serve-by-run.ts";
 import type { AccountLimit } from "./accounts/account-limit.ts";
 import { createOrchestratorOneShot } from "./sessions/orchestrator-one-shot.ts";
 import { createCeoOneShot } from "./sessions/ceo-one-shot.ts";
-import { spawnMemoryGate } from "./spawn-memory-floor.ts";
+import { spawnMemoryGate } from "./host/spawn-memory-floor.ts";
 import { readAgents, firstLine } from "./agents/herdr-agents.ts";
 import { drainNow, escalationMemory, exitCannotAsk, keptClaimsPath, memoised, performReleases, poolEligibility, poolEngineerReason, printCycles, pruneGoneKeptClaims, readKeptClaims, settleEndedOrders, withCiFailureClass, withReviewDepth, writeKeptClaims } from "./wake/ci-class-and-spares.ts";
 import { MAX_DELIVERIES, registerSpawn, settleAbsentInstance } from "./wake/fyi-delivery-and-limits.ts";

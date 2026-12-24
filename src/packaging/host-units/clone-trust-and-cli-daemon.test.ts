@@ -10,7 +10,7 @@ import "../host-units-project.ts";
 import { trustingEvery, hostWithOneUnit, matchedCodex } from "./host-units-fixture.ts";
 import { codexTrustDrift, codexTrustedProjects } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitDrift } from "../../host-units.ts";
-import { homeHostConfig } from "../../host-config.ts";
+import { homeHostConfig } from "../../host/host-config.ts";
 
 const cloneHost = (clones: Record<string, string> | undefined) => ({ ...homeHostConfig(), home: "/h", ...(clones === undefined ? {} : { clones }) } as never);
 const CLONES = { "agent-org": "/r/agent-org", toolchain: "/r/toolchain" };

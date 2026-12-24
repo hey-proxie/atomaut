@@ -213,7 +213,7 @@ async function updateFromCommandLine(): Promise<void> {
   const root = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim();
   const run = gitIn(root);
   const before = run(["rev-parse", "HEAD"]).trim();
-  const { homeHostConfig } = await import("./host-config.ts");
+  const { homeHostConfig } = await import("./host/host-config.ts");
   const restartable = await longRunningUnits();
   const holders = await installedProgramHolders();
   const installer = recordingInstaller(root, run);
@@ -354,7 +354,7 @@ async function longRunningUnits(): Promise<string[]> {
 }
 
 async function renderedLongRunningNames(): Promise<string[]> {
-  const { LONG_RUNNING_TEMPLATES, renderedName, readUnitsDeclaration } = await import("./host-config.ts");
+  const { LONG_RUNNING_TEMPLATES, renderedName, readUnitsDeclaration } = await import("./host/host-config.ts");
   const { prefix } = readUnitsDeclaration();
   return LONG_RUNNING_TEMPLATES.map((template) => renderedName(template, prefix));
 }
@@ -366,7 +366,7 @@ async function renderedLongRunningNames(): Promise<string[]> {
  */
 async function installedProgramHolders(): Promise<ProgramHolder[]> {
   try {
-    const { homeHostConfig, readUnitsDeclaration } = await import("./host-config.ts");
+    const { homeHostConfig, readUnitsDeclaration } = await import("./host/host-config.ts");
     return readProgramHolders({ installedDir: `${process.env.HOME ?? ""}/.config/systemd/user`, prefix: readUnitsDeclaration().prefix, launcher: join(homeHostConfig().binDir, "atomaut") });
   } catch (err) {
     console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String((err as any)?.message ?? err).split("\n")[0]}): the checkout moves without checking them.`);

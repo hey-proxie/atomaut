@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { homeHostConfig, type HostConfig } from "../host-config.ts";
+import { homeHostConfig, type HostConfig } from "../host/host-config.ts";
 
 /**
  * Where the door RUNS from: `$A11Y_REVIEWER_BIN` else `<home>/reviewer/bin`, the installer's own default, which a test reads out of

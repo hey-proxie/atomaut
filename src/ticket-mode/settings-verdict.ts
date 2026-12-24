@@ -26,7 +26,7 @@ export const isTicketOnly = (host: Json): boolean => hasTicketOnlyShape(host);
 export async function hostLevelRefusal(text: string, hostPath: string, host: Json): Promise<string | null> {
   if (isTicketOnly(host)) return null;
   return refusalOfAsync(async () => {
-    const { parseHostConfig } = await import("../host-config.ts");
+    const { parseHostConfig } = await import("../host/host-config.ts");
     parseHostConfig(text, hostPath);
   });
 }

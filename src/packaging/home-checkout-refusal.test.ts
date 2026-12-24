@@ -74,7 +74,7 @@ const HOST_ENV = "ATOMAUT_HOST";
 if (process.env[HOST_ENV] === undefined) process.env[HOST_ENV] = writeSeededHostFile();
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project/project-config.ts");
 const { hostUnitDrift, hostUnitsInstall, hostVariableAsRun, unitsWithoutHostEnv } = await import("../host-units.ts");
-const { parseHostConfig } = await import("../host-config.ts");
+const { parseHostConfig } = await import("../host/host-config.ts");
 const { substituteCodeHost } = await import("../plugins/active.ts");
 const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 substituteCodeHost(createFakeCodeHost());

@@ -19,7 +19,7 @@ import { afterEach, test } from "node:test";
 import { REPO } from "../project/project-identity.ts";
 import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom, type DecisionDeps } from "../decisions/decision-provider.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
-import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host-config.ts";
+import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";

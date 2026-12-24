@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { parseHostConfig } from "../../host-config.ts";
+import { parseHostConfig } from "../../host/host-config.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
 import type { Alert } from "./grafana.ts";

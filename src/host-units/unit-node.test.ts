@@ -18,7 +18,7 @@ import { SHIPPED_DIR, execCommands } from "./shipped-unit-texts-and-declarations
 import { hostInstallUnattended, hostUnitDrift, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
 import { installUnitNode } from "./unit-node.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { parseHostConfig } from "../host-config.ts";
+import { parseHostConfig } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };

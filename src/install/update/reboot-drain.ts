@@ -4,9 +4,9 @@
  * tickets, and everything mid-turn. `host-kernel.ts` owns the reboot itself.
  */
 import type { readAgents } from "../../agents/herdr-agents.ts";
-import { homeHostConfig, readUnitsDeclaration, renderedName, type HostMode } from "../../host-config.ts";
+import { homeHostConfig, readUnitsDeclaration, renderedName, type HostMode } from "../../host/host-config.ts";
 import { hostModeOf } from "../../host-units/host-mode.ts";
-import { describe } from "../../hang-settings.ts";
+import { describe } from "../../host/hang-settings.ts";
 import type { HoldStore } from "./reboot-hold.ts";
 
 const MINUTE_MS = 60_000;

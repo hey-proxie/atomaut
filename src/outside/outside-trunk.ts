@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "../project/project-config.ts";

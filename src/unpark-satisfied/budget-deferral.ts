@@ -2,7 +2,7 @@
  * The budget deferral of an un-park: a row the tick's read budget refused is held for a while, and the holds are kept in the repository's state file so the next tick reads them.
  */
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { REPO } from "../project/project-identity.ts";
 
 /** The refusal `gh-conditional.ts` throws for a read past the tick's cap (`refusalOf`): `gate-budget: refused \`gh <cause>\` at n/60 points`. Restated because the budget is the gate's; `unpark-satisfied.test.ts` makes `meteredRun` throw one and reads it with this. */

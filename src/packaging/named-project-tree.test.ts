@@ -33,7 +33,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const READER = `const { existsSync, writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { HOME_CHECKOUT } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
-  const { homeHostConfig } = await import(${JSON.stringify(join(REPO, "src/host-config.ts"))});
+  const { homeHostConfig } = await import(${JSON.stringify(join(REPO, "src/host/host-config.ts"))});
   const { trackedTopLevelDirs } = await import(${JSON.stringify(join(REPO, "src/specs/region-paths.ts"))});
   const host = homeHostConfig();
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({

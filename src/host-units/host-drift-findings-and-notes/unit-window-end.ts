@@ -2,7 +2,7 @@
  * How a timer's window ended on purpose: the stop row of the window's record, and whether the window was armed again after that stop.
  */
 import { readFileSync } from "node:fs";
-import { stateEntryPath } from "../../host-config.ts";
+import { stateEntryPath } from "../../host/host-config.ts";
 import { execCommands, shippedUnitText, textOf, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
 import type { WindowEnd } from "./finding-types.ts";
 

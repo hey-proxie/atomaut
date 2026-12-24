@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { waitingOn, todayIso } from "../holds/waiting-condition.ts";
 import { LS_REMOTE_ARGS, rowBranchesInListing } from "../row-claim/row-branch-rule.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { webhookMode } from "./event-gate.ts";
 import { armedFromApi, openPullRequestsQueryArgs } from "../pulls/auto-arm-sweep.ts";
 import { rows } from "../plugins/rows.ts";

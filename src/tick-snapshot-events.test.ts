@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { MAX_UNCHANGED_SECONDS, probePaths, refreshTickSnapshot, slugOf } from "./tick-snapshot.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { EVENT_QUEUE_ENTRY, parseHostConfig } from "./host-config.ts";
+import { EVENT_QUEUE_ENTRY, parseHostConfig } from "./host/host-config.ts";
 import type { QueueLine } from "./event-receiver.ts";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { HandedVars } from "./handed-env.test.support.ts";

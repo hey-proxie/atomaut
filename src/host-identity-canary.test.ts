@@ -10,8 +10,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
-import { parseHostConfig } from "./host-config.ts";
-import { HostConfigRefusal } from "./host-config.ts";
+import { parseHostConfig } from "./host/host-config.ts";
+import { HostConfigRefusal } from "./host/host-config.ts";
 import { countsAsProof, identityProofFile, identityProofs, recordIdentityProof, widenIdentity, type IdentityProofReading } from "./host-units/gh-wrapper-and-notes.ts";
 
 const CANARY = "a11ign/agent-org";

@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { fleetOrLabAcceptance } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { hostConfigPath } from "../host-config.ts";
+import { hostConfigPath } from "../host/host-config.ts";
 import { declaredRegionFiles, declaresNoCommit } from "../specs/region-paths.ts";
 import { STAND_IN_MAX_AGE_MS, readStandIns, standInPath, writeStandIn, type LaneStandIn } from "../row-claim/lane-stand-in.ts";
 import { briefRoleSentence } from "./spawn-role-brief.ts";

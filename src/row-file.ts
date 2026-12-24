@@ -20,7 +20,7 @@ import { launchGate } from "./board/board-snapshot-scope.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { loadLanes } from "./lane-ownership.ts";
 import { DISTINCT_FROM_FLAG, duplicateRowCheck, type DuplicateCheck } from "./duplicate-row.ts";
-import { homeHostConfig, primarySettingsOf, stateEntryPath, type HostConfig } from "./host-config.ts";
+import { homeHostConfig, primarySettingsOf, stateEntryPath, type HostConfig } from "./host/host-config.ts";
 import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG, bodyFromArgv, defaultRun, titleFromArgv } from "./row-file/issue-body-and-region-checks.ts";
 import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
 import { BOARD_FLAG, PROMOTE_FLAG, boardArgvRefusal, boardExisting, chooseTracker, createIssue, ensureLabelsOn, moveTrackerStatus, promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks.ts";

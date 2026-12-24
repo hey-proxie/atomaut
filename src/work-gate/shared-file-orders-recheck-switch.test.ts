@@ -23,7 +23,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host-config.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 import { main as machineryFlag } from "../machinery-flag.ts";
 import { perPullRequestOrders } from "./pr-orders.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";

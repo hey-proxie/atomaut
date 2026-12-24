@@ -3,7 +3,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 import { BOARD_TRUTH_PAIRS_FILE, BOARD_TRUTH_PAIR_FLAG, boardTruthPairStep, boardTruthReading, type BoardTruthOffer, type BoardTruthPairs } from "./board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "./claim-and-tick-readings.ts";

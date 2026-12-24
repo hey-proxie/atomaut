@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { probePaths, refreshTickSnapshot, slugOf } from "../tick-snapshot.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { EVENT_QUEUE_ENTRY, parseHostConfig, type HostConfig } from "../host-config.ts";
+import { EVENT_QUEUE_ENTRY, parseHostConfig, type HostConfig } from "../host/host-config.ts";
 import type { QueueLine } from "../event-receiver.ts";
 import { readTickScopes } from "../tick-scopes.ts";
 import { writeDueIndex, type DueEntry } from "../due-index.ts";

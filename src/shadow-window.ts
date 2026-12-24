@@ -15,7 +15,7 @@ import { diffOrders, LIVE_STATE_DIR } from "./shadow-gate.ts";
 import { SHADOW_WINDOW_MARKER } from "./shadow-reads.ts";
 import { localImports } from "./lib/local-import-closure.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host-config.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host/host-config.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { lastRecorded, readRecordRows, ticksRecorded } from "./shadow-window/diff-record.ts";
 import { HARD_STOP_MS, TICK_INTERVAL_MS, WINDOW_TICKS, disableTimerNow, endWindow, stopReason } from "./shadow-window/window-end.ts";

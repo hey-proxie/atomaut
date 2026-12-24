@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COPY_MARKER, READS_DIR, STATE_DIR_ENV, shadowTick } from "../shadow-window.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host-config.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));

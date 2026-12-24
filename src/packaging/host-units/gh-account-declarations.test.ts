@@ -13,7 +13,7 @@ import { shippedText, hostWithOneUnit, UNIT_BODY, staleWithIdentity } from "./ho
 import { shippedUnits, SHIPPED_DIR } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { unitState, unitDrift, identityDrift, unitsSpendingGh, humanLoginOnHost, HUMAN_LOGIN_ON_HOST, HUMAN_ACCOUNT_ALLOWED } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitDrift } from "../../host-units.ts";
-import { homeHostConfig } from "../../host-config.ts";
+import { homeHostConfig } from "../../host/host-config.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 /**

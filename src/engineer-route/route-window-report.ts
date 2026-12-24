@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { decisionLogPathFrom, recordOutcome, type DecisionDeps } from "../decisions/decision-provider.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import type { measuresOf } from "../trace/haiku-tier-report.ts";
 import type { TraceEvent } from "../trace/store/event-types.ts";
 import type { eventsForRow } from "../trace/store.ts";

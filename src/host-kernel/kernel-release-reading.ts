@@ -1,7 +1,7 @@
 /**
  * Reads the running kernel's release and the newest installed kernel of the same flavour from `/boot`, and orders them. A read that was refused is `not-read`, never a guess.
  */
-import { describe } from "../hang-settings.ts";
+import { describe } from "../host/hang-settings.ts";
 
 export type KernelReading = { state: "newer" | "current" | "not-read", running?: string, installed?: string, why?: string };
 

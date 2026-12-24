@@ -16,11 +16,11 @@ import { repeatingLinesTick } from "./repeating-lines.ts";
 import { readToolAgreement } from "./org-health/board-truth-and-access-readings.ts";
 import { fileReleaseIncidents, type ReleaseRuns } from "./org-health/sweep-readings.ts";
 import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-readings.ts";
-import { stateEntryPath } from "./host-config.ts";
+import { stateEntryPath } from "./host/host-config.ts";
 import { TICK_RECORD_FILE, readTickRecordState } from "./work-tick-health.ts";
 import { tickHealthNow } from "./work-gate/tick-health-reading.ts";
 import { readFlagSwitchesFor } from "./flag-switch-ledger.ts";
-import { readNodeStrips } from "./node-strips-types.ts";
+import { readNodeStrips } from "./host/node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat.ts";
 
 import { tapShadowReads } from "./shadow-reads.ts";

@@ -157,7 +157,7 @@ test("HEY-96: under the preload the default reviewer state is the laid host's st
   const home = tmpDir("test-host-state-home-");
   const vocabulary = JSON.stringify(new URL("../work-gate/vocabulary.ts", import.meta.url).href);
   const reader = `const { REVIEWER_STATE_DIR } = await import(${vocabulary});
-    const { homeHostConfig } = await import(${JSON.stringify(new URL("../host-config.ts", import.meta.url).href)});
+    const { homeHostConfig } = await import(${JSON.stringify(new URL("../host/host-config.ts", import.meta.url).href)});
     process.stdout.write(JSON.stringify({ reviewerState: REVIEWER_STATE_DIR, declared: homeHostConfig().stateDir }));`;
   const run = spawnSync(process.execPath, ["--import", "./src/test-host/test-host-setup.ts", "--input-type=module", "-e", reader], {
     cwd: TOOL_ROOT, env: { ...process.env, HOME: home, [TEST_HOST_LAID_ENV]: undefined }, encoding: "utf8",

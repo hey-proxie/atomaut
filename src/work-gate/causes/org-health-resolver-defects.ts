@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
-import { stateEntryPath } from "../../host-config.ts";
+import { stateEntryPath } from "../../host/host-config.ts";
 import { blockingImpactTick, resolverOf } from "../../blocking-impact.ts";
 import { resolverDefectKey, resolverDefectText, RESOLVER_DEFECT_LABEL } from "../pr-owners.ts";
 import type { ResolverDefect } from "../pr-owners.ts";

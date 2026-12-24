@@ -1,7 +1,7 @@
 /**
  * The finding for runners that are behind the newest `agent-org` release, and the reading that finding is made from.
  */
-import { homeHostConfig, stateEntryPath } from "../../host-config.ts";
+import { homeHostConfig, stateEntryPath } from "../../host/host-config.ts";
 import { agreement, agreementReport, memoFile, readFacts } from "../../lib/tool-version-agreement.ts";
 import type { HostConfig } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./finding-types.ts";

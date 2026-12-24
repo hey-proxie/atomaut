@@ -31,7 +31,7 @@ const LEADS_DIR = join(SCRATCH, "leads", "gh");
 process.env.GH_CONFIG_DIR = WORKERS_DIR;
 const { ledgerPathsOf, ledgerSpender, poolLowReading, reviewerGhDir, spenderOfAccount } = await import("./org-health/hold-and-rerun-readings.ts");
 const { REVIEWER_GH_CONFIG_DIR } = await import("./review/review-trust.ts");
-const { parseHostConfig } = await import("./host-config.ts");
+const { parseHostConfig } = await import("./host/host-config.ts");
 
 const HOST_CONFIG = parseHostConfig(JSON.stringify(HOST));
 const SCHEDULER_BOT = "a11ign-scheduler[bot]";

@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync } from "node:fs";
 import { isHaiku } from "../routes/engineer-escalation.ts";
-import { hostConfigPath } from "../host-config.ts";
+import { hostConfigPath } from "../host/host-config.ts";
 
 /** The flag's key in the host declaration, as `workers.haikuBrief`. */
 export const HAIKU_BRIEF_FLAG = "workers.haikuBrief";

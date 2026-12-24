@@ -91,7 +91,7 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => { setT
 const realFetch: Fetch = (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 
 /** This process's host declaration. The reader is imported on first need: a usage line needs none. */
-const homeHost = async (): Promise<unknown> => (await import("./host-config.ts")).homeHostConfig();
+const homeHost = async (): Promise<unknown> => (await import("./host/host-config.ts")).homeHostConfig();
 
 type Runtime = { out: (line: string) => unknown, fetch: Fetch, now: () => number, exposure: () => Promise<Exposure>, sleep: (ms: number) => Promise<void> };
 

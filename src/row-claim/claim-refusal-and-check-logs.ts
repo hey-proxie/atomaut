@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { gitCommonDir, appendJsonl } from "../pulls/merge-guard.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
 
 /**

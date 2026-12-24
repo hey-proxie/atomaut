@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
 import { declaredGhAccount } from "../gh/gh-identity.ts";
-import { homeHostConfig } from "../host-config.ts";
+import { homeHostConfig } from "../host/host-config.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 import { localImports } from "../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";

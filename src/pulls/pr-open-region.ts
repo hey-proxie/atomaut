@@ -2,7 +2,7 @@
  * Nothing here reads a row, a ticket or a git tree: the callers hand over every fact.
  */
 import { ACCEPTANCE_DIR } from "../specs/acceptance-file.ts";
-import { CHANGESET_SCAFFOLD } from "../scaffold-dirs.ts";
+import { CHANGESET_SCAFFOLD } from "../host/scaffold-dirs.ts";
 import { regionCovers, regionCoversIn } from "../specs/region-paths.ts";
 
 /**

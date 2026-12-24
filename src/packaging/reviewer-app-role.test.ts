@@ -17,7 +17,7 @@ import { APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
-import { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } from "../host-config.ts";
+import { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } from "../host/host-config.ts";
 import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 import { reviewerEnvironment } from "../wake/pull-request-spawn-orders.ts";
 

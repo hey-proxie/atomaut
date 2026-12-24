@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { shippedUnitText } from "../host-units/shipped-unit-texts-and-declarations.ts";
-import { parseHostConfig, parseUnitsDeclaration } from "../host-config.ts";
+import { parseHostConfig, parseUnitsDeclaration } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../monitoring/journal.ts";
 import { reportLines } from "./report.ts";

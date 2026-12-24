@@ -13,7 +13,7 @@ import { spawnInvocation, spawnableRole, isPilotOrder, MAX_SPAWNS_PER_TICK, engi
 import { CLEAR_SETTLE_MS } from "../../wake/fyi-queue.ts";
 import { SPAWN_CAUSES } from "../../wake/exit-and-limits.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, PER_ROW_DISALLOWED_TOOLS, WORKER_SETTINGS_PATH } from "../../worker-profile.ts";
-import { hostConfigPath } from "../../host-config.ts";
+import { hostConfigPath } from "../../host/host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliver, agents, ROSTER, refusalText, recordingHerdr, ROW_ORDER } from "./stand-ins-fixture.ts";
 

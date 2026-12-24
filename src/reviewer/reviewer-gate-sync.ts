@@ -8,7 +8,7 @@
  */
 
 import { type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
-import type { AppIdentity } from "../host-config.ts";
+import type { AppIdentity } from "../host/host-config.ts";
 import { tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, removalLine, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, mintedRefusal, GIT_TIMEOUT_MS, uncommittedPathsIn, UNCOMMITTED_STATUS } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";

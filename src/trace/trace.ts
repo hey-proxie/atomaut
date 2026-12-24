@@ -22,7 +22,7 @@ import { readGithubOf } from "./trace-github-reading.ts";
 import { readMergePaths } from "./trace-merged-paths.ts";
 export { parseMergePaths, readMergePaths } from "./trace-merged-paths.ts";
 export { PROMPT_LOG_FILES } from "./trace-host-files.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { swimlane } from "./swimlane.ts";
 import { budgetLine, ghApi, githubSummary, isSpent } from "./github-budget.ts";
 import { LIST_MAX_PAGES, pagedList } from "./github-merged-reads.ts";

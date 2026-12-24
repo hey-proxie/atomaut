@@ -2,7 +2,7 @@
  * The gate's hot polling reads, moved to REST with `If-None-Match` where a validator can answer them, read only where something changed, and held to a per-tick budget of GraphQL points.
  */
 import { existsSync } from "node:fs";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { conditionalReader, type Ask, type Validators } from "../trace/publish.ts";
 
 export const REST_CONDITIONAL_MARKER = "gate-rest-conditional";

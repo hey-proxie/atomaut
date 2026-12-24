@@ -357,7 +357,7 @@ async function main(): Promise<void> {
   refuseUnknownFlags(["--log="], { entry: import.meta.url, command: "node src/routes/triage-route.ts" });
   let path = flagValue(process.argv, "log");
   if (path === undefined) {
-    const { stateEntryPath } = await import("../host-config.ts");
+    const { stateEntryPath } = await import("../host/host-config.ts");
     path = digestPathFrom(stateEntryPath("wake-ledger"));
   }
   process.stdout.write(`${formatDigestShare(digestShareByDay(readDigestText(path)))}\n`);

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { addressed } from "./wake/fyi-queue.ts";
 import { spawnEnvironment, whyNoHost } from "./wake/pull-request-spawn-orders.ts";
-import { hostConfigPath, HOST_CONFIG_ENV, HOST_DECLARATION_PATH } from "./host-config.ts";
+import { hostConfigPath, HOST_CONFIG_ENV, HOST_DECLARATION_PATH } from "./host/host-config.ts";
 import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { engineerBriefSentence, briefRoleSentence } from "./sessions/spawn-role-brief.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";

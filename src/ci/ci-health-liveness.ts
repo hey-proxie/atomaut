@@ -7,7 +7,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { homeHostConfig, primarySettingsOf } from "../host-config.ts";
+import { homeHostConfig, primarySettingsOf } from "../host/host-config.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
 

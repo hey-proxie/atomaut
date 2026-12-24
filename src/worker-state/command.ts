@@ -45,7 +45,7 @@ function refuseParsed(refused: Refusal): number {
 }
 
 async function declareCommand(declaration: Declaration): Promise<number> {
-  const { stateEntryPath } = await import("../host-config.ts");
+  const { stateEntryPath } = await import("../host/host-config.ts");
   const dir = `${stateEntryPath("")}/${WORKER_STATE_DIR}`;
   const gh: Gh = (args) => rows().runnerWith({ echo: false })(args);
   if (declaration.state === "done" && declaration.met !== undefined) return doneDeclaration(declaration, dir, gh);

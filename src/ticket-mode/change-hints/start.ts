@@ -120,7 +120,7 @@ async function queuePathOf(env: SourceDeps["env"], home: string): Promise<string
   const path = hostFilePath(env, home);
   const host = JSON.parse(await readFile(path, "utf8")) as { events?: { source?: unknown }; stateDir?: unknown };
   if (host.events?.source !== "webhook") return null;
-  const { EVENT_QUEUE_ENTRY, readEvents, stateEntryPath } = await import("../../host-config.ts");
+  const { EVENT_QUEUE_ENTRY, readEvents, stateEntryPath } = await import("../../host/host-config.ts");
   readEvents(host, path);
   const stateDir = typeof host.stateDir === "string" ? host.stateDir : undefined;
   return stateEntryPath(EVENT_QUEUE_ENTRY, { host: { stateDir }, home, env: {} });

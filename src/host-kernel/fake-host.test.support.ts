@@ -12,7 +12,7 @@ import { emptyQueue } from "../ticket-mode/queue.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 
 /** The text of the module and of the hang-settings code it re-exports: the source-scanning guards cover both, since the sudo texts and the file's path live in the second. */
-export const hostKernelSource = (): string => ["../host-kernel.ts", "../hang-settings.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
+export const hostKernelSource = (): string => ["../host-kernel.ts", "../host/hang-settings.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 
 export const NOW = Date.parse("2026-10-08T12:00:00Z");
 export const HOUR = 3_600_000;

@@ -26,7 +26,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { pnpmDrift } from "./host-pnpm.ts";
+import { pnpmDrift } from "./host/host-pnpm.ts";
 import { blankComments } from "./lib/blank-comments.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));

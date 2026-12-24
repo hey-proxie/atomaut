@@ -5,7 +5,7 @@
  */
 
 import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
-import { HOST_CONFIG_ENV, hostConfigPath, type AppIdentity, homeHostConfig, roleIdentity } from "../../host-config.ts";
+import { HOST_CONFIG_ENV, hostConfigPath, type AppIdentity, homeHostConfig, roleIdentity } from "../../host/host-config.ts";
 import { fileURLToPath } from "node:url";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";

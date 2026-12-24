@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { agentArgs, profileFor } from "../worker-profile.ts";
 import { addressed, PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";

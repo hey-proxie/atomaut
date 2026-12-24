@@ -387,7 +387,7 @@ test("the command line: --arm over the REAL gate's closure prints T0, T-end, the
     const gate = join(tool, "src", "work-gate.ts");
     const armCli = () => spawnSync(process.execPath, [RUNNER, "--arm", `--live-dir=${fixture.live}`, `--copy-dir=${fixture.copy}`, `--record=${fixture.record}`, `--candidate=${gate}`, `--window-timer=${TIMER}`],
       { encoding: "utf8" });
-    const shared = join(tool, "src", "host-config.ts");
+    const shared = join(tool, "src", "host/host-config.ts");
     const original = readFileSync(shared, "utf8");
     writeFileSync(shared, `${original}\n// drifted\n`);
     const refused = armCli();

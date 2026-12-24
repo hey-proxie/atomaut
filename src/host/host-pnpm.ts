@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-type Finding = import("./host-units/host-drift-findings-and-notes.ts").Finding;
+type Finding = import("../host-units/host-drift-findings-and-notes.ts").Finding;
 
 /**
  * IS `pnpm` ON THE PATH, AND IS IT THE ONE THE PROJECT DECLARES?

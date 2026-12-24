@@ -3,7 +3,7 @@
  * PURE, AND A LEAF: it takes ledger text, the declared roles and the clock and returns roles; the caller reads the files and writes the event.
  */
 import { parseLine, type LedgerEntry } from "../gh-ledger/parse-ledger.ts";
-import type { GithubRole } from "../host-config.ts";
+import type { GithubRole } from "../host/host-config.ts";
 import type { FailureEvent } from "../failures/failure-ledger.ts";
 
 /** The failure-ledger class key, an event kind like `main-red` (the ledger's keys are event kinds, not `failure-classes.json`'s row-defect ids). */

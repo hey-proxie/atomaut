@@ -14,7 +14,7 @@ import { accountAuthoringTimes, AUTHOR_FALLBACK_MINUTES, isAuthoringCall } from 
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.ts";
 import { MACHINERY_SIGNALS } from "../org-health/hold-and-rerun-readings.ts";
-import { parseHostConfig } from "../host-config.ts";
+import { parseHostConfig } from "../host/host-config.ts";
 import { authorFallbackTimes } from "../work-gate/causes/org-health-github-incident.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";

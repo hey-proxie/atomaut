@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick.ts";
 import { handoffId, handoffQueuePath, ledgerPathFrom, readHandoffs, queueHandoff, dropHandoffs, staleHandoffs, nothingToDeliver, HANDOFF_STALE_MS, HANDOFF_QUEUE_FILE } from "../../wake/seat-reset.ts";
 import { handoffOrder } from "../../wake/session-endings.ts";
-import { homeHostConfig } from "../../host-config.ts";
+import { homeHostConfig } from "../../host/host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliverHandoffs, agents, ROSTER, HANDOFF, recorder } from "./stand-ins-fixture.ts";
 

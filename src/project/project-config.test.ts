@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { HOST_DECLARATION_PATH } from "../host-config.ts";
+import { HOST_DECLARATION_PATH } from "../host/host-config.ts";
 import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, ProjectDeclarationRefusal, ROUTES, parseProjectDeclaration, resolveHomeCheckout } from "./project-config.ts";
 
 const BASE = {

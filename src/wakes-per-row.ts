@@ -101,7 +101,7 @@ async function main() {
 
 async function measureWindow(window: { from: number; to: number; }, flagged: string[] | null) {
   const { homeProjectDeclaration } = await import("./project/project-config.ts");
-  const { stateEntryPath } = await import("./host-config.ts");
+  const { stateEntryPath } = await import("./host/host-config.ts");
   const declaration = homeProjectDeclaration();
   const trackers = declaration.tracker.map(({ key, repo }) => ({ key, repo }));
   const rowRepo = (trackers.find((tracker) => tracker.key === "") as TrackerRef).repo;

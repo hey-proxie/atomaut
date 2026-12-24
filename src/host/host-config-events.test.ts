@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SUPPORTED_SCHEMA } from "./project/project-config.ts";
+import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 import { DEFAULT_RECONCILE_MINUTES, HostConfigRefusal, parseHostConfig } from "./host-config.ts";
 
 const HOST = {

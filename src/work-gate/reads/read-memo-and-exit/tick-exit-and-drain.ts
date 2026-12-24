@@ -1,7 +1,7 @@
 /** The gate's exit codes, the drain marker that stops it taking new work, and the check that this process is the gate itself. */
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { stateEntryPath } from "../../../host-config.ts";
+import { stateEntryPath } from "../../../host/host-config.ts";
 
 /**
  * FOUR STATES, AND THE POLARITY IS DELIBERATE.

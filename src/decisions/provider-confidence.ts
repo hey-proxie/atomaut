@@ -112,7 +112,7 @@ async function hostLogPath(): Promise<string> {
 }
 
 async function decisionLogPathOfHost(): Promise<string> {
-  const { stateEntryPath } = await import("../host-config.ts");
+  const { stateEntryPath } = await import("../host/host-config.ts");
   const { decisionLogPathFrom } = await import("./decision-provider.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
@@ -133,7 +133,7 @@ function readLog(path: string): string[] {
 /** The host's declared floor when it declares a provider; a host whose declaration cannot be read says so and shows no floor it did not see on a line. */
 async function declaredFloorOrNone(): Promise<number | undefined> {
   try {
-    const triage = (await import("../host-config.ts")).homeHostConfig().triage;
+    const triage = (await import("../host/host-config.ts")).homeHostConfig().triage;
     return triage?.provider === "jev" ? triage.minConfidence : undefined;
   } catch {
     process.stderr.write("atomaut: provider-confidence: the host declaration could not be read, so a floor is shown only where a log line named one\n");

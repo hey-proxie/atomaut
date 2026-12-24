@@ -1,7 +1,7 @@
 /**
  * The environment a spawned pane starts with, and the GitHub config directory the workers' `gh` calls use.
  */
-import { hostConfigPath, HOST_CONFIG_ENV } from "../../host-config.ts";
+import { hostConfigPath, HOST_CONFIG_ENV } from "../../host/host-config.ts";
 
 /**
  * The account a spawned engineer acts as -- `ceo`'s ruling on #2323, which #916 makes `ceo`'s to make:

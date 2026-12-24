@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { dirname } from "node:path";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { JOBS_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-args.ts";
 import { LOCAL_LEASE, type Share, type ShareSeams, shareOf } from "../ticket-mode/jobserver/budget-share.ts";

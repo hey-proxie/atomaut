@@ -426,7 +426,7 @@ async function main(): Promise<void> {
 
 async function loadRunDependencies() {
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
-  const { stateEntryPath } = await import("../host-config.ts");
+  const { stateEntryPath } = await import("../host/host-config.ts");
   const { defaultRun } = await import("../work-gate/reads/read-memo-and-exit.ts");
   return { homeProjectDeclaration, stateEntryPath, defaultRun };
 }

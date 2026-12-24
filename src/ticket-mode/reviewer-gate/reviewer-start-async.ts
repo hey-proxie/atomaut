@@ -24,7 +24,7 @@ import type { ReviewDiff } from "./review-diff.ts";
 import { recordRemoval } from "../../worktree/worktree-removal-log.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import { type ReviewerEntry, reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./reviewer-invocation.ts";
-import type { AppIdentity } from "../../host-config.ts";
+import type { AppIdentity } from "../../host/host-config.ts";
 import { join } from "node:path";
 
 export { closeReviewerAsync };

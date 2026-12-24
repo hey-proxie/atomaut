@@ -237,12 +237,12 @@ async function messengerDelivery({ config, now, defaultLedgerPath }: { config: M
 
 async function hostFacts(): Promise<{ providerDeclared: boolean; logPath: () => Promise<string> }> {
   const logPath = async (): Promise<string> => {
-    const { stateEntryPath } = await import("../host-config.ts");
+    const { stateEntryPath } = await import("../host/host-config.ts");
     const { decisionLogPathFrom } = await import("../decisions/decision-provider.ts");
     return decisionLogPathFrom(stateEntryPath("wake-ledger"));
   };
   try {
-    return { providerDeclared: (await import("../host-config.ts")).homeHostConfig().triage?.provider === "jev", logPath };
+    return { providerDeclared: (await import("../host/host-config.ts")).homeHostConfig().triage?.provider === "jev", logPath };
   } catch (error) {
     return cannot(`the host declaration could not be read (${(error as Error)?.name ?? "unknown error"}), so whether a provider is declared is not known and nothing was posted.`);
   }

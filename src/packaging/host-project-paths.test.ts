@@ -40,7 +40,7 @@ const { createWrapper } = await import("../../plugins/github/wrapper.ts");
 /** The GitHub plugin's wrapper, reading its template from disk (A11-160: the renderer is the plugin's). */
 const githubWrapper = () => createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
 const { HostConfigRefusal, hostConfigPath, leadsWorkspacesText, parseHostConfig, parseUnitsDeclaration, readUnitsDeclaration, renderTemplate, renderedName, templateValues } =
-  await import("../host-config.ts");
+  await import("../host/host-config.ts");
 
 /** a11ign's host values, RECORDED: what the templates are rendered from, with no `tool` (the cut, #2974): the tool form is asserted in `host-tool-install.test.ts`. */
 const A11IGN_TEXT = readFileSync(join(FIXTURES, "a11ign-host.json"), "utf8");
@@ -54,7 +54,7 @@ const TOOL_SRC = fileURLToPath(new URL("../", import.meta.url));
 const HOME_LITERAL = /\/home\/[A-Za-z_][\w.-]*/;
 
 /** The three files of the tool's own source this row edited, and every entry of the tool's host directory. */
-const TOOL_SOURCES = ["host-units.ts", "host-config.ts", "board/board-snapshot-scope.ts"];
+const TOOL_SOURCES = ["host-units.ts", "host/host-config.ts", "board/board-snapshot-scope.ts"];
 /** The wrapper's template and its renderer are the GitHub plugin's since A11-160, and are still the tool's own files that name no host. */
 const PLUGIN_SOURCES = ["wrapper/gh", "wrapper.ts"].map((name) => fileURLToPath(new URL(`../../plugins/github/${name}`, import.meta.url)));
 /** The scripts that run `gh` are the GitHub plugin's since A11-160 (step 9): `plugins/github/host/`, beside no unit, and still the tool's own files that name no host. */

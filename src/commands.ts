@@ -41,7 +41,7 @@ export const COMMANDS = {
   "herdr:restart-check": "install/herdr/herdr-restart-check.ts",
   "host:check": "host-units.ts",
   "host:install": "host-units.ts",
-  "hygiene:report": "control-plane-hygiene.ts",
+  "hygiene:report": "host/control-plane-hygiene.ts",
   "interrupt:session": "sessions/interrupt-session.ts",
   "machinery:flag": "machinery-flag.ts",
   "mcp": "mcp/server.ts",

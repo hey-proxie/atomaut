@@ -1,7 +1,7 @@
 // @ts-check
 /** Texts in, texts out: no file is read here. */
 
-import { SCAFFOLD_DIRS } from "../scaffold-dirs.ts";
+import { SCAFFOLD_DIRS } from "../host/scaffold-dirs.ts";
 import type { Order } from "./batch-order.ts";
 import { otherTicketFolder, type OtherTicketFolder } from "./board-view/other-ticket-folder.ts";
 import { parsePaths } from "./overlap.ts";

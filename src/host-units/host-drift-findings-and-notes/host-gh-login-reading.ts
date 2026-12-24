@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { homeHostConfig } from "../../host-config.ts";
+import { homeHostConfig } from "../../host/host-config.ts";
 import type { HostConfig } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./finding-types.ts";
 

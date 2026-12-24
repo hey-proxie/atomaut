@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { cloneOfDeclared } from "./declared-clone.ts";
-import { hostConfigPath, readHostConfig } from "../host-config.ts";
+import { hostConfigPath, readHostConfig } from "../host/host-config.ts";
 import { declaredCodeOrNone } from "./project-config.ts";
 
 /** Where a keyed repository's clone lives, or why it cannot be said. */
@@ -32,7 +32,7 @@ export function cloneOfKey(key: string, { path = hostConfigPath(), read = readFi
   return { refusal: `${path} declares no absolute \`clones.${key}\` path${name === undefined ? "" : ` (nor \`clones.${name}\`, the name of the declared repository)`}` };
 }
 
-function hostDeclarationAt(path: string, read: typeof readFileSync): { host: Readonly<import("../host-config.ts").HostConfig>; } | { refusal: string; } {
+function hostDeclarationAt(path: string, read: typeof readFileSync): { host: Readonly<import("../host/host-config.ts").HostConfig>; } | { refusal: string; } {
   try {
     return { host: readHostConfig(path, read) };
   } catch (err) {

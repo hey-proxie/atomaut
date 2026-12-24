@@ -1,7 +1,7 @@
 /** HEY-320: the janitor's unit reaches no `gh` spawn. A file of its own: the analysis needs git history, which the acceptance run has not got. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseHostConfig, parseUnitsDeclaration } from "../host-config.ts";
+import { parseHostConfig, parseUnitsDeclaration } from "../host/host-config.ts";
 import { unitsSpendingGh } from "../host-units/host-drift-findings-and-notes.ts";
 
 const DEPS = {

@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { MEMINFO_ENV } from "../../spawn-memory-floor.ts";
+import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor } from "../jobserver/budget.ts";
 import { admit } from "./admission.ts";

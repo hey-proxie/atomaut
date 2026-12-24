@@ -1,7 +1,7 @@
 /**
  * The event gate of a webhook host: which repositories and lanes a tick reads, and which it reports unread because no event named them.
  */
-import { homeHostConfig, stateEntryPath } from "../host-config.ts";
+import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
 import { readTickScopes } from "../tick-scopes.ts";
 import type { Scope as TickScope } from "../events/event-queue.ts";
 import { type Pacing, GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory, rememberOtherScopes, scopesToRead } from "./pacing.ts";

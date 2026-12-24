@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { tellBlocked, BLOCKED_TOLD_FILE } from "./agents/worker-state.ts";
-import { stateEntryPath } from "./host-config.ts";
+import { stateEntryPath } from "./host/host-config.ts";
 import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./sessions/prompt-session.ts";
 import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised, type Memory } from "./sessions/pane-dialog.ts";
 import { completionPath, writeCompletion } from "./lib/tick-completion.ts";

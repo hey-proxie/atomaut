@@ -133,7 +133,8 @@ test("the production launch wiring takes the host path from host-config.ts, so a
   mkdirSync(join(tool, "src/wake"));
   writeFileSync(join(tool, "src/wake/release-line-and-seats.ts"), "export {};\n");
   writeFileSync(join(tool, "src/worker-profile.ts"), "export {};\n");
-  writeFileSync(join(tool, "src/host-config.ts"), "export function hostConfigPath() { return \"/fixture/tool/host.json\"; }\n");
+  mkdirSync(join(tool, "src/host"), { recursive: true });
+  writeFileSync(join(tool, "src/host/host-config.ts"), "export function hostConfigPath() { return \"/fixture/tool/host.json\"; }\n");
   const wired = withLaunchFlags(ports({ checkouts: [tool] }).deps, tool);
   await wired.prepare();
   assert.equal(wired.hostPath(), "/fixture/tool/host.json", "the path comes from the tool's own host-config.ts, not a second copy of the resolution");

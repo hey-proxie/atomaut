@@ -18,10 +18,10 @@ import {
   holdForMemory, parseMemAvailableKb, readMemAvailable, spawnMemoryGate, SPAWN_MEMORY_FLOOR_KB, MEMINFO_PATH, MEMINFO_ENV,
 } from "./spawn-memory-floor.ts";
 import { DEFAULT_MEMORY_MAX } from "@hey-proxie/toolchain/lib/test-memory-cap";
-import { deliver } from "./wake/fyi-queue.ts";
-import { INSIDE } from "./review/review-trust.ts";
-import { startedPanes, STUB_STARTED_PANE } from "./packaging/started-pane.ts";
-import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { deliver } from "../wake/fyi-queue.ts";
+import { INSIDE } from "../review/review-trust.ts";
+import { startedPanes, STUB_STARTED_PANE } from "../packaging/started-pane.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 const KB_PER_MB = 1024;
 const KB_PER_GB = 1024 * 1024;
@@ -31,7 +31,7 @@ const RUNAWAY_KB = 351 * KB_PER_MB;
 const IDLE_HOST_KB = 23_830_268;
 const FLOOR_KB = SPAWN_MEMORY_FLOOR_KB;
 const STUB_MODE = 0o755;
-const WAKE_ENTRY = fileURLToPath(new URL("./wake.ts", import.meta.url));
+const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 
 /**
  * The text `/proc/meminfo` carries around the one line that matters, as the kernel prints it.

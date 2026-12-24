@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG } from "./accounts/account-limit.ts";
 import { restartNotices } from "./claims/claim-stall.ts";
 import { type ClaimFacts, type Reading } from "./claim-stall/stall-causes-and-claim-readings.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host-config.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host/host-config.ts";
 import { herdrAgentName, HERDR_AGENT_NAME } from "./agents/herdr-agents.ts";
 import { promptWithContext } from "./sessions/prompt-session.ts";
 import { emptyCanaryState } from "./org-health/fleet-build-readings.ts";

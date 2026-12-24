@@ -24,7 +24,7 @@ import { reviewHeadsOf } from "../pr-orders.ts";
 import { claimedScopesOf, scopeAddedReadings, scopeAddedOrders } from "../scope-added-orders.ts";
 import { idleHoldIncidents, idleHoldOrders } from "../idle-hold-incidents.ts";
 import { GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory } from "../pacing.ts";
-import { stateEntryPath } from "../../host-config.ts";
+import { stateEntryPath } from "../../host/host-config.ts";
 import { mergeRepositories } from "./tick-read-scope.ts";
 import { type BoardTruthInput, boardTruthFact } from "./board-truth-step.ts";
 import { exactMilestoneClock, readMilestoneMoves } from "./milestone-clock.ts";
@@ -37,7 +37,7 @@ import { readFleetCaptures, fleetWaitingFacts, shelvingListOf, idleFact, shelved
 export type OrgHealthIo = {
   now?: number; lastMergedAt?: () => number | { at: number; repo: string; } | null; readCaptures?: (now: number) => ReturnType<typeof readFleetCaptures>;
   log?: (line: string) => void; readCopies?: () => null; readRefusals?: () => import("../../org-health/claim-and-tick-readings.ts").ClaimRefusal[] | null; readLabJobs?: () => string[] | null; readWaits?: typeof waitTickFacts;
-  release?: typeof releaseHoldViaModule; readHolderAgents?: typeof readAgents; readToolAgreement?: typeof import("../../org-health/board-truth-and-access-readings.ts").readToolAgreement; readNodeStrips?: typeof import("../../node-strips-types.ts").readNodeStrips;
+  release?: typeof releaseHoldViaModule; readHolderAgents?: typeof readAgents; readToolAgreement?: typeof import("../../org-health/board-truth-and-access-readings.ts").readToolAgreement; readNodeStrips?: typeof import("../../host/node-strips-types.ts").readNodeStrips;
   readMilestoneMoves?: typeof readMilestoneMoves;
   /** a11ign#5681: the board offers this tick made, handed to the canary (`orgHealthTick`); OMITTED is "does not ask" */
   onBoardTruthOffers?: (count: number | null) => void;

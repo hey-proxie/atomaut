@@ -9,7 +9,7 @@
 import { appendFileSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { stateEntryPath } from "./host-config.ts";
+import { stateEntryPath } from "./host/host-config.ts";
 import { READY_LABEL } from "./claims/claim-labels.ts";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "./failures/failure-ledger.ts";

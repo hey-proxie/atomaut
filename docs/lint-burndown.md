@@ -137,7 +137,7 @@ Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
 16. `src/work-tick.ts` (932, 35)
 17. `src/host-units/host-drift-findings-and-notes.ts` (1420, 22)
 18. `src/host-units/shipped-unit-texts-and-declarations.ts` (1092, 26)
-19. `src/host-config.ts` (841, 33)
+19. `src/host/host-config.ts` (841, 33)
 20. `src/sessions/prompt-session.ts` (805, 33)
 21. `src/claims/claim-stall.ts` (680, 37)
 22. `src/board/board-truth-audit.ts` (922, 27)

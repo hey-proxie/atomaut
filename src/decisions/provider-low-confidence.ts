@@ -402,7 +402,7 @@ async function liveReading(argv: readonly string[]): Promise<ConfidenceReading> 
 async function logPathOf(argv: readonly string[]): Promise<string> {
   const logPath = flagValue(argv, "log");
   if (logPath !== undefined) return logPath;
-  const { stateEntryPath } = await import("../host-config.ts");
+  const { stateEntryPath } = await import("../host/host-config.ts");
   const { decisionLogPathFrom } = await import("./decision-provider.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
@@ -435,7 +435,7 @@ async function liveUses(): Promise<Set<string>> {
 }
 
 async function switchedUses(): Promise<Set<string>> {
-  const { homeHostConfig } = await import("../host-config.ts");
+  const { homeHostConfig } = await import("../host/host-config.ts");
   if (homeHostConfig().triage?.provider !== "jev") return new Set();
   const { decisionSwitchesPath, readSwitches } = await import("./decision-provider.ts");
   const { processState } = await import("../routes/triage-provider.ts");

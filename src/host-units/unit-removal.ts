@@ -5,7 +5,7 @@
  */
 import { lstatSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { renderedName } from "../host-config.ts";
+import { renderedName } from "../host/host-config.ts";
 import { forgetFailures } from "./forget-failures.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./keep-previous.ts";
 import { INSTALLED_DIR, SHIPPED_DIR, TOOL_ENTRIES, isUnit, shippedUnitNames, startedByEnable, templateRefusals, unitPrefix, type ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";

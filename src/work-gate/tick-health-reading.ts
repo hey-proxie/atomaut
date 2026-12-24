@@ -2,7 +2,7 @@
  * The tick's own health, read from the cost file and the wake ledger: how long the tick takes and how many of its wakes overran, for the org-health reads.
  */
 import { readFileSync } from "node:fs";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { TICK_COST_FILE, tickHealthOf, type TickHealth } from "../work-tick-health.ts";
 
 /**

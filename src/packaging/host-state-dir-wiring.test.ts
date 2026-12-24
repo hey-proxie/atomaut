@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homeHostConfig, stateEntryPath } from "../host-config.ts";
+import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
 import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
@@ -146,5 +146,5 @@ test("#2799: none of the four sites spells the state directory in code, and the 
   assert.equal(sites.length, 3, "POSITIVE CONTROL: the three files the row names are scanned, so an empty offender list is not a scan of nothing");
   const offenders = sites.flatMap((file) => spelling(file).map((line) => `${file}: ${line.trim()}`));
   assert.deepEqual(offenders, [], "each of these still names the state directory instead of reading the host's");
-  assert.equal(spelling("host-config.ts").length, 1, "POSITIVE CONTROL: the scan does find the one spelling documented there (the default), so an empty result above is not a scan that matches nothing");
+  assert.equal(spelling("host/host-config.ts").length, 1, "POSITIVE CONTROL: the scan does find the one spelling documented there (the default), so an empty result above is not a scan that matches nothing");
 });

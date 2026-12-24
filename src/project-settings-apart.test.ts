@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { projectCauseDeclarations } from "./failures/cause-declaration.ts";
-import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host-config.ts";
+import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host/host-config.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";
 import { readMessagingConfig } from "./messaging/config.ts";

@@ -4,7 +4,7 @@
 
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const HOUR_MS = 3_600_000;

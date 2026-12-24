@@ -10,7 +10,7 @@ const TUNNEL_TEMPLATE = "event-tunnel.service.in";
 export type EventTunnelReading = Readonly<{ refusal: string | null; hostFile: string }> | null;
 
 /** What {@link readEventTunnel} reads, when not this machine's own. */
-type Reading = Readonly<{ host?: import("../../host-config.ts").HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: () => string | undefined }>;
+type Reading = Readonly<{ host?: import("../../host/host-config.ts").HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: () => string | undefined }>;
 
 /**
  * Why this host's tunnel is left out. The host-units module is imported only when asked: it resolves a project as it loads, which a ticket-only host does not have.
@@ -21,7 +21,7 @@ type Reading = Readonly<{ host?: import("../../host-config.ts").HostConfig; env?
  */
 export async function readEventTunnel({ host: given, env = process.env, exposureProvider }: Reading = {}): Promise<EventTunnelReading> {
   const units = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
-  const { homeHostConfig, hostConfigPath } = await import("../../host-config.ts");
+  const { homeHostConfig, hostConfigPath } = await import("../../host/host-config.ts");
   const host = given ?? homeHostConfig();
   if (host.events?.tunnel !== "tailscale-funnel") return null;
   const refusal = units.templateRefusals(units.SHIPPED_DIR, { host, env, exposureProvider, declaredKeys: new Set() })(TUNNEL_TEMPLATE);

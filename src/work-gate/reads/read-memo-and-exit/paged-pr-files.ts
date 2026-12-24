@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../../../lib/attempt.ts";
-import { stateEntryPath } from "../../../host-config.ts";
+import { stateEntryPath } from "../../../host/host-config.ts";
 import { rows } from "../../../plugins/rows.ts";
 
 /** Where a truncated pull request's paged file list is remembered between ticks: each tick is a fresh process, so memory would not outlive one. */

@@ -11,7 +11,7 @@ import { fallbackOf } from "../../plugins/atomic-reviewer/index.ts";
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings (A11-159). */
 const SCHEMA = defaultSchema();
 import { parseTicketSettings } from "./settings.ts";
-import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../host-config.ts";
+import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../host/host-config.ts";
 import { parseProjectDeclaration } from "../project/project-config.ts";
 import { haikuBriefEnabled } from "../sessions/haiku-brief.ts";
 import { ceoOneShotEnabled } from "../sessions/ceo-one-shot.ts";

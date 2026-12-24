@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 

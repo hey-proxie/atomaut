@@ -10,7 +10,7 @@ import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { kernelFindings } from "../host-kernel.ts";
-import { homeHostConfig } from "../host-config.ts";
+import { homeHostConfig } from "../host/host-config.ts";
 import { ticketOnlyHostLine } from "./ticket-only-host-line.ts";
 import { activateCodeHost } from "../plugins/activate-host.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
