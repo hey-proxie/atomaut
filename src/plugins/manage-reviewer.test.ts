@@ -2,7 +2,7 @@
 // no-token: none -- pure: the plans the plugin CLI makes, over a catalog of scratch packages and a parsed host file
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveProviders } from "../ticket-mode/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { planEnable, planInstall, replacementOf, type PlanContext } from "./manage.ts";
 import { buildCatalog, type PackageFiles } from "./registry.ts";
 

@@ -10,7 +10,7 @@ import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../src/install/doctor/doctor-repair.ts";
 import { loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import { resolveProviders } from "../../src/ticket-mode/providers.ts";
+import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
 import { repairAll } from "../../src/install/doctor/doctor-repair.ts";
 import { type TrackerPreflight, trackerRows } from "./checks.ts";

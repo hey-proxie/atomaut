@@ -2,7 +2,7 @@
 // no-token: none -- pure: a host object, the real catalog and the loader's result as data
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveProviders } from "../ticket-mode/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { attentionOf, type ClaudePlugin, type ClaudePlugins } from "./attention.ts";
 import { type PluginHealth, pluginHealth } from "./health.ts";
 import type { LoadResult } from "./loader.ts";

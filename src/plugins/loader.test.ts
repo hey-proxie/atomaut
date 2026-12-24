@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-import { resolveProviders } from "../ticket-mode/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { depsFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
 import { createCallLedger } from "../ticket-mode/call-outcomes.ts";
 import { createOutsideClient } from "../ticket-mode/outside-client.ts";

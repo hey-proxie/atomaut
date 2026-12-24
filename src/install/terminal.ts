@@ -16,7 +16,7 @@
  */
 import { isAbsolute, join } from "node:path";
 import type { Env } from "./paths.ts";
-import { resolveProviders } from "../ticket-mode/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat/seat-session.ts";
 import { pluginEntries } from "./herdr/herdr-plugins.ts";
 

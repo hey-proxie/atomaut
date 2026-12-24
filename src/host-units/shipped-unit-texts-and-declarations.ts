@@ -5,7 +5,7 @@ import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../proje
 import { hostModeOf, type HostModeReading } from "./host-mode.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
-import { isActive, resolveProviders } from "../ticket-mode/providers.ts";
+import { isActive, resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";

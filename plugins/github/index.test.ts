@@ -7,7 +7,7 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { importEnabled, loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { defaultSchema } from "../../src/plugins/schema.ts";
-import { resolveProviders } from "../../src/ticket-mode/providers.ts";
+import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { create, doctorChecks, keep, onboardSteps } from "./index.ts";
 
 test("the registry finds the plugin as the bundled code host github, from its manifest alone", () => {

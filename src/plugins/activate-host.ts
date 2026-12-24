@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { hostConfigPath } from "../host/host-config.ts";
 import { attempt } from "../lib/attempt.ts";
-import { providersOfText } from "../ticket-mode/providers.ts";
+import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import { activatePlugins, realPluginDeps } from "./active.ts";
 import { defaultCatalog } from "./registry.ts";
 import { gateHelpers } from "./reviewing-gate.ts";

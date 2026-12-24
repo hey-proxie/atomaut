@@ -29,7 +29,7 @@ import type { ChromiumReport } from "../programs/chromium.ts";
 import type { EventTunnelReading } from "./doctor-event-tunnel.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-contract.ts";
 import type { PluginProblems } from "../../ticket-mode/plugins.ts";
-import type { Providers, ProviderBlock } from "../../ticket-mode/providers.ts";
+import type { Providers, ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { MessagingState } from "../../plugins/view.ts";
 import type { Check } from "./rows/check-row.ts";

@@ -21,7 +21,7 @@ import type { MessagingState } from "../plugins/view.ts";
 import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems, type PluginProblems, type ProblemOptions } from "./plugins.ts";
-import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "./providers.ts";
+import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "./providers/providers.ts";
 import { baseOf, type EditFile } from "./settings-edit.ts";
 import type { Json } from "./local-http.ts";
 import { parseTicketSettings, type TicketSettings } from "./settings.ts";

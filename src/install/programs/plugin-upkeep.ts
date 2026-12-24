@@ -1,4 +1,4 @@
-import { providersOfText } from "../../ticket-mode/providers.ts";
+import { providersOfText } from "../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../ticket-mode/settings.ts";
 import type { PluginDeps, StepResult } from "../../plugins/manifest.ts";
 import { realPluginDeps } from "../../plugins/active.ts";

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { resolveProviders } from "../ticket-mode/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { fillCommand, type PluginHealth, pluginHealth, sectionHeader, sectionPlugins } from "./health.ts";
 import type { LoadResult } from "./loader.ts";
 import type { CatalogPlugin, PluginCheck } from "./manifest.ts";

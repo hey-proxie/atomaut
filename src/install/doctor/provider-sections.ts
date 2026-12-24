@@ -1,5 +1,5 @@
 // @ts-check
-import { type ProviderBlock, providersOfText, PROVIDER_BLOCKS } from "../../ticket-mode/providers.ts";
+import { type ProviderBlock, providersOfText, PROVIDER_BLOCKS } from "../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../ticket-mode/settings.ts";
 import { type Check, failed, ok } from "./rows/check-row.ts";
 import { type RepairSeams, agentOrgRepair, guardedRepair } from "./doctor-repair.ts";

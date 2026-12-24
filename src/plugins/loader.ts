@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { type Concern, PROVIDER_BLOCKS, type ProviderBlock } from "./concerns.ts";
-import { type BlockReport, DEFAULT_PROVIDER, type Providers } from "../ticket-mode/providers.ts";
+import { type BlockReport, DEFAULT_PROVIDER, type Providers } from "../ticket-mode/providers/providers.ts";
 import type { Catalog, CatalogPlugin, LoadedPlugin, PluginDeps, PluginModule, PluginSettings } from "./manifest.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";

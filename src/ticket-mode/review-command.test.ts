@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewerToStart, reviewOnDemand } from "./review-command.ts";
-import { resolveProviders } from "./providers.ts";
+import { resolveProviders } from "./providers/providers.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import type { ReviewerPort, ReviewState } from "./reviewer-port.ts";

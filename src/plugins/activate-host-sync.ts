@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { messageOf } from "../lib/attempt.ts";
-import { type BlockReport, providersOfText } from "../ticket-mode/providers.ts";
+import { type BlockReport, providersOfText } from "../ticket-mode/providers/providers.ts";
 import type { CodeHost } from "./contracts/code-host.ts";
 import { isPluginModule, refusalOf, settingsOfBlock } from "./loader.ts";
 import type { Catalog, CatalogPlugin, PluginDeps, PluginModule } from "./manifest.ts";

@@ -7,7 +7,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { resolveProviders } from "../ticket-mode/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import { type Contract } from "../ticket-mode/plugin-contract.ts";
 import { chromiumProblems, lacksLibraries, type ChromiumReport, PLAYWRIGHT_CLI } from "./programs/chromium.ts";

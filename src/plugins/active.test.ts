@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { attempt } from "../lib/attempt.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { resolveProviders } from "../ticket-mode/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusal, realExec, realMode, realPluginDeps } from "./active.ts";
 import { NO_MESSAGING_HELPERS, NO_PUBLISHING_HELPERS } from "./code-host-slot.ts";
 import { fakePluginDeps } from "./fakes/deps.ts";

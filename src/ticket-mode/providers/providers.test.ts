@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ALIASES_REFUSED_FROM, isActive, providersOfText, resolveProviders } from "./providers.ts";
-import type { Catalog } from "../plugins/manifest.ts";
-import { buildCatalog } from "../plugins/registry.ts";
-import { parseTicketSettings } from "./settings.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import type { Catalog } from "../../plugins/manifest.ts";
+import { buildCatalog } from "../../plugins/registry.ts";
+import { parseTicketSettings } from "../settings.ts";
+import { TicketSettingsRefusal } from "../settings-refusal.ts";
 
 const clones = { netbox: "/r/netbox" };
 const LINEAR = "^mcp__linear__(get|list)_";

@@ -1,5 +1,5 @@
 /** The ticket planner's and writer's blocks, and the pattern that names a ticket's plan: each read with its shape, and refused by name when it is not that shape. */
-import type { Setting } from "../providers.ts";
+import type { Setting } from "../providers/providers.ts";
 import { TicketSettingsRefusal } from "../settings-refusal.ts";
 import type { Planner, Writer } from "./settings-types.ts";
 import { isObject, refuseUnlessRegularExpression, stateName, word } from "./value-readers.ts";

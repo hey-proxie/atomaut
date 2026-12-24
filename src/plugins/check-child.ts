@@ -4,7 +4,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import type { Readable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { providersOfText } from "../ticket-mode/providers.ts";
+import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import type { PickScope } from "../ticket-mode/settings.ts";
 import { realPluginDeps } from "./active.ts";
 import { blockOf } from "./concerns.ts";

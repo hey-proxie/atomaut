@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defaultCatalog, pluginNamed, trackerWritingOf } from "../../src/plugins/registry.ts";
-import { resolveProviders } from "../../src/ticket-mode/providers.ts";
+import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { workerSettings, writerBriefText, writerTools } from "../../src/ticket-mode/worker-files.ts";
 import { createdKeyOf } from "../../src/ticket-mode/run-filing/writer.ts";
 

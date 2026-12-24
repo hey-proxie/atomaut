@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { hostFilePath, readOrNull } from "../install/paths.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
-import { resolveProviders, type Providers } from "../ticket-mode/providers.ts";
+import { resolveProviders, type Providers } from "../ticket-mode/providers/providers.ts";
 import { type Change, type ChangeShown, type EditFile, previewEdit, saveEdit, SettingsEditRefusal } from "../ticket-mode/settings-edit.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings-refusal.ts";
 import { realPluginDeps } from "./active.ts";

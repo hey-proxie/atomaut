@@ -22,18 +22,18 @@
  * PURE: the caller passes the parsed host file, and nothing is read here. Each setting comes back as its RAW value and the key it was read from, so
  * the validators in `settings.ts` check it under the name the person wrote, and so a refusal names where the bad value is.
  */
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
-import { PROVIDER_BLOCKS, type ProviderBlock } from "../plugins/concerns.ts";
-import type { Catalog } from "../plugins/manifest.ts";
-import { blockSettings, defaultCatalog, isTrackerConnector, pluginNamed } from "../plugins/registry.ts";
-import { quoted } from "../plugins/rules.ts";
-import { PUBLISH_WHEN } from "./board-view/publish-when.ts";
-import { isObject, type Named, providerOf } from "./providers/provider-naming.ts";
-import { type AliasRead, type BlockReport, choose, defaultNamed, found, type Found, ownOf, plain, reportOf, sameList, sameValue, type Setting, sourceOf } from "./providers/setting-reads.ts";
-export type { AliasRead, BlockReport, Setting, Source } from "./providers/setting-reads.ts";
+import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
+import type { Catalog } from "../../plugins/manifest.ts";
+import { blockSettings, defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
+import { quoted } from "../../plugins/rules.ts";
+import { PUBLISH_WHEN } from "../board-view/publish-when.ts";
+import { isObject, type Named, providerOf } from "./provider-naming.ts";
+import { type AliasRead, type BlockReport, choose, defaultNamed, found, type Found, ownOf, plain, reportOf, sameList, sameValue, type Setting, sourceOf } from "./setting-reads.ts";
+export type { AliasRead, BlockReport, Setting, Source } from "./setting-reads.ts";
 
 export { PROVIDER_BLOCKS, type ProviderBlock };
-export { choosable, concernSettingsOf, DEFAULT_PROVIDER } from "./providers/provider-naming.ts";
+export { choosable, concernSettingsOf, DEFAULT_PROVIDER } from "./provider-naming.ts";
 
 /**
  * The release that refuses the old keys by name (A11-143 Decision 6): until it, each old key is read as an alias. The next release sets this to its own
