@@ -8,10 +8,10 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";
 import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { finishedWith } from "../kept-pulls-fixture.ts";
+import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { decisionsRound } from "../queue/queue-decisions.ts";
-import { dismiss, find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { dismiss, enqueue, find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { rechoose } from "../queue/queue-rechoose.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
@@ -67,6 +67,12 @@ test("HEY-348: the item stays after the run is dismissed, and after a next step 
 test("HEY-348: a next step queued before any merge leaves nothing to list: its worker reads the ticket as it is", () => {
   const next = queueNextStep(held(DRAFTS), KEY, { step: 1, of: 2, prs: [PULL] }, HELD + 1);
   assert.deepEqual(signalsOf(logEvent(next, KEY, MERGED, { kind: "merged", url: PULL })), []);
+});
+
+test("HEY-348: a ticket queued anew before any merge leaves nothing to list", () => {
+  const again = enqueue(dismiss(held(DRAFTS), KEY, HELD + 1), [ticketOf(KEY)], { model: "sonnet", effort: "high" }, HELD + 2);
+  assert.equal(again.runLog?.[KEY]?.at(-1)?.kind, "queued");
+  assert.deepEqual(signalsOf(logEvent(again, KEY, MERGED, { kind: "merged", url: PULL })), []);
 });
 
 test("HEY-348: a model change stored on a finished run queues no worker, so it hides nothing", () => {
