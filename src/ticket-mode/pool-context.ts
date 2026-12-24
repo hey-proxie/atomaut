@@ -37,7 +37,7 @@ import type { BaseMerge } from "./pool-outcome.ts";
 import type { WriteRetry } from "./outside-calls/result-write-retry.ts";
 import { FillLog } from "./instance-health/fill-log.ts";
 import { FirstPass } from "./first-pass.ts";
-import { IdleReason } from "./idle-reason.ts";
+import { IdleReason } from "./background-work/idle-reason.ts";
 import { type FlakeLog, flakesPath, flakesViewOf, recordFlakes } from "./pull-reading/flakes.ts";
 import type { StartReadsState } from "./pool-start-reads.ts";
 import { READ_TIMEOUT_MS } from "./queue/start-reads.ts";

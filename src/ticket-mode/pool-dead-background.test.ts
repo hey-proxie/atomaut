@@ -9,7 +9,7 @@ import { liveRuns } from "./allowance-fixture.ts";
 import { IDLE_RESUME_MS, RESUME_PROMPT } from "./pool-resume.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { ONE_SHELL_PANE, shellStarted } from "./background-transcript-fixture.ts";
+import { ONE_SHELL_PANE, shellStarted } from "./background-work/background-transcript-fixture.ts";
 
 const KEY = "NBF-1";
 const PANE_ID = "w1:p1";

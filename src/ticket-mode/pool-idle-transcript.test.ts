@@ -13,7 +13,7 @@ import { BACKGROUND_WAIT_MS } from "./board-view/wait-deadline.ts";
 import { logOf } from "./queue/run-log.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "./background-transcript-fixture.ts";
+import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "./background-work/background-transcript-fixture.ts";
 
 const KEY = "NBF-1";
 const PANE_ID = "w1:p1";

@@ -3,7 +3,7 @@
  */
 import { dirname, join } from "node:path";
 import { decisionsStop } from "../decisions-stop.ts";
-import { liveBackgroundWork, lastAssistantText, liveCount } from "../background-work.ts";
+import { liveBackgroundWork, lastAssistantText, liveCount } from "../background-work/background-work.ts";
 import { checkOutcome, isStale } from "../ticket-source/outcome.ts";
 import { attachmentProblem } from "../run-filing/tickets.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";

@@ -20,7 +20,7 @@ import { failedRequestItems } from "./attention/failed-requests.ts";
 import { longWaitItems } from "./attention/long-wait.ts";
 import { shortRunWaitingItems } from "./attention/short-run-waiting.ts";
 import { boardSignalItems, withoutSignalledHold } from "./attention/board-signal-items.ts";
-import { IDLE_RESUME_MS } from "../ticket-mode/idle-limit.ts";
+import { IDLE_RESUME_MS } from "../ticket-mode/background-work/idle-limit.ts";
 import { explainedBy } from "../ticket-mode/stalls/detect.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import type { FilingsView } from "../ticket-mode/board-filing/route.ts";

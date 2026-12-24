@@ -7,7 +7,7 @@ import { resumeLine } from "./board-view/run-reason.ts";
 import { clockOf } from "./board-view/update-banner.ts";
 import { RESUME_PROMPT } from "./pool-resume.ts";
 import { runEnvOf } from "./run-env.ts";
-import { agentEnded, agentStarted, LONE_AGENT_PANE } from "./background-transcript-fixture.ts";
+import { agentEnded, agentStarted, LONE_AGENT_PANE } from "./background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, createdWith, writeTranscript, restartIdle, stopOnIdleWatchRead, liveRuns } from "./pool-resume-fixture.ts";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
