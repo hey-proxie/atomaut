@@ -6,15 +6,15 @@ import type { DoctorDeps } from "../doctor-deps.ts";
 import type { HealthFigures } from "../../../ticket-mode/health-figures.ts";
 import { type Check, ok, warned, withRepair, failed } from "./check-row.ts";
 import { flakesPath } from "../../../ticket-mode/flakes.ts";
-import { type RepairSeams, guardedRepair } from "../../doctor-repair.ts";
+import { type RepairSeams, guardedRepair } from "../doctor-repair.ts";
 import { healthFlags, CALL_FAILURES_WARN_PER_100, type HealthFlag } from "../../../ticket-mode/health-flags.ts";
 import { loopMinutesPath } from "../../../ticket-mode/loop-minutes.ts";
-import { loopRows } from "../../doctor-loop.ts";
+import { loopRows } from "../doctor-loop.ts";
 import { textOrNull } from "./host-file-rows.ts";
 import { hostCheckHistoryPath } from "../../host-check-history.ts";
-import { hostHistoryRows } from "../../doctor-host-history.ts";
+import { hostHistoryRows } from "../doctor-host-history.ts";
 import { pageDrawsPath } from "../../../ticket-mode/page-draws-file.ts";
-import { drawRows } from "../../doctor-draws.ts";
+import { drawRows } from "../doctor-draws.ts";
 import { reliabilityRows } from "../../../ticket-mode/reliability/rows.ts";
 
 /** The board's health rows' and the reliability rows' figures `instanceState` and `settings` name, read with `deps` (A11-363, A11-366): asked once, of a running instance only, else null. */

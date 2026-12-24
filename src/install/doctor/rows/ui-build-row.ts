@@ -1,7 +1,7 @@
 // @ts-check
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, ok, withRepair, failed } from "./check-row.ts";
-import { programRepair } from "../../doctor-repair.ts";
+import { programRepair } from "../doctor-repair.ts";
 import { TOOL_ROOT } from "../../paths.ts";
 import { isReleaseTag } from "../../../lib/release-tag.ts";
 import type { UiSource } from "../../ui-asset.ts";

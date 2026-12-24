@@ -3,7 +3,7 @@
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { ConventionsUpdate } from "../plugin-install.ts";
-import { messageOf, repairAll } from "../doctor-repair.ts";
+import { messageOf, repairAll } from "../doctor/doctor-repair.ts";
 import type { UpdateDeps } from "./deps.ts";
 
 export function runUpkeep(deps: UpdateDeps): void {

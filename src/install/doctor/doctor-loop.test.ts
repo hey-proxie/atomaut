@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loopRows } from "./doctor-loop.ts";
-import type { LoopMinute } from "../ticket-mode/loop-minutes.ts";
+import type { LoopMinute } from "../../ticket-mode/loop-minutes.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 11, 16, 15, 0);

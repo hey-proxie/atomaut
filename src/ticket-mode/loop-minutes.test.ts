@@ -7,7 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, writeFi
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { loopRows } from "../install/doctor-loop.ts";
+import { loopRows } from "../install/doctor/doctor-loop.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { captureHost } from "./capture.ts";
 import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES, type LoopRecorder } from "./loop-minutes.ts";

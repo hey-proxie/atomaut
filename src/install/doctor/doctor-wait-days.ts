@@ -5,13 +5,13 @@
  *
  * FEWER THAN SEVEN DAYS IS NEITHER A PASS NOR A FAIL. A breach is a WARNING row and never a failing one, as a long wait is (`longWaitChecks`): a failing row would block an update.
  */
-import { LONG_WAIT_MS, waitedWords } from "../ticket-mode/board-view/long-waits.ts";
-import { parsePull } from "../ticket-mode/board-view/pull-url.ts";
-import { messageOf } from "../lib/attempt.ts";
-import { loadWaitDays, waitDaysPath } from "../ticket-mode/wait-days/file.ts";
-import { dayOf, isBreach, waitLength, type RecordedWait, type WaitDay, type WaitDays } from "../ticket-mode/wait-days/record.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
-import { hostSettings } from "./instance-queue.ts";
+import { LONG_WAIT_MS, waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
+import { parsePull } from "../../ticket-mode/board-view/pull-url.ts";
+import { messageOf } from "../../lib/attempt.ts";
+import { loadWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";
+import { dayOf, isBreach, waitLength, type RecordedWait, type WaitDay, type WaitDays } from "../../ticket-mode/wait-days/record.ts";
+import type { Check } from "./rows/check-row.ts";
+import { hostSettings } from "../instance-queue.ts";
 
 const DAY_MS = 86_400_000;
 const WEEK_DAYS = 7;

@@ -6,14 +6,14 @@
  * A CHECK THAT IS NOT DECIDED HAS NO ROW OF ITS NAME. The board's doctor window reads a missing row as unreadable, never as a pass (`doctor-loop.ts`'s "live-run hour"), so the undecided state is a warning on the record row.
  */
 import { readFileSync } from "node:fs";
-import { messageOf } from "../lib/attempt.ts";
-import { clock } from "../lib/reading-words.ts";
-import { waitedWords } from "../ticket-mode/board-view/long-waits.ts";
-import { SPAN_CHECKS, type SpanCheck } from "../ticket-mode/span-record/checks.ts";
-import { parseSpanRecord, spanRecordPath } from "../ticket-mode/span-record/file.ts";
-import { verdict, WINDOW_DAYS, type SpanRecord, type Verdict } from "../ticket-mode/span-record/record.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
-import { hostSettings } from "./instance-queue.ts";
+import { messageOf } from "../../lib/attempt.ts";
+import { clock } from "../../lib/reading-words.ts";
+import { waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
+import { SPAN_CHECKS, type SpanCheck } from "../../ticket-mode/span-record/checks.ts";
+import { parseSpanRecord, spanRecordPath } from "../../ticket-mode/span-record/file.ts";
+import { verdict, WINDOW_DAYS, type SpanRecord, type Verdict } from "../../ticket-mode/span-record/record.ts";
+import type { Check } from "./rows/check-row.ts";
+import { hostSettings } from "../instance-queue.ts";
 
 const FIX_FAIL = "file a ticket naming the ticket, the day and what held it";
 const FIX_UNREADABLE = "move the file aside and restart the board: it begins a new record";

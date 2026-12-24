@@ -10,7 +10,7 @@ import { type Check, ok, failed, withRepair } from "./check-row.ts";
 import { providesSkill, notProvidedWhy, type SkillRef, skillRefs, hostFactsOf } from "../../../ticket-mode/plugin-contract.ts";
 import { fixOf } from "./claude-plugin-rows.ts";
 import type { Repair } from "../../../plugins/manifest.ts";
-import { guardedRepair } from "../../doctor-repair.ts";
+import { guardedRepair } from "../doctor-repair.ts";
 import type { Edit } from "../../../ticket-mode/json-edit.ts";
 import { isRecord, namedBlock } from "./host-file-rows.ts";
 import { trackerWritingOf } from "../../../plugins/registry.ts";

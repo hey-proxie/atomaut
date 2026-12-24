@@ -1,20 +1,20 @@
 // @ts-check
 import { readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { RUN_ROOT_ENV } from "../private-tmp.ts";
-import { realExecAsync } from "../plugins/real-seams.ts";
-import type { ExecResult, Repair, RepairResult, RepairRuns } from "../plugins/manifest.ts";
-import { loadedCodeHost } from "../plugins/code-host-slot.ts";
-import { type Edit, spliceJson } from "../ticket-mode/json-edit.ts";
-import { ensureCloned } from "../ticket-mode/org-repos.ts";
-import { defaultGit } from "../ticket-mode/worktree.ts";
-import { ensureBun, realBunDeps } from "./bun.ts";
-import { installHerdr, realHerdrInstallDeps } from "./herdr-install.ts";
-import { reinstallPlugin } from "./herdr-upkeep.ts";
-import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
-import { defaultServiceDeps } from "./service.ts";
-import { fetchMissingUiBuild } from "./tool-install.ts";
-import { writeAtomic } from "./write-atomic.ts";
+import { RUN_ROOT_ENV } from "../../private-tmp.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import type { ExecResult, Repair, RepairResult, RepairRuns } from "../../plugins/manifest.ts";
+import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
+import { type Edit, spliceJson } from "../../ticket-mode/json-edit.ts";
+import { ensureCloned } from "../../ticket-mode/org-repos.ts";
+import { defaultGit } from "../../ticket-mode/worktree.ts";
+import { ensureBun, realBunDeps } from "../bun.ts";
+import { installHerdr, realHerdrInstallDeps } from "../herdr-install.ts";
+import { reinstallPlugin } from "../herdr-upkeep.ts";
+import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
+import { defaultServiceDeps } from "../service.ts";
+import { fetchMissingUiBuild } from "../tool-install.ts";
+import { writeAtomic } from "../write-atomic.ts";
 
 /** A repair that has something to run: every one but those that name an escalation item. */
 export type Runnable = Extract<Repair, { run: unknown }>;
@@ -266,7 +266,7 @@ function moveFileAside(env: Env, path: string): string {
 
 async function editProjectFileOf({ env, home }: Readonly<{ env: Env; home: string }>, edits: Parameters<RepairSeams["editProjectFile"]>[0]): Promise<string | null> {
   if (underTests(env)) throw new Error(UNDER_TESTS);
-  const { editProjectDeclaration } = await import("../ticket-mode/settings-edit.ts");
+  const { editProjectDeclaration } = await import("../../ticket-mode/settings-edit.ts");
   return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
 }
 
@@ -293,7 +293,7 @@ function pluginSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, 
 }
 
 /** `update.ts`, imported when a repair needs it: it runs `repairAll` from this module, so a static import would be a cycle. */
-const importUpdate = (): Promise<typeof import("./update.ts")> => import("./update.ts");
+const importUpdate = (): Promise<typeof import("../update.ts")> => import("../update.ts");
 
 const stampOf = (now: Date): string => now.toISOString().replace(/[:.]/g, "-");
 /** The permission bits of a file's mode. */

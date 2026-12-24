@@ -6,9 +6,9 @@
  * the board would not hold. THE TOKEN ROW NEVER PUTS THE TOKEN INTO ITS TEXT: it reads the file's lines only to match the name before the `=`, and says nothing of what follows it. It is a warning, never a failure: an interactive
  * login works until it runs out.
  */
-import { AUTH_STATUS_ARGS, loginFromStatus, type LoginRead } from "../ticket-mode/claude-login.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
-import type { DoctorDeps } from "./doctor/doctor-deps.ts";
+import { AUTH_STATUS_ARGS, loginFromStatus, type LoginRead } from "../../ticket-mode/claude-login.ts";
+import type { Check } from "./rows/check-row.ts";
+import type { DoctorDeps } from "./doctor-deps.ts";
 
 /** How long before an interactive login runs out the doctor says so: a login that ends this weekend is a Monday-morning outage. */
 export const LOGIN_EXPIRING_WITHIN_MS = 72 * 3600e3;

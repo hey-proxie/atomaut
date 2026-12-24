@@ -5,8 +5,8 @@
 
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, warned } from "./check-row.ts";
-import { waitDayRows } from "../../doctor-wait-days.ts";
-import { spanRows } from "../../doctor-spans.ts";
+import { waitDayRows } from "../doctor-wait-days.ts";
+import { spanRows } from "../doctor-spans.ts";
 import { longWaitSentence, type LongWait } from "../../../ticket-mode/board-view/long-waits.ts";
 
 /** The rows for the wait days `deps` configures, dated by `deps`'s `now`: none when it configures none. */

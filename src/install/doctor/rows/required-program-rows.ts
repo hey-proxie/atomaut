@@ -8,7 +8,7 @@ import { type Check, failed, ok, withRepair } from "./check-row.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { updateRepair } from "../atomaut-repairs.ts";
 import { BUILD_LABELS, buildStarts, PLAYWRIGHT_CLI } from "../../chromium.ts";
-import { programRepair } from "../../doctor-repair.ts";
+import { programRepair } from "../doctor-repair.ts";
 
 export const MIN_NODE_MAJOR = 24;
 

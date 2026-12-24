@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hostHistoryRows } from "./doctor-host-history.ts";
-import type { HistoryEntry, Reading } from "./host-check-history.ts";
+import type { HistoryEntry, Reading } from "../host-check-history.ts";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;

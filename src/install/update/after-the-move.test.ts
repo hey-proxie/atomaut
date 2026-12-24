@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { herdrWiring, runUpdate, update, UpdateRefusal, watchdogWiring } from "../update.ts";
 import { currentVersionName } from "../tool-install.ts";
 import type { RepairRuns } from "../../plugins/manifest.ts";
-import type { RepairableRow } from "../doctor-repair.ts";
+import type { RepairableRow } from "../doctor/doctor-repair.ts";
 import { stubServices, updateFixture } from "../update-fixture.ts";
 import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep.ts";
 import { unitFor, type RunResult } from "../service.ts";
@@ -17,7 +17,7 @@ import { addRelease } from "../terminal-release-fixture.ts";
 import { statusText } from "../herdr-upkeep-fixture.ts";
 import { migrateInstall } from "../tool-migrate.ts";
 import { parseHistory, recordHostCheck } from "../host-check-history.ts";
-import { hostHistoryRows } from "../doctor-host-history.ts";
+import { hostHistoryRows } from "../doctor/doctor-host-history.ts";
 import { installed } from "./installed-rig-fixture.ts";
 
 /** herdr's integrations and plugins are kept current at the end of every update, whatever the move did. */

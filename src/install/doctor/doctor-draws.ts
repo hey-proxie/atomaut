@@ -9,10 +9,10 @@
  *
  * A FAILING ROW SAYS WHEN ITS LATEST FAILING REPORT ARRIVED (`at`), so a window that has just begun does not fail on reports from before it.
  */
-import { clock, counted, nearestRank } from "../lib/reading-words.ts";
-import { parseDraws, type StoredDraw } from "../ticket-mode/page-draws.ts";
-import type { PageName } from "../ticket-mode/page-reports.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
+import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
+import { parseDraws, type StoredDraw } from "../../ticket-mode/page-draws.ts";
+import type { PageName } from "../../ticket-mode/page-reports.ts";
+import type { Check } from "./rows/check-row.ts";
 
 const HOUR_MS = 60 * 60_000;
 /** A page whose first loads have a p95 over this fails the row. */

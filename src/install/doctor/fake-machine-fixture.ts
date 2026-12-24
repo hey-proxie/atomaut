@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { report } from "./report.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { ShellReading } from "../shell-command.ts";
-import type { RepairSeams } from "../doctor-repair.ts";
+import type { RepairSeams } from "./doctor-repair.ts";
 
 export const NOW = Date.parse("2026-10-18T10:00:00.000Z");
 /** Where a herdr server runs on a host that has moved it (A11-169): its own service. */

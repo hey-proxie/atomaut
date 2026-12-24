@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { join } from "node:path";
-import type { Repair } from "../plugins/manifest.ts";
+import type { Repair } from "../../plugins/manifest.ts";
 import { agentOrgRepair, editHostFile, realRepairSeams, repairAll, type RepairableRow, type RepairSeams } from "./doctor-repair.ts";
 
 /**

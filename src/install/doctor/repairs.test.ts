@@ -6,7 +6,7 @@ import type { Check } from "./rows/check-row.ts";
 import { byName, deps, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
-import { type RepairContext, repairAll } from "../doctor-repair.ts";
+import { type RepairContext, repairAll } from "./doctor-repair.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HerdrPlace } from "../herdr-place.ts";

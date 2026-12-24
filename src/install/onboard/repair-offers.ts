@@ -3,7 +3,7 @@
  */
 import type { RunnableRepair } from "../../plugins/manifest.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
-import { messageOf, needsFix } from "../doctor-repair.ts";
+import { messageOf, needsFix } from "../doctor/doctor-repair.ts";
 import { PromptCancelled, type Prompts } from "../prompts.ts";
 import type { OnboardOptions, Session } from "./run-inputs.ts";
 

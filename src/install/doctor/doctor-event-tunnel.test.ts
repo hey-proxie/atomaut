@@ -5,8 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseHostConfig } from "../host-config.ts";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+import { parseHostConfig } from "../../host-config.ts";
+import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
 import { eventTunnelRows, readEventTunnel } from "./doctor-event-tunnel.ts";
 
 const base = parseHostConfig(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"), "doctor-event-tunnel test host.json");

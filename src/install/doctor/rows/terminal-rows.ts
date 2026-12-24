@@ -10,7 +10,7 @@ import { loopbackPort, DEFAULT_TERMINAL_PORT, terminalAddress } from "../../term
 import { registeredCheck } from "./service-rows.ts";
 import { startRepair } from "../atomaut-repairs.ts";
 import type { Repair } from "../../../plugins/manifest.ts";
-import { guardedRepair } from "../../doctor-repair.ts";
+import { guardedRepair } from "../doctor-repair.ts";
 import { namedBlock } from "./host-file-rows.ts";
 
 const ONBOARD_TERMINAL = "run `atomaut onboard`, which installs herdr web ui, writes `tickets.terminal` and starts the terminal service";

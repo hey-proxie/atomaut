@@ -3,7 +3,7 @@
 /** HEY-37: the board's 7-day window over the doctor's "host-check history" row, as `hostHistoryRows` prints it: the After-merge check of this ticket, and through it A11-354's. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hostHistoryRows } from "../../install/doctor-host-history.ts";
+import { hostHistoryRows } from "../../install/doctor/doctor-host-history.ts";
 import type { HistoryEntry } from "../../install/host-check-history.ts";
 import { doctorLineOf } from "./host-doctor.ts";
 import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";

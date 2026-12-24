@@ -11,7 +11,7 @@ export type RepairableFinding = Readonly<{ unit: string; problem: string; repair
  * THE RUNNER IS IMPORTED HERE, NOT WITH THIS MODULE: the work gate imports `host-units.ts`, which imports this, and a static import would load the doctor's whole repair graph into every process that reads host drift.
  */
 export async function repairHostFindings(findings: readonly RepairableFinding[], { dryRun }: Readonly<{ dryRun: boolean }>): Promise<string[]> {
-  const { repairAll } = await import("../install/doctor-repair.ts");
+  const { repairAll } = await import("../install/doctor/doctor-repair.ts");
   const rows = findings.map(({ unit, problem, repair }) => ({ name: `${unit}: ${problem}`, ok: false, ...(repair === undefined ? {} : { repair }) }));
   return repairAll(rows, { context: "doctor", dryRun, runsLive: () => false });
 }

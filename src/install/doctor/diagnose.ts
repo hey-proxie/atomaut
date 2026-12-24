@@ -17,15 +17,15 @@ import { judgeShellCommand, shellContext } from "../shell-command.ts";
 import { toolRepair } from "./atomaut-repairs.ts";
 import { uncommittedSettingsChecks, realGit } from "../settings-uncommitted.ts";
 import { repositoryCloneChecks, organisationCloneCheck, cloneKeyChecks } from "./rows/clone-rows.ts";
-import { claudeRows } from "../doctor-claude-login.ts";
+import { claudeRows } from "./doctor-claude-login.ts";
 import { writerCheck } from "./rows/ticket-writer-row.ts";
 import { preflightChecks } from "./rows/preflight-rows.ts";
 import { uiBuildCheck } from "./rows/ui-build-row.ts";
 import { PAIRING_STEPS } from "../terminal.ts";
 import { updateLagCheck, drainChecks, runVersionChecks } from "./rows/installed-version-rows.ts";
 import { longWaitChecks, waitDayRowsOf, spanRowsOf } from "./rows/queue-wait-rows.ts";
-import { testProgramChecks } from "../doctor-test-programs.ts";
-import { eventTunnelRows } from "../doctor-event-tunnel.ts";
+import { testProgramChecks } from "./doctor-test-programs.ts";
+import { eventTunnelRows } from "./doctor-event-tunnel.ts";
 
 /**
  * Every check, in the order a person fixes them.

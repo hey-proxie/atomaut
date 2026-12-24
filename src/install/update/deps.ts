@@ -4,7 +4,7 @@
 import type { ConventionsUpdate } from "../plugin-install.ts";
 import type { HerdrUpkeep } from "../herdr-upkeep.ts";
 import type { Move } from "../host-check-history.ts";
-import type { RepairableRow } from "../doctor-repair.ts";
+import type { RepairableRow } from "../doctor/doctor-repair.ts";
 import type { Build, Git } from "../tool-install.ts";
 import type { UiAttached } from "../ui-asset.ts";
 import type { ServiceName, ServiceState } from "../service.ts";

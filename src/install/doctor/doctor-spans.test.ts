@@ -3,9 +3,9 @@
 /** HEY-48: `atomaut doctor` decides A11-347's check from the board's span record, with no board key. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SPAN_CHECKS } from "../ticket-mode/span-record/checks.ts";
-import { emptySpanRecord, observe, type Holding, type SpanRecord } from "../ticket-mode/span-record/record.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
+import { SPAN_CHECKS } from "../../ticket-mode/span-record/checks.ts";
+import { emptySpanRecord, observe, type Holding, type SpanRecord } from "../../ticket-mode/span-record/record.ts";
+import type { Check } from "./rows/check-row.ts";
 import { readSpans, spanRows } from "./doctor-spans.ts";
 
 const MIN = 60_000;

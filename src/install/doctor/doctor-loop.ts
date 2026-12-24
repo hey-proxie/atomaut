@@ -7,9 +7,9 @@
  *
  * A FAILING ROW SAYS WHEN ITS LATEST SLOW MINUTE ENDED (`at`). The row looks back an hour, so a window that has just begun would otherwise fail on minutes from before it.
  */
-import { clock, counted, nearestRank } from "../lib/reading-words.ts";
-import { parseMinutes, routeOf, type LoopMinute } from "../ticket-mode/loop-minutes.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
+import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
+import { parseMinutes, routeOf, type LoopMinute } from "../../ticket-mode/loop-minutes.ts";
+import type { Check } from "./rows/check-row.ts";
 
 const HOUR_MS = 60 * 60_000;
 /** A minute with a run live whose request-thread p99 is this or more fails the "event loop" row. */
