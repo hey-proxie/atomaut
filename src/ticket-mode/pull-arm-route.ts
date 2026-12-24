@@ -124,12 +124,19 @@ async function endHandHold(codeHost: CodeHost, byHand: HandHeld, { url, head }: 
     return null;
   }
   const failure = await liftRefusalOf(codeHost, url);
-  if (failure === null) amendHolds(stateDir, (holds) => without(holds, url));
+  if (failure === null) amendHolds(stateDir, (holds) => lifted(holds, url, byHand.held));
   return failure;
 }
 
+/** `holds` once the label of `url` is lifted: its record dropped, or, when it was disarmed again since `seen` while the host was asked, kept and marked `refused`, so the sweep puts the label back. PURE. */
+function lifted(holds: Holds, url: string, seen: Holds): Holds {
+  if (holds[url]?.byHand?.at === seen[url].byHand?.at) return without(holds, url);
+  return { ...holds, [url]: { ...holds[url], refused: true } };
+}
+
 /**
- * What else wants `hold:board` on the pull request at `url` than the hand hold, in words, or null when nothing does: the record without `byHand` is asked whether the sweep would then lift it, so this is no second rule. The record is `held`, and the runs are what `queue` says. The hold after three removals is of the head it was made at: a push since, to `head`, has lifted it, though the card under a hand hold still says held.
+ * What else wants `hold:board` on the pull request at `url` than the hand hold, in words, or null when nothing does: the record without `byHand` is asked whether the sweep would then lift it, so this is no second rule.
+ * The record is `held`, and the runs are what `queue` says. The hold after three removals is of the head it was made at: a push since, to `head`, has lifted it, though the card under a hand hold still says held.
  */
 function otherHolderOf({ queue, held }: HandHeld, url: string, head: string): string | null {
   const other = withoutKeys(held[url], "byHand");

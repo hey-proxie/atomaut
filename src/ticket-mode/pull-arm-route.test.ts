@@ -249,3 +249,12 @@ testEach("HEY-368: a hold that changes while arm writes the decision is not lift
   assert.deepEqual([status, (answer as { error: string }).error.endsWith(`is still held: ${said}`)], [502, true]);
   assert.deepEqual([host.queues.holds, host.stackMerges.requests, holds()], [[], [], { [URL]: { ...DISARMED, ...change } }]);
 });
+
+test("HEY-368: a disarm made while arm lifts the label keeps its record, marked for the sweep to hold it again", async () => {
+  const { host, arm, holds, stateDir } = disarmedBoard();
+  const again: Hold = { ...DISARMED, byHand: { who: null, at: "2026-12-05T11:45:00.000Z" } };
+  const original = host.holdFromQueue!;
+  host.holdFromQueue = async (url, on) => { writeHolds(stateDir, { [URL]: again }); return original(url, on); };
+  await arm();
+  assert.deepEqual(holds(), { [URL]: { ...again, refused: true } });
+});
