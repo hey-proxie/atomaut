@@ -14,7 +14,7 @@ export type Verdict = Readonly<{ ok: boolean; lines: readonly string[] }>;
 
 const DECLARATION = "Tests-removed:";
 const WHY_PLACEHOLDER = "<why>";
-const DECLARED = /^Tests-removed:\s*(\d+)\s*(?:--|—|–)\s*(\S.*)$/;
+const COUNT_AND_WHY = /^\s*(\d+)\s*(?:--|—|–)\s*(\S.*)$/;
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 
 /**
@@ -40,7 +40,7 @@ const oneLine = (text: string): string => text.replace(/\r?\n/g, "\\n");
 
 const keyOf = (title: Title): string => JSON.stringify([title.plain, title.text]);
 
-const placeOf = (title: Title): string => JSON.stringify([title.path, title.plain, title.text]);
+const placeOf = (title: Title): string => JSON.stringify([title.path, keyOf(title)]);
 
 /**
  * The titles that are gone, one entry for each copy lost, each naming a file that holds fewer of it than it did.
@@ -50,9 +50,9 @@ const placeOf = (title: Title): string => JSON.stringify([title.path, title.plai
  * @returns the lost entries, by path
  */
 export function goneTitles(base: readonly Title[], head: readonly Title[]): Title[] {
-  const lostByItsFile = beyond(base, head, placeOf);
-  const gainedByItsFile = beyond(head, base, placeOf);
-  return beyond(lostByItsFile, gainedByItsFile, keyOf).toSorted((a, b) => a.path.localeCompare(b.path));
+  const lostByItsFile = unmatched(base, head, placeOf);
+  const gainedByItsFile = unmatched(head, base, placeOf);
+  return unmatched(lostByItsFile, gainedByItsFile, keyOf).toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 /**
@@ -62,7 +62,7 @@ export function goneTitles(base: readonly Title[], head: readonly Title[]): Titl
  * @param key what two entries share to match
  * @returns the unmatched entries, in their order
  */
-function beyond(titles: readonly Title[], others: readonly Title[], key: (title: Title) => string): Title[] {
+function unmatched(titles: readonly Title[], others: readonly Title[], key: (title: Title) => string): Title[] {
   const unused = countBy(others, key);
   return titles.filter((title) => {
     const copies = unused.get(key(title)) ?? 0;
@@ -173,7 +173,7 @@ function judge(gone: number, declarations: readonly string[]): Verdict {
  * @returns the verdict
  */
 function judgeLine(gone: number, line: string): Verdict {
-  const [, count, why] = DECLARED.exec(line) ?? [];
+  const [, count, why] = COUNT_AND_WHY.exec(line.slice(DECLARATION.length)) ?? [];
   if (why === undefined || why === WHY_PLACEHOLDER) return red(`"${line}" does not give a number and a reason. Write: ${wantedLine(gone)}`);
   if (Number(count) !== gone) return red(`the body says ${count} test title(s) are removed, and the check counts ${gone}. Write: ${wantedLine(gone)}`);
   return green(`${gone} test title(s) are gone, and the body says why: ${why}`);

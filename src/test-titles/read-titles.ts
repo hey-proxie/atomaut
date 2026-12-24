@@ -30,7 +30,7 @@ export function readTitles(path: string, source: string): Title[] {
   const wrappers = nodes.flatMap((node) => wrapperNameOf(node, imported) ?? []);
   const names = { ...imported, calls: new Set([...imported.calls, ...wrappers]) };
   return nodes.flatMap((node) => {
-    const argument = ts.isCallExpression(node) ? titleArgumentOf(node, names) : undefined;
+    const argument = titleArgumentOf(node, names);
     return argument === undefined ? [] : [titleOf(path, argument, file)];
   });
 }
@@ -73,7 +73,7 @@ function wrapperNameOf(node: ts.Node, names: Names): string | undefined {
   const [name, declared] = ts.isVariableDeclaration(node) ? [node.name, node.initializer] : [ts.isFunctionDeclaration(node) ? node.name : undefined, node];
   if (name === undefined || !ts.isIdentifier(name)) return undefined;
   const parameter = firstParameterOf(declared);
-  return parameter !== undefined && titlesWith(declared as ts.Node, parameter, names) ? name.text : undefined;
+  return declared !== undefined && parameter !== undefined && usesInTitle(declared, parameter, names) ? name.text : undefined;
 }
 
 function firstParameterOf(declared: ts.Node | undefined): string | undefined {
@@ -88,9 +88,9 @@ function firstParameterOf(declared: ts.Node | undefined): string | undefined {
  * @param names the file's registering names
  * @returns true when one does
  */
-function titlesWith(body: ts.Node, parameter: string, names: Names): boolean {
+function usesInTitle(body: ts.Node, parameter: string, names: Names): boolean {
   return nodesOf(body).some((node) => {
-    const argument = ts.isCallExpression(node) ? titleArgumentOf(node, names) : undefined;
+    const argument = titleArgumentOf(node, names);
     return argument !== undefined && nodesOf(argument).some((part) => ts.isIdentifier(part) && part.text === parameter);
   });
 }
@@ -107,13 +107,14 @@ function importedElementsOf(declaration: ts.ImportDeclaration): readonly ts.Impo
 
 /**
  * The expression that titles the test a call registers, or `undefined` when the call registers none.
- * @param call a call expression anywhere in the file
+ * @param node any node of the file
  * @param names the file's registering names
  * @returns the first argument, or the `title` property of `testEachWith`'s object
  */
-function titleArgumentOf(call: ts.CallExpression, names: Names): ts.Expression | undefined {
-  const name = registeringNameOf(call.expression, names);
-  const [first] = call.arguments;
+function titleArgumentOf(node: ts.Node, names: Names): ts.Expression | undefined {
+  if (!ts.isCallExpression(node)) return undefined;
+  const name = registeringNameOf(node.expression, names);
+  const [first] = node.arguments;
   if (name === undefined || first === undefined) return undefined;
   return name === "testEachWith" ? titlePropertyOf(first) ?? first : first;
 }
