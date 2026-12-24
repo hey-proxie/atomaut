@@ -65,7 +65,7 @@ const USAGE = "usage: atomaut onboard:transcript <dir>";
 const GH_STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 const HERDR_PLUGINS = JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1" }]);
 
-/** The answers a person gives, as the keys a terminal sends, once the question is drawn: pick the second checkout off, add repositories from the organisation, filter to `plug` and `tool` and tick one of each, and confirm the clone. */
+/** The answers a person gives, as the keys a terminal sends, once the question is drawn: pick the second checkout off, add repositories from the organisation, filter to `plug` and `tool` and tick one of each, confirm the clone, and take the default No to cloning the rest of the organisation. */
 const ANSWERS: readonly (readonly [string, readonly string[]])[] = [
   ["Found 2 repositories in ~/repos", [DOWN, SPACE, ENTER]],
   ["Add repositories not cloned here?", ["y"]],
@@ -73,6 +73,7 @@ const ANSWERS: readonly (readonly [string, readonly string[]])[] = [
   ["Repositories to add (type to filter)", ["p", "l", "u", "g", SPACE, ...Array<string>(4).fill(BACKSPACE), "t", "o", "o", "l", SPACE, ENTER]],
   ["Clone into", [ENTER]],
   ["Clone 2 repositories into ~/repos?", [ENTER]],
+  ["Let the board clone every other repository of a11ign", [ENTER]],
 ];
 
 const OPTIONS: OnboardOptions = { repos: [], keychain: undefined, keyFile: undefined, profile: undefined, start: true, terminal: true, autoUpdate: true, updateChannel: undefined, verbose: false };
@@ -293,7 +294,7 @@ function codeHostWith(home: string): ReturnType<typeof createFakeCodeHost> {
 const listedGh = (): ProgramRunner => (args: string[]) => ({ status: 0, stdout: args[1] === "list" ? GH_STACK_LISTED : "", stderr: "" });
 
 /** Linear knows the key: it is the viewer's, and the step says whose. */
-const linearKnowsTheKey: typeof fetch = async () => new Response(JSON.stringify({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }), { status: 200 });
+const linearKnowsTheKey: typeof fetch = async () => Response.json({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }, { status: 200 });
 
 /** What the `program` a plugin's step runs answers: `security` is the Keychain held in `keychain`, `gh` lists the extension, `which codex` finds one, and every other program is `run`, which answers exit 0. */
 function execOf(program: Program, keychain: Map<string, string>, run: OnboardDeps["run"]): RunResult {

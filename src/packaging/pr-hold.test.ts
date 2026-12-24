@@ -353,7 +353,7 @@ test("END TO END (#1481): over `gh`, a --steal removes the other hold, then the 
   assert.deepEqual(result.labels, ["lane:any"], "the removal LANDED and the add did not -- read from the stub's state");
   const removeAt = result.calls.findIndex((c) => c.includes("--remove-label hold:dispatcher"));
   const addAt = result.calls.findIndex((c) => c.includes("--add-label hold:worker-judge"));
-  assert.ok(removeAt >= 0 && addAt > removeAt, `the removal must precede the failing add: ${JSON.stringify(result.calls)}`);
+  assert.ok(removeAt !== -1 && addAt > removeAt, `the removal must precede the failing add: ${JSON.stringify(result.calls)}`);
 });
 
 test("END TO END (#3862): over `gh`, the first hold by a session CREATES its label, with the description the hand-made ones carry, and holds the PR", () => {

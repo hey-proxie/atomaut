@@ -22,6 +22,64 @@ const DOCKER = "docker.service";
 const NETWORKD = "networkd-dispatcher.service";
 const docker = (level: string) => `time="2026-12-24T18:56:32.931079355Z" level=${level} msg="ShouldRestart failed, container will not be restarted" container=9485517e96c5 error="restart canceled" hasBeenManuallyStopped=true`;
 
+const UPDATE = "atomaut-auto-update.service";
+const OWN_INSTANCE = "atomaut-instance.service";
+const VECTOR = "monitoring-vector.service";
+const TRACE = "a11ign-trace-ingest.service";
+const VERDICT = "atomaut update:   /home/ai/reviewer/bin/pr-review-verdict:";
+const DIFF_LINE = `${VERDICT} + #        4  COULD NOT TELL whether it has one, or what the named commit is (a \`gh\` read failed). Nothing was posted; the door is safe to run again.`;
+const TYPED_TEXT = 'ticket:serve: board: A11-942 pane w6E8:p1: typed text "From the board: this ticket\'s process a11-942-19700 failed and is not started again (exit 1). Its last log line: "[atomaut process 2026-12-24T21:18:30.648Z] failed: exit 1". Read more with `atomaut process log a11-942-19700`."';
+const PROCESS_FAILED = "ticket:serve: A11-942: its process a11-942-19700: failed (exit 1)";
+const NO_SNAP_UPDATES = 'storehelpers.go:937: cannot refresh: snap has no updates available: "core24", "hwctl", "snapd"';
+const VECTOR_HTTP = '2026-12-24T21:38:59.642680Z  WARN sink{component_kind="sink" component_id=relayed_metrics component_type=prometheus_remote_write}: vector::internal_events::http_client: HTTP error. error=HTTP request failed: client error (SendRequest) error_type="request_failed" stage="processing"';
+const VECTOR_RETRY = '2026-12-24T21:38:59.642712Z  WARN sink{component_kind="sink" component_id=relayed_metrics component_type=prometheus_remote_write}: vector::sinks::util::retries: Retrying after error. error=HTTP request failed: client error (SendRequest) retry_attempt=1';
+
+const WORKER_SCOPE = "agent-org-run-A11_943-1798145701474.scope";
+const PWSH_WARNING = "(7.6.6:8:80) [ScriptBlock_Compile_Detail:ExecuteCommand.Create.Warning] Creating Scriptblock text (1 of 1):";
+const PWSH_ERROR = "(7.6.6:C:80) [NamedPipeIPC_ServerListenerError:NamedPipe.Exception.Error] An error has occurred in PowerShell IPC listening thread on process: 4001466 in AppDomain: None.  Error Message: Operation canceled.";
+const OUT_OF_MEMORY = "Memory cgroup out of memory: Killed process 3929226 (Thread<01>) total-vm:55465536kB, anon-rss:25752kB, file-rss:59580kB, shmem-rss:16840kB, UID:1000 pgtables:1032kB oom_score_adj:500";
+
+/** The lines of HEY-372 that are no error, word for word, apart from those `QUIET` holds already. */
+const LAST_QUIET: readonly [string, string][] = [
+  [UPDATE, DIFF_LINE],
+  [UPDATE, `${VERDICT} - #        4  COULD NOT TELL whether it has one (a \`gh\` read failed). Nothing was posted; the door is safe to run again.`],
+  [UPDATE, `${VERDICT} + echo "gh failed" level=error`],
+  [TRACE, "ingest: 6 transcripts read, 672 unchanged, 981 events added, 0 failed, 10 messages held back (written in the last 5 minutes) level=info"],
+  [OWN_INSTANCE, TYPED_TEXT],
+  [OWN_INSTANCE, 'ticket:serve: operator: A11-941 pane w6EA:p1: typed text "From the owner: two things. (1) The real-units test of the follower leaves its failed unit loaded in the host\'s own systemd when its folder goes first: announcement-emulator-frozen-pages-follow-test-2967579 and -2990162 stood there as failed, with four error lines each in the monitoring."'],
+  [OWN_INSTANCE, 'ticket:serve: board: A11-942 pane w6E8:p1: typed keys "Enter" to answer "Retry the failed command?"'],
+  [OWN_INSTANCE, 'ticket:serve: board: A11-942 pane w6E8:p1: typed choice "1" for "The push was refused"'],
+  ["snapd.service", NO_SNAP_UPDATES],
+  [VECTOR, "2026-12-24T21:38:59.642680Z  INFO vector::topology::running: Running healthchecks, none failed."],
+  [WORKER_SCOPE, PWSH_WARNING],
+  [WORKER_SCOPE, PWSH_ERROR],
+];
+
+/** Lines that are a warning, neither an error nor info (HEY-372). */
+export const WARNINGS: readonly [string, string][] = [
+  [OWN_INSTANCE, PROCESS_FAILED],
+  [VECTOR, VECTOR_HTTP],
+  [VECTOR, VECTOR_RETRY],
+  [DOCKER, docker("warning")],
+  ["a.service", "the fetch failed, trying again level=warn"],
+  ["a.service", "the fetch failed, trying again level=warning"],
+];
+
+/** For each rule of HEY-372, a failure of the same unit that stays an error. */
+const LAST_LOUD: readonly [string, string][] = [
+  [UPDATE, "atomaut update: COULD NOT INSTALL the reviewers' door: install-reviewer-bin: source is missing"],
+  [TRACE, "ingest: 6 transcripts read, 672 unchanged, 981 events added, 3 failed, 10 messages held back (written in the last 5 minutes) level=error"],
+  [OWN_INSTANCE, "ticket:serve: A11-942: its run was not told that its process a11-942-19700 ended (herdr did not take the text: connection refused)"],
+  ["snapd.service", "storehelpers.go:937: cannot refresh: connection refused"],
+  [VECTOR, '2026-12-24T13:29:58.968159Z ERROR sink{component_kind="sink" component_id=logs component_type=http}: vector::sinks::util::retries: Sustained request failures. retry_attempt=10'],
+  ["b.service", DIFF_LINE],
+  ["b.service", TYPED_TEXT],
+  ["b.service", PROCESS_FAILED],
+  ["b.service", NO_SNAP_UPDATES],
+  ["b.service", VECTOR_RETRY],
+  ["b.service", PWSH_ERROR],
+];
+
 /** The real lines of HEY-364 that filled the error panels and are no error. */
 const QUIET: readonly [string, string][] = [
   [RUN_SCOPE, "Creating Scriptblock text (1 of 1): Set-StrictMode -Version Latest; throw 'failed'"],
@@ -36,7 +94,6 @@ const QUIET: readonly [string, string][] = [
   ["atomaut-auto-update.service", "herdr's opencode integration is not installed: this host has no opencode level=info"],
   [TERMINAL, TERMINAL_FAILED],
   [TERMINAL, TERMINAL_RECOVERED],
-  [DOCKER, docker("warning")],
   [NETWORKD, 'Interface "br-1bf58d0625df" not found.'],
   [NETWORKD, `ERROR:Failed to get interface "veth073023a" status: Command '['/usr/bin/networkctl', 'status', '--', 'veth073023a']' returned non-zero exit status 1.`],
   ["atomaut-instance.service", "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch (cut off by the board's stop) level=info"],
@@ -55,7 +112,7 @@ const LOUD: readonly [string, string][] = [
   [INSTANCE, "HEY-349: ejected from the merge queue: ui: the rerun did not pass (https://github.com/hey-proxie/atomaut/pull/2705) level=error"],
   ["a11ign-chairman-listen.service", "no good poll for 5 minutes, so messages are not heard: TypeError: fetch failed level=error"],
   [INSTANCE, "operator: run ended: 0 actions, 3 routed, 0 refused, $0.0000 on haiku (exit-nonzero) level=error"],
-  ["monitoring-vector.service", "Retrying after error. error=HTTP request failed: client error (SendRequest) retry_attempt=1"],
+  [VECTOR, "Retrying after error. error=HTTP request failed: client error (SendRequest) retry_attempt=1"],
   ["some-other.service", TERMINAL_FAILED],
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (herdr names no shell for the pane); the run is not in a scope level=error"],
 ];
@@ -72,6 +129,7 @@ export const NOT_ERRORS: readonly [string, string][] = [
   [TMP_PRUNE, "  /tmp/x  [aged] -- its owner could not be read"],
   ["atomaut-worktree-prune.service", "refused 1 HELD worktree(s) -- each line says what holds it; nothing removed:"],
   ...QUIET,
+  ...LAST_QUIET,
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -85,6 +143,7 @@ export const STILL_ERRORS: readonly [string, string][] = [
   ["a.service", "request refused 3 times"],
   ["a.service", "  at connect: connection refused"],
   ...LOUD,
+  ...LAST_LOUD,
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
@@ -103,4 +162,16 @@ export const EVENT_CASES: readonly Readonly<{ name: string; fields: Record<strin
   { name: "a browser's refused sandbox at a priority of error", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "error", unit: "kernel" },
   { name: "a failed unit whose line is a browser's refused sandbox", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), MESSAGE_ID: FAILED_ID, SYSLOG_IDENTIFIER: "kernel" }, event: "failed", level: "error", unit: "kernel" },
   { name: "a priority of error", fields: { message: "x", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
+  ...([
+    ["a diff line", UPDATE, DIFF_LINE],
+    ["a typed text", OWN_INSTANCE, TYPED_TEXT],
+    ["a ticket's failed process", OWN_INSTANCE, PROCESS_FAILED],
+    ["snapd with nothing to update", "snapd.service", NO_SNAP_UPDATES],
+    ["Vector's warning", VECTOR, VECTOR_RETRY],
+  ] as const).map(([name, unit, message]) => ({ name: `${name} at a priority of error`, fields: { message, PRIORITY: "3", _SYSTEMD_USER_UNIT: unit }, event: "log", level: "error", unit })),
+  ...([["warning", PWSH_WARNING, "4"], ["error", PWSH_ERROR, "3"]] as const).map(([kind, message, PRIORITY]) =>
+    ({ name: `PowerShell's ${kind} in a worker's run scope`, fields: { message, PRIORITY, SYSLOG_IDENTIFIER: "powershell", _SYSTEMD_USER_UNIT: WORKER_SCOPE }, event: "log", level: "info", unit: WORKER_SCOPE })),
+  { name: "PowerShell's error outside a run scope", fields: { message: PWSH_ERROR, PRIORITY: "3", SYSLOG_IDENTIFIER: "powershell", _SYSTEMD_USER_UNIT: "b.service" }, event: "log", level: "error", unit: "b.service" },
+  { name: "the kernel's out of memory kill", fields: { message: OUT_OF_MEMORY, PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "error", unit: "kernel" },
+  { name: "a failed unit that states a warning", fields: { message: "it failed level=warn", MESSAGE_ID: FAILED_ID, USER_UNIT: "b.service" }, event: "failed", level: "error", unit: "b.service" },
 ];

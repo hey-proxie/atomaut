@@ -107,7 +107,7 @@ function dialogPrompt(pane: string): PanePrompt | null {
 function safetyPromptOf(read: NonNullable<ReturnType<typeof readDialogLines>>, firstLine: string): PanePrompt | null {
   const { dialog, paragraph, above } = read;
   const asked = paragraph.findIndex((line) => QUESTION.test(line));
-  if (asked < 0) return null;
+  if (asked === -1) return null;
   const { boxed, ...what } = whatIsAsked(above, paragraph.slice(0, asked));
   const declinable = dialog.choices.some((choice) => NO_CHOICE_ESC.test(choice)) || (boxed && dialog.choices.some((choice) => NO_CHOICE.test(choice)));
   return declinable ? { kind: "safety", ...what, firstLine } : null;
@@ -121,7 +121,7 @@ function safetyPromptOf(read: NonNullable<ReturnType<typeof readDialogLines>>, f
 function promptByText(pane: string): PanePrompt | null {
   const lines = paneLines(pane).map((line) => line.trim());
   const asked = lines.findLastIndex((line) => FOOT_QUESTION.test(line));
-  if (asked < 0 || !isMenuAtFoot(lines.slice(asked + 1))) return null;
+  if (asked === -1 || !isMenuAtFoot(lines.slice(asked + 1))) return null;
   const above = lines.slice(0, asked);
   const warning = rmWarning(above);
   if (warning === undefined) return null;
@@ -164,7 +164,7 @@ function rmWarning(above: readonly string[]): string | undefined {
  */
 function dialogBox(above: readonly string[]): readonly string[] {
   const top = above.findLastIndex((line) => isFrame(line));
-  return top < 0 ? above.slice(-BOX_LINES) : above.slice(top + 1);
+  return top === -1 ? above.slice(-BOX_LINES) : above.slice(top + 1);
 }
 
 /**
@@ -193,7 +193,7 @@ type ToolBox = { command: string; after: string[]; boxed: boolean; agent?: strin
  */
 function toolBox(blocks: readonly Block[]): ToolBox | null {
   const heading = blocks.findLastIndex((block) => TOOL_HEADING.test(block.lines[0]));
-  if (heading < 0) return null;
+  if (heading === -1) return null;
   const beside = blocks[heading].lines.slice(1);
   const boxed = blocks[heading].ruled;
   const closing = closingRule(blocks, heading);
@@ -254,7 +254,7 @@ function trustPrompt(box: readonly string[]): PanePrompt | null {
  */
 function askedDir(lines: readonly string[]): string | null {
   const heading = lines.findLastIndex((line) => NEW_DIRECTORY.test(line));
-  if (heading < 0) return null;
+  if (heading === -1) return null;
   const parts: string[] = [];
   const inline = NEW_DIRECTORY.exec(lines[heading])?.[1].trim() ?? "";
   if (inline !== "") parts.push(inline);

@@ -107,7 +107,7 @@ test("a key Linear refuses is said and asked for again; the second, which Linear
   const stored = new Map<string, string>();
   let answers = 0;
   const world = machine({ platform: "linux", interactive: true, answered: true }, { stored, pastes: ["lin_api_WRONG", KEY] });
-  const refusingFirst: OnboardStepDeps = { ...world.deps, fetch: async (input, init) => (answers++ === 0 ? new Response(JSON.stringify({ errors: [{ message: "Authentication required" }] }), { status: 401 }) : world.deps.fetch(input, init)) };
+  const refusingFirst: OnboardStepDeps = { ...world.deps, fetch: async (input, init) => (answers++ === 0 ? Response.json({ errors: [{ message: "Authentication required" }] }, { status: 401 }) : world.deps.fetch(input, init)) };
   const { results } = await runAll({}, refusingFirst);
   assert.equal(world.hidden.length, 2, "asked again");
   assert.ok(world.lines.includes("  ✗ Linear did not accept that key: Linear answered 401: Authentication required"), world.lines.join("\n"));
@@ -309,8 +309,8 @@ function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string,
         signals.push(init?.signal);
         if (linear === "unreachable") throw new TypeError("fetch failed");
         if (linear === "down") return new Response("bad gateway", { status: 502 });
-        if (linear === "refuses") return new Response(JSON.stringify({ errors: [{ message: "Authentication required, not authenticated" }] }), { status: 401 });
-        return new Response(JSON.stringify({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }), { status: 200 });
+        if (linear === "refuses") return Response.json({ errors: [{ message: "Authentication required, not authenticated" }] }, { status: 401 });
+        return Response.json({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }, { status: 200 });
       },
     }),
     interactive: false, answered: false, platform: "linux", home: HOME, agentOrgHome: `${HOME}/.agent-org`, flags: {},

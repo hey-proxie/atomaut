@@ -48,7 +48,7 @@ function dropping(failures: number, failure: unknown, page: unknown) {
   const fetch = (async (_url: string, init: RequestInit = {}) => {
     calls.push(new Headers(init.headers));
     if (calls.length <= failures) throw failure;
-    return new Response(JSON.stringify(page), { status: 200 });
+    return Response.json(page, { status: 200 });
   }) as typeof globalThis.fetch;
   return { fetch, calls };
 }
@@ -87,7 +87,7 @@ test("A11-359: a call whose connection never answers is dropped after its time a
     calls += 1;
     if (calls === 1) return new Promise<Response>(() => undefined);
     void init;
-    return new Response(JSON.stringify(FOUND), { status: 200 });
+    return Response.json(FOUND, { status: 200 });
   }) as typeof globalThis.fetch;
   const found = await boardSource(fetch, { attemptMs: 20 }).read("NBF-1");
   assert.equal(found?.title, "Title NBF-1");
@@ -97,7 +97,7 @@ test("A11-359: a call whose connection never answers is dropped after its time a
 test("A11-359: Linear's 429 and 5xx answers are tried again, and a 4xx and an error in a 200 are not", async () => {
   for (const status of [429, 500, 502, 503]) await assertTriedAgain(status);
   let calls = 0;
-  const unauthorised = (async () => { calls += 1; return new Response(JSON.stringify({ errors: [{ message: "Authentication required" }] }), { status: 401 }); }) as unknown as typeof globalThis.fetch;
+  const unauthorised = (async () => { calls += 1; return Response.json({ errors: [{ message: "Authentication required" }] }, { status: 401 }); }) as unknown as typeof globalThis.fetch;
   await assert.rejects(boardSource(unauthorised).read("NBF-1"), /Authentication required/);
   assert.equal(calls, 1);
   const stuck = (async () => { calls += 1; return new Response("down", { status: 503 }); }) as unknown as typeof globalThis.fetch;
@@ -107,7 +107,7 @@ test("A11-359: Linear's 429 and 5xx answers are tried again, and a 4xx and an er
 
 /** Checks that a call answered with `status` is made again and then answered. */
 async function assertTriedAgain(status: number): Promise<void> {
-  const answers = [new Response("busy", { status }), new Response(JSON.stringify(FOUND), { status: 200 })];
+  const answers = [new Response("busy", { status }), Response.json(FOUND, { status: 200 })];
   const fetch = (async () => answers.shift()) as unknown as typeof globalThis.fetch;
   assert.equal((await boardSource(fetch).read("NBF-1"))?.title, "Title NBF-1", `after a ${status}`);
   assert.equal(answers.length, 0);
@@ -132,9 +132,9 @@ test("A11-359: a mutation is tried again too: a comment whose connection dropped
     sent.push(query.trim().split("(")[0]);
     if (query.trim().startsWith("mutation")) {
       if (!dropped) { dropped = true; throw staleSocket(); }
-      return new Response(JSON.stringify({ data: { commentCreate: { success: true } } }), { status: 200 });
+      return Response.json({ data: { commentCreate: { success: true } } }, { status: 200 });
     }
-    return new Response(JSON.stringify({ data: { issues: { nodes: [{ id: "id-1" }] } } }), { status: 200 });
+    return Response.json({ data: { issues: { nodes: [{ id: "id-1" }] } } }, { status: 200 });
   }) as typeof globalThis.fetch;
   await boardSource(fetch).comment!("NBF-1", "hello");
   assert.equal(sent.filter((each) => each === "mutation").length, 2, "the mutation was sent again after it failed");
@@ -163,7 +163,7 @@ test("A11-436: a source made without the board's client makes each call once, as
 test("A11-345: a call whose four attempts all fail while the host has no network is one failed call in the board's tracker figure, not four", async () => {
   const ledger = createCallLedger(() => 1_000);
   const down = (async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }) }); }) as typeof globalThis.fetch;
-  const up = (async () => new Response(JSON.stringify(FOUND), { status: 200 })) as typeof globalThis.fetch;
+  const up = (async () => Response.json(FOUND, { status: 200 })) as typeof globalThis.fetch;
   for (let call = 0; call < 170; call += 1) await boardSource(up, { ledger }).read("NBF-1");
   await assert.rejects(boardSource(down, { ledger }).read("NBF-1"), /fetch failed/);
   assert.deepEqual(ledger.figures().linear, { calls: 171, failures: 1, failuresPer100: 0.6 }, "170 answered and one failed: under the 1% the reliability watch holds");
@@ -179,7 +179,7 @@ test("A11-345, fifth reopen: a call that fails once on a stale connection and is
 test("A11-345, fifth reopen: a call answered with a 503 and then a 200 is no failed call either", async () => {
   const ledger = createCallLedger(() => 1_000);
   let answered = 0;
-  const unwell = (async () => new Response(JSON.stringify(FOUND), { status: (answered += 1) === 1 ? 503 : 200 })) as typeof globalThis.fetch;
+  const unwell = (async () => Response.json(FOUND, { status: (answered += 1) === 1 ? 503 : 200 })) as typeof globalThis.fetch;
   await boardSource(unwell, { ledger }).read("NBF-1");
   assert.deepEqual(ledger.figures().linear, { calls: 1, failures: 0, failuresPer100: 0 });
 });
@@ -189,7 +189,7 @@ test("A11-359: a plan's download is tried again as a query is, so a plan read in
   const link = "https://uploads.linear.app/a/plan.md";
   let gets = 0;
   const fetch = (async (url: string, init: RequestInit = {}) => {
-    if (url === LINEAR_API) return new Response(JSON.stringify(attached()), { status: 200 });
+    if (url === LINEAR_API) return Response.json(attached(), { status: 200 });
     void init;
     gets += 1;
     if (gets === 1) throw staleSocket();
@@ -218,7 +218,7 @@ test("HEY-272: a call's line says how long the event loop was held while it was 
   const fetch = (async () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     for (const until = performance.now() + 200; performance.now() < until;);
-    return new Response(JSON.stringify({ data: { issues: { nodes: [] } } }), { status: 200 });
+    return Response.json({ data: { issues: { nodes: [] } } }, { status: 200 });
   }) as typeof globalThis.fetch;
   await linearSource({ key: "k", fetch, log: (line) => lines.push(line) }).read("NBF-1");
   const [, longest, total] = /\(loop held (\d+) ms at longest, (\d+) ms in all\)/.exec(lines[0])!;

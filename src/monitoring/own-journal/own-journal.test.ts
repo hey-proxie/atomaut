@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../journal.ts";
-import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED } from "../line-cases.test.support.ts";
+import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "../line-cases.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
 import { endOf, journalReader } from "./reader.ts";
 import { EVENT_IDS, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
@@ -79,6 +79,8 @@ test("a line that is not JSON is refused without being quoted", () => {
 test("the shared cases are counted as Vector counts them", () => {
   for (const [unit, line] of NOT_ERRORS) assert.equal(shapeOf({ _SYSTEMD_USER_UNIT: unit }, line).level, "info", `${unit} ${line}`);
   for (const [unit, line] of STILL_ERRORS) assert.equal(shapeOf({ _SYSTEMD_USER_UNIT: unit }, line).level, "error", `${unit} ${line}`);
+  for (const [unit, line] of WARNINGS) assert.equal(shapeOf({ _SYSTEMD_USER_UNIT: unit }, line).level, "warn", `${unit} ${line}`);
+  assert.deepEqual(tallyOf(WARNINGS.map(([unit, line]) => said(unit, line))).errors, [], "a warning is not counted as an error");
   for (const { name, fields, event, level, unit } of EVENT_CASES) assert.deepEqual(shapeOf(fields, fields.message ?? ""), { unit, event, level }, name);
 });
 

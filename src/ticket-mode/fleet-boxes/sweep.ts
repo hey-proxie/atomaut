@@ -8,7 +8,7 @@ import { type BoardSignal, loadSignals, setSignals } from "../board-signals/stor
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type BoxAlert, boxRecordOf } from "./record.ts";
-import { FleetClientAbsent, } from "./read.ts";
+import { FleetClientAbsent } from "./read.ts";
 
 const MS_PER_HOUR = 60 * 60 * 1000;
 /** How often the record is read. */

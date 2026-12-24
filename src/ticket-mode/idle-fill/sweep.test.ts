@@ -41,7 +41,7 @@ function world(options: WorldOptions = {}) {
   const logs: string[] = [];
   const queued: string[][] = [];
   const deps: IdleFillDeps = {
-    source: tracker, parked: () => new Set(options.parked ?? []), store: { get: () => state.queue },
+    source: tracker, parked: () => new Set(options.parked), store: { get: () => state.queue },
     queueTickets: (tickets, choice, { plan, origin }) => {
       queued.push(tickets.map(({ key }) => key));
       assert.equal(plan, true, "the page's Queue plans first, and so does the fill");

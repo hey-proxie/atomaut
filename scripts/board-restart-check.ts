@@ -28,7 +28,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(
  * @param page the run's tab
  */
 const shown = (page: Page) => page.evaluate(() => {
-  const talk = Array.from(document.querySelectorAll("a")).find((link) => link.textContent.trim() === "Talk to it");
+  const talk = [...document.querySelectorAll("a")].find((link) => link.textContent.trim() === "Talk to it");
   return {
     reconnecting: document.querySelector(".reconnecting-note")?.textContent ?? "",
     error: document.querySelector("[role=alert]")?.textContent ?? "",
@@ -114,9 +114,9 @@ async function checkAfterRestart(page: Page): Promise<void> {
 
 async function focusAndAwaitNewPane(page: Page): Promise<void> {
   await page.bringToFront();
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
   await page.waitForFunction(() => {
-    const talk = Array.from(document.querySelectorAll("a")).find((link) => link.textContent.trim() === "Talk to it");
+    const talk = [...document.querySelectorAll("a")].find((link) => link.textContent.trim() === "Talk to it");
     return document.querySelector("[role=alert]") === null && /pane=w2/.test(decodeURIComponent(talk?.href ?? ""));
   }, undefined, { timeout: POLL_WAIT_MS }).catch(() => undefined);
 }

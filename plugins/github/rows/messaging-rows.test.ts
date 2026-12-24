@@ -45,7 +45,7 @@ function fixtureGh(rows: Map<number, FixtureRow>, { fail = () => null }: { fail?
     const [, ...rest] = argv;
     const method = rest[0] === "--method" ? rest[1] : "GET";
     const path = rest.find((token) => token.startsWith("repos/")) as string;
-    const [, number, tail, label] = path.match(/^repos\/[^/]+\/[^/]+\/issues\/(\d+)(?:\/(comments|labels)(?:\/(.+))?)?$/) as RegExpMatchArray;
+    const [, number, tail, label] = /^repos\/[^/]+\/[^/]+\/issues\/(\d+)(?:\/(comments|labels)(?:\/(.+))?)?$/.exec(path) as RegExpMatchArray;
     const row = rows.get(Number(number)) as FixtureRow;
     if (method === "GET" && tail === undefined) return `${JSON.stringify({ state: row.state, labels: row.labels })}\n`;
     if (method === "GET") return row.comments.map((comment) => JSON.stringify({ body: comment.body, createdAt: comment.created_at, authorAssociation: comment.author_association })).join("\n");

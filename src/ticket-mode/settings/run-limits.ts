@@ -12,7 +12,7 @@ import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.t
  * The whole-number limits on a worker's run, in the order they are checked: its idle time, the runs a suggestion needs, an eval run's tokens, its CI budget and how long an update may wait for it.
  * @param tickets the `tickets` block of the host file
  */
-export function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "monitoring" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "ciHoldPublic" | "updateMaxDeferHours"> {
+export function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "monitoring" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "ciHoldPublic" | "cloneOrganisation" | "updateMaxDeferHours"> {
   return {
     stallMinutes: positiveInteger(tickets.stallMinutes, "tickets.stallMinutes", 30),
     overlapReserveMinutes: positiveInteger(tickets.overlapReserveMinutes, "tickets.overlapReserveMinutes", DEFAULT_OVERLAP_RESERVE_MINUTES),
@@ -20,7 +20,7 @@ export function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick
     filing: filingOf(tickets.filing), idleFill: idleFillOf(tickets.idleFill), operator: operatorSettingsOf(tickets.operator), monitoring: monitoringOf(tickets.monitoring),
     suggestMinSample: positiveInteger(tickets.suggestMinSample, "tickets.suggestMinSample", 20),
     evalTokenCap: positiveInteger(tickets.evalTokenCap, "tickets.evalTokenCap", DEFAULT_EVAL_TOKEN_CAP),
-    ...ciLimitsOf(tickets),
+    ...ciLimitsOf(tickets), ...cloneOrganisationOf(tickets),
     updateMaxDeferHours: positiveInteger(tickets.updateMaxDeferHours, "tickets.updateMaxDeferHours", 2),
   };
 }
@@ -58,6 +58,14 @@ function positiveHours(value: unknown, field: string): number {
   if (value === undefined) return DEFAULT_STALL_TIMEOUT_HOURS;
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusal(field, `must be a number of hours above 0, not ${JSON.stringify(value)}`);
   return value;
+}
+
+/** `tickets.cloneOrganisation` of the `tickets` block: true or false, refused by name; absent, no key, which reads as false. The board's start reads it, and so does each question whether it may clone (`worktree-ready/clone-organisation.ts`). */
+export function cloneOrganisationOf(tickets: Readonly<Record<string, unknown>>): Readonly<{ cloneOrganisation?: boolean }> {
+  const { cloneOrganisation } = tickets;
+  if (cloneOrganisation === undefined) return {};
+  if (typeof cloneOrganisation !== "boolean") throw new TicketSettingsRefusal("tickets.cloneOrganisation", `must be true or false, not ${JSON.stringify(cloneOrganisation)}`);
+  return { cloneOrganisation };
 }
 
 /** The two CI keys of the `tickets` block: `ciBudgetMinutes` and `ciHoldPublic`, refused by name. The board's start reads them with this, and so does each CI sweep (`ci-spend/live-settings.ts`). */

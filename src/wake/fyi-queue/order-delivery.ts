@@ -154,7 +154,7 @@ export function deliver(orders: readonly GateOrder[], { agents, roster }: { agen
 }
 
 function deliveryStateOf(seams: DeliverDeps, agents: { label: string; status: string; }[], roster: string[]): DeliveryState {
-  const gone = new Map(seams.goneSeats ?? []);
+  const gone = new Map(seams.goneSeats);
   const run = seams.run === undefined ? defaultRun : seams.run;
   const now = seams.now === undefined ? Date.now : seams.now;
   const starts = startBudgetOf(now);
@@ -391,5 +391,5 @@ function noteGoneSeat({ live, gone, label, refusal }: { live: { label: string; s
   if (!AGENT_ABSENT.test(refusal)) return;
   gone.set(label, firstLine(refusal));
   const at = live.findIndex((a) => a.label === label);
-  if (at >= 0) live.splice(at, 1);
+  if (at !== -1) live.splice(at, 1);
 }

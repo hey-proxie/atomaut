@@ -87,7 +87,7 @@ function changelogProblems(changelog: string, summaries: string[]): string[] {
     if (hits !== 1) problems.push(`"${summary}" is listed ${hits} times`);
   }
   const kept = changelog.indexOf(LAST_TAG_SECTION);
-  if (kept < 0) problems.push(`the ${LAST_TAG_VERSION} section the last tag wrote is not kept`);
+  if (kept === -1) problems.push(`the ${LAST_TAG_VERSION} section the last tag wrote is not kept`);
   else if (changelog.indexOf(`## ${NEXT_VERSION}`) > kept) problems.push(`the ${NEXT_VERSION} section is not above ${LAST_TAG_VERSION}`);
   return problems;
 }

@@ -107,17 +107,33 @@ transforms:
       # A prune job's report of what it kept. A line that says a path "could NOT be removed" is not one of these.
       if match(line, r'^refused \d+ (path\(s\), each with its reason|HELD worktree)') { level = "info" }
       if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^  (/|\.\.\.and \d)') { level = "info" }
-      # A program states its own level at the end of its line (HEY-364), which is believed over its words. A failure of a unit and a priority of error stay errors.
-      if match(line, r' level=error$') { level = "error" }
-      # Docker states its level in a field of its own.
-      if name == "docker.service" && match(line, r'^time="[^"]*" level=(error|fatal|panic) ') { level = "error" }
-      stated_info = !match(line, r' level=error$') && (match(line, r' level=info$') || (name == "docker.service" && match(line, r'^time="[^"]*" level=(debug|info|warning) ')))
+      # A level the line states itself is believed over its words (HEY-364, HEY-372): at its end, in docker's own field, or after Vector's timestamp. A known line has a level of its own, and quoted text is only quoted, whatever it says or states. A failure of a unit and a priority of error stay errors.
+      stated = ""
+      if match(line, r' level=info$') { stated = "info" }
+      if match(line, r' level=warn(ing)?$') { stated = "warn" }
+      if match(line, r' level=error$') { stated = "error" }
+      if stated == "" && name == "docker.service" {
+        if match(line, r'^time="[^"]*" level=(debug|info) ') { stated = "info" }
+        if match(line, r'^time="[^"]*" level=warning ') { stated = "warn" }
+        if match(line, r'^time="[^"]*" level=(error|fatal|panic) ') { stated = "error" }
+      }
+      if stated == "" && name == "monitoring-vector.service" {
+        if match(line, r'^\S+Z +(INFO|DEBUG|TRACE) ') { stated = "info" }
+        if match(line, r'^\S+Z +WARN ') { stated = "warn" }
+        if match(line, r'^\S+Z +ERROR ') { stated = "error" }
+      }
+      # A ticket's process that failed is told to the ticket's run, so it is a warning here.
+      if stated == "" && match(name, r'-instance\.service$') && match(line, r'^ticket:serve: \S+: its process \S+: failed( |$)') { stated = "warn" }
+      if stated == "" && name == "snapd.service" && match(line, r'^\S+\.go:\d+: cannot refresh: snap has no updates available') { stated = "info" }
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
-      episode = name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"')
+      if stated == "" && name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"') { stated = "info" }
       # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
-      sandbox = name == "kernel" && match(line, r'apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"')
-      if stated_info || episode || sandbox {
-        level = "info"
+      if stated == "" && name == "kernel" && match(line, r'apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"') { stated = "info" }
+      # A diff the updater printed, and what the board typed into a terminal.
+      if match(name, r'-auto-update\.service$') && match(line, r'^atomaut update:   /\S+: [+-]( |$)') { stated = "info" }
+      if match(name, r'-instance\.service$') && match(line, r'^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) ') { stated = "info" }
+      if stated != "" {
+        level = stated
         if event == "failed" || priority <= 3 { level = "error" }
       }
       # The bridge or veth of a container that ended is gone before networkd-dispatcher asks for it, which it says at a priority of error.

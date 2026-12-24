@@ -97,7 +97,7 @@ test("A11-163: a profile that names a fake, a plugin of another concern or an un
   assert.throws(() => parseProfile(text({ codeHost: { provider: "gitlab" } })), /codeHost\.provider must be one of "github", not "gitlab"/);
   const refused = { ...defaultCatalog(), plugins: defaultCatalog().plugins.filter(({ name }) => name !== "tailscale"), refusals: [{ plugin: "tailscale", why: "plugin tailscale: package.json is not valid JSON" }] };
   assert.throws(() => parseProfile(text(), refused), /exposure\.provider must be one of "local", not "tailscale"/, "a plugin the registry refused is not one to name");
-  assert.throws(() => parseProfile(text({ messaging: { provider: "telegram" } })), /messaging is not a profile key: the keys are schema, tracker, codeHost, publish, reviewer, exposure, conventions, repos, notes/, "messaging is a project's key, not a laptop's");
+  assert.throws(() => parseProfile(text({ messaging: { provider: "telegram" } })), /messaging is not a profile key: the keys are schema, tracker, codeHost, publish, reviewer, exposure, conventions, repos, cloneOrganisation, notes/, "messaging is a project's key, not a laptop's");
 });
 
 test("A11-163: a profile saved before this release still reads, with its schema and block shape unchanged", () => {

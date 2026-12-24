@@ -29,8 +29,8 @@ const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTi
 
 /** What the service answers a report with. A `Response` is its answer, and a function that throws is a board that is down. */
 type Answer = () => Response;
-const stored: Answer = () => new Response(JSON.stringify({ stored: true }), { status: 200, headers: { "Content-Type": "application/json" } });
-const refused = (status: number): Answer => () => new Response(JSON.stringify({ error: "no" }), { status, headers: { "Content-Type": "application/json" } });
+const stored: Answer = () => Response.json({ stored: true }, { status: 200, headers: { "Content-Type": "application/json" } });
+const refused = (status: number): Answer => () => Response.json({ error: "no" }, { status, headers: { "Content-Type": "application/json" } });
 const down: Answer = () => { throw new TypeError("Failed to fetch"); };
 
 /** The page's way to the instance, up on `update` at first: `stop` takes it down, and `startOn` brings it back on another version. */

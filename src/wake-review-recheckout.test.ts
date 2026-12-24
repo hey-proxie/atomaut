@@ -148,7 +148,7 @@ function assertDirectPromptRepointsFirst(co: ReturnType<typeof fakeCheckout>, di
     path: join(dir, "queue"), stance: STANCE.UNDECLARED, sender: null, sleep: () => {}, checkout: co.seams });
   assert.equal(code, EXIT.OK);
   assert.equal(treeOf(co, 2754), headOf(2754, 2));
-  assert.ok(co.events.findIndex((e) => e.startsWith("git") && e.includes(" checkout ")) < co.events.findIndex((e) => e === "herdr agent prompt"),
+  assert.ok(co.events.findIndex((e) => e.startsWith("git") && e.includes(" checkout ")) < co.events.indexOf("herdr agent prompt"),
     `the checkout precedes the prompt: ${co.events.join(" | ")}`);
   assert.match(typed[typed.length - 1], /re-pointed to the pull request's current head/);
 }

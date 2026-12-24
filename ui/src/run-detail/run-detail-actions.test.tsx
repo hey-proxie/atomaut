@@ -80,7 +80,7 @@ describe("Talk to it", () => {
 
 describe("the banner", () => {
   it("shows what a Talk to it press says over a refusal an earlier press left, and nothing of it after a press that works", async () => {
-    const open = rstest.spyOn(window, "open").mockReturnValue(null);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(null);
     const ready = RUNS_OF.ready.runs[0];
     const answers = [{ status: 409, error: "A11-180 is not a run the board can dismiss right now" }, queueOf([ready])];
     await pageFor("ready", detailStand("ready", { terminal: TERMINAL, post: () => answers.shift() }));
@@ -99,7 +99,7 @@ describe("Talk to it, when herdr does not open", () => {
   const readyRun = RUNS_OF.ready.runs[0];
 
   it("with no terminal named posts the verb with no tab and says to name tickets.terminal", async () => {
-    const open = rstest.spyOn(window, "open");
+    const open = rstest.spyOn(globalThis, "open");
     const { fetchWith } = await pageFor("ready", detailStand("ready", { post: () => queueOf([readyRun]) }));
     press("Talk to it");
     await waitFor(() => expect(posts(fetchWith, "/api/queue/A11-180/talk")).toHaveLength(1));
@@ -110,7 +110,7 @@ describe("Talk to it, when herdr does not open", () => {
   });
 
   it("when the browser refuses the tab posts nothing and says to allow pop-ups and press again", async () => {
-    const open = rstest.spyOn(window, "open").mockReturnValue(null);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(null);
     const { fetchWith } = await pageFor("ready", detailStand("ready", { terminal: TERMINAL, post: () => queueOf([readyRun]) }));
     press("Talk to it");
     expect(open).toHaveBeenCalledWith("", "terminal-A11-180");
@@ -122,7 +122,7 @@ describe("Talk to it, when herdr does not open", () => {
 
   it("when the server refuses the post says its sentence and closes the blank tab", async () => {
     const tab = blankTab();
-    const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     await pageFor("ready", detailStand("ready", { terminal: TERMINAL, post: () => ({ status: 409, error: "no session to resume" }) }));
     press("Talk to it");
     expect(textOf(await screen.findByRole("alert"))).toContain("no session to resume");
@@ -132,7 +132,7 @@ describe("Talk to it, when herdr does not open", () => {
 
   it("when the run ended before it had a pane closes the tab and says herdr did not open", async () => {
     const tab = blankTab();
-    const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     await pageFor("ready", detailStand("ready", { terminal: TERMINAL, post: () => queueOf([readyRun]) }));
     press("Talk to it");
     expect(textOf(await screen.findByRole("alert"))).toContain(RUN_ENDED);
@@ -143,7 +143,7 @@ describe("Talk to it, when herdr does not open", () => {
 
   it("points the tab at the run's terminal once the queue shows a pane, with nothing in the banner", async () => {
     const tab = blankTab();
-    const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     const withPane = { ...readyRun, workspace: "ws-9", pane: "p-9" } as RunFields;
     const asked = { runs: [readyRun] };
     const instance: InstanceAnswers = { config: queueingConfig({ terminal: TERMINAL } as never), get queue() { return queueOf(asked.runs); }, post: () => { asked.runs = [withPane]; return queueOf(asked.runs); } };

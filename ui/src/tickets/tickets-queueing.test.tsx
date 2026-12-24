@@ -142,7 +142,7 @@ describe("a queue the server refuses, and one still out", () => {
   it("cannot be pressed again while its request is out", async () => {
     const inner = standFetch(standWith());
     let release: () => void = () => undefined;
-    const fetching = ((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? new Promise<Response>((done) => { release = () => done(new Response(JSON.stringify(queued))); }) : inner(input, init))) as typeof fetch;
+    const fetching = ((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? new Promise<Response>((done) => { release = () => done(Response.json(queued)); }) : inner(input, init))) as typeof fetch;
     render(<ShellProvider fetchWith={fetching}><ShellFrame page="tickets"><TicketsPage /></ShellFrame></ShellProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Expand Backlog" }));
     tick("A11-1");

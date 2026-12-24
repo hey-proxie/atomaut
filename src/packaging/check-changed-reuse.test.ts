@@ -103,7 +103,7 @@ interface Outcome { failing?: string[]; killed?: boolean; noReport?: boolean; ex
 /** Run `plan` in `root` with a stand-in for rstest that does what `outcome` says. Answers each call's files (empty for the whole suite) and the exit status. */
 function execute(root: string, plan: CheckPlan, outcome: Outcome = {}): { calls: string[][]; status: number } {
   const calls: string[][] = [];
-  const failing = new Set(outcome.failing ?? []);
+  const failing = new Set(outcome.failing);
   const run = (files: readonly string[], summaryPath: string | null): number | null => {
     calls.push([...files]);
     if (outcome.editsWhileRunning !== undefined) writeFileSync(join(root, outcome.editsWhileRunning.path), outcome.editsWhileRunning.text);

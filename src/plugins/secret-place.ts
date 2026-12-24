@@ -23,7 +23,7 @@ export const fallbackOf = (template: string | undefined): string | null => /\{va
  */
 const siblingsOf = (plugin: CatalogPlugin, setting: string): readonly string[] => {
   const at = setting.lastIndexOf(".");
-  if (at < 0) return [];
+  if (at === -1) return [];
   const parent = setting.slice(0, at + 1);
   return Object.entries(plugin.settings).filter(([name, entry]) => name !== setting && name.startsWith(parent) && entry.secret !== undefined).map(([name]) => name);
 };
@@ -78,8 +78,8 @@ export function heldValue(name: string, report: BlockReport): unknown {
  */
 export function pointerOf(plugin: CatalogPlugin, setting: string, place: string): Readonly<{ setting: string; value: unknown; key: string }> {
   const at = setting.lastIndexOf(".");
-  const whole = at < 0 ? setting : setting.slice(0, at);
-  const value = at < 0 ? place : { [setting.slice(at + 1)]: place };
+  const whole = at === -1 ? setting : setting.slice(0, at);
+  const value = at === -1 ? place : { [setting.slice(at + 1)]: place };
   return { setting: whole, value, key: plugin.settings[whole]?.key ?? plugin.settings[setting].key };
 }
 

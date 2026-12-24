@@ -97,7 +97,7 @@ export const writeDueIndex = ({ path, repo, entries }: { path: string, repo: str
   const bad = entries.find((e) => !isEntry(e));
   if (bad !== undefined) throw new TypeError(`writeDueIndex: not a due entry: ${JSON.stringify(bad)}`);
   const { index } = readDueIndex(path);
-  const repos: DueIndex = { ...(index ?? {}) };
+  const repos: DueIndex = { ...index };
   if (entries.length === 0) delete repos[repo];
   else repos[repo] = entries.map(({ number, dueAtMs, kind }) => ({ number, dueAtMs, kind }));
   mkdirSync(dirname(path), { recursive: true });

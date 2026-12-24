@@ -21,7 +21,7 @@ const briefWith = ({ drafts }: { drafts?: boolean } = {}): string =>
 test("A11-261: every worker's brief carries the rule, in the step that tells it to commit and push, with drafts on or off", () => {
   const brief = briefWith();
   const step = brief.indexOf("3. Work, commit and push only inside those worktrees.");
-  assert.ok(step >= 0 && brief.indexOf(PUSH_ONCE_RULE) > step && brief.indexOf(PUSH_ONCE_RULE) < brief.indexOf("## What to do"));
+  assert.ok(step !== -1 && brief.indexOf(PUSH_ONCE_RULE) > step && brief.indexOf(PUSH_ONCE_RULE) < brief.indexOf("## What to do"));
   for (const drafts of [true, false]) assert.ok(briefWith({ drafts }).includes(PUSH_ONCE_RULE), `the rule is in the brief with drafts ${drafts}`);
 });
 
@@ -63,7 +63,7 @@ test("A11-307: the rule says to run check:changed while working, the full test a
 
 function assertRuleAfterStepThree(brief: string, label: string): void {
   const step = brief.indexOf("3. Work, commit and push only inside those worktrees.");
-  assert.ok(step >= 0 && brief.indexOf(CHECK_CHANGED_RULE) > step && brief.indexOf(CHECK_CHANGED_RULE) < brief.indexOf("## What to do"), label);
+  assert.ok(step !== -1 && brief.indexOf(CHECK_CHANGED_RULE) > step && brief.indexOf(CHECK_CHANGED_RULE) < brief.indexOf("## What to do"), label);
 }
 
 test("A11-307: every worker's brief carries the rule in step 3, beside the push rule, with drafts on or off", () => {

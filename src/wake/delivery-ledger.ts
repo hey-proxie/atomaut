@@ -121,7 +121,7 @@ function deliveryTimes(raw: string): Map<string, number[]> {
 function countDeliveryLine(times: Map<string, number[]>, line: string): void {
   const text = line.trim();
   const tab = text.indexOf("\t");
-  if (!text || tab < 0) return;
+  if (!text || tab === -1) return;
   const at = Number(text.slice(0, tab));
   const key = ledgerKeyOf(text.slice(tab + 1));
   if (!Number.isFinite(at) || !key) return;
@@ -168,7 +168,7 @@ export function escalatedKeys(path: string, read: (p: any, enc: any) => any = re
 
 function applyEscalationLine(escalated: Set<string>, line: string): void {
   const tab = line.trim().indexOf("\t");
-  if (tab < 0) return;
+  if (tab === -1) return;
   const key = ledgerKeyOf(line.trim().slice(tab + 1));
   if (key.startsWith(`${ESCALATED}\t`)) escalated.add(key.slice(ESCALATED.length + 1));
   else if (key.startsWith(`${RESET}\t`)) escalated.delete(key.slice(RESET.length + 1));

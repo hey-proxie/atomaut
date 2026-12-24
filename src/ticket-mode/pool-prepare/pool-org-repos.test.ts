@@ -23,6 +23,8 @@ import type { Git } from "../worktree-ready/worktree.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { SweepGate } from "../operator/sweep-gate.ts";
 
+/** The `tickets` block under which the board clones by itself. */
+const ON = { cloneOrganisation: true };
 const KEY = "NBF-1";
 const OTHER = "NBF-2";
 const settled = async () => { for (let i = 0; i < 40; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
@@ -93,7 +95,8 @@ function machine() {
   const codeHost = createFakeCodeHost("worker");
   codeHost.seedRepositories("acme", ["acme/web", "acme/tools", "acme/corpus", "acme/.github"]);
   const hostFile = join(root, "host.json");
-  writeFileSync(hostFile, `${JSON.stringify({ clones }, null, 2)}\n`);
+  const choose = (tickets: object) => { writeFileSync(hostFile, `${JSON.stringify({ clones, tickets }, null, 2)}\n`); };
+  choose(ON);
   const calls: string[][] = [];
   const refuses = new Set<string>();
   const cloneState = { delayMs: 0, inFlight: 0 };
@@ -114,7 +117,7 @@ function machine() {
     checkout(args[args.length - 1], fullName);
     return "";
   };
-  return { root, clones, codeHost, hostFile, git, calls, refuses, cloneState, recorded: () => (JSON.parse(readFileSync(hostFile, "utf8")) as { clones: Record<string, string> }).clones };
+  return { root, clones, codeHost, hostFile, choose, git, calls, refuses, cloneState, recorded: () => (JSON.parse(readFileSync(hostFile, "utf8")) as { clones: Record<string, string> }).clones };
 }
 
 /** A checkout of `fullName` at `path`: a folder whose `.git/config` names its origin, which is all the board reads of a clone. */
@@ -274,9 +277,10 @@ const DESCRIPTION = ["Fix it.", "", "## Done-when", "", "### Before merge", "", 
 const START = Date.now() + 3_600_000;
 const plan = `# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- \`corpus:src/a.ts\`\n`;
 
-/** A batch planning run of NBF-1 and NBF-2 on the machine, whose planner writes a plan for each and an `order.json` placing them. */
-async function planning() {
+/** A batch planning run of NBF-1 and NBF-2 on the machine, under the `tickets` block `chosen`, whose planner writes a plan for each and an `order.json` placing them. */
+async function planning(chosen: object = ON) {
   const workstation = machine();
+  workstation.choose(chosen);
   const settings = parseTicketSettings({ clones: workstation.clones, stateDir: join(workstation.root, "state"), tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "plan {keys} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(KEY, { description: DESCRIPTION }), fakeTicket(OTHER, { description: DESCRIPTION })]);
   const keys = [KEY, OTHER];
@@ -384,4 +388,58 @@ test("A11-282: a run stopped while the organisation is listed for its wrong-repo
   const stopped = await movedWhen({ stopsIt: true });
   assert.equal(stopped.cloned, 0, "the run was stopped while the organisation was listed, so nothing is cloned");
   assert.equal(stopped.plannedRepo, undefined, "and it is not moved");
+});
+
+/** A pool context of a sweep alone, over `workstation`, as `cloneMissing` reads it. */
+const sweeping = (workstation: ReturnType<typeof machine>) => ({ settings: { clones: workstation.clones }, codeHost: workstation.codeHost, git: workstation.git, hostFile: workstation.hostFile, now: () => START, cloning: new Map(), cloneSweep: new SweepGate() }) as unknown as PoolContext;
+
+/** Runs one sweep under the `tickets` block `off` and asserts that the code host and git were asked nothing. */
+async function assertSweepAsksNothing(off: object): Promise<void> {
+  const workstation = machine();
+  workstation.choose(off);
+  assert.equal(await cloneMissing(sweeping(workstation)), 0, JSON.stringify(off));
+  assert.deepEqual([workstation.codeHost.calls, workstation.calls], [[], []], JSON.stringify(off));
+}
+
+test("with tickets.cloneOrganisation off, as when it is absent, the sweep asks the code host nothing and clones nothing", async () => {
+  await assertSweepAsksNothing({});
+  await assertSweepAsksNothing({ cloneOrganisation: false });
+  await assertSweepAsksNothing({ cloneOrganisation: "true" });
+});
+
+test("the setting is read as the host file says it now: turned on while the board runs, the next sweep clones", async () => {
+  const workstation = machine();
+  const ctx = sweeping(workstation);
+  workstation.choose({});
+  assert.equal(await cloneMissing(ctx), 0);
+  workstation.choose(ON);
+  assert.equal(await cloneMissing(ctx), 2);
+});
+
+test("with the setting off, a worker's wrong-repo naming a repository with no clone clones nothing and goes to a person, naming it and how to allow it; Retry clones nothing either", async () => {
+  const run = await working();
+  run.choose({});
+  await run.ends(wrongRepo("acme/corpus: the backups code lives there"));
+  assert.deepEqual(run.calls, []);
+  const outcome = run.entry(KEY).outcome;
+  assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).workspace, runStatus(run.entry(KEY))], ["finished", "w1", "needs-you"]);
+  assert.ok(outcome?.kind === "wrong-repo" && /^acme\/corpus: it has no clone on this machine.*`atomaut onboard`.*`tickets\.cloneOrganisation`.*The worker wrote: acme\/corpus: the backups code lives there$/.test(outcome.where), JSON.stringify(outcome));
+  await assert.rejects(run.pool.retry(KEY), /acme\/corpus .*only the repositories a person picked.*so NBF-1 was not retried/);
+  assert.deepEqual([run.entry(KEY).phase, run.calls], ["finished", []]);
+});
+
+test("with the setting off, a planner's brief offers no repository that has no clone, and the code host is not asked for them", async () => {
+  const run = await planning({});
+  const brief = readFileSync(join(run.dir, BRIEF_FILE), "utf8");
+  assert.doesNotMatch(brief, /not cloned on this machine yet|`corpus`/);
+  assert.deepEqual(run.codeHost.calls.filter((call) => call.startsWith("readRepositories")), []);
+});
+
+test("with the setting off, a plan naming a repository with no clone clones nothing and hands the ticket to a person, naming it and how to allow it", async () => {
+  const run = await planning({});
+  await run.writes({ [KEY]: "corpus", [OTHER]: "tools" });
+  assert.deepEqual(run.calls, []);
+  const outcome = run.entry(KEY).outcome;
+  assert.ok(outcome?.kind === "needs-human" && /`acme\/corpus`.*it has no clone on this machine.*`atomaut onboard`.*`tickets\.cloneOrganisation`/.test(outcome.reason), JSON.stringify(outcome));
+  assert.equal(run.entry(OTHER).plannedRepo, "tools");
 });

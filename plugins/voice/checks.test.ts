@@ -41,7 +41,7 @@ function deps({ down = [], ffmpeg = true, microphone = true, silent = false, pla
         ran.push(args);
         const isVersion = args[0] === "-version";
         const status = !ffmpeg ? 127 : !isVersion && !microphone ? 1 : 0;
-        const heard = silent && !isVersion ? "\u0000".repeat(96_000) : "bytes";
+        const heard = silent && !isVersion ? "\0".repeat(96_000) : "bytes";
         return { status, stdout: status === 0 ? heard : "", stderr: "", spawnError: ffmpeg ? undefined : "ENOENT" };
       },
     }),
@@ -94,7 +94,7 @@ test("a microphone that gives only digital silence fails, naming the device, the
 
 test("a recording with one sample of sound is a microphone that hears, and an empty one is not opened", async () => {
   const world = deps();
-  const noisy = fakePluginDeps({ ...world.deps, execAsync: async (_file, args) => ({ status: 0, stdout: args[0] === "-version" ? "ffmpeg" : `${"\u0000".repeat(95_999)}\u0001`, stderr: "" }) });
+  const noisy = fakePluginDeps({ ...world.deps, execAsync: async (_file, args) => ({ status: 0, stdout: args[0] === "-version" ? "ffmpeg" : `${"\0".repeat(95_999)}\u0001`, stderr: "" }) });
   assert.deepEqual((await doctorChecks({}, noisy)).filter(({ ok }) => !ok), []);
   assert.deepEqual(await failing({ microphone: false }), ["the microphone input :default could not be opened"], "no output is not silence: it is a microphone that did not open");
 });

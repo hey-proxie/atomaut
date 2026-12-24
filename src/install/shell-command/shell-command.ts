@@ -237,7 +237,7 @@ function bodyAt(defined: Definition | null, deps: ShellDeps): string {
   if (defined === null || defined.line === null) return "";
   const lines = (deps.read(defined.file) ?? "").split("\n").slice(defined.line - 1);
   const end = lines.findIndex((line, index) => (index === 0 ? /\}\s*$/.test(line) && line.includes("{") : line.trim() === "}"));
-  return lines.slice(0, end < 0 ? 1 : end + 1).join("\n");
+  return lines.slice(0, end === -1 ? 1 : end + 1).join("\n");
 }
 
 /**
@@ -247,7 +247,7 @@ function bodyAt(defined: Definition | null, deps: ShellDeps): string {
 function parseSaid(text: string): Said | "absent" | null {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
   const at = lines.findLastIndex((line) => line.startsWith("atomaut is "));
-  if (at < 0) return /not found/.test(text) ? "absent" : null;
+  if (at === -1) return /not found/.test(text) ? "absent" : null;
   const rest = lines[at].slice("atomaut is ".length);
   const alias = /^(?:an alias for|aliased to) (.*)$/.exec(rest);
   if (alias !== null) return { kind: "alias", command: unquote(alias[1]) };

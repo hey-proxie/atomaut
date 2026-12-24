@@ -73,7 +73,7 @@ test("#2470 (4) a stalled release ENDS the spare's workspace, declines the claim
   assert.deepEqual(decline.args.slice(1), ["decline", "2407", "--session=worker-7", "--keep-worktree", "--predecessor-gone"],
     "as the holder, and the tree is KEPT; #2748: the workspace was actually CLOSED above, so the release may attest the predecessor gone");
   assert.match(decline.cwd, /\/role-worker-7$/, "from the holder's own launch worktree, which launchGate accepts");
-  assert.ok(scene.execs.some((e) => e === decline) && closeAt > -1, "and the close came first, so nothing the instance does can race the read");
+  assert.ok(scene.execs.some((e) => e === decline) && closeAt !== -1, "and the close came first, so nothing the instance does can race the read");
   assert.match(scene.comment(), /Claim released by the gate \(#2470\).*`worker-7`.*nothing on this row moved for 250 minutes.*KEPT/s);
   assert.match(scene.comment(), /2 commit\(s\) not on any remote/);
   assert.deepEqual(scene.kept[2407], { worktree: WT, branch: BRANCH, from: "worker-7", at: NOW, why: "stalled", dirty: 1, unpushed: 2 });

@@ -55,7 +55,7 @@ function boardOf(options: Options = {}) {
   const tracker = createFakeTracker([fakeTicket("A11-9", { team: "A11", title: "The run's own ticket" }), fakeTicket("A11-8", { team: "A11", title: "An open defect" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const calls: Calls = { created: [], moved: [], links: [] };
-  const source = { ...tracker, ...(options.over?.(tracker) ?? {}) } as TicketSource;
+  const source = { ...tracker, ...options.over?.(tracker) } as TicketSource;
   const recorded: Partial<TicketSource> = {
     createTicket: async (input) => { calls.created.push(input.title); return source.createTicket!(input); },
     setState: async (key, state) => { calls.moved.push(`${key} ${state}`); return source.setState!(key, state); },

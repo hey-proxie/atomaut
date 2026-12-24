@@ -43,7 +43,7 @@ const keptList = cacheKey(null, "/api/connections");
         /** Whether a skeleton a person can see is loading now: one with a box, not hidden. */
         busy: () => [...document.querySelectorAll('[aria-busy="true"]')].some(shown),
       };
-      window.__atomautDraw = draw;
+      Object.assign(globalThis, { __atomautDraw: draw });
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden") draw.hidden = true;
       });

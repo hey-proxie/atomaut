@@ -17,7 +17,7 @@ const boardPathOf = (ended: EndedRun): string => (ended.kind === "ticket" ? `/ru
  * The text with each character that could open markup written as its numeric reference, so a value is shown and never read as HTML. PURE.
  * @param text The text to write out.
  */
-const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (ch) => `&#${ch.codePointAt(0)};`);
 
 const ENDED_PAGE_TO_TITLE = `<!doctype html>
 <html lang="en">

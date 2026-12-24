@@ -2,7 +2,7 @@
  * `node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<key>] [--tunnel-key=<key>] [--dry-run] [--uninstall]`
  *
  * Installs the monitoring files of `host/monitoring/` on this host: Vector as a user service on both roles, and on the store the Compose stack and, with `--tunnel-to`, the SSH tunnel that
- * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in it, and atomaut works the same without it.
+ * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules up to date (`refresh.ts`), and only those.
  * @module
  */
 import { execFileSync } from "node:child_process";

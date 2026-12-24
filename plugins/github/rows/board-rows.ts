@@ -202,7 +202,7 @@ export function windowRowsTextOf({ repo, since, run }: { repo: string; since: st
  */
 export function editionCommentCountOf({ repo, issue, since, title, run }: { repo: string; issue: string; since: string; title: string; run: RowsRun }): number {
   const counts = run(["api", "--paginate", `repos/${repo}/issues/${issue}/comments?since=${since}&per_page=100`, "--jq", `[.[] | select(.body | startswith(${JSON.stringify(title)}))] | length`]);
-  return counts.split("\n").reduce((sum, count) => sum + (Number(count) > 0 ? Number(count) : 0), 0);
+  return counts.split("\n").reduce((sum, count) => sum + Math.max(0, Number(count) || 0), 0);
 }
 
 /**

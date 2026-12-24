@@ -95,7 +95,7 @@ describe("a run's own read", () => {
   async function expectDrawnFromListAlone({ status, error }: { status: number; error: string }): Promise<void> {
     cleanup();
     history.replaceState(null, "", addressOf("running"));
-    render(<RunsApp fetchWith={wrapped((path) => (isRun(path) ? Promise.resolve(new Response(JSON.stringify({ error }), { status })) : null))} />);
+    render(<RunsApp fetchWith={wrapped((path) => (isRun(path) ? Promise.resolve(Response.json({ error }, { status })) : null))} />);
     expect(textOf(await screen.findByRole("heading", { level: 1 }))).toContain("The fleet is split on Edge again");
     await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
     expect(screen.queryByText(STEPS_HEADING)).toBeNull();

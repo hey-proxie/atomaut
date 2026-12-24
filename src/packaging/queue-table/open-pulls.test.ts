@@ -173,7 +173,7 @@ const AUTO_MERGE_FIELDS = /auto_merge|autoMergeRequest|mergeQueueEntry/;
 function codeOutsideArmedState(source: string): string {
   const uncommented = blankComments(source);
   const start = uncommented.indexOf("export function armedState(");
-  assert.ok(start >= 0, "armedState is in the script");
+  assert.ok(start !== -1, "armedState is in the script");
   const end = uncommented.indexOf("\n}\n", start);
   assert.ok(end > start, "armedState's body ends");
   return (uncommented.slice(0, start) + uncommented.slice(end))

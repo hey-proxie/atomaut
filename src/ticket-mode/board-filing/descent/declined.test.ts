@@ -48,7 +48,7 @@ test("HEY-324: a sentence that describes behaviour, or one item of the work, dec
 test("HEY-324: a declined finding is released through the route and filed, even once its run has left the board", async () => {
   const made = decided(NO_MORE_DECISION);
   await made.run("HEY-257", [LAST_TWO[0]]);
-  made.entries.splice(0);
+  made.entries.length = 0;
   const board = { stateDir: made.stateDir, now: made.now };
   const [status] = filingsRoute(board, { method: "POST", path: "/api/filings/release", body: { id: dismissed(made)[0].id } })!;
   assert.equal(status, 200);

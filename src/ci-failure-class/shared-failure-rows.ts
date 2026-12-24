@@ -29,6 +29,7 @@ export type IncidentRow = SharedFailureRowRead;
 
 const hashOf = (key: string): string => {
   let hash = 0;
+  // eslint-disable-next-line unicorn/prefer-code-point -- rows on the tracker carry this hash, and a code point gives another one for an emoji
   for (const ch of key) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0;
   return hash.toString(16).padStart(8, "0");
 };

@@ -16,7 +16,7 @@ function linear(pages: unknown[]) {
   const fetch = (async (url: string, init: RequestInit = {}) => {
     assert.equal(url, LINEAR_API);
     sent.push(JSON.parse(String(init.body)));
-    return new Response(JSON.stringify(pages.shift() ?? { errors: [{ message: "no page left" }] }), { status: 200 });
+    return Response.json(pages.shift() ?? { errors: [{ message: "no page left" }] }, { status: 200 });
   }) as typeof globalThis.fetch;
   return { fetch, sent };
 }
@@ -165,7 +165,7 @@ test("A11-535: a create Linear refuses for the plan's limit throws with Linear's
 function losingLinear() {
   const made = new Map<string, unknown>();
   const sent: string[] = [];
-  const json = (data: unknown): Response => new Response(JSON.stringify(data), { status: 200 });
+  const json = (data: unknown): Response => Response.json(data, { status: 200 });
   const apply = (id: string): Response => {
     if (made.has(id)) return json({ errors: [{ message: "Entity already exists" }] });
     made.set(id, { id, identifier: "A11-482", url: "https://linear.app/a11ign/issue/A11-482" });
@@ -207,8 +207,8 @@ test("HEY-272: a create whose every answer is lost and whose thing Linear does n
   const fetch = (async (_url: string, init: RequestInit = {}) => {
     const { query } = JSON.parse(String(init.body)) as { query: string };
     if (query.startsWith("mutation")) throw new TypeError("fetch failed", { cause: Object.assign(new Error("reset"), { code: "ECONNRESET" }) });
-    if (query.includes("comment(id: $id)")) return new Response(JSON.stringify({ errors: [{ message: "Entity not found" }] }), { status: 200 });
-    return new Response(JSON.stringify({ data: { issues: { nodes: [{ id: "uuid-475" }] } } }), { status: 200 });
+    if (query.includes("comment(id: $id)")) return Response.json({ errors: [{ message: "Entity not found" }] }, { status: 200 });
+    return Response.json({ data: { issues: { nodes: [{ id: "uuid-475" }] } } }, { status: 200 });
   }) as typeof globalThis.fetch;
   await assert.rejects(linearSource({ key: "k", fetch, outside: retrying() }).comment!("A11-475", "body"), /^TypeError: fetch failed$/);
 });

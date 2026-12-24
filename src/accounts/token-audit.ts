@@ -118,7 +118,7 @@ export function human(count: number) {
 export function table(rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }>, label: string) {
   const lines = [`| ${label} | turns | fresh in | cache read | cache write | output | thinking |`,
     "|---|---:|---:|---:|---:|---:|---:|"];
-  const sorted = [...rows.entries()].sort((a, b) => (b[1].fresh + b[1].output) - (a[1].fresh + a[1].output));
+  const sorted = [...rows].sort((a, b) => (b[1].fresh + b[1].output) - (a[1].fresh + a[1].output));
   for (const [key, row] of sorted) {
     lines.push(`| ${key} | ${row.turns} | ${human(row.fresh)} | ${human(row.cacheRead)} | `
       + `${human(row.cacheWrite)} | ${human(row.output)} | ${human(row.thinking)} |`);

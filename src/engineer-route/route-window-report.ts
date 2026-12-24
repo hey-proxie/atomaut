@@ -98,7 +98,7 @@ export function recordWindowTooSmall(row: number, { window, compactions }: { win
 export function windowReportLines(readings: readonly WindowReading[], facts: ReadonlyMap<number, WindowFacts>): string[] {
   const groups = new Map<string, WindowReading[]>();
   for (const reading of readings) groups.set(`${reading.route} window ${reading.windowK}k`, [...(groups.get(`${reading.route} window ${reading.windowK}k`) ?? []), reading]);
-  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, rows]) => {
+  return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([label, rows]) => {
     const measured = rows.map((r) => facts.get(r.row)).filter((f): f is WindowFacts => f !== undefined);
     const compactions = measured.map((f) => f.compactions);
     const outcomes = rows.reduce((count, r) => count.set(r.outcome ?? "no outcome recorded", (count.get(r.outcome ?? "no outcome recorded") ?? 0) + 1), new Map<string, number>());

@@ -58,7 +58,7 @@ function nameOf(fn: ts.SignatureDeclaration): ts.Identifier | undefined {
 /** For `helper(callback)` with `helper` a function of this file: the name of its parameter that takes the `callback` of the `call`, as `checker` reads it. */
 function calledParameter(checker: ts.TypeChecker, call: ts.CallExpression, callback: ts.Node): ts.Identifier | undefined {
   const at = call.arguments.indexOf(callback as ts.Expression);
-  const name = at < 0 ? undefined : calledFunction(checker, call)?.parameters[at]?.name;
+  const name = at === -1 ? undefined : calledFunction(checker, call)?.parameters[at]?.name;
   return name !== undefined && ts.isIdentifier(name) ? name : undefined;
 }
 

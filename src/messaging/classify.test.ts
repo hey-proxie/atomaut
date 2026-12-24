@@ -54,8 +54,8 @@ describe("secrets are dropped (done-when 2)", () => {
   });
 
   test("a secret is still found when the message is dressed up: zero-width characters, odd whitespace, full-width forms", () => {
-    assert.equal(verdictOf(`pass​word: hunter2`), VERDICT.drop);
-    assert.equal(verdictOf(`${PRIVATE_KEY_HEADER.slice(0, 5)}​${PRIVATE_KEY_HEADER.slice(5)}`), VERDICT.drop);
+    assert.equal(verdictOf(`pass\u{200B}word:\u{A0}hunter2`), VERDICT.drop);
+    assert.equal(verdictOf(`${PRIVATE_KEY_HEADER.slice(0, 5)}\u{200B}${PRIVATE_KEY_HEADER.slice(5)}`), VERDICT.drop);
     assert.equal(verdictOf("ｐａｓｓｗｏｒｄ: hunter2"), VERDICT.drop, "NFKC folds the full-width letters");
   });
 
@@ -73,7 +73,7 @@ describe("secrets are dropped (done-when 2)", () => {
  * FAKE_VALUE is an obviously fake value and not the one the chairman sent: the repository must never hold that one.
  */
 const FAKE_VALUE = "zq-fake-value-0";
-const ZERO_WIDTH = "​";
+const ZERO_WIDTH = "\u{200B}";
 
 /** @param text @returns {string} the same text in full-width letters, which NFKC folds back */
 const fullWidth = (text: string): string => [...text].map((char) => (char > " " && char <= "~" ? String.fromCodePoint((char.codePointAt(0)) + 0xFEE0) : char)).join("");

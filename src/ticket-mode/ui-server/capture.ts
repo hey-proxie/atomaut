@@ -131,7 +131,7 @@ export const HERDR_STUB = [
 export function pngSize(bytes: Uint8Array): Size | null {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (bytes.length < 24 || signature.some((byte, index) => bytes[index] !== byte)) return null;
-  if (String.fromCharCode(...bytes.subarray(12, 16)) !== "IHDR") return null;
+  if (String.fromCodePoint(...bytes.subarray(12, 16)) !== "IHDR") return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }

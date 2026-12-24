@@ -62,7 +62,7 @@ const withPublish = (queue: QueueView, publish: PublishRun | undefined): QueueVi
 /** The Run detail stand of `board`: the Ready run A11-180 as that board draws it, on a machine with a publisher unless `machine` says none. */
 export function detailOf(board: Exclude<Board, "select">, machine: Machine = {}): Stand {
   const { run, publish } = DETAIL[board];
-  const log = (runLogOf("ready")?.[RUN_KEY] ?? []).concat(board === "published" ? [{ at: POSTED_AT, kind: "published" as const, link: MESSAGE }] : []);
+  const log = [...(runLogOf("ready")?.[RUN_KEY] ?? []), ...(board === "published" ? [{ at: POSTED_AT, kind: "published" as const, link: MESSAGE }] : [])];
   return standOf(withPublish(detailQueue([{ ...READY_RUN, ...run }], { [RUN_KEY]: log }), publish), machine);
 }
 

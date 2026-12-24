@@ -371,7 +371,7 @@ function keepOrder(why: string, { outside = false, network }: { outside?: boolea
 export function mergeGroupGreenSince(runs: readonly MergeGroupRun[], since: string): { green: boolean; why: string; } {
   const groups = new Map<string, MergeGroupRun[]>();
   for (const run of runs.filter((r) => MERGE_GROUP_BRANCH.test(String(r.head_branch)))) groups.set(run.head_branch, [...(groups.get(run.head_branch) ?? []), run]);
-  const newest = [...groups.entries()].map(([branch, members]) => ({ branch, members, at: members.map((m) => String(m.created_at)).sort().at(-1) as string })).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const newest = [...groups].map(([branch, members]) => ({ branch, members, at: members.map((m) => String(m.created_at)).sort().at(-1) as string })).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (newest === undefined) return { green: false, why: "no merge group run was listed" };
   if (newest.at <= since) return { green: false, why: `the newest merge group run (${newest.at}) is no later than the ejection (${since})` };
   if (newest.members.some((m) => m.conclusion === null)) return { green: false, why: `the newest merge group (${newest.branch}) is still running` };
@@ -388,11 +388,11 @@ export function mergeGroupGreenSince(runs: readonly MergeGroupRun[], since: stri
 export function jobFailuresOf(log: string): JobFailure[] {
   const byJob = new Map<string, { step: string; line: string }[]>();
   for (const raw of log.split("\n")) addJobLine(byJob, raw);
-  return [...byJob.entries()].map(([job, entries]) => {
+  return [...byJob].map(([job, entries]) => {
     const lines = entries.map((entry) => entry.line);
     const at = lines.findIndex((line) => FAILING_LINE.test(line));
     const network = entries.filter((entry) => INSTALL_STEP.test(entry.step)).map((entry) => entry.line.trim()).find((line) => READS_OUTSIDE.test(line) || REGISTRY_5XX.test(line));
-    return { job, file: at < 0 ? null : fileNamedIn(lines.slice(at, at + FILE_WINDOW_LINES)), ...(network === undefined ? {} : { network }) };
+    return { job, file: at === -1 ? null : fileNamedIn(lines.slice(at, at + FILE_WINDOW_LINES)), ...(network === undefined ? {} : { network }) };
   });
 }
 

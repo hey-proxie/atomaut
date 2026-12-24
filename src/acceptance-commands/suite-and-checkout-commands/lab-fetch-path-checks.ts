@@ -107,7 +107,7 @@ function fetchedPathHits({ artifact, out }: { artifact: string; out: string; }, 
 export function labFetchArtifacts(playbook: string): Record<string, string> {
   const lines = playbook.split("\n");
   const start = lines.findIndex((line) => /^\s*lab_artifacts:\s*$/.test(line));
-  if (start < 0) {
+  if (start === -1) {
     throw missingArtifactsMapError();
   }
   const entries = artifactEntriesAfter(lines, start);
@@ -124,12 +124,12 @@ function artifactEntriesAfter(lines: string[], start: number): RegExpExecArray[]
   const headerIndent = indentWidth(lines[start]);
   const below = lines.slice(start + 1).filter((line) => !/^\s*(#.*)?$/.test(line));
   const outdented = below.findIndex((line) => indentWidth(line) <= headerIndent);
-  return below.slice(0, outdented < 0 ? below.length : outdented)
+  return below.slice(0, outdented === -1 ? below.length : outdented)
     .map((line) => /^\s*([A-Za-z0-9_-]+):\s*(.+?)\s*$/.exec(line)).filter((entry) => entry !== null);
 }
 
 function indentWidth(line: string): number {
-  return (line.match(/^\s*/) as RegExpMatchArray)[0].length;
+  return (/^\s*/.exec(line) as RegExpMatchArray)[0].length;
 }
 
 /**

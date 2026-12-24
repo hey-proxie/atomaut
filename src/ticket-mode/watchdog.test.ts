@@ -144,20 +144,20 @@ test("a restart waits while a run is still starting (its agent is not open yet),
 
 test("the probe reads the figures and the snapshot's age from /api/health, and says why when it gets none", async () => {
   const figs = figures();
-  const ok = await probeHealth(4747, 1_000, { fetchImpl: (async () => new Response(JSON.stringify({ boardSnapshotAgeMs: 2_500, figures: figs }), { status: 200 })) as typeof fetch });
+  const ok = await probeHealth(4747, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 2_500, figures: figs }, { status: 200 })) as typeof fetch });
   assert.deepEqual(ok, { kind: "answered", health: { boardSnapshotAgeMs: 2_500, figures: figs } satisfies HealthAnswer });
-  const older = await probeHealth(4747, 1_000, { fetchImpl: (async () => new Response(JSON.stringify({ loop: {} }), { status: 200 })) as typeof fetch });
+  const older = await probeHealth(4747, 1_000, { fetchImpl: (async () => Response.json({ loop: {} }, { status: 200 })) as typeof fetch });
   assert.deepEqual(older, { kind: "answered", health: { boardSnapshotAgeMs: 0, figures: null } }, "an instance from before the figures answers, with none");
   assert.deepEqual(await probeHealth(4747, 1_000, { fetchImpl: (async () => new Response("", { status: 503 })) as typeof fetch }), { kind: "unanswered", why: "it answered 503" });
   for (const status of [401, 403]) {
     assert.deepEqual(await probeHealth(4747, 1_000, { fetchImpl: (async () => new Response("", { status })) as typeof fetch }), { kind: "refused", why: `it answered ${status}` }, "a refusal is an answer");
   }
   for (const bad of [{}, { ...figs, runs: { ...figs.runs, startable: "2" } }, { ...figs, fill: null }, { ...figs, uptimeMs: Number.NaN }]) {
-    const answer = await probeHealth(4747, 1_000, { fetchImpl: (async () => new Response(JSON.stringify({ boardSnapshotAgeMs: 0, figures: bad }), { status: 200 })) as typeof fetch });
+    const answer = await probeHealth(4747, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: bad }, { status: 200 })) as typeof fetch });
     assert.deepEqual(answer, { kind: "unanswered", why: "it answered with figures the watchdog cannot read" }, `figures that are not figures are no answer: ${JSON.stringify(bad)}`);
   }
   for (const age of [undefined, "2500", null, -Infinity]) {
-    const answer = await probeHealth(4747, 1_000, { fetchImpl: (async () => new Response(JSON.stringify({ boardSnapshotAgeMs: age, figures: figs }), { status: 200 })) as typeof fetch });
+    const answer = await probeHealth(4747, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: age, figures: figs }, { status: 200 })) as typeof fetch });
     assert.deepEqual(answer, { kind: "unanswered", why: "it answered figures without a readable snapshot age" }, `figures of no readable age are no answer: ${String(age)}`);
   }
   const refused = (async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } }); }) as typeof fetch;
@@ -255,7 +255,7 @@ test("the watchdog asks /api/health with the board's key, and a live instance th
   let sent: string | null = null;
   const reading = (async (_url: string, init?: RequestInit) => {
     sent = new Headers(init?.headers).get("x-ticket-token");
-    return new Response(JSON.stringify({ boardSnapshotAgeMs: 0, figures: null }), { status: 200 });
+    return Response.json({ boardSnapshotAgeMs: 0, figures: null }, { status: 200 });
   }) as typeof fetch;
   await probeHealth(4747, 1_000, { fetchImpl: reading, key: "k3y" });
   assert.equal(sent, "k3y");

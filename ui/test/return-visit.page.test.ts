@@ -28,7 +28,7 @@ type Seen = Readonly<{ skeletonFrames: () => Promise<number>; errors: string[] }
 async function watch(context: BrowserContext, page: Page): Promise<Seen> {
   await context.addInitScript(() => {
     const seen = { frames: 0 };
-    (window as unknown as { skeletonFrames: typeof seen }).skeletonFrames = seen;
+    (globalThis as unknown as { skeletonFrames: typeof seen }).skeletonFrames = seen;
     const frame = () => {
       if ([...document.querySelectorAll('[aria-busy="true"]')].some((element) => element.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true }))) seen.frames += 1;
       requestAnimationFrame(frame);
@@ -38,7 +38,7 @@ async function watch(context: BrowserContext, page: Page): Promise<Seen> {
   const errors: string[] = [];
   page.on("console", (message) => message.type() === "error" && !message.text().startsWith("Failed to load resource") && errors.push(message.text()));
   page.on("pageerror", (error) => errors.push(error.message));
-  return { skeletonFrames: () => page.evaluate(() => (window as unknown as { skeletonFrames: { frames: number } }).skeletonFrames.frames), errors };
+  return { skeletonFrames: () => page.evaluate(() => (globalThis as unknown as { skeletonFrames: { frames: number } }).skeletonFrames.frames), errors };
 }
 
 describe("a page the tab has drawn before", () => {

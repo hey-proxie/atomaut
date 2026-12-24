@@ -19,7 +19,7 @@ export { plansInBatches } from "./planning-readers.ts";
 
 export { uiPortOf } from "./ports.ts";
 
-export { ciLimitsOf } from "./run-limits.ts";
+export { ciLimitsOf, cloneOrganisationOf } from "./run-limits.ts";
 
 export { readTicketSettings } from "./host-file-reading.ts";
 

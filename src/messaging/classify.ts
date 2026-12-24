@@ -16,7 +16,7 @@ export const REPLIES = Object.freeze({
 });
 
 /** Zero-width and soft-hyphen characters carry no meaning and would split a word the patterns look for ("de<ZWSP>lete"). */
-const INVISIBLE = /[­​-‏⁠﻿]/g;
+const INVISIBLE = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g;
 
 /**
  * The hyphen, dashes and minus signs (U+2010-2015, U+2212, and the two-em and three-em dashes) that NFKC does not fold to `-`. All of them look like the hyphen in "force-push" and "rm -rf", so each is made one before a pattern is matched.

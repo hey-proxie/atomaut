@@ -12,7 +12,7 @@ const DUPLICATE_MIN_WORDS = 6;
  * @param title the row's title, or `undefined`
  * @returns the words of the title, lower-cased
  */
-export const wordsOf = (title: string | undefined): Set<string> => new Set(String(title ?? "").toLowerCase().match(/[a-z0-9][a-z0-9-]*/g) ?? []);
+export const wordsOf = (title: string | undefined): Set<string> => new Set(String(title ?? "").toLowerCase().match(/[a-z0-9][a-z0-9-]*/g));
 
 /**
  * Only the `a11ign/<name>` form is a repository: free prose is not read for one. A trailing `.` is the sentence's, `:` and `,` are not in a name.

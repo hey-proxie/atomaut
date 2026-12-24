@@ -16,6 +16,7 @@ import { type Ticket } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
+import { unmovedOutcome } from "../worktree-ready/clone-organisation.ts";
 import { cloneOrNull, movable, wrongRepoTarget } from "../pool-prepare/pool-org-repos.ts";
 import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import { checkoutsOf, checkPush, claimsLostPush, isPullQueuedRefusal, isWorkersOwnRun, pullSettledPrompt, reasonWithGitError, wakeWith, wakeWorker, type PullSettled, type PushCheck } from "./pool-push-check.ts";
@@ -142,7 +143,7 @@ export function recordWrittenStep(ctx: PoolContext, entry: Entry): void {
 }
 
 /**
- * A run ended `wrong-repo` (A11-355). When it names a repository of the organisation, the board clones it if this machine has no clone, moves the run there and queues it again, with no person asked; any other `wrong-repo` ends as it
+ * A run ended `wrong-repo` (A11-355). When it names a repository of the organisation, the board clones it if this machine has no clone and `tickets.cloneOrganisation` allows it, moves the run there and queues it again, with no person asked; any other `wrong-repo` ends as it
  * always did, handed to a person, in the same pass. Whatever goes wrong while the repository is cloned, the worker's own outcome is what the run ends on: it is never lost to a failure here. The run is held in `attaching` meanwhile, so a
  * tick that sees the same outcome file does not decide twice.
  * A run stopped or started again meanwhile is left as it is, since the person's last word stands.
@@ -162,7 +163,7 @@ async function moveToRepo(ctx: PoolContext, entry: Entry, outcome: Extract<Outco
   if (target === null) return end(ctx, entry, outcome);
   const repo = await cloneOrNull(ctx, target);
   if (!sameRun(ctx, entry)) return;
-  if (repo === null) end(ctx, entry, outcome);
+  if (repo === null) end(ctx, entry, unmovedOutcome(ctx, target, outcome));
   else finishRun(ctx, entry, { outcome, movedTo: repo });
 }
 

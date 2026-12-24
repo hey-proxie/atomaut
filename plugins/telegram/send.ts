@@ -30,6 +30,8 @@ const MAX_RETRY_WAIT_SECONDS = 60;
 export const REQUEST_TIMEOUT_MS = 30_000;
 
 const NEWLINE = "\n";
+/** The last code point that one code unit holds. A character above it is a surrogate pair. */
+const LAST_SINGLE_UNIT = 0xffff;
 
 /** Telegram refuses `callback_data` over 64 BYTES (not characters), and refuses a keyboard of more than 100 buttons; one message needs far fewer. */
 export const MAX_CALLBACK_DATA_BYTES = 64;
@@ -408,9 +410,8 @@ function takeOne(text: string, limit: number): { part: string; rest: string; } {
  * @param end the index the cut would be made at
  */
 function whole(text: string, end: number): number {
-  const code = text.charCodeAt(end - 1);
-  const isHighSurrogate = code >= 0xd800 && code <= 0xdbff;
-  return isHighSurrogate && end > 1 ? end - 1 : end;
+  const isPairStart = (text.codePointAt(end - 1) ?? 0) > LAST_SINGLE_UNIT;
+  return isPairStart && end > 1 ? end - 1 : end;
 }
 
 /**

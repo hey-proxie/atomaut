@@ -83,7 +83,7 @@ test("A11-286: the board's pulls map lists every kept pull request of every tick
 test("A11-286: the pulls map lists the kept pull requests in all three reviewer states, a pull request no run holds included", () => {
   const queue = queueNextStep(stepOneFinished(), "A11-1", { step: { step: 1, of: 2, prs: [STEP_ONE] }, now: NOW + 1 });
   const mapOf = (reviewerState: PoolContext["reviewerState"], pullReads: Map<string, PullRead> = new Map()) =>
-    pullReviewsOf({ reviewerState, store: { get: () => queue }, settledPulls: NONE, pullReads, offPulls: new Set<string>() } as unknown as PoolContext);
+    pullReviewsOf({ reviewerState, settings: { stateDir: "/no-such-state" }, store: { get: () => queue }, settledPulls: NONE, pullReads, offPulls: new Set<string>() } as unknown as PoolContext);
   assert.deepEqual(mapOf("none"), { [STEP_ONE]: "awaiting your review" });
   assert.deepEqual(mapOf("off-required"), { [STEP_ONE]: "waiting on the reviewer (off)" });
   assert.deepEqual(mapOf("on"), { [STEP_ONE]: "not read yet" }, "the reviewer has not read it, and the map still lists it");

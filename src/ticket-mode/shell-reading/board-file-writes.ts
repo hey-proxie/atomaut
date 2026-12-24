@@ -183,7 +183,7 @@ function writesByProgram(given: Given, names: Names): boolean {
 /** The file `flock` creates to lock on: its first operand in `words`, which the reader takes for an argument of a wrapper. */
 function lockFile(words: readonly string[]): readonly string[] {
   const at = words.findIndex((word) => baseName(word) === "flock");
-  return at < 0 ? [] : words.slice(at + 1).filter((word) => !word.startsWith("-")).slice(0, 1);
+  return at === -1 ? [] : words.slice(at + 1).filter((word) => !word.startsWith("-")).slice(0, 1);
 }
 
 /** The files an option of `words` gives `program` to write, where it is not joined by `=`. */
@@ -253,7 +253,7 @@ function stateFolderOf(ticketDir: string): string {
   const full = resolve(ticketDir);
   const parts = full.split(sep);
   const at = parts.lastIndexOf("tickets");
-  return at < 0 ? full : parts.slice(0, at).join(sep);
+  return at === -1 ? full : parts.slice(0, at).join(sep);
 }
 
 /** Whether `command` names the `state` folder or a path in it, but not one in the runs' worktrees. A folder under the home is told by its path from there, however the home is written. */

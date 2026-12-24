@@ -221,7 +221,7 @@ function blankEveryPattern(): () => void {
   const never = /(?!)/;
   const generic = GENERIC_LEAK_PATTERNS.map((entry) => ({ entry, pattern: entry.pattern }));
   const own = homeProjectDeclaration().leakPatterns;
-  const savedOwn = own.splice(0, own.length);
+  const savedOwn = own.splice(0);
   for (const { entry } of generic) (entry as { pattern: RegExp }).pattern = never;
   return () => {
     for (const { entry, pattern } of generic) (entry as { pattern: RegExp }).pattern = pattern;

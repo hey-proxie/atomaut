@@ -301,8 +301,9 @@ export function repositoryP90(repo: string, merged: MergedPr[]): RepositoryP90 {
  * @param pr the merged pull request
  */
 export function approvalToQueueMinutes(pr: MergedPr): number | null {
-  const queued = (pr.queuedAt ?? []).map((at) => Date.parse(String(at ?? ""))).filter(Number.isFinite).sort((a, b) => a - b)[0];
-  if (queued === undefined) return null;
+  const entries = (pr.queuedAt ?? []).map((at) => Date.parse(String(at ?? ""))).filter(Number.isFinite);
+  if (entries.length === 0) return null;
+  const queued = Math.min(...entries);
   const approved = approvedSince(pr.reviews, { until: queued });
   return approved === null ? null : Math.max(0, (queued - approved) / MINUTE_MS);
 }
