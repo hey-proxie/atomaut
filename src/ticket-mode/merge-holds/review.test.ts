@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { CHAIRMAN_LOGINS } from "../../review/review-trust.ts";
+import { queueNote } from "../board-view/run-reason.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { followBoard } from "../followed-pulls/fixture.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
@@ -272,4 +273,42 @@ test("HEY-371: disarm puts a hand hold on top of a review's, though nothing is q
   const deps = { codeHost: run.host, stateDir: run.stateDir, queue: () => run.fixture.store.get(), now: () => 1, repositories: async () => [run.repo], source: {} as never };
   const answer = await pullDisarmRoute(deps, { method: "POST", path: "/api/pulls/disarm", body: { pull: run.url, confirm: true } });
   assert.deepEqual([answer?.[0], readHolds(run.stateDir)[run.url]?.byHand !== undefined], [200, true]);
+});
+
+/** Pull request 11 of the finished run NBF-1, queued, with the reviewer's block at its head, after the passes that take it out and start the round; `card` passes again and reads the run's queue note. */
+async function ownPullSentBack() {
+  const run = await followBoard({ record: IDLE });
+  const own = run.host.pullAt(run.ref.pr)!;
+  Object.assign(own, { reviews: [block("h1")], record: QUEUED });
+  const entry = () => run.fixture.store.get().entries[0];
+  run.fixture.store.set({ ...run.fixture.store.get(), paused: true });
+  const card = async (): Promise<string | null> => { await run.sweep(); await run.pool.watchFeedback(); return queueNote(entry() as never); };
+  await card();
+  return { run, own, entry, card };
+}
+
+/** Finishes the round that is queued for the first run of `run` again, as a worker that pushed nothing would. */
+function finishRound(run: Run): void {
+  const queue = run.fixture.store.get();
+  run.fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished" }] });
+}
+
+const OWN_TAKEN_OUT = TAKEN_OUT.replace("h2", "h1");
+
+test("HEY-371: while the round a block asks for is queued, the pull request's review line on the card says why it left the queue", async () => {
+  const { run, entry } = await ownPullSentBack();
+  assert.equal(entry().phase, "queued");
+  assert.ok(run.pool.pullReviews()[run.ref.pr]?.endsWith(`; ${OWN_TAKEN_OUT}`), run.pool.pullReviews()[run.ref.pr]);
+  finishRound(run);
+  await run.pool.watchFeedback();
+});
+
+test("HEY-371: the card of a finished run says why once, and the board's own removal is nobody's once it lifts", async () => {
+  const { run, own, entry, card } = await ownPullSentBack();
+  finishRound(run);
+  assert.equal(await card(), OWN_TAKEN_OUT);
+  assert.ok(!run.pool.pullReviews()[run.ref.pr]?.includes(OWN_TAKEN_OUT), "not said twice");
+  Object.assign(own, { reviews: [approval("h1", 300)], queue: { queued: false, removals: [{ at: 301, reason: "manual", actor: "worker-bot", groupCommit: null }] } });
+  assert.equal(await card(), null);
+  assert.equal(entry().phase, "finished", "no round is started for the removal");
 });

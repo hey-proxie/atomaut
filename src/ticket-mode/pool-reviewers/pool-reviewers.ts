@@ -14,7 +14,7 @@ import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
 import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { endReviewHolds, reconcileReviewHold, retryReviewHolds, settleClosedReviewHold } from "../merge-holds/review.ts";
+import { endReviewHolds, reconcileReviewHold, retryReviewHolds, settleClosedReviewHold, withReviewHolds } from "../merge-holds/review.ts";
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
@@ -421,7 +421,7 @@ const queueLines = (ctx: PoolContext, text: string): [string, string][] => board
  */
 export function pullReviewsOf(ctx: PoolContext): Record<string, string> {
   switch (ctx.reviewerState) {
-    case "on": return Object.fromEntries([...queueLines(ctx, NOT_READ_LINE), ...[...ctx.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])]);
+    case "on": return Object.fromEntries(withReviewHolds(ctx, [...queueLines(ctx, NOT_READ_LINE), ...[...ctx.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])]));
     case "off-required": return Object.fromEntries([...[...ctx.offPulls].map((url): [string, string] => [url, REVIEWER_OFF_LINE]), ...queueLines(ctx, REVIEWER_OFF_LINE)]);
     case "none": return Object.fromEntries(queueLines(ctx, AWAITING_PERSON_LINE));
   }

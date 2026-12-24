@@ -14,6 +14,7 @@ import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { accountNameOf, isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { reviewHoldLine, type Hold, type ReviewHold } from "./decide.ts";
 import { reviewHeldPulls, sentBackBy, tellIfMergedSentBack, trustedVerdictsAt, writeReviewHoldSignals } from "./review-told.ts";
+import { noteOf } from "./person.ts";
 import { amendHolds, recordedHolds } from "./store.ts";
 import { sweepAfterRunning } from "./sweep.ts";
 
@@ -22,7 +23,7 @@ export async function reconcileReviewHold(ctx: PoolContext, url: string, state: 
   if (ctx.codeHost.holdFromQueue === undefined) return;
   const held = recordedHolds(ctx.settings.stateDir);
   if (held === null) return;
-  if (await changedReview(ctx, url, { state, known: held[url] })) await follow(ctx);
+  if (await didChangeReview(ctx, url, { state, known: held[url] })) await follow(ctx);
 }
 
 /** Have the code host of `ctx` follow what was just recorded, and bring the items a person sees up to date. */
@@ -32,7 +33,7 @@ async function follow(ctx: PoolContext): Promise<void> {
 }
 
 /** Bring the record of `url` on `ctx`, `known` until now, to what its review wants by `state`, and answer whether the record changed. */
-async function changedReview(ctx: PoolContext, url: string, { state, known }: Readonly<{ state: ReviewState; known: Hold | undefined }>): Promise<boolean> {
+async function didChangeReview(ctx: PoolContext, url: string, { state, known }: Readonly<{ state: ReviewState; known: Hold | undefined }>): Promise<boolean> {
   const wanted = sentBackBy(ctx, url, state) ?? rereviewOf(ctx, url, state);
   if (wanted !== null) return !isRecorded(known, wanted) && recordHold(ctx, url, { wanted, known });
   if (known?.review === undefined || !isEnded(ctx, url, { state, held: known.review })) return false;
@@ -95,6 +96,16 @@ export async function settleClosedReviewHold(ctx: PoolContext, url: string, stat
     await follow(ctx);
   }
   return true;
+}
+
+/** The review `lines` of the pull requests, by address, with a review's hold said after the line of each one whose run on `ctx` is not finished: a finished run's card says it by its queue note, and one a round is due for does not show that. */
+export function withReviewHolds(ctx: PoolContext, lines: readonly (readonly [string, string])[]): (readonly [string, string])[] {
+  const holds = recordedHolds(ctx.settings.stateDir) ?? {};
+  return lines.map(([url, line]) => {
+    const hold = holds[url];
+    const note = hold?.review === undefined || heldBy(ctx, url)?.phase === "finished" ? null : noteOf(hold, reviewHoldLine(hold.review));
+    return [url, note === null ? line : `${line}; ${note}`];
+  });
 }
 
 /** Once a pass on `ctx`: ask again for any review's hold the code host refused, and bring the items a person sees up to date. */

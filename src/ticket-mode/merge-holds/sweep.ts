@@ -105,18 +105,18 @@ async function lifted(ctx: PoolContext, url: string): Promise<void> {
   ctx.codeHost.refreshPull?.(url);
   const read = await readPersonHold(ctx, url);
   if (read === "unread") return;
-  if (isHeldByHand(ctx, url, read)) return;
+  if (keepsItsLabel(ctx, url, read)) return;
   const hold = read === "untold" || read.state !== "open" ? null : read.hold;
   if (hold !== null) leftToPerson(ctx, url, hold);
   else await released(ctx, url, before);
 }
 
 /** Whether `disarm` or a review recorded a hold on `url`, by the record of `ctx`, while the host was asked: then an open pull request, as `read` has it, keeps its label (HEY-368). */
-const isHeldByHand = (ctx: PoolContext, url: string, read: Exclude<PersonHoldRead, "unread">): boolean =>
-  isHeldForGood(ctx, url) && (read === "untold" || read.state === "open");
+const keepsItsLabel = (ctx: PoolContext, url: string, read: Exclude<PersonHoldRead, "unread">): boolean =>
+  isHeldBeyondRounds(ctx, url) && (read === "untold" || read.state === "open");
 
 /** Whether the record of `ctx` has a hold on `url` that no round ends: `disarm`'s or a review's. */
-function isHeldForGood(ctx: PoolContext, url: string): boolean {
+function isHeldBeyondRounds(ctx: PoolContext, url: string): boolean {
   const hold = recordedHolds(ctx.settings.stateDir)?.[url];
   return hold?.byHand !== undefined || hold?.review !== undefined;
 }
@@ -135,7 +135,7 @@ async function released(ctx: PoolContext, url: string, before: string): Promise<
   if ((await refusalOfAsk(ctx, url, RELEASE)) !== null) return;
   log(`${key}: the hold on ${url} is lifted`);
   const since = recordedPersonOf(ctx, url);
-  const isHeldMeanwhile = isHeldForGood(ctx, url) && MERGED.get(ctx)?.has(url) !== true;
+  const isHeldMeanwhile = isHeldBeyondRounds(ctx, url) && MERGED.get(ctx)?.has(url) !== true;
   const isHeldAnew = isHeldMeanwhile || (since !== NOBODY && since !== before);
   amendHolds(ctx.settings.stateDir, (holds) => (isHeldAnew ? { ...holds, [url]: { ...holds[url], refused: true, forPerson: true } } : without(holds, url)));
 }
