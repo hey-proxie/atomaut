@@ -72,7 +72,7 @@ test("A11-365: the readers of a pull request are the snapshot's: each takes `Pul
 
 test("A11-365: row mode's call sites that read a pull request by itself are held at their number, which only falls", () => {
   const dir = join(FOLDER, "rows");
-  const sites = readdirSync(dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+  const sites = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
     .reduce((count, name) => count + readFileSync(join(dir, name), "utf8").split("\n").filter((line) => PER_PULL_READ.test(line)).length, 0);
   const BASELINE = 70;
   assert.ok(sites <= BASELINE, `row mode reads a pull request by itself at ${sites} sites, up from ${BASELINE}: read it from the snapshot (plugins/github/pull-snapshot.ts) or from the list the caller already has`);

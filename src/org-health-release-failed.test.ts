@@ -14,7 +14,7 @@ import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
-import { changesetNamesOf } from "../plugins/github/rows/health-rows.ts";
+import { changesetNamesOf } from "../plugins/github/rows/reports/health-rows.ts";
 
 afterEach(() => forgetActivation());
 

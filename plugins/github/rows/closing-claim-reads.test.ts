@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimedRowsWithComments, commentsOfRowIn, consumerFileTextOf, headBranchAndForkOf } from "./closing-rows.ts";
+import { claimedRowsWithComments, commentsOfRowIn, consumerFileTextOf, headBranchAndForkOf } from "./row-lifecycle/closing-rows.ts";
 
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: string) => {

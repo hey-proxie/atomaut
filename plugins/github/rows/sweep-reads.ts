@@ -1,7 +1,7 @@
 import type { OpenPullNode, RowsRun, SweepFacts } from "../../../src/plugins/contracts/code-host-rows.ts";
-import { armedNodeOf, armedFromApi } from "./armed-state.ts";
+import { armedNodeOf, armedFromApi } from "./pulls/armed-state.ts";
 import { outsideArmListArgs } from "./outside-arm-calls.ts";
-import { pullRequestFieldsOf } from "./pull-request-fields.ts";
+import { pullRequestFieldsOf } from "./pulls/pull-request-fields.ts";
 
 const CANDIDATES_QUERY = "query($o:String!,$r:String!,$b:String!,$limit:Int!){repository(owner:$o,name:$r)"
   + "{pullRequests(states:OPEN,baseRefName:$b,first:$limit)"

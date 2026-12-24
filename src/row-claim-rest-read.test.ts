@@ -2,7 +2,7 @@
 // no-token: none -- the fake code host's rows answer every read from a world held in memory; nothing here reaches `gh` or the network
 /**
  * The claim's issue reads go over REST, because GraphQL reads were refused whenever the GraphQL pool was exhausted, which refused every claim.
- * The argument lists, the JSON and the shape of GitHub's answer are tested in `plugins/github/rows/claim-ops.test.ts`; these tests cover the IssueClaim made of a row and the refusal it says when a read failed.
+ * The argument lists, the JSON and the shape of GitHub's answer are tested in `plugins/github/rows/row-lifecycle/claim-ops.test.ts`; these tests cover the IssueClaim made of a row and the refusal it says when a read failed.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

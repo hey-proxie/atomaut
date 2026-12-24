@@ -45,7 +45,7 @@ function filesUnder(dir: string): string[] {
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 /**
- * The bundled plugins' own non-test source, with paths from the tool's root (`plugins/github/rows/arming.ts`). The census guards that sweep `src/` for a call sweep this too, since A11-160 moves the
+ * The bundled plugins' own non-test source, with paths from the tool's root (`plugins/github/rows/pulls/arming.ts`). The census guards that sweep `src/` for a call sweep this too, since A11-160 moves the
  * calls into `plugins/github`. Empty where the tool has no `plugins/` folder.
  */
 export function pluginSources(): ToolFile[] {

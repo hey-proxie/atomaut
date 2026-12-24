@@ -40,7 +40,7 @@ export const MAX_FILE_PAGES = 10;
 
 const AUTHOR = "author { login __typename }";
 
-/** How many of the pull request's newest events a person's hold is read from. The work gate's read takes the same (`rows/armed-state.ts`). */
+/** How many of the pull request's newest events a person's hold is read from. The work gate's read takes the same (`rows/pulls/armed-state.ts`). */
 const HOLD_WINDOW = 100;
 
 /** HEY-305: what a person's hold is read from, in a connection of its own: `queueOf` reads every node of the other one. */

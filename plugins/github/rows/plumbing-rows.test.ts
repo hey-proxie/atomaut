@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ciRunLogOf, gatingCiRunOf, plumbingRowsOf, pullForReviewEvalOf, releasePublishedAtOf, restLabelNamesOf, rowForReviewEvalOf } from "./plumbing-rows.ts";
-import { GRAPHQL_POOL_PROBE } from "./graphql-pool-probe.ts";
+import { GRAPHQL_POOL_PROBE } from "./pool-probes/graphql-pool-probe.ts";
 
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: string) => {

@@ -130,7 +130,7 @@ test("with ONE declared tracker the output is today's: no header, no key form, t
 });
 
 /**
- * The read's shape, a connection and never a search, is pinned by `plugins/github/rows/rows-by-label.ts`'s own tests, so the tests here hold what the audit makes of the rows and what it refuses.
+ * The read's shape, a connection and never a search, is pinned by `plugins/github/rows/row-lifecycle/rows-by-label.ts`'s own tests, so the tests here hold what the audit makes of the rows and what it refuses.
  * The fake code host holding `rows` as the tracker's open rows, which the audit reads by label.
  * @param rows the tracker's open rows
  */

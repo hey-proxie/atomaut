@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { fakeRow } from "../../../src/plugins/fakes/code-host-rows.ts";
 import { boardItemsPageOf, touchedItemTextOf } from "./board-rows.ts";
-import { readRowsByLabel } from "./rows-by-label.ts";
+import { readRowsByLabel } from "./row-lifecycle/rows-by-label.ts";
 
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: string) => {

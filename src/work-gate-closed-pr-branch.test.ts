@@ -11,7 +11,7 @@
  * not what this harness says of every row, and each is red against an implementation that offers everything.
  *
  * THE PULL REQUESTS OF A BRANCH ARE THE CODE HOST'S (A11-160, step 6): `readBranchPrs` asks `pullsOfBranch`, and these cases seed the fake code host's world with the pull requests a branch carries. The command the GitHub plugin
- * sends for it (`pr list --head <branch> --state all`) is held beside the operation (`plugins/github/rows/gate-pull-reads.test.ts`, #3892).
+ * sends for it (`pr list --head <branch> --state all`) is held beside the operation (`plugins/github/rows/pulls/gate-pull-reads.test.ts`, #3892).
  * The host file is set before the tool is imported below, so the imports must stay after it, and the acceptance command runs with no `ATOMAUT_HOST`.
  */
 import { test, after } from "node:test";

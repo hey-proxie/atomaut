@@ -12,7 +12,7 @@ export const pr = (over = {}) => ({
 
 /**
  * THE FAKE CODE HOST, INSTALLED (A11-160, step 9): the table reads GitHub through the code host's named operations, so a test seeds the world (open pull requests, the merge queue, a head's check runs, the
- * budget) and installs it. The argument lists those reads send, and the way the plugin reads GitHub's answers, are `plugins/github/rows/queue-rows.test.ts`'s.
+ * budget) and installs it. The argument lists those reads send, and the way the plugin reads GitHub's answers, are `plugins/github/rows/gate/queue-rows.test.ts`'s.
  */
 export function tableWorld() {
   const host = createFakeCodeHost();

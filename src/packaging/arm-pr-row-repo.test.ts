@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host; nothing here reaches GitHub
 /**
- * The arguments `labelsOfRow` and `addLabelsToPull` send are asserted in `plugins/github/rows/arming.test.ts`, not here.
+ * The arguments `labelsOfRow` and `addLabelsToPull` send are asserted in `plugins/github/rows/pulls/arming.test.ts`, not here.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

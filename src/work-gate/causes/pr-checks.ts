@@ -28,7 +28,7 @@ export function requiredCheckNames(run: (args: string[]) => string = defaultRun,
 
 /**
  * THE ONE READER OF "WHICH CHECKS CAN BLOCK A MERGE ON `main`", shared by this gate's `requiredCheckNames` and `queue-table.ts`'s `requiredContexts`. It is the code host's: rulesets first, classic branch
- * protection only when they give nothing (`plugins/github/rows/gate-pull-reads.ts`). Neither -> `null`, which is still UNKNOWN and still fails open at every caller -- never `[]`, which would read as "nothing blocks".
+ * protection only when they give nothing (`plugins/github/rows/pulls/gate-pull-reads.ts`). Neither -> `null`, which is still UNKNOWN and still fails open at every caller -- never `[]`, which would read as "nothing blocks".
  *
  * `repo` is `owner/name`, or gh's own `{owner}/{repo}` placeholder (the gate's default). Never throws: a refusal, or a code host that cannot be asked, becomes part of `diagnosis`.
  * @param run runs `gh` with the given arguments and returns its output

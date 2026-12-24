@@ -50,7 +50,7 @@ function offeredAfterReading(prs: unknown[], pages: string | Error, region: stri
 }
 /**
  * The list `gh pr list` gave (`run` answers it, and nothing else: the executor's own read), and the pages of files the CODE HOST reads past it, from its world: `pages` is the files one per line, or an Error to refuse the read with.
- * `paged()` is the pull requests the code host was asked to page (what the plugin sends for a page is asserted in `plugins/github/rows/gate-pull-reads.test.ts`).
+ * `paged()` is the pull requests the code host was asked to page (what the plugin sends for a page is asserted in `plugins/github/rows/pulls/gate-pull-reads.test.ts`).
  * The open list's arguments are a stand-in: the code host's `openPullListArgs` builds the real ones.
  * @param prs the pull requests the open list returns
  * @param pages the files of each pull request, one per line, or an Error to refuse the read with

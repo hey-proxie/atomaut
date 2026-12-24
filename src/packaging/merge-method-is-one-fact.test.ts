@@ -68,7 +68,7 @@ test("the sweep FINDS the call sites -- a floor, because an empty population pas
     `expected at least the five known gh pr merge call sites, found ${sites.length}. If the call shape `
     + "changed, this regex now sweeps an empty population and every assertion below passes vacuously.");
   const files = sites.map((s) => s.file);
-  for (const expected of ["plugins/github/rows/arming.ts", "plugins/github/rows/merge-guard-reads.ts", "plugins/github/rows/auto-merge-disarm.ts", "plugins/github/rows/pr-hold-calls.ts"]) {
+  for (const expected of ["plugins/github/rows/pulls/arming.ts", "plugins/github/rows/pulls/merge-guard-reads.ts", "plugins/github/rows/pulls/auto-merge-disarm.ts", "plugins/github/rows/pulls/pr-hold-calls.ts"]) {
     assert.ok(files.includes(expected), `${expected} carries a gh pr merge call and the sweep must reach it`);
   }
 });
@@ -88,14 +88,14 @@ test("every call site that ARMS or MERGES names --merge explicitly, rather than 
 
 test("--disable-auto is exempt, and deliberately so -- it names no method because it removes one", () => {
   const disarms = realSites().filter(isDisarm);
-  assert.deepEqual(disarms.map((d) => d.file).sort(), ["plugins/github/rows/auto-merge-disarm.ts", "plugins/github/rows/pr-hold-calls.ts"], "the hold's disarm (the code host's `disarmHeldPull`) and the code host's disarm of a red leg hold the only disarms");
+  assert.deepEqual(disarms.map((d) => d.file).sort(), ["plugins/github/rows/pulls/auto-merge-disarm.ts", "plugins/github/rows/pulls/pr-hold-calls.ts"], "the hold's disarm (the code host's `disarmHeldPull`) and the code host's disarm of a red leg hold the only disarms");
   assert.ok(!/"--merge"|"--squash"/.test(disarms[0].args),
     "a disarm takes no merge method; requiring one here would be the guard firing on the honest use");
 });
 
 const PLANTED = [
   { path: "src/arm-pr.ts", text: 'gh(["pr", "merge", "--auto", "--merge", number, "--repo", repo], run);' },
-  { path: "plugins/github/rows/arming.ts", text: 'run(["pr", "merge", "--auto", "--merge", String(number), "--repo", repo]);' },
+  { path: "plugins/github/rows/pulls/arming.ts", text: 'run(["pr", "merge", "--auto", "--merge", String(number), "--repo", repo]);' },
   { path: "plugins/github/rows/squashes.ts", text: 'run(["pr", "merge", "--auto", "--squash", String(number)]);' },
   { path: "src/squashes.mjs", text: 'gh(["pr", "merge", "--auto", "--squash", String(number)]);' },
   { path: "src/rebases.mjs", text: 'io.gh(["pr", "merge", String(pr.number), "--rebase"]);' },
