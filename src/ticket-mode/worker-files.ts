@@ -46,6 +46,7 @@ import { commentsText, type CommentsRead } from "./ticket-comments.ts";
 import { localReviewStep } from "./local-review-record.ts";
 import { lessonsText, type RepoLessons } from "./retro/lessons-brief.ts";
 import { repeatingPassText } from "./repeating-pass-text.ts";
+import { stepPartText } from "./step-part-text.ts";
 
 /** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. It is defined in `outcome.ts`, which reads it. */
 export { OUTCOME_FILE };
@@ -844,13 +845,18 @@ function plannedText({ planned }: { planned: boolean; }): string {
 }
 
 /**
- * The section naming the work that merged before a run a person's Queue started for what remains of a merged partial run, when no numbered step names it (HEY-225), or nothing for any other run: `continues` is what merged and what remains, and `key` is the ticket's. The worker builds only what the last run declared remained. A pass of a repeating step (HEY-301) is told how to end instead, with `closing`, the word that completes the ticket.
+ * The section naming the work that merged before a run a person's Queue started for what remains of a merged partial run, when no numbered step names it (HEY-225), or nothing for any other run: `continues` is what merged and what remains, and `key` is the ticket's. The worker builds only what the last run declared remained. A further part of a step (HEY-353) is told of that step's merged parts instead. A pass of a repeating step (HEY-301) is told how to end instead, with `closing`, the word that completes the ticket.
  */
 function continuesText(continues: Continues | undefined, key: string, closing: string): string {
   if (continues === undefined) return "";
   const pass = passOfRun({ continues });
   if (pass !== null) return repeatingPassText(pass, continues.prs, { key, closing });
-  const merged = continues.prs.map((url) => `- ${url}`).join("\n") || "- no pull request recorded";
+  return continues.part === undefined ? remainderText(continues, key) : stepPartText(continues.part, continues.prs, { key, closing });
+}
+
+/** The section of {@link continuesText} for what a person queued: the pull requests that merged (`prs`) of the ticket `key`, and what the last run declared remained (`remains`). */
+function remainderText({ prs, remains }: Continues, key: string): string {
+  const merged = prs.map((url) => `- ${url}`).join("\n") || "- no pull request recorded";
   return `
 ## What already merged
 
@@ -858,7 +864,7 @@ The pull requests of an earlier run of this ticket merged. A person queued this 
 
 ${merged}
 
-What remains, as the last run declared: ${continues.remains}. Build only that. If it is a numbered step of the plan, name it \`step <N> of <M>\` in your \`Partial:\` line, or say \`Closes ${key}\` when it finishes the ticket.
+What remains, as the last run declared: ${remains}. Build only that. If it is a numbered step of the plan, name it \`step <N> of <M>\` in your \`Partial:\` line, or say \`Closes ${key}\` when it finishes the ticket.
 `;
 }
 

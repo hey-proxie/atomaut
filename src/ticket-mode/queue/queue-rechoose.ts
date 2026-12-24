@@ -78,7 +78,7 @@ function queueFinished(queue: Queue, again: Rechoice, choose: Choosing): Readonl
   const next = continuationOf(entry);
   if (next === null || "refused" in next) return { queue: rechosen.queue, result: { outcome: "finished", ...from, why: notQueuedWhy(entry, stored, next?.refused) } };
   if ("step" in next) return { queue: queueNextStep(rechosen.queue, key, next.step, now), result: { outcome: "next-step", ...from } };
-  return { queue: queueContinuation(rechosen.queue, { key, continues: { prs: next.prs, remains: next.remains }, now }), result: { outcome: "next-step", ...from } };
+  return { queue: queueContinuation(rechosen.queue, { key, continues: next, now }), result: { outcome: "next-step", ...from } };
 }
 
 /** Why queuing the finished run `entry` queued nothing: the `refused` sentence of a merged partial run Queue does not continue (HEY-225), else the card's own sentence when its partial pull requests merged and left no step to queue, else that a finished run is not queued. `stored` is the choice the request stored, said to apply from the run's next round. PURE. */
@@ -109,8 +109,9 @@ function nextOf(entry: Entry): Pick<QueuedChoice, "step" | "remains" | "merged">
   return entry.continues === undefined ? {} : { remains: entry.continues.remains, merged: entry.continues.prs };
 }
 
-/** The plan step the queued run `entry` is for: the one after the last recorded as finished, or none for a continuation of work no step names (HEY-225). PURE. */
+/** The plan step the queued run `entry` is for: the step it is a further part of (HEY-353), else the one after the last recorded as finished, or none for a continuation of work no step names (HEY-225). PURE. */
 function stepQueued(entry: Entry): PlanStep | null {
+  if (entry.continues?.part !== undefined) return entry.continues.part;
   const last = entry.continues === undefined ? entry.steps?.at(-1) : undefined;
   return last === undefined ? null : { step: last.step + 1, of: last.of };
 }
