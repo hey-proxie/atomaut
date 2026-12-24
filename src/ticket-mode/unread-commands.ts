@@ -108,11 +108,16 @@ function shellReadsUnread({ words, heredocs, hereStrings }: ShellCommand): boole
   return namesFile || heredocs.length + hereStrings.length === 0;
 }
 
-/** The base names of the files a command writes: its `writes`, and those its `words` have a program write. */
-export function writtenBy({ words, writes }: ShellCommand): string[] {
+/** The base names of the files `command` writes. */
+export function writtenBy(command: ShellCommand): string[] {
+  return writtenPaths(command).map(baseName);
+}
+
+/** The files a command writes, as it spells them: its `writes`, and those its `words` have a program write. */
+export function writtenPaths({ words, writes }: ShellCommand): string[] {
   const after = words.slice(programAt(words) + 1);
   const operands = FILE_WRITERS.has(programOf(words)) ? after.filter((word) => !word.startsWith("-")).map((word) => word.replace(/^of=/, "")) : [];
-  return [...writes, ...operands, ...outputsOf(words)].filter((file) => !file.startsWith("/dev/")).map(baseName);
+  return [...writes, ...operands, ...outputsOf(words)].filter((file) => !file.startsWith("/dev/"));
 }
 
 /** The files an option of `words` names as output: `--output=`, and `sort -o`. */
@@ -124,9 +129,13 @@ function outputsOf(words: readonly string[]): string[] {
 /** Whether the program of `words` is one known not to run its text. */
 function isKnown(words: readonly string[]): boolean {
   const program = programOf(words);
-  if (KNOWN_READERS.has(program)) return true;
+  if (KNOWN_READERS.has(program) || isReadOnlyQuery(program, words)) return true;
   return Object.hasOwn(KNOWN_SUBCOMMANDS, program) && KNOWN_SUBCOMMANDS[program].has(words[subcommandAt(words, programAt(words))] ?? "");
 }
+
+/** Whether `program`, given `words`, is `sqlite3` only reading: `-readonly`, and no dot command but those that print the schema, so none that writes a file or runs a program. */
+export const isReadOnlyQuery = (program: string, words: readonly string[]): boolean =>
+  program === "sqlite3" && words.includes("-readonly") && !words.some((word) => /(?:^|\n)\s*\.(?!tables\b|schema\b)[a-z]/.test(word));
 
 /** Where the first of `words` after the program at `at` stands that is no option or option's value. */
 function subcommandAt(words: readonly string[], at: number): number {

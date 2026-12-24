@@ -33,7 +33,8 @@ const isUnitName = (value: unknown): boolean => typeof value === "string" && isN
 
 function isDownUnit(value: unknown): value is DownUnit {
   if (typeof value !== "object" || value === null) return false;
-  const { unit, since, port, holder, pid } = value as Record<string, unknown>;
+  const { unit, since, timer, port, holder, pid } = value as Record<string, unknown>;
   const isHolder = holder === undefined || isUnitName(holder);
-  return isUnitName(unit) && (since === null || typeof since === "number") && isHolder && isPositive(port) && isPositive(pid);
+  const isTimer = timer === undefined || timer === true;
+  return isTimer && isUnitName(unit) && (since === null || typeof since === "number") && isHolder && isPositive(port) && isPositive(pid);
 }

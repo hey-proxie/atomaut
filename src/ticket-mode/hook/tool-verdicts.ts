@@ -4,6 +4,7 @@
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { RenamedTools } from "../../plugins/renamed-tools.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import { isBoardDatabase } from "../board-file-writes.ts";
 import { MARK_REFUSAL } from "./bash-refusals.ts";
 import { ALLOW, refuse, type HookResult, type Refusal } from "./refusal.ts";
 
@@ -61,9 +62,9 @@ export function skillVerdict(input: Record<string, unknown>, options: ToolVerdic
   return refused ? refuse(`the ${skill} skill is refused: announcing a pull request is the person's`) : ALLOW;
 }
 
-/** The verdict on a file tool called with `input`: a write to a marked file, or to one of the host's programs `options` names, is refused. */
+/** The verdict on a file tool called with `input`: a write to a marked file, to the board's database, or to one of the host's programs `options` names, is refused. */
 export function fileVerdict(input: Record<string, unknown>, options: ToolVerdictOptions): HookResult {
   const file = String(input.file_path ?? input.notebook_path ?? "");
-  if (MARK_REFUSAL.pattern.test(file)) return refuse(MARK_REFUSAL.why);
+  if (MARK_REFUSAL.pattern.test(file) || isBoardDatabase(file, { ticketDir: options.ticketDir })) return refuse(MARK_REFUSAL.why);
   return (options.hostPrograms ?? []).includes(file) ? refuse(`${file} is the host's program, which a worker may not write`) : ALLOW;
 }
