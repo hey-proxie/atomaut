@@ -44,6 +44,7 @@ import type { ReleasedWait } from "./queue/queue-blocker-wait.ts";
 import type { TicketRead } from "./ticket-read.ts";
 import { commentsText, type CommentsRead } from "./ticket-comments.ts";
 import { localReviewStep } from "./local-review-record.ts";
+import { instructionText } from "./instruction-text.ts";
 import { lessonsText, type RepoLessons } from "./retro/lessons-brief.ts";
 import { repeatingPassText } from "./repeating-pass-text.ts";
 import { stepPartText } from "./step-part-text.ts";
@@ -269,7 +270,7 @@ const stackLine = ({ key, url, repo, branch }: StackBase): string => (url === nu
  * @param dir the folder the plans go in
  */
 const plannerInstruction = (run: string, keys: readonly string[], dir: string): string =>
-  run.replaceAll("{keys}", keys.join(", ")).replaceAll("{key}", keys.join(", ")).replaceAll("{dir}", dir);
+  instructionText(run, { keys: keys.join(", "), key: keys.join(", "), dir });
 
 /**
  * The `clones` keys, each quoted, for a brief that asks for one of them by name.
@@ -1467,7 +1468,7 @@ export function writerBriefText({ run, request, mode, placement, form, clones, d
 }): string {
   if (ticket !== undefined) return grillBriefText({ ticket, dir });
   if (boardFiles) return boardFiledBriefText({ run, request, mode, placement, form, clones, dir, team, pickTeam, writing });
-  const instruction = run.replaceAll("{request}", request).replaceAll("{dir}", dir).replaceAll("{mode}", mode);
+  const instruction = instructionText(run, { request, dir, mode });
   return `# New ticket: ${request.split("\n")[0].slice(0, 120)}
 
 You are a ticket writer on this machine. A person asked for a ticket on the board. Run the \`a11ign:create-ticket\` skill in full for it: its grill, its plan, its ticket in the skill's format, and the plan attached to the ticket. You file the ticket yourself, through the tracker's tools, and the board shows the ticket it made when this run ends.
