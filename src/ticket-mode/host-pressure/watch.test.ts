@@ -86,6 +86,30 @@ function rig(options: Partial<WatchOptions> = {}) {
   return { watch, table, sent, stops, told, logged, state, look, looks, put, signals, stateDir };
 }
 
+/**
+ * End the process `pid` and have its parent reap it: the kernel adds what it moved on the disk to the parent's figure.
+ *
+ * @param host the made-up host the process is on
+ * @param pid the process that ends
+ */
+function reap(host: ReturnType<typeof rig>, pid: number): void {
+  const { ppid, diskBytes } = host.table.get(pid)!;
+  host.table.delete(pid);
+  move(host, ppid, diskBytes);
+}
+
+/**
+ * Add `by` to what the process `pid` of the made-up host has moved on the disk.
+ *
+ * @param host the made-up host the process is on
+ * @param pid the process
+ * @param by the bytes it moves
+ */
+function move(host: ReturnType<typeof rig>, pid: number, by: number): void {
+  const each = host.table.get(pid)!;
+  host.table.set(pid, { ...each, diskBytes: each.diskBytes + by });
+}
+
 const IO_FULL: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(), io: stall(90, 86) } };
 const CPU_SOME: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(95), io: stall() } };
 const MINUTE_LOOKS = 12;
@@ -296,4 +320,48 @@ test("HEY-326: with no start held, the run that reads most of a pressed disk is 
   assert.match(host.told[0]!, /^agent-org-run-HEY_1: The board sees your command `grep -r foresay \/home` \(pid 13\) stalling the host's disk/);
   assert.deepEqual(host.signals(), []);
   assert.deepEqual(host.sent, []);
+});
+
+test("HEY-351: what an ended command moved before the hold names no run and stops nothing of its parent's", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { diskBytes: 500 * GB }), ...pane(SECOND, 20));
+  const grow = (): void => move(host, 23, 100 * MB);
+  await host.look(IO_FULL);
+  reap(host, 13);
+  await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
+  assert.equal(host.signals()[0]!.key, "HEY-2");
+  await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 23"]);
+});
+
+test("HEY-351: what an ended command moved within the hold is counted once", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { diskBytes: 5 * GB }), ...pane(SECOND, 20));
+  await host.looks(11, () => move(host, 13, GB), IO_FULL);
+  reap(host, 13);
+  await host.looks(5 * MINUTE_LOOKS + 1 - 11, () => {}, IO_FULL);
+  assert.equal(host.signals()[0]!.reason, "HEY-1 caused it (10.0 GB in 5 min while io full held 1 start), and no command of it runs that may be stopped");
+});
+
+test("HEY-351: after the board stops a command, the parent that reaps it is not stopped for the command's bytes", async () => {
+  const host = rig();
+  const grow = heavyA(host);
+  await host.looks(10 * MINUTE_LOOKS + 1, grow, IO_FULL);
+  reap(host, 13);
+  await host.looks(10 * MINUTE_LOOKS + 3, () => {}, IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 13"]);
+});
+
+test("HEY-351: a parent's own CPU time is counted in full while its children end, as the kernel keeps theirs apart", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { cpuTicks: 450 }), ...pane(SECOND, 20));
+  let childPid = 13;
+  const grow = (): void => {
+    const shell = host.table.get(12)!;
+    host.table.delete(childPid);
+    childPid += 100;
+    host.put({ ...shell, cpuTicks: shell.cpuTicks + 450 }, proc({ pid: childPid, ppid: 12, unit: FIRST, cpuTicks: 450 }));
+  };
+  await host.looks(10 * MINUTE_LOOKS + 1, grow, CPU_SOME);
+  assert.deepEqual(host.sent, ["SIGTERM 12"]);
 });
