@@ -51,7 +51,7 @@ test("loopback and data: reach the real fetch, the status page answers calm with
 
 test("LIVE: the config runs the offline setup after the private TMPDIR, this worker's fetch is offline, and so is a Node process it starts",
   { skip: liveSkip }, async () => {
-    assert.deepEqual(config?.setupFiles?.slice(1, 3), ["src/private-tmp-setup.ts", "src/offline-setup.ts"]);
+    assert.deepEqual(config?.setupFiles?.slice(2, 4), ["src/private-tmp-setup.ts", "src/offline-setup.ts"]);
     await assert.rejects(fetch("https://example.com/"), /fetch failed/);
     const child = spawnSync(process.execPath, ["-e", "fetch('https://example.com/').then(() => console.log('reached'), (e) => console.log(e.cause.message))"], { encoding: "utf8" });
     assert.equal(child.stdout.trim(), "the network is off in tests: https://example.com/", child.stderr);

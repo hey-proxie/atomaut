@@ -166,6 +166,8 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
+          # A test file starts at most 50 programs, or its number in `spawn-limits.baseline.json`; this run counts them and fails over it (`src/test-spawn-limit.ts`).
+          ATOMAUT_SPAWN_LIMIT: "1"
         run: node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts --trace --shard "$SHARD/$SHARDS"
       # A CACHE THAT IS NEVER WRITTEN RESTORES NOTHING AND STILL READS GREEN (a11ign/a11ign#1319): the build cache is on, so the directory must now hold files, or the HIT or MISS line above describes
       # a cache that does not exist.
@@ -182,7 +184,9 @@ jobs:
         with:
           name: rstest-trace-${{ matrix.shard }}
           # `.rstest` is a hidden directory, which neither `**` nor the action's default reaches: the first run of this step matched no file, said so in a warning, and uploaded nothing.
-          path: .rstest/trace-*.summary.md
+          path: |
+            .rstest/trace-*.summary.md
+            .rstest/spawn-counts.json
           include-hidden-files: true
           if-no-files-found: warn
 

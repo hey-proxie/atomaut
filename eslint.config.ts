@@ -56,6 +56,34 @@ const blockingCallBan = {
   },
 };
 
+/**
+ * A TEST STARTS A PROGRAM, OR MAKES A GIT REPOSITORY, ONLY THROUGH A SHARED HELPER: every program costs the whole suite processor time, and a helper is the one place to make them all cheaper.
+ * The test files that still do it themselves are `test-spawns.baseline.json`'s `files`, which only shrinks; src/packaging/test-spawns-ratchet.test.ts holds it to the tree and to its base.
+ * This block and `blockingCallBan` set the same rule, and a later block REPLACES the options of an earlier one, so their files must stay apart: that one ignores every `.test.ts`.
+ */
+const testSpawns = JSON.parse(readFileSync(new URL("./test-spawns.baseline.json", import.meta.url), "utf8")) as { files: string[] };
+const CHILD_PROCESS = "/^(?:node:)?child_process$/";
+const STARTERS = "/^(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)$/";
+/** A call of a `git` wrapper, unless it is inside the function handed to `copiedRepository`, which is where a test makes the repository its cases copy. */
+const GIT_CALL = "CallExpression[callee.name=/[gG]it/]:not(CallExpression[callee.name='copiedRepository'] CallExpression)";
+const MAKES_REPOSITORY = "[value=/^(?:init|clone)$/]";
+const TEST_SPAWN = "A test starts a program or makes a git repository only through a shared helper: `copiedRepository` (src/lib/copied-repository-fixture.ts) for a repository, made in the function handed to it, `fixtureGit` (src/lib/git-fixture.ts) "
+  + "for a git command, `runNode` (src/lib/canary-run-fixture.ts) for a Node child. test-spawns.baseline.json lists the test files that do not yet, and it only shrinks: do not add this file to it";
+const testSpawnBan = {
+  files: ["**/*.test.ts", "**/*.test.tsx", "**/*.test.mjs"],
+  ignores: testSpawns.files,
+  rules: {
+    "no-restricted-syntax": ["error",
+      { selector: `ImportDeclaration[source.value=${CHILD_PROCESS}][importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name=${STARTERS}]`, message: TEST_SPAWN },
+      { selector: `ImportDeclaration[source.value=${CHILD_PROCESS}][importKind!='type'] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier)`, message: TEST_SPAWN },
+      { selector: `ImportExpression[source.value=${CHILD_PROCESS}]`, message: TEST_SPAWN },
+      { selector: `CallExpression[callee.name='require'][arguments.0.value=${CHILD_PROCESS}]`, message: TEST_SPAWN },
+      { selector: `${GIT_CALL} > Literal${MAKES_REPOSITORY}`, message: TEST_SPAWN },
+      { selector: `${GIT_CALL} > ArrayExpression > Literal${MAKES_REPOSITORY}`, message: TEST_SPAWN },
+    ],
+  },
+};
+
 /** Dependencies, vendored tarballs, and the UI package's build and generated types (A11-188). */
 const NOT_SOURCE: Linter.Config = { ignores: ["node_modules/**", "ui/dist/**", "ui/.astro/**", "vendor/**"] };
 
@@ -75,4 +103,5 @@ export default [
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
   blockingCallBan,
+  testSpawnBan,
 ];

@@ -9,24 +9,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { basename, dirname, join } from "node:path";
 import { eslintEntryOf } from "../../scripts/lint-cache.ts";
 import { withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
+import { branchOffList, eslintEnv, restrictedSyntaxReports, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 
-/** The checkout `ATOMAUT_TOOL_REPO` names where it is set, else this tree. `gh-call-inventory.ts` reads it the same way but is not imported, since it walks the tree. */
-const ROOT = process.env[TOOL_REPO_ENV] || fileURLToPath(new URL("../../", import.meta.url));
-const BASELINE_FILE = "blocking-calls.baseline.json";
 /** ESLint loads the whole config (TypeScript, Astro, the Clean Code plugin) once per process: a few seconds on a loaded runner. */
 const ESLINT_TIMEOUT_MS = 120_000;
-/** ESLint loads `eslint.config.ts` through jiti, which caches the compiled config under TMPDIR: each run gets a directory the test removes. */
-const eslintEnv = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: tmpDir("blocking-calls-jiti-") });
-/** The reports of every case come back as one JSON text; node's 1 MiB default would cut it. */
-const REPORT_BUFFER_BYTES = 16 * 1024 * 1024;
+const BASELINE_FILE = "blocking-calls.baseline.json";
 /** What the ban's message starts with, so its reports are told from every other rule's. */
 const BAN = /^A11-433: a synchronous spawn or herdr call holds the board loop/;
 
@@ -47,8 +38,9 @@ const FIRST_BASELINE: readonly string[] = [
 
 const baselineIn = (root: string): BlockingBaseline => JSON.parse(readFileSync(join(root, BASELINE_FILE), "utf8"));
 
-/** The files `current` lists that `earlier` did not: what a change added to the baseline, which nothing excuses. */
-const grownFrom = (current: readonly string[], earlier: readonly string[]): string[] => current.filter((file) => !earlier.includes(file));
+/** The files `current` lists that `earlier` did not, a moved file's new path not among them (`moves` says where to look): what a change added to the baseline, which nothing excuses. */
+const grownFrom = (current: readonly string[], earlier: readonly string[], moves: { repo: string; renamed?: ReadonlyMap<string, string> }): string[] =>
+  grownEntries({ earlier: entriesOf(earlier), current: entriesOf(current), ...moves });
 
 /**
  * The files the baseline gained against the base of `repo`, empty when it held or shrank. A base with no baseline yet is judged against the first one.
@@ -56,47 +48,11 @@ const grownFrom = (current: readonly string[], earlier: readonly string[]): stri
  * @param env the environment the base is read under
  */
 function growthAgainstBase(repo: string, env: NodeJS.ProcessEnv = process.env): { grown: string[]; judged: string } {
-  const atBase = filesAtBase(repo, env);
+  const atBase = textAtBase(repo, BASELINE_FILE, env);
   const current = baselineIn(repo).files;
-  if ("unreadable" in atBase) return { grown: grownFrom(current, FIRST_BASELINE), judged: `against the first baseline only (${atBase.unreadable})` };
-  const earlier = atBase.files.length === 0 ? FIRST_BASELINE : atBase.files;
-  return { grown: grownFrom(current, earlier), judged: "against the base" };
-}
-
-/**
- * The baseline's files at the base that `repo`'s change merges into: `[]` where the base has no baseline yet, or why the base cannot be read.
- * A base with no baseline file is "none yet"; any other git failure throws, so a broken read is never judged as the weaker form.
- * @param repo the checkout whose change is judged
- * @param env the environment git runs under
- */
-function filesAtBase(repo: string, env: NodeJS.ProcessEnv): { files: string[] } | { unreadable: string } {
-  const base = resolveBase(repo, env);
-  if ("unreadable" in base) return base;
-  const git = (args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-  const listed = git(["ls-tree", "--name-only", base.ref, "--", BASELINE_FILE]).trim();
-  if (listed === "") return { files: [] };
-  return { files: (JSON.parse(git(["show", `${base.ref}:${BASELINE_FILE}`])) as BlockingBaseline).files };
-}
-
-type LintCase = { filePath: string; text: string };
-
-/**
- * The ban's reports for each case, linted by this tree's ESLint with its real `eslint.config.ts`, in one process so the config loads once.
- * @param cases the texts to lint, each with the path it is linted as
- */
-function banReports(cases: readonly LintCase[]): string[][] {
-  const api = pathToFileURL(createRequire(join(ROOT, "package.json")).resolve("eslint")).href;
-  const runner = [
-    `const { ESLint } = await import(${JSON.stringify(api)});`,
-    "const { readFileSync } = await import('node:fs');",
-    "const cases = JSON.parse(readFileSync(0, 'utf8'));",
-    "const eslint = new ESLint({ cwd: process.cwd() });",
-    "const out = [];",
-    "for (const { filePath, text } of cases) out.push((await eslint.lintText(text, { filePath }))[0].messages.filter((m) => m.ruleId === 'no-restricted-syntax').map((m) => m.message));",
-    "process.stdout.write(JSON.stringify(out));",
-  ].join("\n");
-  const out = execFileSync(process.execPath, ["--input-type=module", "-e", runner], { cwd: ROOT, env: eslintEnv(), input: JSON.stringify(cases), encoding: "utf8", maxBuffer: REPORT_BUFFER_BYTES });
-  return JSON.parse(out) as string[][];
+  if ("unreadable" in atBase) return { grown: grownFrom(current, FIRST_BASELINE, { repo }), judged: `against the first baseline only (${atBase.unreadable})` };
+  const earlier = atBase.text === null ? FIRST_BASELINE : (JSON.parse(atBase.text) as BlockingBaseline).files;
+  return { grown: grownFrom(current, earlier, { repo, renamed: renamedSince(repo, atBase.ref) }), judged: "against the base" };
 }
 
 const IMPORTED_CALL = 'import { execFileSync } from "node:child_process";\nexport const head = (): string => execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });\n';
@@ -136,21 +92,21 @@ test("every form is refused in a file of src/ticket-mode/ and of plugins/, and n
   const command = Object.keys(baseline.commands)[0]!;
   const where = { board: "src/ticket-mode/pool-start.ts", plugin: "plugins/github/pull-view.ts", test: "src/ticket-mode/pool-start.test.ts", outside: "src/lib/pool-start.ts", baselined: baseline.files[0]!, command };
   const cases = Object.entries(FORMS).flatMap(([form, text]) => Object.entries(where).map(([place, filePath]) => ({ form, place, filePath, text })));
-  const reports = banReports(cases);
+  const reports = restrictedSyntaxReports(cases);
   for (const [index, { form, place, filePath }] of cases.entries()) {
     const refused = reports[index]!.some((message) => BAN.test(message));
     assert.equal(refused, place === "board" || place === "plugin", `${form} in ${filePath} (${place}): ${refused ? "refused" : "allowed"}`);
   }
-  const asynchronous = banReports([{ filePath: where.board, text: 'import { execFile } from "node:child_process";\nexport const list = (ctx: { herdrCall: (a: string[]) => Promise<string> }) => { execFile("ls"); return ctx.herdrCall(["agent", "list"]); };\n' }]);
+  const asynchronous = restrictedSyntaxReports([{ filePath: where.board, text: 'import { execFile } from "node:child_process";\nexport const list = (ctx: { herdrCall: (a: string[]) => Promise<string> }) => { execFile("ls"); return ctx.herdrCall(["agent", "list"]); };\n' }]);
   assert.deepEqual(asynchronous, [[]], "CONTROL: the asynchronous forms pass, so the ban is on the synchronous names and not on child_process or herdr");
-  const injected = banReports([{ filePath: where.board, text: "type Deps = { execSync: () => string };\nexport const named = ({ execSync }: Deps): number => (execSync === undefined ? 0 : 1);\n" }]);
+  const injected = restrictedSyntaxReports([{ filePath: where.board, text: "type Deps = { execSync: () => string };\nexport const named = ({ execSync }: Deps): number => (execSync === undefined ? 0 : 1);\n" }]);
   assert.deepEqual(injected, [[]], "CONTROL: a parameter that only names the seam is not a call, so a function handed one is not refused");
 });
 
 test("the baseline says only what is true: every listed file and every named command still makes a call the ban refuses", { timeout: ESLINT_TIMEOUT_MS }, () => {
   const baseline = baselineIn(ROOT);
   const listed = [...baseline.files, ...Object.keys(baseline.commands)];
-  const reports = banReports(listed.map((file) => ({ filePath: join(dirname(file), "blocking-calls-probe.ts"), text: readFileSync(join(ROOT, file), "utf8") })));
+  const reports = restrictedSyntaxReports(listed.map((file) => ({ filePath: join(dirname(file), "blocking-calls-probe.ts"), text: readFileSync(join(ROOT, file), "utf8") })));
   const clean = listed.filter((_, index) => !reports[index]!.some((message) => BAN.test(message)));
   assert.deepEqual(clean, [], `these files make no synchronous spawn or herdr call any more: take them out of ${BASELINE_FILE}`);
   assert.deepEqual(baseline.files, baseline.files.toSorted(), "the files are sorted, so two pull requests that each drop one merge without a conflict");
@@ -160,30 +116,26 @@ test("ACCEPTANCE: the baseline only shrinks: it lists no file its base or the fi
   const { grown, judged } = growthAgainstBase(ROOT);
   context.diagnostic(`${BASELINE_FILE} judged ${judged}`);
   assert.deepEqual(grown, [], `${BASELINE_FILE} grew: make the call asynchronous instead of listing the file`);
-  assert.deepEqual(grownFrom(baselineIn(ROOT).files, FIRST_BASELINE), [], "a file the first baseline did not list is refused wherever no base can be read too");
+  const strangers = baselineIn(ROOT).files.filter((file) => !FIRST_BASELINE.some((first) => basename(first) === basename(file)));
+  assert.deepEqual(strangers, [], "a file the first baseline did not list, wherever it has moved, is refused where no base can be read too");
   if (process.env.GITHUB_ACTIONS === "true") assert.equal(judged, "against the base");
 });
 
+const baselineText = (files: readonly string[]): string => JSON.stringify({ files, commands: {} });
+
 /**
- * `main` holds the baseline `files` and is `origin/main`; `branch` is checked out off it. Returns the writer that rewrites the baseline on that branch.
+ * A branch off a `main` whose baseline is `files`. Returns the writer that rewrites the baseline on that branch.
  * @param box the sandbox repository the branch is made in
  * @param files the baseline `main` starts with
- * @param branch the name of the branch checked out off `main`
  */
-function branchOffBaseline(box: GitSandbox, files: readonly string[], branch: string): (files: readonly string[]) => void {
-  const writeBaseline = (listed: readonly string[]) => writeFileSync(join(box.dir, BASELINE_FILE), JSON.stringify({ files: listed, commands: {} }));
-  box.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-  writeBaseline(files);
-  box.run(["add", "-A"]);
-  box.commit("the baseline");
-  box.run(["update-ref", "refs/remotes/origin/main", "main"]);
-  box.run(["checkout", "-q", "-b", branch]);
-  return writeBaseline;
+function branchOffBaseline(box: GitSandbox, files: readonly string[]): (files: readonly string[]) => void {
+  const write = branchOffList(box, { file: BASELINE_FILE, text: baselineText(files) });
+  return (listed) => write(baselineText(listed));
 }
 
 test("NEGATIVE CONTROL: a branch that adds a file to the baseline is refused against its base, naming the file, and one that drops a file is not", () => {
   withGitSandbox((box) => {
-    const writeBaseline = branchOffBaseline(box, FIRST_BASELINE, "adds");
+    const writeBaseline = branchOffBaseline(box, FIRST_BASELINE);
     writeBaseline([...FIRST_BASELINE, "src/ticket-mode/pool-start.ts"]);
     const added = growthAgainstBase(box.dir, {});
     assert.equal(added.judged, "against the base", "the base was read, so the refusal is the base's and not the first baseline's");
@@ -195,10 +147,10 @@ test("NEGATIVE CONTROL: a branch that adds a file to the baseline is refused aga
 
 test("NEGATIVE CONTROL: a file converted and dropped earlier cannot come back, though the first baseline listed it", () => {
   withGitSandbox((box) => {
-    const writeBaseline = branchOffBaseline(box, FIRST_BASELINE.slice(1), "readds");
+    const writeBaseline = branchOffBaseline(box, FIRST_BASELINE.slice(1));
     writeBaseline(FIRST_BASELINE);
     assert.deepEqual(growthAgainstBase(box.dir, {}).grown, [FIRST_BASELINE[0]]);
-    assert.deepEqual(grownFrom(FIRST_BASELINE, FIRST_BASELINE), [], "CONTROL: the first baseline alone would have let it back, which is why the base is read");
+    assert.deepEqual(grownFrom(FIRST_BASELINE, FIRST_BASELINE, { repo: box.dir }), [], "CONTROL: the first baseline alone would have let it back, which is why the base is read");
   });
 });
 
