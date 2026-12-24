@@ -4,7 +4,7 @@
 import { type PoolContext } from "../pool-context.ts";
 import { type RunPlace } from "../pool-paths.ts";
 import { log } from "../pool-state.ts";
-import { lostKeys, runEnvOf } from "../run-env.ts";
+import { lostKeys, runEnvOf } from "../run-environment/run-env.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { agentTargetAsync } from "./agent-pane.ts";
 

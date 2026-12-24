@@ -11,7 +11,7 @@
  */
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { log } from "./pool-state.ts";
+import { log } from "../pool-state.ts";
 
 /** The history's name in the host's state directory. */
 export const TMP_READINGS_FILE = "tmp-entry-readings.jsonl";

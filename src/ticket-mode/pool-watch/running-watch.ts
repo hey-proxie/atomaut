@@ -7,7 +7,7 @@ import { worktreesIn } from "../pool-paths.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
 import { logUnreadBlock } from "../pool-blocked-read.ts";
 import { retellDeclined, untoldDecline } from "../pool-decline.ts";
-import { trustDefectLine } from "../trust-defect.ts";
+import { trustDefectLine } from "../run-environment/trust-defect.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { readFileSync } from "node:fs";

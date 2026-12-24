@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PaneClaudeStart } from "../claude-process-start.ts";
+import type { PaneClaudeStart } from "../run-environment/claude-process-start.ts";
 import { transcriptBackground } from "./transcript-background.ts";
 
 /** A transcript line for an assistant's call `id` of the tool `name` with `input`, as Claude Code writes it. */

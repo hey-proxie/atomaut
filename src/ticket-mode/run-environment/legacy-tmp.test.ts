@@ -8,12 +8,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { poolFixture } from "./pool-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import { DOOMED_PREFIX, isLegacy, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, newLegacySweepState, openEntriesOf, sweepLegacyTmp, type LegacyTmp } from "./legacy-tmp.ts";
 import { MAX_REMOVALS_PER_PASS, sweepRunTmp } from "./run-isolation.ts";
 import { Budget } from "./bounded-removal.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { PoolContext } from "../pool-context.ts";
 
 const NOW = Date.UTC(2026, 9, 26, 21, 0, 0);
 const OWN = process.getuid!();

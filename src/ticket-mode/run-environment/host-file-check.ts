@@ -1,7 +1,7 @@
 /** module: the check that a run's host file can be read, made before its workspace opens (HEY-258) */
 import { accessSync, constants, statSync } from "node:fs";
-import { attempt } from "../lib/attempt.ts";
-import { HOST_FILE_ENV } from "./jobserver/ticket-state-dir.ts";
+import { attempt } from "../../lib/attempt.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-dir.ts";
 
 /** Whether `path` is a file this process can read. */
 export function hostFileReadable(path: string): boolean {

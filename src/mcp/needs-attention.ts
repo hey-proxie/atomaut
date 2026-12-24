@@ -12,7 +12,7 @@ import type { HealthRead, QueueRead } from "./board-reads.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
 import { SESSION_ASK_PREFIX } from "../ticket-mode/session-asks/session-ask-words.ts";
 import { NO_START_MS, noStartForMs } from "../ticket-mode/instance-health/no-start.ts";
-import { isDefectSentence } from "../ticket-mode/trust-defect.ts";
+import { isDefectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
 import { queueHeldItems } from "./attention/queue-held.ts";
 import { queueStalledItems } from "./attention/queue-stalled.ts";
 import { repoHeldItems } from "./attention/repo-held.ts";

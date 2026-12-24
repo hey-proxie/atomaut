@@ -5,7 +5,7 @@ import { closesOut, closesSettled } from "../pool-close.ts";
 import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool-herdr.ts";
 import { defaultServiceDeps } from "../../install/service.ts";
-import { refuseUnreadableHostFile } from "../host-file-check.ts";
+import { refuseUnreadableHostFile } from "../run-environment/host-file-check.ts";
 import { capPane } from "../run-scope/cap-pane.ts";
 import { RUN_UNIT_ENV, runUnitName } from "../run-scope/scope.ts";
 import type { PoolContext } from "../pool-context.ts";

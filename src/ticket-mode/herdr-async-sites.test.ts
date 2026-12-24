@@ -15,7 +15,7 @@ import { readPane } from "./pool-decline.ts";
 import { readScreen } from "./pool-resume.ts";
 import { runTmpName } from "../test-host/session-tmp.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { SWEEP_GRACE_MS } from "./run-isolation.ts";
+import { SWEEP_GRACE_MS } from "./run-environment/run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 
 const SYNCHRONOUS = "synchronous herdr called";

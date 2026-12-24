@@ -11,7 +11,7 @@ import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
 import type { CheckRecord } from "./after-merge/checks.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { hostFileReadable } from "./host-file-check.ts";
+import { hostFileReadable } from "./run-environment/host-file-check.ts";
 import { queueWriter } from "./queue-store/queue.ts";
 
 const HOST_FILE = "/work/.agent-org/host.json";

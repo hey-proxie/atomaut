@@ -3,15 +3,15 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { HANG_CONF_PATH, hangConfFindings, realHostReads, type HostReads } from "../host/hang-settings.ts";
-import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../lib/settings-root.ts";
+import { HANG_CONF_PATH, hangConfFindings, realHostReads, type HostReads } from "../../host/hang-settings.ts";
+import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/settings-root.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { hostFilePath } from "./settings/settings.ts";
-import { log } from "./pool-state.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { hostFilePath } from "../settings/settings.ts";
+import { log } from "../pool-state.ts";
 import { TmpHistory } from "./tmp-entry-readings.ts";
-import { loginSentence } from "./claude-login.ts";
-import { projectCheckoutAlerts, type CheckoutAlert } from "./project-checkout/reading.ts";
+import { loginSentence } from "../claude-login.ts";
+import { projectCheckoutAlerts, type CheckoutAlert } from "../project-checkout/reading.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */
 export const HOST_ALERTS_EVERY_MS = 60_000;

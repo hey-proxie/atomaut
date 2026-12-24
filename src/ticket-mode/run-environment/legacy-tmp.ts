@@ -3,8 +3,8 @@
 import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, type Dirent, type Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { type Budget, removeWithin } from "./bounded-removal.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { log } from "./pool-state.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { log } from "../pool-state.ts";
 
 /** The shared temporary directory of the host, which every session used before it had a private one. */
 export const LEGACY_TMP_ROOT = "/tmp";

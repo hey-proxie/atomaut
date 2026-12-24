@@ -5,9 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, readdirSync, symlinkSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { defectSentence, isDefectSentence, pretrustDefect } from "./trust-defect.ts";
-import { trustSentence, type PanePrompt } from "./pane-screen/safety-prompt.ts";
+import { trustSentence, type PanePrompt } from "../pane-screen/safety-prompt.ts";
 import { claudeConfigPath, defaultTrustDirs, ensureTrusted, isTrusted, isUnder, recordsFor, trustDirs, trustRoots, withTrusted } from "./claude-trust.ts";
 
 const TICKET = "/home/agent/.local/state/atomaut/tickets/A11-1";

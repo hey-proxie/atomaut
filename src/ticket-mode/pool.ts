@@ -26,7 +26,7 @@ import { tick, quickWatch, watchFeedback } from "./pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
 import { keepRunsCapped, reconcile } from "./pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "./pool-tracker.ts";
-import { hostAlertsSettled } from "./host-alerts.ts";
+import { hostAlertsSettled } from "./run-environment/host-alerts.ts";
 import { claudeLoginSettled } from "./claude-login-hold.ts";
 import { noteStopping, poolFigures } from "./pool-figures.ts";
 import { startReadsSettled } from "./pool-start-reads.ts";

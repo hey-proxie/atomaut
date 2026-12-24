@@ -3,8 +3,8 @@
  * this time to `liveBackgroundWork` and work launched before it is not live (HEY-182). Only reads.
  */
 import { readFile } from "node:fs/promises";
-import { parseStat } from "./host-pressure/run-processes.ts";
-import { HERDR_CALL_MS, type HerdrAsync } from "./pool-herdr.ts";
+import { parseStat } from "../host-pressure/run-processes.ts";
+import { HERDR_CALL_MS, type HerdrAsync } from "../pool-herdr.ts";
 import { claudePidOf } from "./run-env.ts";
 
 /** The epoch ms the Claude process in a pane started, or null when it cannot be read: a read that fails says nothing about the work. */

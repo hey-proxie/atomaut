@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { readingLine, TmpHistory, stayedUnder, TMP_READINGS_FILE, TMP_READINGS_KEEP_MS, tmpHistoryByDay } from "./tmp-entry-readings.ts";
 
 const NOW = Date.UTC(2026, 10, 4, 10, 0, 0);

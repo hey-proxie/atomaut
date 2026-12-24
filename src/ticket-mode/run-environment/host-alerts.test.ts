@@ -5,14 +5,14 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "./pool-fixture.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
 import { TMP_READINGS_FILE } from "./tmp-entry-readings.ts";
-import type { HostReads } from "../host/hang-settings.ts";
-import type { ServeCheck } from "../install/service.ts";
+import type { HostReads } from "../../host/hang-settings.ts";
+import type { ServeCheck } from "../../install/service.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
 const LOCKUP_AT = Date.UTC(2026, 9, 25, 15, 20, 0);
