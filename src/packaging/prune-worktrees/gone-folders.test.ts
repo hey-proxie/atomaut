@@ -122,7 +122,7 @@ test("a tree that cannot be pinned keeps its registration and blocks no other", 
 test("a shield lock a dead run left on a gone folder is taken off, and the registration goes", () => {
   const { root, gone } = goneAndUnreadable();
   withRemoved([root], () => {
-    repositoryAt(root).git.lockTree(gone, "prune-worktrees: its folder stands, so this prune leaves it");
+    repositoryAt(root).git.lockTree(gone, "prune-worktrees: spared while git prunes the others");
     const report = pruneWorktrees(root);
     assert.deepEqual([paths(report.gone), paths(report.held)], [[gone], []]);
   });

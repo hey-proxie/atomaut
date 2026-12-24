@@ -8,7 +8,7 @@ import type { PruneReport, ReportedWorktree } from "./prune-types.ts";
 import type { Registration, WorktreeGit } from "./worktree-git.ts";
 
 /** The reason a registration is locked with while git prunes the others. A lock that says it on a gone folder was left by a run that died, and holds nothing. */
-const SHIELD_REASON = "prune-worktrees: its folder stands, so this prune leaves it";
+const SHIELD_REASON = "prune-worktrees: spared while git prunes the others";
 
 type Take = { git: WorktreeGit; now: number; dryRun: boolean; report: PruneReport; };
 
@@ -19,10 +19,10 @@ type Take = { git: WorktreeGit; now: number; dryRun: boolean; report: PruneRepor
  */
 export function takeGoneRegistrations(take: Take): void {
   const gone = take.git.registrations().filter(({ path }) => !isPrimaryWorktree(path) && folderIsGone(path));
-  const unlocked = gone.filter((registration) => !heldByLock(registration, take.report));
-  if (take.dryRun) { take.report.gone.push(...unlocked.map(reportedAs)); return; }
-  const pinned = pinnedBeforeTaking(unlocked, take);
-  if (pinned.length > 0) takeAway(pinned, unlocked, take);
+  const takeable = gone.filter((registration) => !heldByLock(registration, take.report));
+  if (take.dryRun) { take.report.gone.push(...takeable.map(reportedAs)); return; }
+  const pinned = pinnedBeforeTaking(takeable, take);
+  if (pinned.length > 0) takeAway(pinned, takeable, take);
 }
 
 /**
@@ -48,9 +48,9 @@ function heldByLock({ path, branch, locked }: Registration, report: PruneReport)
 
 const reportedAs = ({ path, branch }: Registration): ReportedWorktree => ({ path, branch });
 
-/** Each of the `unlocked` trees whose work `take` could pin, as the report names it; one it could not is reported kept, with why. */
-function pinnedBeforeTaking(unlocked: Registration[], take: Take): ReportedWorktree[] {
-  return unlocked.flatMap((registration) => {
+/** Each of the `takeable` trees whose work `take` could pin, as the report names it; one it could not is reported kept, with why. */
+function pinnedBeforeTaking(takeable: Registration[], take: Take): ReportedWorktree[] {
+  return takeable.flatMap((registration) => {
     const answer = withPins(registration, take);
     if ("path" in answer) return [answer];
     keep(take.report, [reportedAs(registration)], answer.reason);
@@ -74,19 +74,19 @@ function pinnedCommit({ path, branch, head }: Registration, { git, now }: Take):
   return pinDetachedHead(path, head, { git, now });
 }
 
-/** Runs the prune of `git` and puts in `report`, from a second reading of the register, which of `pinned` went. A lock an earlier run left on one of the `unlocked` trees being taken comes off first. */
-function takeAway(pinned: ReportedWorktree[], unlocked: Registration[], { git, report }: Take): void {
+/** Runs the prune of `git` and puts in `report`, from a second reading of the register, which of `pinned` went. A lock an earlier run left on one of the `takeable` trees being taken comes off first. */
+function takeAway(pinned: ReportedWorktree[], takeable: Registration[], { git, report }: Take): void {
   try {
-    unlockLeftovers(unlocked, pinned, git);
+    unlockLeftovers(takeable, pinned, git);
     reportWhatWent(pinned, git, report);
   } catch (cause) {
     keep(report, pinned, onOneLine(cause));
   }
 }
 
-function unlockLeftovers(unlocked: Registration[], pinned: ReportedWorktree[], git: WorktreeGit): void {
+function unlockLeftovers(takeable: Registration[], pinned: ReportedWorktree[], git: WorktreeGit): void {
   const taking = new Set(pinned.map(({ path }) => path));
-  for (const { path } of unlocked.filter((each) => each.locked === SHIELD_REASON && taking.has(each.path))) unlock(git, path);
+  for (const { path } of takeable.filter((each) => each.locked === SHIELD_REASON && taking.has(each.path))) unlock(git, path);
 }
 
 function reportWhatWent(pinned: ReportedWorktree[], git: WorktreeGit, report: PruneReport): void {
