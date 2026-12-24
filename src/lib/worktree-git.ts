@@ -12,6 +12,20 @@ import { sandboxGitEnv } from "./git-env.ts";
 export const defaultRun: (cmd: string, args: string[], opts: { cwd: string; }) => string = (cmd, args, opts): string =>
   execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
 
+/**
+ * Whether `directory` is in a git repository. Any other failure of git is thrown: a repository that cannot be read must not pass for none.
+ * @param directory where to ask
+ */
+export function isInRepository(directory: string): boolean {
+  try {
+    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: directory, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
+    return true;
+  } catch (error) {
+    if (String((error as { stderr?: unknown }).stderr).includes("not a git repository")) return false;
+    throw error;
+  }
+}
+
 export type WorktreeEntry = { path: string, branch: string | null, detached: boolean };
 
 /** Whether a tree is clean, and the untracked paths a removal must clear first. */
