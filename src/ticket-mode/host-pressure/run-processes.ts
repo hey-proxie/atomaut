@@ -143,8 +143,8 @@ async function processOf(seams: ProcSeams, pid: number, where: Where): Promise<R
   const [io, cmdline] = await Promise.all([procFile(seams, join(dir, "io")), seams.read(join(dir, "cmdline")).catch(() => "")]);
   const stat = await procFile(seams, join(dir, "stat"));
   if (stat.text !== undefined && ENDED_STATES.test(stat.text)) return null;
-  const process = knownProcess({ pid, ...where }, { stat: stat.text, io: io.text, cmdline });
-  if (process !== null || seams.keepRefused !== true || (io.refused ?? stat.refused) !== true) return process;
+  const known = knownProcess({ pid, ...where }, { stat: stat.text, io: io.text, cmdline });
+  if (known !== null || seams.keepRefused !== true || (io.refused ?? stat.refused) !== true) return known;
   return unreadProcess({ pid, ...where }, { stat: stat.text, cmdline });
 }
 
@@ -154,18 +154,18 @@ function knownProcess(who: Where & Readonly<{ pid: number }>, files: Readonly<{ 
   const disk = files.io === undefined ? null : ioBytesOf(files.io);
   if (parsed === null || disk === null) return null;
   const { comm, ...counted } = parsed;
-  return { ...who, ...counted, ...commandOf(files.cmdline, comm), diskBytes: disk.read + disk.written, readBytes: disk.read };
+  return { ...who, ...counted, ...commandLineOf(files.cmdline, comm), diskBytes: disk.read + disk.written, readBytes: disk.read };
 }
 
 /** The refused process `who`, with what the `stat` of its `files` still says when that was read, and its command line. PURE. */
 function unreadProcess(who: Where & Readonly<{ pid: number }>, files: Readonly<{ stat: string | undefined; cmdline: string }>): RunProcess {
   const parsed = files.stat === undefined ? null : parseStat(files.stat);
   const { comm, ...counted } = parsed ?? { comm: "", ppid: 0, cpuTicks: 0, reapedTicks: 0, started: 0 };
-  return { ...who, ...counted, ...commandOf(files.cmdline, comm), diskBytes: 0, readBytes: 0, unread: true };
+  return { ...who, ...counted, ...commandLineOf(files.cmdline, comm), diskBytes: 0, readBytes: 0, unread: true };
 }
 
 /** The command line of the `/proc/<pid>/cmdline` text `cmdline`, or `comm` for a process that has none, and its arguments. PURE. */
-function commandOf(cmdline: string, comm: string): Pick<RunProcess, "command" | "argv"> {
+function commandLineOf(cmdline: string, comm: string): Pick<RunProcess, "command" | "argv"> {
   const line = cmdline.replace(/\0+$/, "").replaceAll("\0", " ").trim();
   return { command: line === "" ? comm : line, argv: argvOf(cmdline) };
 }
