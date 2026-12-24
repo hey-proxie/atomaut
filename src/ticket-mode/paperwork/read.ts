@@ -76,8 +76,8 @@ async function fetchedCommits({ git }: Clone, { head, view }: ReviewState): Prom
   const { number, baseRefName } = view;
   if (typeof baseRefName !== "string") throw new Error("the pull request names no base branch");
   const tracked = `refs/remotes/origin/${baseRefName}`;
-  const fetch = () => git(["fetch", "--quiet", "--no-tags", "origin", `+refs/heads/${baseRefName}:${tracked}`, `refs/pull/${number}/head`]);
-  await fetch().catch(fetch);
+  const fetchBaseAndHead = () => git(["fetch", "--quiet", "--no-tags", "origin", `+refs/heads/${baseRefName}:${tracked}`, `refs/pull/${number}/head`]);
+  await fetchBaseAndHead().catch(fetchBaseAndHead);
   return { base: (await git(["merge-base", tracked, head])).trim(), head };
 }
 
