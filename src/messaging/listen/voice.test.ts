@@ -33,7 +33,7 @@ describe("HEY-70: a provider with an identity and no chairman file", () => {
     writeFileSync(join(state, "offset.json"), JSON.stringify({ offset: 41 }));
     const telegramOffset = readFileSync(join(state, "offset.json"), "utf8");
     const controller = new AbortController();
-    const fetch = async () => new Response(JSON.stringify({ text: "Hey Claude, what is ready?" }));
+    const fetch = async () => Response.json({ text: "Hey Claude, what is ready?" });
     const forwarded: Record<string, unknown>[] = [];
     const lines: string[] = [];
     const code = await main({
@@ -76,7 +76,7 @@ describe("HEY-70: a provider with an identity and no chairman file", () => {
     const tool = join(scratch, `tool-${nextDirectory()}`);
     for (const name of ["v1", "v2"]) mkdirSync(join(tool, "versions", name, "src"), { recursive: true });
     symlinkSync(join(tool, "versions", "v2"), join(tool, "current"));
-    const fetch = async () => new Response(JSON.stringify({ text: "" }));
+    const fetch = async () => Response.json({ text: "" });
     const lines: string[] = [];
     const code = await main({
       root, home, env, github, fetch, err: (line) => lines.push(line),

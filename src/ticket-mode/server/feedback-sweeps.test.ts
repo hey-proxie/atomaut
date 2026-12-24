@@ -125,7 +125,7 @@ test("A11-347: the board's idle-blocker sweep queues a ticket this instance clai
   served.queueTickets([ticket("NBF-2")], { model: "sonnet", effort: "high" }, { plan: false });
   served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, blockers: [{ key: "NBF-9", state: "started", status: "In Progress", pulls: {} }] })) });
   await served.api("POST", "/api/choice", { body: { model: "sonnet", effort: "low" } });
-  const sweep = idleBlockersOf(served, { settings: served.settings, source: tracker, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), codeHost: createFakeCodeHost(), now: () => 7 } as BoardDeps);
+  const sweep = idleBlockersOf(served, { settings: served.settings, source: tracker, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), codeHost: createFakeCodeHost(), now: () => 7, pool: served.pool } as BoardDeps);
   served.ticks.length = 0;
   tracker.setClaimant("NBF-9", undefined);
   await sweep();

@@ -33,7 +33,7 @@ export function lessonsFetch(stateDir: string, { on = true, stand = { connection
     if (path === undefined) return shell(input, init);
     shell.paths.push(url);
     const [status, answer] = lessonsAnswer({ stateDir, on, fails }, path, init);
-    return new Response(JSON.stringify(answer), { status, headers: { "Content-Type": "application/json" } });
+    return Response.json(answer, { status, headers: { "Content-Type": "application/json" } });
   };
   return Object.assign(serve as Fetch, { paths: shell.paths });
 }

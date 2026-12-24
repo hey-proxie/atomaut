@@ -110,7 +110,7 @@ function resetInstant({ monthName, dayOfMonth, hour, minute, timeZone }: ResetWo
     return sameDay > writtenAt ? sameDay : at({ day: today.day + 1 });
   }
   const month = MONTHS.indexOf(monthName);
-  if (month < 0) return null;
+  if (month === -1) return null;
   const dated = at({ month, day: Number(dayOfMonth) });
   return dated > writtenAt ? dated : at({ year: today.year + 1, month, day: Number(dayOfMonth) });
 }

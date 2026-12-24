@@ -167,7 +167,7 @@ function runnableWords(words: readonly string[]): string[] {
 /** Those of the `words` of an unknown program that may be run: all of them, but for `pr:open`, which `node` runs, those before it. */
 function givenWords(words: readonly string[]): readonly string[] {
   const opens = words.findIndex((word) => baseName(word) === "pr:open");
-  return opens < 0 ? words : words.slice(0, opens);
+  return opens === -1 ? words : words.slice(0, opens);
 }
 
 const bodiesOf = ({ hereStrings, heredocs }: ShellCommand): string[] => [...hereStrings, ...heredocs.map(({ body }) => body)];

@@ -13,6 +13,7 @@ import { createBoard, type BoardDeps } from "../../ticket-mode/server.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsAnswer } from "../../ticket-mode/plugin-settings/plugins-api.ts";
+import { gitStandIn } from "../../ticket-mode/pool/git-stand-in.test.support.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const KEY = "lin_api_DEMOKEYDEMOKEYDEMO";
@@ -77,7 +78,7 @@ async function freePort(): Promise<number> {
 function scratchBoard(machine: ReturnType<typeof scratchMachine>, port: number): ReturnType<typeof createBoard> {
   const settings = parseTicketSettings({ clones: { "demo-app": join(machine.home, "repos", "demo-app") }, stateDir: join(machine.home, "state"), tickets: { port } });
   const deps: BoardDeps = { settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: TOKEN, hostPath: machine.env.ATOMAUT_HOST,
-    queuePath: join(machine.home, "queue.json"), choicePath: join(machine.home, "choice.json"), plugins: { version: "v-demo" } };
+    queuePath: join(machine.home, "queue.json"), choicePath: join(machine.home, "choice.json"), plugins: { version: "v-demo" }, poolDeps: { git: gitStandIn() } };
   return createBoard(deps);
 }
 

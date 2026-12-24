@@ -13,6 +13,7 @@ import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 const RUNNING = "A11-499";
 const HOUR_MS = 3_600_000;
@@ -57,7 +58,7 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   const herdr = fakeHerdr(status);
   const gate = { closed: false, held: [] as (() => void)[] };
   const wait = (): Promise<void> => (gate.closed ? new Promise((resolve) => { gate.held.push(resolve); }) : Promise.resolve());
-  const pool = createPool(store, { settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => START,
+  const pool = createPool(store, { settings, source: tracker, git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => START,
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(),
     restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   await pool.tick();

@@ -348,8 +348,8 @@ function optionsFrom(entries: string[]): { options: ChairmanOption[]; problem: s
 /** Adds `entry` to `options`; returns why it cannot be added, or null. */
 function addOption(options: ChairmanOption[], entry: string): string | null {
   const separator = entry.indexOf("=");
-  const id = separator < 0 ? "" : entry.slice(0, separator).trim();
-  const label = separator < 0 ? "" : entry.slice(separator + 1).trim();
+  const id = separator === -1 ? "" : entry.slice(0, separator).trim();
+  const label = separator === -1 ? "" : entry.slice(separator + 1).trim();
   if (!OPTION_ID.test(id)) return `option ${JSON.stringify(entry)} has no id of 1-16 letters, digits, - or _ before "="`;
   if (label === "" || label.length > MAX_OPTION_LABEL) return `option ${id} needs a label of 1-${MAX_OPTION_LABEL} characters`;
   if (options.some((seen) => seen.id === id)) return `option id ${id} appears twice`;

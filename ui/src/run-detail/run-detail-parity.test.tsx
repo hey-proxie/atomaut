@@ -168,7 +168,7 @@ describe("the run's terminal link read afresh when its queue is older than one p
 
   it("follows the link as it is while the queue is fresh, opening no tab", async () => {
     await aged(1000);
-    const open = rstest.spyOn(window, "open");
+    const open = rstest.spyOn(globalThis, "open");
     expect(fireEvent.click(link())).toBe(true);
     expect(open).not.toHaveBeenCalled();
   });
@@ -176,7 +176,7 @@ describe("the run's terminal link read afresh when its queue is older than one p
   it("opens the tab itself and points it at the link read afresh when the queue is older than a poll", async () => {
     await aged(10_000);
     const tab = blankTab();
-    const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     expect(fireEvent.click(link())).toBe(false);
     expect(open).toHaveBeenCalledWith("", "terminal-A11-183");
     await waitFor(() => expect(tab.location.href).toContain(FRESH));
@@ -191,7 +191,7 @@ describe("the run's terminal link read afresh when its queue is older than one p
     rstest.spyOn(Date, "now").mockReturnValue(Date.now() + 10_000);
     live.runs = [ended];
     const tab = blankTab();
-    rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     fireEvent.click(link());
     await waitFor(() => expect(tab.close).toHaveBeenCalled());
   });
@@ -199,7 +199,7 @@ describe("the run's terminal link read afresh when its queue is older than one p
   it("only points a tab that already shows a terminal, never closing it", async () => {
     await aged(10_000);
     const tab = standInTab("https://worker.example/old");
-    rstest.spyOn(window, "open").mockReturnValue(tab as never);
+    rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     fireEvent.click(link());
     await waitFor(() => expect(tab.location.href).toContain(FRESH));
     expect(tab.close).not.toHaveBeenCalled();
@@ -207,7 +207,7 @@ describe("the run's terminal link read afresh when its queue is older than one p
 
   it("follows the link as it is for a click that asks for something else, or when the browser blocks the tab", async () => {
     await aged(10_000);
-    const open = rstest.spyOn(window, "open").mockReturnValue(null);
+    const open = rstest.spyOn(globalThis, "open").mockReturnValue(null);
     expect(fireEvent.click(link(), { ctrlKey: true })).toBe(true);
     expect(open).not.toHaveBeenCalled();
     expect(fireEvent.click(link())).toBe(true);

@@ -18,7 +18,16 @@ import { type Readiness, type ReadinessDeps } from "../readiness/readiness.ts";
 import { type ReadBoard } from "../read-routes.ts";
 import type { Sweeping } from "./feedback-sweeps.ts";
 
-export type BoardDeps = Readonly<{
+/** The pool a test hands the board, as much of one as the board calls. */
+type BoardPool = Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "recoverStalledReviewers" | "keepRunsCapped" | "holdStart" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "hintedReads" | "phaseOfRun" | "waitsOnFleetJob" | "tellRun" | "tellStalledCommand" | "noteCommandStopped" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review" | "following">>>;
+
+/** What a pool is made from, besides what the board itself has. */
+export type PoolDepsRest = Omit<PoolDeps, "settings" | "source" | "codeHost" | "hook">;
+
+/** The board is given its pool, or what to make one from: `git` has no default, so a board that makes its own pool is told it. */
+type PoolGiven = Readonly<{ pool: BoardPool; poolDeps?: Partial<PoolDepsRest> }> | Readonly<{ pool?: undefined; poolDeps: PoolDepsRest }>;
+
+export type BoardDeps = PoolGiven & Readonly<{
   /** The waits and limits of the writes answered "not yet" (HEY-272), which a test shortens. */
   writeLimits?: Pick<KeeperDeps, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
   settings: TicketSettings;
@@ -30,8 +39,6 @@ export type BoardDeps = Readonly<{
   hostPath?: string;
   queuePath: string;
   choicePath: string;
-  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "recoverStalledReviewers" | "keepRunsCapped" | "holdStart" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "hintedReads" | "phaseOfRun" | "waitsOnFleetJob" | "tellRun" | "tellStalledCommand" | "noteCommandStopped" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review" | "following">>>;
-  poolDeps?: Omit<PoolDeps, "settings" | "source" | "codeHost" | "hook">;
   now?: () => number;
   /**
    * The enabled exposure plugin (A11-162), which says the name this machine answers to and the terminal's address under it. Only the terminal's address and its pairing ask, and an

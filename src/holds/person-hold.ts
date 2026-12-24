@@ -20,7 +20,7 @@ const DECIDING_REVIEWS: ReadonlySet<string> = new Set(["APPROVED", "CHANGES_REQU
  */
 export function personHoldOf({ events, head, own }: { events: readonly HoldEvent[]; head: string; own: readonly string[] }): PersonHold | null {
   const startAt = events.findLastIndex((event) => holdingWay(event) !== null && !isOwn(event, own));
-  if (startAt < 0) return null;
+  if (startAt === -1) return null;
   const since = events.slice(startAt + 1);
   const liftedByPerson = since.some((event) => LIFTING_EVENTS.has(event.__typename) && !isOwn(event, own));
   if (liftedByPerson || isNewHeadReviewed(since, head)) return null;
@@ -60,5 +60,5 @@ function holdingWay(event: HoldEvent): PersonHold["how"] | null {
 /** Whether `events`, those after a hold, push a commit and then review `head`. */
 function isNewHeadReviewed(events: readonly HoldEvent[], head: string): boolean {
   const pushedAt = events.findIndex((event) => PUSH_EVENTS.has(event.__typename));
-  return pushedAt >= 0 && events.slice(pushedAt + 1).some((event) => event.__typename === "PullRequestReview" && DECIDING_REVIEWS.has(event.state ?? "") && event.commit?.oid === head);
+  return pushedAt !== -1 && events.slice(pushedAt + 1).some((event) => event.__typename === "PullRequestReview" && DECIDING_REVIEWS.has(event.state ?? "") && event.commit?.oid === head);
 }

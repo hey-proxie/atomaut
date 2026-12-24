@@ -28,6 +28,7 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { completing, MERGED_PR, ticket, setup, source, blocks } from "./run-setup-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 test("A11-92: a worker's outcome keeps its partial declaration when it wrote a non-empty one, and a blank one is none", () => {
   const pr = { repo: "r", url: "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/801" };
@@ -215,7 +216,7 @@ test("a source that cannot read states never marks a run completed", async () =>
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome: { kind: "draft-pr", prs: [] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const pool = createSettledPool(store, { settings, source, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
+  const pool = createSettledPool(store, { settings, source, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   await pool.refreshTracker();
   assert.equal(queue.entries[0].trackerState, undefined);
 });

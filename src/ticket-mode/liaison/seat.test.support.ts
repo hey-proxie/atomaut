@@ -5,6 +5,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { type PoolContext, newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { keepLiaisonSeat, LIAISON_CONTEXT, liaisonSeatSettled, LIAISON_FOLDER } from "./seat.ts";
+import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
 
 export const SESSION = "board-x";
 export const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
@@ -87,7 +88,7 @@ function workspaceOf(made: SeatFixture, label: string): string {
 
 function seatContext(made: SeatFixture, seat: { hostFile: string; herdr: (args: string[]) => string; trusted: string[]; holding: Promise<void> | undefined; now: () => number }): PoolContext {
   const { herdr, holding, trusted } = seat;
-  return newPoolContext(made.store, { settings: made.settings, source, hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, codeHost: createFakeCodeHost(), herdr, hostFile: seat.hostFile, now: seat.now,
+  return newPoolContext(made.store, { settings: made.settings, source, git: gitStandIn(), hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, codeHost: createFakeCodeHost(), herdr, hostFile: seat.hostFile, now: seat.now,
     ...(holding === undefined ? {} : { herdrAsync: async (args: string[]) => { await holding; return herdr(args); } }),
     wait: async () => {}, trustDirs: (dirs) => { trusted.push(...dirs); } });
 }

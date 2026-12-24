@@ -32,6 +32,7 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import type { Exposure, ServedPorts } from "../../plugins/contracts/exposure.ts";
 import { hostExposure } from "../../plugins/host-exposure.ts";
 import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
+import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
 import { newPoolContext, type PoolContext, type PoolDeps } from "../../ticket-mode/pool/pool-context.ts";
 import { HERDR_CALL_MS } from "../../ticket-mode/pool/pool-herdr.ts";
 import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../../ticket-mode/pool-resume/pool-resume.ts";
@@ -234,7 +235,7 @@ function scratchDeps(scratch: Scratch, settings: PoolDeps["settings"]): PoolDeps
   const herdr = poolHerdr(scratch);
   return {
     settings, source: unused("the tracker"), codeHost: unused("the code host"), hook: unused("the hook"), herdr: () => { throw new Error(`a synchronous herdr call is not used by ${COMMAND}`); },
-    herdrAsync: herdr, paneEnv: livePaneEnv(herdr, scratch.session, scratch.readEnviron), hostFile: join(scratch.tmp, "host.json"),
+    herdrAsync: herdr, git: defaultGit, paneEnv: livePaneEnv(herdr, scratch.session, scratch.readEnviron), hostFile: join(scratch.tmp, "host.json"),
     restartReads: { bootId: LIVE_RESTART_READS.bootId, herdrStart: () => unitStart(scratch) },
   };
 }

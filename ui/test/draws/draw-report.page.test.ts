@@ -175,7 +175,7 @@ async function busyAfterAppending({ viewport, into, html }: Appended): Promise<b
       const host = document.querySelector(target as string)!;
       host.insertAdjacentHTML("beforeend", markup as string);
       const added = host.lastElementChild!;
-      const draw = (window as unknown as { __atomautDraw: { busy: () => boolean } }).__atomautDraw;
+      const draw = (globalThis as unknown as { __atomautDraw: { busy: () => boolean } }).__atomautDraw;
       const result = draw.busy();
       added.remove();
       return result;

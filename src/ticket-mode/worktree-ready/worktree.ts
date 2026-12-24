@@ -37,10 +37,10 @@ export type Prepared = Readonly<{ repo: string; path: string; base: string; sha?
  * @param spec.path the folder the worktree is made at
  * @param spec.branch the ticket's own branch
  * @param spec.from the stacked branch the worktree is made from, when the ticket is stacked
- * @param git runs git in a checkout; defaultGit unless a test replaces it
+ * @param git runs git in a checkout
  */
 export async function addWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from?: string },
-  git: Git = defaultGit): Promise<Prepared> {
+  git: Git): Promise<Prepared> {
   if (existsSync(path)) throw new Error(`${repo}: ${path} already exists; a run that was cut short left it, so remove it or retry under another name`);
   const base = from ?? parseDefaultBranch(await git(clone, ["ls-remote", "--symref", "origin", "HEAD"]));
   await git(clone, ["fetch", "--quiet", "origin", base]);
@@ -140,7 +140,7 @@ export function parseDefaultBranch(lsRemote: string): string {
  * @param spec.from the stacked branch the step is made from, when the ticket is stacked
  * @param git runs git in a checkout
  */
-export async function reuseWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from?: string }, git: Git = defaultGit): Promise<Prepared> {
+export async function reuseWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from?: string }, git: Git): Promise<Prepared> {
   const on = (await git(path, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
   if (on !== branch && isStepOn(branch, from, on)) return advanceWorktree({ repo, clone, path, branch, from }, git);
   if (on !== branch) throw new Error(`${repo}: ${path} is on ${on}, not ${branch}, so it is not this ticket's earlier run`);
@@ -193,7 +193,7 @@ export function worktreePath(root: string, ticket: string, repo: string): string
  * @param options.git runs git in a checkout
  * @param options.append adds a line to the exclude file
  */
-export async function excludeFromGit(worktree: string, relative: string, { git = defaultGit, append = appendLine }: { git?: Git; append?: (path: string, line: string) => void } = {}): Promise<void> {
+export async function excludeFromGit(worktree: string, relative: string, { git, append = appendLine }: { git: Git; append?: (path: string, line: string) => void }): Promise<void> {
   const ignored = await git(worktree, ["check-ignore", "--quiet", relative]).then(() => true, () => false);
   if (ignored) return;
   const commonDir = (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();

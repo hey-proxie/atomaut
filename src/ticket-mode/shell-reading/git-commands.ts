@@ -201,7 +201,7 @@ function ghCallsIn(words: readonly string[], scope: Scope): Call[] {
 /** Those of `words` before the `;` that ends one of `find`'s commands. */
 function oneCall(words: readonly string[]): readonly string[] {
   const end = words.indexOf(";");
-  return end < 0 ? words : words.slice(0, end);
+  return end === -1 ? words : words.slice(0, end);
 }
 
 /** The call `gh` makes of `after`, the words after it, under `scope`: its command, and for `pr` the one under it. */
@@ -220,7 +220,7 @@ function openCallsIn(words: readonly string[], scope: Scope): Call[] {
 /** The words after the first of `words` that names `program`, or null when none does. */
 function wordsAfter(words: readonly string[], program: RegExp): readonly string[] | null {
   const at = words.findIndex((word) => program.test(word));
-  return at < 0 ? null : words.slice(at + 1);
+  return at === -1 ? null : words.slice(at + 1);
 }
 
 /** The directory the command `words` changes to, as a list of one, or of none. */

@@ -52,7 +52,7 @@ const countOfLastKnown = (page: Page) => page.getByText("Last known", { exact: t
  * The window gains focus, which makes the polls read at once.
  * @param page the page whose window gains focus
  */
-const refocus = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+const refocus = (page: Page) => page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
 
 async function capture(page: Page, name: string, screen: (typeof SCREENS)[number]): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

@@ -240,7 +240,7 @@ test("#2407: the spawner settles the role BEFORE its claim runs, and a claimer w
   assert.ok(!("refusal" in got), JSON.stringify(got));
   const settled = events.indexOf("settle worker-4");
   const claimed = events.findIndex((e) => e.includes("row-claim") || e.includes(" claim"));
-  assert.ok(settled >= 0 && claimed > settled, `settle precedes the claim; got ${events.join(" | ")}`);
+  assert.ok(settled !== -1 && claimed > settled, `settle precedes the claim; got ${events.join(" | ")}`);
   assert.ok(!("refusal" in spawnClaimer({ exec, exists: () => true }).claim(order, "worker-4", {})), "the seam defaults to none");
 });
 

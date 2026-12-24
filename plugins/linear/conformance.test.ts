@@ -117,7 +117,7 @@ function workspace(...identifiers: string[]) {
   const fetch = (async (_url: string, init: RequestInit = {}) => {
     const { query, variables } = JSON.parse(String(init.body)) as { query: string; variables: Record<string, unknown> };
     requests.push({ query, variables });
-    return new Response(JSON.stringify({ data: answer(query, variables) }), { status: 200 });
+    return Response.json({ data: answer(query, variables) }, { status: 200 });
   }) as typeof globalThis.fetch;
   return { fetch, requests, held };
 }

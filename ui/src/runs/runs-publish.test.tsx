@@ -164,7 +164,7 @@ describe("the ticks when the next read changes the queue", () => {
     const live = { ...instance, get queue() { return { ...instance.queue, entries: now.runs, publish: now.publish }; } };
     return { ...stand, instances: { personal: live as never } };
   }
-  const readAgain = () => act(async () => { fireEvent.focus(window); document.dispatchEvent(new Event("visibilitychange")); });
+  const readAgain = () => act(async () => { globalThis.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
 
   it("drops a ticked run that was dismissed from the selection, and keeps the other", async () => {
     const now = { runs: selectRuns(), publish: undefined };

@@ -151,7 +151,7 @@ function outerRun(env: NodeJS.ProcessEnv): string | null {
   const marker = env[RUN_ENV];
   if (marker !== undefined) {
     const colon = marker.indexOf(":");
-    return colon < 0 ? ` (${RUN_ENV}=${marker})` : ` ${marker.slice(colon + 1)} (pid ${marker.slice(0, colon)})`;
+    return colon === -1 ? ` (${RUN_ENV}=${marker})` : ` ${marker.slice(colon + 1)} (pid ${marker.slice(0, colon)})`;
   }
   return env[JOBS_ENV] === undefined ? null : ` (${JOBS_ENV} is set)`;
 }

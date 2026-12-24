@@ -124,8 +124,8 @@ async function decided(disarming: Disarming): Promise<Answer> {
   return holdIt(disarming, owner);
 }
 
-/** Whether the pull request `record` reads is neither queued nor armed and `hold` is no hand hold, which would be made again. PURE. */
-const isNothingToTakeOut = (hold: Hold | undefined, record: PullRecord): boolean => hold?.byHand === undefined && !record.merge.queued && !record.merge.armed;
+/** Whether the pull request `record` reads is neither queued nor armed and `hold` is no hand hold, which would be made again, nor a review's, which a hand hold may be put on top of (HEY-371). PURE. */
+const isNothingToTakeOut = (hold: Hold | undefined, record: PullRecord): boolean => hold?.byHand === undefined && hold?.review === undefined && !record.merge.queued && !record.merge.armed;
 
 /** Whether the hand `hold` on the pull request `record` reads is all there: the host took it, the label is on, and it is neither queued nor armed. PURE. */
 const isWhole = (hold: Hold, record: PullRecord): boolean =>

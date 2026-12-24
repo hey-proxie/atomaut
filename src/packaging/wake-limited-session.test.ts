@@ -205,7 +205,7 @@ function herdrRun(states: Record<string, string>) {
   const run = (args: string[]) => {
     calls.push(args);
     const getAt = args.indexOf("get");
-    return getAt >= 0 && args[getAt - 1] === "agent" ? (states[args[getAt + 1]] ?? agentGet(args[getAt + 1])) : "";
+    return getAt !== -1 && args[getAt - 1] === "agent" ? (states[args[getAt + 1]] ?? agentGet(args[getAt + 1])) : "";
   };
   return { run, calls, prompts: () => calls.filter((c) => c.includes("prompt") && !c.includes("/clear")) };
 }
