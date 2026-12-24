@@ -2,7 +2,7 @@
 /**
  * A real hung command for a test (HEY-367): a shell whose output goes to a `tasks/<id>.output` file, with a child that uses no CPU and writes nothing. The one place these tests start a program.
  */
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 
@@ -15,16 +15,21 @@ export async function hungCommand(output: string): Promise<Readonly<{ pids: read
   const file = openSync(output, "w");
   const shell = spawn("/bin/sh", ["-c", '"$1" -e "$2"; :', "sh", process.execPath, HANG], { detached: true, stdio: ["ignore", file, file] });
   closeSync(file);
-  const exited = new Promise<void>((done) => shell.once("exit", () => done()));
-  const end = async (): Promise<void> => {
-    process.kill(-shell.pid!, "SIGKILL");
-    await exited;
-  };
+  const end = endOf(shell);
   const child = await childOf(shell.pid!).catch(async (error: unknown) => {
     await end();
     throw error;
   });
   return { pids: [shell.pid!, child], end };
+}
+
+/** What ends `shell` and its whole process group, and settles once the shell has gone. */
+function endOf(shell: ChildProcess): () => Promise<void> {
+  const exited = new Promise<void>((done) => shell.once("exit", () => done()));
+  return async () => {
+    process.kill(-shell.pid!, "SIGKILL");
+    await exited;
+  };
 }
 
 /** The first child of the process `pid`, once it has one. */
