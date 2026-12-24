@@ -5,7 +5,6 @@
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { changedFiles } from "./lib/changed-files.ts";
-import { readFileSync, existsSync, readdirSync} from "node:fs";
 import { fileURLToPath } from "node:url";
 import { OUT_OF_RELEASE_LABEL } from "./project-vocabulary.ts";
 import path from "node:path";
@@ -13,32 +12,29 @@ import { REPO } from "./project-identity.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { READY_LABEL } from "./claims/claim-labels.ts";
 import { asListJson, readRowsSince, sincePageSize } from "./ticket-port/rows-since.ts";
-import { latestVerdictGate } from "./board-gates.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
 import { rows } from "./plugins/rows.ts";
 import { foundByChairman } from "./found-by-chairman.ts";
+import { HOURS_MS, reported } from "./board-data/recorded-entries.ts";
+import { issueRow, walkedTotalOf } from "./board-data/issue-listing.ts";
 export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "./board-gates.ts";
+export { achievementsWhoseWorldMoved, HOURS_MS, REPORTED_KINDS, reported } from "./board-data/recorded-entries.ts";
+export { realPageCaptureAge } from "./board-data/capture-age-reading.ts";
 
 export { REPO };
 export const MILESTONE = "v0.1.0 — first publish";
 export const ROOT = HOME_CHECKOUT;
-export const HOURS_MS = 3600_000;
 export const MINUTE_MS = 60_000;
 export const MEDIAN = 0.5;
 export const P90 = 0.9;
 
 /**
- * The report's own file is the tool's location, not the project's, and the list is a pathspec relative to ROOT.
- * Derived from import.meta.url rather than spelled, so it follows the file when the file moves. Installed beside
- * the project the file is outside ROOT, so the list omits it: git refuses a pathspec outside the repository.
+ * The report's own file and the folder of its sections are the tool's location, not the project's, and the list is a pathspec relative to ROOT.
+ * Derived from import.meta.url rather than spelled, so it follows the files when they move. Installed beside
+ * the project they are outside ROOT, so the list omits them: git refuses a pathspec outside the repository.
  */
-const REPORT_SOURCE = path.relative(ROOT, fileURLToPath(new URL("./board-report.ts", import.meta.url)));
-export const READ_SET = ["docs/board/reported", ...(REPORT_SOURCE.startsWith("..") ? [] : [REPORT_SOURCE])];
-
-/**
- * A backstop against a cursor that never ends, not a cap on the tracker: 500 pages is 50,000 issues.
- */
-const MAX_ISSUE_PAGES = 500;
+const REPORT_SOURCES = ["./board-report.ts", "./board-report"].map((source) => path.relative(ROOT, fileURLToPath(new URL(source, import.meta.url))));
+export const READ_SET = ["docs/board/reported", ...REPORT_SOURCES.filter((source) => !source.startsWith(".."))];
 
 /** A row that is not work: a container, or a process row. Left out of the count, and the document prints the exclusion.
  *
@@ -89,103 +85,6 @@ export function readyRows(list: any[]) {
   return list.filter((i) => labelsOf(i).includes(READY_LABEL));
 }
 
-/** The directory of recorded numbers, with one file per entry rather than one shared JSON file.
- *
- * Concurrent recorders that agree still conflicted textually in git, so each entry is its own file. Entries
- * are named by their own identity, never by position, because inserting one entry would re-label every
- * entry after it.
- */
-const REPORTED_DIR = "docs/board/reported";
-
-/** The subdirectories that hold entries, declared once and exported, so that a new kind is added in one place.
- */
-export const REPORTED_KINDS = ["gates", "achievements"];
-
-
-/**
- * The capture age a real-page gate printed, read from its own output rather than retyped, because a second
- * computation of the same spread is the fact-stated-twice defect.
- *
- * The gate states its spread only when it is wide enough to warn, so when that line is absent this falls back
- * to the timestamps the gate always prints, and the page says which of the two it is. Without the fallback a
- * narrowed spread would vanish from the page and read as a withdrawn figure.
- *
- * @param gateOutput the gate's verbatim output, or undefined when it has none
- * @returns the gate's own spread sentence, or null when it printed none (not a real-page
- *   result, or an older recording taken before the gate stated its spread)
- */
-export function realPageCaptureAge(gateOutput: string | undefined): string | null {
-  if (!gateOutput) return null;
-  const spread = gateOutput.match(/\*{0,3}\s*\d+\s*hour\(s\)\s*between the oldest and newest[^\n]*/i);
-  if (spread) return spread[0].replace(/^\*+\s*/, "").trim();
-  return computedCaptureSpread(gateOutput);
-}
-
-/** The spread computed from the per-role capture ranges the gate always prints, or null if it printed none.
- *
- * @param gateOutput the gate's verbatim output
- */
-function computedCaptureSpread(gateOutput: string | undefined) {
-  const stamps = [...String(gateOutput).matchAll(/(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/g)].map((m) => Date.parse(m[1]));
-  const usable = stamps.filter((t) => Number.isFinite(t));
-  if (usable.length < 2) return null;
-  const ms = Math.max(...usable) - Math.min(...usable);
-  const hours = Math.floor(ms / 3_600_000);
-  const minutes = Math.round((ms % 3_600_000) / 60_000);
-  return `${hours} hour(s) ${minutes} minute(s) between the oldest and newest capture, computed from the `
-    + "timestamps the gate printed — it states a spread itself only when wide enough to warn about";
-}
-
-/**
- * Asks whether the world moved under an authored achievement, the one section of the board that no gate
- * computes and so the one nothing re-checks. It does not judge the claim, which cannot be judged; it asks only
- * whether an issue the entry cites closed after the entry was last affirmed.
- *
- * A closed issue is the normal end of a finished achievement, so a closed reference alone is no finding.
- * `affirmed` is a field that carries why the claim still stands, not a boolean, so the guard cannot be cleared
- * without a reason. An issue the listing did not carry is unknown, not open, and gets its own finding, because
- * reporting it as closed would refuse an edition over a paging limit.
- *
- * @param input the achievements to check, and the state of the issues they cite
- * @param input.achievements the authored entries, each with its issue, its `at` time and its claim
- * @param input.issueState each cited issue's state and closing time, keyed by issue number
- * @param input.now the time to judge an entry's age against, in milliseconds
- * @param input.staleAfterHours how old an entry may be before it is refused
- */
-export function achievementsWhoseWorldMoved({ achievements, issueState, now = Date.now(),
-  staleAfterHours = 24 }: {
-        achievements: any[]; issueState: Record<string, { state: string; closedAt?: string | null; }>;
-        now?: number; staleAfterHours?: number;
-    }): { index: number; claim: string; why: string; }[] {
-  const findings: { index: number; claim: string; why: string; }[] = [];
-  achievements.forEach((entry, index) => {
-    const claim = String(entry.boardClaim ?? entry.claim ?? "(no claim text)").slice(0, 90);
-    const affirmed = typeof entry.affirmed === "string" && entry.affirmed.trim().length > 20;
-    const state = issueState[String(entry.issue)];
-    const isClosedAfterAffirmed = (): boolean => state?.state === "CLOSED" && !affirmed
-      && Date.parse(entry.at) < Date.parse(state.closedAt ?? "");
-    if (entry.issue !== undefined && state === undefined) {
-      findings.push({ index, claim,
-        why: `cites issue #${entry.issue}, which the issue listing did not carry -- so whether it is `
-          + "still open COULD NOT BE ASKED. Widen the listing or check by hand; do not assume." });
-    } else if (isClosedAfterAffirmed()) {
-      findings.push({ index, claim,
-        why: `cites issue #${entry.issue}, which closed at ${state.closedAt} -- AFTER this entry was last `
-          + `affirmed (${entry.at}). The claim may still be true, and a closed issue is the normal end of `
-          + "a finished achievement: this does not judge either. What it says is that the world moved "
-          + "under the sentence and nobody has looked since. Re-affirm it by updating `at`, or add an "
-          + "`affirmed` field saying why it still stands, or retire the entry." });
-    }
-    const ageHours = (now - Date.parse(entry.at)) / HOURS_MS;
-    if (Number.isFinite(ageHours) && ageHours > staleAfterHours && !affirmed) {
-      findings.push({ index, claim,
-        why: `was reported ${ageHours.toFixed(0)}h ago, past the ${staleAfterHours}h freshness this file `
-          + "already declares for a gate result. Same rule, same reason: a number nobody has re-read is "
-          + "not a current one." });
-    }
-  });
-  return findings;
-}
 
 export function daysUntil(iso: string) {
   return Math.ceil((Date.parse(iso) - Date.now()) / (24 * HOURS_MS));
@@ -219,32 +118,51 @@ export function conflictMetrics(since: string) {
  * @param deps.run the gh listing, required: a defaulted one would be a live gh call from a test suite
  */
 export function composeConflictMetrics(since: string, { run }: { run?: (args: string[]) => string; } = {}) {
-  const opened = prsOpened(since, { run });
-  const merged = prsMerged(since, { run });
-  const closedUnmerged = prsClosedUnmerged(since, { run });
-  const lifetimeMinutes = mergeLifetimeMinutes(merged);
-  const reconciliation = merged.map((pr) => mergedPRNeededReconciliation(pr));
-  const population = new Map([...opened, ...merged, ...closedUnmerged]
-    .map((pr: any) => [pr.number, pr]));
   return {
     since,
-    method: "opened/merged/closed via the `pullRequests` connection read newest-first by createdAt (opened) or updatedAt (merged, "
-      + "closed) back to <since>, each kept by its own createdAt/mergedAt/closedAt >= <since>, deduped by PR number for the hotspot table; lifetime is mergedAt-createdAt in "
-      + "minutes over PRs merged in the window; the conflict signal walks each merged PR's own merge "
-      + "commit (`git show --format=%P`, `git merge-base`, `git log --merges base..branchTip`) for a merge "
-      + "commit inside its own branch history -- a proxy for 'needed to reconcile with a diverged main', "
-      + "never a textual-conflict proof, since GitHub's mergeable/mergeStateStatus is a live snapshot and "
-      + "reports UNKNOWN for anything already merged or closed.",
+    method: CONFLICT_METRIC_METHOD,
+    ...figuresOf(readPullsOf(since, run)),
+  };
+}
+
+const CONFLICT_METRIC_METHOD = "opened/merged/closed via the `pullRequests` connection read newest-first by createdAt (opened) or updatedAt (merged, "
+  + "closed) back to <since>, each kept by its own createdAt/mergedAt/closedAt >= <since>, deduped by PR number for the hotspot table; lifetime is mergedAt-createdAt in "
+  + "minutes over PRs merged in the window; the conflict signal walks each merged PR's own merge "
+  + "commit (`git show --format=%P`, `git merge-base`, `git log --merges base..branchTip`) for a merge "
+  + "commit inside its own branch history -- a proxy for 'needed to reconcile with a diverged main', "
+  + "never a textual-conflict proof, since GitHub's mergeable/mergeStateStatus is a live snapshot and "
+  + "reports UNKNOWN for anything already merged or closed.";
+
+function readPullsOf(since: string, run: ((args: string[]) => string) | undefined) {
+  return { opened: prsOpened(since, { run }), merged: prsMerged(since, { run }), closedUnmerged: prsClosedUnmerged(since, { run }) };
+}
+
+function figuresOf(pulls: ReturnType<typeof readPullsOf>) {
+  const { opened, merged, closedUnmerged } = pulls;
+  return {
     opened: opened.length,
     merged: merged.length,
     closedUnmerged: closedUnmerged.length,
-    lifetimeMinutes: { count: lifetimeMinutes.length, medianMinutes: percentile(lifetimeMinutes, MEDIAN),
-      p90Minutes: percentile(lifetimeMinutes, P90) },
-    reconciliation: { neededReconciliation: reconciliation.filter((r) => r === true).length,
-      of: merged.length, unresolvable: reconciliation.filter((r) => r === null).length },
-    hotspotFiles: hotspotFiles([...population.values()]),
+    lifetimeMinutes: lifetimeFiguresOf(merged),
+    reconciliation: reconciliationFiguresOf(merged),
+    hotspotFiles: hotspotFiles(distinctPullsOf(opened, merged, closedUnmerged)),
   };
 }
+
+function lifetimeFiguresOf(merged: ReturnType<typeof prsMerged>) {
+  const lifetimeMinutes = mergeLifetimeMinutes(merged);
+  return { count: lifetimeMinutes.length, medianMinutes: percentile(lifetimeMinutes, MEDIAN), p90Minutes: percentile(lifetimeMinutes, P90) };
+}
+
+function reconciliationFiguresOf(merged: ReturnType<typeof prsMerged>) {
+  const reconciliation = merged.map((pr) => mergedPRNeededReconciliation(pr));
+  return { neededReconciliation: reconciliation.filter((r) => r === true).length, of: merged.length, unresolvable: reconciliation.filter((r) => r === null).length };
+}
+
+function distinctPullsOf(...lists: ReturnType<typeof prsMerged>[]) {
+  return [...new Map(lists.flat().map((pr: any) => [pr.number, pr])).values()];
+}
+
 
 /**
  * PRs opened in the window, by `createdAt`.
@@ -265,10 +183,7 @@ export function prsOpened(since: string, { run }: { run?: (args: string[]) => st
  * @param run the gh call, required: a defaulted one would be a live gh call from a test suite
  */
 function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: ((args: string[]) => string) | undefined): any[] {
-  if (typeof run !== "function") {
-    throw new Error(`board-data: prsBy("${qualifier}") needs a run -- it is required, because a defaulted one is `
-      + "a live `gh` call (#1407: conflict-metrics.test.ts reached it on every local run).");
-  }
+  refuseWithoutRun(qualifier, run);
   const select = "number title createdAt mergedAt closedAt mergeCommit{oid} files(first:100){nodes{path additions deletions}}";
   const states = { created: ["OPEN", "CLOSED", "MERGED"], merged: ["MERGED"], closed: ["CLOSED"] } as const;
   const field = { created: "createdAt", merged: "mergedAt", closed: "closedAt" } as const;
@@ -276,6 +191,13 @@ function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: (
   return readRowsSince({ run, ask: { kind: "pullRequests", states: states[qualifier], repo: REPO, select, since,
     orderBy: qualifier === "created" ? "CREATED_AT" : "UPDATED_AT", maxPages: PR_WINDOW_LIMIT / sincePageSize() } })
     .filter((pr) => Date.parse(pr[field[qualifier]]) >= from).map(asListJson);
+}
+
+function refuseWithoutRun(qualifier: "created" | "merged" | "closed", run: ((args: string[]) => string) | undefined): asserts run is (args: string[]) => string {
+  if (typeof run !== "function") {
+    throw new Error(`board-data: prsBy("${qualifier}") needs a run -- it is required, because a defaulted one is `
+      + "a live `gh` call (#1407: conflict-metrics.test.ts reached it on every local run).");
+  }
 }
 
 /**
@@ -329,16 +251,18 @@ export function mergeLifetimeMinutes(mergedPRs: any[]) {
 export function hotspotFiles(prs: any[], limit: number = 5) {
   const touchedBy: Map<string, Set<number>> = new Map();
   for (const pr of prs) {
-    for (const file of pr.files ?? []) {
-      const set = touchedBy.get(file.path) ?? new Set();
-      set.add(pr.number);
-      touchedBy.set(file.path, set);
-    }
+    for (const file of pr.files ?? []) recordTouch(touchedBy, file.path, pr.number);
   }
   return [...touchedBy.entries()]
     .map(([path, prNumbers]) => ({ path, prCount: prNumbers.size }))
     .sort((a, b) => b.prCount - a.prCount || a.path.localeCompare(b.path))
     .slice(0, limit);
+}
+
+function recordTouch(touchedBy: Map<string, Set<number>>, filePath: string, prNumber: number): void {
+  const set = touchedBy.get(filePath) ?? new Set();
+  set.add(prNumber);
+  touchedBy.set(filePath, set);
 }
 
 /**
@@ -358,21 +282,32 @@ export function hotspotFiles(prs: any[], limit: number = 5) {
 export function mergedPRNeededReconciliation(pr: { number: number; mergeCommit?: { oid?: string; }; }): boolean | null {
   const sha = pr.mergeCommit?.oid;
   if (!sha) return null;
-  let parents: string[];
-  try {
-    parents = git(["show", "--no-patch", "--format=%P", sha]).split(/\s+/).filter(Boolean);
-  } catch {
-    return null;
-  }
+  const parents = parentsOf(sha);
+  if (parents === null) return null;
   if (parents.length !== 2) return false;
   const [previousMain, branchHead] = parents;
+  return mergesBetween(previousMain, branchHead);
+}
+
+function parentsOf(sha: string): string[] | null {
   try {
-    const base = git(["merge-base", previousMain, branchHead]);
-    const merges = git(["log", "--merges", "--format=%H", `${base}..${branchHead}`]);
-    return merges.trim().length > 0;
+    return git(["show", "--no-patch", "--format=%P", sha]).split(/\s+/).filter(Boolean);
   } catch {
     return null;
   }
+}
+
+function mergesBetween(previousMain: string, branchHead: string): boolean | null {
+  try {
+    return mergesInto(git(["merge-base", previousMain, branchHead]), branchHead);
+  } catch {
+    return null;
+  }
+}
+
+function mergesInto(base: string, branchHead: string): boolean {
+  const merges = git(["log", "--merges", "--format=%H", `${base}..${branchHead}`]);
+  return merges.trim().length > 0;
 }
 
 /**
@@ -428,59 +363,31 @@ export function readSetIsNotMain() {
  */
 export function collect(since: string) {
   const all = issues();
-  const open = countable(all.filter((i: any) => i.state === "OPEN"));
   return {
     since,
     all,
-    open,
-    closed: all.filter((i: any) => i.state === "CLOSED" && i.closedAt
-      && Date.parse(i.closedAt) >= Date.parse(since)),
-    milestones: rows().allMilestonesOf({ repo: REPO, run: gh }),
-    release: milestone(),
-    ...mergeState(since),
-    strays: misAuthored(since),
+    open: countable(all.filter((i: any) => i.state === "OPEN")),
+    closed: closedSince(all, since),
+    ...trackerFacts(since),
     foundByChairman: foundByChairman(all, new Date()),
     ...reported(),
   };
 }
 
-/**
- * A gate result and the fleet-hours total cannot be read from GitHub or git, so they come from docs/board/reported/,
- * where the agent that ran the command records its verbatim output, who ran it and when.
- *
- * An entry that is absent or older than staleAfterHours is printed as "not reported since <date>", never omitted
- * and never estimated. Every gate is returned, not only the newest, because prose written from the newest alone
- * goes stale as soon as the next gate lands.
- */
-export function reported() {
-  const metaPath = path.join(ROOT, REPORTED_DIR, "meta.json");
-  const raw = { ...(existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {}),
-    ...Object.fromEntries(REPORTED_KINDS.map((kind) => [kind, readEntries(kind)])) };
-  const staleMs = (raw.staleAfterHours ?? 24) * HOURS_MS;
-  const fresh = (entry: any) => Date.now() - Date.parse(entry.at) < staleMs;
-  const gates = (raw.gates ?? []).filter((g: any) => g.at && Number.isFinite(Date.parse(g.at)));
-  const latest = latestVerdictGate(gates);
-  return { latestGate: latest, gateIsFresh: latest ? fresh(latest) : false, fleetHours: raw.fleetHours,
-    gates, achievements: raw.achievements ?? [] };
+function closedSince(all: ReturnType<typeof issues>, since: string) {
+  return all.filter((i: any) => i.state === "CLOSED" && i.closedAt
+    && Date.parse(i.closedAt) >= Date.parse(since));
 }
 
-/**
- * Ordered by an explicit sparse order key, never by filename or date, because the authored order is not
- * chronological and the document renders in it.
- *
- * The key is spaced by tens, so an entry inserted between two picks a value between them and re-labels nothing.
- *
- * @param kind the subdirectory of REPORTED_DIR to read
- */
-function readEntries(kind: string) {
-  const dir = path.join(ROOT, REPORTED_DIR, kind);
-  if (!existsSync(dir)) return [];
-  const entries = readdirSync(dir).filter((f) => f.endsWith(".json"))
-    .map((f) => ({ file: f, body: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }));
-  return entries
-    .sort((a, b) => (a.body.order ?? Infinity) - (b.body.order ?? Infinity)
-      || a.file.localeCompare(b.file))
-    .map((e) => e.body);
+function trackerFacts(since: string) {
+  const milestones = rows().allMilestonesOf({ repo: REPO, run: gh });
+  const release = milestone();
+  return {
+    milestones,
+    release,
+    ...mergeState(since),
+    strays: misAuthored(since),
+  };
 }
 
 export function milestone() {
@@ -508,13 +415,7 @@ export function countable(list: any[]) {
  */
 export function issues({ run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}) {
   const nodes: any[] = [];
-  let totalCount = 0;
-  try {
-    totalCount = walkIssuePages({ run, repo, nodes });
-  } catch (cause) {
-    throw new Error(`board-data: the issue listing failed after ${nodes.length} rows, so it could not be proved `
-      + `complete and this document would report on part of the tracker: ${(cause as Error).message}`, { cause });
-  }
+  const totalCount = walkedTotalOf({ run, repo, nodes });
   const numbers = new Set(nodes.map((n) => n.number));
   if (nodes.length !== totalCount || numbers.size !== nodes.length) {
     throw new Error(`board-data: the issue listing holds ${nodes.length} rows (${numbers.size} distinct) against the `
@@ -522,53 +423,6 @@ export function issues({ run = gh, repo = REPO }: { run?: (args: string[]) => st
       + "part of the tracker. Re-run; do not read a partial listing as the whole.");
   }
   return nodes.map(issueRow);
-}
-
-function walkIssuePages({ run, repo, nodes }: { run: (args: string[]) => string; repo: string; nodes: any[] }): number {
-  let after: string | null = null; let totalCount = 0;
-  for (let pageIndex = 0; pageIndex < MAX_ISSUE_PAGES; pageIndex++) {
-    const page = issuePage(run, after, repo);
-    totalCount = page.totalCount;
-    nodes.push(...page.nodes);
-    if (!page.pageInfo.hasNextPage) break;
-    if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw new Error("the cursor did not advance");
-    after = page.pageInfo.endCursor;
-  }
-  return totalCount;
-}
-
-/**
- * Reads one page of the issue listing and refuses a page of the wrong shape. An absent pageInfo must not read as
- * "this was the last page", so it is part of the shape.
- *
- * @param run the gh listing
- * @param after the cursor of the page before, or null for the first page
- * @param repo the tracker, as owner/name
- */
-function issuePage(run: (args: string[]) => string, after: string | null, repo: string) {
-  const body = rows().issuePageOf({ repo, after, run });
-  const page = body?.data?.repository?.issues;
-  const isMalformedPage = !page || !Array.isArray(page.nodes) || !Number.isInteger(page.totalCount)
-    || typeof page.pageInfo?.hasNextPage !== "boolean";
-  if (isMalformedPage) {
-    throw new Error(`unexpected response shape: ${JSON.stringify(body).slice(0, 200)}`);
-  }
-  return page;
-}
-
-/**
- * One issue in the shape `gh issue list --json` returned, which is what every consumer reads.
- *
- * closedAt is null for an open issue, and every reader gates it on the state or takes `?? null`, so the two read the same.
- *
- * @param node one issue as the page query returned it
- */
-function issueRow(node: any) {
-  if (node.labels.totalCount > node.labels.nodes.length) {
-    throw new Error(`#${node.number} carries ${node.labels.totalCount} labels and only ${node.labels.nodes.length} were read`);
-  }
-  const { labels, ...rest } = node;
-  return { ...rest, labels: labels.nodes, labelNames: labels.nodes.map((label: any) => label.name) };
 }
 
 /**
@@ -596,15 +450,20 @@ export function misAuthored(since: string) {
  */
 export function mergeState(since: string) {
   const log = git(["log", "main", "--merges", `--since=${since}`, "--format=%h\t%aI\t%s"]);
-  const merges = log ? log.split("\n").map((line: string) => {
+  return { merges: mergesIn(log), unpushed: unpushedCount() };
+}
+
+function mergesIn(log: string) {
+  return log ? log.split("\n").map((line: string) => {
     const [sha, at, ...rest] = line.split("\t");
     return { sha, at, subject: rest.join("\t") };
   }) : [];
-  let unpushed;
+}
+
+function unpushedCount(): number | null {
   try {
-    unpushed = Number(git(["rev-list", "--count", "origin/main..main"]));
+    return Number(git(["rev-list", "--count", "origin/main..main"]));
   } catch {
-    unpushed = null;
+    return null;
   }
-  return { merges, unpushed };
 }

@@ -10,10 +10,13 @@ import { homeProjectDeclaration } from "../project-config.ts";
 import { boardItemOf } from "../ticket-port/project-membership.ts";
 import { adopterRowKind } from "../work-gate/org-health.ts";
 import { rows } from "../plugins/rows.ts";
-import { inLane } from "../lane-ownership.ts";
 import { READY_LABEL, STATE_LABELS } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE, LANE_PREFIX, LANE_ANY_LABEL, LANES_FILE_PATH } from "../project-vocabulary.ts";
-import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KIND_LABELS, READY_FLAG, ROADMAP_FIELD, defaultRun, openRowTitled, titleFromArgv, type Tracker } from "./issue-body-and-region-checks.ts";
+import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE, LANE_PREFIX, LANES_FILE_PATH } from "../project-vocabulary.ts";
+import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KIND_LABELS, READY_FLAG, defaultRun, openRowTitled, titleFromArgv, type Tracker } from "./issue-body-and-region-checks.ts";
+import type { RoadmapField } from "./roadmap-value-reading.ts";
+export { laneLabelsFor } from "./region-lane-labels.ts";
+export type { RoadmapField, RoadmapItem } from "./roadmap-value-reading.ts";
+export { epicRoadmapValue, roadmapFieldOf, roadmapItemsOf } from "./roadmap-value-reading.ts";
 
 /**
  * The refusal at the door for a title an open row in the same tracker already carries, the second copy of a filing run launched twice. `null` lets the filing go on: no title, the override given, or no open row has it. A read that failed refuses, since it cannot say there is no twin.
@@ -250,9 +253,8 @@ function labelOccurrences(argv: string[]): { start: number; span: 1 | 2; values:
   const found: { start: number; span: 1 | 2; values: string[]; }[] = [];
   for (let argIndex = 0; argIndex < argv.length; argIndex += 1) {
     const inline = /^(?:--label|-l)=(.*)$/s.exec(argv[argIndex]);
-    if (inline) {
-      found.push({ start: argIndex, span: 1, values: splitLabels(inline[1]) });
-    } else if (labelFlagWith(argv, argIndex)) {
+    if (inline) found.push({ start: argIndex, span: 1, values: splitLabels(inline[1]) });
+    else if (labelFlagWith(argv, argIndex)) {
       found.push({ start: argIndex, span: 2, values: splitLabels(argv[argIndex + 1]) });
       argIndex += 1;
     }
@@ -304,19 +306,25 @@ function occurrenceWithout(argv: string[], { start, span, values }: ReturnType<t
  */
 export function labelRefusal(argv: string[], laneLabels: readonly string[]): string | null {
   const given = labelValuesFromArgv(argv);
+  return strayLaneRefusal(given, laneLabels) ?? readyWithBacklogRefusal(argv, given) ?? secondStateRefusal(argv, given);
+}
+
+function strayLaneRefusal(given: string[], laneLabels: readonly string[]): string | null {
   const stray = given.filter((label) => sameLabel(label.slice(0, LANE_PREFIX.length), LANE_PREFIX)
     && !laneLabels.some((derived) => sameLabel(derived, label)));
-  if (stray.length > 0) {
-    return `row-file: REFUSING to file -- --label ${stray.join(", ")} is not the lane this row's Region derives `
-      + `(${laneLabels.join(", ")}). The lane label is derived from ${LANES_FILE_PATH}, the file the merge `
-      + "guard reads (#883), so a typed lane that differs would send the row to a lane that cannot merge it. Fix "
-      + "the Region, or drop the --label. Nothing was filed.";
-  }
+  if (stray.length > 0) return `row-file: REFUSING to file -- --label ${stray.join(", ")} is not the lane this row's Region derives `
+    + `(${laneLabels.join(", ")}). The lane label is derived from ${LANES_FILE_PATH}, the file the merge `
+    + "guard reads (#883), so a typed lane that differs would send the row to a lane that cannot merge it. Fix "
+    + "the Region, or drop the --label. Nothing was filed.";
+  return null;
+}
+
+function readyWithBacklogRefusal(argv: string[], given: string[]): string | null {
   if (boardingFor(argv).label === READY_LABEL && given.some((label) => sameLabel(label, BACKLOG_LABEL))) {
     return `row-file: REFUSING to file -- this filing says both \`${READY_LABEL}\` and \`${BACKLOG_LABEL}\`. \`--ready\` (or `
       + `\`--label ${READY_LABEL}\`) boards it Ready; no board flag boards it Backlog. Give one. Nothing was filed.`;
   }
-  return secondStateRefusal(argv, given);
+  return null;
 }
 
 /**
@@ -346,34 +354,6 @@ function secondStateRefusal(argv: string[], given: string[]): string | null {
   if (second.length === 0) return null;
   return `row-file: REFUSING to file -- --label ${second.join(", ")} would give this row a SECOND state label beside \`${boarding}\`, which the filing writes itself. `
     + `A row is in exactly one of ${STATE_LABELS.join(", ")}; \`parked\` and \`epic\` REPLACE \`${BACKLOG_LABEL}\`, and the state that means it is set once the row exists. Drop the --label. Nothing was filed.`;
-}
-
-/**
- * Which `lane:<owner>` labels this row's Region touches, read from the same lane file the merge guard reads, through its `inLane` predicate, so a hand-typed label
- * cannot disagree with the refusal. A review-only lane protects its owner's review, not the right to author, so it derives no label. A Region touching several lanes
- * names all of them, one touching none gets `lane:any`, and a path excepted from a lane does not pull that lane's label onto the row.
- * @param regionFiles the files and directories the Region names
- * @param lanes the lane ownership file, as read
- * @param lanes.lanes the lanes the file lists
- * @returns the lane labels the Region derives
- */
-export function laneLabelsFor(regionFiles: string[], lanes: { lanes: import("../lane-ownership.ts").Lane[]; }): string[] {
-  const owners = lanes.lanes
-    .filter((lane) => lane.reviewOnly !== true)
-    .filter((lane) => regionFiles.some((f) => (f.endsWith("/") ? directoryTouchesLane(f, lane.paths)
-      : inLane(f, lane.paths) && !inLane(f, lane.except ?? []))))
-    .map((lane) => lane.owner);
-  return owners.length > 0 ? owners.map((owner) => `${LANE_PREFIX}${owner}`) : [LANE_ANY_LABEL];
-}
-
-/**
- * A Region directory (`.github/`) touches a lane whose paths lie inside it, or that it lies inside. Read as a file, `.github/` is in no lane's prefix, and the row
- * would be labelled `lane:any` by omission. An `except` names a file, so it cannot cover a directory.
- * @param directory the Region's directory, ending in `/`
- * @param paths the lane's own prefixes and files
- */
-function directoryTouchesLane(directory: string, paths: string[]) {
-  return paths.some((path) => path.startsWith(directory) || (path.endsWith("/") && directory.startsWith(path)));
 }
 
 /**
@@ -413,28 +393,41 @@ export function unverifiedFilingFields(after: {
         session: string | null; label: string; status: string; laneLabels: string[];
         milestone?: string | null; releaseLabel?: string | null; kindLabel?: string | null; projectNumber?: number;
     }): string[] {
+  return [...unlandedLabelFields(after, expected), ...unlandedSessionField(after, expected),
+    ...unlandedMilestoneField(after, expected), ...unlandedBoardStatusField(after, expected)];
+}
+
+type FilingReadBack = Parameters<typeof unverifiedFilingFields>[0];
+type FilingExpectation = Parameters<typeof unverifiedFilingFields>[1];
+
+function unlandedLabelFields(after: FilingReadBack, expected: FilingExpectation): string[] {
   const missing = [];
   if (!after.labels.includes(expected.label)) missing.push(`the \`${expected.label}\` label`);
   if (!labelLanded(after.labels, expected.releaseLabel)) missing.push(`the \`${expected.releaseLabel}\` label`);
   if (!labelLanded(after.labels, expected.kindLabel)) missing.push(`the \`${expected.kindLabel}\` label`);
   const missingLanes = expected.laneLabels.filter((label) => !after.labels.includes(label));
   if (missingLanes.length > 0) missing.push(`${missingLanes.map((label) => `\`${label}\``).join("/")} label(s)`);
-  const sessionMissing = expected.session !== null && (after.body === null || filedByLine(after.body) !== expected.session);
-  if (sessionMissing) {
-    missing.push("the Filed-by line");
-  }
-  if (expected.milestone !== null && after.milestone !== expected.milestone) {
-    missing.push(after.milestone === null
-      ? "the milestone"
-      : `the milestone (reads "${after.milestone}", not "${expected.milestone}")`);
-  }
-  if (after.boardStatus !== expected.status) {
-    const board = expected.projectNumber ?? PROJECT_NUMBER;
-    missing.push(after.boardStatus === null
-      ? `Project ${board} membership`
-      : `Project ${board} Status (reads "${after.boardStatus}", not "${expected.status}")`);
-  }
   return missing;
+}
+
+function unlandedSessionField(after: FilingReadBack, expected: FilingExpectation): string[] {
+  const sessionMissing = expected.session !== null && (after.body === null || filedByLine(after.body) !== expected.session);
+  return sessionMissing ? ["the Filed-by line"] : [];
+}
+
+function unlandedMilestoneField(after: FilingReadBack, expected: FilingExpectation): string[] {
+  if (expected.milestone === null || after.milestone === expected.milestone) return [];
+  return [after.milestone === null
+    ? "the milestone"
+    : `the milestone (reads "${after.milestone}", not "${expected.milestone}")`];
+}
+
+function unlandedBoardStatusField(after: FilingReadBack, expected: FilingExpectation): string[] {
+  if (after.boardStatus === expected.status) return [];
+  const board = expected.projectNumber ?? PROJECT_NUMBER;
+  return [after.boardStatus === null
+    ? `Project ${board} membership`
+    : `Project ${board} Status (reads "${after.boardStatus}", not "${expected.status}")`];
 }
 
 /**
@@ -460,14 +453,6 @@ function labelLanded(labels: string[], label: string | null | undefined): boolea
 export function fetchIssueBoardStatus(issueNumber: number, { run = defaultRun, tracker = homeTracker() }: { run?: typeof defaultRun; tracker?: Tracker; } = {}): string | null {
   return boardItemOf(issueNumber, rows().argumentsRunOf(run), tracker)?.fieldValueByName?.name ?? null;
 }
-
-/**
- * The roadmap value: every row filed under a roadmap epic is linked to it and given the epic's `Roadmap` value on the project it is boarded to, in any repository.
- * A read that fails is a refusal, never "the epic has no value": absence is not proof, and a filing that guessed would file the row without the value it exists to give.
- * Every read goes through `run` (or the injected readers), so a test needs no token.
- */
-export type RoadmapItem = { id: string; number: number; owner: string; value: string | null };
-export type RoadmapField = { projectId: string; fieldId: string; options: { id: string; name: string }[] };
 
 /**
  * @param parent a `--parent` value: `516`, `#516`, a GitHub issue URL or `owner/repo#516`
@@ -504,41 +489,6 @@ export function parentFromArgv(argv: string[]): string | null {
  */
 export function roadmapFromArgv(argv: string[]): string | null {
   return flagValue(argv, "roadmap") ?? null;
-}
-
-/**
- * Every project item of one issue with its `Roadmap` value, paged. THROWS on a failed call or an unexpected shape.
- * @param issue the issue whose items are read
- * @param issue.repo the repository the issue is in
- * @param issue.number the issue's number
- * @param run the runner that reads the items
- * @returns the issue's project items, each with its Roadmap value
- */
-export function roadmapItemsOf(issue: { repo: string; number: number }, run: typeof defaultRun): RoadmapItem[] {
-  const { argumentsRunOf, roadmapItemsOf: itemsOf } = rows();
-  return itemsOf({ repo: issue.repo, number: issue.number, field: ROADMAP_FIELD, run: argumentsRunOf(run) });
-}
-
-/**
- * The `Roadmap` field of a tracker's board, with the ids a write needs and the OPTIONS the project holds now, read live since others add options. `null` when the board has no such single-select field; THROWS when the board cannot be read.
- * @param tracker the tracker whose board is read
- * @param run the runner that reads the field
- * @returns the field, or null when the board has none
- */
-export function roadmapFieldOf(tracker: Tracker, run: typeof defaultRun): RoadmapField | null {
-  const { argumentsRunOf, roadmapFieldOf: fieldOf } = rows();
-  return fieldOf({ owner: tracker.board.owner, boardNumber: tracker.board.number, field: ROADMAP_FIELD, run: argumentsRunOf(run) });
-}
-
-/**
- * The epic's value: the one on the row's own board when it has one, else the first value on any project it is boarded to.
- * @param items the epic's project items, each with its Roadmap value
- * @param tracker the tracker the row is filed in
- * @returns the value, or null when no project holds one
- */
-export function epicRoadmapValue(items: RoadmapItem[], tracker: Tracker): string | null {
-  const own = items.find((item) => item.number === tracker.board.number && item.owner.toLowerCase() === tracker.board.owner.toLowerCase());
-  return own?.value ?? items.find((item) => item.value !== null)?.value ?? null;
 }
 
 export type RoadmapPlan = { refusal: string } | { set: { field: RoadmapField; option: { id: string; name: string } } | null; warning: string | null };

@@ -43,7 +43,7 @@ const WORLD = {
 const OVERTAKEN = ["1.0.0", "1.9.0", "1.2.1"];
 
 const measure = (releases: unknown[], records: unknown, now = NOW) =>
-  measureRepository(WIDGETS as Any, readersOf(releases, records), now) as Any;
+  measureRepository(WIDGETS as Any, readersOf(releases, records), { now: now }) as Any;
 function readersOf(releases: unknown[], records: unknown): Any {
   return { releases: () => releases, mergedPrs: () => [], regressions: () => [], range: () => null, promotions: () => records };
 }
