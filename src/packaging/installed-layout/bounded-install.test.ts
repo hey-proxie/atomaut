@@ -2,7 +2,9 @@
 // no-token: none -- the only programs run are Node stand-ins and a name that is not on the PATH
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runBounded } from "./bounded-install.ts";
+import { fileURLToPath } from "node:url";
+import { withoutTestSupport } from "../../lib/test-support-files.ts";
+import { runBounded } from "./bounded-install.test.support.ts";
 
 /** Long enough for Node to start and print on a busy runner, which a stopped run's output depends on. */
 const LIMIT_MS = 3_000;
@@ -40,4 +42,8 @@ test("a program that cannot be started is reported by the reason, not by an empt
   const run = runBounded({ name: "pnpm add", program: "no-such-program-hey-362", args: [], cwd: process.cwd(), env: process.env, limitMs: LIMIT_MS });
   assert.equal(run.stopped, false);
   assert.match(run.report, /ENOENT/);
+});
+
+test("the helper is named as test support, so the scans of the product leave it out", () => {
+  assert.deepEqual(withoutTestSupport([fileURLToPath(new URL("./bounded-install.test.support.ts", import.meta.url))]), []);
 });

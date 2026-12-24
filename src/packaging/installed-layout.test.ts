@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse, stringify } from "yaml";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { installedRuntimeOverrides, linkToolchain } from "./copied-tool-fixture.ts";
-import { runBounded } from "./installed-layout/bounded-install.ts";
+import { runBounded } from "./installed-layout/bounded-install.test.support.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PNPM_TIMEOUT_MS = 120_000;
