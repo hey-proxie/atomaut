@@ -1,8 +1,8 @@
-import type { AimedRun, ClosedLabelledRow, CodeHostRows, RowsReadHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { AimedRun, ClosedLabelledRow, CodeHostRows, RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /** A closed row that still carries the claim, with the comments the claim record is read from and the pull requests that cross-reference it. */
 type ClosedClaimedRead = ReturnType<CodeHostRows["closedClaimedRowsOf"]>[number];
-import { readUnlessRefused } from "./rows-by-label.ts";
+import { readUnlessRefused } from "../rows-by-label.ts";
 
 /**
  * The rows among `numbers` that are CLOSED and still carry `claimLabel`, over REST (the GraphQL pool can run dry while REST's does not): each with its labels, the comments the claim record is read from and the pull

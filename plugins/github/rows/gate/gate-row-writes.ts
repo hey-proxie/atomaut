@@ -1,4 +1,4 @@
-import type { AimedRun, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { AimedRun, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * Posts `body` as a comment on row `number` of the repository the call is aimed at (`aim`, else the executor's own).

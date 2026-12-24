@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { disableAutoMergeOf, readDisarmSeat } from "./auto-merge-disarm.ts";
-import { dequeuePullRequestOf } from "../queue-entry-reads.ts";
+import { dequeuePullRequestOf } from "../gate/queue-entry-reads.ts";
 
 const REPO = "a11ign/lab";
 

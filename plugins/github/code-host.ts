@@ -11,7 +11,7 @@ import { createRepositories } from "./repositories.ts";
 import { repoCloneArgs, repoViewArgs } from "./repo-args.ts";
 import { armedReasonOf, armMergeOf, type ArmMergeSeams } from "./rows/pulls/arming.ts";
 import { createRows, type RowsRunners } from "./rows/index.ts";
-import { gateRunner, runGhTogether } from "./rows/gate-runner.ts";
+import { gateRunner, runGhTogether } from "./rows/gate/gate-runner.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./rows/runners.ts";
 import { createWrapper } from "./wrapper.ts";
 import { checkReadsOf, pullReadsOf, repositoryReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";

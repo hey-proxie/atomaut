@@ -3,7 +3,7 @@
 /**
  * A11-160 (step 9): THE CHAIRMAN-FACING ORG WATCH READS `main`'S COLOUR THROUGH THE CODE HOST. The watch asks three named things of it -- the page of runs of the trunk workflow on `main`, when `main`'s tip was committed, and the
  * failing log of the run a red streak began at -- and DECIDES from them: an unreadable `main`, an empty list and a list that stopped are none of them green (#912, #1154), a red streak is measured from the first failure after the
- * last success, and the first failing assertion comes from that run's own log. The argument lists those reads send are `plugins/github/rows/queue-rows.test.ts`'s.
+ * last success, and the first failing assertion comes from that run's own log. The argument lists those reads send are `plugins/github/rows/gate/queue-rows.test.ts`'s.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

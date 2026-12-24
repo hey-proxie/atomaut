@@ -9,10 +9,10 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { callerScript } from "../../../src/gh-ledger/top-callers.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
-import { realExec } from "../../../src/plugins/real-seams.ts";
-import { GhFailure } from "../gh.ts";
+import { callerScript } from "../../../../src/gh-ledger/top-callers.ts";
+import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.ts";
+import { realExec } from "../../../../src/plugins/real-seams.ts";
+import { GhFailure } from "../../gh.ts";
 import { gateRunner, runGhTogether } from "./gate-runner.ts";
 
 type Called = { file: string; args: readonly string[]; options: ExecOptions };

@@ -74,7 +74,7 @@ const NO_RUN = (): string => {
  * @param state.schedule the runs the `event=schedule` filter answers
  * @param state.jobs the jobs of each run by id (a run with none listed has an empty job list)
  * @param state.refuse the read that is refused with a 403: all the runs reads, the `push` one only, or the jobs
- * @returns `read` installs the world and reads `main`'s trunk for `source`; `calls` are the code host's, and `jobsAsked` the runs whose jobs were read. The argument list of the runs read is the plugin's, held by `plugins/github/rows/queue-rows.test.ts`.
+ * @returns `read` installs the world and reads `main`'s trunk for `source`; `calls` are the code host's, and `jobsAsked` the runs whose jobs were read. The argument list of the runs read is the plugin's, held by `plugins/github/rows/gate/queue-rows.test.ts`.
  */
 function fakeGh(state: { push: unknown[], schedule?: unknown[], jobs: Record<number, unknown[]>, refuse?: "runs" | "push" | "jobs" }) {
   const host = createFakeCodeHost();

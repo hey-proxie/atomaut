@@ -2,12 +2,12 @@
 // no-token: none -- `run` answers from a recorded table or a stub: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { createRows } from "./index.ts";
+import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { createRows } from "../index.ts";
 import { QUEUE_QUERY } from "./queue-rows.ts";
-import { GRAPHQL_POOL_PROBE } from "./graphql-pool-probe.ts";
-import { recording } from "./recording-run.test.support.ts";
+import { GRAPHQL_POOL_PROBE } from "../graphql-pool-probe.ts";
+import { recording } from "../recording-run.test.support.ts";
 
 const rows = (own?: RowsRun) => createRows(() => rowsReadHelpers() as unknown as RowsHelpers, own === undefined ? undefined : { own, queue: own });
 const REPO = "a11ign/a11ign";
