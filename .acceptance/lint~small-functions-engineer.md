@@ -1,4 +1,4 @@
-The older row system and the ticket pool are split into files under 500 lines and short functions, with no change in behaviour, and the ignore list no longer holds what that cleared.
+The parts of the older row system and the ticket pool that this pull request splits are in files under 500 lines and short functions, with no change in behaviour, and the ignore list no longer holds what that cleared. 18 files in these folders are still over 500 lines and stay on the ignore list; the pull request names them, and the last pull request of this series splits them.
 
 Acceptance:
 ```bash
