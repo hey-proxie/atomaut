@@ -88,6 +88,11 @@ test("a read whose git fails answers that it could not ask, never an empty answe
   assert.throws(() => git.worktrees());
 });
 
+test("a git directory, a branch state or a commit that comes back empty is unknown, so its tree is kept", () => {
+  const git = cliWorktreeGit("/repo", fakeRunner({ prints: () => "\n" }).run);
+  assert.deepEqual([git.gitDirOf("/t"), git.hasBranch("/t"), git.headSha("/t")], ["unknown", "unknown", "unknown"]);
+});
+
 test("the adapter parses what git prints into facts", () => {
   const answers: Record<string, string> = {
     "rev-list --first-parent origin/main": "one\ntwo\n",
