@@ -19,7 +19,7 @@ async function pageOnSsh(runs = [STAGES.writing]) {
   return { ...page, link };
 }
 
-const refocus = () => act(async () => { window.dispatchEvent(new Event("focus")); });
+const refocus = () => act(async () => { globalThis.dispatchEvent(new Event("focus")); });
 
 describe("a connection that drops with the dialog open", () => {
   it("keeps the dialog, the draft and the strip, and holds Write ticket and Stop until it answers again", async () => {

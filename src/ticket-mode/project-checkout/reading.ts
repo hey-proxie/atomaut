@@ -8,7 +8,7 @@
  *
  * THE READING IS LOCAL: git in the checkout and the record the pass kept, and never a fetch, because each host read is given five seconds. A checkout that is not a git repository, or has no origin ref yet, says nothing.
  */
-import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
+import { type Git } from "../worktree-ready/worktree.ts";
 import { behindOf, isDetached, knownOriginRef } from "./behind.ts";
 import { projectsOfHost, type ProjectCheckout } from "./projects.ts";
 import { readRecord, type CheckoutRecord } from "./record.ts";
@@ -19,8 +19,8 @@ export const BEHIND_LIMIT_MS = 60 * 60_000;
 /** One project checkout's alert: the project's id and the sentence. */
 export type CheckoutAlert = Readonly<{ id: string; sentence: string }>;
 
-/** What the reading needs: the host file, and the seams (this machine's when absent): git, the clock, and the projects. */
-export type ReadingDeps = Readonly<{ hostPath: string; git?: Git; now?: () => number; projects?: () => readonly ProjectCheckout[] }>;
+/** What the reading needs: the host file, git, and the seams (this machine's when absent): the clock and the projects. */
+export type ReadingDeps = Readonly<{ hostPath: string; git: Git; now?: () => number; projects?: () => readonly ProjectCheckout[] }>;
 
 /** What one project's sentence is read from: the project, how the board names it in a sentence, and git and the clock. */
 type Subject = Readonly<{ project: ProjectCheckout; named: string; git: Git; now: () => number }>;
@@ -31,7 +31,7 @@ type Subject = Readonly<{ project: ProjectCheckout; named: string; git: Git; now
  * @returns one alert for each project that needs one
  */
 export async function projectCheckoutAlerts(deps: ReadingDeps): Promise<readonly CheckoutAlert[]> {
-  const { git = defaultGit, now = Date.now, projects = () => projectsOfHost(deps.hostPath) } = deps;
+  const { git, now = Date.now, projects = () => projectsOfHost(deps.hostPath) } = deps;
   const alerts: CheckoutAlert[] = [];
   for (const project of projects()) {
     const alert = await alertOf({ project, named: `The project checkout ${project.checkout} (${project.id})`, git, now });

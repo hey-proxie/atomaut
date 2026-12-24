@@ -90,7 +90,7 @@ export const BROWSERS_READY: ChromiumReport = {
 };
 
 /** Linear knows the key: it is the viewer's, and the step says whose (A11-222). */
-export const linearKnowsTheKey: typeof fetch = async () => new Response(JSON.stringify({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }), { status: 200 });
+export const linearKnowsTheKey: typeof fetch = async () => Response.json({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }, { status: 200 });
 
 /** Prompts nobody answers: a test that reaches one has asked a person something it should not have. */
 export const NO_PROMPTS: Prompts = {

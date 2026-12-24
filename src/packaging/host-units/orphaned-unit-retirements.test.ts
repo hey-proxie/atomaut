@@ -260,7 +260,7 @@ test("#1951: the installer REMOVES an orphan, disabling the timer before deletin
 
   const reloadAt = calls.findIndex((c) => c[0] === "daemon-reload");
   const disableAt = calls.findIndex((c) => c[0] === "disable");
-  assert.ok(disableAt >= 0 && disableAt < reloadAt,
+  assert.ok(disableAt !== -1 && disableAt < reloadAt,
     "removal happens BEFORE daemon-reload, so systemd never re-reads a unit on its way out");
   assert.deepEqual(calls.filter((c) => c[0] === "enable"),
     [["enable", "--now", "a11ign-work-tick.timer"]],

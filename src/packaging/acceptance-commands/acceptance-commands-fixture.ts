@@ -231,12 +231,12 @@ function removeFixtureProject(launchDirectory: string, dir: string): void {
 export function spawnLineOf(source: string): number | null {
   const lines = source.split("\n");
   const start = lines.findIndex((line) => /^function publishToDraftRelease\(/.test(line));
-  if (start < 0) return null;
+  if (start === -1) return null;
   const nextTop = lines.findIndex((line, i) => i > start && /^(?:export\s+)?(?:async\s+)?function\s/.test(line));
-  const end = nextTop < 0 ? lines.length : nextTop;
+  const end = nextTop === -1 ? lines.length : nextTop;
   const inFunction = lines.findIndex((line, i) => i > start && i < end && SPAWNS_GH.test(line));
   const inFile = lines.findIndex((line) => SPAWNS_GH.test(line));
-  return inFunction >= 0 && inFunction === inFile ? inFunction + 1 : null;
+  return inFunction !== -1 && inFunction === inFile ? inFunction + 1 : null;
 }
 
 /**

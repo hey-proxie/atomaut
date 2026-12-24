@@ -99,7 +99,7 @@ test("a11ign/a11ign#4199: arm-approved mints for this identity, before the step 
   const code = withoutComments(read(".github/workflows/auto-arm.yml"));
   const mint = code.indexOf("uses: octo-sts/action@");
   const use = code.indexOf("steps.octo-sts.outputs.token");
-  assert.ok(mint >= 0, "arm-approved must mint with octo-sts/action");
+  assert.ok(mint !== -1, "arm-approved must mint with octo-sts/action");
   assert.ok(use > mint, "the step that reads the token must come AFTER the one that mints it");
 });
 

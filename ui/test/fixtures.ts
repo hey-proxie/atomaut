@@ -145,7 +145,7 @@ function isHeld(stand: Stand, path: string, method: string): boolean {
 }
 
 function responseFor(answer: { status: number; body: string } | null, path: string): Response {
-  return answer === null ? new Response(JSON.stringify({ error: `no route ${path}` }), { status: 404 }) : new Response(answer.body, { status: answer.status, headers: { "Content-Type": "application/json" } });
+  return answer === null ? Response.json({ error: `no route ${path}` }, { status: 404 }) : new Response(answer.body, { status: answer.status, headers: { "Content-Type": "application/json" } });
 }
 
 /**

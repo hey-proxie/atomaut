@@ -33,6 +33,7 @@ import { startedRun, agentIs, blockedOn, keysSent, promptsSent, spendNoOutcomeFa
 import { stopDuringStart } from "./herdr-stand-in-fixture.test.support.ts";
 import { batchTracker } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 /** NBF-1 worked, then blocked on the dangerous-rm prompt, which one pass declined: herdr refused the message as the agent read blocked, so it is untold (A11-174). */
 async function declinedButUntold() {
@@ -218,7 +219,7 @@ test("a run stopped while it was starting stays stopped, and the workspace its s
   const root = tmpDir("ticket-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root });
   const racing = stopDuringStart(resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 })), "NBF-1", {
-    settings, source, codeHost: createFakeCodeHost(), hook: { node: "n", bin: "b" }, wait: async () => {}, load: () => ({ load: 0, cores: 1 }),
+    settings, source, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "n", bin: "b" }, wait: async () => {}, load: () => ({ load: 0, cores: 1 }),
   });
   await racing.pool.tick();
   assert.deepEqual(racing.store.get().entries[0].outcome, { kind: "stopped" });
@@ -250,7 +251,7 @@ test("the tracker is asked about finished runs only, its answer is recorded, and
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome: { kind: "draft-pr", prs: [] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
+  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   await pool.refreshTracker();
   assert.deepEqual(asked, [["NBF-1"]], "the queued NBF-2 is not asked about");
   assert.equal(queue.entries.find((e) => e.ticket.key === "NBF-1")!.trackerState, "completed");
@@ -274,7 +275,7 @@ test("a run whose pull request merged reads as completed while its ticket is sti
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome: { kind: "draft-pr", prs: [{ repo: "r", url }] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
+  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   await pool.refreshTracker();
   assert.equal(runStatus(queue.entries[0]), "completed");
   await pool.refreshTracker();

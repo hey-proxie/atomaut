@@ -52,7 +52,7 @@ describe("the Runs page while an update drains", () => {
     const { link, stand } = instance();
     await pageOn(stand);
     link.update = { version: "v0.273.0", note: null, next: null };
-    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    await act(async () => { globalThis.dispatchEvent(new Event("focus")); });
     await waitFor(() => expect(screen.queryByText(BANNER)).toBeNull());
     expect(noteOf("A11-1")).not.toContain("before the update");
     expect(noteOf("A11-2")).not.toContain("the update");

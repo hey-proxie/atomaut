@@ -98,7 +98,7 @@ function shellScenes(): Scene[] {
       name: "runs-reconnecting", path: "/runs", stand: () => ({ stand: runsNoticesStand() }), ready: (page) => page.locator(".run-row").first().waitFor(),
       drive: async (page) => {
         await page.route("**/api/queue*", (route) => route.fulfill(RESTARTING));
-        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
         await page.getByRole("status").filter({ hasText: "Reconnecting…" }).waitFor();
       },
     },

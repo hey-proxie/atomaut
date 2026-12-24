@@ -178,13 +178,13 @@ class CommandReader {
   /** Read a comment: up to the end of its line. */
   private skipComment(): void {
     const end = this.text.indexOf("\n", this.at);
-    this.at = end < 0 ? this.text.length : end;
+    this.at = end === -1 ? this.text.length : end;
   }
 
   /** Read a `[[ … ]]` test: nothing in it is globbed. */
   private skipTest(): void {
     const end = this.text.indexOf("]]", this.at);
-    this.at = end < 0 ? this.text.length : end + 2;
+    this.at = end === -1 ? this.text.length : end + 2;
     this.code += "[[ ]]";
   }
 
@@ -264,8 +264,8 @@ class CommandReader {
   private readBody(heredoc: Heredoc): void {
     const lines = this.text.slice(this.at).split("\n");
     const found = lines.findIndex((line) => (heredoc.tabs ? line.replace(/^\t+/, "") : line) === heredoc.delimiter);
-    const terminator = found < 0 ? lines.length - 1 : found;
-    if (!heredoc.quoted) this.expanded += `\n${expandedBody(lines.slice(0, found < 0 ? lines.length : found).join("\n"))}`;
+    const terminator = found === -1 ? lines.length - 1 : found;
+    if (!heredoc.quoted) this.expanded += `\n${expandedBody(lines.slice(0, found === -1 ? lines.length : found).join("\n"))}`;
     this.at += lines.slice(0, terminator + 1).join("\n").length;
   }
 }
@@ -290,5 +290,5 @@ function ansiQuoteEnd(text: string, open: number): number {
 /** The index just past the end of the single-quoted string in `text` that opens at `open`: nothing in it is escaped. PURE. */
 function singleQuoteEnd(text: string, open: number): number {
   const close = text.indexOf("'", open + 1);
-  return close < 0 ? text.length : close + 1;
+  return close === -1 ? text.length : close + 1;
 }

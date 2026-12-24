@@ -48,7 +48,7 @@ const click = (name: string | RegExp) => fireEvent.click(inDialog().getByRole("b
 /** The blank tab a Grill opens in the click: a stand-in window, and the spy that hands it out. */
 function blankTab() {
   const tab = standInTab();
-  return { tab, open: rstest.spyOn(window, "open").mockReturnValue(tab as never) };
+  return { tab, open: rstest.spyOn(globalThis, "open").mockReturnValue(tab as never) };
 }
 
 type SendOptions = Readonly<{ text?: string; mode?: "quick" | "grill"; manual?: Readonly<Record<string, string>> }>;
@@ -166,7 +166,7 @@ describe("Grill's tab", () => {
   });
 
   it("opens no tab for Quick", async () => {
-    const open = rstest.spyOn(window, "open");
+    const open = rstest.spyOn(globalThis, "open");
     const { base } = await pageOver([], accepting);
     sendRequest();
     await waitFor(() => expect(sent(base).length).toBe(1));
@@ -284,7 +284,7 @@ describe("the strip's buttons and failures", () => {
     const { base } = await pageWith(standOn(board));
     await screen.findByRole("region", { name: "New ticket request" });
     failing = true;
-    window.dispatchEvent(new Event("focus"));
+    globalThis.dispatchEvent(new Event("focus"));
     const alert = await screen.findByRole("alert");
     expect(textOf(alert)).toContain("no route /c/here/api/writer");
     expect(strips().length).toBe(1);
@@ -300,7 +300,7 @@ describe("the strip's buttons and failures", () => {
     const reads = () => base.paths.filter((path) => path === "/c/here/api/tickets").length;
     const before = reads();
     board.view.runs[0] = { ...STAGES.writing, tickets: [{ key: "A11-150", url: null, inPick: null }] } as Run;
-    window.dispatchEvent(new Event("focus"));
+    globalThis.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
@@ -310,7 +310,7 @@ describe("the strip's buttons and failures", () => {
     const reads = () => base.paths.filter((path) => path === "/c/here/api/tickets").length;
     const before = reads();
     board.view.runs[0] = { ...grill, phase: "finished", status: "done" } as Run;
-    window.dispatchEvent(new Event("focus"));
+    globalThis.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 });
@@ -334,10 +334,10 @@ describe("what the person does while a request is out", () => {
     const first = await screen.findByRole("alert");
     fireEvent.click(within(first).getByRole("button", { name: "Dismiss" }));
     failing = false;
-    window.dispatchEvent(new Event("focus"));
+    globalThis.dispatchEvent(new Event("focus"));
     await screen.findAllByRole("region", { name: "New ticket request" });
     failing = true;
-    window.dispatchEvent(new Event("focus"));
+    globalThis.dispatchEvent(new Event("focus"));
     expect(textOf(await screen.findByRole("alert"))).toContain("no route /c/here/api/writer");
   });
 });

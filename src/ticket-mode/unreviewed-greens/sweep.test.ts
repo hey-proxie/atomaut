@@ -18,6 +18,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
 import { syncUnreviewedGreens, UNREVIEWED_MS } from "./sweep.ts";
+import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "a".repeat(40);
@@ -40,7 +41,7 @@ async function board({ pull = {}, view = {}, completed = GREEN_AT }: Over = {}) 
   const queue = fixture.store.get();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as const;
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 0, outcome, pullStates: { [url]: "open" } }] });
-  const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: createFakeTracker(), hook: { node: "/node", bin: "/bin.ts" }, herdr: fixture.herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.ms,
+  const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: createFakeTracker(), git: gitStandIn(), hook: { node: "/node", bin: "/bin.ts" }, herdr: fixture.herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.ms,
     codeHost: host, restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, reviewer });
   const sweptAt = async (ms: number, on: PoolContext = ctx) => {
     clock.ms = ms;

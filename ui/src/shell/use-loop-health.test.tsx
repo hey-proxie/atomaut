@@ -6,7 +6,7 @@ import { LOOP_POLL_MS, useLoopHealth } from "./use-loop-health.ts";
 const HERE: ViewConnection = { name: "here", kind: "local" };
 const BOARD = { p50Ms: 1, p99Ms: 18, maxMs: 41, windowMs: 60_000, sinceStartMaxMs: 41, at: 1 };
 const PAGE = { ...BOARD, p99Ms: 1 };
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Content-Type": "application/json" } });
 const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
 
 /** A `fetch` that answers the instance's `/c/here/api/health` with `instance` and the root one with the page's loop, recording each path. */

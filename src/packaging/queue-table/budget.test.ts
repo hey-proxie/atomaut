@@ -100,7 +100,7 @@ test("#1405 wiring: collect() reads the budget LAST through the live runner, and
   const source = readFileSync(new URL("../../queue/queue-table.ts", import.meta.url), "utf8");
   const body = (name: string) => {
     const start = source.indexOf(`function ${name}(`);
-    assert.ok(start >= 0, `function ${name} is in the script`);
+    assert.ok(start !== -1, `function ${name} is in the script`);
     return blankComments(source.slice(start, source.indexOf("\n}\n", start)));
   };
   assert.match(body("collect"), /return \{ \.\.\.data, budget: apiBudget\(\{ run: ghHeaders \}\), spent: ghCallsMade\(\) \};/);

@@ -190,5 +190,5 @@ function commentedLines({ lines, start, kind }: Readonly<{ lines: readonly strin
 function functionEnd(lines: readonly string[], start: number): number {
   if (closesOnItsLine(lines[start])) return start;
   const close = lines.slice(start + 1).findIndex((line) => line.trim() === "}");
-  return close < 0 ? -1 : start + 1 + close;
+  return close === -1 ? -1 : start + 1 + close;
 }

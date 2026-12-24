@@ -88,7 +88,7 @@ function windowCut(ask: SinceRead, all: any[]): any[] | null {
   const from = Date.parse(ask.since);
   const field = orderField(ask);
   const cut = all.findIndex((row) => Date.parse(row?.[field]) < from);
-  return cut >= 0 ? all.slice(0, cut) : null;
+  return cut !== -1 ? all.slice(0, cut) : null;
 }
 
 /**

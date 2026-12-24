@@ -67,7 +67,7 @@ export function outcomesFetch(files: OutcomesFiles, { stand = { connections: [HE
     if (!/\/api\/outcomes(\?|$)/.test(path)) return shell(input, init);
     shell.paths.push(path);
     const [status, body] = fails === undefined ? outcomesAnswer({ stateDir: files.stateDir, hostPath: files.hostPath, now: NOW }, new URLSearchParams(query)) : [fails.status, { error: fails.error }];
-    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    return Response.json(body, { status, headers: { "Content-Type": "application/json" } });
   };
   return Object.assign(serve as Fetch, { paths: shell.paths });
 }

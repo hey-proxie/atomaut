@@ -214,7 +214,7 @@ test("#2405 SUCCESS: the claim is run BEFORE the pane opens, as the role, from t
   assert.deepEqual(got.sent, [`${ROLE} <- ${ORDER.causeKey} (STARTED sonnet/high)`], JSON.stringify(got));
   const claimAt = host.events.findIndex((e) => e.startsWith("row-claim claim"));
   const createAt = host.events.findIndex((e) => e.startsWith("herdr --session org workspace create"));
-  assert.ok(claimAt >= 0 && createAt > claimAt, `the claim must precede the pane: ${host.events.join(" | ")}`);
+  assert.ok(claimAt !== -1 && createAt > claimAt, `the claim must precede the pane: ${host.events.join(" | ")}`);
   const claim = host.calls.find((c) => c.command === "node" && c.args[1] === "claim");
   assert.ok(claim !== undefined);
   assert.deepEqual(claim.args.slice(1), ["claim", String(ROW), `--session=${ROLE}`,

@@ -93,6 +93,6 @@ export const textOf = (element: Element | null | undefined): string => element?.
  * @param until the check that holds once the page shows the change
  */
 export async function readAgain(until: () => void): Promise<void> {
-  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await act(async () => { globalThis.dispatchEvent(new Event("focus")); });
   await waitFor(until);
 }

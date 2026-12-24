@@ -79,7 +79,7 @@ function fetchOf(world: World, requests: { method: string; path: string; body: u
     const method = init.method ?? "GET";
     const body = init.body === undefined || init.body === null ? {} : JSON.parse(String(init.body)) as Record<string, unknown>;
     requests.push({ method, path: `${url.pathname}${url.search}`, body });
-    if (url.origin !== "https://api.github.com") return new Response(JSON.stringify({ message: `not GitHub's API: ${url.origin}` }), { status: 501 });
+    if (url.origin !== "https://api.github.com") return Response.json({ message: `not GitHub's API: ${url.origin}` }, { status: 501 });
     const answered = answer(world, url, { method, body, query: url.searchParams });
     return new Response(answered.body === undefined ? null : JSON.stringify(answered.body), { status: answered.status });
   }) as typeof globalThis.fetch;

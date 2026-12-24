@@ -15,6 +15,7 @@ import { emptyQueue } from "./queue-store/queue.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./ticket-source/source.ts";
+import { gitStandIn } from "./pool/git-stand-in.test.support.ts";
 
 const KEY = "a".repeat(48);
 const QUESTION = "Which wording should the round cap use?";
@@ -66,7 +67,7 @@ function parkedBoard(port: number, outcome: Outcome = { kind: "needs-human", rea
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop,
     answer: (key: string, given: { answer: string; who?: string }) => lazy.pool!.answer(key, given) };
   const made = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7 });
-  lazy.pool = createSettledPool(made.store, { settings, source, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: run, now: () => new Date(2026, 9, 25, 12).getTime(), wait: async () => {}, transcriptsRoot: dir });
+  lazy.pool = createSettledPool(made.store, { settings, source, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "/node", bin: "/b" }, herdr: run, now: () => new Date(2026, 9, 25, 12).getTime(), wait: async () => {}, transcriptsRoot: dir });
   made.store.set({ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }),
     entries: [{ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }).entries[0], phase: "finished", workspace: "w1", pane: "w1:p1", outcome }] });
   const prompts = () => herdr.calls.filter((args) => args.includes("prompt"));

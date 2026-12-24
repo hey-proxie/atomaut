@@ -51,7 +51,7 @@ function uiJobProblems(ci: Workflow): string[] {
   let from = 0;
   for (const wanted of ORDER) {
     const at = runs.findIndex((run, index) => index >= from && wanted.test(run));
-    if (at < 0) problems.push(`the ui job has no step matching ${wanted} after step ${from}`);
+    if (at === -1) problems.push(`the ui job has no step matching ${wanted} after step ${from}`);
     else from = at + 1;
   }
   return problems;

@@ -108,9 +108,9 @@ export function isExcluded(entry: LockEntry, patterns: readonly string[]): strin
 /** Whether `pattern` exempts `entry`: a name or name glob alone, or a name with `||`-separated exact versions. */
 function matchesPattern(entry: LockEntry, pattern: string): boolean {
   const at = pattern.indexOf("@", 1);
-  const name = at < 0 ? pattern : pattern.slice(0, at);
+  const name = at === -1 ? pattern : pattern.slice(0, at);
   if (!/^(@[\w.*-]+\/)?[\w.*-]+$/.test(name) || !globMatches(name, entry.name)) return false;
-  return at < 0 || pattern.slice(at + 1).split("||").map((version) => version.trim()).includes(entry.version);
+  return at === -1 || pattern.slice(at + 1).split("||").map((version) => version.trim()).includes(entry.version);
 }
 
 /** Whether `name` matches `glob`, in which only `*` is special and stands for any run of characters. */

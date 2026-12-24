@@ -84,7 +84,7 @@ const toSecond = (ms: number): number => Math.floor(ms / MS_PER_SECOND) * MS_PER
 
 function main(): void {
   const flag = process.argv.indexOf("--store");
-  const storePath = flag >= 0 ? process.argv[flag + 1] : defaultStore();
+  const storePath = flag !== -1 ? process.argv[flag + 1] : defaultStore();
   const events = readStore(storePath);
   const now = Date.now();
   const from = windowStartOf(events);
@@ -364,7 +364,7 @@ function byEffortOrder(left: string, right: string): number {
     if (effort === EFFORT_UNKNOWN) return EFFORT_ORDER.length + 2;
     if (effort === EFFORT_MIXED) return EFFORT_ORDER.length + 1;
     const known = EFFORT_ORDER.indexOf(effort);
-    return known >= 0 ? known : EFFORT_ORDER.length;
+    return known !== -1 ? known : EFFORT_ORDER.length;
   };
   return rank(left) - rank(right) || left.localeCompare(right);
 }

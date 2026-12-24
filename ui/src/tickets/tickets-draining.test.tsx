@@ -28,7 +28,7 @@ describe("the Tickets page while an update drains", () => {
     await pageOn(stand);
     expect(screen.getByText(BANNER)).toBeTruthy();
     link.note = null;
-    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    await act(async () => { globalThis.dispatchEvent(new Event("focus")); });
     await waitFor(() => expect(screen.queryByText(BANNER)).toBeNull());
     expect(screen.getByRole("heading", { level: 1, name: "Tickets" })).toBeTruthy();
   });
